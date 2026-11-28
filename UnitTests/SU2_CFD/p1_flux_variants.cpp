@@ -12900,9 +12900,16 @@ void CheckBlockDelta(const Fixture& full, const Fixture& zero, unsigned long row
       scale[v] += turbulentK * scale[v + 3];
     }
   }
+  /*--- Entry-wise tolerance, floored at 1e-6 of the largest entry scale of the block: an entry whose own scale is
+   exactly zero (e.g. an energy-row term with a near-zero wall velocity) is then compared in absolute terms. ---*/
+  double blockScale = 0.0;
+  for (auto v = 0u; v < 16; ++v) blockScale = std::max(blockScale, double(scale[v]));
   for (auto v = 0u; v < 16; ++v) {
-    CAPTURE(row, col, v);
-    CHECK(std::abs(delta[v] - ref[v]) <= 32 * std::numeric_limits<su2mixedfloat>::epsilon() * scale[v]);
+    const double tol = 32 * std::numeric_limits<su2mixedfloat>::epsilon() * std::max(double(scale[v]), 1e-6 * blockScale);
+    char values[96];  // scientific print: Catch shows tiny doubles as 0.0
+    std::snprintf(values, sizeof(values), "delta %.6e ref %.6e tol %.3e", double(delta[v]), double(ref[v]), tol);
+    CAPTURE(row, col, v, std::string(values));
+    CHECK(std::abs(delta[v] - ref[v]) <= tol);
   }
 }
 
