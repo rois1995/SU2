@@ -2952,3 +2952,5 @@ TOL2 scalar G2 passed exact integer and modeled-storage/work rows, decisions and
 TOL2 scalar GQ passed the third quality window on all six ranks. Decisions, integer and modeled-storage rows and required timer calls matched with fixedstorage=4120. Controller elapsed 742.247 s; captured rank peak sum 13,846,470,656 bytes within 19,999,490,048. Continue the shared safeguards under the same supervisor.
 
 TOL2 shared first-collapse safeguard passed the accepted counts on six ranks with zero upper refinements. Work 76,652,506 within 108,459,426. Controller terminal after 223.821 s. C492 is running under the scoped supervisor.
+
+TOL2 scalar C492 exact saved-state comparison passed. Controller terminal at 607.701 s with exit zero. Next merit481, native 2D and saved-current under the scoped supervisor.
