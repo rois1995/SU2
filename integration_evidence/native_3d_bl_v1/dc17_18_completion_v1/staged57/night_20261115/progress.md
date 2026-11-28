@@ -2958,3 +2958,5 @@ TOL2 scalar C492 exact saved-state comparison passed. Controller terminal at 607
 TOL2 merit481 and native 2D exact safeguards passed. The native 2D BL and no-BL sets completed at 1, 2 and 4 ranks. Continue saved-current under the same scoped supervisor, then G3.
 
 TOL2 saved-current passed the pinned saved-state comparison. All five shared groups passed. G3 is the remaining scoped native case and G4 will seal the executed native 2D checks.
+
+TOL2 build687 passed all 12 scoped standing parts. G3 admitted 1,642 splits against the minimum 336, preserved all 1,592 shared accepted edits and observer-adjusted work 5,113/5,113, and had zero upper refinements. All 307,771 private cells were positive with sensors. G4 sealed the executed native 2D cases. Next scalar G5 mode S and isolated restart.
