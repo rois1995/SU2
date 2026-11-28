@@ -576,7 +576,8 @@ bool ProposeAtlasBinding(const CurvedAtlas& atlas,SU2Native3D::Id old,SU2Native3
 }
 
 bool ProposeFeaturePoint(const MappedFacetReference& geometry,const MobilityPolicy& policy,const std::vector<EdgeTrace>& runs,
-    Point first,Point last,SU2Native3D::Node node,SU2Native3D::BoundaryPoint& result,AtlasBudget& budget,std::string& reason) {
+    Point first,Point last,SU2Native3D::Node node,SU2Native3D::BoundaryPoint& result,AtlasBudget& budget,
+    std::string& reason,const SeamInterval* split) {
   EdgeTrace path;
   try {
     FeatureArithmeticScope scope(budget);for(const auto& run:runs)scope.Add(run);scope.Activate(true);
@@ -600,7 +601,13 @@ bool ProposeFeaturePoint(const MappedFacetReference& geometry,const MobilityPoli
     const double parameter=double(((node.p.x-(long double)first.x)*dx+(node.p.y-(long double)first.y)*dy+(node.p.z-(long double)first.z)*dz)/den);
     if(!(parameter>0 && parameter<1))throw std::invalid_argument("Curve proposal leaves retained macroedge endpoints.");
     SU2Native3D::BoundaryPoint candidate;LocateFeatureProposal(path,parameter,op,[&](Id facet,const ExactBary& bary){
-      const auto binding=Quantize(geometry,facet,bary,op);if(geometry.MobilityDimension(binding,policy)!=1)throw std::invalid_argument("Feature proposal changes physical dimension.");
+      const auto binding = Quantize(geometry, facet, bary, op);
+      const auto mobility = geometry.MobilityDimension(binding, policy);
+      if (split) {
+        if (mobility != 0 || !split->ContainsInterior(binding)) RejectFrozenSeam();
+      } else if (mobility != 1) {
+        throw std::invalid_argument("Feature proposal changes physical dimension.");
+      }
       candidate={SU2Native3D::Node{node.id,geometry.Realize(binding)},binding};});
     result=std::move(candidate);reason.clear();return true;
   }catch(const std::exception& e){reason=e.what();return false;}

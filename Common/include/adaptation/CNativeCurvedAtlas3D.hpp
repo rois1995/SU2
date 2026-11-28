@@ -32,7 +32,7 @@ bool ProposeAtlasBinding(const CurvedAtlas&,SU2Native3D::Id old_vertex,SU2Native
 /*! Propose an interior point on ordered genuine feature traces between retained endpoints. */
 bool ProposeFeaturePoint(const MappedFacetReference&,const MobilityPolicy&,const std::vector<EdgeTrace>&,
                          SU2Native3D::Point,SU2Native3D::Point,SU2Native3D::Node,
-                         SU2Native3D::BoundaryPoint&,AtlasBudget&,std::string&);
+                         SU2Native3D::BoundaryPoint&,AtlasBudget&,std::string&,const SeamInterval* split = nullptr);
 /*! All candidate endpoints are actual forward bindings, including unchanged endpoints.
  * Produces local explicit records; replacement, sheet membership and shared traces are certified. */
 bool RemapAtlasSurface(const CurvedAtlas&,const std::vector<SU2Native3D::SurfaceFace>&,

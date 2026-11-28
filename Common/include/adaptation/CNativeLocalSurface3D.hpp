@@ -107,6 +107,7 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   size_t Splits() const;
   size_t Removals() const;
   void Exchange(World&, MemoryBudget&, size_t caller);
+  void CheckSeam(const SurfaceEdits&) const;
   const SU2Native3D::BoundaryParameterState& State() const;
   SurfaceEdits GatherEdits(const std::vector<SurfaceFace>&) const;
 

@@ -79,6 +79,7 @@ struct RemeshRun {
   std::optional<MarkerTolerance3D> tolerance_table{};
   std::pair<size_t, size_t> seam_counts{};
   size_t seam_refusals = 0;
+  size_t seam_splits = 0;
 
   size_t CertificateBytes() const { return certificates ? certificates->Bytes() : 0; }
   size_t ToleranceBytes() const { return tolerance_table ? tolerance_table->Bytes() : 0; }
@@ -101,13 +102,16 @@ struct RemeshRun {
   void ReportTolerance() {
     if (config.GetAdap_MarkerHausd().empty() || !control.timings) return;
     SU2NativeTiming3D::Scope communication(SU2NativeTiming3D::Operation::Communication);
-    const auto refusals = CPassiveComm::Allreduce(uint64_t(seam_refusals), CPassiveComm::Op::SUM, parent.comm);
+    const std::array<uint64_t, 2> local{seam_refusals, seam_splits};
+    std::array<uint64_t, 2> total{};
+    CPassiveComm::Allreduce(local.data(), total.data(), total.size(), CPassiveComm::Op::SUM, parent.comm);
     if (parent.rank || !tolerance_table) return;
     SU2NativeTiming3D::Scope output(SU2NativeTiming3D::Operation::Output);
     std::ostringstream row;
     row << std::setprecision(17) << "NATIVE3D_TOLERANCE rank=0 strict=" << tolerance_table->Strict()
         << " seam_corners=" << seam_counts.first << " seam_edges=" << seam_counts.second
-        << " refused_seam_edits=" << refusals << " markers=";
+        << " refused_seam_edits=" << total[0] << " seam_splits=" << total[1]
+        << " seam_points=" << seam_counts.first + total[1] << " markers=";
     tolerance_table->WriteMarkers(row);
     std::cout << row.str() << '\n';
   }
@@ -186,6 +190,8 @@ struct RemeshRun {
   void Run() {
     cert::ScopedValue<size_t*> refusal_counter(SU2NativeGeometry::frozen_seam_refusals,
         control.timings && !config.GetAdap_MarkerHausd().empty() ? &seam_refusals : nullptr);
+    cert::ScopedValue<size_t*> split_counter(SU2NativeGeometry::accepted_seam_splits,
+        control.timings && !config.GetAdap_MarkerHausd().empty() ? &seam_splits : nullptr);
     if (reference->original && reference->original->Parameters()) {
       reference->original->Parameters()->Geometry().ResetGeometryNeedStats();
       reset_need_at_start = true;
@@ -1059,6 +1065,8 @@ struct RemeshRun {
       catch (const std::exception& e) { local.Set(2, 0, e.what()); }
       const auto elected = workers.elect(local);
       if (elected.any) throw elected;
+      if (report && workers.rank == 0 && SU2NativeGeometry::MixedRoleClasses(result.state->Mobility()))
+        seam_splits += result.state->FrozenSeamCounts().first - surface.State().FrozenSeamCounts().first;
       preparation.pending->state.original = std::move(next);
     }
     if (report) {

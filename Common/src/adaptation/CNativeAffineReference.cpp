@@ -2210,19 +2210,34 @@ bool MappedFacetReference::FrozenSeamPoint(const SurfaceBinding& binding, const 
 }
 bool MappedFacetReference::FrozenSeamEdge(const SurfaceBinding& a, const SurfaceBinding& b,
                                          const MobilityPolicy& policy) const {
-  if (!policy.identity || a.dimension >= 2 || b.dimension >= 2 || !MixedRoleClasses(policy)) return false;
-  CheckBinding(a); CheckBinding(b);
-  if (a.dimension == 1 && b.dimension == 1)
-    return a.feature == b.feature && IsFrozenReferenceEdge(a.feature, policy);
+  return FrozenSeamInterval(a, b, policy).has_value();
+}
+
+std::optional<SeamInterval> MappedFacetReference::FrozenSeamInterval(const SurfaceBinding& a, const SurfaceBinding& b,
+                                                                    const MobilityPolicy& policy) const {
+  if (!policy.identity || a.dimension >= 2 || b.dimension >= 2 || !MixedRoleClasses(policy)) return std::nullopt;
+  CheckBinding(a);
+  CheckBinding(b);
+  Id id;
   if (a.dimension == 1 || b.dimension == 1) {
-    const auto& on_edge = a.dimension == 1 ? a : b;
-    const auto& on_vertex = a.dimension == 0 ? a : b;
-    const auto& edge = edges.at(on_edge.feature);
-    return (edge[0] == on_vertex.feature || edge[1] == on_vertex.feature) && IsFrozenReferenceEdge(on_edge.feature, policy);
+    id = a.dimension == 1 ? a.feature : b.feature;
+  } else {
+    const SU2Native3D::Edge key{std::min(a.feature, b.feature), std::max(a.feature, b.feature)};
+    const auto found = std::lower_bound(edges.begin(), edges.end(), key);
+    if (found == edges.end() || *found != key) return std::nullopt;
+    id = found - edges.begin();
   }
-  SU2Native3D::Edge edge{std::min(a.feature, b.feature), std::max(a.feature, b.feature)};
-  const auto found = std::lower_bound(edges.begin(), edges.end(), edge);
-  return found != edges.end() && *found == edge && IsFrozenReferenceEdge(found - edges.begin(), policy);
+  if (!IsFrozenReferenceEdge(id, policy)) return std::nullopt;
+  const auto& edge = edges.at(id);
+  const auto parameter = [&](const SurfaceBinding& point) -> std::optional<double> {
+    if (point.dimension == 1) return point.feature == id ? std::optional<double>(point.u) : std::nullopt;
+    if (point.feature == edge[0]) return 0.;
+    if (point.feature == edge[1]) return 1.;
+    return std::nullopt;
+  };
+  const auto first = parameter(a), last = parameter(b);
+  if (!first || !last || *first == *last) return std::nullopt;
+  return SeamInterval{id, *first, *last};
 }
 double MappedFacetReference::ComponentPointError(const SurfaceBinding& binding,Point p)const {
   const auto model=Ideal(binding);const double original=PointModelError(model,p);double maximum=original;

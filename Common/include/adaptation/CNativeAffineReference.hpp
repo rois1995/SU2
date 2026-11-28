@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 #pragma once
+#include <algorithm>
 #include <functional>
 #include <limits>
 #include "CNativeCavity3D.hpp"
@@ -12,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <unordered_map>
@@ -121,6 +123,18 @@ inline bool MixedRoleClasses(const MobilityPolicy& policy) {
 }
 inline constexpr char FrozenSeamChanged[] = "Native 3D adaptation changed a frozen marker seam.";
 inline thread_local size_t* frozen_seam_refusals = nullptr;
+inline thread_local size_t* accepted_seam_splits = nullptr;
+
+/*! Ordered in the caller's endpoint order along one immutable reference edge. */
+struct SeamInterval {
+  Id edge;
+  double first, last;
+
+  bool ContainsInterior(const SurfaceBinding& binding) const {
+    return binding.dimension == 1 && binding.feature == edge &&
+           std::min(first, last) < binding.u && binding.u < std::max(first, last);
+  }
+};
 inline void CountFrozenSeamRefusal() { if (frozen_seam_refusals) ++*frozen_seam_refusals; }
 [[noreturn]] inline void RejectFrozenSeam() {
   CountFrozenSeamRefusal();
@@ -300,6 +314,8 @@ class MappedFacetReference {
   unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
   bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;
   bool FrozenSeamEdge(const SurfaceBinding&, const SurfaceBinding&, const MobilityPolicy&) const;
+  std::optional<SeamInterval> FrozenSeamInterval(const SurfaceBinding&, const SurfaceBinding&,
+                                                 const MobilityPolicy&) const;
   /*! Physical displacement from the original flat facet, including realization error. */
   double EnvelopeError(Id facet)const;
   /*! Outward bound between a flat realized child and its curved parameter patch. */

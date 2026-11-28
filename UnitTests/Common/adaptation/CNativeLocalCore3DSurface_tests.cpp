@@ -1162,14 +1162,9 @@ TEST_CASE("A subdivided curved marker seam survives private and shared native ed
 
   const auto private_reference = reference->PrivateParameters({}, &budget);
   const auto parents = Parents(owned, seam_child);
-  CHECK_THROWS_WITH(private_reference->BindNewPoint({5, midpoint}, {parents[0].facet, parents[1].facet}, &seam_child),
-                    FrozenSeamChanged);
   CHECK_THROWS_WITH(private_reference->BindMovedPoint(4, {5, midpoint}, {parents[0].facet, parents[1].facet}),
                     FrozenSeamChanged);
   local::StateSurfaceGeometry local_geometry(reference, AtlasBudget());
-  const auto placement = local_geometry.Place({associations.at(0).node, associations.at(4).node}, parents, 5);
-  CHECK_FALSE(placement.Accepted());
-  CHECK(placement.reason == FrozenSeamChanged);
 
   auto changed = associations.at(4);
   changed.node.p.y += .001;
@@ -1280,4 +1275,411 @@ TEST_CASE("TOL1 step D honors the marker limit for midpoint and centroid trigger
       CHECK(Snapshot(mesh) == before);
     }
   }
+}
+#include "../../../Common/include/adaptation/CNativeGeometryCertificates3D.hpp"
+#include "../../../Common/include/adaptation/CNativeMarkerTolerance3D.hpp"
+
+namespace {
+constexpr Edge Tol2Reference{0, 2}, Tol2Parent{0, 8}, Tol2Child{0, 9};
+constexpr Id Tol2First = 9, Tol2Second = 10;
+constexpr double Tol2Strict = .02, Tol2Loose = .04;
+
+struct Tol2SeamFixture {
+  Owned owned;
+  std::shared_ptr<const PlanarReference> reference;
+  std::shared_ptr<BoundaryParameterState> state;
+  std::shared_ptr<SU2NativeGeometry::MappedFacetReference> mapped;
+  Id loose_facet = 0, strict_facet = 0;
+
+  explicit Tol2SeamFixture(SU2NativeGeometry::AtlasBudget& budget) {
+    auto points = std::vector<Point>{{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0},
+                                     {0,0,1}, {1,0,1}, {1,1,1}, {0,1,1}};
+    const auto original = Box();
+    std::vector<Facet> facets;
+    std::map<Face, Id> original_faces;
+    std::map<Id, double> errors;
+    SU2NativeGeometry::MappedFacetReference::CurvedNets curves;
+    constexpr unsigned powers[10][3]{{3,0,0}, {0,3,0}, {0,0,3}, {2,1,0}, {1,2,0},
+                                      {0,2,1}, {0,1,2}, {1,0,2}, {2,0,1}, {1,1,1}};
+    for (const auto& face : Surface(original)) {
+      const auto key = Key(face.v);
+      if (key == Face{0,1,2}) loose_facet = face.facet;
+      if (key == Face{0,2,3}) strict_facet = face.facet;
+      Facet facet{face.facet, key == Face{0,1,2} ? 1 : 0, {}};
+      for (unsigned j = 0; j < 3; ++j) facet.v[j] = {face.v[j], points[face.v[j]]};
+      facets.push_back(facet);
+      original_faces.emplace(key, face.facet);
+      errors.emplace(face.facet, 1e-12);
+      auto& net = curves[face.facet];
+      for (unsigned k = 0; k < 10; ++k) {
+        std::array<unsigned,8> weights{};
+        for (unsigned j = 0; j < 3; ++j) weights[face.v[j]] = powers[k][j];
+        auto& point = net[k];
+        point = {(weights[1] + weights[2] + weights[5] + weights[6]) / 3.,
+                 (weights[2] + weights[3] + weights[6] + weights[7]) / 3.,
+                 (weights[4] + weights[5] + weights[6] + weights[7]) / 3.};
+        if (weights[0] * weights[2] && weights[0] + weights[2] == 3) {
+          point.x += 1. / 128.;
+          point.y -= 1. / 128.;
+        }
+      }
+    }
+    REQUIRE(loose_facet != 0);
+    REQUIRE(strict_facet != 0);
+    const auto definition = std::make_shared<PlanarReference>(facets);
+    mapped = std::make_shared<SU2NativeGeometry::MappedFacetReference>(
+        definition, errors, 74, ExchangeCeiling, false, curves);
+    SU2NativeGeometry::MobilityPolicy policy;
+    std::string reason;
+    REQUIRE(mapped->BuildMobilityPolicy(45, {{0,2}, {1,6}}, policy, budget, reason));
+
+    const auto middle = mapped->EdgePoint(Tol2Reference, .5);
+    points.push_back(mapped->Realize(middle));
+    REQUIRE(points[8].x > points[8].y);
+    REQUIRE(std::abs(points[8].z) < 1e-12);
+    std::vector<Tet> cells;
+    for (const auto& row : original) {
+      Tet cell{};
+      for (unsigned k = 0; k < 4; ++k) cell[k] = row.second.cell.v[k].id;
+      const auto a = std::find(cell.begin(), cell.end(), Tol2Reference[0]);
+      const auto b = std::find(cell.begin(), cell.end(), Tol2Reference[1]);
+      if (a != cell.end() && b != cell.end()) {
+        auto other = cell;
+        other[a - cell.begin()] = 8;
+        cells.push_back(other);
+        *b = 8;
+      }
+      cells.push_back(cell);
+    }
+    owned = BoundMesh(points, cells, 1.);
+    for (auto& row : owned) for (unsigned k = 0; k < 4; ++k) if (row.second.physical[k].present) {
+      auto face = FaceAt(row.second.cell, k);
+      if (auto middle_id = std::find(face.begin(), face.end(), 8); middle_id != face.end())
+        *middle_id = Holds(face, Tol2Reference[0]) ? Tol2Reference[1] : Tol2Reference[0];
+      row.second.physical[k].facet = original_faces.at(Key(face));
+    }
+    const auto faces = Surface(owned);
+    BoundaryPoints associations;
+    for (Id id = 0; id < 8; ++id) associations.emplace(id, BoundaryPoint{{id, points[id]}, mapped->Vertex(id)});
+    associations.emplace(8, BoundaryPoint{{8, points[8]}, middle});
+    const BoundaryParameterState initial(mapped, associations, faces, 1, ExchangeCeiling, 0, {}, policy, &budget);
+    state = initial.WithEntityGeometry(Tol2Strict, budget, ExchangeCeiling);
+    reference = PlanarReference::WithParameters(definition, state);
+    REQUIRE(state->FrozenSeamEdge(Tol2Parent));
+    REQUIRE(state->FrozenSeamPoint(8));
+  }
+
+  BoundaryPoint OnEdge(Id id, Edge support, double parameter) const {
+    const auto binding = mapped->EdgePoint(support, parameter);
+    return {{id, mapped->Realize(binding)}, binding};
+  }
+};
+
+Patch Tol2Star(const Owned& owned, Edge edge, const PlanarReference& reference,
+               SU2NativeGeometry::AtlasBudget& budget) {
+  Patch patch;
+  for (const auto& row : owned) {
+    const auto& cell = row.second.cell;
+    const auto ends = std::count_if(cell.v.begin(), cell.v.end(), [&](const Node& node) {
+      return node.id == edge[0] || node.id == edge[1];
+    });
+    if (ends != 2) continue;
+    patch.cells.push_back(cell);
+    for (unsigned k = 0; k < 4; ++k)
+      if (row.second.physical[k].present) patch.surface.push_back({FaceAt(cell, k), row.second.physical[k].facet});
+  }
+  REQUIRE_FALSE(patch.cells.empty());
+  reference.ExportParameters(patch, &budget);
+  return patch;
+}
+
+std::vector<OwnedCell> Tol2OwnedChildren(const Patch& fresh) {
+  std::map<Face, Id> facets;
+  for (const auto& face : fresh.surface) facets.emplace(Key(face.v), face.facet);
+  std::vector<OwnedCell> rows;
+  for (const auto& cell : fresh.cells) {
+    auto& row = rows.emplace_back();
+    row.cell = cell;
+    row.sensor_present = true;
+    row.sensor.fill({1., 0., 0., 1., 0., 1.});
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto found = facets.find(Key(FaceAt(cell, k)));
+      if (found != facets.end()) row.physical[k] = {true, found->second};
+    }
+  }
+  return rows;
+}
+
+void Tol2VerifyPoint(const Tol2SeamFixture& fixture, const BoundaryPoint& point, double lower, double upper) {
+  CHECK(point.binding.dimension == 1);
+  CHECK(point.binding.feature == fixture.mapped->EdgePoint(Tol2Reference, .5).feature);
+  CHECK(point.binding.u > lower);
+  CHECK(point.binding.u < upper);
+  CHECK(Bytes(point.node.p) == Bytes(fixture.mapped->Realize(point.binding)));
+  CHECK(fixture.mapped->MobilityDimension(point.binding, fixture.state->Mobility()) == 0);
+}
+
+void Tol2EngineSplit(World& world, Tol2SeamFixture& fixture, Directory& directory, Edge edge, Id point,
+                     Id first_cell, bool inject, SU2NativeGeometry::AtlasBudget& budget) {
+  auto scoped = fixture.reference->WithAtlasReservation(budget);
+  const auto old = Tol2Star(fixture.owned, edge, *scoped, budget);
+  const auto a = old.parameters.at(edge[0]).node.p, b = old.parameters.at(edge[1]).node.p;
+  Patch fresh;
+  std::string reason;
+  const bool split = SplitEdge(old, edge, {point, Midpoint(a,b)}, first_cell, *scoped, fresh, reason);
+  INFO(reason);
+  REQUIRE(split);
+  const auto accepted = fresh.parameters.at(point);
+  Tol2VerifyPoint(fixture, accepted, 0., old.parameters.at(edge[1]).binding.u);
+  REQUIRE(fixture.state->CheckReplacement(old, fresh, reason, ExchangeCeiling, 0, &budget));
+  auto children = Tol2OwnedChildren(fresh);
+  std::vector<Dependency> remove;
+  for (const auto& cell : old.cells) remove.push_back({cell.id, fixture.owned.at(cell.id).version, world.rank});
+  const auto edits = BoundaryParameterState::Changes(old, fresh, fixture.state->Revision());
+  if (inject) {
+    const auto before = OwnedBytes(fixture.owned);
+    const auto geometry_before = fixture.state->Snapshot();
+    auto broken = children;
+    for (auto& row : broken) for (auto& node : row.cell.v) if (node.id == point) node.p.z += 1. / 65536.;
+    REQUIRE_FALSE(directory.Publish(fixture.owned, remove, broken, true, reason, ExchangeCeiling, 0,
+                                    edits, fresh.coverage, &budget));
+    CHECK(reason.find(SU2NativeGeometry::FrozenSeamChanged) != std::string::npos);
+    CHECK(OwnedBytes(fixture.owned) == before);
+    CHECK(fixture.state->Snapshot() == geometry_before);
+  }
+  const bool published = directory.Publish(fixture.owned, remove, children, true, reason, ExchangeCeiling, 0,
+                                           edits, fresh.coverage, &budget);
+  INFO(reason);
+  REQUIRE(published);
+  REQUIRE(fixture.state->Find(point));
+  CHECK(Bytes(*fixture.state->Find(point)) == Bytes(accepted));
+}
+
+void Tol2LocalSplit(local::Mesh& mesh, local::StateSurfaceGeometry& geometry, Edge edge, local::IdSequence& points,
+                    unsigned stamp) {
+  const local::Edge slots{SlotOf(mesh, edge[0]), SlotOf(mesh, edge[1])};
+  const auto seed = std::find_if(mesh.Cells().begin(), mesh.Cells().end(), [&](const auto& row) {
+    return row.live && std::all_of(slots.begin(), slots.end(), [&](auto slot) {
+      return std::find(row.vertices.begin(), row.vertices.end(), slot) != row.vertices.end();
+    });
+  });
+  REQUIRE(seed != mesh.Cells().end());
+  local::SurfaceCounters stats;
+  const auto result = mesh.SplitSurface(slots, seed - mesh.Cells().begin(), geometry, points, stamp, SIZE_MAX,
+                                       stats, false, true);
+  INFO(stats.first_feature_reason);
+  INFO(stats.first_trace_reason);
+  REQUIRE(result == local::SurfaceRefusal::None);
+  CHECK(stats.splits_feature == 1);
+  CHECK(stats.outward_max < 1e-12);
+  std::cout << "TOL2_FIXTURE local_split=" << stamp << " outward_height=" << stats.outward_max
+            << " strict_limit=" << geometry.Tolerance() << '\n';
+}
+}  // namespace
+
+TEST_CASE("A curved marker seam can only be subdivided on its reference edge", "[.][TOL2]") {
+  const MarkerTolerance3D table({{"strict", Tol2Strict}, {"loose", Tol2Loose}}, {"strict", "loose"}, 1.);
+  const geometry_certificates::ScopedValue<const MarkerTolerance3D*> tolerance(active_marker_tolerance, &table);
+  World world;
+  REQUIRE(world.size == 1);
+  auto budget = AtlasBudget();
+  Tol2SeamFixture local_fixture(budget);
+  auto engine = local_fixture;
+  engine.state = std::make_shared<BoundaryParameterState>(*local_fixture.state);
+  engine.reference = engine.reference->WithParameterState(engine.state);
+  std::string reason;
+  Directory directory(world, false, engine.state.get());
+  REQUIRE(directory.Build(engine.owned, reason, ExchangeCeiling));
+  Tol2EngineSplit(world, engine, directory, Tol2Parent, Tol2First, 100, true, budget);
+
+  const auto private_reference = engine.reference->PrivateParameters({}, &budget);
+  const auto child_parents = Parents(engine.owned, Tol2Child);
+  const auto replacement = engine.OnEdge(Tol2First, Tol2Reference, .2);
+  CHECK_THROWS_WITH(private_reference->BindMovedPoint(Tol2First, replacement.node,
+                                                     {child_parents[0].facet, child_parents[1].facet}),
+                    SU2NativeGeometry::FrozenSeamChanged);
+  const SU2NativeGeometry::NativeMappedGeometryBackend3D backend(engine.mapped, engine.state->Mobility());
+  bool allowed = true;
+  REQUIRE(backend.ContractionAllowed(engine.state->Find(Tol2First)->binding,
+                                     engine.state->Find(0)->binding, allowed, budget, reason));
+  CHECK_FALSE(allowed);
+  CHECK_FALSE(engine.state->Prepare({{*engine.state->Find(Tol2First), engine.state->Revision(), false}},
+                                    {}, reason).valid);
+  CHECK(reason == SU2NativeGeometry::FrozenSeamChanged);
+
+  auto moved = engine.owned;
+  std::vector<Dependency> removed;
+  std::vector<OwnedCell> added;
+  for (auto& row : moved) {
+    bool changed = false;
+    for (auto& node : row.second.cell.v) if (node.id == Tol2First) {
+      node.p = replacement.node.p;
+      changed = true;
+    }
+    if (changed) {
+      removed.push_back({row.first, row.second.version, world.rank});
+      ++row.second.version;
+      added.push_back(row.second);
+    }
+  }
+  CHECK_FALSE(directory.Publish(engine.owned, removed, added, true, reason, ExchangeCeiling));
+  CHECK(reason.find(SU2NativeGeometry::FrozenSeamChanged) != std::string::npos);
+  Tol2EngineSplit(world, engine, directory, Tol2Child, Tol2Second, 200, false, budget);
+
+  local::StateSurfaceGeometry local_geometry(local_fixture.reference, AtlasBudget());
+  local::Mesh mesh(local_fixture.owned, false);
+  local::IdSequence points(8), cells(local_fixture.owned.rbegin()->first);
+  Tol2LocalSplit(mesh, local_geometry, Tol2Parent, points, 1);
+  REQUIRE(local_geometry.Find(Tol2First));
+  Tol2VerifyPoint(local_fixture, *local_geometry.Find(Tol2First), 0., .5);
+  CHECK_THROWS_WITH(local_geometry.Remove(Tol2First), SU2NativeGeometry::FrozenSeamChanged);
+  Tol2LocalSplit(mesh, local_geometry, Tol2Child, points, 2);
+  REQUIRE(local_geometry.Find(Tol2Second));
+  Tol2VerifyPoint(local_fixture, *local_geometry.Find(Tol2Second), 0., local_geometry.Find(Tol2First)->binding.u);
+  mesh.Check();
+  mesh.WriteBack(local_fixture.owned, cells);
+  const auto surface = Surface(local_fixture.owned);
+  const auto edits = local_geometry.GatherEdits(surface);
+  const auto rebuilt = local::BuildSurfaceState(local_geometry, edits, ExchangeCeiling, 0, false);
+  REQUIRE(rebuilt.state);
+  CHECK(rebuilt.splits == 2);
+  for (Id id : {Tol2First, Tol2Second}) {
+    REQUIRE(engine.state->Find(id));
+    REQUIRE(rebuilt.state->Find(id));
+    CHECK(Bytes(*engine.state->Find(id)) == Bytes(*rebuilt.state->Find(id)));
+    CHECK(rebuilt.state->FrozenSeamPoint(id));
+  }
+
+  auto modified = edits;
+  modified.points.at(Tol2First) = replacement;
+  REQUIRE_NOTHROW(local_fixture.state->CheckFrozenSeam(modified.points, modified.faces));
+  CHECK_THROWS_WITH(local::BuildSurfaceState(local_geometry, modified, ExchangeCeiling, 0, false),
+                    SU2NativeGeometry::FrozenSeamChanged);
+  CHECK_THROWS_WITH(rebuilt.state->CheckFrozenSeam(modified.points, modified.faces),
+                    SU2NativeGeometry::FrozenSeamChanged);
+
+  const auto reject = [&](const auto& points, const auto& faces) {
+    CHECK_THROWS_WITH(local_fixture.state->CheckFrozenSeam(points, faces), SU2NativeGeometry::FrozenSeamChanged);
+  };
+  modified = edits;
+  const auto off_edge = local_fixture.mapped->FacetPoint(local_fixture.loose_facet, .2, .2);
+  modified.points.at(Tol2First) = {{Tol2First, local_fixture.mapped->Realize(off_edge)}, off_edge};
+  reject(modified.points, modified.faces);
+  modified.points.at(Tol2First) = local_fixture.OnEdge(Tol2First, {0,1}, .2);
+  reject(modified.points, modified.faces);
+  modified = edits;
+  std::swap(modified.points.at(Tol2First), modified.points.at(Tol2Second));
+  modified.points.at(Tol2First).node.id = Tol2First;
+  modified.points.at(Tol2Second).node.id = Tol2Second;
+  reject(modified.points, modified.faces);
+  modified = edits;
+  modified.points.emplace(11, local_fixture.OnEdge(11, Tol2Reference, .4));
+  reject(modified.points, modified.faces);
+  modified = edits;
+  modified.points.erase(8);
+  reject(modified.points, modified.faces);
+  modified = edits;
+  modified.points.at(8) = local_fixture.OnEdge(8, Tol2Reference, .49);
+  reject(modified.points, modified.faces);
+
+  // Labels on either side must survive even when the endpoints and class are unchanged.
+  Id other_sheet = 0;
+  for (const auto& face : edits.faces)
+    if (std::get<2>(rebuilt.state->Entity(face.facet)) == 0 &&
+        rebuilt.state->Entity(face.facet) != rebuilt.state->Entity(local_fixture.strict_facet))
+      other_sheet = face.facet;
+  REQUIRE(other_sheet);
+  for (const auto edge : {Edge{0,Tol2Second}, Edge{2,8}}) {
+    for (const Id new_facet : {other_sheet, local_fixture.loose_facet}) {
+      modified = edits;
+      auto face = std::find_if(modified.faces.begin(), modified.faces.end(), [&](const SurfaceFace& row) {
+        return row.facet == local_fixture.strict_facet && Holds(row.v, edge[0]) && Holds(row.v, edge[1]);
+      });
+      REQUIRE(face != modified.faces.end());
+      face->facet = new_facet;
+      reject(modified.points, modified.faces);
+    }
+  }
+
+  // Flip the first child of the curved diagonal across its two coplanar parents.
+  modified = edits;
+  const Id side = Tol2Second;
+  auto a = std::find_if(modified.faces.begin(), modified.faces.end(), [&](const SurfaceFace& row) {
+    return row.facet == local_fixture.loose_facet && Holds(row.v, 0) && Holds(row.v, side);
+  });
+  auto b = std::find_if(modified.faces.begin(), modified.faces.end(), [&](const SurfaceFace& row) {
+    return row.facet == local_fixture.strict_facet && Holds(row.v, 0) && Holds(row.v, side);
+  });
+  REQUIRE(a != modified.faces.end());
+  REQUIRE(b != modified.faces.end());
+  auto rotate = [side](Face face) {
+    for (unsigned k = 0; k < 3; ++k) {
+      const Id a = face[k], b = face[(k+1)%3];
+      if ((a == 0 && b == side) || (a == side && b == 0)) return Face{a, b, face[(k+2)%3]};
+    }
+    throw std::logic_error("Missing oriented seam parent.");
+  };
+  const auto left = rotate(a->v), right = rotate(b->v);
+  REQUIRE(left[0] == right[1]);
+  REQUIRE(left[1] == right[0]);
+  a->v = {left[2], left[0], right[2]};
+  b->v = {left[2], right[2], left[1]};
+  reject(modified.points, modified.faces);
+
+  modified = edits;
+  const auto top = std::find_if(modified.faces.begin(), modified.faces.end(), [](const SurfaceFace& row) {
+    return Key(row.v) == Face{4,5,6};
+  });
+  REQUIRE(top != modified.faces.end());
+  top->facet = local_fixture.loose_facet;
+  reject(modified.points, modified.faces);
+
+  // An interior face relabel creates extra mixed chords and leaves every original seam interval intact.
+  modified = edits;
+  const auto fan = std::find_if(modified.faces.begin(), modified.faces.end(), [&](const SurfaceFace& row) {
+    return row.facet == local_fixture.strict_facet && Holds(row.v, 2) && Holds(row.v, 3);
+  });
+  REQUIRE(fan != modified.faces.end());
+  const auto parent = *fan;
+  Point center{};
+  for (Id id : parent.v) {
+    const auto chart = local_fixture.mapped->SurfaceCoordinates(parent.facet, modified.points.at(id).binding);
+    center.y += chart.y / 3;
+    center.z += chart.z / 3;
+  }
+  const auto fan_binding = local_fixture.mapped->FacetPoint(parent.facet, center.y, center.z);
+  modified.points.emplace(11, BoundaryPoint{{11, local_fixture.mapped->Realize(fan_binding)}, fan_binding});
+  modified.faces.erase(fan);
+  for (unsigned k = 0; k < 3; ++k)
+    modified.faces.push_back({{parent.v[k], parent.v[(k+1)%3], 11}, parent.facet});
+  REQUIRE_NOTHROW(local_fixture.state->CheckFrozenSeam(modified.points, modified.faces));
+  auto relabel = std::find_if(modified.faces.end()-3, modified.faces.end(), [](const SurfaceFace& row) {
+    return Holds(row.v, 2) && Holds(row.v, 3);
+  });
+  REQUIRE(relabel != modified.faces.end());
+  relabel->facet = local_fixture.loose_facet;
+  reject(modified.points, modified.faces);
+
+  const auto reverse = rebuilt.state->OwnedFaceReverseBounds(surface, budget);
+  REQUIRE(rebuilt.state->ReverseProofComplete(reverse));
+  BoundaryParameterState::Certificates proof;
+  rebuilt.state->GeometryCertificates(budget, true, &reverse, &proof);
+  size_t checked = 0;
+  std::set<int> markers;
+  for (const auto& row : proof) {
+    const auto marker = std::get<2>(row.first);
+    const auto limit = table.Marker(marker);
+    markers.insert(marker);
+    CHECK(row.second.within_tolerance);
+    CHECK(row.second.mesh_to_model <= limit);
+    CHECK(row.second.model_to_mesh <= limit);
+    checked += row.second.physical_pieces;
+    std::ostringstream line;
+    line.precision(17);
+    line << "TOL2_FIXTURE marker=" << marker << " mesh_to_model=" << row.second.mesh_to_model
+         << " model_to_mesh=" << row.second.model_to_mesh << " tolerance=" << limit << '\n';
+    std::cout << line.str();
+  }
+  CHECK((markers == std::set<int>{0,1}));
+  CHECK(checked == surface.size());
 }

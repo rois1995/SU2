@@ -3351,7 +3351,8 @@ void CConfig::SetConfig_Options() {
   addDoubleOption("ADAP_HGRAD", Adap_Hgrad, 1.6);
   /*!\brief ADAP_HAUSD \n DESCRIPTION: MMG boundary approximation tolerance, scalar or (marker, value, ...).
    * Native 3D checks absolute geometry error against the scalar or each listed marker's value.
-   * Every boundary with faces must be listed. Seams between different values keep their input points and edges.
+   * Every boundary with faces must be listed. Where two boundaries with different values meet, their seam
+   * keeps its points; a seam edge can only be split, at a point on the seam.
    * \ingroup Config */
   all_options.emplace("ADAP_HAUSD", true);
   option_map.emplace("ADAP_HAUSD", new COptionAdapHausd(Adap_Hausd, Adap_MarkerHausd));

@@ -543,12 +543,12 @@ struct StateSurfaceGeometry::Impl {
   }
 
   bool Propose(const std::array<Node, 2>& ends, const EdgeTrace& trace, Id id, BoundaryPoint& point,
-               std::string& reason) {
+               std::string& reason, const SU2NativeGeometry::SeamInterval* split = nullptr) {
     const auto a = ends[0].p, b = ends[1].p;
     bool accepted = false;
     try {
       accepted = SU2NativeGeometry::ProposeFeaturePoint(state.Geometry(), state.Mobility(), {trace}, a, b,
-                                                       {id, Midpoint(a, b)}, point, budget, reason);
+                                                       {id, Midpoint(a, b)}, point, budget, reason, split);
     } catch (const std::exception& e) {
       reason = e.what();
     }
@@ -557,10 +557,10 @@ struct StateSurfaceGeometry::Impl {
   }
 
   SurfacePlacement PlaceOnFeature(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents,
-                                  Id id, const EdgeTrace& trace) {
+                                  Id id, const EdgeTrace& trace, const SU2NativeGeometry::SeamInterval* split) {
     BoundaryPoint middle;
     std::string reason;
-    if (!Propose(ends, trace, id, middle, reason)) return Refused(SurfaceRefusal::Feature, reason);
+    if (!Propose(ends, trace, id, middle, reason, split)) return Refused(SurfaceRefusal::Feature, reason);
     if (Duplicate(middle)) return Refused(SurfaceRefusal::Duplicate);
 
     const auto edge = EdgeKey(ends[0].id, ends[1].id);
@@ -572,6 +572,13 @@ struct StateSurfaceGeometry::Impl {
     auto points = old.parameters;
     points.emplace(id, middle);
     const auto children = Children(parents, edge, id);
+    if (split) {
+      try {
+        state.CheckSeamSplit(edge, parents, children, points, id);
+      } catch (const std::invalid_argument& e) {
+        return Refused(SurfaceRefusal::Feature, e.what());
+      }
+    }
     const std::vector<SurfaceFace> faces(children.begin(), children.end());
     std::map<SurfaceEdge, EdgeTrace> traces;
     bool accepted = false;
@@ -707,16 +714,25 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
                                                const std::array<SurfaceFace, 2>& parents, Id id) {
   Scope timing(Operation::GeometryBound);
   const auto edge = EdgeKey(ends[0].id, ends[1].id);
-  if (FrozenSeamEdge(edge)) {
-    SU2NativeGeometry::CountFrozenSeamRefusal();
-    return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
-  }
   impl_->BeginQuery();
   const QueryPeak query_peak(impl_->budget);
   const auto* trace = impl_->Trace(edge);
-  auto placement = trace ? impl_->PlaceOnFeature(ends, parents, id, *trace) : impl_->PlaceOnSheet(ends, parents, id);
-  if (placement.Accepted() &&
-      impl_->state.Geometry().FrozenSeamPoint(placement.point.binding, impl_->state.Mobility())) {
+  const auto& state = impl_->state;
+  std::optional<SU2NativeGeometry::SeamInterval> split;
+  if (SU2NativeGeometry::MixedRoleClasses(state.Mobility()) && state.MixedSeamFaces(parents[0].facet, parents[1].facet)) {
+    split = state.Geometry().FrozenSeamInterval(impl_->At(edge[0]).binding, impl_->At(edge[1]).binding, state.Mobility());
+    const auto has_edge = [&](const SurfaceFace& face) {
+      return std::find(face.v.begin(), face.v.end(), edge[0]) != face.v.end() &&
+             std::find(face.v.begin(), face.v.end(), edge[1]) != face.v.end();
+    };
+    if (!split || !trace || !has_edge(parents[0]) || !has_edge(parents[1])) {
+      SU2NativeGeometry::CountFrozenSeamRefusal();
+      return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
+    }
+  }
+  auto placement = trace ? impl_->PlaceOnFeature(ends, parents, id, *trace, split ? &*split : nullptr)
+                         : impl_->PlaceOnSheet(ends, parents, id);
+  if (!split && placement.Accepted() && state.Geometry().FrozenSeamPoint(placement.point.binding, state.Mobility())) {
     SU2NativeGeometry::CountFrozenSeamRefusal();
     return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
   }
@@ -741,9 +757,6 @@ bool StateSurfaceGeometry::OnEntity(const SurfaceFace& face, const BoundaryPoint
 
 void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
   auto& geometry = *impl_;
-  if (placement.Accepted() &&
-      (geometry.state.Geometry().FrozenSeamPoint(placement.point.binding, geometry.state.Mobility()) ||
-       (placement.parent && FrozenSeamEdge(*placement.parent)))) SU2NativeGeometry::RejectFrozenSeam();
   if (!placement.Accepted() || geometry.removed.count(placement.point.node.id) || geometry.Duplicate(placement.point) ||
       !geometry.created.emplace(placement.point.node.id, placement.point).second)
     throw std::invalid_argument("Native local surface attempted a duplicate or refused publication.");
@@ -905,6 +918,7 @@ void StateSurfaceGeometry::Exchange(World& world, MemoryBudget& budget, size_t c
       if (row.source == static_cast<uint64_t>(world.rank)) continue;
       if (!g.Find(row.id))
         throw std::invalid_argument("Duplicate or unknown native local surface removal from workers.");
+      if (FrozenSeamPoint(row.id)) SU2NativeGeometry::RejectFrozenSeam();
       g.created.erase(row.id);
       g.removed.insert(row.id);
     }
@@ -954,6 +968,10 @@ size_t SurfaceAtlasIntegerBits() {
   return low;
 }
 
+void StateSurfaceGeometry::CheckSeam(const SurfaceEdits& edits) const {
+  impl_->state.CheckFrozenSeam(edits.points, edits.faces, &impl_->created);
+}
+
 SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry& geometry, const SurfaceEdits& edits, size_t ceiling,
                                      size_t caller, bool report) {
   const auto start = Clock(report);
@@ -968,8 +986,7 @@ SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry& geometry, const
     throw std::length_error("Native surface state rebuild exceeds storage admission.");
   auto reservation = SU2Native3D::BoundaryAtlasBudget(SU2Native3D::BoundaryAtlasBytes(edits.coverage, state.Mobility()),
                                                       ceiling, bound);
-  // The rebuild admission above covers the temporary set of oriented seam sides (at most three per face).
-  state.CheckFrozenSeam(edits.points, edits.faces);
+  geometry.CheckSeam(edits);
   SurfaceStateResult result;
   result.state = std::make_shared<SU2Native3D::BoundaryParameterState>(
       state.Authority(), edits.points, edits.faces, state.Revision() + 1, ceiling, live, edits.coverage,

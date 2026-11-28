@@ -128,8 +128,14 @@ class BoundaryParameterState {
   const BoundaryPoint* Find(Point point)const;
   bool FrozenSeamPoint(Id id) const;
   bool FrozenSeamEdge(Edge edge) const;
+  bool MixedSeamFaces(Id first, Id second) const;
   void CheckFrozenSeamPoint(Node staged) const;
-  void CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces) const;
+  void CheckNewSeamCoordinates(Node staged, const Publication&) const;
+  void CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces,
+                       const BoundaryPoints* split_overlay = nullptr) const;
+  void CheckSeamSplit(Edge edge, const std::array<SurfaceFace, 2>& parents,
+                      const std::array<SurfaceFace, 4>& children, const BoundaryPoints& points,
+                      Id inserted) const;
   std::pair<size_t, size_t> FrozenSeamCounts() const;
   const SU2NativeGeometry::MappedFacetReference& Geometry()const{return *geometry;}
   uint64_t Revision()const{return revision;}

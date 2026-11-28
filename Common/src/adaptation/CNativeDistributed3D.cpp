@@ -1611,6 +1611,14 @@ bool Directory::PrepareParameters(const std::vector<OwnedCell>& old,const std::v
     staged=parameters->Prepare(global_edits,faces,detail,ceiling,transfer_memory::Add(local_bound,transfer_memory::Bytes(faces),transfer_memory::Bytes(global_edits),BoundaryCoverageBytes(global_coverage)),global_coverage,reservation);
   }
   if(!staged.valid)failure.Set(1,0,detail);
+  else if (SU2NativeGeometry::MixedRoleClasses(parameters->Mobility())) {
+    try {
+      for (const auto& cell : added)
+        for (const auto& point : cell.cell.v) parameters->CheckNewSeamCoordinates(point, staged);
+    } catch (const std::invalid_argument& e) {
+      failure.Set(1, 0, e.what());
+    }
+  }
   stats.parameter_edits+=global_edits.size();stats.parameter_faces+=faces.size();
   stats.parameter_payload_bytes+=global_edits.size()*88+faces.size()*40;
   return Vote(failure,reason);
@@ -1672,7 +1680,14 @@ bool Directory::Publish(Owned& owned, const std::vector<Dependency>& removed, co
   if(collision)while(!collision_added.empty())collision->added.insert(collision_added.extract(collision_added.begin()));
   while (!staged.empty()) owned.insert(staged.extract(staged.begin()));
   Commit(std::move(prepared));
-  if(parameters)parameters->Commit(std::move(parameter_stage));
+  if (parameters) {
+    if (world.rank == 0 && SU2NativeGeometry::accepted_seam_splits &&
+        SU2NativeGeometry::MixedRoleClasses(parameters->Mobility()))
+      for (const auto& row : parameter_stage.added)
+        if (parameters->Geometry().FrozenSeamPoint(row.second.point.binding, parameters->Mobility()))
+          ++*SU2NativeGeometry::accepted_seam_splits;
+    parameters->Commit(std::move(parameter_stage));
+  }
   changed_vertices.swap(changed);
   changed_repair_supports.swap(changed_supports);
   ++stats.publications;

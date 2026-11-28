@@ -860,43 +860,165 @@ bool BoundaryParameterState::FrozenSeamPoint(Id id) const {
   const auto* point = Find(id);
   return point && geometry->FrozenSeamPoint(point->binding, mobility);
 }
+bool BoundaryParameterState::MixedSeamFaces(Id first, Id second) const {
+  const auto a = geometry->Reference().Get(first).marker;
+  const auto b = geometry->Reference().Get(second).marker;
+  return a != b && RoleClass(mobility.roles.at(a)) != RoleClass(mobility.roles.at(b));
+}
+
 bool BoundaryParameterState::FrozenSeamEdge(Edge edge) const {
   if (!MixedRoleClasses(mobility)) return false;
-  std::sort(edge.begin(), edge.end());
-  if (!edge_counts.count(edge)) return false;
-  return geometry->FrozenSeamEdge(records.at(edge[0]).point.binding, records.at(edge[1]).point.binding, mobility);
+  const auto faces = IncidentFaces(edge);
+  return faces[0] && faces[1] && MixedSeamFaces(faces[0]->facet, faces[1]->facet);
 }
-void BoundaryParameterState::CheckFrozenSeamPoint(Node staged) const {
-  if (!FrozenSeamPoint(staged.id)) return;
-  const auto p = records.at(staged.id).point.node.p;
-  if (!EqualDouble(p.x, staged.p.x) || !EqualDouble(p.y, staged.p.y) || !EqualDouble(p.z, staged.p.z))
+
+namespace {
+bool SameSeamPosition(Point a, Point b) {
+  return EqualDouble(a.x, b.x) && EqualDouble(a.y, b.y) && EqualDouble(a.z, b.z);
+}
+
+using SeamIncidence = std::array<const SurfaceFace*, 2>;
+struct SeamSegment {
+  Edge ends;
+  SeamInterval interval;
+  std::array<State::EntityKey, 2> sides;
+};
+
+Edge SeamEdge(Id a, Id b) { return {std::min(a, b), std::max(a, b)}; }
+
+void AddSeamSide(SeamIncidence& faces, const SurfaceFace& face) {
+  if (!faces[0]) faces[0] = &face;
+  else if (!faces[1]) faces[1] = &face;
+  else RejectFrozenSeam();
+}
+
+template <class Lookup>
+void AddSeamSegment(const State& state, Edge edge, const SeamIncidence& faces, const Lookup& point,
+                    std::vector<SeamSegment>& segments) {
+  if (!faces[0] || !faces[1] || !state.MixedSeamFaces(faces[0]->facet, faces[1]->facet)) return;
+  auto interval = state.Geometry().FrozenSeamInterval(point(edge[0]).binding, point(edge[1]).binding, state.Mobility());
+  if (!interval) RejectFrozenSeam();
+  if (interval->first > interval->last) {
+    std::swap(interval->first, interval->last);
+    std::swap(edge[0], edge[1]);
+  }
+
+  // Side 0 follows increasing reference parameter. Side 1 runs against it.
+  std::array<bool, 2> found{};
+  SeamSegment segment{edge, *interval, {}};
+  for (const auto* face : faces) {
+    bool along = false, against = false;
+    for (unsigned k = 0; k < 3; ++k) {
+      const auto a = face->v[k], b = face->v[(k + 1) % 3];
+      along |= a == edge[0] && b == edge[1];
+      against |= a == edge[1] && b == edge[0];
+    }
+    if (along == against || found[against]) RejectFrozenSeam();
+    found[against] = true;
+    segment.sides[against] = state.Entity(face->facet);
+  }
+  segments.push_back(segment);
+}
+
+void VerifySeamSubdivision(std::vector<SeamSegment>& before, std::vector<SeamSegment>& after,
+                           std::vector<Id>& inserted) {
+  const auto order = [](const SeamSegment& a, const SeamSegment& b) {
+    return std::tie(a.interval.edge, a.interval.first, a.interval.last, a.ends) <
+           std::tie(b.interval.edge, b.interval.first, b.interval.last, b.ends);
+  };
+  std::sort(before.begin(), before.end(), order);
+  std::sort(after.begin(), after.end(), order);
+  std::vector<Id> consumed;
+  size_t next = 0;
+  for (const auto& parent : before) {
+    Id node = parent.ends[0];
+    double parameter = parent.interval.first;
+    do {
+      if (next == after.size()) RejectFrozenSeam();
+      const auto& child = after[next++];
+      if (child.interval.edge != parent.interval.edge || child.interval.first != parameter ||
+          child.ends[0] != node || child.interval.last > parent.interval.last || child.sides != parent.sides)
+        RejectFrozenSeam();
+      parameter = child.interval.last;
+      node = child.ends[1];
+      if (parameter < parent.interval.last) consumed.push_back(node);
+    } while (parameter < parent.interval.last);
+    if (node != parent.ends[1]) RejectFrozenSeam();
+  }
+  std::sort(inserted.begin(), inserted.end());
+  std::sort(consumed.begin(), consumed.end());
+  if (next != after.size() || consumed != inserted) RejectFrozenSeam();
+}
+
+void CheckNewSeamPoint(const State& state, const BoundaryPoint& point) {
+  if (point.binding.dimension != 1 || !SameSeamPosition(state.Geometry().Realize(point.binding), point.node.p))
     RejectFrozenSeam();
 }
-void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces) const {
-  if (!MixedRoleClasses(mobility)) return;
-  for (const auto& row : records) {
-    if (!geometry->FrozenSeamPoint(row.second.point.binding, mobility)) continue;
-    const auto point = points.find(row.first);
-    if (point == points.end() || !Equal(row.second.point, point->second)) RejectFrozenSeam();
-  }
-  for (const auto& row : points)
-    if (geometry->FrozenSeamPoint(row.second.binding, mobility) && !FrozenSeamPoint(row.first))
-      RejectFrozenSeam();
-  std::set<Edge> sides;
-  for (const auto& face : faces) for (unsigned k = 0; k < 3; ++k) {
-    const Id a = face.v[k], b = face.v[(k+1)%3];
-    if (!geometry->FrozenSeamEdge(points.at(a).binding, points.at(b).binding, mobility)) continue;
-    const Edge edge{std::min(a,b), std::max(a,b)};
-    bool same_side = false;
-    for (const auto* previous : IncidentFaces(edge)) if (previous)
-      for (unsigned i = 0; i < 3; ++i)
-        if (a == previous->v[i] && b == previous->v[(i+1)%3])
-          same_side = Entity(previous->facet) == Entity(face.facet);
-    if (!same_side || !sides.insert({a,b}).second) RejectFrozenSeam();
-  }
-  for (const auto& row : edge_counts) if (FrozenSeamEdge(row.first) &&
-      (!sides.count(row.first) || !sides.count({row.first[1], row.first[0]}))) RejectFrozenSeam();
+}  // namespace
+
+void BoundaryParameterState::CheckFrozenSeamPoint(Node staged) const {
+  if (FrozenSeamPoint(staged.id) && !SameSeamPosition(Find(staged.id)->node.p, staged.p)) RejectFrozenSeam();
 }
+
+void BoundaryParameterState::CheckNewSeamCoordinates(Node staged, const Publication& prepared) const {
+  const auto found = prepared.added.find(staged.id);
+  if (found == prepared.added.end()) return;
+  const auto& point = found->second.point;
+  if (geometry->FrozenSeamPoint(point.binding, mobility) && !SameSeamPosition(point.node.p, staged.p))
+    RejectFrozenSeam();
+}
+
+void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces,
+                                              const BoundaryPoints* split_overlay) const {
+  if (!MixedRoleClasses(mobility)) return;
+  const auto check_points = [&](const auto& initial, const auto& get) {
+    for (const auto& row : initial) {
+      const auto& old = get(row.second);
+      if (!geometry->FrozenSeamPoint(old.binding, mobility)) continue;
+      const auto point = points.find(row.first);
+      if (point == points.end() || !Equal(old, point->second)) RejectFrozenSeam();
+    }
+  };
+  check_points(records, [](const Entry& row) -> const BoundaryPoint& { return row.point; });
+  if (split_overlay)
+    check_points(*split_overlay, [](const BoundaryPoint& point) -> const BoundaryPoint& { return point; });
+
+  std::map<Edge, SeamIncidence> incidence;
+  for (const auto& face : faces)
+    for (unsigned k = 0; k < 3; ++k)
+      AddSeamSide(incidence[SeamEdge(face.v[k], face.v[(k + 1) % 3])], face);
+  std::vector<SeamSegment> before, after;
+  for (const auto& row : edge_counts)
+    AddSeamSegment(*this, row.first, IncidentFaces(row.first),
+                   [&](Id id) -> const BoundaryPoint& { return records.at(id).point; }, before);
+  for (const auto& row : incidence)
+    AddSeamSegment(*this, row.first, row.second, [&](Id id) -> const BoundaryPoint& { return points.at(id); }, after);
+  std::vector<Id> inserted;
+  for (const auto& row : points) if (!records.count(row.first) && geometry->FrozenSeamPoint(row.second.binding, mobility)) {
+    if (row.first != row.second.node.id) RejectFrozenSeam();
+    CheckNewSeamPoint(*this, row.second);
+    inserted.push_back(row.first);
+  }
+  VerifySeamSubdivision(before, after, inserted);
+}
+
+void BoundaryParameterState::CheckSeamSplit(Edge edge, const std::array<SurfaceFace, 2>& parents,
+                                           const std::array<SurfaceFace, 4>& children,
+                                           const BoundaryPoints& points, Id inserted) const {
+  const auto lookup = [&](Id id) -> const BoundaryPoint& { return points.at(id); };
+  CheckNewSeamPoint(*this, lookup(inserted));
+  std::vector<SeamSegment> before, after;
+  AddSeamSegment(*this, edge, {&parents[0], &parents[1]}, lookup, before);
+  for (Id end : edge) {
+    SeamIncidence sides{};
+    for (const auto& face : children)
+      if (std::find(face.v.begin(), face.v.end(), end) != face.v.end()) AddSeamSide(sides, face);
+    AddSeamSegment(*this, SeamEdge(end, inserted), sides, lookup, after);
+  }
+  std::vector<Id> new_point{inserted};
+  VerifySeamSubdivision(before, after, new_point);
+}
+
 std::pair<size_t, size_t> BoundaryParameterState::FrozenSeamCounts() const {
   std::pair<size_t, size_t> counts{};
   if (!MixedRoleClasses(mobility)) return counts;
@@ -1008,10 +1130,11 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
     size_t new_retained_features=0;
     if(EntityGeometry())for(const auto& row:delta.traces)
       new_retained_features+=edge_counts.count(row.first)&&!coverage.traces.count(row.first);
-    using SeamSide = std::tuple<Edge, EntityKey, bool>;
     const bool mixed_classes = MixedRoleClasses(mobility);
-    const auto seam_bytes = mixed_classes ? transfer_memory::Mul(transfer_memory::Mul(3, faces.size()),
-        sizeof(std::pair<const SeamSide, int64_t>) + 4 * sizeof(void*)) : 0;
+    const auto seam_bytes = mixed_classes ? transfer_memory::Add(
+        transfer_memory::Mul(transfer_memory::Mul(3, faces.size()),
+            sizeof(std::pair<const Edge, SeamIncidence>) + 4 * sizeof(void*) + 4 * sizeof(SeamSegment)),
+        transfer_memory::Mul(edits.size(), 4 * sizeof(Id))) : 0;
     const size_t bound=transfer_memory::Add(caller,ResidentBytes(),transfer_memory::Mul(inherited_bytes,4),transfer_memory::Mul(edits.size(),2048),transfer_memory::Mul(faces.size(),8192),transfer_memory::Mul(BoundaryCoverageBytes(delta),8),index_bytes,
         transfer_memory::Mul(new_retained_features,1024),seam_bytes);
     if(bound==SIZE_MAX || bound>ceiling)throw std::length_error("Boundary parameter publication exceeds storage admission.");
@@ -1022,8 +1145,10 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
     for(const auto& edit:edits) {
       const auto& p=edit.point;const auto old=records.find(p.node.id);
       if(edit.revision!=revision || !changed.insert(p.node.id).second)throw std::invalid_argument("Stale/duplicate boundary parameter edit.");
-      if (mixed_classes && ((old != records.end() && geometry->FrozenSeamPoint(old->second.point.binding, mobility)) ||
-          (edit.insert && geometry->FrozenSeamPoint(p.binding, mobility)))) RejectFrozenSeam();
+      if (mixed_classes && old != records.end() && geometry->FrozenSeamPoint(old->second.point.binding, mobility))
+        RejectFrozenSeam();
+      if (mixed_classes && edit.insert && geometry->FrozenSeamPoint(p.binding, mobility))
+        CheckNewSeamPoint(*this, p);
       if(edit.insert) {
         if(old!=records.end() || !geometry->Admissible(p.binding,p.node.p))throw std::invalid_argument("Boundary parameter insertion conflicts with its identity/geometry.");
         if(!staged.added.emplace(p.node.id,Entry{p,0}).second)throw std::invalid_argument("Duplicate boundary parameter insertion.");
@@ -1052,21 +1177,42 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
         if(staged.removed.count(id))throw std::invalid_argument("New physical face retains an erased boundary point.");}
       const auto p=Find(id);if(!p)throw std::invalid_argument("Physical face has no boundary parameter binding.");return *p;
     };
-    if (mixed_classes) {
-      std::map<SeamSide, int64_t> seam_changes;
-      for (const auto& face : faces) for (unsigned k = 0; k < 3; ++k) {
-        const Id a = face.nodes[k], b = face.nodes[(k+1)%3];
-        if (geometry->FrozenSeamEdge(point(a, face.insert).binding, point(b, face.insert).binding, mobility))
-          seam_changes[{{std::min(a,b), std::max(a,b)}, Entity(face.facet), a < b}] += face.insert ? 1 : -1;
-      }
-      for (const auto& row : seam_changes) if (row.second != 0) RejectFrozenSeam();
-    }
+    bool changed_anchor = false;
     for(const auto& change:faces)if(change.insert) {
       const auto key=FaceKey(change.nodes);const auto retained=surface.find(key);
       if(retained!=surface.end()&&retained->second.v==FaceOrder(change.nodes)&&retained->second.facet!=change.facet&&
-         (!EntityGeometry()||Entity(retained->second.facet)!=Entity(change.facet)))throw std::invalid_argument("Retained physical face changes its immutable anchor.");
+         (!EntityGeometry()||Entity(retained->second.facet)!=Entity(change.facet))) {
+        if (!mixed_classes) throw std::invalid_argument("Retained physical face changes its immutable anchor.");
+        changed_anchor = true;
+      }
       if((surface.count(key)&&!staged.surface_removed.count(key)) || !staged.surface_added.emplace(key,SurfaceFace{FaceOrder(change.nodes),change.facet}).second)
         throw std::invalid_argument("New parameter topology repeats an accepted face.");
+    }
+    if (mixed_classes) {
+      // Reassemble both actual sides of every affected edge, including retained incident faces.
+      std::map<Edge, SeamIncidence> after_faces;
+      for (const auto& face : faces)
+        for (unsigned k = 0; k < 3; ++k)
+          after_faces.try_emplace(SeamEdge(face.nodes[k], face.nodes[(k + 1) % 3]));
+      for (const auto& row : staged.surface_added) {
+        const auto& face = row.second;
+        for (unsigned k = 0; k < 3; ++k)
+          AddSeamSide(after_faces.at(SeamEdge(face.v[k], face.v[(k + 1) % 3])), face);
+      }
+      std::vector<SeamSegment> before, after;
+      for (auto& row : after_faces) {
+        const auto old = IncidentFaces(row.first);
+        AddSeamSegment(*this, row.first, old, [&](Id id) -> const BoundaryPoint& { return point(id, false); }, before);
+        for (const auto* face : old)
+          if (face && !staged.surface_removed.count(FaceKey(face->v))) AddSeamSide(row.second, *face);
+        AddSeamSegment(*this, row.first, row.second,
+                       [&](Id id) -> const BoundaryPoint& { return point(id, true); }, after);
+      }
+      std::vector<Id> inserted;
+      for (const auto& row : staged.added)
+        if (geometry->FrozenSeamPoint(row.second.point.binding, mobility)) inserted.push_back(row.first);
+      VerifySeamSubdivision(before, after, inserted);
+      if (changed_anchor) throw std::invalid_argument("Retained physical face changes its immutable anchor.");
     }
     std::map<Id,int64_t> degree;
     const bool atlas=!EntityGeometry()&&(AtlasActive(*this)||!delta.faces.empty()||!delta.traces.empty());
@@ -1783,14 +1929,20 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
     auto find=[&](Id id)->const BoundaryPoint& {const auto local=parameter_view->local.find(id);if(local!=parameter_view->local.end())return local->second;
       const auto* old=state.Find(id);if(!old)throw std::invalid_argument("Entity edge lost an endpoint association.");return *old;};
     const EdgeTrace* curve=nullptr;Edge key{};
+    std::optional<SeamInterval> seam;
     if(edge){key=*edge;std::sort(key.begin(),key.end());
-      if (MixedRoleClasses(state.Mobility()) &&
-          state.Geometry().FrozenSeamEdge(find(key[0]).binding, find(key[1]).binding, state.Mobility()))
-        RejectFrozenSeam();
       const auto local=parameter_view->coverage.traces.find(key);const auto accepted=state.Coverage().traces.find(key);
-      curve=local!=parameter_view->coverage.traces.end()?&local->second:accepted!=state.Coverage().traces.end()?&accepted->second:nullptr;}
+      curve=local!=parameter_view->coverage.traces.end()?&local->second:accepted!=state.Coverage().traces.end()?&accepted->second:nullptr;
+      if (MixedRoleClasses(state.Mobility()) && incident.size() == 2 &&
+          state.MixedSeamFaces(*incident.begin(), *incident.rbegin())) {
+        seam = state.Geometry().FrozenSeamInterval(find(key[0]).binding, find(key[1]).binding, state.Mobility());
+        if (!seam || !curve) RejectFrozenSeam();
+      }
+    }
     if(curve) {
-      if(!ProposeFeaturePoint(state.Geometry(),state.Mobility(),{*curve},find(key[0]).node.p,find(key[1]).node.p,point,projected,budget,reason))throw std::invalid_argument(reason);
+      if (!ProposeFeaturePoint(state.Geometry(), state.Mobility(), {*curve}, find(key[0]).node.p, find(key[1]).node.p,
+                               point, projected, budget, reason, seam ? &*seam : nullptr))
+        throw std::invalid_argument(reason);
     } else {
       std::vector<const BoundaryPoint*> associations;
       if(edge)associations={&find((*edge)[0]),&find((*edge)[1])};
@@ -1803,7 +1955,7 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
       const auto previous=state.Geometry().FacetPoint(hint,.25,.25);
       const auto projection=ProjectEntitySurface(state,point.p,previous,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
     }
-    if (state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
+    if (!seam && state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
     parameter_view->Insert(projected);return projected.node;
   }
   const auto binding=ProposedBinding(point.p,incident);point.p=parameter_view->accepted->Geometry().Realize(binding);

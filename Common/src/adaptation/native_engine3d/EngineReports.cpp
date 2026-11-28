@@ -888,6 +888,30 @@ void EngineReports::EmitStageRows(EngineContext& context, const char* stage, con
                                     : SU2NativeGeometry::MappedFacetReference::GeometryStats{};
   auto& out = NativeStagePrefix(context, stage, p, state, atlas_budget, face_pieces, trace_pieces, limbs, g);
   NativeStageSuffix(out, context, g);
+  if (state && SU2NativeGeometry::MixedRoleClasses(state->Mobility()) && std::string(stage) == "exit") {
+    const auto& edges = context.census.selection->census.edges;
+    size_t above = 0;
+    for (const auto& row : edges) above += row.second.measure.length > MaximumMetricEdge;
+    out << "NATIVE3D_SIZE_CENSUS rank=" << world.rank << " stage=exit above=" << above
+        << " complete=" << (p.census_complete && p.cache_consistent) << '\n';
+    for (const auto& row : edges) {
+      const auto length = row.second.measure.length;
+      if (length <= MaximumMetricEdge) continue;
+      const auto faces = state->IncidentFaces(row.first);
+      out << "NATIVE3D_SIZE_EDGE rank=" << world.rank << " stage=exit a=" << row.first[0] << " b=" << row.first[1]
+          << " length=" << length << " markers=";
+      if (faces[0] && faces[1]) {
+        const auto a = std::get<2>(state->Entity(faces[0]->facet)), b = std::get<2>(state->Entity(faces[1]->facet));
+        out << std::min(a, b);
+        if (a != b) out << ',' << std::max(a, b);
+      } else if (faces[0] || faces[1]) {
+        out << std::get<2>(state->Entity((faces[0] ? faces[0] : faces[1])->facet));
+      } else {
+        out << '-';
+      }
+      out << " seam=" << (faces[0] && faces[1] && state->MixedSeamFaces(faces[0]->facet, faces[1]->facet)) << '\n';
+    }
+  }
   if (std::string(stage) == "length_split_exit")
     for (const auto& edge : edge_progress.top)
       std::cout << "NATIVE3D_EDGE rank=" << world.rank << " generation=" << stats.split_generation
