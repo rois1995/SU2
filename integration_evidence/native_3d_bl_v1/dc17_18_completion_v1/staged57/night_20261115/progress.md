@@ -2940,3 +2940,7 @@ TOL2 frozen source checkpoint 3193f601e9 pushed. Build687 launched at 15:32:12 C
 TOL2 build687 passed all 73 actions in 723.719 s. No compiler warnings. Solver db8ba5c6ac4d7895678134e94973dcfeeb4d7cdbb0d4fa6f15b239d8c68aa446. Normal test driver 219e77237d2ed72b472c42620382379d4b8c18b2ea567db78c0dca4c898cec6a. Build terminal. The one focused supervisor su2-tol2-fixtures687 launched at 15:44:48 CET after a clean host check.
 
 TOL2 build687 focused fixtures passed. Repeated engine and local splits stayed on their live reference intervals, topology and staged coordinate negatives rejected, and the two-split local surface installed. Local outward heights 9.88131e-324 and 0. Maximum directed bounds 0.005524272 / 0.011048544 on marker 0 (0.02), and 0.005524272 / 0.018068727 on marker 1 (0.04). Next the scalar scoped standing set.
+
+TOL2 fixture checkpoint adf36adf59 pushed. The sole scoped supervisor su2-tol2-scoped687 launched at 15:45:21 CET after host preflight with 38,989 MiB available and no other owned or reviewer workload. Next the 12 scalar scoped parts, stopping on the first failed result.
+
+TOL2 build687 G1 passed the reference comparison at 1, 2 and 4 ranks with 375 / 114 / 228 matching records. Scalar G2 is next under the same scoped supervisor.
