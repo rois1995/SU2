@@ -2944,3 +2944,7 @@ TOL2 build687 focused fixtures passed. Repeated engine and local splits stayed o
 TOL2 fixture checkpoint adf36adf59 pushed. The sole scoped supervisor su2-tol2-scoped687 launched at 15:45:21 CET after host preflight with 38,989 MiB available and no other owned or reviewer workload. Next the 12 scalar scoped parts, stopping on the first failed result.
 
 TOL2 build687 G1 passed the reference comparison at 1, 2 and 4 ranks with 375 / 114 / 228 matching records. Scalar G2 is next under the same scoped supervisor.
+
+TOL2 G2 host observation at 16:06 CET. Host load average 41.65 / 26.51 / 13.64 on eight CPUs, with the six owned SU2 ranks at nice 19 and unrelated editor and browser processes visible. The controller remains live and the observed contention is recorded as R1 permits.
+
+TOL2 scalar G2 passed exact integer and modeled-storage/work rows, decisions and required timer calls. All six rank counts matched 480 / 473 / 346 / 263 / 469 / 464, with zero upper refinements. The controller recorded 483.758 s with unrelated host contention. GQ is next under the same supervisor.
