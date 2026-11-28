@@ -1,0 +1,51 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 687,
+  "exit_code": 0,
+  "base": "50f19e926e",
+  "baseline_build": 686,
+  "source_commit": "3193f601e9f3ec99fcdccb930e3ce323762103c7",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/adaptation/CNativeAffineReference.hpp",
+    "Common/include/adaptation/CNativeBoundaryParameters3D.hpp",
+    "Common/include/adaptation/CNativeCurvedAtlas3D.hpp",
+    "Common/include/adaptation/CNativeLocalSurface3D.hpp",
+    "Common/src/CConfig.cpp",
+    "Common/src/adaptation/CNativeAffineReference.cpp",
+    "Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+    "Common/src/adaptation/CNativeCurvedAtlas3D.cpp",
+    "Common/src/adaptation/CNativeDistributed3D.cpp",
+    "Common/src/adaptation/native_engine3d/EngineReports.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp",
+    "UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp",
+    "config_template.cfg"
+  ],
+  "source_pins_sha256": "9e7c0949dc4057ae01d794c675ecf408464dfddd0c3ce4fbfdf893d2cc2f2429",
+  "production_diff_sha256": "4532e63d9e3b193930ff4949c7520bca692c80e9486f0ef89210d120427c3c4d",
+  "graph_before": {
+    "build.ninja": "58eba870aa83b4d8fbcabae3a2f09ebaa11e6a5605a9b2ebe217da7f507b6d3a",
+    "compile_commands.json": "c9182e951dd6e19fddda1a7d18c184a132f5b3a022248d07a884a50f62961929"
+  },
+  "graph_after": {
+    "build.ninja": "58eba870aa83b4d8fbcabae3a2f09ebaa11e6a5605a9b2ebe217da7f507b6d3a",
+    "compile_commands.json": "c9182e951dd6e19fddda1a7d18c184a132f5b3a022248d07a884a50f62961929"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "db8ba5c6ac4d7895678134e94973dcfeeb4d7cdbb0d4fa6f15b239d8c68aa446",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "219e77237d2ed72b472c42620382379d4b8c18b2ea567db78c0dca4c898cec6a",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 1282018,
+      "start_ticks": 136864258
+    },
+    "returncode": 0,
+    "elapsed_seconds": 723.7185914516449,
+    "terminal": true
+  }
+}

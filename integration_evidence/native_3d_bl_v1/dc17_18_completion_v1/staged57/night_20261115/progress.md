@@ -2934,3 +2934,7 @@ CL3 natural exit 0 after 1703.532 s with all six wait4 and terminal process rece
 TOL2 opened from 50f19e926e after terminal TOL1 and CL3. Verified the signed SHA and copied the input. R4 completed in TOL2/reports/source_check.md. Confirmed 64/64 input edges individually on the original reference seam, with the three CL3 overlength edges. Next implement only reference-interval splits, publication checks and required print-only reports.
 
 TOL2 candidate frozen after R4 checkpoint fe462026ff. The production and focused fixture source is sealed in TOL2/production.diff. Section 3 and CL4 controllers passed offline pin, configuration and reporting self-checks. Next build687 and the frozen-binary seam fixture cohort.
+
+TOL2 frozen source checkpoint 3193f601e9 pushed. Build687 launched at 15:32:12 CET under su2-tol2-build687, nice 19, with 38,123 MiB available and no matching heavy process or reviewer unit. Next verify terminal build and both binary pins before the focused fixture cohort.
+
+TOL2 build687 passed all 73 actions in 723.719 s. No compiler warnings. Solver db8ba5c6ac4d7895678134e94973dcfeeb4d7cdbb0d4fa6f15b239d8c68aa446. Normal test driver 219e77237d2ed72b472c42620382379d4b8c18b2ea567db78c0dca4c898cec6a. Build terminal. The one focused supervisor su2-tol2-fixtures687 launched at 15:44:48 CET after a clean host check.
