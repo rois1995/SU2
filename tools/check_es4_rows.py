@@ -7,22 +7,38 @@ import math
 from pathlib import Path
 
 
-def records(directory, name, ranks, keys, duplicate=False):
-    out = {}
+def same_weights(a, b):
+    return a.keys() == b.keys() and all(
+        math.isclose(a[field], b[field], rel_tol=1e-12, abs_tol=1e-14) for field in a
+    )
+
+
+def records(directory, name, ranks, keys, variant="", locations=None, reference=None):
+    out, seen = {}, {}
+    suffix = f"{variant}_" if variant else ""
     for rank in range(ranks):
-        path = directory / f"es4_{name}_{ranks}_{rank}.csv"
+        path = directory / f"es4_{name}_{suffix}{ranks}_{rank}.csv"
         with path.open(newline="") as table:
             for row in csv.DictReader(table):
                 key = tuple(int(row.pop(field)) for field in keys)
+                if name == "weights":
+                    fields = {"a_i", "a_k"} if variant else {"a"}
+                    if row.keys() != fields or key[0] >= key[1]:
+                        raise ValueError(f"{path}: invalid weight columns or endpoints at {key}")
                 values = {field: float(value) for field, value in row.items()}
                 if not all(math.isfinite(value) for value in values.values()):
                     raise ValueError(f"{path}: nonfinite data at {key}")
-                if key in out and (not duplicate or
-                                   not math.isclose(out[key]["a"], values["a"], rel_tol=1e-12)):
+                if reference is not None and (key not in reference or not same_weights(reference[key], values)):
+                    raise ValueError(f"{path}: coupling {key} differs from serial")
+                copies = seen.setdefault(key, set())
+                if rank in copies or (key in out and (name != "weights" or not same_weights(out[key], values))):
                     raise ValueError(f"{path}: inconsistent duplicate {key}")
+                copies.add(rank)
                 out[key] = values
     if not out:
         raise ValueError(f"no records for {name} at {ranks} ranks")
+    if locations is not None:
+        locations.update(seen)
     return out
 
 
@@ -48,21 +64,39 @@ def compare_rows(serial, parallel):
           f"legacy sensor max difference {sensor_max:.3e} | second difference max difference {second_max:.3e} (diagnostics)")
 
 
+def compare_variant(serial_dir, parallel_dir, variant):
+    owners, copies = {}, {}
+    compare_rows(
+        records(serial_dir, "rows", 1, ("id",), variant),
+        records(parallel_dir, "rows", 2, ("id",), variant, owners),
+    )
+    keys = ("i", "k", "split")
+    serial = records(serial_dir, "weights", 1, keys, variant)
+    parallel = records(parallel_dir, "weights", 2, keys, variant, copies, serial)
+    if serial.keys() != parallel.keys():
+        raise ValueError("serial and two-rank global coupling IDs differ")
+    for key in serial:
+        if copies[key] != (owners[(key[0],)] | owners[(key[1],)]):
+            raise ValueError(f"coupling {key}: missing or unexpected rank copy")
+    print(f"{variant or 'NONE'}: {len(serial)} true/split coupling weights agree by global endpoint IDs")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", type=Path)
     parser.add_argument("parallel", type=Path)
+    parser.add_argument("--variant", action="append",
+                        choices=("NONE", "DIAGONAL_MATCH", "TENSOR_WEIGHTS", "WALL_LINEAR_GHOST"))
     args = parser.parse_args()
-    compare_rows(records(args.serial, "rows", 1, ("id",)), records(args.parallel, "rows", 2, ("id",)))
-    keys = ("i", "k", "split")
-    serial = records(args.serial, "weights", 1, keys)
-    parallel = records(args.parallel, "weights", 2, keys, duplicate=True)
-    if serial.keys() != parallel.keys():
-        raise ValueError("serial and two-rank global coupling IDs differ")
-    for key, row in serial.items():
-        if not math.isclose(row["a"], parallel[key]["a"], rel_tol=1e-12):
-            raise ValueError(f"coupling {key}: weights differ")
-    print(f"{len(serial)} true/split coupling weights agree by global endpoint IDs")
+    variants = args.variant
+    if variants is None:
+        variants = ["NONE"] if (args.serial / "es4_rows_1_0.csv").exists() else []
+        if any(args.serial.glob("es4_rows_*_1_0.csv")):
+            variants += ["DIAGONAL_MATCH", "TENSOR_WEIGHTS", "WALL_LINEAR_GHOST"]
+    if not variants:
+        parser.error("no serial ES4 rows found")
+    for variant in variants:
+        compare_variant(args.serial, args.parallel, "" if variant == "NONE" else variant)
 
 
 if __name__ == "__main__":

@@ -1008,6 +1008,17 @@ static const MapType<std::string, ENUM_GUST_DIR> Gust_Dir_Map = {
   MakePair("Z_DIR", Z_DIR)
 };
 
+enum class ES4_VARIANT { NONE, REFERENCE_STATE_J, DIAGONAL_MATCH, TENSOR_WEIGHTS, WALL_LINEAR_GHOST, LEGACY_JACOBIAN };
+
+static const MapType<std::string, ES4_VARIANT> ES4_Variant_Map = {
+  MakePair("NONE", ES4_VARIANT::NONE)
+  MakePair("REFERENCE_STATE_J", ES4_VARIANT::REFERENCE_STATE_J)
+  MakePair("DIAGONAL_MATCH", ES4_VARIANT::DIAGONAL_MATCH)
+  MakePair("TENSOR_WEIGHTS", ES4_VARIANT::TENSOR_WEIGHTS)
+  MakePair("WALL_LINEAR_GHOST", ES4_VARIANT::WALL_LINEAR_GHOST)
+  MakePair("LEGACY_JACOBIAN", ES4_VARIANT::LEGACY_JACOBIAN)
+};
+
 // If you add to ENUM_CENTERED, you must also add the option to ENUM_CONVECTIVE
 /*!
  * \brief Types of centered spatial discretizations

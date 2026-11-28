@@ -347,7 +347,15 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     for (auto i = 0ul; i < nPointDomain; ++i) nodes->ESFourthBoundary(i) = geometry->nodes->GetPhysicalBoundary(i);
     CommPointData(geometry, config, nodes->ESFourthBoundary.data(), 1);
     nodes->ESFourthEdgeWeight.resize(geometry->GetnEdge());
-    nodes->ESFourthNodal.resize(nPoint, nVar + 1);
+    ESFourthVariant = config->GetJST_ES4_Variant();
+    const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
+    const bool tensor = ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS;
+    const bool ghost = ESFourthVariant == ES4_VARIANT::WALL_LINEAR_GHOST;
+    nodes->ESFourthNodal.resize(nPoint, nVar + 1 + match);
+    if (match) ESFourthJSTDiagonal.resize(nPointDomain);
+    if (tensor || ghost) nodes->ESFourthEdgeWeightK.resize(geometry->GetnEdge());
+    if (tensor) nodes->ESFourthNodeData.resize(nPoint, nDim * (nDim + 1) / 2 + 1);
+    if (ghost) nodes->ESFourthNodeData.resize(nPoint, 4);
     ESFourthW.resize(nPoint, nVar);
   }
 
@@ -1979,6 +1987,8 @@ void CEulerSolver::Centered_Residual(CGeometry *geometry, CSolver **solver_conta
   }
   if (config->GetJST_Entropy_Fourth(iMesh)) {
     SetEntropyFourthWeights(*geometry, *config, turbMatched);
+    if (ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS) FitEntropyFourthTensors(geometry, config);
+    if (ESFourthVariant == ES4_VARIANT::WALL_LINEAR_GHOST) SetEntropyFourthWallGhosts(geometry, config);
     SetEntropyFourthNodal(geometry, config);
   }
   EdgeFluxResidual(geometry, solver_container, config);
@@ -2117,18 +2127,33 @@ void CEulerSolver::PrepareP1SplitPairs(const CGeometry& geometry, bool meanDiss,
 }
 
 void CEulerSolver::AddEntropyFourthPair(unsigned long pair, unsigned long i, unsigned long k, su2double* flux,
-                                       bool implicit, const P1PairJST::Params& par, su2double (*jac_i)[P1PairJST::MAX_NVAR],
+                                       bool implicit, const P1PairJST::Params& par, const su2double* normal, su2double share,
+                                       const su2double* shareFactor, su2double (*jac_i)[P1PairJST::MAX_NVAR],
                                        su2double (*jac_k)[P1PairJST::MAX_NVAR]) const {
   const su2double a = ESFourthPairWeight(pair);
-  if (a == 0.0) return;
+  if (a == 0.0 && (!implicit || ESFourthVariant != ES4_VARIANT::LEGACY_JACOBIAN)) return;
   const auto& boundary = nodes->ESFourthBoundary;
   const auto& nodal = nodes->ESFourthNodal;
   const auto s_ik = JSTEntropyFourth::StencilFlag(boundary(i), boundary(k));
   const auto s_ki = JSTEntropyFourth::StencilFlag(boundary(k), boundary(i));
-  JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ik, s_ki, nodal[i], nodal[k], flux);
+  if (a != 0.0) JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ik, s_ki, nodal[i], nodal[k], flux);
   if (implicit) {
     su2double d_i, d_k;
-    JSTEntropyFourth::JacobianCoefficients(a, s_ik, s_ki, nodal(i, nVar), nodal(k, nVar), d_i, d_k);
+    if (ESFourthVariant == ES4_VARIANT::LEGACY_JACOBIAN) {
+      /*--- J1 adds chi (n_i + pi), with chi from the shared radius and masked eps4.
+       * AddPairDissipation adds the unmasked eps2Jac term, including on a = 0 pairs. ---*/
+      const auto& Ni = P1SplitJSTNodes[i];
+      const auto& Nk = P1SplitJSTNodes[k];
+      const auto radius = P1PairJST::SpectralRadius(nDim, Ni, Nk, normal);
+      const auto chi = P1PairJST::FourthCoefficient(par, Ni, Nk, radius, share, shareFactor);
+      d_i = chi * (Ni.nNeighbor + share);
+      d_k = chi * (Nk.nNeighbor + share);
+    } else if (ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH) {
+      JSTEntropyFourth::DirectedJacobianCoefficients(a, a, s_ik, s_ki, nodal(i, nVar), nodal(k, nVar),
+                                                     nodal(i, nVar + 1), nodal(k, nVar + 1), d_i, d_k);
+    } else {
+      JSTEntropyFourth::JacobianCoefficients(a, s_ik, s_ki, nodal(i, nVar), nodal(k, nVar), d_i, d_k);
+    }
     P1PairJST::AddSurrogateJacobian(nDim, par.gamma, P1SplitJSTNodes[i].vel, par.fixFactor * d_i, jac_i);
     P1PairJST::AddSurrogateJacobian(nDim, par.gamma, P1SplitJSTNodes[k].vel, -par.fixFactor * d_k, jac_k);
   }
@@ -2263,7 +2288,8 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
             const auto& Nk = P1SplitJSTNodes[kPoint];
             P1PairJST::AddPairDissipation(nDim, jst, Ni, Nk, dissNormal, flux, implicit, dissJac_i, dissJac_k,
                                          share, cachedPair ? &cachedPair->shareFactor : nullptr, false);
-            AddEntropyFourthPair(iSplit, iPoint, kPoint, flux, implicit, jst, dissJac_i, dissJac_k);
+            AddEntropyFourthPair(iSplit, iPoint, kPoint, flux, implicit, jst, dissNormal, share,
+                                 cachedPair ? &cachedPair->shareFactor : nullptr, dissJac_i, dissJac_k);
           } else if (cachedPair) {
             P1PairJST::AddPairDissipation(nDim, jst, P1SplitJSTNodes[iPoint], P1SplitJSTNodes[kPoint], dissNormal,
                                          flux, implicit, dissJac_i, dissJac_k, share, &cachedPair->shareFactor);
@@ -2704,6 +2730,10 @@ void CEulerSolver::SetEntropyFourthWeights(const CGeometry& geometry, const CCon
   const bool meanDiss = config.GetEdge_Form_P1() && config.GetEdge_Form_P1_Mixed_Diss_Mean();
   const P1PairJST::Params par{Gamma, config.GetKappa_2nd_Flow(), config.GetKappa_4th_Flow(),
                              config.GetCent_Jac_Fix_Factor(), config.GetJST_Weak_Wall_Diss()};
+  const bool tensor = ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS;
+  const bool ghost = ESFourthVariant == ES4_VARIANT::WALL_LINEAR_GHOST;
+  auto unmasked = par;
+  unmasked.weakWall = false;
   const auto& splitNodes = geometry.edges->GetSplitNodes();
   SU2_OMP_SAFE_GLOBAL_ACCESS(
     P1SplitJSTNodes.resize(nPoint);
@@ -2719,13 +2749,21 @@ void CEulerSolver::SetEntropyFourthWeights(const CGeometry& geometry, const CCon
     const auto i = geometry.edges->GetNode(e, 0), k = geometry.edges->GetNode(e, 1);
     auto& a = nodes->ESFourthEdgeWeight(e);
     a = 0.0;
+    if (tensor || ghost) nodes->ESFourthEdgeWeightK(e) = 0.0;
     if (i >= nPointDomain && k >= nPointDomain) continue;
     const auto& Ni = P1SplitJSTNodes[i];
     const auto& Nk = P1SplitJSTNodes[k];
     const auto* normal = aligned ? geometry.edges->GetFormNormal()[e] : geometry.edges->GetNormal(e);
     const auto radius = P1PairJST::TrueEdgeRadius(nDim, Ni, Nk, normal, projected, geometry.nodes->GetCoord(i),
                                                 geometry.nodes->GetCoord(k));
-    a = JSTEntropyFourth::CouplingWeight(P1PairJST::FourthCoefficient(par, Ni, Nk, radius));
+    const auto chi = P1PairJST::FourthCoefficient(par, Ni, Nk, radius);
+    a = JSTEntropyFourth::CouplingWeight(chi);
+    /*--- Reuse end-1 storage until owner rows have consumed the pass-0 coefficients. ---*/
+    if (tensor) nodes->ESFourthEdgeWeightK(e) = chi;
+    if (ghost && Ni.wall != Nk.wall) {
+      const auto chiUnmasked = P1PairJST::FourthCoefficient(unmasked, Ni, Nk, radius);
+      nodes->ESFourthEdgeWeightK(e) = JSTEntropyFourth::CouplingWeight(chiUnmasked);
+    }
   }
   END_SU2_OMP_FOR
 
@@ -2751,57 +2789,362 @@ void CEulerSolver::SetEntropyFourthWeights(const CGeometry& geometry, const CCon
   END_SU2_OMP_FOR
 }
 
+namespace {
+bool ESFourthDirection(const CGeometry& geometry, unsigned long i, unsigned long k, su2double* t) {
+  const auto dim = geometry.GetnDim();
+  GeometryToolbox::Distance(dim, geometry.nodes->GetCoord(k), geometry.nodes->GetCoord(i), t);
+  const auto length = GeometryToolbox::Norm(dim, t);
+  if (!(length > 0.0) || !JSTEntropyFourth::IsFinite(length)) return false;
+  for (auto d = 0u; d < dim; ++d) t[d] /= length;
+  return true;
+}
+}  // namespace
+
+void CEulerSolver::FitEntropyFourthTensors(CGeometry* geometry, const CConfig* config) {
+  /*--- H2b fits owned K_i from raw chi in ESFourthEdgeWeightK. Exchange K_i and the last-column fit flag
+   * before setting the directed weights. ---*/
+  const auto nK = nDim * (nDim + 1) / 2;
+  auto& data = nodes->ESFourthNodeData;
+  SU2_OMP_FOR_STAT(omp_chunk_size)
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    std::vector<JSTEntropyFourth::Direction> directions;
+    std::vector<su2double> chi;
+    for (const auto e : geometry->nodes->GetEdges(i)) {
+      const auto rawChi = nodes->ESFourthEdgeWeightK(e);
+      if (rawChi == 0.0) continue;
+      const unsigned long ends[] = {geometry->edges->GetNode(e, 0), geometry->edges->GetNode(e, 1)};
+      JSTEntropyFourth::Direction t{};
+      if (!ESFourthDirection(*geometry, ends[0], ends[1], t.data())) continue;
+      directions.push_back(t);
+      chi.push_back(rawChi);
+    }
+    data(i, nK) = JSTEntropyFourth::FitNodalTensor(nDim, chi.size(), directions.data(), chi.data(), data[i]);
+    if (data(i, nK) == 0.0) std::fill_n(data[i], nK, su2double(0.0));
+  }
+  END_SU2_OMP_FOR
+  CommPointData(geometry, config, data.data(), nK + 1);
+  if (!ESFourthReported) {
+    SU2_OMP_SAFE_GLOBAL_ACCESS(
+      ReportEntropyFourthWeights(*geometry);
+      ESFourthReported = true;
+    )
+  }
+  SetEntropyFourthDirectedWeights(*geometry);
+}
+
+bool CEulerSolver::FindEntropyFourthGhostTarget(const CGeometry& geometry, const CEulerVariable& nodes,
+                                               unsigned long point, const su2double* direction, unsigned long& target) {
+  /*--- Interior non-wall source, non-wall target with cos <= -0.9. Break ties by the smaller global index. ---*/
+  if (nodes.ESFourthBoundary(point) != 0.0 || nodes.JSTWallNode(point) != 0.0) return false;
+  const auto dim = geometry.GetnDim();
+  const auto length = GeometryToolbox::Norm(dim, direction);
+  if (!(length > 0.0) || !JSTEntropyFourth::IsFinite(length)) return false;
+  bool found = false;
+  su2double best = -0.9;
+  for (const auto m : geometry.nodes->GetPoints(point)) {
+    if (nodes.JSTWallNode(m) != 0.0) continue;
+    su2double t[3];
+    if (!ESFourthDirection(geometry, point, m, t)) continue;
+    const su2double cosine = GeometryToolbox::DotProduct(dim, direction, t) / length;
+    const auto id = geometry.nodes->GetGlobalIndex(m);
+    if (cosine < best || (cosine == best && (!found || id < target))) {
+      best = cosine;
+      target = id;
+      found = true;
+    }
+  }
+  return found;
+}
+
+void CEulerSolver::SetEntropyFourthWallGhosts(CGeometry* geometry, const CConfig* config) {
+  /*--- W2 sums g_k = sum a^u_j and d_k = sum a^u_j t_j over weak-wall neighbours. FindEntropyFourthGhostTarget
+   * selects m_k. Row k of (k, m_k) uses a - g_k, adding g_k (w_k - w_g) to x_k with w_g = 2 w_k - w_m. ---*/
+  auto& data = nodes->ESFourthNodeData;
+  SU2_OMP_FOR_STAT(omp_chunk_size)
+  for (auto k = 0ul; k < nPointDomain; ++k) {
+    std::fill_n(data[k] + 1, 3, su2double(-1.0));
+    data(k, 0) = 0.0;
+    if (nodes->ESFourthBoundary(k) != 0.0 || nodes->JSTWallNode(k) != 0.0) continue;
+    su2double g = 0.0, direction[3] = {};
+    for (const auto e : geometry->nodes->GetEdges(k)) {
+      const unsigned long ends[] = {geometry->edges->GetNode(e, 0), geometry->edges->GetNode(e, 1)};
+      const auto s = ends[0] == k ? ends[1] : ends[0];
+      if (nodes->JSTWallNode(s) == 0.0) continue;
+      su2double t[3];
+      if (!ESFourthDirection(*geometry, k, s, t)) continue;
+      const auto a = nodes->ESFourthEdgeWeightK(e);
+      g += a;
+      for (auto d = 0u; d < nDim; ++d) direction[d] += a * t[d];
+    }
+    if (!(g > 0.0) || !JSTEntropyFourth::IsFinite(g)) continue;
+    data(k, 0) = g;
+    unsigned long target = 0;
+    if (FindEntropyFourthGhostTarget(*geometry, *nodes, k, direction, target))
+      JSTEntropyFourth::EncodeGhostTarget(target, data[k] + 1);
+  }
+  END_SU2_OMP_FOR
+  CommPointData(geometry, config, data.data(), 4);
+  SetEntropyFourthDirectedWeights(*geometry);
+  if (!ESFourthReported) {
+    SU2_OMP_SAFE_GLOBAL_ACCESS(
+      ReportEntropyFourthWeights(*geometry);
+      ESFourthReported = true;
+    )
+  }
+}
+
+void CEulerSolver::SetEntropyFourthDirectedWeights(const CGeometry& geometry) {
+  /*--- H2b uses alpha = sqrt(max(t^T K t, 0)) at fitted ends with chi > 0 and a elsewhere.
+   * W2 uses alpha^k = a - g_k when the decoded target is the other end. Halo-only edges keep zero weights. ---*/
+  const bool tensor = ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS;
+  const auto nK = nDim * (nDim + 1) / 2;
+  const auto& data = nodes->ESFourthNodeData;
+  SU2_OMP_FOR_STAT(omp_chunk_size)
+  for (auto e = 0ul; e < geometry.GetnEdge(); ++e) {
+    const unsigned long ends[] = {geometry.edges->GetNode(e, 0), geometry.edges->GetNode(e, 1)};
+    if (ends[0] >= nPointDomain && ends[1] >= nPointDomain) continue;
+    auto& a_i = nodes->ESFourthEdgeWeight(e);
+    auto& a_k = nodes->ESFourthEdgeWeightK(e);
+    const auto rawChi = a_k;
+    a_k = a_i;
+    if (tensor) {
+      su2double t[3] = {};
+      if (rawChi > 0.0 && !ESFourthDirection(geometry, ends[0], ends[1], t)) continue;
+      if (data(ends[0], nK) != 0.0) a_i = JSTEntropyFourth::TensorEdgeWeight(nDim, data[ends[0]], t, rawChi, a_i);
+      if (data(ends[1], nK) != 0.0) a_k = JSTEntropyFourth::TensorEdgeWeight(nDim, data[ends[1]], t, rawChi, a_k);
+    } else {
+      unsigned long target;
+      if (JSTEntropyFourth::DecodeGhostTarget(data[ends[0]] + 1, target) &&
+          target == geometry.nodes->GetGlobalIndex(ends[1]))
+        a_i -= data(ends[0], 0);
+      if (JSTEntropyFourth::DecodeGhostTarget(data[ends[1]] + 1, target) &&
+          target == geometry.nodes->GetGlobalIndex(ends[0]))
+        a_k -= data(ends[1], 0);
+    }
+  }
+  END_SU2_OMP_FOR
+}
+
+void CEulerSolver::ReportEntropyFourthWeights(const CGeometry& geometry) const {
+  const bool tensor = ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS;
+  const auto nK = nDim * (nDim + 1) / 2;
+  const auto& data = nodes->ESFourthNodeData;
+  unsigned long local[3] = {}, global[3] = {};
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    if (tensor) {
+      ++local[data(i, nK) != 0.0 ? 0 : 1];
+      if (data(i, nK) == 0.0) continue;
+    } else {
+      if (!(data(i, 0) > 0.0)) continue;
+      ++local[data(i, 1) >= 0.0 ? 0 : 1];
+    }
+    for (const auto e : geometry.nodes->GetEdges(i)) {
+      const unsigned long ends[] = {geometry.edges->GetNode(e, 0), geometry.edges->GetNode(e, 1)};
+      if (tensor) {
+        su2double t[3];
+        if (!(nodes->ESFourthEdgeWeightK(e) > 0.0) || !ESFourthDirection(geometry, ends[0], ends[1], t)) continue;
+        bool clipped = false;
+        JSTEntropyFourth::TensorWeight(nDim, data[i], t, &clipped);
+        local[2] += clipped;
+      } else {
+        const auto a = ends[0] == i ? nodes->ESFourthEdgeWeight(e) : nodes->ESFourthEdgeWeightK(e);
+        local[2] += a < 0.0;
+      }
+    }
+  }
+  SU2_MPI::Reduce(local, global, 3, MPI_UNSIGNED_LONG, MPI_SUM, MASTER_NODE, SU2_MPI::GetComm());
+  if (rank != MASTER_NODE) return;
+  if (tensor)
+    cout << "ES4 TENSOR_WEIGHTS initial state: accepted fits " << global[0] << ", fallbacks " << global[1]
+         << ", clipped directed weights " << global[2] << endl;
+  else
+    cout << "ES4 WALL_LINEAR_GHOST initial state: ghost rows " << global[0] << ", rows without a line " << global[1]
+         << ", negative directed weights " << global[2] << endl;
+}
+
+P1BoundaryClosure::EsState CEulerSolver::EntropyFourthReferenceState(const CGeometry& geometry) const {
+  /*--- A5 uses the admissible volume mean of rho, v and p over owned nodes on all ranks. The surrogate stays T_i. ---*/
+  su2double local[6] = {}, global[6] = {};
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    const auto vol = geometry.nodes->GetVolume(i);
+    local[0] += vol * nodes->GetDensity(i);
+    for (auto d = 0u; d < nDim; ++d) local[d + 1] += vol * nodes->GetVelocity(i, d);
+    local[nDim + 1] += vol * nodes->GetPressure(i);
+    local[nDim + 2] += vol;
+  }
+  SU2_MPI::Allreduce(local, global, nDim + 3, MPI_DOUBLE, MPI_SUM, SU2_MPI::GetComm());
+  const auto volume = global[nDim + 2];
+  if (!JSTEntropyFourth::IsFinite(volume) || !(volume > 0.0))
+    SU2_MPI::Error("ES4 REFERENCE_STATE_J requires positive finite total volume.", CURRENT_FUNCTION);
+
+  P1BoundaryClosure::EsState mean;
+  for (auto v = 0u; v < nDim + 2; ++v) {
+    global[v] /= volume;
+    if (!JSTEntropyFourth::IsFinite(global[v]))
+      SU2_MPI::Error("ES4 REFERENCE_STATE_J requires finite mean primitives.", CURRENT_FUNCTION);
+  }
+  mean.rho = global[0];
+  mean.p = global[nDim + 1];
+  if (!(mean.rho > 0.0 && mean.p > 0.0))
+    SU2_MPI::Error("ES4 REFERENCE_STATE_J requires positive mean density and pressure.", CURRENT_FUNCTION);
+  for (auto d = 0u; d < nDim; ++d) mean.vel[d] = global[d + 1];
+  return mean;
+}
+
+void CEulerSolver::ReportEntropyFourthDiagonal(const CGeometry& geometry, bool pairs) const {
+  const auto& nodal = nodes->ESFourthNodal;
+  const auto& boundary = nodes->ESFourthBoundary;
+  std::vector<su2double> diagonal(nPointDomain);
+  auto incoming = [&](unsigned long i, unsigned long k, su2double a) {
+    return JSTEntropyFourth::StencilFlag(boundary(k), boundary(i)) * a * a * nodal(k, nVar + 1);
+  };
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    diagonal[i] = nodal(i, nVar + 1) * nodal(i, nVar) * nodal(i, nVar);
+    for (const auto e : geometry.nodes->GetEdges(i)) {
+      const unsigned long ends[] = {geometry.edges->GetNode(e, 0), geometry.edges->GetNode(e, 1)};
+      diagonal[i] += incoming(i, ends[0] == i ? ends[1] : ends[0], nodes->ESFourthEdgeWeight(e));
+    }
+  }
+  if (pairs) {
+    const auto& ends = geometry.edges->GetSplitNodes();
+    for (auto e = 0ul; e < ends.size(); ++e) {
+      const auto i = ends[e][0], k = ends[e][1];
+      if (i < nPointDomain) diagonal[i] += incoming(i, k, ESFourthPairWeight(e));
+      if (k < nPointDomain) diagonal[k] += incoming(k, i, ESFourthPairWeight(e));
+    }
+  }
+  unsigned long zero = 0, globalZero = 0;
+  size_t n = 0;
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    if (ESFourthJSTDiagonal(i) == 0.0) ++zero;
+    else diagonal[n++] = diagonal[i] / ESFourthJSTDiagonal(i);
+  }
+  const auto comm = SU2_MPI::GetComm();
+  SU2_MPI::Reduce(&zero, &globalZero, 1, MPI_UNSIGNED_LONG, MPI_SUM, MASTER_NODE, comm);
+  const auto size = SU2_MPI::GetSize();
+  const auto count = static_cast<unsigned long>(n);
+  std::vector<unsigned long> sizes(size);
+  SU2_MPI::Allgather(&count, 1, MPI_UNSIGNED_LONG, sizes.data(), 1, MPI_UNSIGNED_LONG, comm);
+  std::vector<int> counts(size), offsets(size);
+  unsigned long total = 0;
+  for (int r = 0; r < size; ++r) {
+    if (sizes[r] > static_cast<unsigned long>(std::numeric_limits<int>::max()) - total)
+      SU2_MPI::Error("ES4 DIAGONAL_MATCH percentile sample exceeds MPI count limits.", CURRENT_FUNCTION);
+    counts[r] = static_cast<int>(sizes[r]);
+    offsets[r] = static_cast<int>(total);
+    total += sizes[r];
+  }
+  std::vector<su2double> ratios(total);
+  if (total != 0)
+    SU2_MPI::Allgatherv(diagonal.data(), static_cast<int>(n), MPI_DOUBLE, ratios.data(), counts.data(), offsets.data(),
+                       MPI_DOUBLE, comm);
+  if (rank != MASTER_NODE) return;
+  cout << "ES4 DIAGONAL_MATCH initial state: C_i = 0 rows " << globalZero;
+  if (!ratios.empty()) {
+    std::sort(ratios.begin(), ratios.end());
+    auto percentile = [&](double p) {
+      const auto pos = p * (ratios.size() - 1);
+      const auto lower = static_cast<size_t>(pos);
+      const auto upper = static_cast<size_t>(std::ceil(pos));
+      return ratios[lower] + (pos - lower) * (ratios[upper] - ratios[lower]);
+    };
+    cout << ", assembled diagonal/C_i p10/p50/p90 " << percentile(0.1) << "/" << percentile(0.5) << "/"
+         << percentile(0.9);
+  }
+  cout << endl;
+}
+
+P1BoundaryClosure::EsState CEulerSolver::EntropyFourthState(unsigned long point) const {
+  P1BoundaryClosure::EsState state;
+  state.rho = nodes->GetDensity(point);
+  state.p = nodes->GetPressure(point);
+  for (auto d = 0u; d < nDim; ++d) state.vel[d] = P1SplitJSTNodes[point].vel[d];
+  return state;
+}
+
 void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config) {
   SU2_ZONE_SCOPED
-  using P1BoundaryClosure::EsState;
-  auto state = [&](unsigned long i) {
-    EsState S;
-    S.rho = nodes->GetDensity(i);
-    S.p = nodes->GetPressure(i);
-    for (auto d = 0u; d < nDim; ++d) S.vel[d] = P1SplitJSTNodes[i].vel[d];
-    return S;
-  };
+  const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
+  const bool directed = ESFourthVariant == ES4_VARIANT::TENSOR_WEIGHTS ||
+                        ESFourthVariant == ES4_VARIANT::WALL_LINEAR_GHOST;
   auto& nodal = nodes->ESFourthNodal;
   const auto& boundary = nodes->ESFourthBoundary;
-  auto add = [&](unsigned long i, unsigned long k, su2double a) {
+  /*--- A3 sums Q_i = sum s_ki a^2 and C_i = sum chi (n_i + pi), with chi = a^2/pi, over couplings with a != 0.
+   * The directed variants pass alpha^1 to this row update when i is edge node 1. ---*/
+  auto add = [&](unsigned long i, unsigned long k, su2double a, su2double share = 1.0) {
+    if (match && a != 0.0) {
+      const auto square = a * a;
+      nodal(i, nVar + 1) += JSTEntropyFourth::StencilFlag(boundary(k), boundary(i)) * square;
+      ESFourthJSTDiagonal(i) += (square / share) * (P1SplitJSTNodes[i].nNeighbor + share);
+    }
     if (a == 0.0 || JSTEntropyFourth::StencilFlag(boundary(i), boundary(k)) == 0.0) return;
     JSTEntropyFourth::AddStencilDifference(nVar, a, ESFourthW[i], ESFourthW[k], nodal[i]);
     nodal(i, nVar) += a;
   };
   SU2_OMP_FOR_STAT(omp_chunk_size)
   for (auto i = 0ul; i < nPoint; ++i)
-    P1BoundaryClosure::EsEntropyVariables(nDim, Gamma, state(i), ESFourthW[i]);
+    P1BoundaryClosure::EsEntropyVariables(nDim, Gamma, EntropyFourthState(i), ESFourthW[i]);
   END_SU2_OMP_FOR
 
   SU2_OMP_FOR_STAT(omp_chunk_size)
   for (auto i = 0ul; i < nPointDomain; ++i) {
     for (auto v = 0u; v <= nVar; ++v) nodal(i, v) = 0.0;
+    if (match) {
+      nodal(i, nVar + 1) = 0.0;
+      ESFourthJSTDiagonal(i) = 0.0;
+    }
     for (const auto e : geometry->nodes->GetEdges(i)) {
       const auto i0 = geometry->edges->GetNode(e, 0);
       const auto k = (i0 == i) ? geometry->edges->GetNode(e, 1) : i0;
-      add(i, k, nodes->ESFourthEdgeWeight(e));
+      add(i, k, directed && i0 != i ? nodes->ESFourthEdgeWeightK(e) : nodes->ESFourthEdgeWeight(e));
     }
   }
   END_SU2_OMP_FOR
 
-  if (config->GetJST_Entropy_Fourth_Pairs(geometry->GetMGLevel())) {
+  const bool pairsOn = config->GetJST_Entropy_Fourth_Pairs(geometry->GetMGLevel());
+  if (pairsOn) {
     BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
       const auto& pairs = geometry->edges->GetSplitNodes();
       for (auto e = 0ul; e < pairs.size(); ++e) {
         const auto i = pairs[e][0], k = pairs[e][1];
-        if (i < nPointDomain) add(i, k, ESFourthPairWeight(e));
-        if (k < nPointDomain) add(k, i, ESFourthPairWeight(e));
+        const su2double share = match ? geometry->edges->GetSplitShare()(e) : su2double(1.0);
+        if (i < nPointDomain) add(i, k, ESFourthPairWeight(e), share);
+        if (k < nPointDomain) add(k, i, ESFourthPairWeight(e), share);
       }
     }
     END_SU2_OMP_SAFE_GLOBAL_ACCESS
   }
 
-  /*--- Replace x_i with q_i = J_i x_i and send (q_i, S_i) to the halos. ---*/
+  FinishEntropyFourthNodal(geometry, config, pairsOn);
+}
+
+void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* config, bool pairs) {
+  const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
+  const bool reference = ESFourthVariant == ES4_VARIANT::REFERENCE_STATE_J;
+  if (reference) {
+    SU2_OMP_SAFE_GLOBAL_ACCESS(ESFourthReference = EntropyFourthReferenceState(*geometry);)
+  }
+  auto& nodal = nodes->ESFourthNodal;
+  /*--- Replace x_i with q_i = rho_i J_i x_i and publish the owner rows. ---*/
   SU2_OMP_FOR_STAT(omp_chunk_size)
-  for (auto i = 0ul; i < nPointDomain; ++i)
-    JSTEntropyFourth::EnthalpyStateAction(nDim, Gamma, state(i), nodal[i], nodal[i]);
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    /*--- A5 retains the local T_i surrogate; the mean changes only J in q. ---*/
+    const auto state = reference ? ESFourthReference : EntropyFourthState(i);
+    JSTEntropyFourth::EnthalpyStateAction(nDim, Gamma, state, nodal[i], nodal[i]);
+    if (match) {
+      auto& rho = nodal(i, nVar + 1);
+      rho = JSTEntropyFourth::DiagonalMatchFactor(nodal(i, nVar), rho, ESFourthJSTDiagonal(i));
+      for (auto v = 0u; v < nVar; ++v) nodal(i, v) *= rho;
+    }
+  }
   END_SU2_OMP_FOR
-  CommPointData(geometry, config, nodal.data(), nVar + 1);
+  CommPointData(geometry, config, nodal.data(), nVar + 1 + match);
+  if (match && !ESFourthReported) {
+    SU2_OMP_SAFE_GLOBAL_ACCESS(
+      ReportEntropyFourthDiagonal(*geometry, pairs);
+      ESFourthReported = true;
+    )
+  }
 }
 
 void CEulerSolver::SetJSTPairNeighbor(CGeometry *geometry, const CConfig *config) {

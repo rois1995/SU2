@@ -2329,7 +2329,8 @@ namespace {
  *        every interface (hex-prism quads, hex-pyramid quads, prism-tet and pyramid-tet triangles) occurs. Interior
  *        nodes are jittered, the z scale stretches the cells. Markers: bottom (quads and triangles), rest.
  */
-void WriteMixedMesh(const std::string& name, int nDim, unsigned long n, double jitter, double stretch) {
+void WriteMixedMesh(const std::string& name, int nDim, unsigned long n, double jitter, double stretch,
+                    bool es4WallCut = false) {
   if (SU2_MPI::GetRank() != MASTER_NODE) return;
 
   std::mt19937 gen(2718);
@@ -2340,7 +2341,13 @@ void WriteMixedMesh(const std::string& name, int nDim, unsigned long n, double j
   unsigned long nElem = 0, nBottom = 0, nRest = 0;
 
   if (nDim == 2) {
-    auto id = [&](unsigned long i, unsigned long j) { return i * (n + 1) + j; };
+    auto id = [&](unsigned long i, unsigned long j) {
+      const auto raw = i * (n + 1) + j;
+      // On the ES4 wall fixture (3,1) stays owned by rank 0 and its target (3,2) has sensor-zero chi on rank 1.
+      if (es4WallCut && raw == 26) return 34ul;
+      if (es4WallCut && raw == 34) return 26ul;
+      return raw;
+    };
     for (auto i = 0ul; i < n; ++i) {
       for (auto j = 0ul; j < n; ++j) {
         const unsigned long q[] = {id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)};
@@ -2353,13 +2360,15 @@ void WriteMixedMesh(const std::string& name, int nDim, unsigned long n, double j
         }
       }
     }
+    std::vector<std::array<double, 2>> coordinates((n + 1) * (n + 1));
     for (auto i = 0ul; i <= n; ++i) {
       for (auto j = 0ul; j <= n; ++j) {
         const bool inner = (i > 0) && (j > 0) && (i < n) && (j < n);
-        points << (i + (inner ? jitter * rnd(gen) : 0.0)) / n << " "
-               << (j + (inner ? jitter * rnd(gen) : 0.0)) / n * stretch << "\n";
+        coordinates[id(i, j)] = {{(i + (inner ? jitter * rnd(gen) : 0.0)) / n,
+                                  (j + (inner ? jitter * rnd(gen) : 0.0)) / n * stretch}};
       }
     }
+    for (const auto& xy : coordinates) points << xy[0] << " " << xy[1] << "\n";
     f << "NDIME= 2\nNELEM= " << nElem << "\n" << elems.str() << "NPOIN= " << (n + 1) * (n + 1) << "\n" << points.str();
     f << "NMARK= 2\nMARKER_TAG= bottom\nMARKER_ELEMS= " << n << "\n";
     for (auto i = 0ul; i < n; ++i) f << "3 " << id(i, 0) << " " << id(i + 1, 0) << "\n";
@@ -12117,9 +12126,10 @@ struct Fixture : MeshCase {
   std::vector<State> state;
 
   Fixture(const std::string& mesh, const std::string& opts, bool es4, bool fourth,
-          Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false)
-      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall), sst ? "RANS" : wall ? "NAVIER_STOKES" : "EULER", wall,
-                 partitionCrossing),
+          Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false,
+          bool second = true)
+      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall, second),
+                 sst ? "RANS" : wall ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing),
         sensor(geometry->GetnPoint()), boundary(geometry->GetnPoint()), state(geometry->GetnPoint()) {
     geometry->PreprocessP2PComms(geometry.get(), config.get());
     geometry->InitiateComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
@@ -12153,10 +12163,10 @@ struct Fixture : MeshCase {
     if (!es4) flow->SetUndivided_Laplacian(geometry.get(), config.get());
   }
 
-  static std::string Options(const std::string& opts, bool es4, bool fourth, bool sst, bool wall) {
+  static std::string Options(const std::string& opts, bool es4, bool fourth, bool sst, bool wall, bool second) {
     std::string text = opts + "TIME_DISCRE_FLOW= EULER_IMPLICIT\nEDGE_COLORING_GROUP_SIZE= 1\nMGLEVEL= 0\n" +
-                       option + (es4 ? "YES\n" : "NO\n") +
-                       (fourth ? "JST_SENSOR_COEFF= ( 0.5, 0.025 )\n" : "JST_SENSOR_COEFF= ( 0.5, 0.0 )\n");
+                       option + (es4 ? "YES\n" : "NO\n") + "JST_SENSOR_COEFF= ( " +
+                       (second ? "0.5" : "0.0") + (fourth ? ", 0.025 )\n" : ", 0.0 )\n");
     if (sst) text += "KIND_TURB_MODEL= SST\nMUSCL_TURB= NO\n";
     if (wall) text += "BC_WALL_ENTROPY_P1= YES\nVISC_P1_ENTROPY= YES\n"
                       "CONDUCTIVITY_MODEL= CONSTANT_PRANDTL\nJST_WEAK_WALL_DISSIPATION= YES\n";
@@ -12236,16 +12246,22 @@ struct Fixture : MeshCase {
 struct Coupling {
   unsigned long i, k, index;
   bool split;
-  su2double chi, share;
+  su2double chi, share, eps2Lambda;
+  su2double a = 0.0, b = 0.0;
+  su2double unmaskedChi = 0.0;
 };
 
 /*--- Independent reconstruction from the raw normals, Lambda, pressure sensor and pi. ---*/
-su2double RawChi(const Fixture& f, unsigned long i, unsigned long k, const su2double* n, bool projection,
+struct RawCoefficients { su2double chi, eps2Lambda, unmaskedChi; };
+
+su2double NeighborWeight(const Fixture& f, unsigned long point) {
+  if (f.config->GetEdge_Form_P1_Mixed_Diss_Mean()) return f.nodes->JSTPairNeighbor(point);
+  return f.geometry->nodes->GetnNeighbor(point);
+}
+
+RawCoefficients RawChi(const Fixture& f, unsigned long i, unsigned long k, const su2double* n, bool projection,
                  bool split, su2double share) {
-  auto count = [&](unsigned long point) -> su2double {
-    if (f.config->GetEdge_Form_P1_Mixed_Diss_Mean()) return f.nodes->JSTPairNeighbor(point);
-    return f.geometry->nodes->GetnNeighbor(point);
-  };
+  const auto ni = NeighborWeight(f, i), nk = NeighborWeight(f, k);
   const auto& si = f.state[i];
   const auto& sk = f.state[k];
   const auto* xi = f.geometry->nodes->GetCoord(i);
@@ -12260,17 +12276,18 @@ su2double RawChi(const Fixture& f, unsigned long i, unsigned long k, const su2do
     if (split) area = std::abs(area);
   }
   const auto radius = std::abs(speedArea) + 0.5 * (f.nodes->GetSoundSpeed(i) + f.nodes->GetSoundSpeed(k)) * area;
-  if (radius == 0.0) return 0.0;
+  if (radius == 0.0) return {};
   const auto phi_i = std::pow(f.nodes->GetLambda(i) / (4.0 * radius), 0.3);
   const auto phi_k = std::pow(f.nodes->GetLambda(k) / (4.0 * radius), 0.3);
-  const auto scale = 3.0 * (count(i) + count(k)) / (count(i) * count(k));
-  const auto eps2 = 0.25 * (f.nodes->GetSensor(i) + f.nodes->GetSensor(k)) * scale;
+  const auto scale = 3.0 * (ni + nk) / (ni * nk);
+  const auto eps2 = 0.5 * f.config->GetKappa_2nd_Flow() * (f.nodes->GetSensor(i) + f.nodes->GetSensor(k)) * scale;
   const auto eps4 = std::max(0.0, f.config->GetKappa_4th_Flow() - eps2) * scale * scale / 4.0;
   const auto keep = !f.config->GetJST_Weak_Wall_Diss() || f.nodes->JSTWallNode(i) == f.nodes->JSTWallNode(k);
-  return keep * eps4 * std::pow(share, 0.3) * radius * (4.0 * phi_i * phi_k / (phi_i + phi_k));
+  const auto lambda = std::pow(share, 0.3) * radius * (4.0 * phi_i * phi_k / (phi_i + phi_k));
+  return {keep * eps4 * lambda, eps2 * lambda, eps4 * lambda};
 }
 
-std::vector<Coupling> Graph(const Fixture& f) {
+std::vector<Coupling> RawGraph(const Fixture& f) {
   const auto& edges = *f.geometry->edges;
   const auto nOwn = f.geometry->GetnPointDomain();
   const bool aligned = f.config->GetEdge_Form_P1_Diss_Aligned();
@@ -12283,7 +12300,7 @@ std::vector<Coupling> Graph(const Fixture& f) {
     }
     const auto* n = aligned ? edges.GetFormNormal()[e] : edges.GetNormal(e);
     const auto chi = RawChi(f, i, k, n, aligned || f.config->GetEdge_Diss_Projected(), false, 1.0);
-    graph.push_back({i, k, e, false, chi, 1.0});
+    graph.push_back({i, k, e, false, chi.chi, 1.0, chi.eps2Lambda, 0.0, 0.0, chi.unmaskedChi});
   }
   if (!f.config->GetEdge_Form_P1_Mixed_Diss_Mean()) return graph;
   for (auto e = 0ul; e < edges.GetSplitNodes().size(); ++e) {
@@ -12294,10 +12311,149 @@ std::vector<Coupling> Graph(const Fixture& f) {
     }
     const auto share = edges.GetSplitShare()(e);
     const auto chi = RawChi(f, i, k, edges.GetSplitNormal()[e], true, true, share);
-    graph.push_back({i, k, e, true, chi, share});
+    graph.push_back({i, k, e, true, chi.chi, share, chi.eps2Lambda});
     const auto a = f.flow->GetESFourthPairWeight()(e);
-    CHECK(a * a == Approx(share * chi).epsilon(1e-12));
+    CHECK(a * a == Approx(share * chi.chi).epsilon(1e-12));
   }
+  return graph;
+}
+
+bool Directed(ES4_VARIANT variant) {
+  return variant == ES4_VARIANT::TENSOR_WEIGHTS || variant == ES4_VARIANT::WALL_LINEAR_GHOST;
+}
+
+std::array<su2double, 2> UnitEdge(const Fixture& f, unsigned long i, unsigned long k) {
+  const auto* a = f.geometry->nodes->GetCoord(i);
+  const auto* b = f.geometry->nodes->GetCoord(k);
+  const auto length = std::hypot(b[0] - a[0], b[1] - a[1]);
+  if (length == 0.0) return {};
+  return {{(b[0] - a[0]) / length, (b[1] - a[1]) / length}};
+}
+
+// Modified Gram-Schmidt on the raw chi design, independent of the solver's Householder reflectors.
+bool ReferenceQR(const std::vector<std::array<su2double, 4>>& samples, su2double* K) {
+  if (samples.size() < 3) return false;
+  std::vector<std::array<su2double, 4>> q = samples;
+  su2double R[3][3]{}, rhs[3]{};
+  auto dot = [&](unsigned i, unsigned k) {
+    su2double sum = 0.0;
+    for (const auto& row : q) sum += row[i] * row[k];
+    return sum;
+  };
+  const auto norm = std::sqrt(std::max({dot(0, 0), dot(1, 1), dot(2, 2)}));
+  const auto tol = samples.size() * std::numeric_limits<su2double>::epsilon() * norm;
+  for (auto k = 0u; k < 3; ++k) {
+    R[k][k] = std::sqrt(dot(k, k));
+    if (!(R[k][k] > tol)) return false;
+    for (auto& row : q) row[k] /= R[k][k];
+    rhs[k] = dot(k, 3);
+    for (auto j = k + 1; j < 3; ++j) {
+      R[k][j] = dot(k, j);
+      for (auto& row : q) row[j] -= R[k][j] * row[k];
+    }
+  }
+  for (auto k = 3u; k-- > 0;) {
+    K[k] = rhs[k];
+    for (auto j = k + 1; j < 3; ++j) K[k] -= R[k][j] * K[j];
+    K[k] /= R[k][k];
+  }
+  return true;
+}
+
+std::vector<su2double> GlobalPointData(const Fixture& f, const std::vector<su2double>& local, int width) {
+  std::vector<su2double> global(local.size());
+  SU2_MPI::Allreduce(local.data(), global.data(), global.size(), MPI_DOUBLE, MPI_SUM, SU2_MPI::GetComm());
+  std::vector<su2double> result(f.geometry->GetnPoint() * width);
+  for (auto i = 0ul; i < f.geometry->GetnPoint(); ++i) {
+    const auto id = f.geometry->nodes->GetGlobalIndex(i);
+    std::copy_n(global.data() + width * id, width, result.data() + width * i);
+  }
+  return result;
+}
+
+void ReferenceTensorWeights(const Fixture& f, std::vector<Coupling>& graph) {
+  const auto nOwn = f.geometry->GetnPointDomain();
+  std::vector<std::vector<std::array<su2double, 4>>> samples(nOwn);
+  for (const auto& e : graph) {
+    if (e.split || e.chi <= 0.0) continue;
+    const auto t = UnitEdge(f, e.i, e.k);
+    const std::array<su2double, 4> row{{t[0] * t[0], 2.0 * t[0] * t[1], t[1] * t[1], e.chi}};
+    if (e.i < nOwn) samples[e.i].push_back(row);
+    if (e.k < nOwn) samples[e.k].push_back(row);
+  }
+  std::vector<su2double> fits(4 * f.geometry->GetGlobal_nPointDomain());
+  for (auto i = 0ul; i < nOwn; ++i) {
+    auto* fit = fits.data() + 4 * f.geometry->nodes->GetGlobalIndex(i);
+    fit[3] = ReferenceQR(samples[i], fit);
+  }
+  const auto global = GlobalPointData(f, fits, 4);
+  for (auto i = 0ul; i < f.geometry->GetnPoint(); ++i)
+    CHECK(f.nodes->ESFourthNodeData(i, 3) == global[4 * i + 3]);
+  for (auto& e : graph) {
+    if (e.split || e.chi <= 0.0) continue;
+    const auto t = UnitEdge(f, e.i, e.k);
+    auto fitWeight = [&](unsigned long i, su2double& a) {
+      const auto* K = global.data() + 4 * i;
+      if (K[3]) a = std::sqrt(std::max(su2double(0), K[0] * t[0] * t[0] + 2 * K[1] * t[0] * t[1] + K[2] * t[1] * t[1]));
+    };
+    fitWeight(e.i, e.a);
+    fitWeight(e.k, e.b);
+  }
+}
+
+void ReferenceGhostWeights(const Fixture& f, std::vector<Coupling>& graph) {
+  const auto nOwn = f.geometry->GetnPointDomain();
+  const auto& points = *f.geometry->nodes;
+  auto wall = [&](unsigned long i) { return points.GetCoord(i, 1) == 0.0; };
+  std::vector<su2double> ghosts(2 * f.geometry->GetGlobal_nPointDomain());
+  for (auto i = 0ul; i < nOwn; ++i) {
+    if (f.boundary[i]) continue;
+    std::array<su2double, 2> direction{};
+    auto* ghost = ghosts.data() + 2 * points.GetGlobalIndex(i);
+    std::vector<unsigned long> targets;
+    for (const auto& e : graph) {
+      if (e.split || (e.i != i && e.k != i)) continue;
+      const auto k = e.i == i ? e.k : e.i;
+      if (!wall(k)) {
+        targets.push_back(k);
+        continue;
+      }
+      const auto t = UnitEdge(f, i, k);
+      if (t == std::array<su2double, 2>{}) continue;
+      const auto a = std::sqrt(e.unmaskedChi);
+      ghost[0] += a;
+      for (auto d = 0u; d < 2; ++d) direction[d] += a * t[d];
+    }
+    const auto norm = std::hypot(direction[0], direction[1]);
+    if (!(ghost[0] > 0.0 && norm > 0.0)) continue;
+    std::pair<su2double, unsigned long> best{-0.9, std::numeric_limits<unsigned long>::max()};
+    for (const auto k : targets) {
+      const auto t = UnitEdge(f, i, k);
+      best = std::min(best, std::make_pair((t[0] * direction[0] + t[1] * direction[1]) / norm, points.GetGlobalIndex(k)));
+    }
+    if (best.second != std::numeric_limits<unsigned long>::max()) ghost[1] = best.second + 1;
+  }
+  const auto global = GlobalPointData(f, ghosts, 2);
+  for (auto i = 0ul; i < f.geometry->GetnPoint(); ++i) {
+    const auto& data = f.nodes->ESFourthNodeData;
+    CHECK(data(i, 0) == Approx(global[2 * i]).margin(1e-14));
+    unsigned long target;
+    const bool found = JSTEntropyFourth::DecodeGhostTarget(data[i] + 1, target);
+    CHECK(found == (global[2 * i + 1] != 0.0));
+    if (found) CHECK(target + 1 == global[2 * i + 1]);
+  }
+  for (auto& e : graph) {
+    if (e.split) continue;
+    if (global[2 * e.i + 1] == points.GetGlobalIndex(e.k) + 1) e.a -= global[2 * e.i];
+    if (global[2 * e.k + 1] == points.GetGlobalIndex(e.i) + 1) e.b -= global[2 * e.k];
+  }
+}
+
+std::vector<Coupling> Graph(const Fixture& f, ES4_VARIANT variant = ES4_VARIANT::NONE) {
+  auto graph = RawGraph(f);
+  for (auto& e : graph) e.a = e.b = std::sqrt(e.chi * e.share);
+  if (variant == ES4_VARIANT::TENSOR_WEIGHTS) ReferenceTensorWeights(f, graph);
+  if (variant == ES4_VARIANT::WALL_LINEAR_GHOST) ReferenceGhostWeights(f, graph);
   return graph;
 }
 
@@ -12343,16 +12499,46 @@ void LegacyParity(Fixture& active, Fixture& legacy, Fixture& zero, const std::ve
 }
 
 struct Expected {
-  std::vector<Row> w, x, q, residual, xScale, rScale;
-  std::vector<su2double> sum;
+  std::vector<Row> w, x, q, residual, xScale, qScale, rScale;
+  std::vector<su2double> sum, rho;
+  su2double splitFlux = 0.0;
+
+  explicit Expected(size_t n = 0)
+      : w(n), x(n), q(n), residual(n), xScale(n), qScale(n), rScale(n), sum(n), rho(n, 1.0) {}
 };
 
-Expected Apply(const Fixture& f, const std::vector<Coupling>& graph) {
-  const auto n = f.geometry->GetnPoint();
-  Expected out{std::vector<Row>(n), std::vector<Row>(n), std::vector<Row>(n),
-               std::vector<Row>(n), std::vector<Row>(n), std::vector<Row>(n), std::vector<su2double>(n)};
+State ReferenceMean(const Fixture& f) {
+  su2double sums[5]{}, global[5]{};
+  for (auto i = 0ul; i < f.geometry->GetnPointDomain(); ++i) {
+    const auto vol = f.geometry->nodes->GetVolume(i);
+    const auto& s = f.state[i];
+    sums[0] += vol;
+    sums[1] += vol * s.rho;
+    sums[2] += vol * s.p;
+    for (auto d = 0u; d < 2; ++d) sums[3 + d] += vol * s.vel[d];
+  }
+  SU2_MPI::Allreduce(sums, global, 5, MPI_DOUBLE, MPI_SUM, SU2_MPI::GetComm());
+  State result;
+  result.rho = global[1] / global[0];
+  result.p = global[2] / global[0];
+  for (auto d = 0u; d < 2; ++d) result.vel[d] = global[3 + d] / global[0];
+  return result;
+}
+
+Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT variant = ES4_VARIANT::NONE) {
+  const auto n = f.geometry->GetnPoint(), nOwn = f.geometry->GetnPointDomain();
+  Expected out(n);
+  const bool match = variant == ES4_VARIANT::DIAGONAL_MATCH;
+  const bool reference = variant == ES4_VARIANT::REFERENCE_STATE_J;
+  const auto mean = reference ? ReferenceMean(f) : State{};
+  std::vector<su2double> C(nOwn), Q(nOwn);
   for (auto i = 0ul; i < n; ++i) P1BoundaryClosure::EsEntropyVariables(2, GasGamma, f.state[i], out.w[i].data());
-  auto add = [&](unsigned long i, unsigned long k, double a) {
+  auto add = [&](unsigned long i, unsigned long k, su2double a, const Coupling& e) {
+    if (i >= nOwn) return;
+    if (match) {
+      C[i] += e.chi * (NeighborWeight(f, i) + e.share);
+      if (!f.boundary[k] || f.boundary[i]) Q[i] += e.chi * e.share;
+    }
     if (f.boundary[i] && !f.boundary[k]) return;
     out.sum[i] += a;
     for (auto v = 0u; v < 4; ++v) {
@@ -12362,43 +12548,59 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph) {
     }
   };
   for (const auto& e : graph) {
-    const auto a = std::sqrt(e.share * e.chi);
-    add(e.i, e.k, a);
-    add(e.k, e.i, a);
+    add(e.i, e.k, e.a, e);
+    add(e.k, e.i, e.b, e);
   }
-  for (auto i = 0ul; i < n; ++i) {
+  for (auto i = 0ul; i < nOwn; ++i) {
+    const auto diagonal = out.sum[i] * out.sum[i] + Q[i];
+    if (match && diagonal > 0.0) out.rho[i] = C[i] / diagonal;
     // Use the analytic primitive Jacobians independently of EnthalpyStateAction.
     su2double dP[5][5], dU[5][5];
-    P1BoundaryClosure::EsProjectionJacobian(2, GasGamma, f.state[i], dP);
-    P1BoundaryClosure::EsConservativeJacobian(2, GasGamma, f.state[i], dU);
+    const auto& state = reference ? mean : f.state[i];
+    P1BoundaryClosure::EsProjectionJacobian(2, GasGamma, state, dP);
+    P1BoundaryClosure::EsConservativeJacobian(2, GasGamma, state, dU);
     dU[3][3] += 1.0;
     for (auto v = 0u; v < 4; ++v)
       for (auto p = 0u; p < 4; ++p)
-        for (auto j = 0u; j < 4; ++j) out.q[i][v] += dU[v][p] * dP[p][j] * out.x[i][j];
+        for (auto j = 0u; j < 4; ++j) {
+          const auto term = out.rho[i] * dU[v][p] * dP[p][j] * out.x[i][j];
+          out.q[i][v] += term;
+          out.qScale[i][v] += std::abs(term);
+        }
   }
   return out;
 }
 
 /*--- The test reconstructs the global directed graph by exchanging independent q rows in global-ID order. ---*/
-void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Expected& out) {
+void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Expected& out,
+                       ES4_VARIANT variant = ES4_VARIANT::NONE) {
   const auto nOwn = f.geometry->GetnPointDomain();
-  const auto nGlobal = f.geometry->GetGlobal_nPointDomain();
-  std::vector<su2double> local(4 * nGlobal), global(local.size());
+  constexpr int width = 10;
+  std::vector<su2double> local(width * f.geometry->GetGlobal_nPointDomain());
   for (auto i = 0ul; i < nOwn; ++i) {
-    const auto id = f.geometry->nodes->GetGlobalIndex(i);
-    std::copy_n(out.q[i].data(), 4, local.data() + 4 * id);
+    auto* row = local.data() + width * f.geometry->nodes->GetGlobalIndex(i);
+    std::copy_n(out.q[i].data(), 4, row);
+    std::copy_n(out.qScale[i].data(), 4, row + 4);
+    row[8] = out.sum[i];
+    row[9] = out.rho[i];
   }
-  SU2_MPI::Allreduce(local.data(), global.data(), global.size(), MPI_DOUBLE, MPI_SUM, SU2_MPI::GetComm());
+  const auto global = GlobalPointData(f, local, width);
+  for (auto i = nOwn; i < f.geometry->GetnPoint(); ++i) {
+    const auto* row = global.data() + width * i;
+    std::copy_n(row, 4, out.q[i].data());
+    std::copy_n(row + 4, 4, out.qScale[i].data());
+    out.sum[i] = row[8];
+    if (variant == ES4_VARIANT::DIAGONAL_MATCH) out.rho[i] = row[9];
+  }
   for (const auto& e : graph) {
-    const auto idI = f.geometry->nodes->GetGlobalIndex(e.i), idK = f.geometry->nodes->GetGlobalIndex(e.k);
     const bool s = !f.boundary[e.i] || f.boundary[e.k], t = !f.boundary[e.k] || f.boundary[e.i];
-    const auto a = std::sqrt(e.share * e.chi);
     for (auto v = 0u; v < 4; ++v) {
-      const auto flux = a * (s * global[4 * idI + v] - t * global[4 * idK + v]);
+      const auto flux = s * e.a * out.q[e.i][v] - t * e.b * out.q[e.k][v];
       out.residual[e.i][v] += flux;
       out.residual[e.k][v] -= flux;
       out.rScale[e.i][v] += std::abs(flux);
       out.rScale[e.k][v] += std::abs(flux);
+      if (e.split) out.splitFlux = std::max(out.splitFlux, std::abs(flux));
     }
   }
 }
@@ -12471,10 +12673,12 @@ std::vector<Row> LegacySecond(Fixture& legacy) {
 }
 
 void SaveRows(const Fixture& full, const Fixture& zero, const Expected& expected, const std::vector<Coupling>& graph,
-              const std::vector<Row>& second) {
+              const std::vector<Row>& second, const std::string& variant = "") {
+  const auto suffix = variant.empty() ? RankSuffix() : variant + "_" + RankSuffix();
+  const bool directed = Directed(full.config->GetJST_ES4_Variant());
   const auto nOwn = full.geometry->GetnPointDomain();
   const auto& points = *full.geometry->nodes;
-  std::ofstream rows("es4_rows_" + RankSuffix());
+  std::ofstream rows("es4_rows_" + suffix);
   rows.precision(17);
   rows << "id,sensor,r0,r1,r2,r3,x0,x1,x2,x3,sr0,sr1,sr2,sr3,sx0,sx1,sx2,sx3,eps20,eps21,eps22,eps23\n";
   for (auto i = 0ul; i < nOwn; ++i) {
@@ -12484,14 +12688,20 @@ void SaveRows(const Fixture& full, const Fixture& zero, const Expected& expected
     rows << '\n';
   }
   REQUIRE(rows.good());
-  std::ofstream weights("es4_weights_" + RankSuffix());
+  std::ofstream weights("es4_weights_" + suffix);
   weights.precision(17);
-  weights << "i,k,split,a\n";
+  weights << (variant.empty() ? "i,k,split,a\n" : "i,k,split,a_i,a_k\n");
   for (const auto& e : graph) {
     auto i = points.GetGlobalIndex(e.i), k = points.GetGlobalIndex(e.k);
-    if (i > k) std::swap(i, k);
-    const auto a = e.split ? full.flow->GetESFourthPairWeight()(e.index) : full.nodes->ESFourthEdgeWeight(e.index);
-    weights << i << ',' << k << ',' << e.split << ',' << a << '\n';
+    auto a = e.split ? full.flow->GetESFourthPairWeight()(e.index) : full.nodes->ESFourthEdgeWeight(e.index);
+    auto b = !e.split && directed ? full.nodes->ESFourthEdgeWeightK(e.index) : a;
+    if (i > k) {
+      std::swap(i, k);
+      std::swap(a, b);
+    }
+    weights << i << ',' << k << ',' << e.split << ',' << a;
+    if (!variant.empty()) weights << ',' << b;
+    weights << '\n';
   }
   REQUIRE(weights.good());
 }
@@ -12618,6 +12828,181 @@ void CheckJacobianRoundoff(const Fixture& on, const Fixture& off) {
     }
   }
 }
+void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, const std::vector<Coupling>& graph) {
+  const auto nOwn = full.geometry->GetnPointDomain();
+  double rowMax = 0.0, splitMax = 0.0;
+  std::vector<Row> isolated(nOwn), predicted(nOwn), scale(nOwn);
+  const auto edges = full.TrueEdgeFluxes(), zeroEdges = zero.TrueEdgeFluxes();
+  for (auto i = 0ul; i < nOwn; ++i) {
+    isolated[i] = FourthRow(full, zero, i);
+    for (const auto value : isolated[i]) rowMax = std::max(rowMax, std::abs(value));
+  }
+  for (const auto& e : graph) {
+    const bool s = !full.boundary[e.i] || full.boundary[e.k], t = !full.boundary[e.k] || full.boundary[e.i];
+    for (auto v = 0u; v < 4; ++v) {
+      const auto flux = e.split ? s * e.a * expected.q[e.i][v] - t * e.b * expected.q[e.k][v]
+                                : edges[e.index][v] - zeroEdges[e.index][v];
+      auto add = [&](unsigned long i, su2double signedFlux) {
+        if (i >= nOwn) return;
+        if (e.split) predicted[i][v] += signedFlux;
+        else isolated[i][v] -= signedFlux;
+        scale[i][v] += std::abs(flux);
+      };
+      add(e.i, flux);
+      add(e.k, -flux);
+    }
+  }
+  for (auto i = 0ul; i < nOwn; ++i) {
+    for (auto v = 0u; v < 4; ++v) {
+      CHECK(isolated[i][v] == Approx(predicted[i][v]).margin(1e-12 * scale[i][v] + 5e-15));
+      splitMax = std::max(splitMax, std::abs(isolated[i][v]));
+    }
+  }
+  CHECK(GlobalMax(rowMax) > 1e-10);
+  CHECK(GlobalMax(expected.splitFlux) > 1e-10);
+  CHECK(GlobalMax(splitMax) > 1e-10);
+}
+
+using Block = std::array<su2double, 16>;
+
+// T_i is the derivative of (rho, rho v, rho H) with respect to the hat conservative state.
+Block ReferenceBlock(const State& s, su2double coefficient) {
+  Block block{};
+  block[0] = block[5] = block[10] = coefficient;
+  block[15] = coefficient * GasGamma;
+  const auto energy = coefficient * (GasGamma - 1.0);
+  for (auto d = 0u; d < 2; ++d) {
+    block[12] += energy * 0.5 * s.vel[d] * s.vel[d];
+    block[13 + d] -= energy * s.vel[d];
+  }
+  return block;
+}
+
+void CheckBlockDelta(const Fixture& full, const Fixture& zero, unsigned long row, unsigned long col,
+                     const Block& ref, const Block& incident, bool hat) {
+  const auto* on = full.flow->Jacobian.GetBlock(row, col);
+  const auto* off = zero.flow->Jacobian.GetBlock(row, col);
+  REQUIRE(on != nullptr);
+  REQUIRE(off != nullptr);
+  Block delta{}, scale = incident;
+  for (auto v = 0u; v < 16; ++v) {
+    delta[v] = su2double(on[v]) - su2double(off[v]);
+    scale[v] += std::abs(on[v]) + std::abs(off[v]);
+  }
+  if (hat) {
+    // Undo the constant-k row transform first, then the conservative column transform.
+    for (auto v = 0u; v < 4; ++v) {
+      delta[12 + v] -= turbulentK * delta[v];
+      scale[12 + v] += turbulentK * scale[v];
+    }
+    for (auto v = 0u; v < 16; v += 4) {
+      delta[v] += turbulentK * delta[v + 3];
+      scale[v] += turbulentK * scale[v + 3];
+    }
+  }
+  for (auto v = 0u; v < 16; ++v) {
+    CAPTURE(row, col, v);
+    CHECK(std::abs(delta[v] - ref[v]) <= 32 * std::numeric_limits<su2mixedfloat>::epsilon() * scale[v]);
+  }
+}
+
+void CheckVariantJacobian(const Fixture& full, const Fixture& zero, const Expected& expected,
+                          const std::vector<Coupling>& graph, ES4_VARIANT variant, bool hat = false) {
+  const auto nOwn = full.geometry->GetnPointDomain();
+  const auto fix = full.config->GetCent_Jac_Fix_Factor();
+  std::vector<Block> diagonals(nOwn), incident(nOwn);
+  std::vector<unsigned> offDiagonalCount(nOwn);
+  for (const auto& e : graph) {
+    const auto i = e.i, k = e.k;
+    const auto beta = (full.boundary[i] && !full.boundary[k]) ? 0.0 : e.a;
+    const auto eta = (full.boundary[k] && !full.boundary[i]) ? 0.0 : e.b;
+    const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN;
+    const auto dI = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, i) + e.share) :
+        expected.rho[i] * expected.sum[i] * beta + expected.rho[k] * eta * eta;
+    const auto dK = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, k) + e.share) :
+        expected.rho[k] * expected.sum[k] * eta + expected.rho[i] * beta * beta;
+    auto add = [&](unsigned long row, unsigned long col, su2double diagonal, su2double offDiagonal) {
+      if (row >= nOwn) return;
+      const auto diag = ReferenceBlock(full.state[row], fix * diagonal);
+      const auto eps2 = ReferenceBlock(full.state[row], fix * e.eps2Lambda);
+      for (auto v = 0u; v < 16; ++v) {
+        diagonals[row][v] += diag[v];
+        incident[row][v] += std::abs(diag[v]) + std::abs(eps2[v]);
+      }
+      const auto ref = ReferenceBlock(full.state[col], -fix * offDiagonal);
+      auto scale = ReferenceBlock(full.state[col], fix * e.eps2Lambda);
+      for (auto v = 0u; v < 16; ++v) scale[v] = std::abs(scale[v]) + std::abs(ref[v]);
+      CheckBlockDelta(full, zero, row, col, ref, scale, hat);
+      ++offDiagonalCount[row];
+    };
+    add(i, k, dI, dK);
+    add(k, i, dK, dI);
+  }
+  for (auto i = 0ul; i < nOwn; ++i) {
+    CHECK(offDiagonalCount[i] > 0);
+    CheckBlockDelta(full, zero, i, i, diagonals[i], incident[i], hat);
+  }
+}
+
+void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, const Expected& expected,
+                          ES4_VARIANT variant, bool pairs) {
+  const auto nOwn = f.geometry->GetnPointDomain();
+  double split = 0.0, asymmetric = 0.0, acrossRho = 0.0, acrossGhost = 0.0, sensorZero = 0.0, maskedJac = 0.0;
+  for (const auto& e : graph) {
+    const bool crosses = (e.i < nOwn) != (e.k < nOwn);
+    split += e.split && e.share != 1.0 && e.chi > 0.0;
+    asymmetric += !e.split && std::abs(e.a - e.b) > 1e-10;
+    if (variant == ES4_VARIANT::DIAGONAL_MATCH)
+      acrossRho += crosses && e.chi > 0.0 && std::abs(expected.rho[e.i] - expected.rho[e.k]) > 1e-10;
+    acrossGhost += crosses && !e.split && std::min(e.a, e.b) < 0.0;
+    sensorZero += !e.split && e.chi == 0.0 && std::min(e.a, e.b) < 0.0 &&
+                  f.nodes->JSTWallNode(e.i) == f.nodes->JSTWallNode(e.k);
+    maskedJac += e.eps2Lambda > 0.0 && f.nodes->JSTWallNode(e.i) != f.nodes->JSTWallNode(e.k);
+    if (!e.split)
+      CHECK(f.nodes->ESFourthEdgeWeight(e.index) == Approx(e.a).epsilon(1e-12).margin(1e-14));
+    if (Directed(variant) && !e.split) {
+      CHECK(f.nodes->ESFourthEdgeWeightK(e.index) == Approx(e.b).epsilon(1e-12).margin(1e-14));
+      if (variant == ES4_VARIANT::TENSOR_WEIGHTS && e.chi == 0.0) {
+        CHECK(f.nodes->ESFourthEdgeWeight(e.index) == 0.0);
+        CHECK(f.nodes->ESFourthEdgeWeightK(e.index) == 0.0);
+      }
+    }
+  }
+  if (pairs) {
+    CHECK(GlobalSum(split) > 0.0);
+    CHECK(f.flow->Jacobian.HasSplitPairPattern());
+  } else {
+    CHECK(f.flow->GetESFourthPairWeight().empty());
+  }
+  if (Directed(variant)) CHECK(GlobalSum(asymmetric) > 0.0);
+  if (variant == ES4_VARIANT::DIAGONAL_MATCH && SU2_MPI::GetSize() == 2) CHECK(GlobalSum(acrossRho) > 0.0);
+  if (variant == ES4_VARIANT::WALL_LINEAR_GHOST) {
+    CHECK(GlobalSum(sensorZero) > 0.0);
+    if (SU2_MPI::GetSize() == 2) CHECK(GlobalSum(acrossGhost) > 0.0);
+  }
+  if (variant == ES4_VARIANT::LEGACY_JACOBIAN) CHECK(GlobalSum(maskedJac) > 0.0);
+}
+
+void CheckVariantNodes(const Fixture& full, const Expected& expected, ES4_VARIANT variant) {
+  const auto nOwn = full.geometry->GetnPointDomain();
+  double fallback = 0.0, volumeMax = 0.0, volumeMin = std::numeric_limits<double>::max();
+  for (auto i = 0ul; i < full.geometry->GetnPoint(); ++i) {
+    CAPTURE(i, full.geometry->nodes->GetGlobalIndex(i));
+    for (auto v = 0u; v < 4; ++v)
+      CHECK(full.nodes->ESFourthNodal(i, v) == Approx(expected.q[i][v]).margin(1e-12 * expected.qScale[i][v] + 1e-14));
+    CHECK(full.nodes->ESFourthNodal(i, 4) == Approx(expected.sum[i]).epsilon(1e-12).margin(1e-14));
+    if (variant == ES4_VARIANT::DIAGONAL_MATCH)
+      CHECK(full.nodes->ESFourthNodal(i, 5) == Approx(expected.rho[i]).epsilon(1e-12));
+    if (i >= nOwn) continue;
+    if (variant == ES4_VARIANT::TENSOR_WEIGHTS) fallback += full.nodes->ESFourthNodeData(i, 3) == 0.0;
+    const auto vol = full.geometry->nodes->GetVolume(i);
+    volumeMax = std::max(volumeMax, vol);
+    volumeMin = std::min(volumeMin, vol);
+  }
+  if (variant == ES4_VARIANT::TENSOR_WEIGHTS) CHECK(GlobalSum(fallback) > 0.0);
+  if (variant == ES4_VARIANT::REFERENCE_STATE_J) CHECK(GlobalMax(volumeMax) > 1.1 * -GlobalMax(-volumeMin));
+}
+
 }  // namespace es4test
 }  // namespace
 
@@ -12688,6 +13073,7 @@ TEST_CASE("S2 S3 ES4 residual identity and partition-crossing transpose", "[ES4]
     CheckIdentity(full, zero, expected, sst);
     if (mode == 0) {
       CheckFixtureCoverage(full, graph);
+      CheckSplitActivity(full, zero, expected, graph);
       Fixture legacy(mesh, opts, false, false, Field::Nonuniform, false, false, true);
       SaveRows(full, zero, expected, graph, LegacySecond(legacy));
     }
@@ -12754,3 +13140,148 @@ TEST_CASE("S4 ES4 kappa4 zero preserves residual and Jacobian to round-off", "[E
     CheckJacobianRoundoff(on, off);
   }
 }
+
+namespace {
+
+TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_diag_mixed.su2", wallMesh = "es4_diag_wall.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  WriteMixedMesh(wallMesh, 2, 7, 0.18, 1.0, true);
+  const std::array<std::pair<ES4_VARIANT, const char*>, 5> cases{{
+      {ES4_VARIANT::REFERENCE_STATE_J, "REFERENCE_STATE_J"},
+      {ES4_VARIANT::DIAGONAL_MATCH, "DIAGONAL_MATCH"},
+      {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS"},
+      {ES4_VARIANT::WALL_LINEAR_GHOST, "WALL_LINEAR_GHOST"},
+      {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS_CENTRAL"}
+  }};
+  for (size_t ic = 0; ic < cases.size(); ++ic) {
+    const auto variant = cases[ic].first;
+    const std::string tag = cases[ic].second;
+    const bool wall = variant == ES4_VARIANT::WALL_LINEAR_GHOST;
+    const bool pairs = ic + 1 < cases.size();
+    const auto& path = wall ? wallMesh : mesh;
+    const auto& base = pairs ? MixedMeanOptions : MixedOptions;
+    const auto options = base + "JST_ES4_VARIANT= " + (pairs ? tag : "TENSOR_WEIGHTS") + "\n";
+    CAPTURE(tag);
+    Fixture full(path, options, true, true, Field::Nonuniform, false, wall, true);
+    Fixture zero(path, options, true, false, Field::Nonuniform, false, wall, true);
+    REQUIRE(full.config->GetJST_ES4_Variant() == variant);
+    full.Assemble(true);
+    zero.Assemble(true);
+    const auto graph = Graph(full, variant);
+    auto expected = Apply(full, graph, variant);
+    ExpectedTranspose(full, graph, expected, variant);
+    CheckIdentity(full, zero, expected);
+    CheckVariantNodes(full, expected, variant);
+    CheckVariantCoverage(full, graph, expected, variant, pairs);
+    CheckVariantJacobian(full, zero, expected, graph, variant);
+    if (pairs) CheckSplitActivity(full, zero, expected, graph);
+    if (pairs && variant != ES4_VARIANT::REFERENCE_STATE_J) {
+      Fixture legacy(path, base, false, false, Field::Nonuniform, false, wall, true);
+      SaveRows(full, zero, expected, graph, LegacySecond(legacy), tag);
+    }
+  }
+}
+
+TEST_CASE("S6 ES4 legacy Jacobian keeps the active ES4 residual bitwise", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_legacy_jacobian.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  constexpr auto variant = ES4_VARIANT::LEGACY_JACOBIAN;
+  for (const bool sst : {false, true}) {
+    CAPTURE(sst);
+    Fixture none(mesh, MixedMeanOptions, true, true, Field::Nonuniform, sst, true, true);
+    Fixture legacy(mesh, MixedMeanOptions + "JST_ES4_VARIANT= LEGACY_JACOBIAN\n",
+                   true, true, Field::Nonuniform, sst, true, true);
+    // The central-only twin lets the reference check the unmasked eps2Jac on wall crossings too.
+    Fixture zero(mesh, MixedMeanOptions, true, false, Field::Nonuniform, sst, true, true, false);
+    for (auto* f : {&none, &legacy, &zero}) f->Assemble(true);
+    if (sst) REQUIRE(legacy.config->GetTke_Matched_P1());
+    for (auto i = 0ul; i < legacy.geometry->GetnPointDomain(); ++i) {
+      CAPTURE(i);
+      CHECK(std::memcmp(none.flow->LinSysRes.GetBlock(i), legacy.flow->LinSysRes.GetBlock(i),
+                        4 * sizeof(su2double)) == 0);
+    }
+    const auto graph = Graph(legacy, variant);
+    const Expected unused;
+    CheckVariantCoverage(legacy, graph, unused, variant, true);
+    CheckVariantJacobian(legacy, zero, unused, graph, variant, sst);
+  }
+}
+
+TEST_CASE("U16 ES4 wall ghost chooses an eligible true-edge line", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_ghost_target.su2";
+  WriteMixedMesh(mesh, 2, 4, 0.0, 1.0);
+  Fixture full(mesh, MixedMeanOptions + "JST_ES4_VARIANT= WALL_LINEAR_GHOST\n",
+               true, true, Field::Nonuniform, false, true, true);
+  const auto nOwn = full.geometry->GetnPointDomain();
+  auto& points = *full.geometry->nodes;
+  double tested = 0.0;
+  for (auto i = 0ul; i < nOwn; ++i) {
+    if (points.GetGlobalIndex(i) != 12) continue;
+    ++tested;
+    std::vector<unsigned long> neighbors;
+    for (const auto k : points.GetPoints(i)) neighbors.push_back(k);
+    REQUIRE(neighbors.size() >= 3);
+    const auto first = points.GetGlobalIndex(neighbors[0]), second = points.GetGlobalIndex(neighbors[1]);
+    // Arrange for the lower global ID to be visited second.
+    if (first < second) {
+      points.SetGlobalIndex(neighbors[0], second);
+      points.SetGlobalIndex(neighbors[1], first);
+    }
+    const su2double origin[2] = {0.0, 0.0}, wallward[2] = {0.0, -1.0};
+    const su2double side[2] = {1.0, 0.0}, opposite[2] = {0.0, 1.0}, farther[2] = {0.0, 2.0};
+    points.SetCoord(i, origin);
+    auto target = [&](const su2double* direction, unsigned long& id) {
+      return CEulerSolver::FindEntropyFourthGhostTarget(*full.geometry, *full.nodes, i, direction, id);
+    };
+    for (const auto k : neighbors) {
+      points.SetCoord(k, side);
+      full.nodes->JSTWallNode(k) = 0.0;
+    }
+    auto& boundary = full.nodes->ESFourthBoundary(i);
+    boundary = 0.0;
+    full.nodes->JSTWallNode(i) = 0.0;
+    unsigned long result = std::numeric_limits<unsigned long>::max();
+    CHECK_FALSE(target(origin, result));
+    CHECK_FALSE(target(wallward, result));
+    CHECK(result == std::numeric_limits<unsigned long>::max());
+    points.SetCoord(neighbors[0], opposite);
+    points.SetCoord(neighbors[1], farther);
+    points.SetCoord(neighbors[2], origin);
+    full.nodes->SetSensor(neighbors[1], 0.3);
+    REQUIRE(target(wallward, result));
+    CHECK(result == points.GetGlobalIndex(neighbors[1]));
+    full.nodes->JSTWallNode(neighbors[1]) = 1.0;
+    REQUIRE(target(wallward, result));
+    CHECK(result == points.GetGlobalIndex(neighbors[0]));
+    boundary = 1.0;
+    CHECK_FALSE(target(wallward, result));
+  }
+  CHECK(GlobalSum(tested) == 1.0);
+  // The sensor-zero target receiving a negative entry is also required by S5 on the assembled wall fixture.
+}
+
+TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solver]") {
+  using V = ES4_VARIANT;
+  auto error = CConfig::GetJST_ES4_VariantError;
+  CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
+  for (const auto variant : {V::REFERENCE_STATE_J, V::DIAGONAL_MATCH, V::TENSOR_WEIGHTS,
+                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN}) {
+    const auto* message = error(variant, false, true, TURB_MODEL::NONE);
+    REQUIRE(message != nullptr);
+    CHECK(std::string(message).find("JST_ENTROPY_FOURTH_DIFFERENCE") != std::string::npos);
+    CHECK(error(variant, true, true, TURB_MODEL::NONE) == nullptr);
+  }
+  const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
+  const auto* turbulence = error(V::REFERENCE_STATE_J, true, false, TURB_MODEL::SST);
+  REQUIRE(wall != nullptr);
+  REQUIRE(turbulence != nullptr);
+  CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
+  CHECK(std::string(turbulence).find("laminar") != std::string::npos);
+  CHECK(error(V::REFERENCE_STATE_J, true, false, TURB_MODEL::SA) != nullptr);
+}
+
+}  // namespace

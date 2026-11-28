@@ -3,12 +3,14 @@
 set -euo pipefail
 action=${1:?use submit STUDY PHASE or run STUDY PHASE CASE MESH VARIANT LIMIT}
 study=${2:?missing study directory}
-phase=${3:?use P1, P2, bitwise_r1 or bitwise_r2}
+phase=${3:?use P1, P2, bitwise_r1, bitwise_r2, bitwise_diag_r1 or bitwise_diag_r2}
 
 case "$phase" in
   P1|P2) cases=cases_es4 ;;
   bitwise_r1) cases=cases_es4_bitwise_r1 ;;
   bitwise_r2) cases=cases_es4_bitwise_r2 ;;
+  bitwise_diag_r1) cases=cases_es4_bitwise_diag_r1 ;;
+  bitwise_diag_r2) cases=cases_es4_bitwise_diag_r2 ;;
   *) printf '%s\n' "Unknown phase $phase" >&2; exit 1 ;;
 esac
 
@@ -58,13 +60,16 @@ failed=0
 for name in "${names[@]}"; do
   cd "$base/${name}__${mesh}"
   tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' config.cfg)
-  [[ $tag == 85-c9 || $tag == 89b-es4 ]] || { echo "Unexpected binary tag $tag" >&2; exit 1; }
+  case "$tag" in
+    85-c9|89b-es4|89c-es4|"${ES4_DIAG_TAG:-90-es4-diag}") ;;
+    *) echo "Unexpected binary tag $tag" >&2; exit 1 ;;
+  esac
   bin="$study/bin/$tag/bin/SU2_CFD"
   [[ -x $bin ]] || { echo "Missing binary $bin" >&2; exit 1; }
   sha=$(sha256sum "$bin")
   ranks=${NSLOTS:-1}
-  if [[ $phase == bitwise_r1 ]]; then ranks=1; fi
-  if [[ $phase == bitwise_r2 ]]; then ranks=2; fi
+  if [[ $phase == bitwise_*r1 ]]; then ranks=1; fi
+  if [[ $phase == bitwise_*r2 ]]; then ranks=2; fi
   start=$(date +%s.%N)
   rc=0
   timeout "$limit" mpirun -n "$ranks" --bind-to none "$bin" config.cfg > run.log 2>&1 || rc=$?

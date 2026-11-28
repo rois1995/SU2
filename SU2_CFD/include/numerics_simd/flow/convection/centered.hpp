@@ -515,7 +515,25 @@ private:
   const su2double kappa4;
   const bool meanDiss; /*!< \brief EDGE_FORM_P1_MIXED_DISS_MEAN: neighbour weights of the pair graph (fine grid). */
   const bool entropyFourth;
+  const ES4_VARIANT es4Variant;
 
+  template<class PrimVarType>
+  FORCEINLINE void AddLegacyJacobian(const Int& iPoint, const Int& jPoint, const CPair<PrimVarType>& V,
+                                      const Double& lambda, const Double& eps2Jac, const Double& eps4,
+                                      const Double& ni, const Double& nj,
+                                      MatrixDbl<nVar>& jac_i, MatrixDbl<nVar>& jac_j) const {
+    const Double dissip_i = fixFactor * (eps2Jac + eps4 * (ni + 1)) * lambda;
+    const Double dissip_j = -fixFactor * (eps2Jac + eps4 * (nj + 1)) * lambda;
+    scalarDissipationJacobian(V.i, gamma, dissip_i, jac_i, Base::getTke(iPoint));
+    scalarDissipationJacobian(V.j, gamma, dissip_j, jac_j, Base::getTke(jPoint));
+  }
+
+  /*--- NONE keeps the 89c-es4 bitwise contract through the original AddCouplingFlux and JacobianCoefficients.
+   * REFERENCE_STATE_J uses the same calls with the reference-state q.
+   * TENSOR_WEIGHTS and WALL_LINEAR_GHOST read alpha^0 from ESFourthEdgeWeight and alpha^1 (edge node 1)
+   * from ESFourthEdgeWeightK. DIAGONAL_MATCH reads rho from nodal column nVar + 1.
+   * In finalizeFlux, LEGACY_JACOBIAN keeps the ES4 flux and uses eps2Jac + eps4 (n + 1) for the Jacobian only,
+   * with masked eps4 and unmasked eps2Jac. ---*/
   template<class PrimVarType>
   FORCEINLINE void AddEntropyFourth(const Int& iEdge, const Int& iPoint, const Int& jPoint,
                                      const CEulerVariable& solution, const CPair<PrimVarType>& V,
@@ -532,12 +550,27 @@ private:
       const auto s_ij = JSTEntropyFourth::StencilFlag(b_i, b_j);
       const auto s_ji = JSTEntropyFourth::StencilFlag(b_j, b_i);
       const auto& nodal = solution.ESFourthNodal;
-      JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ij, s_ji, gatherVariables<nVar>(iPoint, nodal),
-                                      gatherVariables<nVar>(jPoint, nodal), flux);
+      const bool directed = es4Variant == ES4_VARIANT::TENSOR_WEIGHTS || es4Variant == ES4_VARIANT::WALL_LINEAR_GHOST;
+      const bool match = es4Variant == ES4_VARIANT::DIAGONAL_MATCH;
+      const Double a_j = directed ? gatherVariables(iEdge, solution.ESFourthEdgeWeightK) : a;
+      if (directed) {
+        JSTEntropyFourth::AddDirectedCouplingFlux(nVar, a, a_j, s_ij, s_ji, gatherVariables<nVar>(iPoint, nodal),
+                                                 gatherVariables<nVar>(jPoint, nodal), flux);
+      } else {
+        JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ij, s_ji, gatherVariables<nVar>(iPoint, nodal),
+                                        gatherVariables<nVar>(jPoint, nodal), flux);
+      }
       if (implicit) {
         Double d_i, d_j;
-        JSTEntropyFourth::JacobianCoefficients(a, s_ij, s_ji, gatherVariables(iPoint, nodal, nVar),
-                                               gatherVariables(jPoint, nodal, nVar), d_i, d_j);
+        if (directed || match) {
+          const Double rho_i = match ? gatherVariables(iPoint, nodal, nVar + 1) : Double(1.0);
+          const Double rho_j = match ? gatherVariables(jPoint, nodal, nVar + 1) : Double(1.0);
+          JSTEntropyFourth::DirectedJacobianCoefficients(a, a_j, s_ij, s_ji, gatherVariables(iPoint, nodal, nVar),
+                                                         gatherVariables(jPoint, nodal, nVar), rho_i, rho_j, d_i, d_j);
+        } else {
+          JSTEntropyFourth::JacobianCoefficients(a, s_ij, s_ji, gatherVariables(iPoint, nodal, nVar),
+                                                 gatherVariables(jPoint, nodal, nVar), d_i, d_j);
+        }
         dissip_i = fixFactor * (eps2Jac * lambda + d_i);
         dissip_j = -fixFactor * (eps2Jac * lambda + d_j);
       }
@@ -557,7 +590,8 @@ public:
     kappa2(config.GetKappa_2nd_Flow()),
     kappa4(config.GetKappa_4th_Flow()),
     meanDiss(Base::edgeForm && config.GetEdge_Form_P1_Mixed_Diss_Mean()),
-    entropyFourth(config.GetJST_Entropy_Fourth(iMesh)) {
+    entropyFourth(config.GetJST_Entropy_Fourth(iMesh)),
+    es4Variant(entropyFourth ? config.GetJST_ES4_Variant() : ES4_VARIANT::NONE) {
   }
 
   /*!
@@ -616,8 +650,10 @@ public:
     /*--- Update flux and Jacobians with dissipation terms. ---*/
 
     if (entropyFourth) {
+      const bool legacyJacobian = es4Variant == ES4_VARIANT::LEGACY_JACOBIAN;
       AddEntropyFourth(iEdge, iPoint, jPoint, solution, V, diffU, lambda, eps2, eps2Jac,
-                       implicit, flux, jac_i, jac_j);
+                       implicit && !legacyJacobian, flux, jac_i, jac_j);
+      if (implicit && legacyJacobian) AddLegacyJacobian(iPoint, jPoint, V, lambda, eps2Jac, eps4, ni, nj, jac_i, jac_j);
       return;
     }
 
@@ -634,12 +670,7 @@ public:
       flux(iVar) += (eps2*diffU(iVar) - eps4*(lapl_i(iVar)-lapl_j(iVar))) * lambda;
     }
 
-    if (implicit) {
-      const Double dissip_i = fixFactor * (eps2Jac + eps4 * (ni + 1)) * lambda;
-      const Double dissip_j = -fixFactor * (eps2Jac + eps4 * (nj + 1)) * lambda;
-      scalarDissipationJacobian(V.i, gamma, dissip_i, jac_i, Base::getTke(iPoint));
-      scalarDissipationJacobian(V.j, gamma, dissip_j, jac_j, Base::getTke(jPoint));
-    }
+    if (implicit) AddLegacyJacobian(iPoint, jPoint, V, lambda, eps2Jac, eps4, ni, nj, jac_i, jac_j);
   }
 };
 

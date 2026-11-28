@@ -119,7 +119,9 @@ class CEulerVariable : public CFlowVariable {
 
   su2activevector ESFourthBoundary;   /*!< \brief Owner's physical-boundary flag b_i. */
   su2activevector ESFourthEdgeWeight; /*!< \brief True-edge a_ik = sqrt(chi_ik). */
-  su2activematrix ESFourthNodal;      /*!< \brief Owner's q_i followed by S_i. */
+  su2activevector ESFourthEdgeWeightK; /*!< \brief Directed weight at edge end 1. */
+  su2activematrix ESFourthNodeData;     /*!< \brief Owner tensor + flag or ghost strength + target limbs. */
+  su2activematrix ESFourthNodal;        /*!< \brief Owner q_i, S_i and optional diagonal factor. */
 
   /*!
    * \brief EDGE_FORM_P1_MIXED_DISS_MEAN: neighbour weight of each node on the pair graph (true edges and split pairs

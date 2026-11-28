@@ -32,6 +32,7 @@
 #include "../variables/CEulerVariable.hpp"
 #include "../output/CTurboOutput.hpp"
 #include "../numerics/flow/tecno_adjoint.hpp"
+#include "../numerics/flow/p1_boundary_closure.hpp"
 
 /*!
  * \class CEulerSolver
@@ -60,13 +61,41 @@ protected:
   vector<P1PairJST::Node> P1SplitJSTNodes;
   su2activevector ESFourthPairWeight;
   su2activematrix ESFourthW;
+  ES4_VARIANT ESFourthVariant = ES4_VARIANT::NONE; /*!< \brief ES4 diagnostic variant on the fine grid. */
+  bool ESFourthReported = false; /*!< \brief Whether the variant's initial-state counts or percentiles were reported. */
+  su2activevector ESFourthJSTDiagonal; /*!< \brief DIAGONAL_MATCH legacy JST diagonal C_i on owned nodes. */
+  P1BoundaryClosure::EsState ESFourthReference; /*!< \brief REFERENCE_STATE_J volume mean state u_ref. */
+
+  /*! \brief Pass 0 (TENSOR_WEIGHTS): fit K_i on owned nodes, exchange, then set directed weights. */
+  void FitEntropyFourthTensors(CGeometry* geometry, const CConfig* config);
+  /*! \brief Pass 0 (WALL_LINEAR_GHOST): find g_k and m_k on owned rows, exchange, then set directed weights. */
+  void SetEntropyFourthWallGhosts(CGeometry* geometry, const CConfig* config);
+  /*! \brief Pass 0 (TENSOR_WEIGHTS and WALL_LINEAR_GHOST): set both weights after exchanging the owner rows. */
+  void SetEntropyFourthDirectedWeights(const CGeometry& geometry);
+  /*! \brief Pass 0: report global tensor fit and clipping counts or wall-ghost counts from owned rows. */
+  void ReportEntropyFourthWeights(const CGeometry& geometry) const;
+  /*! \brief Pass 1 (DIAGONAL_MATCH): report the assembled diagonal relative to C_i after exchanging rho. */
+  void ReportEntropyFourthDiagonal(const CGeometry& geometry, bool pairs) const;
+  /*! \brief Pass 1: read the local state for w_i and the nodal J_i action. */
+  P1BoundaryClosure::EsState EntropyFourthState(unsigned long point) const;
+  /*! \brief Pass 1 (REFERENCE_STATE_J): reduce the owned volume sums to form u_ref. */
+  P1BoundaryClosure::EsState EntropyFourthReferenceState(const CGeometry& geometry) const;
+  /*! \brief Pass 1: form q_i on owned rows, then exchange q_i, S_i and, for DIAGONAL_MATCH, rho_i. */
+  void FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* config, bool pairs);
 
   P1PairJST::Node JSTNode(const CGeometry& geometry, unsigned long point, bool meanDiss, bool weakWall,
                          const CVariable* turbMatched, bool readLaplacian) const;
   void SetEntropyFourthWeights(const CGeometry& geometry, const CConfig& config, const CVariable* turbMatched);
   void SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config);
+  /*!
+   * \brief Pass 2: add the ES4 split-pair flux and the selected surrogate Jacobian.
+   * \param[in] normal - Pair dissipation normal, used only by LEGACY_JACOBIAN.
+   * \param[in] share - Pair share pi, used only by LEGACY_JACOBIAN.
+   * \param[in] shareFactor - Optional precomputed share factor, used only by LEGACY_JACOBIAN.
+   */
   void AddEntropyFourthPair(unsigned long pair, unsigned long i, unsigned long k, su2double* flux, bool implicit,
-                            const P1PairJST::Params& par, su2double (*jac_i)[P1PairJST::MAX_NVAR],
+                            const P1PairJST::Params& par, const su2double* normal, su2double share,
+                            const su2double* shareFactor, su2double (*jac_i)[P1PairJST::MAX_NVAR],
                             su2double (*jac_k)[P1PairJST::MAX_NVAR]) const;
 
   /*! \brief Cache the four block refs, pi^0.3 and projected normal in split-pair order (bitwise target). */
@@ -434,6 +463,10 @@ public:
   void SetJSTPairNeighbor(CGeometry *geometry, const CConfig *config);
 
   const su2activevector& GetESFourthPairWeight() const { return ESFourthPairWeight; }
+
+  /*! \brief Pass 0 (WALL_LINEAR_GHOST): select m_k along the opposite true-edge line for an owned row. */
+  static bool FindEntropyFourthGhostTarget(const CGeometry& geometry, const CEulerVariable& nodes,
+                                           unsigned long point, const su2double* direction, unsigned long& target);
 
   /*!
    * \brief Compute the dissipation sensor for centered schemes.

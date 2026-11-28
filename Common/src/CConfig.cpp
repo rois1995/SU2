@@ -1865,6 +1865,13 @@ void CConfig::SetConfig_Options() {
   addBoolOption("JST_WEAK_WALL_DISSIPATION", JST_Weak_Wall_Diss, false);
   /*!\brief JST_ENTROPY_FOURTH_DIFFERENCE \n DESCRIPTION: Experimental entropy-stable fourth difference for fine-grid JST-P1ES or JST-PD. \ingroup Config \default false */
   addBoolOption("JST_ENTROPY_FOURTH_DIFFERENCE", JST_Entropy_Fourth, false);
+  /*!\brief JST_ES4_VARIANT \n DESCRIPTION: Diagnostics only. Non-NONE variants need JST_ENTROPY_FOURTH_DIFFERENCE= YES.
+   * NONE uses standard ES4. REFERENCE_STATE_J uses q = J(u_ref) x with the volume mean state (laminar only).
+   * DIAGONAL_MATCH uses q_i = rho_i J_i x_i with rho_i = C_i/(S_i^2 + Q_i).
+   * TENSOR_WEIGHTS uses directed true-edge weights from a nodal tensor fit of chi.
+   * WALL_LINEAR_GHOST uses w_g = 2 w_k - w_m in the first interior rows and needs JST_WEAK_WALL_DISSIPATION= YES.
+   * LEGACY_JACOBIAN uses the ES4 residual with the legacy JST surrogate Jacobian. \ingroup Config \default NONE */
+  addEnumOption("JST_ES4_VARIANT", JST_ES4_Variant, ES4_Variant_Map, ES4_VARIANT::NONE);
   /*!\brief MMS_SOURCE_DUAL_QUADRATURE \n DESCRIPTION: Verification only. The manufactured source of node i is the integral of s over the dual cell V_i of the residual (moved dual of MOD_CENTROIDS, or median), by a 7-point degree-5 rule on the sub-triangles node / edge midpoint / element dual point, instead of s(x_i)|V_i|. The flux residual of a vertex scheme is the integral of div F over V_i, so the one-point rule puts an error of size grad(s).(xbar_i - x_i)|V_i| in each node, with xbar_i the centroid of V_i; on the moved dual xbar_i - x_i jumps with the element shape. Steady, 2D, fine grid, no grid motion. \ingroup Config \default false */
   addBoolOption("MMS_SOURCE_DUAL_QUADRATURE", MMS_Source_Dual_Quad, false);
   /*!\brief P1_WALL_FORCES \n DESCRIPTION: Output only. Wall forces from the boundary fluxes of the scheme instead of the nodal values: the friction force is the weighted SIPG traction -Fhat of BC_WALL_ENTROPY_P1 per wall vertex (consistency and penalty terms, moved shares and mixed sub-simplex weights included, without the adjoint term), skin friction its tangential part over the vertex area, heat flux its energy part over the vertex area; the pressure force is the closure C pressure at the entropy projected face points on BC_WALL_ENTROPY_P1 walls and, with BC_ENTROPY_P1, on Euler walls. The nodal values are kept as the history fields *_NODAL and the surface fields SKIN_FRICTION_NODAL, HEAT_FLUX_NODAL. Needs BC_WALL_ENTROPY_P1 in viscous runs, BC_ENTROPY_P1 in inviscid runs (closure C pressure force of the Euler walls), static meshes, no FIXED_CL_MODE. \ingroup Config \default false */
@@ -6359,6 +6366,17 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
   CheckP1FluxOptions();
 }
 
+const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall,
+                                            TURB_MODEL turbulence) {
+  if (variant == ES4_VARIANT::NONE) return nullptr;
+  if (!entropyFourth) return "JST_ES4_VARIANT: needs JST_ENTROPY_FOURTH_DIFFERENCE= YES.";
+  if (variant == ES4_VARIANT::WALL_LINEAR_GHOST && !weakWall)
+    return "JST_ES4_VARIANT: WALL_LINEAR_GHOST needs JST_WEAK_WALL_DISSIPATION= YES.";
+  if (variant == ES4_VARIANT::REFERENCE_STATE_J && turbulence != TURB_MODEL::NONE)
+    return "JST_ES4_VARIANT: REFERENCE_STATE_J requires laminar flow.";
+  return nullptr;
+}
+
 void CConfig::CheckP1FluxOptions() const {
 
   vector<string> active;
@@ -6383,6 +6401,7 @@ void CConfig::CheckP1FluxOptions() const {
   if (BC_Wall_Entropy_P1) active.push_back("BC_WALL_ENTROPY_P1");
   if (JST_Weak_Wall_Diss) active.push_back("JST_WEAK_WALL_DISSIPATION");
   if (JST_Entropy_Fourth) active.push_back("JST_ENTROPY_FOURTH_DIFFERENCE");
+  if (JST_ES4_Variant != ES4_VARIANT::NONE) active.push_back("JST_ES4_VARIANT");
   if (SST_Energy_Consistent) active.push_back("SST_ENERGY_CONSISTENT");
   if (P1_Wall_Forces) active.push_back("P1_WALL_FORCES");
   if (Visc_P1_Entropy_Moved) active.push_back("VISC_P1_ENTROPY_MOVED");
@@ -6787,6 +6806,8 @@ void CConfig::CheckP1FluxOptions() const {
           SU2_MPI::Error(name + "not available for the custom marker " + Marker_PyCustom[iMarker] + ".", CURRENT_FUNCTION);
     }
   }
+  if (const auto* error = GetJST_ES4_VariantError(JST_ES4_Variant, JST_Entropy_Fourth, JST_Weak_Wall_Diss, Kind_Turb_Model))
+    SU2_MPI::Error(error, CURRENT_FUNCTION);
   if (JST_Entropy_Fourth) {
     const string name = "JST_ENTROPY_FOURTH_DIFFERENCE: ";
     if (Kind_ConvNumScheme_Flow != SPACE_CENTERED || Kind_Centered_Flow != CENTERED::JST)
