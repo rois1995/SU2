@@ -1,5 +1,23 @@
 # Adaptation timings and computational work
 
+## TOL2 build687 and the CL4 capability run
+
+| Standing S run | Native event 1 / 2 s | Construction event 1 / 2 s | Quality event 1 / 2 s | Final proof event 1 / 2 s | Isolated restart s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scalar | 415.599 / 206.696 | 180.869 / 87.021 | 126.325 / 27.080 | 41.349 / 73.685 | 65.406 |
+| Equal list | 416.057 / 199.716 | 181.707 / 81.673 | 126.660 / 27.363 | 39.930 / 71.953 | 58.633 |
+
+Both workflows reproduced all six FP3-E payloads. Minimum rank timer coverage was 97.737% / 99.355% for scalar and 97.680% / 99.361% for the equal list. The host runs were uncontrolled. [TOL2 report](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/reports/TOL2_687.md)
+
+| CL4 event | Native ledger s | Construction s | Quality with cleanup s | Final proof s | Peak sum bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 357.875 | 154.553 | 123.377 | 9.839 | 7,244,132,352 |
+| 2 | 138.406 | 71.997 | 12.988 | 29.935 | 8,244,793,344 |
+| 3 | 137.898 | 74.910 | 10.042 | 32.014 | 8,530,534,400 |
+| 4 | 114.717 | 54.468 | 9.697 | 30.936 | 8,652,066,816 |
+
+Each phase is its own rank maximum. All four adaptations passed, with 3 / 2 / 4 / 5 seam splits and complete size censuses showing zero edges above 1.8. The solver ran 3,624.241 s, including four later CFD solves capped at 2,000 iterations each. The terminal peak sum was 8,652,066,816 bytes. The unchanged shock measurement completed on cycles 0–4. [CL4 report](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL4/reports/CL4_687.md)
+
 ## TOL1 build686 and the CL3 capability run
 
 | Standing S run | Native event 1 / 2 s | Construction event 1 / 2 s | Quality event 1 / 2 s | Final proof event 1 / 2 s | Isolated restart s |

@@ -2972,3 +2972,21 @@ TOL2 scalar S checkpoint 5217cac9e2 pushed. Equal-list S started at 17:07:01 CET
 TOL2 equal-list S event 1 matched all three FP3-E hashes. The tolerance row shows three class-0 values of 0.0001 and zero seam corners, edges, points, splits and refusals. Event 2 and isolated restart follow.
 
 TOL2 section 3 passed on build687. The independently sealed equal-list full and restart configurations were executed. Both events matched all six FP3-E payloads with zero seam points, edges, splits and refusals. Native maxima 416.057 / 199.716 s, coverage minima 97.680 / 99.361 percent, peak sums 9,305,563,136 / 9,514,094,592 bytes, proof faces 26,522 / 21,708. Isolated restart 58.633 s. All handles are terminal. Full OFF and CORE unevaluated by order. Next one CL4 run with the sealed CL3 configuration.
+
+TOL2 section 3 label e38334ff36 pushed. CL4 launched at 17:22:42 CET in su2-tol2-cl4-687. It uses six nice-19 ranks and the 21600 s watchdog, with the CL3 configuration authenticated byte for byte. Host preflight had 41,028 MiB available and no matching owned or reviewer workload. Next await each event and terminal receipts before the signed measure and report.
+
+CL4 event 1 recorded three accepted seam splits, 67 seam points and 246 refusals with the signed marker values. All six exit ranks reported complete size censuses with zero overlength edges. The candidate published a mesh and native reference. The remaining events and continued CFD are in progress.
+
+CL4 CFD cycle 1 reached its configured 2,000-iteration cap on the accepted event-1 mesh. The driver continued to event 2 under the unchanged CL3 configuration.
+
+CL4 event 2 published a second adapted mesh and native reference. The same signed marker values applied. All six size censuses were complete with zero overlength edges. Two more reference seam splits brought the current points from 67 to 69 and the refusal count was 143. Continued CFD cycle 2 is running.
+
+CL4 CFD cycle 2 reached its 2,000-iteration cap. Event 3 then published its adapted mesh and native reference. Four further seam splits brought the count from 69 to 73 points, with 134 refused seam edits. All six exit ranks again reported a complete size census with zero overlength edges. CFD cycle 3 is running.
+
+CL4 CFD cycle 3 reached its 2,000-iteration cap and event 4 started. The first three events each have four complete entity proof records with within=1, with the printed entity tolerance matching its marker.
+
+CL4 event 4 published its adapted mesh. The final event added five more on-reference splits, 78 current seam points and 130 refused edits. All six exit censuses again reported zero edges above 1.8. The final CFD cycle is now live on the event-4 mesh.
+
+CL4 solver exited naturally with status 0 after 3,624.241 s, with six wait4 receipts and zero live owned handles. CFD cycle 4 also reached its 2,000-iteration cap. Final validation and signed shock measurement launched under su2-tol2-cl4-report687 at 18:23:30 CET after host preflight with 41,124 MiB available.
+
+CL4 final validation passed all six gates at all four events. Accepted seam splits 3 / 2 / 4 / 5 and seam point totals 67 / 69 / 73 / 78. Every published seam stayed on the 64 reference intervals. Each complete size census found zero edges above 1.8 and every entity passed both directed proof bounds at its configured tolerance. The CL2 flat cap was absent from the four published CL4 meshes. Final mesh 68,846 points and 389,030 cells. Whole-job peak sum 8,652,066,816 bytes. The unchanged signed shock measure passed on cycles 0–4. No wiring defect and no repeat. All later CFD cycles reached the 2,000-iteration cap. Final label: CL4: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4. TOL2 accepted under section 3 checkpoint e38334ff36. Updated AGENTS, handoff, next-work status and timings. STOP.
