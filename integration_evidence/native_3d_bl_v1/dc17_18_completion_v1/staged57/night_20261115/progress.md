@@ -2960,3 +2960,9 @@ TOL2 merit481 and native 2D exact safeguards passed. The native 2D BL and no-BL 
 TOL2 saved-current passed the pinned saved-state comparison. All five shared groups passed. G3 is the remaining scoped native case and G4 will seal the executed native 2D checks.
 
 TOL2 build687 passed all 12 scoped standing parts. G3 admitted 1,642 splits against the minimum 336, preserved all 1,592 shared accepted edits and observer-adjusted work 5,113/5,113, and had zero upper refinements. All 307,771 private cells were positive with sensors. G4 sealed the executed native 2D cases. Next scalar G5 mode S and isolated restart.
+
+TOL2 scoped checkpoint 82a50c50a2 pushed. Scalar G5 S started under su2-tol2-scalar687 at 16:50:45 CET after a clean preflight with 41,032 MiB available. Next verify both native events, six FP3-E hashes and the isolated restart.
+
+TOL2 scalar G5 event 1 published all three payloads and matched the FP3-E SHA256 hashes. The same solver continues event 2 before the isolated restart.
+
+TOL2 scalar S passed both events and the isolated restart with all six FP3-E hashes. Native maxima 415.599 / 206.696 s, coverage minima 97.737 / 99.355 percent, peak sums 9,305,669,632 / 9,498,845,184 bytes, proof faces 26,522 / 21,708. Isolated restart 65.406 s. All handles are terminal. Next equal-list S on the same binary.
