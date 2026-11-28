@@ -2948,3 +2948,5 @@ TOL2 build687 G1 passed the reference comparison at 1, 2 and 4 ranks with 375 / 
 TOL2 G2 host observation at 16:06 CET. Host load average 41.65 / 26.51 / 13.64 on eight CPUs, with the six owned SU2 ranks at nice 19 and unrelated editor and browser processes visible. The controller remains live and the observed contention is recorded as R1 permits.
 
 TOL2 scalar G2 passed exact integer and modeled-storage/work rows, decisions and required timer calls. All six rank counts matched 480 / 473 / 346 / 263 / 469 / 464, with zero upper refinements. The controller recorded 483.758 s with unrelated host contention. GQ is next under the same supervisor.
+
+TOL2 scalar GQ passed the third quality window on all six ranks. Decisions, integer and modeled-storage rows and required timer calls matched with fixedstorage=4120. Controller elapsed 742.247 s; captured rank peak sum 13,846,470,656 bytes within 19,999,490,048. Continue the shared safeguards under the same supervisor.
