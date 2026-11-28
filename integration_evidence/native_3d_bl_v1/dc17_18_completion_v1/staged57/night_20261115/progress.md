@@ -2950,3 +2950,5 @@ TOL2 G2 host observation at 16:06 CET. Host load average 41.65 / 26.51 / 13.64 o
 TOL2 scalar G2 passed exact integer and modeled-storage/work rows, decisions and required timer calls. All six rank counts matched 480 / 473 / 346 / 263 / 469 / 464, with zero upper refinements. The controller recorded 483.758 s with unrelated host contention. GQ is next under the same supervisor.
 
 TOL2 scalar GQ passed the third quality window on all six ranks. Decisions, integer and modeled-storage rows and required timer calls matched with fixedstorage=4120. Controller elapsed 742.247 s; captured rank peak sum 13,846,470,656 bytes within 19,999,490,048. Continue the shared safeguards under the same supervisor.
+
+TOL2 shared first-collapse safeguard passed the accepted counts on six ranks with zero upper refinements. Work 76,652,506 within 108,459,426. Controller terminal after 223.821 s. C492 is running under the scoped supervisor.
