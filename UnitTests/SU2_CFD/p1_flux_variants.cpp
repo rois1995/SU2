@@ -12948,6 +12948,11 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
                           ES4_VARIANT variant, bool pairs) {
   const auto nOwn = f.geometry->GetnPointDomain();
   double split = 0.0, asymmetric = 0.0, acrossRho = 0.0, acrossGhost = 0.0, sensorZero = 0.0, maskedJac = 0.0;
+  /*--- The wall flags are allocated only with JST_WEAK_WALL_DISSIPATION; without it no node is a wall node. ---*/
+  const bool wallFlags = f.config->GetJST_Weak_Wall_Diss();
+  const auto sameWallFlag = [&](unsigned long i, unsigned long k) {
+    return !wallFlags || f.nodes->JSTWallNode(i) == f.nodes->JSTWallNode(k);
+  };
   for (const auto& e : graph) {
     const bool crosses = (e.i < nOwn) != (e.k < nOwn);
     split += e.split && e.share != 1.0 && e.chi > 0.0;
@@ -12956,8 +12961,8 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
       acrossRho += crosses && e.chi > 0.0 && std::abs(expected.rho[e.i] - expected.rho[e.k]) > 1e-10;
     acrossGhost += crosses && !e.split && std::min(e.a, e.b) < 0.0;
     sensorZero += !e.split && e.chi == 0.0 && std::min(e.a, e.b) < 0.0 &&
-                  f.nodes->JSTWallNode(e.i) == f.nodes->JSTWallNode(e.k);
-    maskedJac += e.eps2Lambda > 0.0 && f.nodes->JSTWallNode(e.i) != f.nodes->JSTWallNode(e.k);
+                  sameWallFlag(e.i, e.k);
+    maskedJac += e.eps2Lambda > 0.0 && !sameWallFlag(e.i, e.k);
     if (!e.split)
       CHECK(f.nodes->ESFourthEdgeWeight(e.index) == Approx(e.a).epsilon(1e-12).margin(1e-14));
     if (Directed(variant) && !e.split) {
@@ -13036,7 +13041,7 @@ TEST_CASE("S1 ES4 true and split coefficients match the legacy flux", "[ES4][ES4
         N.nNeighbor = nodes->JSTPairNeighbor(i);
         N.lambda = nodes->GetLambda(i);
         N.sensor = nodes->GetSensor(i);
-        N.wall = nodes->JSTWallNode(i);
+        N.wall = active.config->GetJST_Weak_Wall_Diss() ? nodes->JSTWallNode(i) : su2double(0.0);  // flags exist only with weak-wall dissipation
       };
       fill(Ni, e.i);
       fill(Nk, e.k);
