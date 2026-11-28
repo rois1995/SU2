@@ -2954,3 +2954,5 @@ TOL2 scalar GQ passed the third quality window on all six ranks. Decisions, inte
 TOL2 shared first-collapse safeguard passed the accepted counts on six ranks with zero upper refinements. Work 76,652,506 within 108,459,426. Controller terminal after 223.821 s. C492 is running under the scoped supervisor.
 
 TOL2 scalar C492 exact saved-state comparison passed. Controller terminal at 607.701 s with exit zero. Next merit481, native 2D and saved-current under the scoped supervisor.
+
+TOL2 merit481 and native 2D exact safeguards passed. The native 2D BL and no-BL sets completed at 1, 2 and 4 ranks. Continue saved-current under the same scoped supervisor, then G3.
