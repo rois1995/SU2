@@ -1,0 +1,37 @@
+{
+  "name": "TOL1Seam",
+  "argv": [
+    "nice",
+    "-n",
+    "19",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+    "[TOL1Seam]",
+    "-s",
+    "-r",
+    "xml"
+  ],
+  "settings": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "OMPI_MCA_osc": "pt2pt",
+    "TMPDIR": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp"
+  },
+  "returncode": 0,
+  "child": {
+    "pid": 1300515,
+    "start_ticks": 136940156
+  },
+  "terminal": true,
+  "timed_out": false,
+  "seconds_limit": 5400,
+  "selected_tests": [
+    "A subdivided curved marker seam survives private and shared native edits"
+  ],
+  "observations": [],
+  "first_difference": null,
+  "stdout": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stdout",
+  "stderr": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stderr",
+  "host_preflight": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/host_preflight.json",
+  "passed": true
+}

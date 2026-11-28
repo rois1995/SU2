@@ -1,0 +1,109 @@
+{
+  "build": 687,
+  "binary_sha256": "db8ba5c6ac4d7895678134e94973dcfeeb4d7cdbb0d4fa6f15b239d8c68aa446",
+  "test_binary_sha256": "219e77237d2ed72b472c42620382379d4b8c18b2ea567db78c0dca4c898cec6a",
+  "source_pins_sha256": "9e7c0949dc4057ae01d794c675ecf408464dfddd0c3ce4fbfdf893d2cc2f2429",
+  "status": "passed",
+  "passed": true,
+  "cases": [
+    {
+      "name": "TOL1Seam",
+      "argv": [
+        "nice",
+        "-n",
+        "19",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+        "[TOL1Seam]",
+        "-s",
+        "-r",
+        "xml"
+      ],
+      "settings": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OMPI_MCA_osc": "pt2pt",
+        "TMPDIR": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp"
+      },
+      "returncode": 0,
+      "child": {
+        "pid": 1300515,
+        "start_ticks": 136940156
+      },
+      "terminal": true,
+      "timed_out": false,
+      "seconds_limit": 5400,
+      "selected_tests": [
+        "A subdivided curved marker seam survives private and shared native edits"
+      ],
+      "observations": [],
+      "first_difference": null,
+      "stdout": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stdout",
+      "stderr": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stderr",
+      "host_preflight": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/host_preflight.json",
+      "passed": true
+    },
+    {
+      "name": "TOL2",
+      "argv": [
+        "nice",
+        "-n",
+        "19",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+        "[TOL2]",
+        "-s",
+        "-r",
+        "xml"
+      ],
+      "settings": {
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "OMPI_MCA_osc": "pt2pt",
+        "TMPDIR": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp"
+      },
+      "returncode": 0,
+      "child": {
+        "pid": 1300619,
+        "start_ticks": 136940542
+      },
+      "terminal": true,
+      "timed_out": false,
+      "seconds_limit": 5400,
+      "selected_tests": [
+        "A curved marker seam can only be subdivided on its reference edge"
+      ],
+      "observations": [
+        "TOL2_FIXTURE local_split=1 outward_height=9.88131e-324 strict_limit=0.02",
+        "TOL2_FIXTURE local_split=2 outward_height=0 strict_limit=0.02",
+        "TOL2_FIXTURE marker=1 mesh_to_model=0.0055242717280198812 model_to_mesh=0.018068726928942517 tolerance=0.040000000000000001",
+        "TOL2_FIXTURE marker=0 mesh_to_model=5.2476981186109119e-17 model_to_mesh=5.2623719738654124e-17 tolerance=0.02",
+        "TOL2_FIXTURE marker=0 mesh_to_model=0.0055242717280198743 model_to_mesh=0.011048543456039809 tolerance=0.02",
+        "TOL2_FIXTURE marker=0 mesh_to_model=5.2476981186109119e-17 model_to_mesh=5.2623719738654124e-17 tolerance=0.02",
+        "TOL2_FIXTURE marker=0 mesh_to_model=5.2477989184979496e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02",
+        "TOL2_FIXTURE marker=0 mesh_to_model=5.2477429187997421e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02",
+        "TOL2_FIXTURE marker=0 mesh_to_model=5.2477989184979496e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02"
+      ],
+      "first_difference": null,
+      "stdout": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stdout",
+      "stderr": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stderr",
+      "host_preflight": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/host_preflight.json",
+      "passed": true
+    }
+  ],
+  "failure_kind": null,
+  "first_difference": null,
+  "pins": {
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/run_fixtures.py": "807fcc5567c1f1373db601bce7d65ff1bed3ea663d02690828d97239b66ec173",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N4/section6_3_after_N11/end_B_preparation/primary_control_archive/end_b_actual_preflight.py": "a99ba5704050db95d622dee3f0e393ea59ae296787754f9019d008df946e93ef",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/build_status.json": "9c99313089beb6b50d817836041a332111ff525e268496fc75cb99a2be937d62",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/host_preflight.json": "823dc569b77c8f900dd310eef21e995096df8fa58499bcb65f884b7c584c5925",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stdout": "38fd4a5de3f803ce34b0fff279a95792e5f141cba23b14711cb3e8eb3b6ce564",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL1Seam/receipt.json": "5c84e6b5ad0279903267165d6168beb906a61203c82e46d74635a9f9c04ec9e6",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/host_preflight.json": "435b63fbf28858c88118190980baae991d239f6813f56a984d0203d11c94d4c1",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stdout": "4fd87eb73076e7723bffc30f0007b64d42f1c723162dd23ddac3c39546740a7d",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/receipt.json": "3c65aea7df7f65975858a58df4b2dffd3c916510f4e7025acd4c66d8de377f3d"
+  }
+}

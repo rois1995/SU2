@@ -1,0 +1,47 @@
+{
+  "name": "TOL2",
+  "argv": [
+    "nice",
+    "-n",
+    "19",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+    "[TOL2]",
+    "-s",
+    "-r",
+    "xml"
+  ],
+  "settings": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "OMPI_MCA_osc": "pt2pt",
+    "TMPDIR": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp"
+  },
+  "returncode": 0,
+  "child": {
+    "pid": 1300619,
+    "start_ticks": 136940542
+  },
+  "terminal": true,
+  "timed_out": false,
+  "seconds_limit": 5400,
+  "selected_tests": [
+    "A curved marker seam can only be subdivided on its reference edge"
+  ],
+  "observations": [
+    "TOL2_FIXTURE local_split=1 outward_height=9.88131e-324 strict_limit=0.02",
+    "TOL2_FIXTURE local_split=2 outward_height=0 strict_limit=0.02",
+    "TOL2_FIXTURE marker=1 mesh_to_model=0.0055242717280198812 model_to_mesh=0.018068726928942517 tolerance=0.040000000000000001",
+    "TOL2_FIXTURE marker=0 mesh_to_model=5.2476981186109119e-17 model_to_mesh=5.2623719738654124e-17 tolerance=0.02",
+    "TOL2_FIXTURE marker=0 mesh_to_model=0.0055242717280198743 model_to_mesh=0.011048543456039809 tolerance=0.02",
+    "TOL2_FIXTURE marker=0 mesh_to_model=5.2476981186109119e-17 model_to_mesh=5.2623719738654124e-17 tolerance=0.02",
+    "TOL2_FIXTURE marker=0 mesh_to_model=5.2477989184979496e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02",
+    "TOL2_FIXTURE marker=0 mesh_to_model=5.2477429187997421e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02",
+    "TOL2_FIXTURE marker=0 mesh_to_model=5.2477989184979496e-17 model_to_mesh=5.2758741760696235e-17 tolerance=0.02"
+  ],
+  "first_difference": null,
+  "stdout": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stdout",
+  "stderr": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/stderr",
+  "host_preflight": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/build687/fixtures/1300271/TOL2/host_preflight.json",
+  "passed": true
+}
