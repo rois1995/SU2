@@ -2966,3 +2966,9 @@ TOL2 scoped checkpoint 82a50c50a2 pushed. Scalar G5 S started under su2-tol2-sca
 TOL2 scalar G5 event 1 published all three payloads and matched the FP3-E SHA256 hashes. The same solver continues event 2 before the isolated restart.
 
 TOL2 scalar S passed both events and the isolated restart with all six FP3-E hashes. Native maxima 415.599 / 206.696 s, coverage minima 97.737 / 99.355 percent, peak sums 9,305,669,632 / 9,498,845,184 bytes, proof faces 26,522 / 21,708. Isolated restart 65.406 s. All handles are terminal. Next equal-list S on the same binary.
+
+TOL2 scalar S checkpoint 5217cac9e2 pushed. Equal-list S started at 17:07:01 CET under su2-tol2-equal687 with 41,030 MiB available and no owned heavy or reviewer workload. Both events and an independently derived isolated restart use the three equal values and DEF1 legacy settings.
+
+TOL2 equal-list S event 1 matched all three FP3-E hashes. The tolerance row shows three class-0 values of 0.0001 and zero seam corners, edges, points, splits and refusals. Event 2 and isolated restart follow.
+
+TOL2 section 3 passed on build687. The independently sealed equal-list full and restart configurations were executed. Both events matched all six FP3-E payloads with zero seam points, edges, splits and refusals. Native maxima 416.057 / 199.716 s, coverage minima 97.680 / 99.361 percent, peak sums 9,305,563,136 / 9,514,094,592 bytes, proof faces 26,522 / 21,708. Isolated restart 58.633 s. All handles are terminal. Full OFF and CORE unevaluated by order. Next one CL4 run with the sealed CL3 configuration.
