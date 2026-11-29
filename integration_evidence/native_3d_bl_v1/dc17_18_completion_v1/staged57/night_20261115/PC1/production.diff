@@ -1,0 +1,325 @@
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.cpp b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+index b3d8c7fb33..4222dd4871 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -582,6 +582,28 @@ void EngineControl::PreparePhaseDirection(EngineContext& context, EnginePhase ne
+   }
+ }
+ 
++// Design PC1: after a deferred phase census, every rank proves that each cell carries repair demand exactly when it
++// needs it, and votes. Named scheduling time; the print is report-only (R11).
++static bool CheckDeferredRepairs(EngineContext& context, size_t deferred) {
++  auto& selection = *context.census.selection;
++  const auto& working = *context.ownership.working;
++  SU2NativeTiming3D::Scope scheduling_timer(SU2NativeTiming3D::Operation::Scheduling);
++  CLocalFailure failure;
++  try {
++    selection.CheckRepairMembership(working);
++    if (context.options.timings) {
++      std::ostringstream row;
++      row << "NATIVE3D_PHASE_DEFER rank=" << context.world.rank << " deferred=" << deferred
++          << " refreshed=" << context.census.initial->size() << " repairs=" << selection.queues.cell_repairs.size()
++          << '\n';
++      std::cout << row.str();
++    }
++  } catch (const std::exception& e) {
++    failure.Set(2, 0, e.what());
++  }
++  return context.exchange.Vote(context, failure);
++}
++
+ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next, bool refine_geometry,
+                                        SU2NativeGeometry::AtlasBudget& atlas_budget) {
+   using Phase = EnginePhase;
+@@ -598,9 +620,12 @@ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next,
+   const auto& started = *context.setup.control_prefix.started;
+   auto& working = *context.ownership.working;
+   CLocalFailure failure;
++  // Design PC1: equal on all ranks (setup agreement), so the membership vote below is collective.
++  const bool defer_repairs = repairing && !refine_geometry && DeferPhaseRepairs(options);
++  size_t deferred = 0;
+   try {
+     SU2NativeTiming3D::Scope scheduling_timer(SU2NativeTiming3D::Operation::Scheduling);
+-    if (!refine_geometry) selection.ChangePhase(repairing, working, field_identity);
++    if (!refine_geometry) deferred = selection.ChangePhase(repairing, working, field_identity, defer_repairs);
+     initial.clear();
+     initial.reserve(working.size());
+     for (const auto& row : working) {
+@@ -619,6 +644,7 @@ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next,
+   const bool measured = context.census.Measure(context, initial, false, nullptr);
+   retired_edges.clear();
+   if (!measured) return false;
++  if (defer_repairs && !CheckDeferredRepairs(context, deferred)) return false;
+   seed_slot = initial.size();
+   if (refine_geometry && !composition && options.wall_heights.empty() && geometry.EntityGeometry()) {
+     if (!context.exchange.Admit(context, selection.GeometryPriorityBytes())) return false;
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.hpp b/Common/src/adaptation/native_engine3d/EngineControl.hpp
+index 231c08658b..c97d1f94a1 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.hpp
+@@ -3,6 +3,13 @@
+ 
+ struct EngineContext;
+ 
++// Design PC1: mode S (closed construction-collapse queue, no lab probe) defers the repair demand of unmeasured cells
++// to the phase census. The setup agreement makes this value equal on all ranks.
++inline bool DeferPhaseRepairs(const EngineOptions& options) {
++  return options.close_construction_collapse &&
++         SU2NativeLocal3D::FP3Probe() == SU2NativeLocal3D::CollapseProbe::None;
++}
++
+ struct EngineControlPrefix {
+   std::optional<EnginePhase> phase;
+   std::optional<quality_stall::State> quality_stall;
+diff --git a/Common/src/adaptation/native_engine3d/EngineSelection.hpp b/Common/src/adaptation/native_engine3d/EngineSelection.hpp
+index 30c48e4776..8b028e7f92 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSelection.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelection.hpp
+@@ -198,7 +198,11 @@ class Selection {
+   void Drop(Id id);
+   void RemoveRepairs(Id id);
+   void UpdateRepairs(const Cell& cell, const CellState& row);
+-  void ChangePhase(bool improvement, const Owned& working, const std::shared_ptr<const FrozenMetricIdentity>& identity);
++  size_t ChangePhase(bool improvement, const Owned& working, const std::shared_ptr<const FrozenMetricIdentity>& identity,
++                     bool defer_unmeasured = false);
++  bool RepairNeeded(const CellState& row) const;
++  bool NeedsQualityRefresh(const CellState& row) const;
++  void CheckRepairMembership(const Owned& working) const;
+   void EnableSizeRepairs(const Owned& working);
+   void EnableGeometryRepairs(const Owned& working);
+   void ClassifyFeatures(const Cell& cell, CellState& row) const;
+diff --git a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+index e07030485a..45462f8ad9 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+@@ -182,8 +182,14 @@ void Selection::Drop(Id id) {
+ }
+ 
+ // Retargets the versioned census and rebuilds queues in the original phase order.
+-void Selection::ChangePhase(bool improvement, const Owned& working,
+-                            const std::shared_ptr<const FrozenMetricIdentity>& identity) {
++// With defer_unmeasured (design PC1), a row that the phase census will measure gets no repair demand here: the census
++// decides it once in RefreshQuality. This holds only when no repair history comes in, so nothing old is dropped.
++// Returns the number of deferred rows.
++size_t Selection::ChangePhase(bool improvement, const Owned& working,
++                              const std::shared_ptr<const FrozenMetricIdentity>& identity, bool defer_unmeasured) {
++  const bool defer = improvement && defer_unmeasured && queues.cell_repairs.empty() && queues.repair_users.empty() &&
++                     queues.repair_zero.empty();
++  size_t deferred = 0;
+   queues.geometry_split_priorities.clear();
+   queues.geometry_priority_mode = false;
+   size_repairs = geometry_repairs = false;
+@@ -218,6 +224,10 @@ void Selection::ChangePhase(bool improvement, const Owned& working,
+         improvement && !surface_planning ? (!row.debt.size_bad && row.quality_valid) : !row.debt.size_bad;
+     row.valid = row.target_valid && !row.geometry_invalid;
+     census.invalid += !row.valid;
++    if (defer && NeedsQualityRefresh(row)) {
++      ++deferred;
++      continue;
++    }
+     UpdateRepairs(found->second.cell, row);
+     UpdateRepairWeight(item.first, row);
+   }
+@@ -235,6 +245,7 @@ void Selection::ChangePhase(bool improvement, const Owned& working,
+             queues.geometry_queue.insert({-GeometryPriority(item.second.geometry_scores[i], edge), item.first, edge});
+         }
+   }
++  return deferred;
+ }
+ 
+ // Records whether a measured cell touches a known lower-dimensional feature.
+diff --git a/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp b/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp
+index e7d85cbfba..7b565e899f 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp
+@@ -489,13 +489,35 @@ void Selection::RemoveRepairs(Id id) {
+   queues.cell_repairs.erase(it);
+ }
+ 
++// Tells whether a cached cell must carry repair demand under the active repair requirements.
++bool Selection::RepairNeeded(const CellState& row) const {
++  if (!track_repairs) return false;
++  return surface_planning ? !row.construction_valid
++         : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
++                           (size_repairs && row.debt.size_bad))
++                          : !row.valid;
++}
++
++// Tells whether the phase census must measure this cached row again before it has a repair decision.
++bool Selection::NeedsQualityRefresh(const CellState& row) const {
++  return !row.shape_measured || (!heights.empty() && !row.debt.height_measured);
++}
++
++// Proves after a deferred phase census that every cached cell carries demand exactly when it needs it.
++void Selection::CheckRepairMembership(const Owned& working) const {
++  if (working.size() != census.cells.size())
++    throw std::logic_error("Phase repair check found owned cells without census rows.");
++  for (const auto& item : census.cells) {
++    if (!working.count(item.first)) throw std::logic_error("Phase repair check found a census row without a cell.");
++    if (RepairNeeded(item.second) != bool(queues.cell_repairs.count(item.first)))
++      throw std::logic_error("Phase repair check found demand that differs from the measured cell.");
++  }
++}
++
+ // Brings one cached cell's demand into line with the active repair requirements.
+ void Selection::UpdateRepairs(const Cell& cell, const CellState& row) {
+   if (!track_repairs) return;
+-  const bool needed = surface_planning ? !row.construction_valid
+-                      : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
+-                                        (size_repairs && row.debt.size_bad))
+-                                       : !row.valid;
++  const bool needed = RepairNeeded(row);
+   if (needed && !queues.cell_repairs.count(cell.id))
+     AddRepairs(cell, quality_only && size_repairs && row.quality_valid && !geometry_repairs);
+   else if (!needed && queues.cell_repairs.count(cell.id))
+@@ -729,11 +751,7 @@ void Selection::RestoreRepairState(const std::vector<CachedRow>& records) {
+     if ((record.repair_active & ~uint16_t(0x3fff)) || (record.repair_blocked & ~record.repair_active))
+       throw std::logic_error("Invalid migrated repair masks.");
+     const auto& row = census.cells.at(record.id);
+-    const bool needed =
+-        track_repairs && (surface_planning ? !row.construction_valid
+-                          : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
+-                                            (size_repairs && row.debt.size_bad))
+-                                           : !row.valid);
++    const bool needed = RepairNeeded(row);
+     if (bool(record.repair_active) != needed) throw std::logic_error("Migration changed required repair support.");
+     if (!needed) continue;
+     const auto keys = RepairKeys(row);
+diff --git a/Common/src/adaptation/native_engine3d/EngineSetup.cpp b/Common/src/adaptation/native_engine3d/EngineSetup.cpp
+index 1e8a092e59..ca8fc21f60 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSetup.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSetup.cpp
+@@ -92,10 +92,11 @@ void EngineSetup::CheckInitialWallPolicies(EngineContext& context, CLocalFailure
+   const auto batch_hi = TimedAllreduce(batches, CPassiveComm::Op::MAX, world.comm);
+   if (batch_lo != batch_hi || batch_hi == UINT64_MAX)
+     failure.Set(1, 0, "Native 3D candidate batch must be bounded and equal across workers.");
+-  const auto mode_lo = TimedAllreduce(16 * int(bool(surface_target)) + 2 * int(intent) + int(bidirectional),
+-                                      CPassiveComm::Op::MIN, world.comm);
+-  const auto mode_hi = TimedAllreduce(16 * int(bool(surface_target)) + 2 * int(intent) + int(bidirectional),
+-                                      CPassiveComm::Op::MAX, world.comm);
++  // Bit 32 carries the PC1 deferral switch; its value is 0 in every other mode, so their reductions are unchanged.
++  const int mode = 32 * int(DeferPhaseRepairs(options)) + 16 * int(bool(surface_target)) + 2 * int(intent) +
++                   int(bidirectional);
++  const auto mode_lo = TimedAllreduce(mode, CPassiveComm::Op::MIN, world.comm);
++  const auto mode_hi = TimedAllreduce(mode, CPassiveComm::Op::MAX, world.comm);
+   if (mode_lo != mode_hi) failure.Set(1, 0, "Native 3D adaptation intent differs across workers.");
+   if (options.wall_heights.size() > MaximumDirectoryFeatures)
+     failure.Set(1, 0, "Native3D wall-height policy exceeds bounded marker count.");
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index f55fae30e1..65a37de428 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -271,8 +271,14 @@ struct RemeshRun {
+     pending->state = *reference;
+     if (!pending->state.original) {
+       bool loaded = false;
+-      if (!LoadReference(config.GetMesh_FileName() + ".native_ref", pending->state, loaded, reason,
+-                         control.memory_ceiling, reference_setup, stats.maximum_native_bytes)) {
++      // Design PC1 item 6 (T1): in default mode S the first-event decode of the sidecar is named import time.
++      std::optional<SU2NativeTiming3D::Scope> decode;
++      if (control.timings && surface_mode && probe == int(SU2NativeLocal3D::CollapseProbe::None))
++        decode.emplace(SU2NativeTiming3D::Operation::Import);
++      const bool read = LoadReference(config.GetMesh_FileName() + ".native_ref", pending->state, loaded, reason,
++                                      control.memory_ceiling, reference_setup, stats.maximum_native_bytes);
++      decode.reset();
++      if (!read) {
+         Phase(1);
+         return;
+       }
+diff --git a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+index 73b7f72f17..3bcaaee03c 100644
+--- a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+@@ -5313,6 +5313,92 @@ TEST_CASE("Metric lifecycle disagreement is refused collectively", "[NativeBidir
+   CHECK(Bytes(owned)==saved);
+ }
+ 
++// Design PC1: the deferral switch of mode S is part of the setup agreement, and a deferred phase census decides the
++// repair demand of every measured cell. Run with SU2_NATIVE_FP3_PROBE=0 (or unset) on 2 ranks.
++TEST_CASE("PC1 deferred phase repairs agree across ranks", "[.][PC1][mpi]") {
++  World world;
++  if (world.size < 2) {
++    SUCCEED("The agreement needs at least two ranks.");
++    return;
++  }
++  SECTION("ranks that disagree on the switch are refused collectively") {
++    const auto fixture = Box();
++    const auto owned = Partition(Rows(fixture.patch), world);
++    const auto saved = Bytes(owned);
++    const PlanarReference geometry(fixture.facets);
++    EngineOptions options;
++    options.close_construction_collapse = world.rank == 0;
++    const auto result = AdaptMetric(world, owned, Uniform(owned, Tensor{}), geometry, {}, options);
++    CHECK_FALSE(result.valid);
++    CHECK(result.reason.find("intent differs across workers") != std::string::npos);
++    CHECK(Bytes(owned) == saved);
++  }
++  SECTION("agreeing ranks defer and the census decides the demand") {
++    Fixture fixture;
++    Owned input;
++    auto append = [&](Fixture piece, Id offset, double shift, int owner) {
++      for (auto& c : piece.patch.cells) {
++        c.id += offset;
++        for (auto& n : c.v) {
++          n.id += offset;
++          n.p.x += shift;
++        }
++      }
++      for (auto& f : piece.patch.surface) {
++        f.facet += offset;
++        for (auto& id : f.v) id += offset;
++      }
++      for (auto& f : piece.facets) {
++        f.id += offset;
++        for (auto& n : f.v) {
++          n.id += offset;
++          n.p.x += shift;
++        }
++      }
++      if (owner == world.rank)
++        for (const auto& row : Rows(piece.patch)) input.emplace(row.cell.id, row);
++      fixture.facets.insert(fixture.facets.end(), piece.facets.begin(), piece.facets.end());
++    };
++    append(Box(), 0, 0, 0);
++    append(Box(.02), 1000, 3, 1);
++    const PlanarReference geometry(fixture.facets);
++    const auto saved = Bytes(input);
++    auto source = Uniform(input, Tensor{});
++    for (auto& donor : source)
++      for (auto& metric : donor.sensor)
++        metric = donor.cell.id < 1000 ? Tensor{4, 0, 0, 4, 0, 4} : Tensor{.25, 0, 0, .25, 0, .25};
++    bool seen_quality = false;
++    int bad_cells = 0, bad_without_repairs = 0, cells_with_repairs = 0, unmeasured = 0;
++    EngineOptions options;
++    options.maximum_work = 256;
++    options.maximum_rounds = 64;
++    options.close_construction_collapse = true;
++    options.stage_observer = [&](const StageProgressView& view) {
++      if (seen_quality || std::string(view.stage) != "quality_entry") return;
++      seen_quality = true;
++      for (const auto& row : view.working) {
++        CellDiagnostic d;
++        REQUIRE(view.cell_diagnostic(row.first, d));
++        unmeasured += !(d.q_measured && d.j_measured);
++        const bool bad = d.q_bad || d.j_bad;
++        bad_cells += bad;
++        bad_without_repairs += bad && d.repair_count == 0;
++        cells_with_repairs += d.repair_count > 0;
++      }
++    };
++    const auto result = AdaptMetric(world, input, source, geometry, {}, options);
++    INFO(result.reason);
++    CHECK(result.reason.find("Phase repair check") == std::string::npos);
++    CHECK(result.reason.find("intent differs") == std::string::npos);
++    CHECK(world.sum(int(seen_quality)) == world.size);
++    CHECK(world.sum(unmeasured) == 0);
++    CHECK(world.sum(bad_cells) > 0);
++    CHECK(world.sum(bad_without_repairs) == 0);
++    CHECK(world.sum(cells_with_repairs) > 0);
++    CHECK(Bytes(input) == saved);
++  }
++}
++
+ TEST_CASE("Cumulative atlas and backend failure stop all workers before construction", "[NativeStageCapture3D][NativeConstructionSweep3D][NativeAtlasWorkStop3D]") {
+   const bool diagnostic_error=GENERATE(false,true);
+   const bool geometry_error=GENERATE(false,true);
