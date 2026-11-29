@@ -200,7 +200,8 @@ def diagnostic_mesh(path):
 
 
 def restart_errors(run, cfg):
-    restart = run / (cfg.get("RESTART_FILENAME", "restart").removesuffix(".dat") + ".dat")
+    name = cfg.get("RESTART_FILENAME", "restart")
+    restart = run / ((name[:-4] if name.endswith(".dat") else name) + ".dat")  # no str.removesuffix: cluster Python < 3.9
     if not restart.is_file():
         return {}
     from es4diag import cons, mms_exact, np, read_restart
