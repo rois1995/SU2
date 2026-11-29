@@ -3,10 +3,11 @@
 set -euo pipefail
 action=${1:?use submit STUDY PHASE or run STUDY PHASE CASE MESH VARIANT LIMIT}
 study=${2:?missing study directory}
-phase=${3:?use P1, P2, bitwise_r1, bitwise_r2, bitwise_diag_r1 or bitwise_diag_r2}
+phase=${3:?use P1, P2, bitwise_r1, bitwise_r2, bitwise_diag_r1, bitwise_diag_r2 or diagpairs}
 
 case "$phase" in
   P1|P2) cases=cases_es4 ;;
+  diagpairs) cases=cases_es4_diagpairs ;;
   bitwise_r1) cases=cases_es4_bitwise_r1 ;;
   bitwise_r2) cases=cases_es4_bitwise_r2 ;;
   bitwise_diag_r1) cases=cases_es4_bitwise_diag_r1 ;;
@@ -18,11 +19,15 @@ if [[ $action == submit ]]; then
   script=$(realpath "$0")
   mkdir -p "$study/jobs/logs"
   sa_jobs=()
-  while read -r case mesh variant slots limit; do
+  while read -r case mesh variant slots limit extra; do
     hold=()
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
       ((${#sa_jobs[@]} > 0)) || { echo "SA jobs must precede SST in the manifest" >&2; exit 1; }
       hold=(-hold_jid "$(IFS=,; echo "${sa_jobs[*]}")")
+    fi
+    if [[ $phase == diagpairs ]]; then
+      [[ $slots == 10 ]] || { echo "Expected 10 slots for $variant" >&2; exit 1; }
+      hold=(-v "ES4_DIAG_TAG=${ES4_DIAG_TAG:-90e-es4-diag}")
     fi
     job=$(qsub -terse -S /bin/bash -cwd -q aero-ags.q,aero-aggpu.q -pe smp "$slots" \
       -N "es4_${case%%_*}_${mesh}" -o "$study/jobs/logs/es4_${phase}_${case}_${variant}_${mesh}.log" -j y \
@@ -48,8 +53,33 @@ hostname
 base="$study/SimplexBL_Solver/$cases/$case"
 names=("$variant" "${variant}_es4")
 if [[ $phase == bitwise_* ]]; then names=("b0_$variant" "b1_$variant" "b2_$variant" "b3_$variant"); fi
+if [[ $phase == diagpairs ]]; then
+  row=$(awk -v c="$case" -v m="$mesh" -v p="$variant" '
+    $1==c && $2==m && $3==p { print; ++matches }
+    END { if (matches != 1) exit 1 }
+  ' "$study/jobs/es4_runs_diagpairs.txt")
+  read -r _ _ _ slots expected_limit arms <<< "$row"
+  read -r -a names <<< "$arms"
+  count=2
+  if [[ $variant == P-L1 ]]; then count=4; fi
+  if [[ $slots != 10 || ${NSLOTS:-} != "$slots" || $limit != "$expected_limit" ||
+        ${#names[@]} != "$count" || $(printf '%s\n' "${names[@]}" | sort -u | wc -l) != "$count" ]]; then
+    echo "Invalid diagnostic manifest row or allocation for $variant" >&2
+    exit 1
+  fi
+fi
 for name in "${names[@]}"; do
   dir="$base/${name}__${mesh}"
+  if [[ $phase == diagpairs ]]; then
+    [[ $name =~ ^[A-Za-z0-9_-]+$ && $name == "${variant}_"* &&
+       -f $dir/settle/config.cfg && ! -e $dir/settle/run.log ]] || {
+      echo "Invalid diagnostic arm or existing continuation: $name" >&2; exit 1;
+    }
+    tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/config.cfg")
+    [[ $tag == "${ES4_DIAG_TAG:-90e-es4-diag}" ]] || {
+      echo "Unexpected diagnostic binary tag $tag in $dir" >&2; exit 1;
+    }
+  fi
   [[ -f $dir/config.cfg && ! -e $dir/run.log && ! -e $dir/es4_status.csv ]] || {
     echo "Missing config or existing results in $dir" >&2
     exit 1
@@ -60,8 +90,10 @@ failed=0
 for name in "${names[@]}"; do
   cd "$base/${name}__${mesh}"
   tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' config.cfg)
+  allowed_diag_tag=${ES4_DIAG_TAG:-90-es4-diag}
+  if [[ $phase == diagpairs ]]; then allowed_diag_tag=${ES4_DIAG_TAG:-90e-es4-diag}; fi
   case "$tag" in
-    85-c9|89b-es4|89c-es4|"${ES4_DIAG_TAG:-90-es4-diag}") ;;
+    85-c9|89b-es4|89c-es4|"$allowed_diag_tag") ;;
     *) echo "Unexpected binary tag $tag" >&2; exit 1 ;;
   esac
   bin="$study/bin/$tag/bin/SU2_CFD"
@@ -79,4 +111,18 @@ for name in "${names[@]}"; do
     "$name" "$tag" "$rc" "$seconds" "$ranks" "${JOB_ID:-manual}" "${sha%% *}" > es4_status.csv
   if ((rc == 0)); then touch DONE; else touch ENDED; failed=1; fi
 done
+if [[ $phase == diagpairs ]]; then
+  # Continue only after every timed arm has run, keeping continuation work out of the timings.
+  for name in "${names[@]}"; do
+    dir="$base/${name}__${mesh}"
+    [[ -f $dir/DONE ]] || continue
+    cd "$dir/settle"
+    if timeout "$limit" mpirun -n "$ranks" --bind-to none "$bin" config.cfg > run.log 2>&1; then
+      touch DONE
+    else
+      touch ENDED
+      failed=1
+    fi
+  done
+fi
 exit "$failed"

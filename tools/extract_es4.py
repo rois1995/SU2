@@ -3,9 +3,11 @@
 
 import argparse
 import csv
+from functools import lru_cache
 import math
 from pathlib import Path
 import re
+from statistics import fmean
 import sys
 
 
@@ -44,7 +46,7 @@ def wall_metrics(run, cfg):
     return wall
 
 
-def final(run):
+def final(run, diagnostic=False):
     cfg = options(run / "config.cfg")
     info = {"status": "pending", "target": float(cfg.get("CONV_RESIDUAL_MINVAL", "-14"))}
     status = run / "es4_status.csv"
@@ -79,7 +81,7 @@ def final(run):
             info["errors_settled"] = all(math.isclose(float(errors[-2][key]), float(errors[-1][key]), rel_tol=0.001)
                                          for key in fields)
     cap = int(cfg.get("ITER", "999999"))
-    if run.parent.name.startswith(("T2_", "T4_")):
+    if not diagnostic and run.parent.name.startswith(("T2_", "T4_")):
         info.update(wall_metrics(run, cfg))
     if rc == 124:
         state = "timeout"
@@ -191,6 +193,113 @@ def export(root, out):
                 writer.writerow((case, f"{coarse}-{fine}", matched, *order, gate))
 
 
+@lru_cache(maxsize=3)
+def diagnostic_mesh(path):
+    from es4diag import Mesh
+    return Mesh(path)
+
+
+def restart_errors(run, cfg):
+    restart = run / (cfg.get("RESTART_FILENAME", "restart").removesuffix(".dat") + ".dat")
+    if not restart.is_file():
+        return {}
+    from es4diag import cons, mms_exact, np, read_restart
+    if (cfg.get("KIND_VERIFICATION_SOLUTION") != "MMS_NS_UNIT_QUAD"
+            or cfg.get("REF_DIMENSIONALIZATION", "DIMENSIONAL") != "DIMENSIONAL"
+            or float(cfg.get("GAMMA_VALUE", "1.4")) != 1.4):
+        raise ValueError(f"{run}: expected dimensional MMS_NS_UNIT_QUAD with gamma 1.4")
+    mesh = diagnostic_mesh(run / cfg["MESH_FILENAME"])
+    data = read_restart(restart)
+    if len(data["x"]) != mesh.n or not np.allclose(
+            np.column_stack((data["x"], data["y"])), mesh.X, rtol=0, atol=1e-12):
+        raise ValueError(f"{restart}: restart points do not match the mesh in global order")
+    exact = cons(mms_exact(mesh.X))
+    error = np.column_stack((data["Density"], data["Energy"])) - exact[:, [0, 3]]
+    rho, rhoe = np.sqrt(np.average(error**2, weights=mesh.vol, axis=0))
+    return {"err_rho": rho, "err_rhoe": rhoe}
+
+
+def diagnostic_wall(run, cfg):
+    surface = run / f"{Path(cfg.get('SURFACE_FILENAME', 'surface')).stem}.csv"
+    if not surface.is_file():
+        return {}, []
+    mesh = diagnostic_mesh(run / cfg["MESH_FILENAME"])
+    gradient = float(cfg["REYNOLDS_NUMBER"]) / float(cfg.get("REYNOLDS_LENGTH", "1"))
+    sample = {int(point): mesh.X[point, 0] * gradient for point in mesh.markers["wall"].ravel()
+              if 1e5 < mesh.X[point, 0] * gradient < 8e5}
+    rows = {int(row["PointID"]): row for row in table(surface)}
+    if not sample or not sample.keys() <= rows.keys():
+        raise ValueError(f"{surface}: incomplete fixed wall sample")
+    cf = [float(rows[point]["Skin_Friction_Coefficient_x"]) for point in sorted(sample)]
+    cf_error = [abs(value / (0.664 / math.sqrt(sample[point])) - 1)
+                for point, value in zip(sorted(sample), cf)]
+    slip2 = [float(rows[point]["Velocity_x"])**2 + float(rows[point]["Velocity_y"])**2 for point in sample]
+    return {"cf_abs_percent": 100 * fmean(cf_error), "wall_slip_rms": math.sqrt(fmean(slip2))}, cf
+
+
+def diagnostic_history(run, cfg):
+    history = run / f"{Path(cfg.get('CONV_FILENAME', 'history')).stem}.csv"
+    return table(history) if history.is_file() else []
+
+
+def diagnostic_row(run, pair):
+    cfg = options(run / "config.cfg")
+    info = final(run, diagnostic=True)
+    if info["status"] == "pending":
+        return info
+    is_wall = pair == "P-W2"
+    info.pop("err_rho", None)
+    info.pop("err_rhoe", None)
+    metrics, cf = diagnostic_wall(run, cfg) if is_wall else (restart_errors(run, cfg), [])
+    info.update(metrics)
+    rows = diagnostic_history(run, cfg)
+    first = next((int(row["Inner_Iter"]) + 1 for row in rows if float(row["rms[Rho]"]) <= info["target"]), "")
+    info["first_crossing_iter"] = first
+    if info["status"] == "target" and info["iter"] >= int(cfg["ITER"]):
+        info["status"] = "cap"
+    settle = run / "settle"
+    info["settled"] = False
+    if info["status"] == "target" and (settle / "DONE").is_file():
+        check = diagnostic_history(settle, cfg)
+        if [int(row["Inner_Iter"]) for row in check] == list(range(100)):
+            later, later_cf = diagnostic_wall(settle, cfg) if is_wall else (restart_errors(settle, cfg), [])
+            if metrics and later:
+                if is_wall:
+                    a = cf + [metrics["wall_slip_rms"]]
+                    b = later_cf + [later["wall_slip_rms"]]
+                else:
+                    a, b = list(metrics.values()), list(later.values())
+                info["settled"] = all(math.isfinite(x) and math.isfinite(y) and
+                                      (x == y or abs(y - x) < abs(x) * 1e-4)
+                                      for x, y in zip(a, b))
+    if pair in {"P-J1", "P-L1"} and rows:
+        for field, column in (("mean_linsol_res", "LinSolRes"), ("mean_krylov_iter", "LinSolIter")):
+            samples = [float(row[column]) for row in rows if row.get(column)]
+            if samples and all(map(math.isfinite, samples)):
+                info[field] = fmean(samples)
+                if column == "LinSolIter":
+                    info["total_krylov_iter"] = int(sum(samples))
+        for label in ("Min", "Avg", "Max"):
+            info[f"final_{label.lower()}_cfl"] = rows[-1].get(f"{label} CFL", "")
+    return info
+
+
+def export_diagnostic_pairs(root, out):
+    out.mkdir(parents=True, exist_ok=True)
+    columns = ("pair", "arm", "case_dir", "status", "iter", "first_crossing_iter", "seconds", "rho",
+               "err_rho", "err_rhoe", "cf_abs_percent", "wall_slip_rms", "settled",
+               "mean_linsol_res", "mean_krylov_iter", "total_krylov_iter", "final_min_cfl",
+               "final_avg_cfl", "final_max_cfl")
+    with (out / "diag_pairs.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, columns, extrasaction="ignore")
+        writer.writeheader()
+        for config in sorted(root.glob("*/*/config.cfg")):
+            run = config.parent
+            pair, arm = run.name.split("__", 1)[0].split("_", 1)
+            info = diagnostic_row(run, pair)
+            writer.writerow(dict(info, pair=pair, arm=arm, case_dir=run.relative_to(root)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", type=Path)
@@ -198,7 +307,13 @@ def main():
     args = parser.parse_args()
     if not args.cases.is_dir():
         sys.exit(f"Missing case tree {args.cases}")
-    export(args.cases, args.output)
+    if args.cases.name == "cases_es4_diagpairs":
+        try:
+            export_diagnostic_pairs(args.cases, args.output)
+        except ModuleNotFoundError as error:
+            parser.exit(1, f"diagnostic metrics require es4diag.py and numpy on PYTHONPATH: {error}\n")
+    else:
+        export(args.cases, args.output)
 
 
 if __name__ == "__main__":
