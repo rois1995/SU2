@@ -7,8 +7,13 @@ from functools import lru_cache
 import math
 from pathlib import Path
 import re
-from statistics import fmean
 import sys
+
+try:
+    from statistics import fmean
+except ImportError:  # Python 3.7
+    def fmean(samples):
+        return math.fsum(samples) / len(samples)
 
 
 def options(path):
@@ -273,7 +278,7 @@ def diagnostic_row(run, pair):
                 info["settled"] = all(math.isfinite(x) and math.isfinite(y) and
                                       (x == y or abs(y - x) < abs(x) * 1e-4)
                                       for x, y in zip(a, b))
-    if pair in {"P-J1", "P-L1"} and rows:
+    if pair in {"P-J1", "P-L1", "P-X3"} and rows:
         for field, column in (("mean_linsol_res", "LinSolRes"), ("mean_krylov_iter", "LinSolIter")):
             samples = [float(row[column]) for row in rows if row.get(column)]
             if samples and all(map(math.isfinite, samples)):
@@ -285,13 +290,13 @@ def diagnostic_row(run, pair):
     return info
 
 
-def export_diagnostic_pairs(root, out):
+def export_diagnostic_pairs(root, out, suffix=""):
     out.mkdir(parents=True, exist_ok=True)
     columns = ("pair", "arm", "case_dir", "status", "iter", "first_crossing_iter", "seconds", "rho",
                "err_rho", "err_rhoe", "cf_abs_percent", "wall_slip_rms", "settled",
                "mean_linsol_res", "mean_krylov_iter", "total_krylov_iter", "final_min_cfl",
                "final_avg_cfl", "final_max_cfl")
-    with (out / "diag_pairs.csv").open("w", newline="") as stream:
+    with (out / f"diag_pairs{suffix}.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, columns, extrasaction="ignore")
         writer.writeheader()
         for config in sorted(root.glob("*/*/config.cfg")):
@@ -308,9 +313,10 @@ def main():
     args = parser.parse_args()
     if not args.cases.is_dir():
         sys.exit(f"Missing case tree {args.cases}")
-    if args.cases.name == "cases_es4_diagpairs":
+    diagnostic = re.fullmatch(r"cases_es4_diagpairs(_[a-z0-9]+)?", args.cases.name)
+    if diagnostic:
         try:
-            export_diagnostic_pairs(args.cases, args.output)
+            export_diagnostic_pairs(args.cases, args.output, diagnostic[1] or "")
         except ModuleNotFoundError as error:
             parser.exit(1, f"diagnostic metrics require es4diag.py and numpy on PYTHONPATH: {error}\n")
     else:

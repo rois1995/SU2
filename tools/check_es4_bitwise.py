@@ -145,7 +145,7 @@ def check_activity(case, first_restart, witness, mixed):
             raise ValueError(f"{case}: fixed-state replay has no positive finite {key}")
 
 
-def compare(a, b, tags=None, pins=None, ranks=None, active=False):
+def compare(a, b, tags=None, pins=None, ranks=None, active=False, variant="NONE"):
     tag_a, opts_a = config(a)
     tag_b, opts_b = config(b)
     if tags is not None:
@@ -153,7 +153,8 @@ def compare(a, b, tags=None, pins=None, ranks=None, active=False):
             raise ValueError(f"{a}, {b}: expected pinned tags and identical parsed settings")
         for directory, tag in ((a, tag_a), (b, tag_b)):
             check_status(directory, tag, pins[tag], ranks)
-        if opts_b.get(ES4, "NO") != ("YES" if active else "NO") or opts_b.get("JST_ES4_VARIANT", "NONE") != "NONE":
+        if (opts_b.get(ES4, "NO") != ("YES" if active else "NO")
+                or opts_b.get("JST_ES4_VARIANT", "NONE") != variant):
             raise ValueError(f"{b}: wrong ES4 activation or diagnostic variant for this arm")
         sensor = list(map(float, fields(opts_b.get("JST_SENSOR_COEFF", "(0.5,0.02)"))))
         if active and (len(sensor) != 2 or sensor[1] != 0.02):
@@ -185,14 +186,95 @@ def read_pins(specs, tags):
     return pins
 
 
+def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
+    rows = {}
+    for line in manifest.read_text().splitlines():
+        case, mesh, variant, slots, _, *arms = line.split()
+        key = f"{case}/b0_{variant}__{mesh}"
+        if key in rows or key not in CASES or slots != str(ranks):
+            raise ValueError(f"{manifest}: invalid or duplicate row: {line}")
+        if (len(arms) < 4 or len(arms) % 2
+                or any(arm != f"b{i}_{variant}" for i, arm in enumerate(arms))):
+            raise ValueError(f"{manifest}: invalid arm list for {key}")
+        rows[key] = [root / case / f"{arm}__{mesh}" for arm in arms]
+    if rows.keys() != CASES:
+        raise ValueError(f"{manifest}: missing cases: {sorted(CASES - rows.keys())}")
+
+    passed = failed = 0
+    for key, arms in rows.items():
+        expected = ["NONE", "NONE"]
+        eligibility_error = None
+        if reference:
+            try:
+                _, cfg = config(arms[0])
+            except (OSError, ValueError) as error:
+                eligibility_error = error
+            else:
+                expected.extend(("LEGACY_JACOBIAN", "DIAGONAL_MATCH", "TENSOR_WEIGHTS"))
+                if cfg.get("KIND_TURB_MODEL", "NONE") == "NONE":
+                    expected.append("REFERENCE_STATE_J")
+                if cfg.get("JST_WEAK_WALL_DISSIPATION") == "YES":
+                    expected.append("WALL_LINEAR_GHOST")
+        if eligibility_error is None and len(expected) * 2 != len(arms):
+            eligibility_error = ValueError(f"{manifest}: wrong number of arms for {key} (expected {len(expected) * 2})")
+        for index, (a, b) in enumerate(zip(arms[::2], arms[1::2])):
+            label = f"{a.parent.name}/{a.name} vs {b.name}"
+            try:
+                if eligibility_error is not None:
+                    raise eligibility_error
+                variant = expected[index]
+                pin = reference or ("89c-es4" if index else "85-c9")
+                first, options = compare(a, b, (pin, candidate), pins, ranks, index > 0, variant)
+                if index == 1:
+                    mixed = b.parent.name == "mix_blskew_counter"
+                    if mixed and any(options.get(option) != "YES" for option in
+                                     ("EDGE_FORM_P1_MIXED", "EDGE_FORM_P1_MIXED_DISS", "EDGE_FORM_P1_MIXED_DISS_MEAN")):
+                        raise ValueError("required mixed case lacks split-pair MEAN dissipation")
+                    if activity is not None:
+                        path = b.relative_to(root).as_posix()
+                        check_activity(path, first, activity.get(path), mixed)
+            except (KeyError, OSError, ValueError, csv.Error) as error:
+                failed += 1
+                print(f"FAIL {label}: {error}")
+            else:
+                passed += 1
+                print(f"PASS {label} ({variant if index else 'ES4 off'})")
+    print(f"{passed} passed, {failed} failed at {ranks} rank(s)")
+    return failed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--candidate", default="90-es4-diag")
+    parser.add_argument("--reference", help="reference binary for a labelled bitwise variant gate")
     parser.add_argument("--ranks", type=int, choices=(1, 2))
     parser.add_argument("--sha", action="append", default=[], metavar="TAG=SHA256")
     parser.add_argument("--activity", type=Path)
     args = parser.parse_args()
+    labelled = re.fullmatch(r"cases_es4_bitwise_?diag_([a-z0-9]+)_r([12])", args.root.name)
+    if labelled:
+        label, rank = labelled.groups()
+        ranks = int(rank)
+        if args.ranks is not None and args.ranks != ranks:
+            parser.error("--ranks differs from the labelled case root")
+        references = {args.reference} if args.reference else {"85-c9", "89c-es4"}
+        if args.candidate in references or (not args.reference and not args.activity):
+            parser.error("labelled runs require distinct tags and --activity when using the old pins")
+        manifest = args.root.resolve().parents[1] / "jobs" / f"es4_runs_bitwise_diag_{label}_r{rank}.txt"
+        try:
+            pins = read_pins(args.sha, references | {args.candidate})
+            activity = json.loads(args.activity.read_text()) if args.activity else None
+            if args.activity and not isinstance(activity, dict):
+                raise ValueError("--activity must contain a JSON object")
+            failed = check_labelled(args.root, manifest, args.candidate, args.reference, pins, ranks, activity)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"check_es4_bitwise.py: {error}\n")
+        if failed:
+            parser.exit(1)
+        return
+    if args.reference is not None:
+        parser.error("--reference requires a labelled bitwise case root")
     cases = sorted(args.root.glob("*/b0_*"))
     paths = {path.relative_to(args.root).as_posix() for path in cases}
     if paths != CASES:
