@@ -1,0 +1,127 @@
+{
+ "errors": [],
+ "events": {
+  "1": {
+   "pass_rows": 12,
+   "cap_splits": 4,
+   "caps_in": 8,
+   "caps_out": 4,
+   "junction_low": 56,
+   "left": {
+    "deferred": 0,
+    "open": 0,
+    "oversize": 0,
+    "blocked": 0,
+    "memory": 0,
+    "tensor": 0,
+    "progress": 4,
+    "prepare": 0,
+    "exact": 0
+   },
+   "named_splits": 4,
+   "residual_sum_failures": 0
+  },
+  "2": {
+   "pass_rows": 12,
+   "cap_splits": 7,
+   "caps_in": 17,
+   "caps_out": 10,
+   "junction_low": 48,
+   "left": {
+    "deferred": 0,
+    "open": 0,
+    "oversize": 0,
+    "blocked": 0,
+    "memory": 0,
+    "tensor": 0,
+    "progress": 10,
+    "prepare": 0,
+    "exact": 0
+   },
+   "named_splits": 7,
+   "residual_sum_failures": 0
+  },
+  "3": {
+   "pass_rows": 12,
+   "cap_splits": 5,
+   "caps_in": 7,
+   "caps_out": 2,
+   "junction_low": 60,
+   "left": {
+    "deferred": 0,
+    "open": 0,
+    "oversize": 0,
+    "blocked": 0,
+    "memory": 0,
+    "tensor": 0,
+    "progress": 2,
+    "prepare": 0,
+    "exact": 0
+   },
+   "named_splits": 5,
+   "residual_sum_failures": 0
+  },
+  "4": {
+   "pass_rows": 12,
+   "cap_splits": 1,
+   "caps_in": 5,
+   "caps_out": 4,
+   "junction_low": 72,
+   "left": {
+    "deferred": 0,
+    "open": 0,
+    "oversize": 0,
+    "blocked": 0,
+    "memory": 0,
+    "tensor": 0,
+    "progress": 4,
+    "prepare": 0,
+    "exact": 0
+   },
+   "named_splits": 1,
+   "residual_sum_failures": 0
+  }
+ },
+ "failures": [],
+ "named_in_published": {
+  "1": {
+   "named": 4,
+   "point_present": 4
+  },
+  "2": {
+   "named": 7,
+   "point_present": 7
+  },
+  "3": {
+   "named": 5,
+   "point_present": 2
+  },
+  "4": {
+   "named": 1,
+   "point_present": 0
+  }
+ },
+ "census": {
+  "1": {
+   "flat_caps_below_1.5": 2,
+   "below_1": 0,
+   "junction_low": 27
+  },
+  "2": {
+   "flat_caps_below_1.5": 4,
+   "below_1": 3,
+   "junction_low": 31
+  },
+  "3": {
+   "flat_caps_below_1.5": 1,
+   "below_1": 0,
+   "junction_low": 38
+  },
+  "4": {
+   "flat_caps_below_1.5": 2,
+   "below_1": 1,
+   "junction_low": 38
+  }
+ },
+ "passed": true
+}

@@ -29,8 +29,9 @@ def stream_parts(path):
         for piece in chunk.split('\n'):
             if not piece:
                 continue
-            # A chunk that starts with a lower-case key continues the previous, cut row.
-            if pending and piece[0].islower():
+            # A cut core row continues in the next chunk until its last field has arrived.
+            unfinished = pending.startswith('NATIVE3D_LOCAL_CORE ') and 'cap_left_exact=' not in pending
+            if pending and (unfinished or piece[0].islower()):
                 pending += piece
                 continue
             if pending:
