@@ -355,7 +355,7 @@ struct ProofStorage {
 };
 std::vector<double> ProveOwnedFaceReverse(World& world, const Owned& working, const BoundaryParameterState& state,
     SU2NativeGeometry::AtlasBudget& budget, EngineStats& stats, std::vector<SurfaceFace>& faces,
-    std::optional<ProofStorage>& storage) {
+    std::optional<ProofStorage>& storage, std::optional<ProofStorage>& certificate_hold) {
   std::vector<double> bounds;
   CLocalFailure failure;
   try {
@@ -367,6 +367,9 @@ std::vector<double> ProveOwnedFaceReverse(World& world, const Owned& working, co
         if (row.second.physical[i].present) faces.push_back({cell_faces[i], row.second.physical[i].facet});
     }
     bounds = state.OwnedFaceReverseBounds(faces, budget);
+    // The certificate records keep their capacity through the forward proof, so they stay charged (design FP4).
+    if (const auto* event = ::SU2Native3D::geometry_certificates::active; event && event->eligible)
+      certificate_hold.emplace(budget, event->ProofHoldBytes());
   } catch (const std::exception& error) {
     failure.Set(2, 0, error.what());
   }
@@ -389,7 +392,8 @@ FinalProofReport ProveOwnedSurface(World& world, const Owned& working, const Pla
   const auto& state = *geometry.Parameters();
   std::vector<SurfaceFace> faces;
   std::optional<ProofStorage> storage;
-  const auto bounds = ProveOwnedFaceReverse(world, working, state, budget, stats, faces, storage);
+  std::optional<ProofStorage> certificate_hold;
+  const auto bounds = ProveOwnedFaceReverse(world, working, state, budget, stats, faces, storage, certificate_hold);
   const bool shared = world.size > 1 && state.ReverseProofComplete(bounds);
   FinalProofReport report;
   if (timings) {
@@ -417,6 +421,7 @@ FinalProofReport ProveOwnedSurface(World& world, const Owned& working, const Pla
   const size_t work = timings && !shared ? budget.work : 0;
   const auto& certificates = shared ? ProveSharedModel(world, state, budget, bounds, timings ? &report : nullptr, proof)
                                     : state.GeometryCertificates(budget, true, &bounds, proof);
+  certificate_hold.reset();
   auto finish_report = [&] {
     report.certificates = &certificates;
     if (!shared) {

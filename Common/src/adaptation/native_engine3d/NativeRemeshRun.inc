@@ -216,6 +216,9 @@ struct RemeshRun {
       if (agreed[0] != ~agreed[1]) SU2_MPI::Error("ADAP_HAUSD differs between ranks.", caller);
     }
     Phase(0);
+    // The agreement reductions are named communication time (design FP4, timer attribution).
+    std::optional<SU2NativeTiming3D::Scope> agreement;
+    agreement.emplace(SU2NativeTiming3D::Operation::Communication);
     stats.job_peak_rss_bytes = JobPeakRSS3D(parent.comm);
     if (!CheckJobMemory(stats.job_peak_rss_bytes, "Native3D whole-job peak RSS exceeds ADAP_NATIVE_JOB_MEMORY_LIMIT."))
       return;
@@ -234,6 +237,7 @@ struct RemeshRun {
         CPassiveComm::Allreduce(uint64_t(control.job_memory_limit), CPassiveComm::Op::MIN, parent.comm);
     const auto memory_hi =
         CPassiveComm::Allreduce(uint64_t(control.job_memory_limit), CPassiveComm::Op::MAX, parent.comm);
+    agreement.reset();
     if (work_lo != work_hi || time_lo != time_hi || memory_lo != memory_hi || !std::isfinite(time_lo) ||
         !std::isfinite(time_hi) || time_lo < 0)
       failure.Set(1, 0, "Native3D work/time controls differ or are invalid.");

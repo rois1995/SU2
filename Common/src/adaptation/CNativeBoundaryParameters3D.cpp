@@ -585,11 +585,26 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
       points[k] = point.node.p;
       bindings[k] = point.binding;
     }
-    const double bound = EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
+    // A previous accepted proof of the identical face on this authority and policy supplies its bound (design FP4).
+    std::optional<cert::Key> key;
+    const cert::Record* reused = nullptr;
+    if (certificates) {
+      key = cert::FaceKey(*this, face.facet, bindings, points);
+      reused = certificates->ReusableProof(*key, limit);
+    }
+    const double bound = reused ? reused->bound
+        : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
+    if (certificates) {
+      if (reused) {
+        ++certificates->proof_reused;
+        if (limit > geometry_tolerance) ++certificates->proof_reused_loose;
+      } else {
+        ++certificates->proof_computed;
+      }
+    }
     if (certificates && cert::Qualified(bound, limit)) {
-      const auto key = cert::FaceKey(*this, face.facet, bindings, points);
-      const auto* first = certificates->Find(key);
-      certificates->proof.push_back({key, first ? first->origin : cert::Origin::Proof});
+      const auto* first = certificates->Find(*key);
+      certificates->proof.push_back({*key, first ? first->origin : cert::Origin::Proof, bound});
     }
     reverse = std::isfinite(bound) && bound >= 0 ? std::max(reverse, bound) : INFINITY;
   }

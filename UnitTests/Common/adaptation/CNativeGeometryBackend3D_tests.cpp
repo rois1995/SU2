@@ -1503,3 +1503,188 @@ TEST_CASE("TOL1 complete entity proof keeps a separate strict donor enclosure", 
     CHECK(cert::Bits(distributed.model_to_mesh) == cert::Bits(completed.model_to_mesh));
   }
 }
+
+namespace {
+using FP4Cert = SU2Native3D::geometry_certificates::Event;
+
+/*! An eligible certificate stage on the fixture's authority and policy, optionally with a previous snapshot. */
+void StartFP4Stage(FP4Cert& event, const SU2Native3D::BoundaryParameterState& state,
+                   std::shared_ptr<SU2Native3D::geometry_certificates::Snapshot> old = nullptr) {
+  event.old = std::move(old);
+  event.StartStage(state, 0, 0, SIZE_MAX);
+  event.FinishCore(true);
+  REQUIRE(event.eligible);
+}
+
+std::shared_ptr<SU2Native3D::geometry_certificates::Snapshot> FP4Snapshot(const FP4Cert& event,
+                                                                         const SU2Native3D::BoundaryParameterState& state) {
+  namespace cert = SU2Native3D::geometry_certificates;
+  auto snapshot = std::make_shared<cert::Snapshot>();
+  snapshot->records = event.proof;
+  cert::SortProof(snapshot->records);
+  snapshot->authority = state.Authority();
+  snapshot->policy = event.stage_policy;
+  snapshot->policy_hint = event.policy_hint;
+  return snapshot;
+}
+
+std::vector<double> FP4Reverse(FP4Cert& event, const SU2Native3D::BoundaryParameterState& state,
+                               const std::vector<SU2Native3D::SurfaceFace>& faces) {
+  namespace cert = SU2Native3D::geometry_certificates;
+  auto budget = BackendBudget();
+  cert::ScopedValue<cert::Event*> bind(cert::active, &event);
+  return state.OwnedFaceReverseBounds(faces, budget);
+}
+
+std::vector<uint64_t> FP4Bits(const std::vector<double>& values) {
+  std::vector<uint64_t> bits;
+  for (const auto value : values) bits.push_back(SU2Native3D::geometry_certificates::Bits(value));
+  return bits;
+}
+}  // namespace
+
+TEST_CASE("FP4 the reverse proof reuses the proven bounds of the previous accepted stage", "[.][FP4][serial]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  constexpr double strict = 1e-4, loose = .02;
+  MarkerAtlasFixture fixture(strict);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  const auto& state = *fixture.state;
+
+  // The curved bottom face takes the union branch: its direct correspondence bound (the 0.03 sag) is above the
+  // loose limit, so EntityFaceError falls back to one union query (A/CNativeBoundaryParameters3D.cpp:521-530).
+  const auto& union_face = fixture.skin.front();
+  REQUIRE(union_face.facet == 0);
+  {
+    MarkerAtlasFixture fresh(strict);
+    std::array<SurfaceBinding, 3> bindings;
+    std::array<Point, 3> points;
+    for (unsigned k = 0; k < 3; ++k) {
+      bindings[k] = fresh.authority->Vertex(union_face.v[k]);
+      points[k] = fresh.reference->Get(union_face.facet).v[k].p;
+    }
+    REQUIRE(fresh.authority->SurfaceError(union_face.facet, bindings, points) > loose);
+    auto budget = BackendBudget();
+    const auto before = fresh.authority->GeometryStatsSnapshot();
+    const auto bound = fresh.state->EntityFaceError(union_face.facet, bindings, points, &budget,
+                                                    SurfaceQueryNeed::Magnitude().ForMarker());
+    const auto after = fresh.authority->GeometryStatsSnapshot();
+    REQUIRE(after.memo_union_hits + after.memo_union_misses == before.memo_union_hits + before.memo_union_misses + 1);
+    REQUIRE(bound <= loose);
+  }
+
+  cert::Event first(0, 0, true);
+  StartFP4Stage(first, state);
+  const auto reverse = FP4Reverse(first, state, fixture.skin);
+  CHECK(first.proof_reused == 0);
+  CHECK(first.proof_computed == fixture.skin.size());
+  REQUIRE_FALSE(first.proof.empty());
+  for (const auto& record : first.proof) CHECK(std::isfinite(record.bound));
+  // The union face's record holds the bound of a one-face reverse proof.
+  cert::Event single(0, 0, true);
+  StartFP4Stage(single, state);
+  const auto one = FP4Reverse(single, state, {union_face});
+  REQUIRE(single.proof.size() == 1);
+  CHECK(cert::Bits(single.proof.front().bound) == cert::Bits(*std::max_element(one.begin(), one.end())));
+  const auto snapshot = FP4Snapshot(first, state);
+  const auto* stored = snapshot->Find(single.proof.front().key);
+  REQUIRE(stored != nullptr);
+  CHECK(cert::Bits(stored->bound) == cert::Bits(single.proof.front().bound));
+
+  // The next stage reuses every proven face, makes no union query and returns the same bounds.
+  cert::Event second(0, 0, true);
+  StartFP4Stage(second, state, snapshot);
+  REQUIRE(second.use_previous);
+  const auto before = fixture.authority->GeometryStatsSnapshot();
+  const auto again = FP4Reverse(second, state, fixture.skin);
+  const auto after = fixture.authority->GeometryStatsSnapshot();
+  CHECK(FP4Bits(again) == FP4Bits(reverse));
+  CHECK(second.proof_reused == snapshot->records.size());
+  CHECK(second.proof_reused + second.proof_computed == fixture.skin.size());
+  CHECK(second.proof_reused_loose > 0);
+  CHECK(after.memo_union_hits + after.memo_union_misses ==
+        before.memo_union_hits + before.memo_union_misses);
+  for (const auto& record : second.proof) {
+    const auto* previous = snapshot->Find(record.key);
+    REQUIRE(previous != nullptr);
+    CHECK(cert::Bits(record.bound) == cert::Bits(previous->bound));
+  }
+  second.DiscardStage();
+  CHECK(second.proof_reused + second.proof_computed + second.proof_reused_loose == 0);
+
+  // A NaN bound is computed whatever its origin; a step-C origin with a proof bound is reused.
+  auto edited = std::make_shared<cert::Snapshot>(*snapshot);
+  edited->records.front().bound = std::numeric_limits<double>::quiet_NaN();
+  edited->records.back().origin = cert::Origin::StepC;
+  cert::Event third(0, 0, true);
+  StartFP4Stage(third, state, edited);
+  FP4Reverse(third, state, fixture.skin);
+  CHECK(third.proof_reused == snapshot->records.size() - 1);
+
+  // Another policy, the SC1 measurement probe and another marker limit compute every face.
+  auto policy = std::make_shared<cert::Snapshot>(*snapshot);
+  policy->policy.push_back(1);
+  cert::Event fourth(0, 0, true);
+  StartFP4Stage(fourth, state, policy);
+  CHECK_FALSE(fourth.use_previous);
+  FP4Reverse(fourth, state, fixture.skin);
+  CHECK(fourth.proof_reused == 0);
+  cert::Event probe(6, 0, true);
+  StartFP4Stage(probe, state, snapshot);
+  FP4Reverse(probe, state, fixture.skin);
+  CHECK(probe.proof_reused == 0);
+  {
+    const MarkerTolerance3D other({{"LOOSE", 2 * loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+    cert::ScopedValue<const MarkerTolerance3D*> use_other(active_marker_tolerance, &other);
+    cert::Event wider(0, 0, true);
+    StartFP4Stage(wider, state, snapshot);
+    FP4Reverse(wider, state, fixture.skin);
+    CHECK(wider.proof_reused_loose == 0);
+  }
+  // A moved vertex changes the key: that face is computed.
+  auto moved = std::make_shared<cert::Snapshot>(*snapshot);
+  for (auto& record : moved->records) record.key.vertices[0][0] ^= 1;
+  cert::SortProof(moved->records);
+  cert::Event fifth(0, 0, true);
+  StartFP4Stage(fifth, state, moved);
+  FP4Reverse(fifth, state, fixture.skin);
+  CHECK(fifth.proof_reused == 0);
+  // The forward-proof hold is the uncharged certificate storage.
+  CHECK(first.ProofHoldBytes() == first.Bytes() - first.atlas_charged_bytes);
+  CHECK(first.ProofHoldBytes() >= transfer_memory::Bytes(first.proof));
+}
+
+TEST_CASE("FP4 one rank reuses bounds proven by the other rank", "[.][FP4][mpi]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  World world;
+  REQUIRE(world.size == 2);
+  constexpr double strict = 1e-4, loose = .02;
+  MarkerAtlasFixture fixture(strict);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  const auto& state = *fixture.state;
+  std::vector<SurfaceFace> mine, theirs;
+  for (size_t i = 0; i < fixture.skin.size(); ++i)
+    (int(i % 2) == world.rank ? mine : theirs).push_back(fixture.skin[i]);
+
+  cert::Event first(0, world.rank, true);
+  StartFP4Stage(first, state);
+  auto reverse = FP4Reverse(first, state, mine);
+  for (auto& bound : reverse) bound = world.reduce(bound, CPassiveComm::Op::MAX);
+  REQUIRE(first.Gather(world, state, 0, SIZE_MAX).empty());
+  REQUIRE(first.pending);
+
+  // The next stage swaps the halves: every reused bound was proven by the other rank.
+  cert::Event second(0, world.rank, true);
+  StartFP4Stage(second, state, first.pending);
+  REQUIRE(second.use_previous);
+  auto again = FP4Reverse(second, state, theirs);
+  for (auto& bound : again) bound = world.reduce(bound, CPassiveComm::Op::MAX);
+  const auto other_proven = world.reduce<uint64_t>(first.proof.size(), CPassiveComm::Op::SUM) - first.proof.size();
+  CHECK(second.proof_reused == other_proven);
+  CHECK(FP4Bits(again) == FP4Bits(reverse));
+  if (!world.rank) std::cout << "FP4_FIXTURE mpi reused=" << second.proof_reused << '\n';
+}
+

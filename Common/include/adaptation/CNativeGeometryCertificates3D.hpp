@@ -68,6 +68,8 @@ inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::arr
 struct Record {
   Key key;
   Origin origin;
+  // The final proof's certified mesh-to-model bound of the face (design FP4); NaN for other writers.
+  double bound = std::numeric_limits<double>::quiet_NaN();
 };
 static_assert(std::is_trivially_copyable<Record>::value);
 
@@ -117,6 +119,8 @@ struct Event {
   size_t core_charged_bytes = 0, core_live_extra = 0;
   size_t engine_charged_bytes = 0, atlas_charged_bytes = 0;
   bool use_previous = false, eligible = false;
+  // Print-only counts of the current stage's reverse proof (design FP4).
+  size_t proof_reused = 0, proof_computed = 0, proof_reused_loose = 0;
   const SU2NativeGeometry::MappedFacetReference* stage_authority = nullptr;
   uint64_t policy_hint = 0;
   // Writer states share the immutable policy established at stage entry.
@@ -193,7 +197,21 @@ struct Event {
     core_charged_bytes = core_live_extra = 0;
     engine_charged_bytes = atlas_charged_bytes = 0;
     use_previous = eligible = false;
+    proof_reused = proof_computed = proof_reused_loose = 0;
     stage_authority = nullptr;
+  }
+
+  /*! Certificate bytes not charged to the atlas ledger, held through the forward proof (design FP4). */
+  size_t ProofHoldBytes() const { return Bytes() - atlas_charged_bytes; }
+
+  /*! A previous accepted proof bound of an identical key on this stage's authority and policy (design FP4). */
+  const Record* ReusableProof(const Key& key, double limit) const {
+    if (probe != 0 || !use_previous) return nullptr;
+    const auto* found = old->Find(key);
+    // Only the proof writes a finite bound; an inherited step-C or commit origin keeps its proof bound.
+    if (!found) return nullptr;
+    const double bound = found->bound;
+    return std::isfinite(bound) && bound >= 0 && bound <= limit ? found : nullptr;
   }
 
   std::string Gather(World& world, const BoundaryParameterState& state, size_t live, size_t ceiling) {
@@ -298,7 +316,9 @@ struct Event {
               << " hit_commit=" << counts.origins[2] << " records=" << (pending ? pending->records.size() : 0)
               << " bytes=" << (pending ? pending->Bytes() : 0)
               << " atlas_work_limit=" << atlas_work_limit
-              << " gather_seconds=" << std::setprecision(17) << counts.gather_seconds;
+              << " gather_seconds=" << std::setprecision(17) << counts.gather_seconds
+              << " proof_reused=" << proof_reused << " proof_computed=" << proof_computed
+              << " proof_reused_loose=" << proof_reused_loose;
     if (probe == 6)
       std::cout << " cert_disagree=" << counts.finite + counts.nonfinite << " disagree_finite=" << counts.finite
                 << " disagree_nonfinite=" << counts.nonfinite << " skip_calls=" << counts.skips
