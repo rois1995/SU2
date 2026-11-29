@@ -269,8 +269,8 @@ bool EngineOwnership::ShouldMigrate(EngineContext& context, bool quality, uint64
   if (cells_policy) {
     max_owned_cells = TimedAllreduce(uint64_t(context.ownership.working->size()), CPassiveComm::Op::MAX, world.comm);
     const auto ranks = uint64_t(world.size);
-    // PhaseOwnership requires at least two ranks, so this floor cannot overflow.
-    const auto threshold = 2 * (global_cells / ranks) + 2 * (global_cells % ranks) / ranks;
+    // One rank above 1.5 x the mean owned cells leaves the others idle in the later phases (design Q1).
+    const auto threshold = SU2Native3D::OwnedCellsThreshold(global_cells, ranks);
     pays = max_owned_cells > threshold;
   }
   stats.ownership_predicted_gain += predicted_gain;
@@ -519,6 +519,11 @@ bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
               << " quality_debt_weight_after=" << partition.quality_debt_after.at(world.rank)
               << " directory_peak_bytes=" << directory->Statistics().maximum_work_bytes << " cells=" << working.size()
               << " transition_peak_bytes=" << stats.maximum_work_bytes << '\n';
+  // Print-only census at the swap (design Q1); only the closed-queue cells policy prints it.
+  if (options.timings && selection.collapse_closed &&
+      SU2NativeLocal3D::FP3Probe() != SU2NativeLocal3D::CollapseProbe::FP3B)
+    std::cout << "NATIVE3D_SWAP_CENSUS rank=" << world.rank << " cells=" << working.size()
+              << " census_complete=" << selection.Progress(working.size()).census_complete << '\n';
   if (options.timings)
     ReportOwnershipMemory(world, "committed", pending_bytes, transfer_memory::Bytes(outgoing),
                           transfer_memory::Bytes(records));
