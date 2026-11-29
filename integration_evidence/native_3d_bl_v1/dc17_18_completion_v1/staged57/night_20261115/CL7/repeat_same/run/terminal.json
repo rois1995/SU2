@@ -1,0 +1,260 @@
+{
+  "cause": "natural",
+  "returncode": 0,
+  "interruption_signals": [],
+  "controller_error": null,
+  "elapsed_seconds": 3711.076448559994,
+  "finished_utc": "2026-11-29T10:24:31.261976+00:00",
+  "all_owned_handles_terminal": true,
+  "live_handles": [],
+  "owned_identities": [
+    {
+      "pid": 3068292,
+      "state": "R",
+      "ppid": 3068104,
+      "pgid": 3068292,
+      "start_ticks": 143646634,
+      "comm": "mpirun"
+    },
+    {
+      "pid": 3068350,
+      "state": "R",
+      "ppid": 3068298,
+      "pgid": 3068298,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068298,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068298,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    },
+    {
+      "pid": 3068348,
+      "state": "R",
+      "ppid": 3068296,
+      "pgid": 3068296,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068296,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068296,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    },
+    {
+      "pid": 3068351,
+      "state": "R",
+      "ppid": 3068300,
+      "pgid": 3068300,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068300,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068300,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    },
+    {
+      "pid": 3068347,
+      "state": "R",
+      "ppid": 3068299,
+      "pgid": 3068299,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068299,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068299,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    },
+    {
+      "pid": 3068349,
+      "state": "R",
+      "ppid": 3068295,
+      "pgid": 3068295,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068295,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068295,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    },
+    {
+      "pid": 3068346,
+      "state": "R",
+      "ppid": 3068297,
+      "pgid": 3068297,
+      "start_ticks": 143646648,
+      "comm": "SU2_CFD"
+    },
+    {
+      "pid": 3068297,
+      "state": "R",
+      "ppid": 3068292,
+      "pgid": 3068297,
+      "start_ticks": 143646637,
+      "comm": "python3"
+    }
+  ],
+  "launcher": {
+    "pid": 3068292,
+    "state": "R",
+    "ppid": 3068104,
+    "pgid": 3068292,
+    "start_ticks": 143646634,
+    "comm": "mpirun"
+  },
+  "signals": [],
+  "rank_waits": [
+    {
+      "rank": 0,
+      "pid": 3068349,
+      "child": {
+        "pid": 3068349,
+        "state": "R",
+        "ppid": 3068295,
+        "pgid": 3068295,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.327242+00:00",
+      "finished_utc": "2026-11-29T10:24:31.027807+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1374388224,
+      "user_seconds": 3598.786324,
+      "system_seconds": 15.050675,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    },
+    {
+      "rank": 1,
+      "pid": 3068348,
+      "child": {
+        "pid": 3068348,
+        "state": "R",
+        "ppid": 3068296,
+        "pgid": 3068296,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.326804+00:00",
+      "finished_utc": "2026-11-29T10:24:31.032531+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1455955968,
+      "user_seconds": 3589.217102,
+      "system_seconds": 14.35543,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    },
+    {
+      "rank": 2,
+      "pid": 3068346,
+      "child": {
+        "pid": 3068346,
+        "state": "R",
+        "ppid": 3068297,
+        "pgid": 3068297,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.326632+00:00",
+      "finished_utc": "2026-11-29T10:24:31.025878+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1415307264,
+      "user_seconds": 3598.485845,
+      "system_seconds": 13.768847,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    },
+    {
+      "rank": 3,
+      "pid": 3068350,
+      "child": {
+        "pid": 3068350,
+        "state": "R",
+        "ppid": 3068298,
+        "pgid": 3068298,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.332762+00:00",
+      "finished_utc": "2026-11-29T10:24:31.014280+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1374134272,
+      "user_seconds": 3595.093542,
+      "system_seconds": 13.868419,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    },
+    {
+      "rank": 4,
+      "pid": 3068347,
+      "child": {
+        "pid": 3068347,
+        "state": "R",
+        "ppid": 3068299,
+        "pgid": 3068299,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.326625+00:00",
+      "finished_utc": "2026-11-29T10:24:31.044693+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1605361664,
+      "user_seconds": 3597.207068,
+      "system_seconds": 13.273374,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    },
+    {
+      "rank": 5,
+      "pid": 3068351,
+      "child": {
+        "pid": 3068351,
+        "state": "R",
+        "ppid": 3068300,
+        "pgid": 3068300,
+        "start_ticks": 143646648,
+        "comm": "SU2_CFD"
+      },
+      "start_utc": "2026-11-29T09:22:40.333004+00:00",
+      "finished_utc": "2026-11-29T10:24:31.032783+00:00",
+      "returncode": 0,
+      "wait_status": 0,
+      "peak_rss_bytes": 1455181824,
+      "user_seconds": 3600.705245,
+      "system_seconds": 12.758882,
+      "forwarded_signals": [],
+      "method": "os.wait4 direct solver child; Linux ru_maxrss in KiB"
+    }
+  ],
+  "inputs_verified_after": {
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL7/repeat_same/run/run.cfg": true,
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD": true,
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL7/repeat_same/run/m6.su2": true,
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL7/repeat_same/run/m6.su2.native_ref": true,
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL7/repeat_same/run/baseline_euler_seed.dat": true
+  }
+}
