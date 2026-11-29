@@ -5313,6 +5313,92 @@ TEST_CASE("Metric lifecycle disagreement is refused collectively", "[NativeBidir
   CHECK(Bytes(owned)==saved);
 }
 
+// Design PC1: the deferral switch of mode S is part of the setup agreement, and a deferred phase census decides the
+// repair demand of every measured cell. Run with SU2_NATIVE_FP3_PROBE=0 (or unset) on 2 ranks.
+TEST_CASE("PC1 deferred phase repairs agree across ranks", "[.][PC1][mpi]") {
+  World world;
+  if (world.size < 2) {
+    SUCCEED("The agreement needs at least two ranks.");
+    return;
+  }
+  SECTION("ranks that disagree on the switch are refused collectively") {
+    const auto fixture = Box();
+    const auto owned = Partition(Rows(fixture.patch), world);
+    const auto saved = Bytes(owned);
+    const PlanarReference geometry(fixture.facets);
+    EngineOptions options;
+    options.close_construction_collapse = world.rank == 0;
+    const auto result = AdaptMetric(world, owned, Uniform(owned, Tensor{}), geometry, {}, options);
+    CHECK_FALSE(result.valid);
+    CHECK(result.reason.find("intent differs across workers") != std::string::npos);
+    CHECK(Bytes(owned) == saved);
+  }
+  SECTION("agreeing ranks defer and the census decides the demand") {
+    Fixture fixture;
+    Owned input;
+    auto append = [&](Fixture piece, Id offset, double shift, int owner) {
+      for (auto& c : piece.patch.cells) {
+        c.id += offset;
+        for (auto& n : c.v) {
+          n.id += offset;
+          n.p.x += shift;
+        }
+      }
+      for (auto& f : piece.patch.surface) {
+        f.facet += offset;
+        for (auto& id : f.v) id += offset;
+      }
+      for (auto& f : piece.facets) {
+        f.id += offset;
+        for (auto& n : f.v) {
+          n.id += offset;
+          n.p.x += shift;
+        }
+      }
+      if (owner == world.rank)
+        for (const auto& row : Rows(piece.patch)) input.emplace(row.cell.id, row);
+      fixture.facets.insert(fixture.facets.end(), piece.facets.begin(), piece.facets.end());
+    };
+    append(Box(), 0, 0, 0);
+    append(Box(.02), 1000, 3, 1);
+    const PlanarReference geometry(fixture.facets);
+    const auto saved = Bytes(input);
+    auto source = Uniform(input, Tensor{});
+    for (auto& donor : source)
+      for (auto& metric : donor.sensor)
+        metric = donor.cell.id < 1000 ? Tensor{4, 0, 0, 4, 0, 4} : Tensor{.25, 0, 0, .25, 0, .25};
+    bool seen_quality = false;
+    int bad_cells = 0, bad_without_repairs = 0, cells_with_repairs = 0, unmeasured = 0;
+    EngineOptions options;
+    options.maximum_work = 256;
+    options.maximum_rounds = 64;
+    options.close_construction_collapse = true;
+    options.stage_observer = [&](const StageProgressView& view) {
+      if (seen_quality || std::string(view.stage) != "quality_entry") return;
+      seen_quality = true;
+      for (const auto& row : view.working) {
+        CellDiagnostic d;
+        REQUIRE(view.cell_diagnostic(row.first, d));
+        unmeasured += !(d.q_measured && d.j_measured);
+        const bool bad = d.q_bad || d.j_bad;
+        bad_cells += bad;
+        bad_without_repairs += bad && d.repair_count == 0;
+        cells_with_repairs += d.repair_count > 0;
+      }
+    };
+    const auto result = AdaptMetric(world, input, source, geometry, {}, options);
+    INFO(result.reason);
+    CHECK(result.reason.find("Phase repair check") == std::string::npos);
+    CHECK(result.reason.find("intent differs") == std::string::npos);
+    CHECK(world.sum(int(seen_quality)) == world.size);
+    CHECK(world.sum(unmeasured) == 0);
+    CHECK(world.sum(bad_cells) > 0);
+    CHECK(world.sum(bad_without_repairs) == 0);
+    CHECK(world.sum(cells_with_repairs) > 0);
+    CHECK(Bytes(input) == saved);
+  }
+}
+
 TEST_CASE("Cumulative atlas and backend failure stop all workers before construction", "[NativeStageCapture3D][NativeConstructionSweep3D][NativeAtlasWorkStop3D]") {
   const bool diagnostic_error=GENERATE(false,true);
   const bool geometry_error=GENERATE(false,true);

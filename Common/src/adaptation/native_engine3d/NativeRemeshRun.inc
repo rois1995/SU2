@@ -271,8 +271,14 @@ struct RemeshRun {
     pending->state = *reference;
     if (!pending->state.original) {
       bool loaded = false;
-      if (!LoadReference(config.GetMesh_FileName() + ".native_ref", pending->state, loaded, reason,
-                         control.memory_ceiling, reference_setup, stats.maximum_native_bytes)) {
+      // Design PC1 item 6 (T1): in default mode S the first-event decode of the sidecar is named import time.
+      std::optional<SU2NativeTiming3D::Scope> decode;
+      if (control.timings && surface_mode && probe == int(SU2NativeLocal3D::CollapseProbe::None))
+        decode.emplace(SU2NativeTiming3D::Operation::Import);
+      const bool read = LoadReference(config.GetMesh_FileName() + ".native_ref", pending->state, loaded, reason,
+                                      control.memory_ceiling, reference_setup, stats.maximum_native_bytes);
+      decode.reset();
+      if (!read) {
         Phase(1);
         return;
       }

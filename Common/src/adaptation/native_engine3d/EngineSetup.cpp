@@ -92,10 +92,11 @@ void EngineSetup::CheckInitialWallPolicies(EngineContext& context, CLocalFailure
   const auto batch_hi = TimedAllreduce(batches, CPassiveComm::Op::MAX, world.comm);
   if (batch_lo != batch_hi || batch_hi == UINT64_MAX)
     failure.Set(1, 0, "Native 3D candidate batch must be bounded and equal across workers.");
-  const auto mode_lo = TimedAllreduce(16 * int(bool(surface_target)) + 2 * int(intent) + int(bidirectional),
-                                      CPassiveComm::Op::MIN, world.comm);
-  const auto mode_hi = TimedAllreduce(16 * int(bool(surface_target)) + 2 * int(intent) + int(bidirectional),
-                                      CPassiveComm::Op::MAX, world.comm);
+  // Bit 32 carries the PC1 deferral switch; its value is 0 in every other mode, so their reductions are unchanged.
+  const int mode = 32 * int(DeferPhaseRepairs(options)) + 16 * int(bool(surface_target)) + 2 * int(intent) +
+                   int(bidirectional);
+  const auto mode_lo = TimedAllreduce(mode, CPassiveComm::Op::MIN, world.comm);
+  const auto mode_hi = TimedAllreduce(mode, CPassiveComm::Op::MAX, world.comm);
   if (mode_lo != mode_hi) failure.Set(1, 0, "Native 3D adaptation intent differs across workers.");
   if (options.wall_heights.size() > MaximumDirectoryFeatures)
     failure.Set(1, 0, "Native3D wall-height policy exceeds bounded marker count.");

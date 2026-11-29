@@ -198,7 +198,11 @@ class Selection {
   void Drop(Id id);
   void RemoveRepairs(Id id);
   void UpdateRepairs(const Cell& cell, const CellState& row);
-  void ChangePhase(bool improvement, const Owned& working, const std::shared_ptr<const FrozenMetricIdentity>& identity);
+  size_t ChangePhase(bool improvement, const Owned& working, const std::shared_ptr<const FrozenMetricIdentity>& identity,
+                     bool defer_unmeasured = false);
+  bool RepairNeeded(const CellState& row) const;
+  bool NeedsQualityRefresh(const CellState& row) const;
+  void CheckRepairMembership(const Owned& working) const;
   void EnableSizeRepairs(const Owned& working);
   void EnableGeometryRepairs(const Owned& working);
   void ClassifyFeatures(const Cell& cell, CellState& row) const;

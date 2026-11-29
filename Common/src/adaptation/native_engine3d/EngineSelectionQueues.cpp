@@ -489,13 +489,35 @@ void Selection::RemoveRepairs(Id id) {
   queues.cell_repairs.erase(it);
 }
 
+// Tells whether a cached cell must carry repair demand under the active repair requirements.
+bool Selection::RepairNeeded(const CellState& row) const {
+  if (!track_repairs) return false;
+  return surface_planning ? !row.construction_valid
+         : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
+                           (size_repairs && row.debt.size_bad))
+                          : !row.valid;
+}
+
+// Tells whether the phase census must measure this cached row again before it has a repair decision.
+bool Selection::NeedsQualityRefresh(const CellState& row) const {
+  return !row.shape_measured || (!heights.empty() && !row.debt.height_measured);
+}
+
+// Proves after a deferred phase census that every cached cell carries demand exactly when it needs it.
+void Selection::CheckRepairMembership(const Owned& working) const {
+  if (working.size() != census.cells.size())
+    throw std::logic_error("Phase repair check found owned cells without census rows.");
+  for (const auto& item : census.cells) {
+    if (!working.count(item.first)) throw std::logic_error("Phase repair check found a census row without a cell.");
+    if (RepairNeeded(item.second) != bool(queues.cell_repairs.count(item.first)))
+      throw std::logic_error("Phase repair check found demand that differs from the measured cell.");
+  }
+}
+
 // Brings one cached cell's demand into line with the active repair requirements.
 void Selection::UpdateRepairs(const Cell& cell, const CellState& row) {
   if (!track_repairs) return;
-  const bool needed = surface_planning ? !row.construction_valid
-                      : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
-                                        (size_repairs && row.debt.size_bad))
-                                       : !row.valid;
+  const bool needed = RepairNeeded(row);
   if (needed && !queues.cell_repairs.count(cell.id))
     AddRepairs(cell, quality_only && size_repairs && row.quality_valid && !geometry_repairs);
   else if (!needed && queues.cell_repairs.count(cell.id))
@@ -729,11 +751,7 @@ void Selection::RestoreRepairState(const std::vector<CachedRow>& records) {
     if ((record.repair_active & ~uint16_t(0x3fff)) || (record.repair_blocked & ~record.repair_active))
       throw std::logic_error("Invalid migrated repair masks.");
     const auto& row = census.cells.at(record.id);
-    const bool needed =
-        track_repairs && (surface_planning ? !row.construction_valid
-                          : quality_only   ? (!row.quality_valid || (geometry_repairs && row.geometry_invalid) ||
-                                            (size_repairs && row.debt.size_bad))
-                                           : !row.valid);
+    const bool needed = RepairNeeded(row);
     if (bool(record.repair_active) != needed) throw std::logic_error("Migration changed required repair support.");
     if (!needed) continue;
     const auto keys = RepairKeys(row);

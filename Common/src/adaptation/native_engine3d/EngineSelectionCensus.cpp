@@ -182,8 +182,14 @@ void Selection::Drop(Id id) {
 }
 
 // Retargets the versioned census and rebuilds queues in the original phase order.
-void Selection::ChangePhase(bool improvement, const Owned& working,
-                            const std::shared_ptr<const FrozenMetricIdentity>& identity) {
+// With defer_unmeasured (design PC1), a row that the phase census will measure gets no repair demand here: the census
+// decides it once in RefreshQuality. This holds only when no repair history comes in, so nothing old is dropped.
+// Returns the number of deferred rows.
+size_t Selection::ChangePhase(bool improvement, const Owned& working,
+                              const std::shared_ptr<const FrozenMetricIdentity>& identity, bool defer_unmeasured) {
+  const bool defer = improvement && defer_unmeasured && queues.cell_repairs.empty() && queues.repair_users.empty() &&
+                     queues.repair_zero.empty();
+  size_t deferred = 0;
   queues.geometry_split_priorities.clear();
   queues.geometry_priority_mode = false;
   size_repairs = geometry_repairs = false;
@@ -218,6 +224,10 @@ void Selection::ChangePhase(bool improvement, const Owned& working,
         improvement && !surface_planning ? (!row.debt.size_bad && row.quality_valid) : !row.debt.size_bad;
     row.valid = row.target_valid && !row.geometry_invalid;
     census.invalid += !row.valid;
+    if (defer && NeedsQualityRefresh(row)) {
+      ++deferred;
+      continue;
+    }
     UpdateRepairs(found->second.cell, row);
     UpdateRepairWeight(item.first, row);
   }
@@ -235,6 +245,7 @@ void Selection::ChangePhase(bool improvement, const Owned& working,
             queues.geometry_queue.insert({-GeometryPriority(item.second.geometry_scores[i], edge), item.first, edge});
         }
   }
+  return deferred;
 }
 
 // Records whether a measured cell touches a known lower-dimensional feature.

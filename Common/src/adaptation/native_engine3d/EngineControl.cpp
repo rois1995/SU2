@@ -582,6 +582,28 @@ void EngineControl::PreparePhaseDirection(EngineContext& context, EnginePhase ne
   }
 }
 
+// Design PC1: after a deferred phase census, every rank proves that each cell carries repair demand exactly when it
+// needs it, and votes. Named scheduling time; the print is report-only (R11).
+static bool CheckDeferredRepairs(EngineContext& context, size_t deferred) {
+  auto& selection = *context.census.selection;
+  const auto& working = *context.ownership.working;
+  SU2NativeTiming3D::Scope scheduling_timer(SU2NativeTiming3D::Operation::Scheduling);
+  CLocalFailure failure;
+  try {
+    selection.CheckRepairMembership(working);
+    if (context.options.timings) {
+      std::ostringstream row;
+      row << "NATIVE3D_PHASE_DEFER rank=" << context.world.rank << " deferred=" << deferred
+          << " refreshed=" << context.census.initial->size() << " repairs=" << selection.queues.cell_repairs.size()
+          << '\n';
+      std::cout << row.str();
+    }
+  } catch (const std::exception& e) {
+    failure.Set(2, 0, e.what());
+  }
+  return context.exchange.Vote(context, failure);
+}
+
 bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next, bool refine_geometry,
                                        SU2NativeGeometry::AtlasBudget& atlas_budget) {
   using Phase = EnginePhase;
@@ -598,9 +620,12 @@ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next,
   const auto& started = *context.setup.control_prefix.started;
   auto& working = *context.ownership.working;
   CLocalFailure failure;
+  // Design PC1: equal on all ranks (setup agreement), so the membership vote below is collective.
+  const bool defer_repairs = repairing && !refine_geometry && DeferPhaseRepairs(options);
+  size_t deferred = 0;
   try {
     SU2NativeTiming3D::Scope scheduling_timer(SU2NativeTiming3D::Operation::Scheduling);
-    if (!refine_geometry) selection.ChangePhase(repairing, working, field_identity);
+    if (!refine_geometry) deferred = selection.ChangePhase(repairing, working, field_identity, defer_repairs);
     initial.clear();
     initial.reserve(working.size());
     for (const auto& row : working) {
@@ -619,6 +644,7 @@ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next,
   const bool measured = context.census.Measure(context, initial, false, nullptr);
   retired_edges.clear();
   if (!measured) return false;
+  if (defer_repairs && !CheckDeferredRepairs(context, deferred)) return false;
   seed_slot = initial.size();
   if (refine_geometry && !composition && options.wall_heights.empty() && geometry.EntityGeometry()) {
     if (!context.exchange.Admit(context, selection.GeometryPriorityBytes())) return false;

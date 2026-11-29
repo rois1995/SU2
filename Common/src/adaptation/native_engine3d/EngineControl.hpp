@@ -3,6 +3,13 @@
 
 struct EngineContext;
 
+// Design PC1: mode S (closed construction-collapse queue, no lab probe) defers the repair demand of unmeasured cells
+// to the phase census. The setup agreement makes this value equal on all ranks.
+inline bool DeferPhaseRepairs(const EngineOptions& options) {
+  return options.close_construction_collapse &&
+         SU2NativeLocal3D::FP3Probe() == SU2NativeLocal3D::CollapseProbe::None;
+}
+
 struct EngineControlPrefix {
   std::optional<EnginePhase> phase;
   std::optional<quality_stall::State> quality_stall;
