@@ -1,0 +1,64 @@
+{
+  "time": 1795975818.9453602,
+  "disk_restart_verified": true,
+  "adapted_points": 64151,
+  "adapted_cells": 359075,
+  "ranks": 6,
+  "standalone_qualified_cfd": true,
+  "seconds": 62.83071780204773,
+  "source_checkpoint": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PC1/G5/build691/S1/trial1/full691_run1",
+  "source_event": 2,
+  "source_event_receipt_sha256": "7ff1e2247ebab410eddf9805effd844c725698d63b8afd4b1bda05e87a73ade9",
+  "coordinate_maximum_error": 0.0,
+  "all_output_fields_finite": true,
+  "minimum_density": 0.6264589136867819,
+  "minimum_internal_energy_density": 104639.32540388114,
+  "precision": "Float64",
+  "continued_cfd": {
+    "rms_rho": -2.165074,
+    "CL": 0.269556,
+    "CD": 0.016623
+  },
+  "continued_history": [
+    {
+      "Time_Iter": "0",
+      "Outer_Iter": "0",
+      "Inner_Iter": "0",
+      "rms[Rho]": "-2.165074221",
+      "rms[RhoU]": "0.3397995956",
+      "rms[RhoV]": "0.5305534446",
+      "rms[RhoW]": "0.6109087351",
+      "rms[RhoE]": "3.34514819"
+    }
+  ],
+  "conservative_field_changes": {
+    "Density": 0.044931524602121575,
+    "Momentum_x": 18.22997655829502,
+    "Momentum_y": 10.43031439922617,
+    "Momentum_z": 22.752961880721067,
+    "Energy": 16961.294008408673
+  },
+  "all_inputs_and_pins_unchanged": true,
+  "pin_count": 2677,
+  "validation_helpers": {
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PC1/G5/build691/S1/trial1/validate_restart691.py": "a98f23cd7db1d0456d8f7e44b244c752371100a2f77f2737ffe90ce4f851006d",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/TestCases/adaptation/capability/capcheck.py": "38ee0fe9fc60d7b29ab796303d8c5cec2770ad1beb06e2e5b76d5c687d495f92"
+  },
+  "artifact_sha256": {
+    "accepted508.su2": "a712f372302f3e56c368e5fdaef692d168013057a8c5d5ad92b6322637797b6b",
+    "accepted508.su2.native_ref": "beefe3eb7cccd48402a1ea57b9a970418970701f7f937d6ed39cda8cf62ad077",
+    "accepted508_input.dat": "4c67a39c9ff8790792e5907624a2115d429599dd3cb9a21229020b8ada52a701",
+    "continued508_restart.dat": "89e6b103e4c63b87d1f2ab7ac1d32e92d192dafdbb9adecbbc05145d66563347",
+    "run.cfg": "002e04d308e1218db41b17122bc465d8220f0f59978cf4abfbd6711e495cb6cf",
+    "run.log": "a116fbca5a605f048dd24b6a23bf9d10a4e3fc05b9b05cd5a947c71e1270ca09",
+    "continued508_history.csv": "60821d3884f93a74613dd0a13ea00bfa1aaf4fd8b0e39ccf5f4684f1ea829fa6",
+    "status.json": "393557fadfb40eac9c1190f6ec1bf19872fb23a9af936b9bf0592010707297a9",
+    "terminal_handles.json": "4d401f97174de6d61c848a4c7121354a50ab1acc6e0b9ad83d197123693d6cd9",
+    "post_terminal_handles.json": "d51f4d93c748153d3bc0971f7d5547bdcff5867867af0beacf689fd98dcf504a",
+    "loaded_runtime_startup.json": "10a10194c00eda7ca21c541397dc0c008e3767c83e269126a75cccebf5e0c80b",
+    "resource_peak_receipt.json": "2e63709845e715164c974695d14dd39903ea307f10b4da97c4e985f0a00ee51b",
+    "cpu_process_audit.json": "26d19361f18c20953cf3b7cdf30b780ceddcf79b9051d4ff5e745fdcc8aeeb4c",
+    "resource_proof_receipt.json": "a27eb7094f15974aab10f295647cb94003355c0fa429ec35d8c01f2ad200173c"
+  },
+  "scope": "Actual isolated steady CFD disk restart on R3 P7/P8 accepted second adapted mesh and matching event-two restart state. One further CFD iteration; not convergence qualification, adaptation resume, or full-goal completion."
+}

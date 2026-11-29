@@ -1,0 +1,958 @@
+{
+  "event": 2,
+  "passed": true,
+  "gates": {
+    "proof_face_coverage": true,
+    "job_peak_equals_process_peak_sum": true,
+    "job_peak_within_19073_MiB": true,
+    "engine_exit_lower_bound_within_final_peak": true
+  },
+  "proof": {
+    "owned_faces_sum": 21552,
+    "surface_faces_by_rank": [
+      21552,
+      21552,
+      21552,
+      21552,
+      21552,
+      21552
+    ]
+  },
+  "memory": {
+    "job_peak_rss_bytes": 9370591232,
+    "process_peak_sum_bytes": 9370591232,
+    "limit_bytes": 19999490048,
+    "exit_lower_bounds_bytes": [
+      9307815936,
+      9307815936,
+      9307815936,
+      9307815936,
+      9307815936,
+      9307815936
+    ]
+  },
+  "diagnostics": {
+    "final_proof_geometry_bound_calls": 5196,
+    "expected_calls": 35291,
+    "call_count_matches": false,
+    "m18_rank_rows_with_fields": 6,
+    "m20_private_work_rows": 96,
+    "m20_private_work_records": [
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 0,
+        "record": "quality_window"
+      },
+      {
+        "rank": 0,
+        "round": "54",
+        "private_work_used": "483",
+        "busy_seconds": "2.966511385",
+        "choices": "12",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "55",
+        "private_work_used": "464",
+        "busy_seconds": "1.740767572",
+        "choices": "7",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "56",
+        "private_work_used": "55",
+        "busy_seconds": "0.74087095700000005",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "1002",
+        "busy_seconds": "5.448149914",
+        "rank": 0,
+        "record": "quality_window"
+      },
+      {
+        "rank": 0,
+        "round": "57",
+        "private_work_used": "192",
+        "busy_seconds": "1.8813851189999999",
+        "choices": "5",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "58",
+        "private_work_used": "162",
+        "busy_seconds": "0.75268644600000001",
+        "choices": "3",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "59",
+        "private_work_used": "55",
+        "busy_seconds": "0.095156096999999995",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "60",
+        "private_work_used": "0",
+        "busy_seconds": "0.106435267",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "61",
+        "private_work_used": "5",
+        "busy_seconds": "0.34763638800000002",
+        "choices": "3",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "62",
+        "private_work_used": "160",
+        "busy_seconds": "1.273961457",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "0.131209033",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 0,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "0.16931214",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "574",
+        "busy_seconds": "4.7577819469999998",
+        "rank": 0,
+        "record": "quality_window"
+      },
+      {
+        "rank": 0,
+        "round": "65",
+        "private_work_used": "1",
+        "busy_seconds": "0.106756135",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "1",
+        "busy_seconds": "0.10675613499999947",
+        "rank": 0,
+        "record": "quality_window"
+      },
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 1,
+        "record": "quality_window"
+      },
+      {
+        "rank": 1,
+        "round": "54",
+        "private_work_used": "412",
+        "busy_seconds": "1.3648776629999999",
+        "choices": "12",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "55",
+        "private_work_used": "82",
+        "busy_seconds": "1.098368612",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "56",
+        "private_work_used": "2",
+        "busy_seconds": "0.28181631499999998",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "496",
+        "busy_seconds": "2.7450625899999999",
+        "rank": 1,
+        "record": "quality_window"
+      },
+      {
+        "rank": 1,
+        "round": "57",
+        "private_work_used": "1",
+        "busy_seconds": "0.23282785",
+        "choices": "3",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "58",
+        "private_work_used": "0",
+        "busy_seconds": "1.548e-06",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "59",
+        "private_work_used": "0",
+        "busy_seconds": "3.0290000000000001e-06",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "60",
+        "private_work_used": "0",
+        "busy_seconds": "1.015628846",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "61",
+        "private_work_used": "0",
+        "busy_seconds": "2.2419999999999999e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "62",
+        "private_work_used": "0",
+        "busy_seconds": "1.0979999999999999e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "9.8100000000000001e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 1,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "7.9899999999999999e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "1",
+        "busy_seconds": "1.2484663929999997",
+        "rank": 1,
+        "record": "quality_window"
+      },
+      {
+        "rank": 1,
+        "round": "65",
+        "private_work_used": "0",
+        "busy_seconds": "9.7100000000000011e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "0",
+        "busy_seconds": "9.7099999996075326e-07",
+        "rank": 1,
+        "record": "quality_window"
+      },
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 2,
+        "record": "quality_window"
+      },
+      {
+        "rank": 2,
+        "round": "54",
+        "private_work_used": "16",
+        "busy_seconds": "2.2821274680000001",
+        "choices": "7",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "55",
+        "private_work_used": "36",
+        "busy_seconds": "0.91348744100000001",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "56",
+        "private_work_used": "1",
+        "busy_seconds": "0.494379927",
+        "choices": "5",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "53",
+        "busy_seconds": "3.6899948360000003",
+        "rank": 2,
+        "record": "quality_window"
+      },
+      {
+        "rank": 2,
+        "round": "57",
+        "private_work_used": "84",
+        "busy_seconds": "0.51518007899999996",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "58",
+        "private_work_used": "160",
+        "busy_seconds": "2.072462781",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "59",
+        "private_work_used": "47",
+        "busy_seconds": "0.18549389199999999",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "60",
+        "private_work_used": "0",
+        "busy_seconds": "9.5199999999999995e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "61",
+        "private_work_used": "0",
+        "busy_seconds": "2.249e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "62",
+        "private_work_used": "0",
+        "busy_seconds": "9.5900000000000005e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "9.5000000000000001e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 2,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "5.82e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "291",
+        "busy_seconds": "2.7731424440000012",
+        "rank": 2,
+        "record": "quality_window"
+      },
+      {
+        "rank": 2,
+        "round": "65",
+        "private_work_used": "0",
+        "busy_seconds": "1.1209999999999999e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "0",
+        "busy_seconds": "1.1210000003814002e-06",
+        "rank": 2,
+        "record": "quality_window"
+      },
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 3,
+        "record": "quality_window"
+      },
+      {
+        "rank": 3,
+        "round": "54",
+        "private_work_used": "177",
+        "busy_seconds": "1.1567371319999999",
+        "choices": "10",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "55",
+        "private_work_used": "68",
+        "busy_seconds": "0.80087016",
+        "choices": "7",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "56",
+        "private_work_used": "36",
+        "busy_seconds": "0.28575584100000001",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "281",
+        "busy_seconds": "2.2433631329999999",
+        "rank": 3,
+        "record": "quality_window"
+      },
+      {
+        "rank": 3,
+        "round": "57",
+        "private_work_used": "0",
+        "busy_seconds": "0.222716727",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "58",
+        "private_work_used": "0",
+        "busy_seconds": "6.9999999999999997e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "59",
+        "private_work_used": "0",
+        "busy_seconds": "1.145e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "60",
+        "private_work_used": "0",
+        "busy_seconds": "6.9599999999999999e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "61",
+        "private_work_used": "0",
+        "busy_seconds": "2.588e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "62",
+        "private_work_used": "0",
+        "busy_seconds": "1.2270000000000001e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "1.0499999999999999e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 3,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "9.0100000000000003e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "0",
+        "busy_seconds": "0.22272503399999977",
+        "rank": 3,
+        "record": "quality_window"
+      },
+      {
+        "rank": 3,
+        "round": "65",
+        "private_work_used": "0",
+        "busy_seconds": "6.7899999999999998e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "0",
+        "busy_seconds": "6.7899999978138226e-07",
+        "rank": 3,
+        "record": "quality_window"
+      },
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 4,
+        "record": "quality_window"
+      },
+      {
+        "rank": 4,
+        "round": "54",
+        "private_work_used": "451",
+        "busy_seconds": "3.6171333520000002",
+        "choices": "18",
+        "lost_own": "0",
+        "lost_other": "5",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "55",
+        "private_work_used": "89",
+        "busy_seconds": "5.9862163339999999",
+        "choices": "11",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "56",
+        "private_work_used": "3",
+        "busy_seconds": "1.0488177320000001",
+        "choices": "6",
+        "lost_own": "0",
+        "lost_other": "3",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "543",
+        "busy_seconds": "10.652167417999999",
+        "rank": 4,
+        "record": "quality_window"
+      },
+      {
+        "rank": 4,
+        "round": "57",
+        "private_work_used": "112",
+        "busy_seconds": "0.35241599899999998",
+        "choices": "7",
+        "lost_own": "0",
+        "lost_other": "3",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "58",
+        "private_work_used": "69",
+        "busy_seconds": "0.512635438",
+        "choices": "5",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "59",
+        "private_work_used": "121",
+        "busy_seconds": "1.3369148040000001",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "60",
+        "private_work_used": "24",
+        "busy_seconds": "0.32911865299999998",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "61",
+        "private_work_used": "20",
+        "busy_seconds": "0.16655176499999999",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "62",
+        "private_work_used": "0",
+        "busy_seconds": "8.1999999999999998e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "9.569999999999999e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 4,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "6.5400000000000001e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "346",
+        "busy_seconds": "2.6976390899999991",
+        "rank": 4,
+        "record": "quality_window"
+      },
+      {
+        "rank": 4,
+        "round": "65",
+        "private_work_used": "0",
+        "busy_seconds": "8.4200000000000005e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "0",
+        "busy_seconds": "8.4200000038947564e-07",
+        "rank": 4,
+        "record": "quality_window"
+      },
+      {
+        "round": "53",
+        "stage": "quality_entry",
+        "private_work_used": "0",
+        "busy_seconds": "0",
+        "rank": 5,
+        "record": "quality_window"
+      },
+      {
+        "rank": 5,
+        "round": "54",
+        "private_work_used": "455",
+        "busy_seconds": "3.744674141",
+        "choices": "19",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "55",
+        "private_work_used": "293",
+        "busy_seconds": "1.2752834609999999",
+        "choices": "12",
+        "lost_own": "0",
+        "lost_other": "4",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "56",
+        "private_work_used": "54",
+        "busy_seconds": "0.52428901000000006",
+        "choices": "6",
+        "lost_own": "0",
+        "lost_other": "2",
+        "record": "private_round"
+      },
+      {
+        "round": "56",
+        "stage": "window",
+        "private_work_used": "802",
+        "busy_seconds": "5.5442466120000002",
+        "rank": 5,
+        "record": "quality_window"
+      },
+      {
+        "rank": 5,
+        "round": "57",
+        "private_work_used": "78",
+        "busy_seconds": "0.64650116300000005",
+        "choices": "4",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "58",
+        "private_work_used": "8",
+        "busy_seconds": "0.90235495600000004",
+        "choices": "3",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "59",
+        "private_work_used": "0",
+        "busy_seconds": "0.20556144900000001",
+        "choices": "2",
+        "lost_own": "0",
+        "lost_other": "1",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "60",
+        "private_work_used": "2",
+        "busy_seconds": "0.46645413000000002",
+        "choices": "1",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "61",
+        "private_work_used": "0",
+        "busy_seconds": "2.2819999999999999e-06",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "62",
+        "private_work_used": "0",
+        "busy_seconds": "8.2699999999999998e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "63",
+        "private_work_used": "0",
+        "busy_seconds": "8.7700000000000003e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "rank": 5,
+        "round": "64",
+        "private_work_used": "0",
+        "busy_seconds": "7.0900000000000001e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "64",
+        "stage": "window",
+        "private_work_used": "88",
+        "busy_seconds": "2.2208763929999993",
+        "rank": 5,
+        "record": "quality_window"
+      },
+      {
+        "rank": 5,
+        "round": "65",
+        "private_work_used": "0",
+        "busy_seconds": "9.1800000000000004e-07",
+        "choices": "0",
+        "lost_own": "0",
+        "lost_other": "0",
+        "record": "private_round"
+      },
+      {
+        "round": "65",
+        "stage": "exit",
+        "private_work_used": "0",
+        "busy_seconds": "9.1799999957231648e-07",
+        "rank": 5,
+        "record": "quality_window"
+      }
+    ],
+    "m21_ownership_memory_rows": 0,
+    "m21_ownership_memory_records": [],
+    "counter_presence_is_non_gating": true
+  }
+}
