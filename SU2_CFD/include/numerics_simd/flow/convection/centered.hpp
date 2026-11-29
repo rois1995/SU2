@@ -529,10 +529,10 @@ private:
   }
 
   /*--- NONE keeps the 89c-es4 bitwise contract through the original AddCouplingFlux and JacobianCoefficients.
-   * REFERENCE_STATE_J uses the same calls with the reference-state q.
+   * REFERENCE_STATE_J and LINEARIZED_STATE_MAP use the same calls with their respective owner q.
    * TENSOR_WEIGHTS and WALL_LINEAR_GHOST read alpha^0 from ESFourthEdgeWeight and alpha^1 (edge node 1)
    * from ESFourthEdgeWeightK. DIAGONAL_MATCH reads rho from nodal column nVar + 1.
-   * In finalizeFlux, LEGACY_JACOBIAN keeps the ES4 flux and uses eps2Jac + eps4 (n + 1) for the Jacobian only,
+   * LEGACY_JACOBIAN and LINEARIZED_STATE_MAP use eps2Jac + eps4 (n + 1) for the Jacobian only,
    * with masked eps4 and unmasked eps2Jac. ---*/
   template<class PrimVarType>
   FORCEINLINE void AddEntropyFourth(const Int& iEdge, const Int& iPoint, const Int& jPoint,
@@ -650,7 +650,7 @@ public:
     /*--- Update flux and Jacobians with dissipation terms. ---*/
 
     if (entropyFourth) {
-      const bool legacyJacobian = es4Variant == ES4_VARIANT::LEGACY_JACOBIAN;
+      const bool legacyJacobian = JSTEntropyFourth::UsesLegacyJacobian(es4Variant);
       AddEntropyFourth(iEdge, iPoint, jPoint, solution, V, diffU, lambda, eps2, eps2Jac,
                        implicit && !legacyJacobian, flux, jac_i, jac_j);
       if (implicit && legacyJacobian) AddLegacyJacobian(iPoint, jPoint, V, lambda, eps2Jac, eps4, ni, nj, jac_i, jac_j);

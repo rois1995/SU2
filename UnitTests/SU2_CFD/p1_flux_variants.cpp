@@ -12173,9 +12173,9 @@ struct Fixture : MeshCase {
     return text;
   }
 
-  void SetState(Field field, bool sst, bool wall) {
+  void SetState(Field field, bool sst, bool wall, double uniformStep = 0.0) {
     for (auto i = 0ul; i < geometry->GetnPoint(); ++i) {
-      auto& s = state[i];
+      State s;
       const auto id = geometry->nodes->GetGlobalIndex(i);
       const auto* xy = geometry->nodes->GetCoord(i);
       if (field == Field::Nonuniform) {
@@ -12190,6 +12190,13 @@ struct Fixture : MeshCase {
         const auto parity = (id / 9 + id % 9) % 2;
         s.rho += (field == Field::OddPlus ? 1e-4 : -1e-4) * (parity ? -1 : 1);
       }
+      if (field == Field::Uniform && uniformStep != 0.0) {
+        s.rho += uniformStep * (id % 7);
+        s.vel[0] += uniformStep * (id % 5);
+        s.vel[1] -= uniformStep * (id % 3);
+        s.p += uniformStep * (id % 11);
+      }
+      state[i] = s;
       Row U;
       P1BoundaryClosure::EsConservative(2, GasGamma, s, U.data());
       if (sst) {
@@ -12498,13 +12505,28 @@ void LegacyParity(Fixture& active, Fixture& legacy, Fixture& zero, const std::ve
   }
 }
 
+using Block = std::array<su2double, 16>;
+
+// T_i is the derivative of (rho, rho v, rho H) with respect to the hat conservative state.
+Block ReferenceBlock(const State& s, su2double coefficient) {
+  Block block{};
+  block[0] = block[5] = block[10] = coefficient;
+  block[15] = coefficient * GasGamma;
+  const auto energy = coefficient * (GasGamma - 1.0);
+  for (auto d = 0u; d < 2; ++d) {
+    block[12] += energy * 0.5 * s.vel[d] * s.vel[d];
+    block[13 + d] -= energy * s.vel[d];
+  }
+  return block;
+}
+
 struct Expected {
-  std::vector<Row> w, x, q, residual, xScale, qScale, rScale;
+  std::vector<Row> rowInput, x, q, residual, xScale, qScale, rScale;
   std::vector<su2double> sum, rho;
   su2double splitFlux = 0.0;
 
   explicit Expected(size_t n = 0)
-      : w(n), x(n), q(n), residual(n), xScale(n), qScale(n), rScale(n), sum(n), rho(n, 1.0) {}
+      : rowInput(n), x(n), q(n), residual(n), xScale(n), qScale(n), rScale(n), sum(n), rho(n, 1.0) {}
 };
 
 State ReferenceMean(const Fixture& f) {
@@ -12530,9 +12552,15 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
   Expected out(n);
   const bool match = variant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = variant == ES4_VARIANT::REFERENCE_STATE_J;
+  const bool linearized = variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
   const auto mean = reference ? ReferenceMean(f) : State{};
   std::vector<su2double> C(nOwn), Q(nOwn);
-  for (auto i = 0ul; i < n; ++i) P1BoundaryClosure::EsEntropyVariables(2, GasGamma, f.state[i], out.w[i].data());
+  for (auto i = 0ul; i < n; ++i) {
+    if (linearized)
+      P1BoundaryClosure::EsConservative(2, GasGamma, f.state[i], out.rowInput[i].data());
+    else
+      P1BoundaryClosure::EsEntropyVariables(2, GasGamma, f.state[i], out.rowInput[i].data());
+  }
   auto add = [&](unsigned long i, unsigned long k, su2double a, const Coupling& e) {
     if (i >= nOwn) return;
     if (match) {
@@ -12542,7 +12570,7 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
     if (f.boundary[i] && !f.boundary[k]) return;
     out.sum[i] += a;
     for (auto v = 0u; v < 4; ++v) {
-      const auto term = a * (out.w[i][v] - out.w[k][v]);
+      const auto term = a * (out.rowInput[i][v] - out.rowInput[k][v]);
       out.x[i][v] += term;
       out.xScale[i][v] += std::abs(term);
     }
@@ -12554,6 +12582,16 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
   for (auto i = 0ul; i < nOwn; ++i) {
     const auto diagonal = out.sum[i] * out.sum[i] + Q[i];
     if (match && diagonal > 0.0) out.rho[i] = C[i] / diagonal;
+    if (linearized) {
+      const auto T = ReferenceBlock(f.state[i], 1.0);
+      for (auto v = 0u; v < 4; ++v)
+        for (auto j = 0u; j < 4; ++j) {
+          const auto term = T[4 * v + j] * out.x[i][j];
+          out.q[i][v] += term;
+          out.qScale[i][v] += std::abs(term);
+        }
+      continue;
+    }
     // Use the analytic primitive Jacobians independently of EnthalpyStateAction.
     su2double dP[5][5], dU[5][5];
     const auto& state = reference ? mean : f.state[i];
@@ -12615,6 +12653,7 @@ Row FourthRow(const Fixture& f, const Fixture& zero, unsigned long i, double k =
 
 void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& expected, bool sst = false) {
   Row sum{}, scale{};
+  const bool entropyIdentity = full.config->GetJST_ES4_Variant() != ES4_VARIANT::LINEARIZED_STATE_MAP;
   double rate = 0.0, production = 0.0, magnitude = 0.0;
   for (auto i = 0ul; i < full.geometry->GetnPointDomain(); ++i) {
     CAPTURE(i, full.geometry->nodes->GetGlobalIndex(i));
@@ -12623,8 +12662,10 @@ void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& exp
     for (auto v = 0u; v < 4; ++v) {
       CHECK(r[v] == Approx(expected.residual[i][v]).margin(1e-12 * expected.rScale[i][v] + 5e-15));
       CHECK(full.nodes->ESFourthNodal(i, v) == Approx(expected.q[i][v]).epsilon(1e-12).margin(1e-14));
-      term -= expected.w[i][v] * r[v];
-      production -= expected.x[i][v] * expected.q[i][v];
+      if (entropyIdentity) {
+        term -= expected.rowInput[i][v] * r[v];
+        production -= expected.x[i][v] * expected.q[i][v];
+      }
       sum[v] += r[v];
       scale[v] += expected.rScale[i][v];
     }
@@ -12632,12 +12673,14 @@ void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& exp
     rate += term;
     magnitude += std::abs(term);
   }
-  rate = GlobalSum(rate);
-  production = GlobalSum(production);
-  magnitude = GlobalSum(magnitude);
-  CAPTURE(rate, production, magnitude, std::abs(rate - production) / magnitude);
-  CHECK(std::abs(rate - production) <= 1e-12 * magnitude);
-  CHECK(production < 0.0);
+  if (entropyIdentity) {
+    rate = GlobalSum(rate);
+    production = GlobalSum(production);
+    magnitude = GlobalSum(magnitude);
+    CAPTURE(rate, production, magnitude, std::abs(rate - production) / magnitude);
+    CHECK(std::abs(rate - production) <= 1e-12 * magnitude);
+    CHECK(production < 0.0);
+  }
   double conservation = 0.0;
   for (auto v = 0u; v < 4; ++v) {
     const auto error = std::abs(GlobalSum(sum[v])) / GlobalSum(scale[v]);
@@ -12645,7 +12688,7 @@ void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& exp
     CHECK(error < 1e-12);
     conservation = std::max(conservation, error);
   }
-  if (SU2_MPI::GetRank() == MASTER_NODE)
+  if (entropyIdentity && SU2_MPI::GetRank() == MASTER_NODE)
     std::cout << "ES4 entropy rate " << rate << ", relative identity error "
               << std::abs(rate - production) / magnitude << ", relative conservation error " << conservation << '\n';
 }
@@ -12722,7 +12765,7 @@ void CheckFixtureCoverage(const Fixture& f, const std::vector<Coupling>& graph) 
     maxWeight = std::max(maxWeight, a);
     asymmetric += asymmetricEntry;
     split += e.split;
-    cross += partition && asymmetricEntry;
+    cross += partition && !e.split && asymmetricEntry;
     splitCross += partition && e.split;
   }
   CHECK(GlobalSum(zero) > 0.0);
@@ -12863,21 +12906,6 @@ void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, 
   CHECK(GlobalMax(splitMax) > 1e-10);
 }
 
-using Block = std::array<su2double, 16>;
-
-// T_i is the derivative of (rho, rho v, rho H) with respect to the hat conservative state.
-Block ReferenceBlock(const State& s, su2double coefficient) {
-  Block block{};
-  block[0] = block[5] = block[10] = coefficient;
-  block[15] = coefficient * GasGamma;
-  const auto energy = coefficient * (GasGamma - 1.0);
-  for (auto d = 0u; d < 2; ++d) {
-    block[12] += energy * 0.5 * s.vel[d] * s.vel[d];
-    block[13 + d] -= energy * s.vel[d];
-  }
-  return block;
-}
-
 void CheckBlockDelta(const Fixture& full, const Fixture& zero, unsigned long row, unsigned long col,
                      const Block& ref, const Block& incident, bool hat) {
   const auto* on = full.flow->Jacobian.GetBlock(row, col);
@@ -12925,7 +12953,7 @@ void CheckVariantJacobian(const Fixture& full, const Fixture& zero, const Expect
     const auto i = e.i, k = e.k;
     const auto beta = (full.boundary[i] && !full.boundary[k]) ? 0.0 : e.a;
     const auto eta = (full.boundary[k] && !full.boundary[i]) ? 0.0 : e.b;
-    const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN;
+    const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
     const auto dI = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, i) + e.share) :
         expected.rho[i] * expected.sum[i] * beta + expected.rho[k] * eta * eta;
     const auto dK = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, k) + e.share) :
@@ -12956,7 +12984,8 @@ void CheckVariantJacobian(const Fixture& full, const Fixture& zero, const Expect
 void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, const Expected& expected,
                           ES4_VARIANT variant, bool pairs) {
   const auto nOwn = f.geometry->GetnPointDomain();
-  double split = 0.0, asymmetric = 0.0, acrossRho = 0.0, acrossGhost = 0.0, sensorZero = 0.0, maskedJac = 0.0;
+  double split = 0.0, asymmetric = 0.0, acrossRho = 0.0, acrossGhost = 0.0, sensorZero = 0.0;
+  double maskedEdgeJac = 0.0, maskedPairJac = 0.0;
   /*--- The wall flags are allocated only with JST_WEAK_WALL_DISSIPATION; without it no node is a wall node. ---*/
   const bool wallFlags = f.config->GetJST_Weak_Wall_Diss();
   const auto sameWallFlag = [&](unsigned long i, unsigned long k) {
@@ -12971,7 +13000,7 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
     acrossGhost += crosses && !e.split && std::min(e.a, e.b) < 0.0;
     sensorZero += !e.split && e.chi == 0.0 && std::min(e.a, e.b) < 0.0 &&
                   sameWallFlag(e.i, e.k);
-    maskedJac += e.eps2Lambda > 0.0 && !sameWallFlag(e.i, e.k);
+    if (e.eps2Lambda > 0.0 && !sameWallFlag(e.i, e.k)) ++(e.split ? maskedPairJac : maskedEdgeJac);
     if (!e.split)
       CHECK(f.nodes->ESFourthEdgeWeight(e.index) == Approx(e.a).epsilon(1e-12).margin(1e-14));
     if (Directed(variant) && !e.split) {
@@ -12994,7 +13023,11 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
     CHECK(GlobalSum(sensorZero) > 0.0);
     if (SU2_MPI::GetSize() == 2) CHECK(GlobalSum(acrossGhost) > 0.0);
   }
-  if (variant == ES4_VARIANT::LEGACY_JACOBIAN) CHECK(GlobalSum(maskedJac) > 0.0);
+  if (variant == ES4_VARIANT::LEGACY_JACOBIAN) CHECK(GlobalSum(maskedEdgeJac + maskedPairJac) > 0.0);
+  if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP) {
+    CHECK(GlobalSum(maskedEdgeJac) > 0.0);
+    CHECK(GlobalSum(maskedPairJac) > 0.0);
+  }
 }
 
 void CheckVariantNodes(const Fixture& full, const Expected& expected, ES4_VARIANT variant) {
@@ -13157,22 +13190,61 @@ TEST_CASE("S4 ES4 kappa4 zero preserves residual and Jacobian to round-off", "[E
 
 namespace {
 
+void CheckX3Control(const std::string& mesh, const es4test::Fixture& x3, const es4test::Expected& expected,
+                    const std::vector<es4test::Coupling>& graph) {
+  using namespace es4test;
+  Fixture legacy(mesh, MixedMeanOptions + "JST_ES4_VARIANT= LEGACY_JACOBIAN\n",
+                 true, true, Field::Nonuniform, false, true, true);
+  Fixture central(mesh, MixedMeanOptions, true, false, Field::Nonuniform, false, true, true, false);
+  legacy.Assemble(true);
+  central.Assemble(true);
+
+  const auto nOwn = x3.geometry->GetnPointDomain();
+  const auto e0 = Apply(legacy, graph);
+  Expected removal(x3.geometry->GetnPoint());
+  for (auto i = 0ul; i < nOwn; ++i)
+    for (auto v = 0u; v < 4; ++v)
+      removal.q[i][v] = expected.q[i][v] - e0.q[i][v];
+  ExpectedTranspose(x3, graph, removal);
+  double signal = 0.0;
+  for (auto i = 0ul; i < nOwn; ++i)
+    for (auto v = 0u; v < 4; ++v) {
+      CAPTURE(i, v);
+      const auto delta = x3.flow->LinSysRes(i, v) - legacy.flow->LinSysRes(i, v);
+      CHECK(delta == Approx(removal.residual[i][v]).margin(1e-12 * expected.rScale[i][v] + 5e-15));
+      signal = std::max(signal, std::abs(removal.residual[i][v]));
+    }
+  CHECK(GlobalMax(signal) > 1e-10);
+
+  // The central-only twin exposes the whole surrogate, including unmasked eps2Jac on wall crossings.
+  CheckVariantJacobian(x3, central, expected, graph, ES4_VARIANT::LINEARIZED_STATE_MAP);
+  for (auto i = 0ul; i < nOwn; ++i)
+    CheckBlockDelta(x3, legacy, i, i, Block{}, Block{}, false);
+  for (const auto& e : graph) {
+    CAPTURE(e.split);
+    if (e.i < nOwn) CheckBlockDelta(x3, legacy, e.i, e.k, Block{}, Block{}, false);
+    if (e.k < nOwn) CheckBlockDelta(x3, legacy, e.k, e.i, Block{}, Block{}, false);
+  }
+}
+
 TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "[ES4][ES4Solver]") {
   using namespace es4test;
   const std::string mesh = "es4_diag_mixed.su2", wallMesh = "es4_diag_wall.su2";
   WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
   WriteMixedMesh(wallMesh, 2, 7, 0.18, 1.0, true);
-  const std::array<std::pair<ES4_VARIANT, const char*>, 5> cases{{
+  const std::array<std::pair<ES4_VARIANT, const char*>, 6> cases{{
       {ES4_VARIANT::REFERENCE_STATE_J, "REFERENCE_STATE_J"},
       {ES4_VARIANT::DIAGONAL_MATCH, "DIAGONAL_MATCH"},
       {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS"},
       {ES4_VARIANT::WALL_LINEAR_GHOST, "WALL_LINEAR_GHOST"},
+      {ES4_VARIANT::LINEARIZED_STATE_MAP, "LINEARIZED_STATE_MAP"},
       {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS_CENTRAL"}
   }};
   for (size_t ic = 0; ic < cases.size(); ++ic) {
     const auto variant = cases[ic].first;
     const std::string tag = cases[ic].second;
-    const bool wall = variant == ES4_VARIANT::WALL_LINEAR_GHOST;
+    const bool linearized = variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+    const bool wall = variant == ES4_VARIANT::WALL_LINEAR_GHOST || linearized;
     const bool pairs = ic + 1 < cases.size();
     const auto& path = wall ? wallMesh : mesh;
     const auto& base = pairs ? MixedMeanOptions : MixedOptions;
@@ -13189,12 +13261,65 @@ TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "
     CheckIdentity(full, zero, expected);
     CheckVariantNodes(full, expected, variant);
     CheckVariantCoverage(full, graph, expected, variant, pairs);
-    CheckVariantJacobian(full, zero, expected, graph, variant);
     if (pairs) CheckSplitActivity(full, zero, expected, graph);
+    if (linearized) {
+      CheckFixtureCoverage(full, graph);
+      CheckX3Control(path, full, expected, graph);
+      continue;
+    }
+    CheckVariantJacobian(full, zero, expected, graph, variant);
     if (pairs && variant != ES4_VARIANT::REFERENCE_STATE_J) {
       Fixture legacy(path, base, false, false, Field::Nonuniform, false, wall, true);
       SaveRows(full, zero, expected, graph, LegacySecond(legacy), tag);
     }
+  }
+}
+
+TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_x3_uniform.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  Fixture x3(mesh, MixedMeanOptions + "JST_ES4_VARIANT= LINEARIZED_STATE_MAP\n",
+             true, true, Field::Uniform, false, false, true);
+  Fixture e0(mesh, MixedMeanOptions, true, true, Field::Uniform, false, false, true);
+  Fixture zero(mesh, MixedMeanOptions, true, false, Field::Uniform, false, false, true);
+  const auto nOwn = x3.geometry->GetnPointDomain();
+  for (auto* f : {&x3, &e0, &zero}) f->Assemble();
+  for (auto i = 0ul; i < nOwn; ++i) {
+    CHECK(FourthRow(x3, zero, i) == Row{});
+    CHECK(FourthRow(e0, zero, i) == Row{});
+  }
+
+  // Compare centered differences of the residual itself, including state-dependent weights.
+  constexpr double h = 1e-5;
+  std::vector<Row> e0Plus(nOwn), x3Plus(nOwn);
+  auto assemblePerturbed = [&](double step) {
+    for (auto* f : {&x3, &e0, &zero}) {
+      f->SetState(Field::Uniform, false, false, step);
+      f->Assemble();
+    }
+  };
+  assemblePerturbed(h);
+  for (auto i = 0ul; i < nOwn; ++i) {
+    e0Plus[i] = FourthRow(e0, zero, i);
+    x3Plus[i] = FourthRow(x3, zero, i);
+  }
+  assemblePerturbed(-h);
+  Row error{}, scale{};
+  for (auto i = 0ul; i < nOwn; ++i) {
+    const auto e0Minus = FourthRow(e0, zero, i), x3Minus = FourthRow(x3, zero, i);
+    for (auto v = 0u; v < 4; ++v) {
+      const auto reference = (e0Plus[i][v] - e0Minus[v]) / (2 * h);
+      const auto actual = (x3Plus[i][v] - x3Minus[v]) / (2 * h);
+      error[v] = std::max(error[v], std::abs(actual - reference));
+      scale[v] = std::max(scale[v], std::abs(reference));
+    }
+  }
+  for (auto v = 0u; v < 4; ++v) {
+    CAPTURE(v);
+    const auto maxScale = GlobalMax(scale[v]);
+    CHECK(maxScale > 1e-8);
+    CHECK(GlobalMax(error[v]) < 1e-6 * maxScale);
   }
 }
 
@@ -13283,19 +13408,22 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   auto error = CConfig::GetJST_ES4_VariantError;
   CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
   for (const auto variant : {V::REFERENCE_STATE_J, V::DIAGONAL_MATCH, V::TENSOR_WEIGHTS,
-                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN}) {
+                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP}) {
     const auto* message = error(variant, false, true, TURB_MODEL::NONE);
     REQUIRE(message != nullptr);
     CHECK(std::string(message).find("JST_ENTROPY_FOURTH_DIFFERENCE") != std::string::npos);
     CHECK(error(variant, true, true, TURB_MODEL::NONE) == nullptr);
   }
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
-  const auto* turbulence = error(V::REFERENCE_STATE_J, true, false, TURB_MODEL::SST);
   REQUIRE(wall != nullptr);
-  REQUIRE(turbulence != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
-  CHECK(std::string(turbulence).find("laminar") != std::string::npos);
-  CHECK(error(V::REFERENCE_STATE_J, true, false, TURB_MODEL::SA) != nullptr);
+  for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP}) {
+    for (const auto model : {TURB_MODEL::SST, TURB_MODEL::SA}) {
+      const auto* turbulence = error(variant, true, false, model);
+      REQUIRE(turbulence != nullptr);
+      CHECK(std::string(turbulence).find("laminar") != std::string::npos);
+    }
+  }
 }
 
 }  // namespace

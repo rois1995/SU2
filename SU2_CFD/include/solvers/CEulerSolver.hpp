@@ -89,9 +89,9 @@ protected:
   void SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config);
   /*!
    * \brief Pass 2: add the ES4 split-pair flux and the selected surrogate Jacobian.
-   * \param[in] normal - Pair dissipation normal, used only by LEGACY_JACOBIAN.
-   * \param[in] share - Pair share pi, used only by LEGACY_JACOBIAN.
-   * \param[in] shareFactor - Optional precomputed share factor, used only by LEGACY_JACOBIAN.
+   * \param[in] normal - Pair dissipation normal, used only by the legacy JST surrogate.
+   * \param[in] share - Pair share pi, used only by the legacy JST surrogate.
+   * \param[in] shareFactor - Optional precomputed share factor, used only by the legacy JST surrogate.
    */
   void AddEntropyFourthPair(unsigned long pair, unsigned long i, unsigned long k, su2double* flux, bool implicit,
                             const P1PairJST::Params& par, const su2double* normal, su2double share,

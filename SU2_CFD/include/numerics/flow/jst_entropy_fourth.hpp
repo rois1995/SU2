@@ -15,6 +15,10 @@
 
 namespace JSTEntropyFourth {
 
+inline constexpr bool UsesLegacyJacobian(ES4_VARIANT variant) {
+  return variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+}
+
 inline su2double CouplingWeight(su2double chi, su2double share = 1.0) { return sqrt(share * chi); }
 
 template <class T>
@@ -43,9 +47,16 @@ inline void EnthalpyStateAction(unsigned short nDim, su2double gamma, const P1Bo
   q[nDim + 1] = 0.5 * vel2 * dRho + state.rho * velDVel + gamma / (gamma - 1.0) * dPressure;
 }
 
-inline void AddStencilDifference(unsigned short nVar, su2double a, const su2double* w_i, const su2double* w_k,
+/*--- T = d(rho, rho v, rho E + p)/dU. Only the energy entry changes, by Dp[AU] for an ideal gas. ---*/
+inline void ApplyConservativeStateMap(unsigned short nDim, su2double gamma, const su2double* vel, su2double* row) {
+  su2double dp = row[nDim + 1];
+  for (auto d = 0u; d < nDim; ++d) dp += vel[d] * (0.5 * vel[d] * row[0] - row[d + 1]);
+  row[nDim + 1] += (gamma - 1.0) * dp;
+}
+
+inline void AddStencilDifference(unsigned short nVar, su2double a, const su2double* row_i, const su2double* row_k,
                                  su2double* x) {
-  for (auto v = 0u; v < nVar; ++v) x[v] += a * (w_i[v] - w_k[v]);
+  for (auto v = 0u; v < nVar; ++v) x[v] += a * (row_i[v] - row_k[v]);
 }
 
 /*--- The two directed entries of A give a single conservative flux in A^T q. ---*/
