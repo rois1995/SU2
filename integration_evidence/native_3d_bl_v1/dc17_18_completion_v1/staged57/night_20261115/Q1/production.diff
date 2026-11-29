@@ -1,0 +1,154 @@
+diff --git a/Common/src/adaptation/CNativeEngine3D.cpp b/Common/src/adaptation/CNativeEngine3D.cpp
+index 51d31fd3bb..d068ffddaf 100644
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -41,6 +41,7 @@
+ #include <type_traits>
+ #include <optional>
+ #include <utility>
++#include "native_engine3d/OwnedCellsThreshold.hpp"
+ namespace SU2Native3D {
+ static_assert(4 * MaximumRepairBatch <= MaximumDirectoryFeatures,
+               "Curved repair support must fit in one directory query.");
+diff --git a/Common/src/adaptation/native_engine3d/EngineOwnership.cpp b/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
+index 7bdc8f0d0a..46f20ad654 100644
+--- a/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
+@@ -269,8 +269,8 @@ bool EngineOwnership::ShouldMigrate(EngineContext& context, bool quality, uint64
+   if (cells_policy) {
+     max_owned_cells = TimedAllreduce(uint64_t(context.ownership.working->size()), CPassiveComm::Op::MAX, world.comm);
+     const auto ranks = uint64_t(world.size);
+-    // PhaseOwnership requires at least two ranks, so this floor cannot overflow.
+-    const auto threshold = 2 * (global_cells / ranks) + 2 * (global_cells % ranks) / ranks;
++    // One rank above 1.5 x the mean owned cells leaves the others idle in the later phases (design Q1).
++    const auto threshold = SU2Native3D::OwnedCellsThreshold(global_cells, ranks);
+     pays = max_owned_cells > threshold;
+   }
+   stats.ownership_predicted_gain += predicted_gain;
+@@ -519,6 +519,11 @@ bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
+               << " quality_debt_weight_after=" << partition.quality_debt_after.at(world.rank)
+               << " directory_peak_bytes=" << directory->Statistics().maximum_work_bytes << " cells=" << working.size()
+               << " transition_peak_bytes=" << stats.maximum_work_bytes << '\n';
++  // Print-only census at the swap (design Q1); only the closed-queue cells policy prints it.
++  if (options.timings && selection.collapse_closed &&
++      SU2NativeLocal3D::FP3Probe() != SU2NativeLocal3D::CollapseProbe::FP3B)
++    std::cout << "NATIVE3D_SWAP_CENSUS rank=" << world.rank << " cells=" << working.size()
++              << " census_complete=" << selection.Progress(working.size()).census_complete << '\n';
+   if (options.timings)
+     ReportOwnershipMemory(world, "committed", pending_bytes, transfer_memory::Bytes(outgoing),
+                           transfer_memory::Bytes(records));
+diff --git a/Common/src/adaptation/native_engine3d/OwnedCellsThreshold.hpp b/Common/src/adaptation/native_engine3d/OwnedCellsThreshold.hpp
+new file mode 100644
+index 0000000000..93242f37a1
+--- /dev/null
++++ b/Common/src/adaptation/native_engine3d/OwnedCellsThreshold.hpp
+@@ -0,0 +1,16 @@
++// The owned-cell threshold of the closed-queue ownership exchange (design Q1).
++#pragma once
++
++#include <cstdint>
++
++namespace SU2Native3D {
++/*!
++ * floor(1.5 * global_cells / ranks) without overflow: with q = g / n and r = g % n,
++ * 1.5 g / n = q + (q + 3 r / n) / 2, and the nested floors of integer division give the same floor.
++ * A rank owning more cells than this triggers the exchange (strict >). ranks >= 2.
++ */
++inline uint64_t OwnedCellsThreshold(uint64_t global_cells, uint64_t ranks) {
++  const uint64_t q = global_cells / ranks, r = global_cells % ranks;
++  return q + (q + (3 * r) / ranks) / 2;
++}
++}  // namespace SU2Native3D
+diff --git a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+index 73b7f72f17..1633cbbfc8 100644
+--- a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+@@ -5853,6 +5853,24 @@ void CheckCellPolicy(const OwnershipFields& fields, uint64_t maximum, double rat
+   REQUIRE(std::stod(fields.at("owned_ratio")) == ratio);
+ }
+ 
++/*! The key=value fields of the first captured row that starts with prefix and contains marker. */
++OwnershipFields RowFields(const std::string& log, const std::string& prefix, const std::string& marker) {
++  std::istringstream lines(log);
++  std::string line;
++  while (std::getline(lines, line)) {
++    if (line.rfind(prefix, 0) != 0 || line.find(marker) == std::string::npos) continue;
++    OwnershipFields fields;
++    std::istringstream words(line);
++    std::string word;
++    while (words >> word) {
++      const auto equal = word.find('=');
++      if (equal != std::string::npos) fields[word.substr(0, equal)] = word.substr(equal + 1);
++    }
++    return fields;
++  }
++  return {};
++}
++
+ OwnershipFields LegacyOwnership(OwnershipFields fields) {
+   for (const auto* key : {"migrate", "policy", "max_owned_cells", "owned_ratio"}) fields.erase(key);
+   return fields;
+@@ -5905,12 +5923,24 @@ TEST_CASE("Automatic ownership declines a profitable empty collapse exit only wh
+   CHECK(RawOwnershipPays(open));
+   CHECK(RawOwnershipPays(closed));
+   CHECK(open.at("migrate") == "1");
+-  CHECK(closed.at("migrate") == "0");
++  // Design Q1: the closed queue exchanges above 1.5 x the mean owned cells, so 5:1 (ratio 5/3) now migrates.
++  CHECK(closed.at("migrate") == "1");
+   CHECK(LegacyOwnership(open) == LegacyOwnership(closed));
+   CHECK(open.count("policy") == 0);
+   CHECK(open.count("max_owned_cells") == 0);
+   CHECK(open.count("owned_ratio") == 0);
+   CheckCellPolicy(closed, 5, 5.0 / 3);
++  // The commit moves cells, keeps every cell and leaves a complete census at the swap.
++  const auto committed = RowFields(closed_log, "NATIVE3D_PHASE_OWNERSHIP rank=", "committed=1");
++  const auto census = RowFields(closed_log, "NATIVE3D_SWAP_CENSUS rank=", "");
++  REQUIRE(committed.count("moved_cells"));
++  REQUIRE(census.count("census_complete"));
++  const auto moved = std::stoull(committed.at("moved_cells"));
++  CHECK(moved > 0);
++  CHECK(world.reduce<uint64_t>(moved, CPassiveComm::Op::MAX) == moved);
++  CHECK(census.at("census_complete") == "1");
++  CHECK(std::stoull(committed.at("cells")) == std::stoull(census.at("cells")));
++  CHECK(world.reduce<uint64_t>(std::stoull(committed.at("cells")), CPassiveComm::Op::SUM) == 6);
+ }
+ 
+ TEST_CASE("Automatic ownership uses the strict owned-cell ratio with a closed queue", "[.][FP3D][mpi]") {
+@@ -5928,9 +5958,12 @@ TEST_CASE("Automatic ownership uses the strict owned-cell ratio with a closed qu
+     double ratio;
+     bool raw_pays, cells_pay;
+   };
+-  constexpr std::array<Example, 3> examples{{{9, 2, 2.25, false, true},
+-                                             {7, 3, 1.75, true, false},
+-                                             {8, 2, 2., true, false}}};
++  // Design Q1: the closed queue exchanges strictly above 1.5 x the mean (12 cells, mean 4, threshold 6).
++  constexpr std::array<Example, 5> examples{{{9, 2, 2.25, false, true},
++                                             {7, 3, 1.75, true, true},
++                                             {8, 2, 2., true, true},
++                                             {6, 3, 1.5, true, false},
++                                             {5, 4, 1.25, false, false}}};
+   std::array<std::pair<std::string, std::string>, examples.size()> logs;
+   for (size_t i = 0; i < examples.size(); ++i) {
+     const auto& example = examples[i];
+@@ -5969,6 +6002,21 @@ TEST_CASE("Automatic ownership uses the strict owned-cell ratio with a closed qu
+ }
+ 
+ #include "../../../Common/src/adaptation/native_engine3d/EngineQualityStall.hpp"
++#include "../../../Common/src/adaptation/native_engine3d/OwnedCellsThreshold.hpp"
++
++TEST_CASE("The owned-cell threshold is the exact floor of 1.5 times the mean", "[.][Q1][serial]") {
++  using SU2Native3D::OwnedCellsThreshold;
++  CHECK(OwnedCellsThreshold(7, 2) == 5);
++  CHECK(OwnedCellsThreshold(6, 4) == 2);
++  CHECK(OwnedCellsThreshold(12, 3) == 6);
++  const uint64_t largest = UINT64_MAX;
++  const auto exact = static_cast<uint64_t>((static_cast<unsigned __int128>(largest) * 3) / 4);
++  CHECK(OwnedCellsThreshold(largest, 2) == exact);
++  for (uint64_t g = 0; g < 200; ++g)
++    for (uint64_t n = 2; n <= 8; ++n)
++      for (uint64_t owned = 0; owned <= g; ++owned)
++        REQUIRE((owned > OwnedCellsThreshold(g, n)) == (2 * n * owned > 3 * g));
++}
+ 
+ namespace {
+ struct CaptureStallOutput {

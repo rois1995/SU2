@@ -1,0 +1,6 @@
+{"item": "Q1", "gate": "step 3 A/B frozen replay of CL4 event 1", "status": "FAILED",
+ "A": {"binary": "build688 copy", "native_max_s": 308.63, "phase_max_s": {"preparation": 48.333176155000004, "metric": 4.273393897000014, "construction": 151.0076220650009, "quality": 79.81266224500001, "final_proof": 9.189786745000001, "transfer": 7.397440979000001}, "exchange": "none (owned ratio 1.942 at the first site)"},
+ "B1": {"binary": "build689", "native_max_s": 361.60, "phase_max_s": {"preparation": 48.238293916, "metric": 3.3397424129999704, "construction": 153.41048802600062, "quality": 108.94171102500003, "final_proof": 32.450754206, "transfer": 6.6455088060000005}, "exchange": "construction-collapse exit, moved 195484 cells, max owned 121497 -> 66006, swap census complete"},
+ "rule": "B1 native max at least 5 % below A", "result": "B1 is 17.2 % slower", "B2": "not run (gate failed)",
+ "finding": "The exchange balances cells, but quality rises 79.8 -> 108.9 s and final proof 9.2 -> 32.5 s; inferred: face-bound memo results do not move with the cells.",
+ "action": "revert Q1 (design step 3)"}

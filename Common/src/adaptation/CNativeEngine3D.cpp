@@ -41,7 +41,6 @@
 #include <type_traits>
 #include <optional>
 #include <utility>
-#include "native_engine3d/OwnedCellsThreshold.hpp"
 namespace SU2Native3D {
 static_assert(4 * MaximumRepairBatch <= MaximumDirectoryFeatures,
               "Curved repair support must fit in one directory query.");
