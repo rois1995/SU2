@@ -1,0 +1,44 @@
+{
+  "state": "terminal",
+  "exit_code": 0,
+  "seconds": 57.71734976768494,
+  "pins_verified": true,
+  "changed": [],
+  "disk_restart_validated": false,
+  "runtime_receipt_written": true,
+  "runtime_observation_error": null,
+  "resource_gate": {
+    "passed": true,
+    "rank_process_count": 6,
+    "rank_process_peak_hwm_bytes": {
+      "3927809:146893737": 162848768,
+      "3927810:146893738": 147820544,
+      "3927811:146893738": 149585920,
+      "3927813:146893738": 149184512,
+      "3927815:146893739": 149012480,
+      "3927816:146893739": 142671872
+    },
+    "sum_rank_process_peak_hwm_bytes": 901124096,
+    "limit_bytes": 19999490048,
+    "hwm_sample_before_runtime_check": true,
+    "owned_cpu_ids": [
+      0,
+      1
+    ],
+    "affinity_violations": [],
+    "cpu_monitor": {
+      "passed": true,
+      "window_count": 13,
+      "gate_scope": "owned CFD session; user processes are observations only",
+      "window_min_seconds": 3.250245349947363,
+      "window_max_seconds": 11.417035273974761,
+      "covered_seconds": 53.865915576927364,
+      "observed_seconds": 54.99238647590391,
+      "coverage_fraction": 0.9795158753572163,
+      "max_busy_processes": 2,
+      "busy_process_limit": 6,
+      "process_scope": "all /proc processes keyed by PID/start_ticks",
+      "window_method": "sample CPU ticks opportunistically; emit when accumulated interval reaches 3s; no added wait"
+    }
+  }
+}
