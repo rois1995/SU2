@@ -44,6 +44,14 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
 constexpr double HandoverMetricEdge = 1e-2;
 constexpr double BadMargin = 1 + 1e-12;
 constexpr unsigned PassCount = 2;
+// Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
+// only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
+// CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
+constexpr double CapMargin = 1.5;
+constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
+constexpr unsigned CapSweepLimit = 4;
+constexpr size_t CapRingLimit = 16;
+constexpr size_t CapEvaluations = 160;
 
 Face OrientedFace(Vertices vertices, unsigned face);
 class SurfaceGeometry;
@@ -68,6 +76,7 @@ struct CoreOptions {
   bool surface_collapses = false;
   bool distance_error_cut = false;
   bool outward_collapses = false;
+  bool cap_repair = false;
 };
 
 struct PointRow {
@@ -168,6 +177,31 @@ struct SurfaceCounters {
 
 void PrintSurfaceFields(std::ostream&, const SurfaceCounters&);
 
+/*! Result of one cap trial. A dry trial that would succeed reports Split (a deferred cap). */
+enum class CapOutcome { Split, Open, Oversize, Blocked, Memory, Tensor, Progress, Prepare, Exact };
+constexpr size_t CapOutcomeCount = static_cast<size_t>(CapOutcome::Exact) + 1;
+
+/*! One accepted cap split, for the print-only row. */
+struct CapSplitRow {
+  std::array<Id, 2> chord{};
+  std::array<Id, 4> cap{};
+  double margin = 0, old_worst = 0, new_worst = 0;
+  size_t ring = 0;
+  Id point = 0;
+  Point x{};
+};
+
+/*! Print-only cap counters of one pass and the first accepted split for the write-back check. */
+struct CapCounters {
+  size_t caps_in = 0, caps_out = 0, splits = 0, skipped = 0, junction_low = 0;
+  std::array<size_t, CapOutcomeCount> left{};  // Residual classes; left[Split] counts deferred caps.
+  bool first = false;
+  Id first_point = 0;
+  std::array<Id, 4> first_cap{};
+};
+void PrintCapFields(std::ostream&, const CapCounters&);
+void CheckCapWriteBack(const Owned& owned, const CapCounters& caps);
+
 struct PassStats : SweepCounters {
   SurfaceCounters surface;
   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
@@ -181,6 +215,7 @@ struct PassStats : SweepCounters {
   size_t refused_size_wall = 0, refused_shape_wall = 0, refused_topology_wall = 0, refused_valid_wall = 0,
          blocked_wall = 0;
   size_t four_surface_cells = 0;
+  CapCounters caps;
   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
   bool limit = false;
@@ -191,6 +226,7 @@ struct PassStats : SweepCounters {
   std::function<void(const std::array<Id, 3>&, SurfaceRemaining)> surface_remaining_sink;
   std::function<void(const char*, const std::array<Id, 2>&, SurfaceRefusal)> surface_refusal_sink;
   std::function<void(const SU2Native3D::SurfaceFace&)> surface_collapse_sink;
+  std::function<void(const CapSplitRow&)> cap_sink;
 
   template <class CountType>
   void Increment(CountType& value) {
@@ -287,6 +323,8 @@ class Mesh {
   size_t CollapseSweeps(PassStats& stats);
   void LengthWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void QualityWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  void CapWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  static double TrialLength(const PointRow& a, const PointRow& b);
   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options = {},
                     SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options = {},
@@ -324,8 +362,8 @@ class Mesh {
   };
   struct Ring {
     std::vector<Slot> cells;
-    bool surface = false, border = false;
-    bool Closed() const { return !cells.empty() && !surface && !border; }
+    bool surface = false, border = false, oversize = false;
+    bool Closed() const { return !cells.empty() && !surface && !border && !oversize; }
   };
 
   struct Link {
@@ -370,7 +408,7 @@ class Mesh {
   Edge ById(Edge edge) const;
   std::array<Id, 4> Key(Vertices vertices) const;
   std::vector<Slot> Star(Slot point) const;
-  Ring EdgeRing(Edge edge, Slot seed) const;
+  Ring EdgeRing(Edge edge, Slot seed, size_t limit = SIZE_MAX) const;
   std::vector<PhysicalFace> SurfaceParents(Edge edge, const Ring& ring) const;
   std::vector<Slot> OrderedRim(Edge edge, const Ring& ring) const;
   bool CanCollapse(Slot point) const;
@@ -427,6 +465,16 @@ class Mesh {
                    RemoteSurface* remote);
   void MarkUnresolved();
   bool QualitySweep(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  bool FlatCap(Slot cell, std::array<unsigned, 2>* physical = nullptr) const;
+  size_t PhysicalFaceCount(Slot cell) const;
+  bool CapSweep(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  CapOutcome SplitCap(Slot cell, IdSequence& point_ids, size_t cell_limit, PassStats& stats, bool dry);
+  struct BoundaryRow {
+    std::array<Id, 3> face;
+    int32_t kind;
+    FacetBinding binding;
+  };
+  std::vector<BoundaryRow> BoundarySignature() const;
   void ReportResult(PassStats& stats) const;
   void RememberWorkPoints(const Plan& plan);
   std::vector<EdgeUse> NextEdges(const std::vector<Edge>& deferred);

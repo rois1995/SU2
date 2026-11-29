@@ -123,7 +123,7 @@ std::vector<Slot> Mesh::Star(Slot point) const {
   return star;
 }
 
-Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed) const {
+Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed, size_t limit) const {
   Ring ring;
   const auto& start = cells_[seed];
   if (!start.live || !Contains(start.vertices, edge[0]) || !Contains(start.vertices, edge[1])) return ring;
@@ -137,7 +137,13 @@ Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed) const {
       if (n == Border) ring.border = true;
       if (n < 0) continue;
       const auto neighbor = static_cast<Slot>(n);
-      if (std::find(ring.cells.begin(), ring.cells.end(), neighbor) == ring.cells.end()) ring.cells.push_back(neighbor);
+      if (std::find(ring.cells.begin(), ring.cells.end(), neighbor) != ring.cells.end()) continue;
+      // A bounded caller stops before it stores more cells than it admitted.
+      if (ring.cells.size() == limit) {
+        ring.oversize = true;
+        return ring;
+      }
+      ring.cells.push_back(neighbor);
     }
   }
   return ring;

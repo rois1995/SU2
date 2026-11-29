@@ -495,6 +495,8 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   const auto quality_start = ReportClock(stats);
   QualityWork(point_ids, cell_limit, stats);
   if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
+  // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+  if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
   const auto check_start = ReportClock(stats);
   Check();
   if (stats.report) {

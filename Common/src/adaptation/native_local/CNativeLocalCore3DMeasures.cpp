@@ -137,6 +137,10 @@ bool Mesh::ExactlyPositive(const Plan& plan) const {
   return std::all_of(plan.fresh.begin(), plan.fresh.end(), [this](const auto& row) { return Positive(row.vertices); });
 }
 
+double Mesh::TrialLength(const PointRow& a, const PointRow& b) {
+  return MetricLength(a.node.p, b.node.p, a.tensor, b.tensor, true);
+}
+
 bool Mesh::TrialEdgeShorter(const PointRow& a, const PointRow& b, double limit) {
   return MetricLength(a.node.p, b.node.p, a.tensor, b.tensor, true) < limit;
 }

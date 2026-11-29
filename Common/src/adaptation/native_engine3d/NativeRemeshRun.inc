@@ -875,7 +875,8 @@ struct RemeshRun {
   }
 
   void PrintLocalPass(int rank, unsigned pass, const SU2NativeLocal3D::PassStats& p, double seconds, size_t bytes) {
-    std::cout << "NATIVE3D_LOCAL_CORE rank=" << rank << " stage=" << stats.normalization_stages - 1
+    std::ostringstream out;
+    out << "NATIVE3D_LOCAL_CORE rank=" << rank << " stage=" << stats.normalization_stages - 1
               << " pass=" << pass << " applicable=1 cells_in=" << p.cells_in << " cells_out=" << p.cells_out
               << " points_in=" << p.points_in << " points_out=" << p.points_out
               << " surface_points=" << p.surface_points << " border_points=" << p.border_points
@@ -903,7 +904,20 @@ struct RemeshRun {
               << " refused_topology_wall=" << p.refused_topology_wall << " refused_valid_wall=" << p.refused_valid_wall
               << " blocked_wall=" << p.blocked_wall << " four_surface_cells=" << p.four_surface_cells
               << " short_free=" << p.short_free << " short_wall_near=" << p.short_wall_near
-              << " short_border=" << p.short_border << " short_surface=" << p.short_surface << std::endl;
+              << " short_border=" << p.short_border << " short_surface=" << p.short_surface;
+    SU2NativeLocal3D::PrintCapFields(out, p.caps);
+    out << '\n';
+    std::cout << out.str() << std::flush;
+  }
+
+  void PrintLocalCap(int rank, unsigned pass, const SU2NativeLocal3D::CapSplitRow& row) {
+    std::ostringstream out;
+    out << std::setprecision(17) << "NATIVE3D_LOCAL_CAP rank=" << rank << " stage=" << stats.normalization_stages - 1
+        << " pass=" << pass << " chord=" << row.chord[0] << ',' << row.chord[1] << " cap=" << row.cap[0] << ','
+        << row.cap[1] << ',' << row.cap[2] << ',' << row.cap[3] << " margin=" << row.margin << " ring=" << row.ring
+        << " old_worst=" << row.old_worst << " new_worst=" << row.new_worst << " point=" << row.point
+        << " x=" << row.x.x << ',' << row.x.y << ',' << row.x.z << '\n';
+    std::cout << out.str() << std::flush;
   }
 
   void PrintLocalSweep(int rank, unsigned pass, const SU2NativeLocal3D::SweepRow& row) {
@@ -1124,6 +1138,7 @@ struct RemeshRun {
       options.surface_collapses = true;
       options.distance_error_cut = true;
       options.outward_collapses = true;
+      options.cap_repair = true;
     }
     for (unsigned pass = 1; pass <= passes; ++pass) {
       const double begin = report ? workers.seconds() : 0;
@@ -1166,6 +1181,8 @@ struct RemeshRun {
       core::PassStats counts;
       counts.report = report;
       if (report) counts.sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalSweep(rank, pass, row); };
+      if (report)
+        counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
       size_t near_printed = 0, near_left_out = 0;
       CLocalFailure local;
       try {
@@ -1229,6 +1246,8 @@ struct RemeshRun {
         }
         const auto write_start = report ? workers.seconds() : 0.0;
         pass_mesh.WriteBack(working, cell_ids);
+        // The first accepted cap split must reach the owned rows before any border shift (design CAP1).
+        if (options.cap_repair) core::CheckCapWriteBack(working, counts.caps);
         if (report) {
           counts.seconds_build = build_seconds;
           counts.seconds_write = workers.seconds() - write_start;
