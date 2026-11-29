@@ -1,0 +1,45 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 691,
+  "exit_code": 0,
+  "base": "e1fd6a4e02",
+  "baseline_build": 690,
+  "source_commit": "d69a89271022fa5fe5231d8a048905ab0d3b2240",
+  "pins_verified": true,
+  "changed": [
+    "Common/src/adaptation/native_engine3d/EngineControl.cpp",
+    "Common/src/adaptation/native_engine3d/EngineControl.hpp",
+    "Common/src/adaptation/native_engine3d/EngineSelection.hpp",
+    "Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp",
+    "Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp",
+    "Common/src/adaptation/native_engine3d/EngineSetup.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp"
+  ],
+  "source_pins_sha256": "86668f870ee68dc4c67a959ce2644d28249d1c7d0b3ec529adf2d7920a3a7f95",
+  "production_diff_sha256": "52808a9d85cc14f5c707d6e98c7fe440cd08cc47175242c809409cc6aec85a60",
+  "graph_before": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "graph_after": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "542ef09f2911be5f0be04cbc7e1814014803926cb23800b33d3ba0c9423efa13",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "b280d53db01861ba5f19c234c0ebdfe369bb8d29020171252ba450341baa8ba0",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 3761805,
+      "start_ticks": 146297021
+    },
+    "returncode": 0,
+    "elapsed_seconds": 200.5202693939209,
+    "terminal": true
+  }
+}
