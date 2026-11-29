@@ -3015,3 +3015,5 @@ PC1 design rev 5 released by Codex pass 4 (sha256 69018c5c...). Code 238937d953 
 PC1 scoped standing set on build691 passed all 12 parts (G1 serial/2/4, G2, GQ, first-collapse, exact C492, merit 481, native 2D, saved_current, G3, G4); no control printed NATIVE3D_PHASE_DEFER. Next: G5 S1.
 
 PC1 G5 S1 and S2 on build691 passed all standing gates (both isolated restarts, coverage min 99.6 % / 99.0 %, deferred rows > 0 in both events on all ranks, FP4 proof reuse in event 2); S2 = S1 byte for byte; files differ from FP4 (repair order), so S1 = S2 are the new S reference PC1/accepted_reference.json. Construction census+scheduling per rank: event 1 max 15.3 -> 5.1 s, event 2 max 11.0 -> 3.8 s. Sealed (PC1/build691/section3.json). Next: CL8 + CL8r.
+
+CL8 (PC1 build691, sealed CL4 config) natural exit 3902.5 s, validation passed, all six gates passed in all four events. Native 300.3/117.6/94.4/121.9 s (CL7 324.3/118.7/103.0/108.9; sum 634.1 vs 654.8). Event-2 start load 14.3 (other work on the host; observation only). Label 'CL8: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4'. Next: CL8r same-binary repeat.
