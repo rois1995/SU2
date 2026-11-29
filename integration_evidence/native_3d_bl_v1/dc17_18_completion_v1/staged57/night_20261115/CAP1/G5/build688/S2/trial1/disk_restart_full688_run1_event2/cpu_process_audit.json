@@ -1,0 +1,372 @@
+{
+  "actual_host_proc": true,
+  "windows": [
+    {
+      "start_monotonic": 1415018.252730671,
+      "end_monotonic": 1415027.593317259,
+      "duration_seconds": 9.340586588019505,
+      "processes_compared": 566,
+      "unmatched_starts": 10,
+      "unmatched_exits": 3,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [
+        {
+          "pid": 2505241,
+          "start_ticks": 141501353,
+          "comm": "python3",
+          "percent_one_core": 78.47472887197107
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415027.593317259,
+      "end_monotonic": 1415030.789564391,
+      "duration_seconds": 3.1962471317965537,
+      "processes_compared": 567,
+      "unmatched_starts": 0,
+      "unmatched_exits": 0,
+      "busy_processes": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 51.310175101453595
+        }
+      ],
+      "busy_count": 1,
+      "busy_processes_observed": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 51.310175101453595
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415030.789564391,
+      "end_monotonic": 1415033.983399924,
+      "duration_seconds": 3.1938355329912156,
+      "processes_compared": 567,
+      "unmatched_starts": 2,
+      "unmatched_exits": 3,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415033.983399924,
+      "end_monotonic": 1415037.16424898,
+      "duration_seconds": 3.18084905622527,
+      "processes_compared": 566,
+      "unmatched_starts": 2,
+      "unmatched_exits": 2,
+      "busy_processes": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 64.76258268113523
+        }
+      ],
+      "busy_count": 1,
+      "busy_processes_observed": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 64.76258268113523
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415037.16424898,
+      "end_monotonic": 1415040.348160261,
+      "duration_seconds": 3.1839112809393555,
+      "processes_compared": 567,
+      "unmatched_starts": 1,
+      "unmatched_exits": 1,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415040.348160261,
+      "end_monotonic": 1415043.534983683,
+      "duration_seconds": 3.1868234218563884,
+      "processes_compared": 567,
+      "unmatched_starts": 2,
+      "unmatched_exits": 2,
+      "busy_processes": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 64.32737960755397
+        }
+      ],
+      "busy_count": 1,
+      "busy_processes_observed": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 64.32737960755397
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415043.534983683,
+      "end_monotonic": 1415046.718203183,
+      "duration_seconds": 3.1832195001188666,
+      "processes_compared": 566,
+      "unmatched_starts": 1,
+      "unmatched_exits": 1,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415046.718203183,
+      "end_monotonic": 1415049.902977791,
+      "duration_seconds": 3.184774607885629,
+      "processes_compared": 566,
+      "unmatched_starts": 1,
+      "unmatched_exits": 1,
+      "busy_processes": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 54.00696161484117
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 55.26293746634911
+        }
+      ],
+      "busy_count": 2,
+      "busy_processes_observed": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 54.00696161484117
+        },
+        {
+          "pid": 3012357,
+          "start_ticks": 126725852,
+          "comm": "Isolated Web Co",
+          "percent_one_core": 60.28684087238084
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 55.26293746634911
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415049.902977791,
+      "end_monotonic": 1415053.093507012,
+      "duration_seconds": 3.1905292209703475,
+      "processes_compared": 568,
+      "unmatched_starts": 3,
+      "unmatched_exits": 2,
+      "busy_processes": [
+        {
+          "pid": 2505396,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 52.028985946574025
+        }
+      ],
+      "busy_count": 1,
+      "busy_processes_observed": [
+        {
+          "pid": 2505396,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 52.028985946574025
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415053.093507012,
+      "end_monotonic": 1415056.281834633,
+      "duration_seconds": 3.188327621202916,
+      "processes_compared": 567,
+      "unmatched_starts": 1,
+      "unmatched_exits": 1,
+      "busy_processes": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 53.005845094500806
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 51.12398077161912
+        }
+      ],
+      "busy_count": 2,
+      "busy_processes_observed": [
+        {
+          "pid": 2505397,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 53.005845094500806
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 51.12398077161912
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415056.281834633,
+      "end_monotonic": 1415059.469801866,
+      "duration_seconds": 3.1879672328941524,
+      "processes_compared": 567,
+      "unmatched_starts": 3,
+      "unmatched_exits": 3,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415059.469801866,
+      "end_monotonic": 1415062.666851392,
+      "duration_seconds": 3.1970495260320604,
+      "processes_compared": 568,
+      "unmatched_starts": 2,
+      "unmatched_exits": 2,
+      "busy_processes": [
+        {
+          "pid": 2505396,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 57.86585365463769
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 63.80883321916805
+        }
+      ],
+      "busy_count": 2,
+      "busy_processes_observed": [
+        {
+          "pid": 2505396,
+          "start_ticks": 141501827,
+          "comm": "SU2_CFD",
+          "percent_one_core": 57.86585365463769
+        },
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 63.80883321916805
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415062.666851392,
+      "end_monotonic": 1415065.87176463,
+      "duration_seconds": 3.2049132380634546,
+      "processes_compared": 567,
+      "unmatched_starts": 0,
+      "unmatched_exits": 0,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415065.87176463,
+      "end_monotonic": 1415069.073243067,
+      "duration_seconds": 3.2014784368220717,
+      "processes_compared": 567,
+      "unmatched_starts": 2,
+      "unmatched_exits": 2,
+      "busy_processes": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 57.16109091824896
+        }
+      ],
+      "busy_count": 1,
+      "busy_processes_observed": [
+        {
+          "pid": 2505398,
+          "start_ticks": 141501828,
+          "comm": "SU2_CFD",
+          "percent_one_core": 57.16109091824896
+        }
+      ],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415069.073243067,
+      "end_monotonic": 1415072.270866785,
+      "duration_seconds": 3.1976237180642784,
+      "processes_compared": 567,
+      "unmatched_starts": 2,
+      "unmatched_exits": 2,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    },
+    {
+      "start_monotonic": 1415072.270866785,
+      "end_monotonic": 1415075.473630781,
+      "duration_seconds": 3.2027639960870147,
+      "processes_compared": 567,
+      "unmatched_starts": 0,
+      "unmatched_exits": 8,
+      "busy_processes": [],
+      "busy_count": 0,
+      "busy_processes_observed": [],
+      "scope": "all-process observation; gate counts owned CFD session"
+    }
+  ],
+  "summary": {
+    "passed": true,
+    "window_count": 16,
+    "gate_scope": "owned CFD session; user processes are observations only",
+    "window_min_seconds": 3.18084905622527,
+    "window_max_seconds": 9.340586588019505,
+    "covered_seconds": 57.22090010996908,
+    "observed_seconds": 57.22090010996908,
+    "coverage_fraction": 1.0,
+    "max_busy_processes": 2,
+    "busy_process_limit": 6,
+    "process_scope": "all /proc processes keyed by PID/start_ticks",
+    "window_method": "sample CPU ticks opportunistically; emit when accumulated interval reaches 3s; no added wait"
+  }
+}
