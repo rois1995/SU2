@@ -1,0 +1,46 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 688,
+  "exit_code": 0,
+  "base": "2b37865618",
+  "baseline_build": 687,
+  "source_commit": "c0b05ccd0b91dc1263efe48273d3085c3572b11b",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/adaptation/CNativeLocalCore3D.hpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DCaps.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DChanges.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp",
+    "Common/src/meson.build",
+    "UnitTests/Common/adaptation/CNativeLocalCore3DCaps_tests.cpp",
+    "UnitTests/meson.build"
+  ],
+  "source_pins_sha256": "31645fe9fdde58190db9a11581ac6a2b14ae5f763c5b8d24c20121881edac59e",
+  "production_diff_sha256": "335b3cf9722006040525813bdb1a1252360640f7db3300f2252b54241cef3b2c",
+  "graph_before": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "graph_after": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "67d5fe89856475a42eb55b3968d346167919bc2dfed310614551f753a00abd8b",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "6e1373262f8179901d24999fad15c734809300a010fa6f8d337bf9c9e75cbcd2",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 2305348,
+      "start_ticks": 140873346
+    },
+    "returncode": 0,
+    "elapsed_seconds": 0.02700352668762207,
+    "terminal": true
+  }
+}

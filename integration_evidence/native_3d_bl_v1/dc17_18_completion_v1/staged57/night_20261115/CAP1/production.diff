@@ -1,0 +1,1007 @@
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index e92d36389a..9e6ee5bbd8 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -44,6 +44,14 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
+ constexpr double HandoverMetricEdge = 1e-2;
+ constexpr double BadMargin = 1 + 1e-12;
+ constexpr unsigned PassCount = 2;
++// Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
++// only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
++// CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
++constexpr double CapMargin = 1.5;
++constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
++constexpr unsigned CapSweepLimit = 4;
++constexpr size_t CapRingLimit = 16;
++constexpr size_t CapEvaluations = 160;
+ 
+ Face OrientedFace(Vertices vertices, unsigned face);
+ class SurfaceGeometry;
+@@ -68,6 +76,7 @@ struct CoreOptions {
+   bool surface_collapses = false;
+   bool distance_error_cut = false;
+   bool outward_collapses = false;
++  bool cap_repair = false;
+ };
+ 
+ struct PointRow {
+@@ -168,6 +177,31 @@ struct SurfaceCounters {
+ 
+ void PrintSurfaceFields(std::ostream&, const SurfaceCounters&);
+ 
++/*! Result of one cap trial. A dry trial that would succeed reports Split (a deferred cap). */
++enum class CapOutcome { Split, Open, Oversize, Blocked, Memory, Tensor, Progress, Prepare, Exact };
++constexpr size_t CapOutcomeCount = static_cast<size_t>(CapOutcome::Exact) + 1;
++
++/*! One accepted cap split, for the print-only row. */
++struct CapSplitRow {
++  std::array<Id, 2> chord{};
++  std::array<Id, 4> cap{};
++  double margin = 0, old_worst = 0, new_worst = 0;
++  size_t ring = 0;
++  Id point = 0;
++  Point x{};
++};
++
++/*! Print-only cap counters of one pass and the first accepted split for the write-back check. */
++struct CapCounters {
++  size_t caps_in = 0, caps_out = 0, splits = 0, skipped = 0, junction_low = 0;
++  std::array<size_t, CapOutcomeCount> left{};  // Residual classes; left[Split] counts deferred caps.
++  bool first = false;
++  Id first_point = 0;
++  std::array<Id, 4> first_cap{};
++};
++void PrintCapFields(std::ostream&, const CapCounters&);
++void CheckCapWriteBack(const Owned& owned, const CapCounters& caps);
++
+ struct PassStats : SweepCounters {
+   SurfaceCounters surface;
+   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
+@@ -181,6 +215,7 @@ struct PassStats : SweepCounters {
+   size_t refused_size_wall = 0, refused_shape_wall = 0, refused_topology_wall = 0, refused_valid_wall = 0,
+          blocked_wall = 0;
+   size_t four_surface_cells = 0;
++  CapCounters caps;
+   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
+   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
+   bool limit = false;
+@@ -191,6 +226,7 @@ struct PassStats : SweepCounters {
+   std::function<void(const std::array<Id, 3>&, SurfaceRemaining)> surface_remaining_sink;
+   std::function<void(const char*, const std::array<Id, 2>&, SurfaceRefusal)> surface_refusal_sink;
+   std::function<void(const SU2Native3D::SurfaceFace&)> surface_collapse_sink;
++  std::function<void(const CapSplitRow&)> cap_sink;
+ 
+   template <class CountType>
+   void Increment(CountType& value) {
+@@ -287,6 +323,8 @@ class Mesh {
+   size_t CollapseSweeps(PassStats& stats);
+   void LengthWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+   void QualityWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  void CapWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  static double TrialLength(const PointRow& a, const PointRow& b);
+   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options = {},
+                     SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
+   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options = {},
+@@ -324,8 +362,8 @@ class Mesh {
+   };
+   struct Ring {
+     std::vector<Slot> cells;
+-    bool surface = false, border = false;
+-    bool Closed() const { return !cells.empty() && !surface && !border; }
++    bool surface = false, border = false, oversize = false;
++    bool Closed() const { return !cells.empty() && !surface && !border && !oversize; }
+   };
+ 
+   struct Link {
+@@ -370,7 +408,7 @@ class Mesh {
+   Edge ById(Edge edge) const;
+   std::array<Id, 4> Key(Vertices vertices) const;
+   std::vector<Slot> Star(Slot point) const;
+-  Ring EdgeRing(Edge edge, Slot seed) const;
++  Ring EdgeRing(Edge edge, Slot seed, size_t limit = SIZE_MAX) const;
+   std::vector<PhysicalFace> SurfaceParents(Edge edge, const Ring& ring) const;
+   std::vector<Slot> OrderedRim(Edge edge, const Ring& ring) const;
+   bool CanCollapse(Slot point) const;
+@@ -427,6 +465,16 @@ class Mesh {
+                    RemoteSurface* remote);
+   void MarkUnresolved();
+   bool QualitySweep(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  bool FlatCap(Slot cell, std::array<unsigned, 2>* physical = nullptr) const;
++  size_t PhysicalFaceCount(Slot cell) const;
++  bool CapSweep(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  CapOutcome SplitCap(Slot cell, IdSequence& point_ids, size_t cell_limit, PassStats& stats, bool dry);
++  struct BoundaryRow {
++    std::array<Id, 3> face;
++    int32_t kind;
++    FacetBinding binding;
++  };
++  std::vector<BoundaryRow> BoundarySignature() const;
+   void ReportResult(PassStats& stats) const;
+   void RememberWorkPoints(const Plan& plan);
+   std::vector<EdgeUse> NextEdges(const std::vector<Edge>& deferred);
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index f9ada81c17..74a58e0b04 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -875,7 +875,8 @@ struct RemeshRun {
+   }
+ 
+   void PrintLocalPass(int rank, unsigned pass, const SU2NativeLocal3D::PassStats& p, double seconds, size_t bytes) {
+-    std::cout << "NATIVE3D_LOCAL_CORE rank=" << rank << " stage=" << stats.normalization_stages - 1
++    std::ostringstream out;
++    out << "NATIVE3D_LOCAL_CORE rank=" << rank << " stage=" << stats.normalization_stages - 1
+               << " pass=" << pass << " applicable=1 cells_in=" << p.cells_in << " cells_out=" << p.cells_out
+               << " points_in=" << p.points_in << " points_out=" << p.points_out
+               << " surface_points=" << p.surface_points << " border_points=" << p.border_points
+@@ -903,7 +904,20 @@ struct RemeshRun {
+               << " refused_topology_wall=" << p.refused_topology_wall << " refused_valid_wall=" << p.refused_valid_wall
+               << " blocked_wall=" << p.blocked_wall << " four_surface_cells=" << p.four_surface_cells
+               << " short_free=" << p.short_free << " short_wall_near=" << p.short_wall_near
+-              << " short_border=" << p.short_border << " short_surface=" << p.short_surface << std::endl;
++              << " short_border=" << p.short_border << " short_surface=" << p.short_surface;
++    SU2NativeLocal3D::PrintCapFields(out, p.caps);
++    out << '\n';
++    std::cout << out.str() << std::flush;
++  }
++
++  void PrintLocalCap(int rank, unsigned pass, const SU2NativeLocal3D::CapSplitRow& row) {
++    std::ostringstream out;
++    out << std::setprecision(17) << "NATIVE3D_LOCAL_CAP rank=" << rank << " stage=" << stats.normalization_stages - 1
++        << " pass=" << pass << " chord=" << row.chord[0] << ',' << row.chord[1] << " cap=" << row.cap[0] << ','
++        << row.cap[1] << ',' << row.cap[2] << ',' << row.cap[3] << " margin=" << row.margin << " ring=" << row.ring
++        << " old_worst=" << row.old_worst << " new_worst=" << row.new_worst << " point=" << row.point
++        << " x=" << row.x.x << ',' << row.x.y << ',' << row.x.z << '\n';
++    std::cout << out.str() << std::flush;
+   }
+ 
+   void PrintLocalSweep(int rank, unsigned pass, const SU2NativeLocal3D::SweepRow& row) {
+@@ -1124,6 +1138,7 @@ struct RemeshRun {
+       options.surface_collapses = true;
+       options.distance_error_cut = true;
+       options.outward_collapses = true;
++      options.cap_repair = true;
+     }
+     for (unsigned pass = 1; pass <= passes; ++pass) {
+       const double begin = report ? workers.seconds() : 0;
+@@ -1166,6 +1181,8 @@ struct RemeshRun {
+       core::PassStats counts;
+       counts.report = report;
+       if (report) counts.sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalSweep(rank, pass, row); };
++      if (report)
++        counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
+       size_t near_printed = 0, near_left_out = 0;
+       CLocalFailure local;
+       try {
+@@ -1229,6 +1246,8 @@ struct RemeshRun {
+         }
+         const auto write_start = report ? workers.seconds() : 0.0;
+         pass_mesh.WriteBack(working, cell_ids);
++        // The first accepted cap split must reach the owned rows before any border shift (design CAP1).
++        if (options.cap_repair) core::CheckCapWriteBack(working, counts.caps);
+         if (report) {
+           counts.seconds_build = build_seconds;
+           counts.seconds_write = workers.seconds() - write_start;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DCaps.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DCaps.cpp
+new file mode 100644
+index 0000000000..5fa7715fba
+--- /dev/null
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCaps.cpp
+@@ -0,0 +1,411 @@
++/*!
++ * \file CNativeLocalCore3DCaps.cpp
++ * \brief Repair of flat boundary cells ("caps") by an interior chord split at an optimised point (design CAP1).
++ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
++ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
++ *
++ * A cap is a cell with exactly two physical faces that are nearly coplanar and face the same side. Its four vertices
++ * lie on the boundary, so smoothing cannot reach it, and its shape comes only from the metric. The two vertices
++ * opposite the physical faces span an interior chord. Splitting that chord at a point inside the domain replaces the
++ * cap by two cells with one physical face each and keeps every boundary face, binding and frozen value unchanged.
++ */
++#include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeMesh3D.hpp"
++#include <algorithm>
++#include <cmath>
++#include <limits>
++#include <ostream>
++#include <stdexcept>
++#include <tuple>
++
++namespace SU2NativeLocal3D {
++namespace {
++constexpr double Infinity = std::numeric_limits<double>::infinity();
++
++Point Cross(Point u, Point v) { return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x}; }
++Point Minus(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
++double Dot(Point a, Point b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
++
++Vertices Replace(Vertices vertices, Slot from, Slot to) {
++  *std::find(vertices.begin(), vertices.end(), from) = to;
++  return vertices;
++}
++
++/*! Upper Cholesky factor R of a tensor (t = R^T R), as the frame of the placement search. */
++struct Frame {
++  bool ok = false;
++  double r00 = 0, r01 = 0, r02 = 0, r11 = 0, r12 = 0, r22 = 0;
++
++  explicit Frame(const Tensor& t) {
++    r00 = std::sqrt(t.xx);
++    if (!(r00 > 0) || !std::isfinite(r00)) return;
++    r01 = t.xy / r00;
++    r02 = t.xz / r00;
++    const double p11 = t.yy - r01 * r01;
++    if (!(p11 > 0)) return;
++    r11 = std::sqrt(p11);
++    r12 = (t.yz - r01 * r02) / r11;
++    const double p22 = t.zz - r02 * r02 - r12 * r12;
++    if (!(p22 > 0)) return;
++    r22 = std::sqrt(p22);
++    ok = std::isfinite(r11) && std::isfinite(r12) && std::isfinite(r22);
++  }
++  /*! The direction of unit metric length d = R^{-1} e. */
++  Point Direction(double e0, double e1, double e2) const {
++    const double z = e2 / r22, y = (e1 - r12 * z) / r11, x = (e0 - r01 * y - r02 * z) / r00;
++    return {x, y, z};
++  }
++};
++
++/*! A cheap double test that rejects a sampled tensor that is not positive definite. */
++bool PositiveTensor(const Tensor& t) {
++  const double values[] = {t.xx, t.xy, t.xz, t.yy, t.yz, t.zz};
++  if (!std::all_of(std::begin(values), std::end(values), [](double v) { return std::isfinite(v); })) return false;
++  const double minor2 = t.xx * t.yy - t.xy * t.xy;
++  const double det = t.xx * (t.yy * t.zz - t.yz * t.yz) - t.xy * (t.xy * t.zz - t.xz * t.yz) +
++                     t.xz * (t.xy * t.yz - t.xz * t.yy);
++  return t.xx > 0 && minor2 > 0 && det > 0;
++}
++
++/*! The 14 search directions of PlaceCone: 6 axes and 8 diagonals of unit metric length. */
++std::vector<Point> SearchDirections(const Frame& frame) {
++  std::vector<Point> directions;
++  for (int axis = 0; axis < 3; ++axis)
++    for (int sign : {-1, 1}) {
++      double e[3] = {0, 0, 0};
++      e[axis] = sign;
++      directions.push_back(frame.Direction(e[0], e[1], e[2]));
++    }
++  const double r3 = 1 / std::sqrt(3.);
++  for (int sx : {-1, 1})
++    for (int sy : {-1, 1})
++      for (int sz : {-1, 1}) directions.push_back(frame.Direction(sx * r3, sy * r3, sz * r3));
++  return directions;
++}
++
++/*! A cap candidate, ordered by margin and then by the sorted global ids of its vertices. */
++struct CapCandidate {
++  double margin;
++  std::array<Id, 4> ids;
++  Slot cell;
++
++  bool operator<(const CapCandidate& other) const { return std::tie(margin, ids) < std::tie(other.margin, other.ids); }
++};
++
++/*! An oriented face written by global ids and rotated to start at its least id (orientation kept). */
++std::array<Id, 3> CanonicalFace(std::array<Id, 3> face) {
++  const auto least = std::min_element(face.begin(), face.end()) - face.begin();
++  std::rotate(face.begin(), face.begin() + least, face.end());
++  return face;
++}
++}  // namespace
++
++size_t Mesh::PhysicalFaceCount(Slot cell) const {
++  const auto& row = cells_[cell];
++  return std::count(row.neighbors.begin(), row.neighbors.end(), Physical);
++}
++
++bool Mesh::FlatCap(Slot cell, std::array<unsigned, 2>* physical) const {
++  const auto& row = cells_[cell];
++  if (!row.live) return false;
++  std::array<unsigned, 2> slots{};
++  unsigned count = 0;
++  for (unsigned k = 0; k < 4; ++k)
++    if (row.neighbors[k] == Physical) {
++      if (count == 2) return false;
++      slots[count++] = k;
++    }
++  if (count != 2) return false;
++  // Both normals use the same vertex order of OrientedFace, so their sign agrees with the outward normals.
++  std::array<Point, 2> normals;
++  for (unsigned i = 0; i < 2; ++i) {
++    const auto face = OrientedFace(row.vertices, slots[i]);
++    const auto& p0 = points_[face[0]].node.p;
++    normals[i] = Cross(Minus(points_[face[1]].node.p, p0), Minus(points_[face[2]].node.p, p0));
++  }
++  const double scale = std::sqrt(Dot(normals[0], normals[0]) * Dot(normals[1], normals[1]));
++  if (!(Dot(normals[0], normals[1]) > CapCosine * scale)) return false;
++  if (physical) *physical = slots;
++  return true;
++}
++
++std::vector<Mesh::BoundaryRow> Mesh::BoundarySignature() const {
++  std::vector<BoundaryRow> rows;
++  for (Slot cell = 0; cell < cells_.size(); ++cell) {
++    const auto& row = cells_[cell];
++    if (!row.live) continue;
++    const auto bindings = Bindings(cell);
++    for (unsigned k = 0; k < 4; ++k) {
++      if (row.neighbors[k] != Physical && row.neighbors[k] != Border) continue;
++      const auto face = OrientedFace(row.vertices, k);
++      const std::array<Id, 3> ids{points_[face[0]].node.id, points_[face[1]].node.id, points_[face[2]].node.id};
++      rows.push_back({CanonicalFace(ids), row.neighbors[k], bindings[k]});
++    }
++  }
++  const auto key = [](const BoundaryRow& r) { return std::make_tuple(r.face, r.kind, r.binding.present, r.binding.facet); };
++  std::sort(rows.begin(), rows.end(), [&](const BoundaryRow& a, const BoundaryRow& b) { return key(a) < key(b); });
++  return rows;
++}
++
++CapOutcome Mesh::SplitCap(Slot cell, IdSequence& point_ids, size_t cell_limit, PassStats& stats, bool dry) {
++  std::array<unsigned, 2> faces{};
++  FlatCap(cell, &faces);
++  const auto cap = cells_[cell].vertices;
++  const double cap_margin = Margin(cap);
++  const auto chord = ById(Edge{cap[faces[0]], cap[faces[1]]});
++
++  // 1. The chord ring: closed, bounded and editable.
++  auto ring = EdgeRing(chord, cell, CapRingLimit);
++  if (ring.oversize) return CapOutcome::Oversize;
++  if (!ring.Closed()) return CapOutcome::Open;
++  if (Blocked(ring.cells) ||
++      (!dry && std::any_of(ring.cells.begin(), ring.cells.end(), [this](Slot c) { return cells_[c].stamp == sweep_; })))
++    return CapOutcome::Blocked;
++  const auto n = ring.cells.size();
++  if (!Fits(n, 2 * n + 2 * CapRingLimit, cell_limit)) return CapOutcome::Memory;
++  std::sort(ring.cells.begin(), ring.cells.end(),
++            [this](Slot a, Slot b) { return Key(cells_[a].vertices) < Key(cells_[b].vertices); });
++  const double old_worst = Worst(ring.cells);
++
++  // 2. Donors and the ring vertices that the new point connects to.
++  std::vector<DonorCell> donors;
++  std::vector<Slot> spokes;
++  for (auto c : ring.cells) {
++    DonorCell donor;
++    donor.cell.id = cells_[c].id;
++    for (unsigned k = 0; k < 4; ++k) {
++      const auto p = cells_[c].vertices[k];
++      donor.cell.v[k] = points_[p].node;
++      donor.sensor[k] = points_[p].tensor;
++      spokes.push_back(p);
++    }
++    donors.push_back(donor);
++  }
++  std::sort(spokes.begin(), spokes.end());
++  spokes.erase(std::unique(spokes.begin(), spokes.end()), spokes.end());
++
++  // 3. Stage the trial point reversibly, exactly as Split does.
++  if (free_points_.empty() && points_.size() == NoSlot) throw std::length_error("Too many native local core points.");
++  const bool append = free_points_.empty();
++  const auto slot = append ? static_cast<Slot>(points_.size()) : free_points_.back();
++  const auto& a = points_[chord[0]].node.p;
++  const auto& b = points_[chord[1]].node.p;
++  const Point middle{0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z)};
++  PointRow trial{{point_ids.Peek(), middle}, points_[chord[0]].tensor};
++  PointRow previous;
++  if (append) {
++    points_.push_back(trial);
++  } else {
++    previous = points_[slot];
++    points_[slot] = trial;
++  }
++  const auto restore = [&] {
++    if (append)
++      points_.pop_back();
++    else
++      points_[slot] = previous;
++  };
++  std::vector<Vertices> fresh;
++  fresh.reserve(2 * n);
++  for (auto c : ring.cells) {
++    fresh.push_back(Replace(cells_[c].vertices, chord[0], slot));
++    fresh.push_back(Replace(cells_[c].vertices, chord[1], slot));
++  }
++
++  // 4. The signed objective: the worst fresh margin, below -1 when a new edge is too long, -inf when undefined.
++  const auto score = [&](Point x) {
++    auto& point = points_[slot];
++    point.node.p = x;
++    if (!SampleMovedTensorFloat(donors, x, point.tensor) || !PositiveTensor(point.tensor)) return -Infinity;
++    double worst = Infinity;
++    try {
++      for (const auto& vertices : fresh) worst = std::min(worst, Margin(vertices));
++    } catch (const std::exception&) {
++      return -Infinity;
++    }
++    if (!std::isfinite(worst)) return -Infinity;
++    double longest = 0;
++    for (auto s : spokes) {
++      const double length = TrialLength(point, points_[s]);
++      if (!std::isfinite(length) || !(length > 0)) return -Infinity;
++      longest = std::max(longest, length);
++    }
++    if (longest > LongEdge) worst = std::min(worst, -1 - (longest - LongEdge));
++    return worst;
++  };
++
++  // 5. Deterministic compass search from the midpoint in the metric frame of the midpoint tensor.
++  Tensor start_tensor;
++  if (!SampleMovedTensorFloat(donors, middle, start_tensor) || !Frame(start_tensor).ok) {
++    const auto& tc = points_[chord[0]].tensor;
++    const auto& td = points_[chord[1]].tensor;
++    start_tensor = {0.5 * (tc.xx + td.xx), 0.5 * (tc.xy + td.xy), 0.5 * (tc.xz + td.xz),
++                    0.5 * (tc.yy + td.yy), 0.5 * (tc.yz + td.yz), 0.5 * (tc.zz + td.zz)};
++  }
++  const Frame frame(start_tensor);
++  const auto directions = frame.ok ? SearchDirections(frame) : std::vector<Point>{};
++  if (!frame.ok || std::any_of(directions.begin(), directions.end(), [](Point d) {
++        return !std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.z);
++      })) {
++    restore();
++    return CapOutcome::Tensor;
++  }
++  Point x = middle;
++  double best = score(x);
++  size_t evaluations = 1;
++  for (double h = .25; h >= 1e-3 && evaluations < CapEvaluations;) {
++    Point best_x = x;
++    double best_step = best;
++    for (const auto& d : directions) {
++      const Point y{x.x + h * d.x, x.y + h * d.y, x.z + h * d.z};
++      const double s = score(y);
++      ++evaluations;
++      if (s > best_step) {
++        best_step = s;
++        best_x = y;
++      }
++      if (evaluations >= CapEvaluations) break;
++    }
++    if (best_step > best) {
++      best = best_step;
++      x = best_x;
++    } else {
++      h /= 2;
++    }
++  }
++
++  // 6. Admission at the best point.
++  const double final_score = score(x);
++  auto outcome = CapOutcome::Split;
++  try {
++    SU2Native3D::ValidateTensor(points_[slot].tensor);
++  } catch (const std::invalid_argument&) {
++    outcome = CapOutcome::Tensor;
++  }
++  Plan plan;
++  if (outcome == CapOutcome::Split && !(final_score > 0 && final_score > old_worst)) outcome = CapOutcome::Progress;
++  if (outcome == CapOutcome::Split) {
++    plan = Prepare(ring.cells, fresh);
++    if (!plan.Accepted()) outcome = CapOutcome::Prepare;
++  }
++  if (outcome == CapOutcome::Split && !ExactlyPositive(plan)) {
++    if (!dry) stats.CountExact();
++    outcome = CapOutcome::Exact;
++  }
++  if (dry || outcome != CapOutcome::Split) {
++    restore();
++    return outcome;
++  }
++  RememberWorkPoints(plan);
++  if (!append) free_points_.pop_back();
++  const auto point_id = point_ids.Take();
++  Commit(plan, sweep_);
++  auto& counters = stats.caps;
++  ++counters.splits;
++  CapSplitRow row;
++  row.chord = {points_[chord[0]].node.id, points_[chord[1]].node.id};
++  for (unsigned k = 0; k < 4; ++k) row.cap[k] = points_[cap[k]].node.id;
++  std::sort(row.cap.begin(), row.cap.end());
++  if (!counters.first) {
++    counters.first = true;
++    counters.first_point = point_id;
++    counters.first_cap = row.cap;
++  }
++  if (stats.report && stats.cap_sink) {
++    row.margin = cap_margin;
++    row.old_worst = old_worst;
++    row.new_worst = final_score;
++    row.ring = n;
++    row.point = point_id;
++    row.x = x;
++    stats.cap_sink(row);
++  }
++  return CapOutcome::Split;
++}
++
++bool Mesh::CapSweep(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  ++sweep_;
++  std::vector<CapCandidate> candidates;
++  for (Slot cell = 0; cell < cells_.size(); ++cell) {
++    if (!cells_[cell].live || !FlatCap(cell)) continue;
++    const auto margin = Margin(cells_[cell].vertices);
++    if (margin >= CapMargin || Blocked(cells_[cell].vertices)) continue;
++    candidates.push_back({margin, Key(cells_[cell].vertices), cell});
++  }
++  std::sort(candidates.begin(), candidates.end());
++  bool changed = false;
++  for (const auto& candidate : candidates) {
++    const auto& row = cells_[candidate.cell];
++    // Commit recycles slots, so a stored slot must still hold the same cell.
++    if (!row.live || row.stamp == sweep_ || Key(row.vertices) != candidate.ids || !FlatCap(candidate.cell)) continue;
++    changed |= SplitCap(candidate.cell, point_ids, cell_limit, stats, false) == CapOutcome::Split;
++  }
++  return changed;
++}
++
++void Mesh::CapWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  auto& counters = stats.caps;
++  const auto count_caps = [this] {
++    size_t caps = 0;
++    for (Slot cell = 0; cell < cells_.size(); ++cell)
++      if (cells_[cell].live && FlatCap(cell) && Margin(cells_[cell].vertices) < CapMargin) ++caps;
++    return caps;
++  };
++  if (stats.report) counters.caps_in = count_caps();
++  const auto before = BoundarySignature();
++  const auto splits_before = counters.splits;
++  for (unsigned sweep = 0; sweep < CapSweepLimit; ++sweep)
++    if (!CapSweep(point_ids, cell_limit, stats)) break;
++  if (counters.splits != splits_before) {
++    const auto after = BoundarySignature();
++    const auto same = [](const BoundaryRow& x, const BoundaryRow& y) {
++      return x.face == y.face && x.kind == y.kind && x.binding.present == y.binding.present &&
++             x.binding.facet == y.binding.facet;
++    };
++    if (before.size() != after.size() || !std::equal(before.begin(), before.end(), after.begin(), same))
++      throw std::logic_error("Native local core cap repair changed the boundary.");
++  }
++  if (!stats.report) return;
++  // Classify every remaining cap once on the final mesh by a dry trial that ignores the sweep stamps.
++  for (Slot cell = 0; cell < cells_.size(); ++cell) {
++    const auto& row = cells_[cell];
++    if (!row.live) continue;
++    const auto physical = PhysicalFaceCount(cell);
++    if (physical > 2) {
++      ++counters.skipped;
++      continue;
++    }
++    if (physical != 2 || !(Margin(row.vertices) < CapMargin)) continue;
++    if (!FlatCap(cell)) {
++      ++counters.junction_low;
++      continue;
++    }
++    ++counters.caps_out;
++    const auto outcome = Blocked(row.vertices) ? CapOutcome::Blocked : SplitCap(cell, point_ids, cell_limit, stats, true);
++    ++counters.left[static_cast<size_t>(outcome)];
++  }
++}
++
++void PrintCapFields(std::ostream& out, const CapCounters& caps) {
++  static const char* const names[CapOutcomeCount] = {"deferred", "open",     "oversize", "blocked", "memory",
++                                                     "tensor",   "progress", "prepare",  "exact"};
++  out << " caps_in=" << caps.caps_in << " caps_out=" << caps.caps_out << " cap_splits=" << caps.splits
++      << " caps_skipped=" << caps.skipped << " junction_low=" << caps.junction_low;
++  for (size_t k = 0; k < CapOutcomeCount; ++k) out << " cap_left_" << names[k] << '=' << caps.left[k];
++}
++
++void CheckCapWriteBack(const Owned& owned, const CapCounters& caps) {
++  if (!caps.first) return;
++  bool point = false, cap = false;
++  for (const auto& entry : owned) {
++    std::array<Id, 4> ids{};
++    for (unsigned k = 0; k < 4; ++k) {
++      ids[k] = entry.second.cell.v[k].id;
++      point |= ids[k] == caps.first_point;
++    }
++    std::sort(ids.begin(), ids.end());
++    cap |= ids == caps.first_cap;
++  }
++  if (!point || cap) throw std::logic_error("Native local core cap repair was not written back.");
++}
++}  // namespace SU2NativeLocal3D
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DChanges.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DChanges.cpp
+index 11e2abfc43..9275e4dd17 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DChanges.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DChanges.cpp
+@@ -123,7 +123,7 @@ std::vector<Slot> Mesh::Star(Slot point) const {
+   return star;
+ }
+ 
+-Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed) const {
++Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed, size_t limit) const {
+   Ring ring;
+   const auto& start = cells_[seed];
+   if (!start.live || !Contains(start.vertices, edge[0]) || !Contains(start.vertices, edge[1])) return ring;
+@@ -137,7 +137,13 @@ Mesh::Ring Mesh::EdgeRing(Edge edge, Slot seed) const {
+       if (n == Border) ring.border = true;
+       if (n < 0) continue;
+       const auto neighbor = static_cast<Slot>(n);
+-      if (std::find(ring.cells.begin(), ring.cells.end(), neighbor) == ring.cells.end()) ring.cells.push_back(neighbor);
++      if (std::find(ring.cells.begin(), ring.cells.end(), neighbor) != ring.cells.end()) continue;
++      // A bounded caller stops before it stores more cells than it admitted.
++      if (ring.cells.size() == limit) {
++        ring.oversize = true;
++        return ring;
++      }
++      ring.cells.push_back(neighbor);
+     }
+   }
+   return ring;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+index df6e53e64f..e3a966a567 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+@@ -137,6 +137,10 @@ bool Mesh::ExactlyPositive(const Plan& plan) const {
+   return std::all_of(plan.fresh.begin(), plan.fresh.end(), [this](const auto& row) { return Positive(row.vertices); });
+ }
+ 
++double Mesh::TrialLength(const PointRow& a, const PointRow& b) {
++  return MetricLength(a.node.p, b.node.p, a.tensor, b.tensor, true);
++}
++
+ bool Mesh::TrialEdgeShorter(const PointRow& a, const PointRow& b, double limit) {
+   return MetricLength(a.node.p, b.node.p, a.tensor, b.tensor, true) < limit;
+ }
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index c01ecbe953..3c5c997a35 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -495,6 +495,8 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+   const auto quality_start = ReportClock(stats);
+   QualityWork(point_ids, cell_limit, stats);
+   if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
++  // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
++  if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
+   const auto check_start = ReportClock(stats);
+   Check();
+   if (stats.report) {
+diff --git a/Common/src/meson.build b/Common/src/meson.build
+index 39095f4759..4696036b3f 100644
+--- a/Common/src/meson.build
++++ b/Common/src/meson.build
+@@ -56,6 +56,7 @@ accurate_sum_lib = static_library('SU2AccurateSum',
+                                          'adaptation/native_local/CNativeLocalCore3DCollapse.cpp',
+                                          'adaptation/native_local/CNativeLocalContact3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DPass.cpp',
++                                         'adaptation/native_local/CNativeLocalCore3DCaps.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DSurface.cpp',
+                                          'adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DShift.cpp']),
+diff --git a/UnitTests/Common/adaptation/CNativeLocalCore3DCaps_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DCaps_tests.cpp
+new file mode 100644
+index 0000000000..52b9cec5b9
+--- /dev/null
++++ b/UnitTests/Common/adaptation/CNativeLocalCore3DCaps_tests.cpp
+@@ -0,0 +1,321 @@
++/*!
++ * \file CNativeLocalCore3DCaps_tests.cpp
++ * \brief Flat boundary cap repair of the native local core (design CAP1, fixtures F1-F6).
++ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
++ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
++ */
++#include "catch.hpp"
++#include "../../../Common/include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../Common/include/adaptation/CNativeEngine3D.hpp"
++#include "../../../Common/include/parallelization/mpi_structure.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <iostream>
++#include <map>
++#include <set>
++#include <tuple>
++#include <vector>
++
++namespace {
++using namespace SU2Native3D;
++using namespace SU2NativeLocal3D;
++using FaceKey = std::array<Id, 3>;
++using Tet = std::array<size_t, 4>;
++
++constexpr Id PointId(size_t i) { return 100 + i; }
++constexpr Id PointBase = 1000;
++constexpr double Pi = 3.14159265358979323846;
++
++FaceKey OrientedIds(const Cell& cell, unsigned slot) {
++  constexpr unsigned order[4][3] = {{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
++  return {cell.v[order[slot][0]].id, cell.v[order[slot][1]].id, cell.v[order[slot][2]].id};
++}
++
++FaceKey Sorted(FaceKey face) {
++  std::sort(face.begin(), face.end());
++  return face;
++}
++
++/*! Cells from points; an unshared face is physical unless it is listed as a rank-border face. */
++Owned BoundMesh(const std::vector<Point>& points, const std::vector<Tet>& cells,
++                const std::set<FaceKey>& border = {}) {
++  Owned result;
++  std::map<FaceKey, std::vector<std::pair<Id, unsigned>>> faces;
++  for (const auto& tet : cells) {
++    OwnedCell row;
++    row.cell.id = 1000 + 7 * result.size();
++    row.version = 10 + result.size();
++    row.sensor_present = true;
++    auto& v = row.cell.v;
++    for (unsigned i = 0; i < 4; ++i) v[i] = {PointId(tet[i]), points.at(tet[i])};
++    if (Orientation(v[0].p, v[1].p, v[2].p, v[3].p) < 0) std::swap(v[0], v[1]);
++    REQUIRE(Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0);
++    for (unsigned i = 0; i < 4; ++i) faces[Sorted(OrientedIds(row.cell, i))].emplace_back(row.cell.id, i);
++    result.emplace(row.cell.id, row);
++  }
++  Id mark = 500;
++  for (const auto& face : faces) {
++    REQUIRE(face.second.size() <= 2);
++    if (face.second.size() != 1 || border.count(face.first)) continue;
++    const auto [row, slot] = face.second.front();
++    result.at(row).physical[slot] = {true, mark++};
++  }
++  return result;
++}
++
++/*! Points 0 = c (below), 1 = d (above) on the axis, then the rim points in the plane z = 0 at the given angles. */
++std::vector<Point> RingPoints(const std::vector<double>& degrees, double radius = .8, double height = .6) {
++  std::vector<Point> points{{0, 0, -height}, {0, 0, height}};
++  for (auto angle : degrees)
++    points.push_back({radius * std::cos(angle * Pi / 180), radius * std::sin(angle * Pi / 180), 0});
++  return points;
++}
++
++std::vector<Tet> RingCells(size_t rim, bool closed = true) {
++  std::vector<Tet> cells;
++  for (size_t i = 0; i + (closed ? 0 : 1) < rim; ++i) cells.push_back({0, 1, 2 + i, 2 + (i + 1) % rim});
++  return cells;
++}
++
++/*! The oriented physical and border faces with their bindings, written by global ids. */
++std::vector<std::tuple<FaceKey, int32_t, bool, Id>> Boundary(const Mesh& mesh) {
++  std::vector<std::tuple<FaceKey, int32_t, bool, Id>> rows;
++  const auto& cells = mesh.Cells();
++  const auto& points = mesh.Points();
++  for (Slot cell = 0; cell < cells.size(); ++cell) {
++    if (!cells[cell].live) continue;
++    const auto bindings = mesh.Bindings(cell);
++    for (unsigned k = 0; k < 4; ++k) {
++      if (cells[cell].neighbors[k] != Physical && cells[cell].neighbors[k] != Border) continue;
++      const auto f = OrientedFace(cells[cell].vertices, k);
++      FaceKey ids{points[f[0]].node.id, points[f[1]].node.id, points[f[2]].node.id};
++      std::rotate(ids.begin(), std::min_element(ids.begin(), ids.end()), ids.end());
++      rows.emplace_back(ids, cells[cell].neighbors[k], bindings[k].present, bindings[k].facet);
++    }
++  }
++  std::sort(rows.begin(), rows.end());
++  return rows;
++}
++
++size_t FlatCaps(const Mesh& mesh) {
++  // Counts flat caps below CapMargin with the production predicate's geometry, independently of the core.
++  size_t caps = 0;
++  const auto& cells = mesh.Cells();
++  const auto& points = mesh.Points();
++  for (Slot cell = 0; cell < cells.size(); ++cell) {
++    const auto& row = cells[cell];
++    if (!row.live || std::count(row.neighbors.begin(), row.neighbors.end(), Physical) != 2) continue;
++    std::vector<std::array<double, 3>> normals;
++    for (unsigned k = 0; k < 4; ++k) {
++      if (row.neighbors[k] != Physical) continue;
++      const auto f = OrientedFace(row.vertices, k);
++      const auto p = [&](unsigned i) { return points[f[i]].node.p; };
++      const std::array<double, 3> u{p(1).x - p(0).x, p(1).y - p(0).y, p(1).z - p(0).z};
++      const std::array<double, 3> v{p(2).x - p(0).x, p(2).y - p(0).y, p(2).z - p(0).z};
++      normals.push_back({u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]});
++    }
++    const auto dot = [](auto a, auto b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
++    const bool flat = dot(normals[0], normals[1]) >
++                      CapCosine * std::sqrt(dot(normals[0], normals[0]) * dot(normals[1], normals[1]));
++    caps += flat && mesh.Margin(row.vertices) < CapMargin;
++  }
++  return caps;
++}
++
++double WorstMargin(const Mesh& mesh) {
++  double worst = 1e300;
++  for (const auto& row : mesh.Cells())
++    if (row.live) worst = std::min(worst, mesh.Margin(row.vertices));
++  return worst;
++}
++
++CoreOptions CapOnly() {
++  CoreOptions options;
++  options.cap_repair = true;
++  return options;
++}
++
++struct Repaired {
++  PassStats stats;
++  std::vector<std::tuple<Id, double, double, double>> points;
++  std::vector<std::array<Id, 4>> cells;
++};
++
++Repaired Repair(const Owned& owned, bool allow_border = false, int rank = 0, int ranks = 1) {
++  Mesh mesh(owned, allow_border, CapOnly());
++  IdSequence ids(PointBase, rank, ranks);
++  Repaired out;
++  out.stats.report = true;
++  mesh.CapWork(ids, SIZE_MAX, out.stats);
++  mesh.Check();
++  for (const auto& p : mesh.Points())
++    if (!p.removed) out.points.emplace_back(p.node.id, p.node.p.x, p.node.p.y, p.node.p.z);
++  for (const auto& row : mesh.Cells()) {
++    if (!row.live) continue;
++    std::array<Id, 4> ids4{};
++    for (unsigned k = 0; k < 4; ++k) ids4[k] = mesh.Points()[row.vertices[k]].node.id;
++    out.cells.push_back(ids4);
++  }
++  std::sort(out.points.begin(), out.points.end());
++  std::sort(out.cells.begin(), out.cells.end());
++  return out;
++}
++}  // namespace
++
++TEST_CASE("F1 a flat ring cap is split once at an optimised interior point", "[.][NativeLocalCap3D]") {
++  const auto points = RingPoints({0, 176, 240, 300});
++  const auto owned = BoundMesh(points, RingCells(4));
++  Mesh mesh(owned, false, CapOnly());
++  REQUIRE(FlatCaps(mesh) == 1);
++  const double old_worst = WorstMargin(mesh);
++  REQUIRE(old_worst < 1);
++  const auto boundary = Boundary(mesh);
++  IdSequence ids(PointBase);
++  PassStats stats;
++  mesh.CapWork(ids, SIZE_MAX, stats);
++  mesh.Check();
++  CHECK(stats.caps.caps_in == 1);
++  CHECK(stats.caps.splits == 1);
++  CHECK(stats.caps.caps_out == 0);
++  CHECK(FlatCaps(mesh) == 0);
++  CHECK(WorstMargin(mesh) > old_worst);
++  CHECK(Boundary(mesh) == boundary);
++  // The new point is off the chord line x = y = 0.
++  const auto& added = *std::find_if(mesh.Points().begin(), mesh.Points().end(),
++                                    [](const PointRow& p) { return !p.removed && p.node.id >= PointBase; });
++  CHECK(std::hypot(added.node.p.x, added.node.p.y) > 1e-3);
++  REQUIRE(stats.caps.first);
++  CHECK(stats.caps.first_point == added.node.id);
++  std::cout << "CAP1_FIXTURE F1 old_worst=" << old_worst << " new_worst=" << WorstMargin(mesh)
++            << " point=" << added.node.p.x << ',' << added.node.p.y << ',' << added.node.p.z << '\n';
++}
++
++TEST_CASE("F1b a cap above the gate and below CapMargin is repaired through RunPass", "[.][NativeLocalCap3D]") {
++  const auto points = RingPoints({0, 170, 240, 300});
++  const auto owned = BoundMesh(points, RingCells(4));
++  Mesh mesh(owned, false, CapOnly());
++  const auto& cap = mesh.Cells()[0];
++  double cap_margin = 1e300;
++  for (const auto& row : mesh.Cells()) cap_margin = std::min(cap_margin, mesh.Margin(row.vertices));
++  (void)cap;
++  REQUIRE(cap_margin > BadMargin);
++  REQUIRE(cap_margin < CapMargin);
++  IdSequence ids(PointBase);
++  const auto stats = mesh.RunPass(ids, SIZE_MAX, true, CapOnly());
++  CHECK(stats.collapses + stats.splits + stats.edge_removals + stats.face_swaps + stats.moves == 0);
++  CHECK(stats.caps.splits == 1);
++  CHECK(FlatCaps(mesh) == 0);
++  CHECK(WorstMargin(mesh) > cap_margin);
++}
++
++TEST_CASE("F2 F3 non-flat rings and folded junction cells are left", "[.][NativeLocalCap3D]") {
++  {
++    const auto owned = BoundMesh(RingPoints({0, 120, 240, 300}), RingCells(4));
++    Mesh mesh(owned, false, CapOnly());
++    REQUIRE(WorstMargin(mesh) >= CapMargin);
++    IdSequence ids(PointBase);
++    PassStats stats;
++    mesh.CapWork(ids, SIZE_MAX, stats);
++    CHECK(stats.caps.caps_in == 0);
++    CHECK(stats.caps.splits == 0);
++  }
++  {
++    // A thin ring: each cell's two physical faces are the top and bottom faces, folded with opposite normals.
++    const auto owned = BoundMesh(RingPoints({0, 90, 180, 270}, .8, .03), RingCells(4));
++    Mesh mesh(owned, false, CapOnly());
++    REQUIRE(WorstMargin(mesh) < CapMargin);
++    IdSequence ids(PointBase);
++    PassStats stats;
++    mesh.CapWork(ids, SIZE_MAX, stats);
++    CHECK(stats.caps.caps_in == 0);
++    CHECK(stats.caps.splits == 0);
++    CHECK(stats.caps.junction_low == 4);
++  }
++}
++
++TEST_CASE("F4 rank-border faces: an open chord ring is left, a border skin face is kept", "[.][NativeLocalCap3D]") {
++  const auto points = RingPoints({0, 176, 240, 300});
++  {
++    // (a) The cell (c, d, e, f) is on another rank: its faces around the chord are border faces.
++    auto cells = RingCells(4);
++    cells.erase(cells.begin() + 2);
++    const std::set<FaceKey> border{Sorted({PointId(0), PointId(1), PointId(3)}),
++                                   Sorted({PointId(0), PointId(1), PointId(4)}),
++                                   Sorted({PointId(0), PointId(3), PointId(4)}),
++                                   Sorted({PointId(1), PointId(3), PointId(4)})};
++    const auto owned = BoundMesh(points, cells, border);
++    const auto result = Repair(owned, true);
++    CHECK(result.stats.caps.splits == 0);
++    CHECK(result.stats.caps.caps_out == 1);
++    CHECK(result.stats.caps.left[static_cast<size_t>(CapOutcome::Open)] == 1);
++  }
++  {
++    // (b) Only the bottom skin face of the rim cell (c, e, f) is a border face.
++    const std::set<FaceKey> border{Sorted({PointId(0), PointId(4), PointId(5)})};
++    const auto owned = BoundMesh(points, RingCells(4), border);
++    Mesh mesh(owned, true, CapOnly());
++    const auto before = Boundary(mesh);
++    REQUIRE(std::count_if(before.begin(), before.end(), [](const auto& r) { return std::get<1>(r) == Border; }) == 1);
++    IdSequence ids(PointBase);
++    PassStats stats;
++    mesh.CapWork(ids, SIZE_MAX, stats);
++    mesh.Check();
++    CHECK(stats.caps.splits == 1);
++    CHECK(Boundary(mesh) == before);
++  }
++}
++
++TEST_CASE("F5 the repair is repeatable", "[.][NativeLocalCap3D]") {
++  const auto owned = BoundMesh(RingPoints({0, 176, 240, 300}), RingCells(4));
++  const auto first = Repair(owned);
++  const auto second = Repair(owned);
++  CHECK(first.stats.caps.splits == 1);
++  CHECK(first.points == second.points);
++  CHECK(first.cells == second.cells);
++}
++
++TEST_CASE("F6 two ranks keep their shared border face and values", "[.][NativeLocalCap3DMPI]") {
++  World world;
++  REQUIRE(world.size == 2);
++  // One connected mesh: the flat ring (rank 0) and one outer cell glued below the skin face (c, e, f) (rank 1).
++  auto points = RingPoints({0, 176, 240, 300});
++  points.push_back({.35, -.6, -.9});
++  const FaceKey shared = Sorted({PointId(0), PointId(4), PointId(5)});
++  const auto owned = world.rank == 0 ? BoundMesh(points, RingCells(4), {shared})
++                                     : BoundMesh(points, {{0, 4, 5, 6}}, {shared});
++  const auto repaired = Repair(owned, true, world.rank, world.size);
++  const auto repeat = Repair(owned, true, world.rank, world.size);
++  CHECK(repaired.points == repeat.points);
++  CHECK(repaired.cells == repeat.cells);
++  CHECK(repaired.stats.caps.splits == (world.rank == 0 ? 1u : 0u));
++  // The shared face: the same three ids on both ranks with opposite orientation, and equal point values.
++  Mesh mesh(owned, true, CapOnly());
++  IdSequence ids(PointBase, world.rank, world.size);
++  PassStats stats;
++  mesh.CapWork(ids, SIZE_MAX, stats);
++  FaceKey oriented{};
++  for (const auto& row : Boundary(mesh))
++    if (std::get<1>(row) == Border) oriented = std::get<0>(row);
++  CHECK(Sorted(oriented) == shared);
++  std::vector<double> values;
++  for (auto id : shared)
++    for (const auto& p : mesh.Points())
++      if (!p.removed && p.node.id == id)
++        values.insert(values.end(), {p.node.p.x, p.node.p.y, p.node.p.z, p.tensor.xx, p.tensor.xy, p.tensor.xz,
++                                     p.tensor.yy, p.tensor.yz, p.tensor.zz});
++  REQUIRE(values.size() == 27);
++  std::vector<double> mine(values);
++  for (auto id : oriented) mine.push_back(double(id));
++  std::vector<double> all(2 * mine.size());
++  SU2_MPI::Allgather(mine.data(), int(mine.size()), MPI_DOUBLE, all.data(), int(mine.size()), MPI_DOUBLE,
++                     SU2_MPI::GetComm());
++  CHECK(std::equal(all.begin(), all.begin() + 27, all.begin() + mine.size()));
++  // Opposite orientation: the second rank's cyclic order is the reverse of the first rank's.
++  const FaceKey a{Id(all[27]), Id(all[28]), Id(all[29])};
++  const FaceKey b{Id(all[mine.size() + 27]), Id(all[mine.size() + 28]), Id(all[mine.size() + 29])};
++  const FaceKey reversed{b[0], b[2], b[1]};
++  CHECK(a == reversed);
++  if (!world.rank) std::cout << "CAP1_FIXTURE F6 ranks=2 splits_rank0=" << repaired.stats.caps.splits << '\n';
++}
+diff --git a/UnitTests/meson.build b/UnitTests/meson.build
+index 7c10156dba..9f6f319eb0 100644
+--- a/UnitTests/meson.build
++++ b/UnitTests/meson.build
+@@ -46,6 +46,7 @@ su2_cfd_tests = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DBox_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DSurface_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DOperators_tests.cpp',
++                       'Common/adaptation/CNativeLocalCore3DCaps_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DShift_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeBox_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeH_tests.cpp',
