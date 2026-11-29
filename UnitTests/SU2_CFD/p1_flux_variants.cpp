@@ -12906,8 +12906,9 @@ void CheckBlockDelta(const Fixture& full, const Fixture& zero, unsigned long row
   for (auto v = 0u; v < 16; ++v) blockScale = std::max(blockScale, double(scale[v]));
   for (auto v = 0u; v < 16; ++v) {
     const double tol = 32 * std::numeric_limits<su2mixedfloat>::epsilon() * std::max(double(scale[v]), 1e-6 * blockScale);
-    char values[96];  // scientific print: Catch shows tiny doubles as 0.0
-    std::snprintf(values, sizeof(values), "delta %.6e ref %.6e tol %.3e", double(delta[v]), double(ref[v]), tol);
+    char values[192];  // scientific print: Catch shows tiny doubles as 0.0
+    std::snprintf(values, sizeof(values), "delta %.17e ref %.17e diff %.3e tol %.3e scale %.3e blockScale %.3e",
+                  double(delta[v]), double(ref[v]), double(delta[v] - ref[v]), tol, double(scale[v]), blockScale);
     CAPTURE(row, col, v, std::string(values));
     CHECK(std::abs(delta[v] - ref[v]) <= tol);
   }
