@@ -1,0 +1,105 @@
+{
+  "state": "terminal",
+  "host": {
+    "hostname": "pc-rausa",
+    "boot_id": "c2e658c2-00e7-4daf-8942-349c59218707",
+    "procfs_pid1": true,
+    "loadavg": "1.54 2.29 3.61 3/4089 2913777",
+    "mem_available_kib": 38662244,
+    "mem_available_mib": 37756
+  },
+  "root": {
+    "pid": 2913672,
+    "state": "S",
+    "ppid": 2913569,
+    "start_ticks": 143001607,
+    "name": "time"
+  },
+  "observed_processes": [],
+  "peak_sampled_tree_rss_bytes": 181338112,
+  "peak_hwm_by_pid_start_ticks": {
+    "2913672:143001607": 1523712,
+    "2913673:143001607": 2150400,
+    "2913674:143001607": 15507456,
+    "2913677:143001610": 40873984,
+    "2913678:143001610": 40235008,
+    "2913679:143001610": 40435712,
+    "2913680:143001611": 40611840
+  },
+  "exit_code": 0,
+  "seconds": 3.2376522389240563,
+  "actual_host_proc": true,
+  "identities": [
+    {
+      "pid": 2913672,
+      "state": "S",
+      "ppid": 2913569,
+      "start_ticks": 143001607,
+      "name": "time",
+      "VmHWM": 1523712,
+      "VmRSS": 1523712,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913673,
+      "state": "S",
+      "ppid": 2913672,
+      "start_ticks": 143001607,
+      "name": "timeout",
+      "VmHWM": 2150400,
+      "VmRSS": 2150400,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913674,
+      "state": "S",
+      "ppid": 2913673,
+      "start_ticks": 143001607,
+      "name": "mpirun",
+      "VmHWM": 15507456,
+      "VmRSS": 15507456,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913677,
+      "state": "R",
+      "ppid": 2913674,
+      "start_ticks": 143001610,
+      "name": "test_driver",
+      "VmHWM": 40873984,
+      "VmRSS": 40873984,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913678,
+      "state": "R",
+      "ppid": 2913674,
+      "start_ticks": 143001610,
+      "name": "test_driver",
+      "VmHWM": 40235008,
+      "VmRSS": 40235008,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913679,
+      "state": "R",
+      "ppid": 2913674,
+      "start_ticks": 143001610,
+      "name": "test_driver",
+      "VmHWM": 40435712,
+      "VmRSS": 40435712,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2913680,
+      "state": "R",
+      "ppid": 2913674,
+      "start_ticks": 143001611,
+      "name": "test_driver",
+      "VmHWM": 40611840,
+      "VmRSS": 40611840,
+      "alive_at_terminal": false
+    }
+  ],
+  "live_owned_descendants": []
+}

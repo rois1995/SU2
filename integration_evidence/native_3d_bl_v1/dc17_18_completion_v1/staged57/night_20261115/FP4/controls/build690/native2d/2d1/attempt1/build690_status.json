@@ -1,0 +1,43 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 690,
+  "exit_code": 0,
+  "base": "e3f6b97b4d",
+  "baseline_build": 688,
+  "source_commit": "60360c6e73e5caa372d2c0fee2142c379a1a68de",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/adaptation/CNativeGeometryCertificates3D.hpp",
+    "Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+    "Common/src/adaptation/CNativeEngine3D.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp"
+  ],
+  "source_pins_sha256": "85cee9b75ce45afd86dcb5961eb3c8ede863773ad8bea993600efd74a4fadfa2",
+  "production_diff_sha256": "2158cae2d8cd0cfd05c4e56f5ed5de2e22de91309e1537153a24ec1fcb9449a9",
+  "graph_before": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "graph_after": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "adc099d7acefb91c2980ae26c0b6ce72821e2c9338302d2d596fe87ef8560a00",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "01915e725b51a6ede41714f8f338961afc0e2ec2dd9ea64f4d0d10d7f2ec3c52",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 2843073,
+      "start_ticks": 142722334
+    },
+    "returncode": 0,
+    "elapsed_seconds": 0.024974822998046875,
+    "terminal": true
+  },
+  "completed_build": true
+}
