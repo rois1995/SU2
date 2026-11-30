@@ -1,0 +1,589 @@
+diff --git a/Common/include/adaptation/CNativeGeometryCertificates3D.hpp b/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
+index b773a88f37..8bcbe94e8e 100644
+--- a/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
++++ b/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
+@@ -13,6 +13,7 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstring>
++#include <functional>
+ #include <limits>
+ #include <memory>
+ #include <type_traits>
+@@ -108,6 +109,9 @@ struct Counts {
+   double skip_seconds = 0, gather_seconds = 0;
+ };
+ 
++/*! Fixtures only (design SM1 F7): observes the live bytes passed to each certificate buffer growth. */
++inline thread_local std::function<void(size_t)>* reserve_observer = nullptr;
++
+ struct Event {
+   const int probe, rank;
+   const bool timings;
+@@ -144,6 +148,7 @@ struct Event {
+   // Account for both the old allocation and its replacement during vector growth.
+   void Reserve(std::vector<Record>& rows, size_t count, size_t live, size_t ceiling) {
+     if (count <= rows.capacity()) return;
++    if (reserve_observer && *reserve_observer) (*reserve_observer)(live);
+     Check(transfer_memory::Add(live, transfer_memory::Mul(count, sizeof(Record))), ceiling);
+     rows.reserve(count);
+   }
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 9e6ee5bbd8..e4b38b585d 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -9,6 +9,7 @@
+ #include "CNativeDistributed3D.hpp"
+ #include "CNativeMetric3D.hpp"
+ #include <array>
++#include <atomic>
+ #include <cstdint>
+ #include <functional>
+ #include <iosfwd>
+@@ -61,6 +62,14 @@ struct ContactContext;
+ 
+ enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
+ CollapseProbe FP3Probe();
++/*! Design SM1: the raw digit of SU2_NATIVE_FP3_PROBE (0 when unset or not one digit 0-7). Lab value 7 disables the
++ *  surface moves of SM1; FP3Probe() reads it as None, so every other consumer keeps the default behaviour. */
++unsigned RawSurfaceProbe();
++namespace testing {
++/*! Design SM1 fixtures only (0 in production): k > 0 refuses the k-th face-bound query of a move as Bound;
++ *  k < 0 throws std::length_error at the |k|-th one, a stand-in for a budget exhaustion. */
++extern std::atomic<int> move_fault_at;
++}  // namespace testing
+ double NodalMargin(const OwnedCell& row);
+ 
+ struct CoreOptions {
+@@ -77,6 +86,7 @@ struct CoreOptions {
+   bool distance_error_cut = false;
+   bool outward_collapses = false;
+   bool cap_repair = false;
++  bool surface_moves = false;  // design SM1: surface point moves in the quality step (mode S, raw probe 0)
+ };
+ 
+ struct PointRow {
+@@ -108,6 +118,12 @@ enum class Refusal { None, Ineligible, Validity, Size, Topology, Memory, Numeric
+ enum class SurfaceRefusal {
+   None, Border, Ineligible, Walk, Protected, Feature, Trace, Duplicate, Outward, Size, Validity, Topology, Memory, Entity, Near
+ };
++/*! Design SM1: why one surface point move was not committed. */
++enum class SurfaceMoveRefusal {
++  None, Ineligible, Memory, Limit, Budget, Protected, Feature, Walk, Duplicate, Numeric, Validity, Size, Progress, Near,
++  Reverse, Topology, ContactRemote, Contact, Distance, Entity, Bound
++};
++constexpr size_t SurfaceMoveRefusalCount = static_cast<size_t>(SurfaceMoveRefusal::Bound) + 1;
+ enum class SurfaceCollapseRefusal {
+   None, Protected, Border, Ineligible, BorderKeeper, FeatureChord, Link, Near, Outward, Reverse, Topology,
+   Size, Shape, Validity, Distance, Entity, Bound, ContactRemote, Contact
+@@ -173,6 +189,11 @@ struct SurfaceCounters {
+   std::optional<size_t> short_after_l{0}, short_after_d{0}, short_after_c{0};
+   double seconds_c_contact = 0, seconds_c_contact_build = 0;
+   std::string c_changes;
++  // Design SM1 (print-only): surface point moves of the quality step.
++  size_t m_rounds = 0, m_candidates = 0, m_moves = 0, m_bound_queries = 0, m_skipped_memory = 0;
++  std::array<size_t, SurfaceMoveRefusalCount> m_refusals{};
++  double seconds_m = 0;
++  std::string m_changes;
+ };
+ 
+ void PrintSurfaceFields(std::ostream&, const SurfaceCounters&);
+@@ -476,6 +497,22 @@ class Mesh {
+   };
+   std::vector<BoundaryRow> BoundarySignature() const;
+   void ReportResult(PassStats& stats) const;
++
++  // Design SM1: surface point moves of the quality step (CNativeLocalCore3DMove.cpp).
++  struct MoveBaseline {
++    size_t overlay = 0, certificates = 0;  // live bytes at the entry of the pass
++  };
++  struct MoveLedger;
++  struct MoveTrial;
++  bool BoundedStar(Slot point, size_t limit, std::vector<Slot>& star) const;
++  size_t MeshBytes() const;
++  void SurfaceQualityWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                          RemoteSurface* remote, const MoveBaseline& baseline);
++  bool AdmitMoveRound(SurfaceGeometry& geometry, MoveLedger& ledger, bool spare) const;
++  SurfaceMoveRefusal MoveSurfacePoint(Slot p, SurfaceGeometry& geometry, IdSequence& point_ids, SurfaceCounters& stats,
++                                      ContactContext& contact, MoveLedger& ledger);
++  SurfaceMoveRefusal TryMove(MoveTrial& trial, SurfaceGeometry& geometry, ContactContext& contact,
++                             MoveLedger& ledger, SurfaceCounters& stats);
+   void RememberWorkPoints(const Plan& plan);
+   std::vector<EdgeUse> NextEdges(const std::vector<Edge>& deferred);
+ 
+diff --git a/Common/include/adaptation/CNativeLocalSurface3D.hpp b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+index c2943ff0c4..3231d3a9c1 100644
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -10,6 +10,7 @@
+ #include "CNativeBoundaryParameters3D.hpp"
+ #include <memory>
+ #include <optional>
++#include <stdexcept>
+ 
+ namespace SU2NativeLocal3D {
+ using SU2Native3D::BoundaryPoint;
+@@ -55,6 +56,34 @@ class SurfaceGeometry {
+   virtual void Remove(Id) = 0;
+   virtual bool OnEntityFace(const SurfaceFace&) const = 0;
+   virtual bool WithinTolerance(const SurfaceFace&) = 0;
++
++  // Design SM1: relocation of a sheet point and the face checks with a staged trial point. The defaults belong to
++  // geometries that never move a point; the trial forms are reachable only after an accepted Relocate.
++  virtual SurfacePlacement Relocate(Id, Point, const std::vector<SurfaceFace>&, Id) {
++    SurfacePlacement refused;
++    refused.refusal = SurfaceRefusal::Protected;
++    return refused;
++  }
++  virtual SurfaceSamples TrialSamples(const SurfaceFace&, const BoundaryPoint&) {
++    throw std::logic_error("Native local surface geometry cannot check a relocated point.");
++  }
++  virtual bool TrialOnEntityFace(const SurfaceFace&, const BoundaryPoint&) const {
++    throw std::logic_error("Native local surface geometry cannot check a relocated point.");
++  }
++  virtual bool TrialWithinTolerance(const SurfaceFace&, const BoundaryPoint&) {
++    throw std::logic_error("Native local surface geometry cannot check a relocated point.");
++  }
++  // The caller charge seen by every later query; reading and writing it never tests a budget or a deadline.
++  virtual size_t CallerCharge() const noexcept { return 0; }
++  virtual void SetCallerCharge(size_t) noexcept {}
++  // Live overlay bytes (created points, removals, keys, traces and the pending queues).
++  virtual size_t OverlayBytes() const { return 0; }
++  // Number of reference facets; bounds the facet lists of one walk or support search.
++  virtual size_t ReferenceFacets() const { return 0; }
++  // Sizes and capacities of the pending point and removal queues: {points, capacity, removed, capacity}.
++  virtual std::array<size_t, 4> PendingQueues() const { return {}; }
++  // The query admission test of a charge (charge + live overlay + uncharged certificates <= ceiling), no throw.
++  virtual bool ChargeFits(size_t) const { return true; }
+ };
+ 
+ class SurfaceQueryScratch {
+@@ -99,6 +128,24 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
+   void Remove(Id) override;
+   bool OnEntityFace(const SurfaceFace&) const override;
+   bool WithinTolerance(const SurfaceFace&) override;
++  SurfacePlacement Relocate(Id old, Point target, const std::vector<SurfaceFace>& fan, Id fresh) override;
++  SurfaceSamples TrialSamples(const SurfaceFace&, const BoundaryPoint& trial) override;
++  bool TrialOnEntityFace(const SurfaceFace&, const BoundaryPoint& trial) const override;
++  bool TrialWithinTolerance(const SurfaceFace&, const BoundaryPoint& trial) override;
++  size_t CallerCharge() const noexcept override;
++  void SetCallerCharge(size_t) noexcept override;
++  size_t OverlayBytes() const override;
++  size_t ReferenceFacets() const override;
++  /*! Copies of the four pending publication queues (fixtures only): points, removals, traces, erased traces. */
++  struct Pending {
++    std::vector<Id> points, removed;
++    std::vector<SurfaceEdge> traces, erased;
++  };
++  Pending PendingSnapshot() const;
++  std::array<size_t, 4> PendingQueues() const override;
++  bool ChargeFits(size_t charge) const override;
++  /*! The caller bytes of the last query admission (fixtures only). */
++  size_t LastQueryCharge() const;
+   const BoundaryPoint* Find(Id) const;
+   const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const;
+   size_t ResidentBytes() const;
+@@ -112,6 +159,7 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
+   SurfaceEdits GatherEdits(const std::vector<SurfaceFace>&) const;
+ 
+  private:
++  bool FaceWithinTolerance(const SurfaceFace&, const BoundaryPoint* trial);
+   struct Impl;
+   std::unique_ptr<Impl> impl_;
+ };
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 65a37de428..691775244d 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -130,6 +130,9 @@ struct RemeshRun {
+     return CPassiveComm::Allreduce(control.maximum_seconds - elapsed, CPassiveComm::Op::MIN, parent.comm);
+   }
+ 
++  // Design SM1: surface point moves run in mode S with the raw probe 0 (agreed in Run); 7 is the PC1 control.
++  bool SurfaceMovesEnabled() const { return surface_mode && SU2NativeLocal3D::RawSurfaceProbe() == 0; }
++
+   // Charges the preceding interval to the selected remesh phase.
+   void Phase(size_t i) {
+     const auto end = parent.seconds();
+@@ -248,8 +251,10 @@ struct RemeshRun {
+     if (normalizer_low != normalizer_high) failure.Set(1, 0, "Native3D normalization factory differs across ranks.");
+     CollectiveFailure(failure, caller);
+     if (surface_mode) {
+-      const int probe_lo = CPassiveComm::Allreduce(probe, CPassiveComm::Op::MIN, parent.comm),
+-                probe_hi = CPassiveComm::Allreduce(probe, CPassiveComm::Op::MAX, parent.comm);
++      // Design SM1: the raw digit is agreed (equal to the effective probe for 0-6; 7 disables the surface moves).
++      const int raw = int(SU2NativeLocal3D::RawSurfaceProbe());
++      const int probe_lo = CPassiveComm::Allreduce(raw, CPassiveComm::Op::MIN, parent.comm),
++                probe_hi = CPassiveComm::Allreduce(raw, CPassiveComm::Op::MAX, parent.comm);
+       if (!Vote(probe_lo == probe_hi, "Native3D surface probes differ across ranks.")) return;
+     }
+     const int bl_low = CPassiveComm::Allreduce(int(config.GetnAdap_BL()), CPassiveComm::Op::MIN, parent.comm),
+@@ -859,7 +864,12 @@ struct RemeshRun {
+           std::cout << "NATIVE3D_LOCAL_CORE rank=" << workers.rank << " applicable=0" << std::endl;
+         }
+       }
+-      if (valid) valid = SnapshotSource(mesh, trial, *worker_source);
++      if (valid) {
++        // Design SM1: on the enabled path the post-core source snapshot is named import time.
++        std::optional<SU2NativeTiming3D::Scope> snapshot;
++        if (control.timings && SurfaceMovesEnabled()) snapshot.emplace(SU2NativeTiming3D::Operation::Import);
++        valid = SnapshotSource(mesh, trial, *worker_source);
++      }
+       if (valid && construction) ConstructRows(preparation, input, mesh, trial);
+       if (valid && construction) valid = SnapshotSource(mesh, trial, stage_source);
+       if (valid && control.maximum_seconds) {
+@@ -1149,6 +1159,7 @@ struct RemeshRun {
+       options.distance_error_cut = true;
+       options.outward_collapses = true;
+       options.cap_repair = true;
++      options.surface_moves = SurfaceMovesEnabled();
+     }
+     for (unsigned pass = 1; pass <= passes; ++pass) {
+       const double begin = report ? workers.seconds() : 0;
+@@ -1280,7 +1291,11 @@ struct RemeshRun {
+       }
+       if (elected.any) throw elected;
+       if (options.outward_collapses) {
+-        const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
++        // Design SM1: with surface moves the baseline carries the certificate growth of this pass.
++        const auto base = options.surface_moves ? transfer_memory::Add(kernel.caller_bytes, previous.Bytes(),
++                                                                       meeting.Bytes())
++                                                : held;
++        const auto caller = transfer_memory::Add(base, OwnedStorageBytes(working), surface->ResidentBytes());
+         const auto checked = core::VerifyPassContact(workers, working, budget, caller, report);
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+         if (report) print_contact([&](auto& out) { core::PrintPassContactFields(out, checked); });
+@@ -1487,7 +1502,11 @@ struct RemeshRun {
+     kernel.report_rejected_neighborhood = true;
+     if (cert::active)
+       cert::active->engine_charged_bytes = cert::active->atlas_charged_bytes = cert::active->Bytes();
++    // Design SM1: on the enabled path the engine's own unscoped prologue and state destruction are named topology time.
++    std::optional<SU2NativeTiming3D::Scope> engine_scope;
++    if (control.timings && SurfaceMovesEnabled()) engine_scope.emplace(SU2NativeTiming3D::Operation::Topology);
+     auto refined = AdaptMetric(workers, working, stage_source, *pending->state.original, composition, kernel);
++    engine_scope.reset();
+     stats.refine = refined.stats;
+     valid = refined.valid;
+     if (valid && refined.reference) pending->state.original = std::move(refined.reference);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+index e3a966a567..f6958039f7 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+@@ -220,4 +220,13 @@ CollapseProbe FP3Probe() {
+   }();
+   return probe;
+ }
++
++unsigned RawSurfaceProbe() {
++  static const unsigned probe = [] {
++    const auto* value = std::getenv("SU2_NATIVE_FP3_PROBE");
++    if (!value || !value[0] || value[1] || value[0] < '0' || value[0] > '7') return 0u;
++    return unsigned(value[0] - '0');
++  }();
++  return probe;
++}
+ }  // namespace SU2NativeLocal3D
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 3c5c997a35..8fcb2d178e 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -5,6 +5,8 @@
+  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+  */
+ #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include <algorithm>
+ #include <ostream>
+ #include <tuple>
+@@ -489,12 +491,22 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+     for (const auto& row : cells_)
+       if (row.live && Margin(row.vertices) < BadMargin) ++stats.bad_in;
+   }
++  // Design SM1: the live overlay and certificate bytes at the entry of the pass, so that growth left by
++  // steps L/D/C is debited before the surface moves reuse the step-C reservation.
++  const bool surface_moves = options.surface_moves && options.outward_collapses && surface;
++  MoveBaseline move_baseline;
++  if (surface_moves) {
++    const auto* certificates = SU2Native3D::geometry_certificates::active;
++    move_baseline = {surface->OverlayBytes(), certificates ? transfer_memory::Bytes(certificates->core) : 0};
++  }
+   // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
+   if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+   LengthWork(point_ids, cell_limit, stats);
+   const auto quality_start = ReportClock(stats);
+   QualityWork(point_ids, cell_limit, stats);
+   if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
++  // Design SM1: bad cells at the surface may be repaired by moving a surface point on the model surface.
++  if (surface_moves) SurfaceQualityWork(*surface, point_ids, cell_limit, stats, remote, move_baseline);
+   // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+   if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
+   const auto check_start = ReportClock(stats);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..5b5b0f8a1a 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -229,6 +229,18 @@ void PrintSurfaceFields(std::ostream& out, const SurfaceCounters& s) {
+   out << " seconds_c_contact=" << s.seconds_c_contact
+       << " seconds_c_contact_build=" << s.seconds_c_contact_build;
+   if (!s.c_changes.empty()) out << " c_changes=" << std::quoted(s.c_changes);
++  // Design SM1: surface point moves of the quality step (absent when the step did not run).
++  if (s.m_rounds || s.m_skipped_memory) {
++    static const char* const names[SurfaceMoveRefusalCount] = {
++        "none",     "ineligible", "memory",   "limit", "budget",   "protected", "feature",
++        "walk",     "duplicate",  "numeric",  "validity", "size",  "progress",  "near",
++        "reverse",  "topology",   "contact_remote", "contact", "distance", "entity", "bound"};
++    out << " m_rounds=" << s.m_rounds << " m_candidates=" << s.m_candidates << " m_moves=" << s.m_moves
++        << " m_bound_queries=" << s.m_bound_queries << " m_skipped_memory=" << s.m_skipped_memory
++        << " seconds_m=" << s.seconds_m;
++    for (size_t k = 1; k < SurfaceMoveRefusalCount; ++k) out << " m_refused_" << names[k] << '=' << s.m_refusals[k];
++    if (!s.m_changes.empty()) out << " m_changes=" << std::quoted(s.m_changes);
++  }
+   if (!s.first_feature_reason.empty()) out << " first_feature_reason=" << std::quoted(s.first_feature_reason);
+   if (!s.first_trace_reason.empty()) out << " first_trace_reason=" << std::quoted(s.first_trace_reason);
+ }
+diff --git a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+index e07fd33538..164f8d9972 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -149,6 +149,19 @@ class Walker {
+     return side == UINT64_MAX ? Start(face, triangle, query, weights) : Interpolated(side, triangle, weights);
+   }
+ 
++  // Design SM1: a walk that starts at a mesh point itself, on the smallest supporting facet of the face's entity.
++  WalkStart PointStart(const SurfaceFace& face, const SurfaceBinding& binding) const {
++    const auto entity = facets.at(face.facet).entity;
++    Id side = UINT64_MAX;
++    geometry.ForFacets(binding, [&](Id candidate) {
++      const auto row = facets.find(candidate);
++      if (row != facets.end() && row->second.entity == entity) side = std::min(side, candidate);
++    });
++    if (side == UINT64_MAX) return {};
++    const auto uv = geometry.SurfaceCoordinates(side, binding);
++    return {side, uv.y, uv.z};
++  }
++
+   WalkResult Run(Point query, WalkStart start) const {
+     if (start.facet == UINT64_MAX) return {};
+     auto best = Minimize(query, start.facet, start.u, start.v);
+@@ -532,11 +545,22 @@ struct StateSurfaceGeometry::Impl {
+     if (budget.time_exhausted) throw std::length_error("Native local surface time_exhausted.");
+   }
+ 
+-  void BeginQuery() {
+-    budget.CheckTime();
++  // Certificate bytes of this stage that the kernel has not charged yet.
++  size_t UnchargedCertificates() const {
+     const auto* certificates = SU2Native3D::geometry_certificates::active;
+-    const auto new_bytes = certificates && certificates->SameStage(state)
++    return certificates && certificates->SameStage(state)
+         ? transfer_memory::Bytes(certificates->core) - certificates->core_charged_bytes : 0;
++  }
++
++  // The BeginQuery test for a given caller charge, without a deadline test and without throwing (design SM1).
++  bool Fits(size_t charge) const {
++    const auto total = Add(charge, ResidentBytes(), UnchargedCertificates());
++    return total != SIZE_MAX && total <= budget.maximum_bytes;
++  }
++
++  void BeginQuery() {
++    budget.CheckTime();
++    const auto new_bytes = UnchargedCertificates();
+     budget.caller_bytes = Add(caller_bytes, ResidentBytes(), new_bytes);
+     if (budget.caller_bytes == SIZE_MAX || budget.caller_bytes > budget.maximum_bytes)
+       throw std::length_error("Native local surface overlay exceeds its working-storage ceiling.");
+@@ -645,6 +669,60 @@ struct StateSurfaceGeometry::Impl {
+     }
+   }
+ 
++  // Design SM1 2.1: project a target onto the sheet of `old`, starting the walk at `old` itself. Only numeric and
++  // lookup failures of this query are refusals; allocation, budget and other failures propagate.
++  SurfacePlacement Relocate(Id old, Point target, const SurfaceFace& start_face, Id fresh) {
++    const auto& geometry = state.Geometry();
++    const auto& mobility = state.Mobility();
++    const auto& from = At(old);
++    if (geometry.MobilityDimension(from.binding, mobility) != 2) return Refused(SurfaceRefusal::Protected);
++    const bool mixed = SU2NativeGeometry::MixedRoleClasses(mobility);
++    if (mixed && geometry.FrozenSeamPoint(from.binding, mobility))
++      return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
++    const auto refused = [](SurfaceRefusal reason, SurfaceWalk walk, std::string message = {}) {
++      auto result = Refused(reason, std::move(message));
++      result.walk = walk;
++      return result;
++    };
++    WalkResult hit;
++    SurfaceBinding binding;
++    Point realized;
++    double upper = 0;
++    try {
++      const auto start = walker.PointStart(start_face, from.binding);
++      if (start.facet == UINT64_MAX) return refused(SurfaceRefusal::Walk, SurfaceWalk::NoStart);
++      hit = walker.Run(target, start);
++      if (hit.facet == UINT64_MAX) return refused(SurfaceRefusal::Walk, SurfaceWalk::NoStart);
++      binding = walker.Binding(hit);
++      realized = geometry.Realize(binding);
++      if (!hit.converged) upper = ProjectorBound(target, binding);
++    } catch (const std::runtime_error& e) {
++      return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception, e.what());
++    } catch (const std::invalid_argument& e) {
++      return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception, e.what());
++    } catch (const std::out_of_range& e) {
++      return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception, e.what());
++    } catch (const std::domain_error& e) {
++      return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception, e.what());
++    }
++    CheckBudget();
++    auto walk = SurfaceWalk::None;
++    if (!hit.converged) {
++      if (!std::isfinite(upper)) return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception);
++      if (upper > state.GeometryTolerance() / 8) return refused(SurfaceRefusal::Walk, SurfaceWalk::Far);
++      walk = SurfaceWalk::Tolerance;
++    }
++    if (geometry.MobilityDimension(binding, mobility) != 2) return refused(SurfaceRefusal::Protected, walk);
++    SurfacePlacement result;
++    result.point = {{fresh, realized}, binding};
++    // The keys of `old` are still present, so a target that lands on `old` itself is refused here.
++    if (Duplicate(result.point)) return refused(SurfaceRefusal::Duplicate, walk);
++    if (mixed && geometry.FrozenSeamPoint(binding, mobility))
++      return refused(SurfaceRefusal::Feature, walk, SU2NativeGeometry::FrozenSeamChanged);
++    result.walk = walk;
++    return result;
++  }
++
+   std::shared_ptr<const PlanarReference> original;
+   const SU2Native3D::BoundaryParameterState& state;
+   Walker walker;
+@@ -803,7 +881,67 @@ bool StateSurfaceGeometry::OnEntityFace(const SurfaceFace& face) const {
+   return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face));
+ }
+ 
+-bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
++SurfacePlacement StateSurfaceGeometry::Relocate(Id old, Point target, const std::vector<SurfaceFace>& fan, Id fresh) {
++  Scope timing(Operation::GeometryBound);
++  impl_->BeginQuery();
++  const QueryPeak query_peak(impl_->budget);
++  if (fan.empty()) return Refused(SurfaceRefusal::Ineligible);
++  // A sheet point has no feature trace on its fan edges; a trace here would need a feature replacement.
++  for (const auto& face : fan)
++    for (Id x : face.v)
++      if (x != old && impl_->Trace(EdgeKey(old, x)))
++        return Refused(SurfaceRefusal::Feature, "Native local surface move found a traced fan edge.");
++  const auto first = std::min_element(fan.begin(), fan.end(), [](const SurfaceFace& a, const SurfaceFace& b) {
++    return FaceKey(a.v) < FaceKey(b.v);
++  });
++  return impl_->Relocate(old, target, *first, fresh);
++}
++
++SurfaceSamples StateSurfaceGeometry::TrialSamples(const SurfaceFace& face, const BoundaryPoint& trial) {
++  Scope timing(Operation::GeometryBound);
++  impl_->budget.CheckTime();
++  const auto hits = impl_->walker.Samples(face, impl_->Corners(face, &trial));
++  SurfaceSamples samples;
++  for (size_t k = 0; k < hits.size(); ++k) {
++    samples.distances[k] = hits[k].distance;
++    samples.unconverged += !hits[k].converged;
++  }
++  return samples;
++}
++
++bool StateSurfaceGeometry::TrialOnEntityFace(const SurfaceFace& face, const BoundaryPoint& trial) const {
++  return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face, &trial));
++}
++
++size_t StateSurfaceGeometry::CallerCharge() const noexcept { return impl_->caller_bytes; }
++
++void StateSurfaceGeometry::SetCallerCharge(size_t bytes) noexcept { impl_->caller_bytes = bytes; }
++
++size_t StateSurfaceGeometry::OverlayBytes() const { return ResidentBytes(); }
++
++size_t StateSurfaceGeometry::ReferenceFacets() const { return impl_->state.Geometry().Reference().Facets().size(); }
++
++StateSurfaceGeometry::Pending StateSurfaceGeometry::PendingSnapshot() const {
++  return {impl_->pending_points, impl_->pending_removed, impl_->pending_traces, impl_->pending_erased};
++}
++
++std::array<size_t, 4> StateSurfaceGeometry::PendingQueues() const {
++  const auto& g = *impl_;
++  return {g.pending_points.size(), g.pending_points.capacity(), g.pending_removed.size(), g.pending_removed.capacity()};
++}
++
++bool StateSurfaceGeometry::ChargeFits(size_t charge) const { return impl_->Fits(charge); }
++
++size_t StateSurfaceGeometry::LastQueryCharge() const { return impl_->budget.caller_bytes; }
++
++bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) { return FaceWithinTolerance(face, nullptr); }
++
++bool StateSurfaceGeometry::TrialWithinTolerance(const SurfaceFace& face, const BoundaryPoint& trial) {
++  return FaceWithinTolerance(face, &trial);
++}
++
++// One face-bound query; a corner with the trial id resolves to the staged binding (design SM1 2.1).
++bool StateSurfaceGeometry::FaceWithinTolerance(const SurfaceFace& face, const BoundaryPoint* trial) {
+   Scope timing(Operation::GeometryBound);
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+@@ -811,7 +949,7 @@ bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
+   // Support selection depends on the first vertex. Match the rebuilt census inputs.
+   // Admission can change its traversal, so the rebuilt proof remains the gate.
+   const auto facet = state.Geometry().Canonical(face.facet);
+-  const auto corners = impl_->Corners({FaceOrder(face.v), facet});
++  const auto corners = impl_->Corners({FaceOrder(face.v), facet}, trial);
+   std::array<SurfaceBinding, 3> bindings;
+   std::array<Point, 3> points;
+   for (size_t k = 0; k < corners.size(); ++k) {
+diff --git a/Common/src/meson.build b/Common/src/meson.build
+index 4696036b3f..124aa596ee 100644
+--- a/Common/src/meson.build
++++ b/Common/src/meson.build
+@@ -57,6 +57,7 @@ accurate_sum_lib = static_library('SU2AccurateSum',
+                                          'adaptation/native_local/CNativeLocalContact3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DPass.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DCaps.cpp',
++                                         'adaptation/native_local/CNativeLocalCore3DMove.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DSurface.cpp',
+                                          'adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DShift.cpp']),
+diff --git a/UnitTests/Common/adaptation/native_local_fixture_access.hpp b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
+index b3243d43dc..c333622c35 100644
+--- a/UnitTests/Common/adaptation/native_local_fixture_access.hpp
++++ b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
+@@ -8,6 +8,7 @@
+ 
+ #include "catch.hpp"
+ #include "../../../Common/include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../Common/include/adaptation/CNativeGeometryCertificates3D.hpp"
+ 
+ #include <algorithm>
+ #include <iosfwd>
+@@ -109,6 +110,19 @@ struct SurfaceFixtureAccess {
+     return borders;
+   }
+ 
++  // Design SM1 fixtures: the surface-move step on a prepared mesh, and read access to its ledger inputs.
++  static void SurfaceMoves(Mesh& mesh, CoreOptions options, SurfaceGeometry& geometry, IdSequence& ids,
++                           size_t cell_limit, PassStats& stats, RemoteSurface* remote = nullptr) {
++    mesh.options_ = options;
++    const auto* certificates = SU2Native3D::geometry_certificates::active;
++    const Mesh::MoveBaseline baseline{geometry.OverlayBytes(),
++                                      certificates ? transfer_memory::Bytes(certificates->core) : 0};
++    mesh.SurfaceQualityWork(geometry, ids, cell_limit, stats, remote, baseline);
++  }
++  static size_t MeshBytes(const Mesh& mesh) { return mesh.MeshBytes(); }
++  static std::vector<Slot>& FreePoints(Mesh& mesh) { return mesh.free_points_; }
++  static std::vector<PointRow>& PointRows(Mesh& mesh) { return mesh.points_; }
++
+   static unsigned BadClass(const Mesh&, const Vertices&, Id point_base);
+   static bool HandoverBlocked(const Mesh& mesh, Vertices v) { return mesh.Blocked(v); }
+   static std::vector<Slot> AcceptedSplitStar(const Mesh&, const Node&);
+diff --git a/UnitTests/meson.build b/UnitTests/meson.build
+index 9f6f319eb0..eab636ae37 100644
+--- a/UnitTests/meson.build
++++ b/UnitTests/meson.build
+@@ -47,6 +47,7 @@ su2_cfd_tests = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DSurface_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DOperators_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DCaps_tests.cpp',
++                       'Common/adaptation/CNativeLocalCore3DMove_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DShift_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeBox_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeH_tests.cpp',

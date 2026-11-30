@@ -1,0 +1,14 @@
+{
+ "item": "SM1 surface point moves in the local core quality step",
+ "design": "reviewer_handoff/design/SM1_PLAN.md rev 11 (sha256 73cf5932...), released by Codex pass 11",
+ "status": "FAILED at the measurement stage (development build, frozen CL4 event-1 replay); not committed; source reverted to c8ec90767d",
+ "dev_binary": "test_driver sha256 prefix eb5a8d9fca8b2076 (Elements2 archive); code in SM1/dev_code",
+ "A_build691": {"root_s": 316.1, "quality_s": 96.2, "q_bad_entry": 858, "engine_quality_commits": 1455, "host_load": "5.2 -> 16.2"},
+ "B_sm1_dev": {"root_s": 380.6, "quality_s": 154.1, "q_bad_entry": 753, "engine_quality_commits": 1510, "host_load": "10.1 -> 7.9",
+   "core_moves_ranks_0_1_4": [30, 79, 25],
+   "dominant_refusals": "contact_remote (568-2027 per pass), progress (171-1706), validity (130-768), reverse (20-172); bound 0"},
+ "rank1_engine_quality": {"A": {"optimizer_trials": 204, "optimizer_s": 20, "topology_trials": 577, "geometry_bound_s": 21, "busy_s": 35.0},
+                          "B": {"optimizer_trials": 536, "optimizer_s": 55, "topology_trials": 4758, "geometry_bound_s": 45, "busy_s": 81.3}},
+ "cause": "Laplacian moves of surface points fix few bad cells (12 %) and the moved skin makes the remaining engine repairs harder (more optimizer and topology trials, more face bounds). The cause is in the proposal (R5): no wiring error.",
+ "fixture_notes": "Fixtures F1-F3/F7 not passed at stop: on a flat plate the core face bound fails when a moved point leaves its labelled facet; the existing sample walk cannot start from a neighbouring facet for a query on a feature edge (also with unchanged Samples)."
+}

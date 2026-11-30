@@ -1,0 +1,558 @@
+/*!
+ * \file CNativeLocalCore3DMove.cpp
+ * \brief Design SM1: surface point moves in the quality step of the local core.
+ *
+ * A bad cell that touches a movable surface point may be repaired by moving that point on the model surface toward
+ * the mean of its surface neighbours (the engine's move rung). A move is committed only when the whole star stays
+ * exactly valid, its worst margin strictly improves, every new physical face passes the step-C geometry tests and
+ * the step-C contact tests pass. The memory ledgers are described in reviewer_handoff/design/SM1_PLAN.md section 2.3.
+ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
+ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+ */
+#include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+#include "../../../include/adaptation/CNativeCurvedReference.hpp"
+#include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <optional>
+
+namespace SU2NativeLocal3D {
+namespace testing {
+std::atomic<int> move_fault_at{0};
+}  // namespace testing
+
+namespace {
+namespace cert = SU2Native3D::geometry_certificates;
+using transfer_memory::Add;
+using transfer_memory::GrowthBound;
+using transfer_memory::Mul;
+using Vec = SU2NativeCurved::Vec<3>;
+using SU2NativeCurved::detail::ClosestOnTriangle;
+using Refusal3 = SurfaceMoveRefusal;
+
+constexpr size_t SurfaceMoveStarLimit = 128;   // cells in the star of a moved point
+constexpr size_t SurfaceMoveLimit = 512;       // accepted moves per pass and rank
+constexpr size_t SurfaceMoveBoundQueries = 2048;  // face-bound queries per pass and rank
+constexpr unsigned SurfaceMoveRounds = 4;
+constexpr size_t StarCapacity = SurfaceMoveStarLimit + 1;
+constexpr size_t FanCapacity = 4 * StarCapacity;  // physical faces at the point, neighbours, caps, edits
+
+// The candidate shape of QualitySweep, whose per-cell slot the mesh model holds (Mesh::BytesPerCell).
+struct MoveCandidate {
+  double margin;
+  std::array<Id, 4> ids;
+  Slot cell;
+  bool operator<(const MoveCandidate& other) const {
+    return std::tie(margin, ids) < std::tie(other.margin, other.ids);
+  }
+};
+
+size_t Saturated(size_t a, size_t b) { return a > b ? a - b : 0; }
+
+double Clock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+
+Vec Coordinates(Point p) { return {p.x, p.y, p.z}; }
+
+template <class V>
+V Replace(V row, Slot from, Slot to) {
+  *std::find(row.begin(), row.end(), from) = to;
+  return row;
+}
+
+// Every per-move array at the star limit; each array is bounded by its capacity class (design SM1 2.3, ledger 3).
+size_t MoveScratchBytes() {
+  const size_t per_star = sizeof(Slot) + sizeof(SU2Native3D::DonorCell) + 2 * sizeof(Vertices) +
+                          4 * (sizeof(Face) + 6 * sizeof(void*));
+  const size_t per_fan = sizeof(Face) + 2 * sizeof(Slot) + sizeof(SurfaceFace) + 2 * sizeof(Slot) +
+                         sizeof(Vertices) + 2 * sizeof(Vec) + 8 * sizeof(void*);
+  return Add(GrowthBound(StarCapacity, per_star), GrowthBound(FanCapacity, per_fan),
+             GrowthBound(StarCapacity, 2 * sizeof(void*) + 64 + sizeof(Vertices) + 16 * sizeof(int32_t)));
+}
+
+// Four overlay nodes per move: created point, removed id, support key and coordinate key.
+constexpr size_t OverlayMoveBytes = 4 * (sizeof(BoundaryPoint) + sizeof(Id) + 4 * sizeof(void*) + 64);
+
+// Bytes of the largest certificate buffer that `records` more pushes can cause under Event::Push's growth rule,
+// old plus new buffer at the last growth, minus the current buffer.
+size_t CertificateAllowance(size_t records) {
+  const auto* event = cert::active;
+  if (!event || !records) return 0;
+  size_t size = event->core.size(), capacity = event->core.capacity(), previous = capacity;
+  const size_t target = Add(size, records);
+  while (capacity < target) {
+    previous = capacity;
+    capacity = std::max<size_t>(8, Add(capacity, capacity / 2 + 1));
+  }
+  const size_t peak = Mul(Add(previous, capacity), sizeof(cert::Record));
+  return Saturated(peak, Mul(event->core.capacity(), sizeof(cert::Record)));
+}
+
+size_t CertificateBytes() { return cert::active ? transfer_memory::Bytes(cert::active->core) : 0; }
+
+// Restores the geometry caller charge and the certificate extra charge, never throwing (design SM1 2.3).
+class ChargeGuard {
+ public:
+  explicit ChargeGuard(SurfaceGeometry& geometry)
+      : geometry_(geometry), charge_(geometry.CallerCharge()),
+        extra_(cert::active ? &cert::active->core_live_extra : nullptr), saved_extra_(extra_ ? *extra_ : 0) {
+    if (extra_) *extra_ = 0;
+  }
+  ~ChargeGuard() noexcept {
+    geometry_.SetCallerCharge(charge_);
+    if (extra_) *extra_ = saved_extra_;
+  }
+  size_t Base() const { return charge_; }
+  ChargeGuard(const ChargeGuard&) = delete;
+  ChargeGuard& operator=(const ChargeGuard&) = delete;
+
+ private:
+  SurfaceGeometry& geometry_;
+  size_t charge_;
+  size_t* extra_;
+  size_t saved_extra_;
+};
+
+bool RemoteDisjoint(ContactContext& contact, const std::vector<Vertices>& caps) {
+  return !contact.remote || std::none_of(caps.begin(), caps.end(), [&](const auto& cap) {
+    return contact.remote->Near(contact.index.Bounds(cap));
+  });
+}
+
+Refusal3 FromPlacement(SurfaceRefusal refusal) {
+  switch (refusal) {
+    case SurfaceRefusal::Protected: return Refusal3::Protected;
+    case SurfaceRefusal::Feature: return Refusal3::Feature;
+    case SurfaceRefusal::Walk: return Refusal3::Walk;
+    case SurfaceRefusal::Duplicate: return Refusal3::Duplicate;
+    default: return Refusal3::Ineligible;
+  }
+}
+}  // namespace
+
+// The state of SM1 in one pass: the charges of ledger 3 and the functional limits.
+struct Mesh::MoveLedger {
+  size_t base = 0;         // geometry caller charge set by the core before RunPass
+  size_t reservation = 0;  // R, the step-C surface reservation admitted for the pass
+  size_t cell_limit = 0;
+  size_t facets = 0;       // reference facets (bounds one walk and one support search)
+  MoveBaseline baseline;
+  size_t moves = 0, bound_queries = 0;  // functional counts, independent of the print-only counters
+  size_t candidate_bytes = 0;
+  bool stopped = false;
+  size_t RemainingMoves() const { return SurfaceMoveLimit - moves; }
+  size_t RemainingBounds() const { return SurfaceMoveBoundQueries - bound_queries; }
+};
+
+// The staged move of one point at one step.
+struct Mesh::MoveTrial {
+  Slot p = NoSlot;
+  Id id = 0;
+  std::vector<Slot> star;
+  std::vector<PhysicalFace> uses;      // physical faces of the star that contain p
+  std::vector<Slot> neighbors;         // all star vertices other than p
+  std::vector<Slot> surface_neighbors;
+  std::vector<SU2Native3D::DonorCell> donors;
+  double worst_before = 0;
+  SurfacePlacement placement;
+};
+
+bool Mesh::BoundedStar(Slot point, size_t limit, std::vector<Slot>& star) const {
+  star.clear();
+  const auto start = points_[point].incident;
+  if (start == NoSlot) return true;
+  star.push_back(start);
+  for (size_t i = 0; i < star.size(); ++i) {
+    const auto& cell = cells_[star[i]];
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto n = cell.neighbors[k];
+      if (cell.vertices[k] == point || n < 0) continue;
+      const auto neighbor = static_cast<Slot>(n);
+      if (std::find(star.begin(), star.end(), neighbor) != star.end()) continue;
+      if (star.size() == limit) return false;
+      star.push_back(neighbor);
+    }
+  }
+  std::sort(star.begin(), star.end(),
+            [this](Slot a, Slot b) { return Key(cells_[a].vertices) < Key(cells_[b].vertices); });
+  return true;
+}
+
+size_t Mesh::MeshBytes() const {
+  using transfer_memory::Bytes;
+  return Add(Bytes(points_), Bytes(cells_), Bytes(bindings_), Bytes(free_cells_), Bytes(free_points_),
+             Bytes(free_bindings_), Bytes(erased_ids_), Bytes(frozen_), Bytes(work_points_),
+             Mul(collapse_refusals_.size(), sizeof(decltype(collapse_refusals_)::value_type) + 4 * sizeof(void*)));
+}
+
+// Round admission (design SM1 2.3, checks (a) and (b)); `spare` projects the one spare point row.
+bool Mesh::AdmitMoveRound(SurfaceGeometry& geometry, MoveLedger& ledger, bool spare) const {
+  const size_t m = ledger.RemainingMoves();
+  const auto queues = geometry.PendingQueues();
+  const size_t pending = Add(Saturated(GrowthBound(Add(queues[0], m), sizeof(Id)), Mul(queues[1], sizeof(Id))),
+                             Saturated(GrowthBound(Add(queues[2], m), sizeof(Id)), Mul(queues[3], sizeof(Id))));
+  const size_t scratch = Add(MoveScratchBytes(), Mul(4, GrowthBound(ledger.facets, sizeof(Id))));
+  const size_t footprint = Add(scratch, Mul(m, OverlayMoveBytes), pending);
+  const size_t retained = Add(Saturated(geometry.OverlayBytes(), ledger.baseline.overlay),
+                              Saturated(CertificateBytes(), ledger.baseline.certificates));
+  // (a) Everything SM1 can leave live stays inside the step-C reservation.
+  const auto whole = Add(footprint, CertificateAllowance(ledger.RemainingBounds()), retained);
+  if (whole == SIZE_MAX || whole > ledger.reservation) return false;
+  // (b) The query ledger, with the spare row's old plus replacement buffers when one is needed.
+  size_t mesh = MeshBytes();
+  if (spare) {
+    if (points_.size() + 1 > Mul(4, ledger.cell_limit)) return false;
+    if (points_.size() == points_.capacity()) mesh = Add(mesh, GrowthBound(points_.size() + 1, sizeof(PointRow)));
+    if (free_points_.size() == free_points_.capacity())
+      mesh = Add(mesh, GrowthBound(free_points_.size() + 1, sizeof(Slot)));
+  }
+  const auto charge = Add(ledger.base, mesh, ledger.candidate_bytes, footprint);
+  if (charge == SIZE_MAX || !geometry.ChargeFits(charge)) return false;
+  geometry.SetCallerCharge(charge);
+  return true;
+}
+
+SurfaceMoveRefusal Mesh::TryMove(MoveTrial& trial, SurfaceGeometry& geometry, ContactContext& contact,
+                                 MoveLedger& ledger, SurfaceCounters& stats) {
+  const auto p = trial.p;
+  // Stage q in the spare slot, keeping the previous row for the restore (as SplitSurface).
+  if (free_points_.empty()) throw std::logic_error("Native local surface move has no spare point slot.");
+  const Slot q = free_points_.back();
+  const auto previous = points_[q];
+  auto staged = points_[p];
+  staged.node = trial.placement.point.node;
+  staged.incident = NoSlot;
+  staged.surface = true;
+  staged.removed = false;
+  auto* certificates = cert::active;
+  const auto certificate_start = certificates ? certificates->core.size() : 0;
+  const auto restore = [&] {
+    points_[q] = previous;
+    if (certificates) certificates->core.resize(certificate_start);
+  };
+  points_[q] = staged;
+  std::vector<Vertices> fresh;
+  Plan plan;
+  try {
+    const auto refuse = [&](Refusal3 refusal) {
+      restore();
+      return refusal;
+    };
+    // a. Tensor at the new position.
+    auto& moved = points_[q];
+    if (!SampleMovedTensorFloat(trial.donors, moved.node.p, moved.tensor)) return refuse(Refusal3::Numeric);
+    try {
+      SU2Native3D::ValidateTensor(moved.tensor);
+    } catch (const std::invalid_argument&) {
+      return refuse(Refusal3::Numeric);
+    }
+    // b. Fresh cells keep every star cell with p replaced by q.
+    fresh.reserve(trial.star.size());
+    for (auto cell : trial.star) fresh.push_back(Replace(cells_[cell].vertices, p, q));
+    if (std::any_of(fresh.begin(), fresh.end(), [&](const Vertices& v) { return !TrialPositive(v); }))
+      return refuse(Refusal3::Validity);
+    // c. Every new edge stays inside the length band.
+    for (auto x : trial.neighbors) {
+      double length;
+      try {
+        length = Length(points_[q], points_[x]);
+      } catch (const std::runtime_error&) {
+        return refuse(Refusal3::Validity);
+      }
+      if (!(length <= LongEdge) || !(length >= HandoverMetricEdge)) return refuse(Refusal3::Size);
+    }
+    // d. The worst margin of the star strictly rises.
+    double worst_after = std::numeric_limits<double>::infinity();
+    try {
+      for (const auto& v : fresh) worst_after = std::min(worst_after, Margin(v));
+    } catch (const std::runtime_error&) {
+      return refuse(Refusal3::Numeric);
+    }
+    if (!(worst_after > trial.worst_before)) return refuse(Refusal3::Progress);
+    // e. New physical faces stay thicker than the geometry resolution.
+    const double limit = geometry.Limit();
+    std::vector<std::array<Vec, 3>> old_faces, new_faces;
+    old_faces.reserve(trial.uses.size());
+    new_faces.reserve(trial.uses.size());
+    for (const auto use : trial.uses) {
+      const auto face = OrientedFace(cells_[use.cell].vertices, use.face);
+      std::array<Vec, 3> before{}, after{};
+      for (unsigned k = 0; k < 3; ++k) {
+        before[k] = Coordinates(points_[face[k]].node.p);
+        after[k] = Coordinates(points_[face[k] == p ? q : face[k]].node.p);
+      }
+      const auto at = [](const Vec& v) { return Point{v[0], v[1], v[2]}; };
+      if (!(SmallestAltitude(at(after[0]), at(after[1]), at(after[2])) >= limit)) return refuse(Refusal3::Near);
+      old_faces.push_back(before);
+      new_faces.push_back(after);
+    }
+    // f. Reverse screen: the old fan stays within the geometry limit of the new fan; the final proof is the gate.
+    const auto near_new = [&](const Vec& w) {
+      double nearest = std::numeric_limits<double>::infinity();
+      for (const auto& f : new_faces) {
+        double u, v;
+        const auto c = ClosestOnTriangle(w, f[0], f[1], f[2], u, v);
+        nearest = std::min(nearest, std::hypot(w[0] - c[0], w[1] - c[1], w[2] - c[2]));
+      }
+      return nearest <= limit;
+    };
+    const auto old_p = Coordinates(points_[p].node.p);
+    if (!near_new(old_p)) return refuse(Refusal3::Reverse);
+    for (auto x : trial.surface_neighbors) {
+      const auto xp = Coordinates(points_[x].node.p);
+      if (!near_new({0.5 * (old_p[0] + xp[0]), 0.5 * (old_p[1] + xp[1]), 0.5 * (old_p[2] + xp[2])}))
+        return refuse(Refusal3::Reverse);
+    }
+    for (const auto& f : old_faces)
+      if (!near_new({(f[0][0] + f[1][0] + f[2][0]) / 3, (f[0][1] + f[1][1] + f[2][1]) / 3,
+                     (f[0][2] + f[1][2] + f[2][2]) / 3}))
+        return refuse(Refusal3::Reverse);
+    // g. The replacement plan, exact.
+    std::vector<ReplacedFace> edits;
+    edits.reserve(trial.uses.size());
+    for (const auto use : trial.uses) edits.push_back({use.cell, use.face, p, NoSlot, q});
+    plan = Prepare(trial.star, fresh, edits);
+    if (!plan.Accepted()) return refuse(Refusal3::Topology);
+    if (plan.fresh.size() != plan.old.size()) throw std::logic_error("Native local surface move changed the cell count.");
+    if (!ExactlyPositive(plan)) return refuse(Refusal3::Validity);
+    // h. Contact: outward caps against remote surfaces, new cells against new and kept cells.
+    std::vector<Vertices> caps;
+    for (const auto use : trial.uses) {
+      auto cap = Replace(cells_[use.cell].vertices, p, q);
+      cap[use.face] = p;
+      if (Positive(cap)) caps.push_back(cap);
+    }
+    if (!RemoteDisjoint(contact, caps)) return refuse(Refusal3::ContactRemote);
+    if (!contact.index.NewCellsDisjoint(fresh, stats, false) ||
+        !contact.index.KeptCellsDisjoint(fresh, plan.old, stats, false))
+      return refuse(Refusal3::Contact);
+    // i. Geometry of every new physical face with the staged binding: samples, entity, then the face bound.
+    std::vector<SurfaceFace> children;
+    children.reserve(trial.uses.size());
+    for (const auto use : trial.uses) {
+      auto child = SurfaceFaceAt(use);
+      *std::find(child.v.begin(), child.v.end(), trial.id) = staged.node.id;
+      children.push_back(child);
+    }
+    const auto& point = trial.placement.point;
+    for (const auto& child : children) {
+      const auto samples = geometry.TrialSamples(child, point);
+      const auto allowed = geometry.Limit(child);
+      if (!std::all_of(samples.distances.begin(), samples.distances.end(),
+                       [&](double d) { return std::isfinite(d) && d <= allowed; }))
+        return refuse(Refusal3::Distance);
+    }
+    for (const auto& child : children)
+      if (!geometry.TrialOnEntityFace(child, point)) return refuse(Refusal3::Entity);
+    if (ledger.RemainingBounds() < children.size()) return refuse(Refusal3::Budget);
+    ledger.bound_queries += children.size();
+    stats.m_bound_queries += children.size();
+    int query = 0;
+    for (const auto& child : children) {
+      ++query;
+      const int fault = testing::move_fault_at.load();
+      if (fault < 0 && query == -fault) throw std::length_error("SM1 fixture: injected budget exhaustion.");
+      if (fault > 0 && query == fault) return refuse(Refusal3::Bound);
+      if (!geometry.TrialWithinTolerance(child, point)) return refuse(Refusal3::Bound);
+    }
+  } catch (...) {
+    restore();
+    throw;
+  }
+  // Commit. From here an exception aborts the private pass collectively (NativeRemeshRun.inc).
+  RememberWorkPoints(plan);
+  free_points_.pop_back();
+  points_[q].incident = NoSlot;
+  const auto slots = Commit(plan, sweep_);
+  if (!points_[p].removed) throw std::logic_error("Native local surface move kept the old point.");
+  contact.index.Committed(slots, stats, false);
+  for (auto& row : frozen_)
+    if (row.slot == p) row = {q, points_[q].node, points_[q].tensor};
+  geometry.Remove(trial.id);
+  geometry.Accept(std::move(trial.placement));
+  ++ledger.moves;
+  return Refusal3::None;
+}
+
+SurfaceMoveRefusal Mesh::MoveSurfacePoint(Slot p, SurfaceGeometry& geometry, IdSequence& point_ids,
+                                          SurfaceCounters& stats, ContactContext& contact, MoveLedger& ledger) {
+  const auto& row = points_[p];
+  if (!row.surface || row.border || row.removed || row.unresolved) return Refusal3::Ineligible;
+  if (ledger.RemainingMoves() == 0) return Refusal3::Limit;
+  const auto id = row.node.id;
+  if (geometry.Dimension(id) != 2) return Refusal3::Protected;
+  if (geometry.FrozenSeamPoint(id)) return Refusal3::Feature;
+
+  MoveTrial trial;
+  trial.p = p;
+  trial.id = id;
+  trial.star.reserve(StarCapacity);
+  if (!BoundedStar(p, StarCapacity - 1, trial.star)) return Refusal3::Memory;
+  if (trial.star.empty() || Blocked(trial.star) ||
+      std::any_of(trial.star.begin(), trial.star.end(), [&](Slot c) { return cells_[c].stamp == sweep_; }))
+    return Refusal3::Ineligible;
+
+  // The fan: physical faces of the star that contain p, and the neighbour lists (sorted by id).
+  const auto by_id = [this](Slot a, Slot b) { return points_[a].node.id < points_[b].node.id; };
+  trial.uses.reserve(FanCapacity);
+  trial.neighbors.reserve(FanCapacity);
+  trial.surface_neighbors.reserve(FanCapacity);
+  std::vector<SurfaceFace> fan;
+  fan.reserve(FanCapacity);
+  for (auto cell : trial.star) {
+    const auto& c = cells_[cell];
+    for (unsigned k = 0; k < 4; ++k) {
+      if (c.vertices[k] != p) trial.neighbors.push_back(c.vertices[k]);
+      if (c.neighbors[k] != Physical || c.vertices[k] == p) continue;
+      trial.uses.push_back({cell, k});
+      fan.push_back(SurfaceFaceAt({cell, k}));
+      for (auto v : OrientedFace(c.vertices, k))
+        if (v != p) trial.surface_neighbors.push_back(v);
+    }
+  }
+  for (auto* list : {&trial.neighbors, &trial.surface_neighbors}) {
+    std::sort(list->begin(), list->end(), by_id);
+    list->erase(std::unique(list->begin(), list->end()), list->end());
+  }
+  if (trial.uses.empty() || trial.surface_neighbors.empty()) return Refusal3::Ineligible;
+  if (ledger.RemainingBounds() < trial.uses.size()) return Refusal3::Budget;
+
+  long double mean[3] = {0, 0, 0};
+  for (auto x : trial.surface_neighbors) {
+    mean[0] += points_[x].node.p.x;
+    mean[1] += points_[x].node.p.y;
+    mean[2] += points_[x].node.p.z;
+  }
+  for (auto& value : mean) value /= trial.surface_neighbors.size();
+  trial.donors.reserve(trial.star.size());
+  for (auto cell : trial.star) {
+    SU2Native3D::DonorCell donor;
+    donor.cell.id = cells_[cell].id;
+    for (unsigned k = 0; k < 4; ++k) {
+      donor.cell.v[k] = points_[cells_[cell].vertices[k]].node;
+      donor.sensor[k] = points_[cells_[cell].vertices[k]].tensor;
+    }
+    trial.donors.push_back(donor);
+  }
+  trial.worst_before = Worst(trial.star);
+
+  auto last = Refusal3::Ineligible;
+  const auto origin = row.node.p;
+  for (long double step : {1.L, .5L, .25L}) {
+    const Point target{double(origin.x + step * (mean[0] - origin.x)), double(origin.y + step * (mean[1] - origin.y)),
+                       double(origin.z + step * (mean[2] - origin.z))};
+    trial.placement = geometry.Relocate(id, target, fan, point_ids.Peek());
+    if (!trial.placement.Accepted()) {
+      last = FromPlacement(trial.placement.refusal);
+      ++stats.m_refusals[static_cast<size_t>(last)];
+      if (last == Refusal3::Protected || last == Refusal3::Feature) break;  // the same at every step
+      continue;
+    }
+    last = TryMove(trial, geometry, contact, ledger, stats);
+    if (last == Refusal3::None) {
+      point_ids.Take();
+      return last;
+    }
+    ++stats.m_refusals[static_cast<size_t>(last)];
+  }
+  return last;
+}
+
+void Mesh::SurfaceQualityWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                              RemoteSurface* remote, const MoveBaseline& baseline) {
+  if (options_.outward_collapses && allow_border_ && !remote)
+    throw std::invalid_argument("Native local surface moves require a remote surface set in a parallel pass.");
+  const auto begin = Clock(stats.report);
+  auto& counters = stats.surface;
+  const ChargeGuard guard(geometry);  // core_live_extra = 0 for all of SM1; both restored on exit
+  MoveLedger ledger;
+  ledger.base = guard.Base();
+  ledger.reservation = SurfaceArrayBytes(cell_limit, true);
+  ledger.cell_limit = cell_limit;
+  ledger.facets = geometry.ReferenceFacets();
+  ledger.baseline = baseline;
+  for (unsigned round = 1; round <= SurfaceMoveRounds && !ledger.stopped; ++round) {
+    if (ledger.RemainingMoves() == 0 || ledger.RemainingBounds() < 3) break;
+    const bool spare = free_points_.empty();
+    ledger.candidate_bytes = 0;
+    if (!AdmitMoveRound(geometry, ledger, spare)) {
+      counters.m_skipped_memory = 1;
+      break;
+    }
+    if (spare) {
+      PointRow row;
+      row.removed = true;
+      points_.push_back(row);
+      free_points_.push_back(static_cast<Slot>(points_.size() - 1));
+    }
+    ++sweep_;
+    size_t moved = 0;
+    {
+      // The candidates: bad cells with at least one eligible surface point, in the QualitySweep order.
+      const auto eligible = [this](Slot v) {
+        const auto& pt = points_[v];
+        return pt.surface && !pt.border && !pt.removed && !pt.unresolved;
+      };
+      size_t count = 0;
+      for (Slot cell = 0; cell < cells_.size(); ++cell) {
+        const auto& c = cells_[cell];
+        if (c.live && std::any_of(c.vertices.begin(), c.vertices.end(), eligible) && !Blocked(c.vertices) &&
+            Margin(c.vertices) < BadMargin)
+          ++count;
+      }
+      std::vector<MoveCandidate> candidates;
+      candidates.reserve(count);
+      for (Slot cell = 0; cell < cells_.size(); ++cell) {
+        const auto& c = cells_[cell];
+        if (!c.live || !std::any_of(c.vertices.begin(), c.vertices.end(), eligible) || Blocked(c.vertices)) continue;
+        const double margin = Margin(c.vertices);
+        if (margin < BadMargin) candidates.push_back({margin, Key(c.vertices), cell});
+      }
+      std::sort(candidates.begin(), candidates.end());
+      ledger.candidate_bytes = transfer_memory::Bytes(candidates);
+      if (!AdmitMoveRound(geometry, ledger, false)) {
+        counters.m_skipped_memory = 1;
+        ledger.stopped = true;
+      }
+      if (stats.report) counters.m_candidates += candidates.size();
+      std::optional<LocalContactIndex> index;
+      if (!ledger.stopped) index.emplace(*this, ContactFreshLimit, stats.report ? &counters : nullptr);
+      std::optional<ContactContext> contact;
+      if (index) contact.emplace(ContactContext{*index, remote});
+      for (const auto& candidate : candidates) {
+        if (ledger.stopped) break;
+        const auto& c = cells_[candidate.cell];
+        if (!c.live || c.stamp == sweep_ || Key(c.vertices) != candidate.ids) continue;
+        auto points = c.vertices;
+        std::sort(points.begin(), points.end(),
+                  [this](Slot a, Slot b) { return points_[a].node.id < points_[b].node.id; });
+        for (auto v : points) {
+          if (!eligible(v)) continue;
+          const auto refusal = MoveSurfacePoint(v, geometry, point_ids, counters, *contact, ledger);
+          // The charge follows every trial (commits and refusals can change capacities), before the next query.
+          if (!AdmitMoveRound(geometry, ledger, false)) {
+            counters.m_skipped_memory = 1;
+            ledger.stopped = true;
+          }
+          if (refusal == Refusal3::None) {
+            ++moved;
+            break;
+          }
+          if (refusal == Refusal3::Limit || refusal == Refusal3::Budget || ledger.stopped) break;
+        }
+      }
+    }
+    geometry.SetCallerCharge(ledger.base);
+    if (stats.report) {
+      ++counters.m_rounds;
+      counters.m_moves += moved;
+      if (!counters.m_changes.empty()) counters.m_changes += ',';
+      counters.m_changes += std::to_string(moved);
+    }
+    if (!moved) break;
+    QualityWork(point_ids, cell_limit, stats);
+  }
+  if (stats.report) counters.seconds_m = Clock(true) - begin;
+}
+}  // namespace SU2NativeLocal3D

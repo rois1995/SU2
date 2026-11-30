@@ -1,0 +1,594 @@
+/*!
+ * \file CNativeLocalCore3DMove_tests.cpp
+ * \brief Surface point moves of the native local core quality step (design SM1, fixtures F1-F7).
+ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
+ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+ */
+#include "native_local_fixture_access.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalContact3D.hpp"
+#include "../../../Common/include/adaptation/CNativeEngine3D.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <vector>
+
+namespace {
+using namespace SU2Native3D;
+namespace local = SU2NativeLocal3D;
+namespace cert = SU2Native3D::geometry_certificates;
+using local::SurfaceFixtureAccess;
+using Tet = std::array<size_t, 4>;
+
+constexpr size_t Ceiling = size_t(1) << 28;
+constexpr size_t CellLimit = size_t(1) << 16;
+
+SU2NativeGeometry::AtlasBudget Atlas() { return {size_t(1) << 29, Ceiling, 4096}; }
+
+Face FaceAt(const Cell& cell, unsigned face) {
+  constexpr unsigned order[4][3]{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
+  return {cell.v[order[face][0]].id, cell.v[order[face][1]].id, cell.v[order[face][2]].id};
+}
+
+Face Sorted(Face face) {
+  std::sort(face.begin(), face.end());
+  return face;
+}
+
+// A slab [0,nx] x [0,ny] x [0,1] of Kuhn tetrahedra; the point id is its index.
+struct Slab {
+  size_t nx, ny;
+  std::vector<Point> points;
+  std::vector<Tet> tets;
+  size_t Index(size_t i, size_t j, size_t k) const { return i + (nx + 1) * (j + (ny + 1) * k); }
+};
+
+Slab MakeSlab(size_t nx, size_t ny) {
+  Slab slab{nx, ny, {}, {}};
+  for (size_t k = 0; k <= 1; ++k)
+    for (size_t j = 0; j <= ny; ++j)
+      for (size_t i = 0; i <= nx; ++i) slab.points.push_back({double(i), double(j), double(k)});
+  constexpr std::array<size_t, 6> ring{1, 2, 3, 7, 4, 5};
+  for (size_t j = 0; j < ny; ++j)
+    for (size_t i = 0; i < nx; ++i) {
+      const std::array<size_t, 8> v{slab.Index(i, j, 0),     slab.Index(i + 1, j, 0), slab.Index(i + 1, j + 1, 0),
+                                    slab.Index(i, j + 1, 0), slab.Index(i, j, 1),     slab.Index(i + 1, j, 1),
+                                    slab.Index(i + 1, j + 1, 1), slab.Index(i, j + 1, 1)};
+      for (size_t r = 0; r < ring.size(); ++r) slab.tets.push_back({v[0], v[6], v[ring[r]], v[ring[(r + 1) % 6]]});
+    }
+  return slab;
+}
+
+// Owned rows with an isotropic metric; every boundary face gets its own facet id.
+Owned Bind(const Slab& slab, double metric = 1) {
+  Owned owned;
+  std::map<Face, std::vector<std::pair<Id, unsigned>>> uses;
+  for (const auto& tet : slab.tets) {
+    OwnedCell row;
+    row.cell.id = owned.size() + 1;
+    row.sensor_present = true;
+    row.sensor.fill({metric, 0, 0, metric, 0, metric});
+    for (unsigned k = 0; k < 4; ++k) row.cell.v[k] = {tet[k], slab.points.at(tet[k])};
+    auto& nodes = row.cell.v;
+    if (Orientation(nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p) < 0) std::swap(nodes[0], nodes[1]);
+    REQUIRE(Orientation(nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p) > 0);
+    for (unsigned f = 0; f < 4; ++f) uses[Sorted(FaceAt(row.cell, f))].emplace_back(row.cell.id, f);
+    owned.emplace(row.cell.id, row);
+  }
+  Id facet = 1;
+  for (const auto& entry : uses) {
+    REQUIRE(entry.second.size() <= 2);
+    if (entry.second.size() != 1) continue;
+    const auto [id, face] = entry.second.front();
+    owned.at(id).physical[face] = {true, facet++};
+  }
+  return owned;
+}
+
+double WorstAround(const Owned& owned, Id point) {
+  double worst = std::numeric_limits<double>::infinity();
+  for (const auto& entry : owned)
+    for (const auto& node : entry.second.cell.v)
+      if (node.id == point) worst = std::min(worst, local::NodalMargin(entry.second));
+  return worst;
+}
+
+// Moves `point` along the bottom plane toward `target` until a cell around it is bad (margin < 1), keeping every cell
+// positive. Returns the worst margin around the point.
+double MakeBad(Owned& owned, Id point, Point target) {
+  const auto start = [&] {
+    for (const auto& entry : owned)
+      for (const auto& node : entry.second.cell.v)
+        if (node.id == point) return node.p;
+    FAIL("missing point");
+    return Point{};
+  }();
+  for (int step = 1; step <= 19; ++step) {
+    const double t = step / 20.;
+    const Point p{start.x + t * (target.x - start.x), start.y + t * (target.y - start.y), start.z};
+    auto trial = owned;
+    bool positive = true;
+    for (auto& entry : trial) {
+      auto& nodes = entry.second.cell.v;
+      for (auto& node : nodes)
+        if (node.id == point) node.p = p;
+      positive = positive && Orientation(nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p) > 0;
+    }
+    if (!positive) break;
+    if (WorstAround(trial, point) < 1) {
+      owned = trial;
+      return WorstAround(owned, point);
+    }
+  }
+  FAIL("no bad, valid displacement found");
+  return 0;
+}
+
+std::vector<SurfaceFace> SurfaceOf(const Owned& owned) {
+  std::vector<SurfaceFace> result;
+  for (const auto& entry : owned)
+    for (unsigned f = 0; f < 4; ++f)
+      if (entry.second.physical[f].present) result.push_back({FaceAt(entry.second.cell, f), entry.second.physical[f].facet});
+  return result;
+}
+
+// The reference of the slab's skin. With `refine`, every bottom face (z = 0) is split 1 -> 3 at its centroid, so the
+// three corners of a mesh face share no reference facet (the multi-facet walk case of design SM1 F1).
+std::shared_ptr<const PlanarReference> Reference(const Owned& owned, bool refine) {
+  const auto surface = SurfaceOf(owned);
+  std::map<Id, Node> nodes;
+  for (const auto& entry : owned)
+    for (const auto& node : entry.second.cell.v) nodes.emplace(node.id, node);
+  std::vector<Facet> facets;
+  std::map<Id, double> errors;
+  for (const auto& face : surface) {
+    const std::array<Node, 3> corner{nodes.at(face.v[0]), nodes.at(face.v[1]), nodes.at(face.v[2])};
+    const bool bottom = corner[0].p.z == 0 && corner[1].p.z == 0 && corner[2].p.z == 0;
+    if (!refine || !bottom) {
+      facets.push_back({face.facet, 0, {corner[0], corner[1], corner[2]}});
+      errors.emplace(face.facet, 1e-12);
+      continue;
+    }
+    const Node middle{1000 + face.facet, {(corner[0].p.x + corner[1].p.x + corner[2].p.x) / 3,
+                                          (corner[0].p.y + corner[1].p.y + corner[2].p.y) / 3, 0}};
+    for (unsigned k = 0; k < 3; ++k) {
+      const Id id = face.facet + 10000 * k;
+      facets.push_back({id, 0, {corner[k], corner[(k + 1) % 3], middle}});
+      errors.emplace(id, 1e-12);
+    }
+  }
+  auto definition = std::make_shared<PlanarReference>(facets);
+  auto mapped = std::make_shared<SU2NativeGeometry::MappedFacetReference>(definition, errors, 71, SIZE_MAX, false);
+  auto budget = Atlas();
+  std::string reason;
+  SU2NativeGeometry::MobilityPolicy policy;
+  INFO(reason);
+  REQUIRE(mapped->BuildMobilityPolicy(45, {{0, 2}}, policy, budget, reason));
+  BoundaryPoints points;
+  for (const auto& [id, node] : nodes) points.emplace(id, BoundaryPoint{node, mapped->Vertex(id)});
+  const BoundaryParameterState initial(mapped, points, surface, 1, Ceiling, 0, {}, policy, &budget);
+  const auto entity = initial.WithEntityGeometry(1e-4, budget, Ceiling);
+  return PlanarReference::WithParameters(definition, entity);
+}
+
+local::CoreOptions MoveOptions() {
+  local::CoreOptions options;
+  options.outward_collapses = true;
+  options.surface_moves = true;
+  return options;
+}
+
+local::Slot SlotOf(const local::Mesh& mesh, Id id) {
+  const auto& points = mesh.Points();
+  const auto found = std::find_if(points.begin(), points.end(), [&](const auto& p) { return !p.removed && p.node.id == id; });
+  return found == points.end() ? local::NoSlot : static_cast<local::Slot>(found - points.begin());
+}
+
+// Everything a refused move must leave as it was.
+struct State {
+  std::vector<std::tuple<Id, std::array<double, 3>, bool, bool>> points;
+  std::vector<std::tuple<local::Vertices, std::array<int32_t, 4>, bool>> cells;
+  std::vector<std::pair<local::Slot, Id>> frozen;
+  Id next_id = 0;
+  local::StateSurfaceGeometry::Pending pending;
+  size_t certificates = 0;
+  bool operator==(const State& o) const {
+    return points == o.points && cells == o.cells && frozen == o.frozen && next_id == o.next_id &&
+           pending.points == o.pending.points && pending.removed == o.pending.removed &&
+           pending.traces == o.pending.traces && pending.erased == o.pending.erased && certificates == o.certificates;
+  }
+};
+
+State Capture(const local::Mesh& mesh, local::IdSequence ids, const local::StateSurfaceGeometry& geometry) {
+  State state;
+  for (const auto& p : mesh.Points()) {
+    if (p.removed && p.node.id == 0 && p.incident == local::NoSlot) continue;  // the spare row of a move round
+    state.points.emplace_back(p.node.id, std::array<double, 3>{p.node.p.x, p.node.p.y, p.node.p.z}, p.removed,
+                              p.surface);
+  }
+  for (const auto& c : mesh.Cells()) state.cells.emplace_back(c.vertices, c.neighbors, c.live);
+  for (const auto& f : SurfaceFixtureAccess::Frozen(mesh)) state.frozen.emplace_back(f.slot, f.node.id);
+  state.next_id = ids.Peek();
+  state.pending = geometry.PendingSnapshot();
+  state.certificates = cert::active ? cert::active->core.size() : 0;
+  return state;
+}
+
+bool SamePoint(Point a, Point b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+// The plate case shared by F1-F3 and F7: a 4 x 4 slab whose bottom point (2, 2, 0) is pushed toward (3, 2, 0) until a
+// cell is bad. The point and its fan stay away from the box edges (feature curves), where the existing sample walk
+// cannot start from a neighbouring facet.
+struct PlateCase {
+  Slab slab = MakeSlab(4, 4);
+  Id center = Id(slab.Index(2, 2, 0));
+  Owned owned = Bind(slab, 0.5);  // every surface edge stays below LongEdge, so no point is unresolved
+  double worst_before = MakeBad(owned, center, {3, 2, 0});
+};
+}  // namespace
+
+TEST_CASE("SM1 F1 a bad surface cell is repaired by moving its sheet point on a multi-facet plate", "[.][SM1]") {
+  PlateCase plate;
+  CHECK(plate.worst_before < 1);
+  const auto reference = Reference(plate.owned, false);
+  local::StateSurfaceGeometry geometry(reference, Atlas());
+  local::Mesh mesh(plate.owned, false);
+  local::IdSequence ids(1000000, 0, 1);
+  const auto first_id = ids.Peek();
+  local::PassStats stats;
+  stats.report = true;
+  SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats);
+  const auto& counters = stats.surface;
+  INFO("moves=" << counters.m_moves << " rounds=" << counters.m_rounds << " candidates=" << counters.m_candidates
+                << " protected=" << counters.m_refusals[size_t(local::SurfaceMoveRefusal::Protected)]
+                << " walk=" << counters.m_refusals[size_t(local::SurfaceMoveRefusal::Walk)]
+                << " progress=" << counters.m_refusals[size_t(local::SurfaceMoveRefusal::Progress)]
+                << " bound=" << counters.m_refusals[size_t(local::SurfaceMoveRefusal::Bound)]
+                << " skipped_memory=" << counters.m_skipped_memory << " all=" << [&] {
+                     std::string text;
+                     for (auto n : counters.m_refusals) text += std::to_string(n) + ",";
+                     return text;
+                   }());
+  REQUIRE(counters.m_moves >= 1);
+  CHECK(SlotOf(mesh, plate.center) == local::NoSlot);
+  CHECK(geometry.Find(plate.center) == nullptr);
+  // The new point: on the plate, a sheet binding, a better star, and published in the overlay.
+  const auto moved = SlotOf(mesh, first_id);
+  REQUIRE(moved != local::NoSlot);
+  const auto* bound = geometry.Find(first_id);
+  REQUIRE(bound != nullptr);
+  CHECK(geometry.Dimension(first_id) == 2);
+  CHECK(std::abs(mesh.Points()[moved].node.p.z) <= 1e-12);
+  double worst_after = std::numeric_limits<double>::infinity();
+  for (local::Slot c = 0; c < mesh.Cells().size(); ++c) {
+    const auto& row = mesh.Cells()[c];
+    if (row.live && std::find(row.vertices.begin(), row.vertices.end(), moved) != row.vertices.end())
+      worst_after = std::min(worst_after, mesh.Margin(row.vertices));
+  }
+  CHECK(worst_after > plate.worst_before);
+  const auto pending = geometry.PendingSnapshot();
+  CHECK(std::count(pending.removed.begin(), pending.removed.end(), plate.center) == 1);
+  CHECK(std::count(pending.points.begin(), pending.points.end(), first_id) == 1);
+  CHECK_NOTHROW(mesh.Check());
+  // A box corner and a point on a box edge (feature curves) never move.
+  for (Id fixed : {Id(plate.slab.Index(0, 0, 0)), Id(plate.slab.Index(1, 0, 0)), Id(plate.slab.Index(4, 4, 0))}) {
+    const auto slot = SlotOf(mesh, fixed);
+    REQUIRE(slot != local::NoSlot);
+    CHECK(SamePoint(mesh.Points()[slot].node.p, plate.slab.points[fixed]));
+  }
+  std::cout << "SM1_F1 moves=" << counters.m_moves << " rounds=" << counters.m_rounds
+            << " worst_before=" << plate.worst_before << " worst_after=" << worst_after
+            << " bound_queries=" << counters.m_bound_queries << '\n';
+}
+
+TEST_CASE("SM1 F2 a late face-bound refusal leaves mesh, ids, frozen rows, overlay and certificates as they were",
+          "[.][SM1]") {
+  PlateCase plate;
+  const auto reference = Reference(plate.owned, false);
+  local::StateSurfaceGeometry geometry(reference, Atlas());
+  cert::Event event(0, 0, false);
+  event.StartStage(*reference->Parameters(), 0, 0, SIZE_MAX);
+  const cert::ScopedValue<cert::Event*> bind(cert::active, &event);
+  size_t growths = 0;
+  std::function<void(size_t)> observer = [&](size_t) { ++growths; };
+  const cert::ScopedValue<std::function<void(size_t)>*> observe(cert::reserve_observer, &observer);
+  local::Mesh mesh(plate.owned, false);
+  local::IdSequence ids(1000000, 0, 1);
+  const auto before = Capture(mesh, ids, geometry);
+  local::testing::move_fault_at = 2;
+  local::PassStats stats;
+  stats.report = true;
+  SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats);
+  local::testing::move_fault_at = 0;
+  INFO("bound refusals=" << stats.surface.m_refusals[size_t(local::SurfaceMoveRefusal::Bound)]);
+  CHECK(stats.surface.m_moves == 0);
+  CHECK(stats.surface.m_refusals[size_t(local::SurfaceMoveRefusal::Bound)] >= 1);
+  CHECK(growths >= 1);  // the first face bound of a refused trial did push a certificate record
+  const auto after = Capture(mesh, ids, geometry);
+  CHECK(after.points == before.points);
+  CHECK(after.cells == before.cells);
+  CHECK(after.frozen == before.frozen);
+  CHECK(after.next_id == before.next_id);
+  CHECK(after.certificates == before.certificates);
+  CHECK(after == before);
+  CHECK(geometry.Find(plate.center) != nullptr);
+}
+
+TEST_CASE("SM1 F2c hard failures roll back and reach the caller", "[.][SM1]") {
+  PlateCase plate;
+  const auto reference = Reference(plate.owned, false);
+  SECTION("an injected budget exhaustion at the second face bound") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    cert::Event event(0, 0, false);
+    event.StartStage(*reference->Parameters(), 0, 0, SIZE_MAX);
+    event.core_live_extra = 77;
+    const cert::ScopedValue<cert::Event*> bind(cert::active, &event);
+    local::Mesh mesh(plate.owned, false);
+    local::IdSequence ids(1000000, 0, 1);
+    const auto before = Capture(mesh, ids, geometry);
+    const auto charge = geometry.CallerCharge();
+    local::testing::move_fault_at = -2;
+    local::PassStats stats;
+    CHECK_THROWS_AS(SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats),
+                    std::length_error);
+    local::testing::move_fault_at = 0;
+    CHECK(Capture(mesh, ids, geometry) == before);
+    CHECK(geometry.CallerCharge() == charge);
+    CHECK(event.core_live_extra == 77);
+  }
+  SECTION("a sticky deadline") {
+    auto budget = Atlas();
+    bool expired = false;
+    budget.within_time = [&expired] { return !expired; };
+    local::StateSurfaceGeometry geometry(reference, budget);
+    local::Mesh mesh(plate.owned, false);
+    local::IdSequence ids(1000000, 0, 1);
+    const auto before = Capture(mesh, ids, geometry);
+    const auto charge = geometry.CallerCharge();
+    local::PassStats stats;
+    expired = true;
+    CHECK_THROWS(SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats));
+    CHECK(Capture(mesh, ids, geometry) == before);
+    CHECK(geometry.CallerCharge() == charge);
+  }
+}
+
+TEST_CASE("SM1 F3 without surface moves the pass leaves the bad surface cell", "[.][SM1]") {
+  PlateCase plate;
+  const auto reference = Reference(plate.owned, false);
+  local::StateSurfaceGeometry geometry(reference, Atlas());
+  local::Mesh mesh(plate.owned, false);
+  local::IdSequence ids(1000000, 0, 1);
+  auto options = MoveOptions();
+  options.surface_moves = false;
+  auto stats = mesh.RunPass(ids, CellLimit, true, options, &geometry, nullptr);
+  CHECK(stats.surface.m_rounds == 0);
+  CHECK(stats.surface.m_moves == 0);
+  CHECK(SlotOf(mesh, plate.center) != local::NoSlot);
+}
+
+namespace {
+// The column (i) of a slab cell: cells are bound in tet order, six per column, columns row by row.
+size_t ColumnI(const Slab& slab, Id cell) { return ((cell - 1) / 6) % slab.nx; }
+
+local::MemoryBudget Memory() { return {Ceiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)}; }
+
+struct TwoRankResult {
+  size_t moves = 0;
+  Id first_id = 0;
+};
+
+// One core pass of the surface-move step on this rank's part, then the pass-end checks of the real pass.
+TwoRankResult MoveOnRanks(World& world, Owned& working, local::StateSurfaceGeometry& geometry) {
+  auto memory = Memory();
+  const auto meeting = local::MeetBorderPoints(world, working, memory);
+  local::IdSequence ids(1000000, world.rank, world.size);
+  local::IdSequence cell_ids(1000000, world.rank, world.size);
+  TwoRankResult result;
+  result.first_id = ids.Peek();
+  auto remote = local::GatherRemoteSurface(world, working, local::SurfaceContactMargin(geometry.Tolerance()), memory,
+                                           0, false);
+  std::string reason;
+  bool ok = true;
+  try {
+    local::Mesh mesh(working, true);
+    mesh.MarkBorderSurface(meeting);
+    local::PassStats stats;
+    stats.report = true;
+    SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats, &remote);
+    result.moves = stats.surface.m_moves;
+    mesh.Check();
+    mesh.WriteBack(working, cell_ids);
+  } catch (const std::exception& e) {
+    ok = false;
+    reason = e.what();
+  }
+  INFO(reason);
+  REQUIRE(world.maximum(!ok) == 0);
+  local::VerifyPassContact(world, working, memory, 0, false);
+  geometry.Exchange(world, memory, memory.OwnedBytes(working.size()));
+  return result;
+}
+}  // namespace
+
+TEST_CASE("SM1 F4 two ranks publish an accepted move and cancel an unpublished creation", "[.][SM1MPI]") {
+  World world;
+  REQUIRE(world.size == 2);
+  const auto slab = MakeSlab(6, 4);
+  const Id center = slab.Index(2, 2, 0);  // interior to rank 0, whose columns are i = 0, 1, 2
+  auto all = Bind(slab, 0.5);
+  MakeBad(all, center, {3, 2, 0});
+  const auto reference = Reference(all, false);
+
+  SECTION("an accepted move reaches both ranks and the rebuilt state") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    Owned working;
+    for (const auto& entry : all)
+      if (int(ColumnI(slab, entry.first) >= 3) == world.rank) working.emplace(entry);
+    const auto result = MoveOnRanks(world, working, geometry);
+    const auto moves = world.reduce<uint64_t>(result.moves, CPassiveComm::Op::SUM);
+    REQUIRE(moves >= 1);
+    CHECK((world.rank == 0 ? result.moves >= 1 : result.moves == 0));
+    const auto new_id = world.reduce<uint64_t>(world.rank == 0 ? result.first_id : 0, CPassiveComm::Op::SUM);
+    CHECK(geometry.Find(new_id) != nullptr);
+    CHECK(geometry.Find(center) == nullptr);
+    auto memory = Memory();
+    const auto rebuilt = local::BuildSurfaceState(world, working, geometry, memory, 0, false);
+    REQUIRE(rebuilt.state);
+    CHECK(rebuilt.state->Find(Id(new_id)) != nullptr);
+    CHECK(rebuilt.state->Find(center) == nullptr);
+    if (world.rank == 0) std::cout << "SM1_F4 moves=" << moves << " new_id=" << new_id << '\n';
+  }
+
+  SECTION("removing a point created in the same pass cancels its pending creation") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    const Id a = slab.Index(5, 1, 0), b = slab.Index(5, 2, 0);  // a bottom edge away from the moved point
+    std::vector<SurfaceFace> parents;
+    for (const auto& face : SurfaceOf(all))
+      if (std::count(face.v.begin(), face.v.end(), a) && std::count(face.v.begin(), face.v.end(), b))
+        parents.push_back(face);
+    REQUIRE(parents.size() == 2);
+    const Id created = 2000000 + world.rank;
+    auto placement = geometry.Place({geometry.Find(a)->node, geometry.Find(b)->node}, {parents[0], parents[1]}, created);
+    INFO(placement.reason);
+    REQUIRE(placement.Accepted());
+    if (world.rank == 0) {
+      geometry.Accept(std::move(placement));
+      CHECK(geometry.PendingSnapshot().points.size() == 1);
+      geometry.Remove(created);
+      const auto pending = geometry.PendingSnapshot();
+      CHECK(pending.points.empty());
+      CHECK(pending.removed.empty());
+    }
+    auto memory = Memory();
+    geometry.Exchange(world, memory, 0);
+    CHECK(geometry.Find(2000000) == nullptr);
+  }
+}
+
+TEST_CASE("SM1 F5 a bad surface point on the rank border does not move", "[.][SM1MPI]") {
+  World world;
+  REQUIRE(world.size == 2);
+  const auto slab = MakeSlab(4, 4);
+  const Id center = slab.Index(2, 2, 0);  // shared by the columns i = 1 (rank 0) and i = 2 (rank 1)
+  auto all = Bind(slab, 0.5);
+  MakeBad(all, center, {3, 2, 0});
+  const auto reference = Reference(all, false);
+  local::StateSurfaceGeometry geometry(reference, Atlas());
+  Owned working;
+  for (const auto& entry : all)
+    if (int(ColumnI(slab, entry.first) >= 2) == world.rank) working.emplace(entry);
+  const auto result = MoveOnRanks(world, working, geometry);
+  CHECK(world.reduce<uint64_t>(result.moves, CPassiveComm::Op::SUM) == 0);
+  CHECK(geometry.Find(center) != nullptr);
+}
+
+TEST_CASE("SM1 F7 the move ledger: one charge, restored charges, memory skips leave the arrays", "[.][SM1]") {
+  PlateCase plate;
+  const auto reference = Reference(plate.owned, false);
+  SECTION("certificate growth sees the query charge once, with no extra certificate charge") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    cert::Event event(0, 0, false);
+    event.StartStage(*reference->Parameters(), 0, 0, SIZE_MAX);
+    event.core_live_extra = 55;
+    const cert::ScopedValue<cert::Event*> bind(cert::active, &event);
+    std::vector<std::pair<size_t, size_t>> seen;  // (live passed to Reserve, the last query admission)
+    bool extra_zero = true;
+    std::function<void(size_t)> observer = [&](size_t live) {
+      seen.emplace_back(live, geometry.LastQueryCharge());
+      extra_zero = extra_zero && event.core_live_extra == 0;
+    };
+    const cert::ScopedValue<std::function<void(size_t)>*> observe(cert::reserve_observer, &observer);
+    const auto charge = geometry.CallerCharge();
+    local::Mesh mesh(plate.owned, false);
+    local::IdSequence ids(1000000, 0, 1);
+    local::PassStats stats;
+    stats.report = true;
+    SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats);
+    REQUIRE(stats.surface.m_moves >= 1);
+    REQUIRE_FALSE(seen.empty());
+    for (const auto& [live, query] : seen) CHECK(live == query);
+    CHECK(extra_zero);
+    CHECK(geometry.CallerCharge() == charge);
+    CHECK(event.core_live_extra == 55);
+    // The mesh vectors stay inside the per-cell model at the admitted cell limit.
+    CHECK(mesh.Points().size() <= 4 * CellLimit);
+  }
+  SECTION("a reservation too small for the round skips SM1 and leaves the arrays") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    local::Mesh mesh(plate.owned, false);
+    auto& free_points = SurfaceFixtureAccess::FreePoints(mesh);
+    auto& points = SurfaceFixtureAccess::PointRows(mesh);
+    const auto sizes = std::make_tuple(points.size(), points.capacity(), free_points.size(), free_points.capacity());
+    local::IdSequence ids(1000000, 0, 1);
+    local::PassStats stats;
+    stats.report = true;
+    SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, 1, stats);
+    CHECK(stats.surface.m_skipped_memory == 1);
+    CHECK(stats.surface.m_moves == 0);
+    CHECK(std::make_tuple(points.size(), points.capacity(), free_points.size(), free_points.capacity()) == sizes);
+    CHECK(SlotOf(mesh, plate.center) != local::NoSlot);
+  }
+  SECTION("a query ceiling below the round charge skips SM1") {
+    auto budget = Atlas();
+    local::StateSurfaceGeometry probe(reference, budget);
+    local::Mesh mesh(plate.owned, false);
+    budget.maximum_bytes = probe.OverlayBytes() + SurfaceFixtureAccess::MeshBytes(mesh);  // no room for the step
+    local::StateSurfaceGeometry geometry(reference, budget);
+    local::IdSequence ids(1000000, 0, 1);
+    local::PassStats stats;
+    stats.report = true;
+    SurfaceFixtureAccess::SurfaceMoves(mesh, MoveOptions(), geometry, ids, CellLimit, stats);
+    CHECK(stats.surface.m_skipped_memory == 1);
+    CHECK(stats.surface.m_moves == 0);
+  }
+  SECTION("cap repair after the moves runs on the moved skin") {
+    local::StateSurfaceGeometry geometry(reference, Atlas());
+    local::Mesh mesh(plate.owned, false);
+    local::IdSequence ids(1000000, 0, 1);
+    auto options = MoveOptions();
+    options.cap_repair = true;
+    const auto stats = mesh.RunPass(ids, CellLimit, true, options, &geometry, nullptr);
+    CHECK(stats.surface.m_moves >= 1);
+    CHECK_NOTHROW(mesh.Check());
+  }
+}
+
+TEST_CASE("SM1 debug relocate and trial samples", "[.][SM1debug]") {
+  PlateCase plate;
+  const auto reference = Reference(plate.owned, false);
+  local::StateSurfaceGeometry geometry(reference, Atlas());
+  std::vector<SurfaceFace> fan;
+  std::vector<Id> ring;
+  for (const auto& face : SurfaceOf(plate.owned))
+    if (std::count(face.v.begin(), face.v.end(), plate.center)) {
+      fan.push_back(face);
+      for (auto v : face.v)
+        if (v != plate.center && !std::count(ring.begin(), ring.end(), v)) ring.push_back(v);
+    }
+  Point mean{0, 0, 0};
+  for (auto v : ring) {
+    mean.x += plate.slab.points[v].x / ring.size();
+    mean.y += plate.slab.points[v].y / ring.size();
+  }
+  const auto* old = geometry.Find(plate.center);
+  std::cout << "fan=" << fan.size() << " old=" << old->node.p.x << ',' << old->node.p.y << " mean=" << mean.x << ','
+            << mean.y << '\n';
+  for (double step : {1., .5, .25}) {
+    const Point target{old->node.p.x + step * (mean.x - old->node.p.x), old->node.p.y + step * (mean.y - old->node.p.y), 0};
+    const auto placement = geometry.Relocate(plate.center, target, fan, 777);
+    std::cout << "step " << step << " refusal=" << int(placement.refusal) << " p=" << placement.point.node.p.x << ','
+              << placement.point.node.p.y << " dim=" << placement.point.binding.dimension << '\n';
+    if (!placement.Accepted()) continue;
+    for (auto face : fan) {
+      *std::find(face.v.begin(), face.v.end(), plate.center) = 777;
+      const auto samples = geometry.TrialSamples(face, placement.point);
+      std::cout << "  face " << face.v[0] << ',' << face.v[1] << ',' << face.v[2] << " facet=" << face.facet
+                << " d=" << samples.distances[0] << ',' << samples.distances[1] << ',' << samples.distances[2] << ','
+                << samples.distances[3] << " bound=" << geometry.TrialWithinTolerance(face, placement.point) << '\n';
+    }
+  }
+}
