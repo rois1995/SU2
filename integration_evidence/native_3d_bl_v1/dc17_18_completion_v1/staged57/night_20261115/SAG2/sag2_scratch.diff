@@ -1,0 +1,118 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..b48f50eaef 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -38,6 +38,15 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG2 scratch measurement (not committed): print-only rows when SU2_NATIVE_SAG_DUMP=1.
++bool SagDump() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_DUMP");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -400,8 +409,14 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+     const Point c = points_[*third].node.p;
+     const double first = SmallestAltitude(a.node.p, point.node.p, c);
+     const double second = SmallestAltitude(point.node.p, b.node.p, c);
+-    if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution)
++    if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution) {
++      if (SagDump())  // SAG2 scratch print
++        std::cout << std::setprecision(6) << "NATIVE3D_SAG_WHY edge=" << a.node.id << ',' << b.node.id
++                  << " site=altitude length=" << Distance(a.node.p, b.node.p) << " first=" << first
++                  << " second=" << second << " resolution=" << resolution
++                  << " parent_altitude=" << SmallestAltitude(a.node.p, b.node.p, c) << '\n';
+       return refuse(SurfaceRefusal::Near);
++    }
+   }
+ 
+   PointRow middle{point.node, Mean(a.tensor, b.tensor)};
+@@ -432,6 +447,11 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+       }
+     }
+     if (blocker != NoSlot) {
++      if (SagDump())  // SAG2 scratch print
++        std::cout << std::setprecision(6) << "NATIVE3D_SAG_WHY edge=" << a.node.id << ',' << b.node.id
++                  << " site=metric_floor length=" << Distance(a.node.p, b.node.p) << " blocked=" << blocked_length
++                  << " floor=" << metric_floor << " blocker_surface=" << points_[blocker].surface
++                  << " blocker_dist=" << Distance(middle.node.p, points_[blocker].node.p) << '\n';
+       if (report && near_row) {
+         try {
+           const auto& p = middle.node.p;
+@@ -483,6 +503,36 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+   try {
+     plan = Prepare(ring.cells, fresh, replaced);
+     if (plan.refusal == Refusal::Validity || (plan.Accepted() && !ExactlyPositive(plan))) {
++      if (SagDump()) {  // SAG2 scratch print: the worst child, t = height(m) / height(old end), 0.5 at the chord midpoint
++        double worst_t = std::numeric_limits<double>::infinity(), worst_end_h = 0;
++        bool worst_physical = false;
++        size_t flipped = 0;
++        const Point mid{0.5 * (a.node.p.x + b.node.p.x), 0.5 * (a.node.p.y + b.node.p.y),
++                        0.5 * (a.node.p.z + b.node.p.z)};
++        for (const auto c : ring.cells) {
++          const bool physical = std::any_of(parents.begin(), parents.end(), [&](auto p) { return p.cell == c; });
++          for (const auto end : edge) {
++            std::array<Point, 3> o;
++            size_t k = 0;
++            for (const auto v : cells_[c].vertices)
++              if (v != end) o[k++] = points_[v].node.p;
++            const double h_end = Height(o[0], o[1], o[2], points_[end].node.p);
++            const double h_m = Height(o[0], o[1], o[2], point.node.p);
++            const double t = h_m / h_end;
++            flipped += !(t > 0);
++            if (t < worst_t) {
++              worst_t = t;
++              worst_end_h = std::abs(h_end);
++              worst_physical = physical;
++            }
++          }
++        }
++        std::cout << std::setprecision(6) << "NATIVE3D_SAG_WHY edge=" << a.node.id << ',' << b.node.id
++                  << " site=" << (plan.refusal == Refusal::Validity ? "prepare" : "exact")
++                  << " length=" << Distance(a.node.p, b.node.p) << " ring=" << ring.cells.size()
++                  << " flipped=" << flipped << " worst_t=" << worst_t << " worst_end_h=" << worst_end_h
++                  << " worst_physical=" << worst_physical << " offset=" << Distance(mid, point.node.p) << '\n';
++      }
+       restore();
+       return refuse(SurfaceRefusal::Validity);
+     }
+@@ -496,6 +546,8 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+         auto child = face;
+         child.v = Replace(child.v, end.id, point.node.id);
+         if (!geometry.OnEntity(child, point)) {
++          if (SagDump())  // SAG2 scratch print
++            std::cout << "NATIVE3D_SAG_WHY edge=" << a.node.id << ',' << b.node.id << " site=entity\n";
+           if (report) stats.seconds_entity += ReportClock(report) - entity_start;
+           restore();
+           return refuse(SurfaceRefusal::Entity);
+@@ -939,6 +991,9 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+       } else {
+         refused.insert(candidate.ids);
+         marks.at(candidate.ids).reason = SurfaceRemaining::Refused;
++        if (SagDump())  // SAG2 scratch print
++          std::cout << "NATIVE3D_SAG_SPLIT edge=" << candidate.ids[0] << ',' << candidate.ids[1]
++                    << " result=" << static_cast<int>(result) << '\n';
+       }
+       if (!near_row.empty()) {
+         try {
+@@ -956,6 +1011,13 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+       const auto face = SurfaceFaceAt(parent);
+       const auto& row = sample(face, face.v);
+       if (!above(face, row.measured.distances)) continue;
++      if (SagDump()) {  // SAG2 scratch print
++        auto v = face.v;
++        std::sort(v.begin(), v.end());
++        std::cout << std::setprecision(6) << "NATIVE3D_SAG_FACE v=" << v[0] << ',' << v[1] << ',' << v[2]
++                  << " worst=" << *std::max_element(row.measured.distances.begin(), row.measured.distances.end())
++                  << " limit=" << geometry.Limit(face) << " reason=" << static_cast<int>(row.reason) << '\n';
++      }
+       ++stats.surface.left_distance;
+       switch (row.reason) {
+         case SurfaceRemaining::Limit: ++stats.surface.left_limit; break;

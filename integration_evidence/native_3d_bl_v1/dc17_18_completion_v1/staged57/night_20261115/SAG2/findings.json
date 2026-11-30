@@ -1,0 +1,14 @@
+{
+  "item": "SAG2 (user choice 2026-11-30 ~14:40, option 1 step a: why the core refuses its sag splits)",
+  "kind": "scratch build691 + print-only rows in Mesh::SplitSurface (sag2_scratch.diff), not committed; one frozen CL4 event-1 replay, all 6 ranks passed (5 min 34 s); sources reverted, clean rebuild = build691",
+  "results": {
+    "all_143_distance_refusals_have_a_reason": true,
+    "Validity_89": "All 89 at Prepare: the edge ring has 2 cells (both carry a parent face), exactly 1 child flips, always in a cell with the physical face. The new curved-surface point is 1.0e-4 to 2.3e-4 off the chord midpoint; the old end stands only 3.7e-5 to 3.4e-4 above the child's inner face (offset / height median 1.85, range 0.66-292). The surface cells under these faces are flat: their inner vertex is close to the wall.",
+    "Near_altitude_30": "The two children would be thinner than the resolution 7e-5 (4.3e-5 to 7.6e-5). The parent faces are already flat triangles: altitude 1.24-3.17 x resolution with edges 4e-3 to 1e-2.",
+    "Near_metric_floor_20": "The new point lands 7.9e-5 to 1.4e-4 from another surface point (the flat parent's third vertex): edge 4.7e-3 to 9.7e-3 under the floor 1e-2.",
+    "Entity_4": "child leaves the entity face",
+    "location": "leading edge (x = y tan 30 deg, z ~ 0) and wing tip (y ~ 1.2): high curvature, chord sag 1e-4..2e-4 on edges 4e-3..1e-2"
+  },
+  "conclusion": "Two shapes block the core: (1) flat surface cells under a curved face (the inserted point must see a larger cavity), (2) flat surface triangles (caps/needles) at the leading edge and tip, whose longest-edge split gives sub-resolution children. A core sag closure needs (1) visibility-grown cavity insertion for the surface point and (2) a surface edge flip or cap repair before the sag split.",
+  "production_change": "none"
+}
