@@ -1,0 +1,16 @@
+{
+  "item": "SAG4 (user option 1: core sag closure, quick scratch prototype before a design; frozen CL4 event-1 replay, not committed as code)",
+  "prototype": "On a Validity refusal of a core sag (distance) split: compute the visibility kernel of each free inner ring point (convex clip of the box by the affine volume planes of its star with the split children), move the point to the kernel centroid (2 Gauss-Seidel sweeps), check exact positive volume and the long-edge limit, then retry SplitSurface; undo on failure. The method follows the engine's SplitSurfaceStrip / PlaceSplitPatch, moved into the core. Switch: SU2_NATIVE_SAG_KERNEL=1.",
+  "runs": {
+    "B1": "kernel v1 (unbounded move): 67 attempts, 4 splits rescued; handover geometry_bad_cells 64 (reference 65); timing invalid (concurrent disk copy)",
+    "B2": "kernel v2 (move bounded to 0.3 x nearest distance, split exact counters): 68 attempts, 5 splits rescued, exact_fail 25 = exact_long 25 + exact_negative 0, kernel_empty 4; handover geometry_bad_cells 59 (reference 65); mesh accepted; timing invalid (concurrent disk copy)"
+  },
+  "summary_file": "summary_B1_B2.txt",
+  "conclusions": [
+    "The kernel move is valid (no negative cells) but it rescues only 5 of 68 refused splits: the moved inner point makes a ring edge longer than the core's long-edge limit.",
+    "The 50 Near refusals (flat surface triangles) are not addressed by a point move.",
+    "A point-move rescue cannot reach the goal (0 off-surface faces at the handover). Next: a different core method that closes both refusal kinds together (local cavity re-insertion of the curved point with the flat-triangle repair), measured first with a quick scratch replay."
+  ],
+  "production_change": "none; source reverted (diff kept as sag4_scratch.diff and sag4_p2_scratch.diff); clean rebuild 257e20667cfaad83 differs from build691 b280d53d only outside the loaded code: .text, .rodata, .data, .data.rel.ro identical (build directory was regenerated, debug info differs)",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/SAG4 (drivers and rank outputs)"
+}

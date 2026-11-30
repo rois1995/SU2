@@ -1,0 +1,19 @@
+== B1 (test_driver)
+rank.0 handover_geometry_bad_cells=11 attempts=13 no_place=0 apices=7 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=7 undone=0 split=0
+rank.1 handover_geometry_bad_cells=25 attempts=12 no_place=0 apices=1 kernel_empty=0 kernel_capacity=0 moved=1 exact_fail=0 undone=0 split=1
+rank.2 handover_geometry_bad_cells=3 attempts=8 no_place=0 apices=4 kernel_empty=2 kernel_capacity=0 moved=3 exact_fail=0 undone=0 split=3
+rank.3 handover_geometry_bad_cells=1 attempts=6 no_place=0 apices=4 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=4 undone=0 split=0
+rank.4 handover_geometry_bad_cells=16 attempts=18 no_place=0 apices=14 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=14 undone=0 split=0
+rank.5 handover_geometry_bad_cells=8 attempts=10 no_place=0 apices=1 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=1 undone=0 split=0
+total handover_geometry_bad_cells=64
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 7:04.06
+== B2 (test_driver_p2)
+rank.0 handover_geometry_bad_cells=11 attempts=13 no_place=0 apices=7 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=7 undone=0 split=0 exact_negative=0 exact_long=7
+rank.1 handover_geometry_bad_cells=22 attempts=13 no_place=0 apices=2 kernel_empty=0 kernel_capacity=0 moved=2 exact_fail=0 undone=0 split=2 exact_negative=0 exact_long=0
+rank.2 handover_geometry_bad_cells=4 attempts=8 no_place=0 apices=4 kernel_empty=2 kernel_capacity=0 moved=3 exact_fail=0 undone=0 split=3 exact_negative=0 exact_long=0
+rank.3 handover_geometry_bad_cells=1 attempts=6 no_place=0 apices=4 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=4 undone=0 split=0 exact_negative=0 exact_long=4
+rank.4 handover_geometry_bad_cells=13 attempts=18 no_place=0 apices=14 kernel_empty=2 kernel_capacity=0 moved=0 exact_fail=13 undone=0 split=0 exact_negative=0 exact_long=13
+rank.5 handover_geometry_bad_cells=8 attempts=10 no_place=0 apices=1 kernel_empty=0 kernel_capacity=0 moved=0 exact_fail=1 undone=0 split=0 exact_negative=0 exact_long=1
+total handover_geometry_bad_cells=59
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 5:38.59
+reference without kernel: SAG3 A1 (build691 behaviour) handover geometry_bad_cells=65

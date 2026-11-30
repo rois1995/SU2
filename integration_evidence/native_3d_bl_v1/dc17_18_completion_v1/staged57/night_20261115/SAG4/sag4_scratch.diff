@@ -1,0 +1,221 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..bce7c44370 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
++#include "../../../include/adaptation/CConvexClipping.hpp"
+ #include <algorithm>
+ #include <cmath>
+ #include <iomanip>
+@@ -38,6 +39,29 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG4 scratch prototype (not committed): SU2_NATIVE_SAG_KERNEL=1 places free inner points in their visibility
++// kernel before a retried sag split (the engine's joint split placement, moved into the core).
++bool SagKernel() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_KERNEL");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++struct SagKernelCounts {
++  size_t attempts = 0, no_place = 0, apices = 0, kernel_empty = 0, kernel_capacity = 0, moved = 0, exact_fail = 0,
++         split = 0, undone = 0;
++};
++SagKernelCounts sag_kernel;
++
++// Six times the signed volume of (a, b, c, d).
++double Det6(const Point& a, const Point& b, const Point& c, const Point& d) {
++  const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
++  const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
++  const double wx = d.x - a.x, wy = d.y - a.y, wz = d.z - a.z;
++  return ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx);
++}
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -794,6 +818,151 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     return *std::max_element(distances.begin(), distances.end()) > geometry.Limit(face);
+   };
+ 
++  // SAG4 scratch prototype: move the free inner points of the edge ring into their visibility kernels (all star
++  // cells valid before and after the split), then retry the split; undo the moves when it still fails.
++  const auto kernel_split = [&](Edge edge, Slot seed) -> SurfaceRefusal {
++    ++sag_kernel.attempts;
++    edge = ById(edge);
++    const auto ring = EdgeRing(edge, seed);
++    const auto parents = SurfaceParents(edge, ring);
++    if (ring.border || parents.size() != 2) return SurfaceRefusal::Validity;
++    const std::array<Node, 2> ends{points_[edge[0]].node, points_[edge[1]].node};
++    const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
++    const auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++    if (!placement.Accepted()) {
++      ++sag_kernel.no_place;
++      return SurfaceRefusal::Validity;
++    }
++    const Point m = placement.point.node.p;
++    const std::set<Slot> ring_cells(ring.cells.begin(), ring.cells.end());
++    std::vector<Slot> apices;
++    for (const auto c : ring.cells)
++      for (const auto v : cells_[c].vertices)
++        if (v != edge[0] && v != edge[1] && points_[v].Free() && !Has(apices, v)) apices.push_back(v);
++    if (apices.empty() || apices.size() > 8) return SurfaceRefusal::Validity;
++    sag_kernel.apices += apices.size();
++    const auto& c0 = cells_[ring.cells[0]].vertices;
++    const auto P = [&](Slot v) { return points_[v].node.p; };
++    const double sigma = Det6(P(c0[0]), P(c0[1]), P(c0[2]), P(c0[3])) > 0 ? 1. : -1.;
++    std::map<Slot, Point> pos;
++    const auto at = [&](Slot v) {
++      const auto found = pos.find(v);
++      return found == pos.end() ? P(v) : found->second;
++    };
++    for (unsigned gauss_seidel = 0; gauss_seidel < 2; ++gauss_seidel)
++      for (const auto apex : apices) {
++        const Point origin = at(apex);
++        struct Tet {
++          std::array<Point, 4> p;
++          unsigned k;
++        };
++        std::vector<Tet> tets;
++        double scale = Distance(m, origin);
++        for (const auto c : Star(apex)) {
++          const auto& v = cells_[c].vertices;
++          const unsigned k = static_cast<unsigned>(std::find(v.begin(), v.end(), apex) - v.begin());
++          std::array<Point, 4> base;
++          for (unsigned i = 0; i < 4; ++i) {
++            base[i] = at(v[i]);
++            scale = std::max(scale, Distance(base[i], origin));
++          }
++          tets.push_back({base, k});
++          if (ring_cells.count(c))
++            for (const auto end : edge) {
++              auto child = base;
++              child[std::find(v.begin(), v.end(), end) - v.begin()] = m;
++              tets.push_back({child, k});
++            }
++        }
++        if (!(scale > 0) || !std::isfinite(scale)) continue;
++        passivedouble box[4][3] = {{-2, -2, -2}, {10, -2, -2}, {-2, 10, -2}, {-2, -2, 10}};
++        const passivedouble* corners[4] = {box[0], box[1], box[2], box[3]};
++        convex_clip::Polyhedron kernel;
++        kernel.InitTetrahedron(corners);
++        bool usable = true;
++        for (const auto& t : tets) {
++          auto q = t.p;
++          q[t.k] = origin;
++          const double v0 = sigma * Det6(q[0], q[1], q[2], q[3]);
++          double g[3];
++          for (unsigned d = 0; d < 3; ++d) {
++            q[t.k] = origin;
++            (d == 0 ? q[t.k].x : d == 1 ? q[t.k].y : q[t.k].z) += scale;
++            g[d] = sigma * Det6(q[0], q[1], q[2], q[3]) - v0;
++          }
++          const double length = std::hypot(g[0], g[1], g[2]);
++          if (!(length > 0) || !std::isfinite(length)) {
++            usable = false;
++            break;
++          }
++          const int count = kernel.Clip(g[0] / length, g[1] / length, g[2] / length, v0 / length);
++          if (count <= 0) {
++            usable = false;
++            ++(count < 0 ? sag_kernel.kernel_capacity : sag_kernel.kernel_empty);
++            break;
++          }
++        }
++        if (!usable) continue;
++        passivedouble volume = 0, center[3];
++        kernel.Moments(volume, center);
++        if (!(volume > 0)) continue;
++        pos[apex] = {origin.x + scale * center[0], origin.y + scale * center[1], origin.z + scale * center[2]};
++      }
++    // Apply the moves with resampled tensors; check every moved star exactly.
++    std::vector<std::pair<Slot, PointRow>> saved;
++    for (const auto& [apex, p] : pos) {
++      if (p.x == P(apex).x && p.y == P(apex).y && p.z == P(apex).z) continue;
++      std::vector<SU2Native3D::DonorCell> donors;
++      for (const auto c : Star(apex)) {
++        SU2Native3D::DonorCell donor;
++        donor.cell.id = cells_[c].id;
++        for (unsigned k = 0; k < 4; ++k) {
++          donor.cell.v[k] = points_[cells_[c].vertices[k]].node;
++          donor.sensor[k] = points_[cells_[c].vertices[k]].tensor;
++        }
++        donors.push_back(donor);
++      }
++      auto row = points_[apex];
++      row.node.p = p;
++      if (!SampleMovedTensor(donors, p, row.tensor)) continue;
++      saved.emplace_back(apex, points_[apex]);
++      points_[apex] = row;
++    }
++    const auto undo = [&] {
++      for (auto it = saved.rbegin(); it != saved.rend(); ++it) points_[it->first] = it->second;
++    };
++    if (saved.empty()) return SurfaceRefusal::Validity;
++    for (const auto& [apex, row] : saved)
++      for (const auto c : Star(apex)) {
++        bool ok = Positive(cells_[c].vertices);
++        for (const auto v : cells_[c].vertices)
++          if (ok && v != apex && Length({apex, v}) > LongEdge) ok = false;
++        if (!ok) {
++          ++sag_kernel.exact_fail;
++          undo();
++          return SurfaceRefusal::Validity;
++        }
++      }
++    ++sag_kernel.moved;
++    const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                     stats.report, nullptr, options_.distance_error_cut ? HandoverMetricEdge : 0);
++    if (result != SurfaceRefusal::None) {
++      ++sag_kernel.undone;
++      undo();
++      return result;
++    }
++    ++change_;
++    for (const auto& [apex, row] : saved) {
++      points_[apex].node.id = point_ids.Take();
++      for (const auto c : Star(apex)) {
++        MarkChanged(cells_[c], sweep_);
++        for (const auto v : cells_[c].vertices) points_[v].changed_at = change_;
++      }
++    }
++    ++sag_kernel.split;
++    return SurfaceRefusal::None;
++  };
++
+   for (unsigned sweep = 0; sweep < SurfaceDistanceLimit; ++sweep) {
+     SurfaceSweepWatch watch(stats, "surface_distance", sweep + 1);
+     ++sweep_;
+@@ -922,9 +1091,10 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+         continue;
+       }
+       std::string near_row;
+-      const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+-                                       stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+-                                       options_.distance_error_cut ? HandoverMetricEdge : 0);
++      auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                 stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
++                                 options_.distance_error_cut ? HandoverMetricEdge : 0);
++      if (result == SurfaceRefusal::Validity && SagKernel()) result = kernel_split(edge, seed);
+       watch.Record(stats, candidate.ids, result);
+       if (result == SurfaceRefusal::None) {
+         stats.Increment(stats.surface.splits_distance);
+@@ -951,6 +1121,12 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     watch.Emit(stats, ordered.size(), live_cells_);
+   }
+ 
++  if (SagKernel())
++    std::cout << "NATIVE3D_SAG_KERNEL attempts=" << sag_kernel.attempts << " no_place=" << sag_kernel.no_place
++              << " apices=" << sag_kernel.apices << " kernel_empty=" << sag_kernel.kernel_empty
++              << " kernel_capacity=" << sag_kernel.kernel_capacity << " moved=" << sag_kernel.moved
++              << " exact_fail=" << sag_kernel.exact_fail << " undone=" << sag_kernel.undone
++              << " split=" << sag_kernel.split << '\n';
+   if (stats.report) {
+     for (const auto parent : PhysicalFaces()) {
+       const auto face = SurfaceFaceAt(parent);
