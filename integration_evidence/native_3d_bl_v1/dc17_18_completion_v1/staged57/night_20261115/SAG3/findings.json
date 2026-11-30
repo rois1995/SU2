@@ -1,0 +1,14 @@
+{
+  "item": "SAG3 (user option 1 step b: quick scratch prototypes of a core sag-split rescue, frozen event-1 replay A/B, not committed)",
+  "runs": {
+    "A1": "prototype binary, switch off (= build691 behaviour): root 284.9 s, quality 87.0 s, handover geometry_bad 65, quality tail ends at window 23",
+    "B1": "prototype 1 (on a Validity refusal: existing Laplacian MovePoint of the free inner ring points, retry once): 5 moves in 154 tries, 0 splits rescued; root 291.4 s, quality 91.6 s, handover geometry_bad 65, tail ends at window 17",
+    "B2": "prototype 2 (push the inner point of each parent cell along the inward normal by 2/4/8 x sampled sag, exact validity only): 25 points lifted, 5 splits rescued (rank 1); handover geometry_bad 67 (not lower); root 350.0 s, quality 146.2 s; rank 4 kept 2 off-surface cells and 4-8 bad cells for about 90 windows"
+  },
+  "conclusions": [
+    "Both prototypes fail: neither lowers the handover off-surface count.",
+    "The engine's quality time depends strongly on a small stuck tail: a few off-surface plus bad cells on one rank that the engine cannot repair for tens of windows (A1 ~14 windows, B2 ~90). A tiny core change (B1: 5 point moves) moves the tail length both ways. Same-binary repeats are byte-identical (CL8/CL8r), so this is sensitivity to the input, not run noise.",
+    "Consequence: one A/B replay cannot judge a core surface change; the SM1 result (+64 s) is partly this tail effect. A core sag closure must remove the off-surface faces completely (cavity-based insertion with the flat-triangle repair), and the engine tail mechanism should be understood first."
+  ],
+  "production_change": "none; sources reverted, clean rebuild = build691 (b280d53d...)"
+}

@@ -1,0 +1,68 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..560df051d8 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -38,6 +38,19 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG3 scratch prototype (not committed): SU2_NATIVE_SAG_LIFT=1 moves inner points before a retried sag split.
++bool SagLift() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_LIFT");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++struct SagLiftCounts {
++  size_t attempts = 0, moved = 0, split = 0;
++};
++SagLiftCounts sag_lift;
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -922,9 +935,30 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+         continue;
+       }
+       std::string near_row;
+-      const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+-                                       stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+-                                       options_.distance_error_cut ? HandoverMetricEdge : 0);
++      auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                 stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
++                                 options_.distance_error_cut ? HandoverMetricEdge : 0);
++      if (result == SurfaceRefusal::Validity && SagLift()) {
++        // SAG3 scratch prototype: move the free inner points of the edge ring once, then retry the split.
++        ++sag_lift.attempts;
++        std::set<Slot> inner;
++        for (const auto c : EdgeRing(edge, seed).cells)
++          for (const auto v : cells_[c].vertices)
++            if (points_[v].Free()) inner.insert(v);
++        bool moved = false;
++        for (const auto v : inner) moved = MovePoint(v, point_ids, sweep_, stats) == Refusal::None || moved;
++        if (moved) {
++          ++sag_lift.moved;
++          Slot live = NoSlot;
++          for (const auto c : Star(edge[0]))
++            if (Has(cells_[c].vertices, edge[1])) live = c;
++          if (live != NoSlot) {
++            result = SplitSurface(edge, live, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                  stats.report, nullptr, options_.distance_error_cut ? HandoverMetricEdge : 0);
++            sag_lift.split += result == SurfaceRefusal::None;
++          }
++        }
++      }
+       watch.Record(stats, candidate.ids, result);
+       if (result == SurfaceRefusal::None) {
+         stats.Increment(stats.surface.splits_distance);
+@@ -951,6 +985,9 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     watch.Emit(stats, ordered.size(), live_cells_);
+   }
+ 
++  if (SagLift())
++    std::cout << "NATIVE3D_SAG_LIFT attempts=" << sag_lift.attempts << " moved=" << sag_lift.moved
++              << " split=" << sag_lift.split << '\n';
+   if (stats.report) {
+     for (const auto parent : PhysicalFaces()) {
+       const auto face = SurfaceFaceAt(parent);
