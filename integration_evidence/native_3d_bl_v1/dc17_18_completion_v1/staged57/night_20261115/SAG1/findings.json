@@ -1,0 +1,12 @@
+{
+  "item": "SAG1 (user choice 2026-11-30 ~14:10: step 1 = measure the faces the core refuses and match them to the engine's off-surface cells)",
+  "kind": "scratch build691 + print-only rows (SU2_NATIVE_SAG_DUMP=1, sag1_scratch.diff), not committed; one frozen CL4 event-1 replay (run_A1, all 6 ranks passed, 5 min 51 s); sources reverted, clean rebuild = build691 sha256 b280d53d...",
+  "results": {
+    "handover": "The engine finds 74 off-surface faces right after the core. All 74 are faces the core left above its own limit after refused splits (85 such faces; core limit 7e-5 = 0.7 x engine tolerance 1e-4). Unknown to the core: 0.",
+    "core_split_refusals_all_passes": {"Validity": 89, "Near": 50, "Entity": 4},
+    "engine_made_off_surface_faces": "New off-surface faces measured by the engine after the handover: construction 64 (children of its own sag splits), quality step 140 (its own repairs; ratio error/tolerance up to 3.9, 14 below 1.1).",
+    "quality_tail": "The two cells that kept rank 1 in the quality step for 14 windows have faces (23696,62579,5100517) and (62579,67205,5100517), error 1.042e-4 > 1e-4, made by an engine quality edit (new point 5100517); the core faces there were within its limit."
+  },
+  "conclusion": "Off-surface work in the engine has two sources: (1) the core's refused sag splits (all handover faces; refusals Validity and Near), (2) the engine's own edits, which accept faces off the surface and repair them later. The core already keeps every new face within tolerance (SM1 m_refused_bound = 0). A core sag split that does not refuse removes source (1); a core surface-quality step that keeps faces within tolerance avoids source (2).",
+  "production_change": "none"
+}

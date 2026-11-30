@@ -1,0 +1,83 @@
+diff --git a/Common/src/adaptation/native_engine3d/EngineReports.cpp b/Common/src/adaptation/native_engine3d/EngineReports.cpp
+index 72a5fe6c62..59c60802c7 100644
+--- a/Common/src/adaptation/native_engine3d/EngineReports.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineReports.cpp
+@@ -284,6 +284,12 @@ void EngineReports::CollectQualityCensus(Selection& selection, std::array<uint64
+       bad_short05 += short05;
+     }
+     if (row.geometry_invalid) {
++      if (const char* sag = std::getenv("SU2_NATIVE_SAG_DUMP"); sag && sag[0] == '1') {  // SAG1 scratch print
++        auto v = row.vertices;
++        std::sort(v.begin(), v.end());
++        std::cout << "NATIVE3D_SAG_CENSUS cell=" << item.first << " verts=" << v[0] << ',' << v[1] << ',' << v[2]
++                  << ',' << v[3] << " q_bad=" << d.q_bad << '\n';
++      }
+       ++geometry_hist.at(row.geometry_excess_bin);
+       if (!row.geometry_types) ++geometry_types[7];
+       for (unsigned type = 0; type < 7; ++type)
+diff --git a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+index 45462f8ad9..b5f297799d 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+@@ -554,6 +554,12 @@ void Selection::MeasureGeometryFace(const OwnedCell& owned, const Face& face, si
+   if (error <= allowed) return;
+   unsigned type = 0;
+   const Id facet = owned.physical[slot].facet;
++  if (const char* sag = std::getenv("SU2_NATIVE_SAG_DUMP"); sag && sag[0] == '1') {  // SAG1 scratch print
++    std::array<Id, 3> v{face[0], face[1], face[2]};
++    std::sort(v.begin(), v.end());
++    std::cout << std::setprecision(6) << "NATIVE3D_SAG_ENGINE v=" << v[0] << ',' << v[1] << ',' << v[2]
++              << " facet=" << facet << " error=" << error << " allowed=" << double(allowed) << '\n';
++  }
+   const auto analytic = geometry.Analytic().find(facet);
+   if (analytic != geometry.Analytic().end())
+     type = unsigned(analytic->second.kind);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..e71e701018 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -38,6 +38,15 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG1 scratch measurement (not committed): print-only rows when SU2_NATIVE_SAG_DUMP=1.
++bool SagDump() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_DUMP");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -939,6 +948,9 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+       } else {
+         refused.insert(candidate.ids);
+         marks.at(candidate.ids).reason = SurfaceRemaining::Refused;
++        if (SagDump())  // SAG1 scratch print
++          std::cout << "NATIVE3D_SAG_SPLIT edge=" << candidate.ids[0] << ',' << candidate.ids[1]
++                    << " result=" << static_cast<int>(result) << '\n';
+       }
+       if (!near_row.empty()) {
+         try {
+@@ -955,6 +967,18 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     for (const auto parent : PhysicalFaces()) {
+       const auto face = SurfaceFaceAt(parent);
+       const auto& row = sample(face, face.v);
++      if (SagDump()) {  // SAG1 scratch print
++        const double worst = *std::max_element(row.measured.distances.begin(), row.measured.distances.end());
++        const double allowed = geometry.Limit(face);
++        if (worst > 0.3 * allowed) {
++          auto v = face.v;
++          std::sort(v.begin(), v.end());
++          std::cout << std::setprecision(6) << "NATIVE3D_SAG_FACE v=" << v[0] << ',' << v[1] << ',' << v[2]
++                    << " facet=" << face.facet << " worst=" << worst << " limit=" << allowed
++                    << " above=" << (worst > allowed) << " reason="
++                    << (worst > allowed ? static_cast<int>(row.reason) : -1) << '\n';
++        }
++      }
+       if (!above(face, row.measured.distances)) continue;
+       ++stats.surface.left_distance;
+       switch (row.reason) {
