@@ -81,6 +81,7 @@ if [[ $diagpairs || $labelled ]]; then
   read -r -a names <<< "$arms"
   if [[ $diagpairs ]]; then
     count=2
+    if [[ $variant == P-D ]]; then count=3; fi
     if [[ $variant == P-L1 ]]; then count=4; fi
     if [[ $slots != 10 || ${NSLOTS:-} != "$slots" || $limit != "$expected_limit" ||
           ${#names[@]} != "$count" || $(printf '%s\n' "${names[@]}" | sort -u | wc -l) != "$count" ]]; then

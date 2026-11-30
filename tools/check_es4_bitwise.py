@@ -187,6 +187,12 @@ def read_pins(specs, tags):
 
 
 def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
+    knows_x3 = False
+    if reference is not None:
+        version = re.match(r"^(\d+)", reference)
+        if not version:
+            raise ValueError(f"reference tag must start with a number: {reference!r}")
+        knows_x3 = int(version[1]) >= 91
     rows = {}
     for line in manifest.read_text().splitlines():
         case, mesh, variant, slots, _, *arms = line.split()
@@ -211,10 +217,13 @@ def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
                 eligibility_error = error
             else:
                 expected.extend(("LEGACY_JACOBIAN", "DIAGONAL_MATCH", "TENSOR_WEIGHTS"))
-                if cfg.get("KIND_TURB_MODEL", "NONE") == "NONE":
+                laminar = cfg.get("KIND_TURB_MODEL", "NONE") == "NONE"
+                if laminar:
                     expected.append("REFERENCE_STATE_J")
                 if cfg.get("JST_WEAK_WALL_DISSIPATION") == "YES":
                     expected.append("WALL_LINEAR_GHOST")
+                if laminar and knows_x3:
+                    expected.append("LINEARIZED_STATE_MAP")
         if eligibility_error is None and len(expected) * 2 != len(arms):
             eligibility_error = ValueError(f"{manifest}: wrong number of arms for {key} (expected {len(expected) * 2})")
         for index, (a, b) in enumerate(zip(arms[::2], arms[1::2])):

@@ -278,7 +278,7 @@ def diagnostic_row(run, pair):
                 info["settled"] = all(math.isfinite(x) and math.isfinite(y) and
                                       (x == y or abs(y - x) < abs(x) * 1e-4)
                                       for x, y in zip(a, b))
-    if pair in {"P-J1", "P-L1", "P-X3"} and rows:
+    if pair in {"P-J1", "P-L1", "P-X3", "P-D"} and rows:
         for field, column in (("mean_linsol_res", "LinSolRes"), ("mean_krylov_iter", "LinSolIter")):
             samples = [float(row[column]) for row in rows if row.get(column)]
             if samples and all(map(math.isfinite, samples)):
@@ -296,14 +296,36 @@ def export_diagnostic_pairs(root, out, suffix=""):
                "err_rho", "err_rhoe", "cf_abs_percent", "wall_slip_rms", "settled",
                "mean_linsol_res", "mean_krylov_iter", "total_krylov_iter", "final_min_cfl",
                "final_avg_cfl", "final_max_cfl")
+    chord = {}
     with (out / f"diag_pairs{suffix}.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, columns, extrasaction="ignore")
         writer.writeheader()
         for config in sorted(root.glob("*/*/config.cfg")):
             run = config.parent
-            pair, arm = run.name.split("__", 1)[0].split("_", 1)
+            name, _, mesh = run.name.partition("__")
+            pair, arm = name.split("_", 1)
             info = diagnostic_row(run, pair)
             writer.writerow(dict(info, pair=pair, arm=arm, case_dir=run.relative_to(root)))
+            if pair == "P-D":
+                chord.setdefault((run.parent.name, mesh), {})[arm] = info
+    if chord:
+        fields = ("iter", "first_crossing_iter", "seconds", "rho", "err_rho", "err_rhoe",
+                  "mean_linsol_res", "mean_krylov_iter", "total_krylov_iter",
+                  "final_min_cfl", "final_avg_cfl", "final_max_cfl")
+        with (out / f"diag_pairs{suffix}_deltas.csv").open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("pair", "case", "mesh", "arm", "reference", *(f"delta_{field}" for field in fields)))
+            for (case, mesh), arms in sorted(chord.items()):
+                base = arms.get("J1", {})
+                for arm in ("X3", "D"):
+                    if arm not in arms:
+                        continue
+                    deltas = []
+                    for field in fields:
+                        a, b = base.get(field, ""), arms[arm].get(field, "")
+                        deltas.append(float(b) - float(a) if a != "" and b != "" and
+                                      math.isfinite(float(a)) and math.isfinite(float(b)) else "")
+                    writer.writerow(("P-D", case, mesh, arm, "J1", *deltas))
 
 
 def main():
