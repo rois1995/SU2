@@ -1,0 +1,13 @@
+{
+  "item": "TAIL1 (user choice 2026-11-30 ~15:15: why the engine quality tail gets stuck); read-only on existing outputs (SAG3 B2, SM1 dev_A1/dev_B1, SAG1 A1)",
+  "mechanism": [
+    "The tail is a few bad-shape cells next to off-surface wall faces on one rank (B2 rank 4: 2 geometry-invalid cells and 4-8 q-bad cells for about 70 windows), at the leading edge or the wing tip.",
+    "Almost every repair trial there fails the trial validity guard (EngineTrial GuardedGeometry, counted as rejected[0]): B2 rank 4 tail kind2 5683 trials / 1 commit / 4456 guard refusals; kind1 581 trials / 45 commits / 536 guard refusals / 27.7 s optimizer.",
+    "The engine repairs off-surface faces only in construction. In the quality step it returns to construction (a) once per engine invocation through the FP3-E stall hand-off (quality_stall::State.used), or (b) when no candidate is left (EvaluateHandoff 'no_candidate'). Geometry-only repair inside the quality step starts only after shape is clean (StartGeometryRepair).",
+    "B2: the stall hand-off fired at round 673 (104 s). After it, no more stall exits; the step ran 567 more rounds (to round 1240, 148 s) until the candidates ran out; each return to construction cut geometry_bad 4 -> 2 and q_bad 5 -> 3, then quality edits raised q_bad again.",
+    "Each idle tail round costs about 80 ms of collectives on all ranks while rank 4 does little work."
+  ],
+  "other_runs": "SM1 dev_B1: the hand-off at round 777 ended a 30-window tail in 3 windows. SAG1/SM1 A1: no hand-off; rank 1 kept 2 geometry cells until shape was clean on all ranks (window 22), then one geometry round fixed them.",
+  "consequence": "Tail length depends on when (and whether) the single stall hand-off fires relative to the stuck cells, so tiny input changes swing the quality time by tens of seconds. Root cause for the core: off-surface faces in highly curved regions next to cells that need shape repair.",
+  "production_change": "none"
+}
