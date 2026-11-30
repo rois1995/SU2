@@ -6200,9 +6200,11 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
       SU2_MPI::Error("EPM extraction requires UQ_DELTA_B=1, UQ_URLX=1; leave UQ_COMPONENT=1 and UQ_PERMUTE=NO.", CURRENT_FUNCTION);
     if (GetUseVectorization() || GetnMGLevels() || GetCFL_Adapt() || GetNewtonKrylov() || GetMUSCL_Turb() || GetMUSCLRamp() ||
         GetnMarker_Periodic() ||
-        GetKind_TimeIntScheme_Flow() != EULER_IMPLICIT || GetKind_TimeIntScheme_Turb() != EULER_IMPLICIT ||
-        GetKind_SlopeLimit_Flow() != LIMITER::NONE)
-      SU2_MPI::Error("EPM requires scalar fluxes, MGLEVEL=0, fixed CFL, implicit Euler flow/turbulence and SLOPE_LIMITER_FLOW=NONE.", CURRENT_FUNCTION);
+        GetKind_TimeIntScheme_Flow() != EULER_IMPLICIT || GetKind_TimeIntScheme_Turb() != EULER_IMPLICIT)
+      SU2_MPI::Error("EPM requires scalar fluxes, MGLEVEL=0, fixed CFL and implicit Euler flow/turbulence.", CURRENT_FUNCTION);
+    if (!GetEPMSlopeLimiterFlowSupported())
+      SU2_MPI::Error("SST_EPM_POSTPROCESS requires SLOPE_LIMITER_FLOW= NONE or VAN_ALBADA_EDGE (point limiters such as "
+                     "VENKATAKRISHNAN store a separate limiter field and are not supported).", CURRENT_FUNCTION);
     if (GetGrid_Movement() || GetDeform_Mesh() || GetnMarker_Moving() || GetAxisymmetric() ||
         GetWall_Functions() || GetnRoughWall() || GetFixed_CL_Mode() || GetBoolTurbomachinery() ||
         GetKind_Trans_Model() != TURB_TRANS_MODEL::NONE || GetKind_Species_Model() != SPECIES_MODEL::NONE ||
@@ -6271,10 +6273,12 @@ string CConfig::GetEPMDirectError() const {
    *    runs is the extracted dJ/da of the same discretization. ---*/
   if (GetUseVectorization() || GetnMGLevels() || GetCFL_Adapt() || GetNewtonKrylov() || GetMUSCL_Turb() ||
       GetMUSCLRamp() || GetnMarker_Periodic() ||
-      GetKind_TimeIntScheme_Flow() != EULER_IMPLICIT || GetKind_TimeIntScheme_Turb() != EULER_IMPLICIT ||
-      GetKind_SlopeLimit_Flow() != LIMITER::NONE)
-    return "SST_EPM_DIRECT requires scalar fluxes, MGLEVEL=0, fixed CFL, implicit Euler flow/turbulence and "
-           "SLOPE_LIMITER_FLOW=NONE (the configuration of the EPM extraction).";
+      GetKind_TimeIntScheme_Flow() != EULER_IMPLICIT || GetKind_TimeIntScheme_Turb() != EULER_IMPLICIT)
+    return "SST_EPM_DIRECT requires scalar fluxes, MGLEVEL=0, fixed CFL and implicit Euler flow/turbulence (the "
+           "configuration of the EPM extraction).";
+  if (!GetEPMSlopeLimiterFlowSupported())
+    return "SST_EPM_DIRECT requires SLOPE_LIMITER_FLOW= NONE or VAN_ALBADA_EDGE, as the EPM extraction (point limiters "
+           "such as VENKATAKRISHNAN store a separate limiter field and are not supported).";
   if (GetGrid_Movement() || GetDeform_Mesh() || GetnMarker_Moving() || GetAxisymmetric() ||
       GetWall_Functions() || GetnRoughWall() || GetFixed_CL_Mode() || GetBoolTurbomachinery() ||
       GetKind_Trans_Model() != TURB_TRANS_MODEL::NONE || GetKind_Species_Model() != SPECIES_MODEL::NONE ||

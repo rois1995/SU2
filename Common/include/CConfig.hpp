@@ -9776,6 +9776,17 @@ public:
    */
   string GetEPMDirectError() const;
 
+  /*!
+   * \brief Whether SLOPE_LIMITER_FLOW is supported by SST_EPM_POSTPROCESS and SST_EPM_DIRECT.
+   * \note NONE or VAN_ALBADA_EDGE. The edge limiter is a smooth function of the reconstruction computed inside each
+   *       convective edge flux, so it is recorded with the flux and has no stored limiter field. The point limiters
+   *       (VENKATAKRISHNAN, BARTH_JESPERSEN, ...) store a limiter field computed in preprocessing (frozen by
+   *       FROZEN_LIMITER_DISC, switched off after LIMITER_ITER) and are not supported.
+   */
+  bool GetEPMSlopeLimiterFlowSupported() const {
+    return Kind_SlopeLimit_Flow == LIMITER::NONE || Kind_SlopeLimit_Flow == LIMITER::VAN_ALBADA_EDGE;
+  }
+
   su2double GetUQ_Delta_B(void) const { return uq_delta_b; }
 
   /*!

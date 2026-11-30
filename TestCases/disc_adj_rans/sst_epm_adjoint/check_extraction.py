@@ -518,6 +518,10 @@ def main():
     run_expect_failure("reject_same_adjoint_file", dict(extract_only_options, SOLUTION_ADJ_FILENAME="restart_adj",
                                                         RESTART_ADJ_FILENAME="restart_adj.dat"),
                        "requires SOLUTION_ADJ_FILENAME to differ from RESTART_ADJ_FILENAME")
+    # Point limiters only (VAN_ALBADA_EDGE is accepted); MUSCL_FLOW= YES, else CConfig resets the limiter to NONE.
+    run_expect_failure("reject_point_limiter", dict(extract_only_options, SOLUTION_ADJ_FILENAME="restart_adj_in",
+                                                    MUSCL_FLOW="YES", SLOPE_LIMITER_FLOW="VENKATAKRISHNAN"),
+                       "requires SLOPE_LIMITER_FLOW= NONE or VAN_ALBADA_EDGE")
     assert hashlib.sha256(primal_restart.read_bytes()).hexdigest() == original_hash
     mpi_errors = {}
     if args.reference:

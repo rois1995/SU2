@@ -239,6 +239,23 @@ TEST_CASE("EPM direct guards reject unsupported configurations", "[EPM][EPMDirec
                                  {"SLOPE_LIMITER_FLOW", "VENKATAKRISHNAN"}, {"TIME_DISCRE_FLOW", "EULER_EXPLICIT"},
                                  {"BODY_FORCE", "YES"},         {"AXISYMMETRIC", "YES"}};
   for (const auto& option : unsupported) CHECK_FALSE(error(DirectBase({option})).empty());
+
+  /*--- Flow slope limiters: the edge limiter VAN_ALBADA_EDGE is accepted (as by the extraction), the point limiters
+   *    are rejected with a message that names the option. ---*/
+  {
+    std::stringstream options(DirectBase({{"SLOPE_LIMITER_FLOW", "VAN_ALBADA_EDGE"}}));
+    CConfig config(options, SU2_COMPONENT::SU2_CFD, false);
+    CHECK(config.GetKind_SlopeLimit_Flow() == LIMITER::VAN_ALBADA_EDGE);
+    CHECK(config.GetEPMSlopeLimiterFlowSupported());
+  }
+  CHECK(error(DirectBase({{"SLOPE_LIMITER_FLOW", "VAN_ALBADA_EDGE"}})).empty());
+  for (const char* limiter : {"VENKATAKRISHNAN", "VENKATAKRISHNAN_WANG", "BARTH_JESPERSEN", "NISHIKAWA_R3"}) {
+    std::stringstream options(DirectBase({{"SLOPE_LIMITER_FLOW", limiter}}));
+    CConfig config(options, SU2_COMPONENT::SU2_CFD, false);
+    CHECK_FALSE(config.GetEPMSlopeLimiterFlowSupported());
+    CHECK(error(DirectBase({{"SLOPE_LIMITER_FLOW", limiter}})).find("SLOPE_LIMITER_FLOW= NONE or VAN_ALBADA_EDGE") !=
+          std::string::npos);
+  }
 }
 
 TEST_CASE("EPM direct residual follows the extraction path", "[EPM][EPMDirect]") {

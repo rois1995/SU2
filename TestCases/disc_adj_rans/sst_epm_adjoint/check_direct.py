@@ -212,6 +212,9 @@ def main():
     run_expect_failure("reject/amplitude_missing", dict(direct, SST_EPM_DIRECT_AMPLITUDE=None),
                        ["requires SST_EPM_DIRECT_AMPLITUDE"])
     run_expect_failure("reject/urlx", dict(direct, UQ_URLX="0.5"), ["UQ_URLX= 1 or unset"])
+    # Point limiters only (VAN_ALBADA_EDGE is accepted); MUSCL_FLOW= YES, else CConfig resets the limiter to NONE.
+    run_expect_failure("reject/point_limiter", dict(direct, MUSCL_FLOW="YES", SLOPE_LIMITER_FLOW="VENKATAKRISHNAN"),
+                       ["SLOPE_LIMITER_FLOW= NONE or VAN_ALBADA_EDGE"])
     run_expect_failure("reject/3c_swap", dict(direct_overrides("3C", args.step, fade_gap), UQ_PERMUTE="YES"),
                        ["UQ_COMPONENT"])
 
