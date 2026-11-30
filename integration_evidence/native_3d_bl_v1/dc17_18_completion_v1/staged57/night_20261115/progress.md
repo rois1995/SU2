@@ -3019,3 +3019,8 @@ PC1 G5 S1 and S2 on build691 passed all standing gates (both isolated restarts, 
 CL8 (PC1 build691, sealed CL4 config) natural exit 3902.5 s, validation passed, all six gates passed in all four events. Native 300.3/117.6/94.4/121.9 s (CL7 324.3/118.7/103.0/108.9; sum 634.1 vs 654.8). Event-2 start load 14.3 (other work on the host; observation only). Label 'CL8: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4'. Next: CL8r same-binary repeat.
 
 CL8r (same binary build691, fresh case) natural exit 3815.1 s, validation passed; all 12 published payloads (events 1-4 mesh, native_ref, restart) equal CL8 byte for byte. PC1 ACCEPTED: all gates passed (fixture, replay A/B, scoped 12/12, G5 S1 = S2 = new S reference PC1/accepted_reference.json, CL8 + CL8r). STOP.
+
+CB1 / SM1 (user choice 2026-11-30 ~09:40: "1" = quality step of event 1; then "do 1 and 2, choose which one first").
+Measurement (CL8 event 1, PC1 replay B691): quality-phase busy time follows the bad cells per rank, not the owned cells (rank 1 42k cells/187 q-bad/31.6 s, rank 4 125k/189/30.6 s), so a cell balance is dropped. 858 q-bad at the quality entry (529 with a physical face, 329 without); the core leaves none free of surface/border points.
+CB1 (core pass 3 at the rank border) scratch experiment, not committed (CB1/exp3pass/scratch.diff, replay CB1/replay_exp3): pass 3 costs 10.5 s and leaves the bad cells (rank 0 92 -> 98, rank 1 167 -> 173, rank 4 153 -> 122); the remaining bad cells touch the surface. CB1 DROPPED. Source restored to c8ec90767d.
+Engine quality step: 1455 commits, 1073 (74 %) change the surface (NATIVE3D_LANE_CENSUS). SM1 (surface point moves in the core quality step) design rev 1 (reviewer_handoff/design/SM1_PLAN.md) sent to Codex pass 1 at 10:35.

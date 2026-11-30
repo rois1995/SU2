@@ -1,0 +1,26 @@
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 9e6ee5bbd8..970f8d2983 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -43,7 +43,7 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
+ // The lab's hand-over census (since FP2-B) requires every core edge to meet this metric length.
+ constexpr double HandoverMetricEdge = 1e-2;
+ constexpr double BadMargin = 1 + 1e-12;
+-constexpr unsigned PassCount = 2;
++constexpr unsigned PassCount = 3;
+ // Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
+ // only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
+ // CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 65a37de428..cfa3de2798 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1301,7 +1301,7 @@ struct RemeshRun {
+       }
+ 
+       if (passes > 1) {
+-        const bool lower = pass == 1;
++        const bool lower = pass % 2 == 1;
+         const double shift_begin = report ? workers.seconds() : 0;
+         const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
+         const auto shift =
