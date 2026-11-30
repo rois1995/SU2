@@ -1,0 +1,207 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..e174b201fb 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -10,6 +10,7 @@
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <iomanip>
+ #include <iostream>
+ #include <limits>
+@@ -38,6 +39,21 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG6 scratch prototype (not for commit): split a refused sag edge and merge a near free point into the new point.
++bool SagMerge() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_MERGE");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++struct SagMergeCounts {
++  size_t attempts = 0, border = 0, no_place = 0, no_free = 0, tried = 0, blocked = 0, prepare_valid = 0,
++         prepare_other = 0, exact = 0, too_long = 0, too_short = 0, entity = 0, merged = 0;
++  double ratio_min = 1e300, ratio_max = 0;
++};
++SagMergeCounts sag_merge;
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -794,6 +810,141 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     return *std::max_element(distances.begin(), distances.end()) > geometry.Limit(face);
+   };
+ 
++  // SAG6 scratch prototype: on a Validity refusal, insert the curved point m and merge one free ring vertex v
++  // into m in the same cavity (split children that hold v vanish, the rest of Star(v) takes m), checked exactly.
++  const auto merge_split = [&](Edge edge, Slot seed) -> SurfaceRefusal {
++    ++sag_merge.attempts;
++    edge = ById(edge);
++    const auto ring = EdgeRing(edge, seed);
++    const auto parents = SurfaceParents(edge, ring);
++    if (ring.border || parents.size() != 2) {
++      ++sag_merge.border;
++      return SurfaceRefusal::Validity;
++    }
++    const auto& a = points_[edge[0]];
++    const auto& b = points_[edge[1]];
++    const std::array<Node, 2> ends{a.node, b.node};
++    const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
++    auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++    if (!placement.Accepted()) {
++      ++sag_merge.no_place;
++      return SurfaceRefusal::Validity;
++    }
++    const Point m = placement.point.node.p;
++    const auto distance = [&](Slot v) {
++      const auto& p = points_[v].node.p;
++      return std::sqrt((p.x - m.x) * (p.x - m.x) + (p.y - m.y) * (p.y - m.y) + (p.z - m.z) * (p.z - m.z));
++    };
++    std::vector<Slot> candidates;
++    for (const auto c : ring.cells)
++      for (const auto v : cells_[c].vertices)
++        if (v != edge[0] && v != edge[1] && points_[v].Free() && !Has(candidates, v)) candidates.push_back(v);
++    if (candidates.empty()) {
++      ++sag_merge.no_free;
++      return SurfaceRefusal::Validity;
++    }
++    std::sort(candidates.begin(), candidates.end(), [&](Slot l, Slot r) {
++      return std::make_pair(distance(l), points_[l].node.id) < std::make_pair(distance(r), points_[r].node.id);
++    });
++    if (candidates.size() > 4) candidates.resize(4);
++    const double edge_length = std::sqrt((a.node.p.x - b.node.p.x) * (a.node.p.x - b.node.p.x) +
++                                         (a.node.p.y - b.node.p.y) * (a.node.p.y - b.node.p.y) +
++                                         (a.node.p.z - b.node.p.z) * (a.node.p.z - b.node.p.z));
++    const std::vector<Slot> ring_cells = ring.cells;
++    PointRow middle{placement.point.node, Mean(a.tensor, b.tensor)};
++    middle.surface = true;
++    const bool append = free_points_.empty();
++    if (append && points_.size() == NoSlot) throw std::length_error("Too many native local core points.");
++    const Slot slot = append ? static_cast<Slot>(points_.size()) : free_points_.back();
++    PointRow previous;
++    if (append) points_.push_back(middle);
++    else {
++      previous = points_[slot];
++      points_[slot] = middle;
++    }
++    const auto restore = [&] {
++      if (append) points_.pop_back();
++      else points_[slot] = previous;
++    };
++    std::vector<ReplacedFace> replaced;
++    for (const auto& parent : parents) replaced.push_back({parent.cell, parent.face, edge[0], edge[1], slot});
++    try {
++      for (const auto v : candidates) {
++        ++sag_merge.tried;
++        const auto star = Star(v);
++        if (Blocked(star)) {
++          ++sag_merge.blocked;
++          continue;
++        }
++        std::vector<Slot> old = ring_cells;
++        for (const auto c : star)
++          if (!Has(old, c)) old.push_back(c);
++        std::sort(old.begin(), old.end(), [this](Slot l, Slot r) { return Key(cells_[l].vertices) < Key(cells_[r].vertices); });
++        std::vector<Vertices> fresh;
++        for (const auto c : old) {
++          if (Has(ring_cells, c)) {
++            for (const auto end : edge) {
++              const auto child = Replace(cells_[c].vertices, end, slot);
++              if (!Has(child, v)) fresh.push_back(child);
++            }
++          } else {
++            fresh.push_back(Replace(cells_[c].vertices, v, slot));
++          }
++        }
++        auto plan = Prepare(old, fresh, replaced);
++        if (!plan.Accepted()) {
++          ++(plan.refusal == Refusal::Validity ? sag_merge.prepare_valid : sag_merge.prepare_other);
++          continue;
++        }
++        if (!ExactlyPositive(plan)) {
++          ++sag_merge.exact;
++          continue;
++        }
++        bool too_long = false, too_short = false;
++        for (const auto& cell : plan.fresh) {
++          if (!Has(cell.vertices, slot)) continue;
++          for (const auto p : cell.vertices) {
++            if (p == slot) continue;
++            const double length = Length(Edge{slot, p});
++            too_long |= !(length <= LongEdge);
++            too_short |= options_.distance_error_cut && length < HandoverMetricEdge;
++          }
++        }
++        if (too_long || too_short) {
++          ++(too_long ? sag_merge.too_long : sag_merge.too_short);
++          continue;
++        }
++        bool on_entity = true;
++        for (auto face : old_faces)
++          for (const auto& end : ends) {
++            auto child = face;
++            child.v = Replace(child.v, end.id, placement.point.node.id);
++            on_entity = on_entity && geometry.OnEntity(child, placement.point);
++          }
++        if (!on_entity) {
++          ++sag_merge.entity;
++          break;
++        }
++        const double ratio = distance(v) / edge_length;
++        sag_merge.ratio_min = std::min(sag_merge.ratio_min, ratio);
++        sag_merge.ratio_max = std::max(sag_merge.ratio_max, ratio);
++        RememberWorkPoints(plan);
++        if (!append) free_points_.pop_back();
++        point_ids.Take();
++        Commit(plan, sweep_);
++        geometry.Accept(std::move(placement));
++        frozen_.push_back({slot, middle.node, middle.tensor});
++        ++sag_merge.merged;
++        return SurfaceRefusal::None;
++      }
++    } catch (...) {
++      restore();
++      throw;
++    }
++    restore();
++    return SurfaceRefusal::Validity;
++  };
++
+   for (unsigned sweep = 0; sweep < SurfaceDistanceLimit; ++sweep) {
+     SurfaceSweepWatch watch(stats, "surface_distance", sweep + 1);
+     ++sweep_;
+@@ -922,9 +1073,10 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+         continue;
+       }
+       std::string near_row;
+-      const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+-                                       stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+-                                       options_.distance_error_cut ? HandoverMetricEdge : 0);
++      auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                 stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
++                                 options_.distance_error_cut ? HandoverMetricEdge : 0);
++      if (SagMerge() && result == SurfaceRefusal::Validity) result = merge_split(edge, seed);
+       watch.Record(stats, candidate.ids, result);
+       if (result == SurfaceRefusal::None) {
+         stats.Increment(stats.surface.splits_distance);
+@@ -950,6 +1102,16 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     for (const auto& entry : chosen) entry.first->reason = marks.at(entry.second).reason;
+     watch.Emit(stats, ordered.size(), live_cells_);
+   }
++  if (SagMerge()) {
++    const auto& k = sag_merge;
++    std::ostringstream row;
++    row << "NATIVE3D_SAG_MERGE attempts=" << k.attempts << " border=" << k.border << " no_place=" << k.no_place
++        << " no_free=" << k.no_free << " tried=" << k.tried << " blocked=" << k.blocked
++        << " prepare_valid=" << k.prepare_valid << " prepare_other=" << k.prepare_other << " exact=" << k.exact
++        << " too_long=" << k.too_long << " too_short=" << k.too_short << " entity=" << k.entity
++        << " merged=" << k.merged << " ratio_min=" << k.ratio_min << " ratio_max=" << k.ratio_max;
++    std::cout << row.str() << std::endl;
++  }
+ 
+   if (stats.report) {
+     for (const auto parent : PhysicalFaces()) {

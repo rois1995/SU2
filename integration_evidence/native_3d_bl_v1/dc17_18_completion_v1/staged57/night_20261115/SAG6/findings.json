@@ -1,0 +1,13 @@
+{
+  "item": "SAG6 (user option 1: study the rank border link, then a core method for the remaining refusals; scratch prototype, frozen CL4 event-1 replay, not committed as code)",
+  "border_measurement": "From the SAG5 C2 rows split by core pass: pass 1 has 65 Validity refusals with 72 rank-border parent apices; after the border moves, pass 2 has 25 Validity and 34 Near refusals with only 9 rank-border apices. The border explains the pass-1 refusals, not the faces left at the handover.",
+  "prototype": "On a Validity refusal: insert the curved point m and, in the same cavity, merge the nearest free ring vertex v into m (split children that hold v vanish, the rest of Star(v) takes m); Prepare + exact positivity + long/short edge + entity checks. Switch SU2_NATIVE_SAG_MERGE=1.",
+  "runs": {"M1": "88 attempts, 38 without a free ring vertex, 55 merges tried: 45 give an inverted cell (Prepare), 9 blocked, 1 merged; handover geometry_bad_cells 63 (reference 65); mesh accepted"},
+  "conclusions": [
+    "The merge fails: the free ring vertices are about one third of the edge length from m, so moving them onto m inverts their other cells.",
+    "Four local prototypes (SAG3 move and lift, SAG4 kernel move, SAG5 cap split and apex removal, SAG6 merge) all fail on the same cells: thin near-wall cells at the leading edge and tip, where the surface sag of a 6e-3 edge (1e-4..2e-4) is larger than the cell height. A one-point local edit cannot fix them.",
+    "The remaining core tool is a general cavity insertion: grow the cavity from the ring until m sees every boundary face, remove the interior points inside it, and reconnect. This is a larger design and needs the Codex design loop."
+  ],
+  "production_change": "none; source reverted (sag6_scratch.diff kept); clean rebuild .text/.rodata/.data/.data.rel.ro identical to build691",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/SAG6 (rank outputs)"
+}
