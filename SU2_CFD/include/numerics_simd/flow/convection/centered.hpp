@@ -532,7 +532,8 @@ private:
    * REFERENCE_STATE_J and LINEARIZED_STATE_MAP use the same calls with their respective owner q.
    * TENSOR_WEIGHTS and WALL_LINEAR_GHOST read alpha^0 from ESFourthEdgeWeight and alpha^1 (edge node 1)
    * from ESFourthEdgeWeightK. DIAGONAL_MATCH reads rho from nodal column nVar + 1.
-   * LEGACY_JACOBIAN and LINEARIZED_STATE_MAP use eps2Jac + eps4 (n + 1) for the Jacobian only,
+   * CHORD_ROW applies the shared midpoint action to the flux formed from endpoint Wq.
+   * J1 variants use eps2Jac + eps4 (n + 1) for the Jacobian only,
    * with masked eps4 and unmasked eps2Jac. ---*/
   template<class PrimVarType>
   FORCEINLINE void AddEntropyFourth(const Int& iEdge, const Int& iPoint, const Int& jPoint,
@@ -553,7 +554,26 @@ private:
       const bool directed = es4Variant == ES4_VARIANT::TENSOR_WEIGHTS || es4Variant == ES4_VARIANT::WALL_LINEAR_GHOST;
       const bool match = es4Variant == ES4_VARIANT::DIAGONAL_MATCH;
       const Double a_j = directed ? gatherVariables(iEdge, solution.ESFourthEdgeWeightK) : a;
-      if (directed) {
+      if (es4Variant == ES4_VARIANT::CHORD_ROW) {
+        const auto wi = gatherVariables<nVar>(iPoint, solution.ESFourthW);
+        const auto wj = gatherVariables<nVar>(jPoint, solution.ESFourthW);
+        const auto Wqi = gatherVariables<nVar>(iPoint, solution.ESFourthWq);
+        const auto Wqj = gatherVariables<nVar>(jPoint, solution.ESFourthWq);
+        /*--- Gather the AD inputs normally; evaluate the checked midpoint action only on active lanes. ---*/
+        for (auto lane = 0u; lane < Double::Size; ++lane) {
+          if (a[lane] == 0.0) continue;
+          JSTEntropyFourth::StateRow w_i, w_j, Wq_i, Wq_j;
+          for (auto v = 0u; v < nVar; ++v) {
+            w_i[v] = wi(v)[lane];
+            w_j[v] = wj(v)[lane];
+            Wq_i[v] = Wqi(v)[lane];
+            Wq_j[v] = Wqj(v)[lane];
+          }
+          const auto contribution = JSTEntropyFourth::ChordCouplingFlux(
+              nDim, gamma, a[lane], s_ij[lane], s_ji[lane], w_i.data(), w_j.data(), Wq_i.data(), Wq_j.data());
+          for (auto v = 0u; v < nVar; ++v) flux(v)[lane] += contribution[v];
+        }
+      } else if (directed) {
         JSTEntropyFourth::AddDirectedCouplingFlux(nVar, a, a_j, s_ij, s_ji, gatherVariables<nVar>(iPoint, nodal),
                                                  gatherVariables<nVar>(jPoint, nodal), flux);
       } else {

@@ -16,7 +16,8 @@
 namespace JSTEntropyFourth {
 
 inline constexpr bool UsesLegacyJacobian(ES4_VARIANT variant) {
-  return variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+  return variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP ||
+         variant == ES4_VARIANT::CHORD_ROW;
 }
 
 inline su2double CouplingWeight(su2double chi, su2double share = 1.0) { return sqrt(share * chi); }
@@ -26,10 +27,11 @@ inline T StencilFlag(const T& boundary_i, const T& boundary_k) {
   return 1.0 - boundary_i * (1.0 - boundary_k);
 }
 
-/*--- q = J x, J = d(rho, rho v, rho H)/dw. Apply dP/dw as in EsProjectionJacobian,
- * then differentiate rho H = gamma p/(gamma-1) + rho |v|^2/2 (also rho Hhat with matched k). ---*/
-inline void EnthalpyStateAction(unsigned short nDim, su2double gamma, const P1BoundaryClosure::EsState& state,
-                                const su2double* x, su2double* q) {
+/*--- Apply dP/dw as in EsProjectionJacobian, then differentiate the conservative state.
+ * For J the energy entry is rho E + p (also rho Hhat with matched k); for H it is rho E. ---*/
+template <bool Enthalpy = true>
+inline void EntropyStateAction(unsigned short nDim, su2double gamma, const P1BoundaryClosure::EsState& state,
+                               const su2double* x, su2double* q) {
   const su2double beta = 0.5 * state.rho / state.p;
   const su2double dBeta = -0.5 * x[nDim + 1];
   su2double vel2 = 0.0, velDVel = 0.0;
@@ -44,14 +46,37 @@ inline void EnthalpyStateAction(unsigned short nDim, su2double gamma, const P1Bo
   const su2double dPressure = state.p * (dRho / state.rho - dBeta / beta);
   q[0] = dRho;
   for (auto d = 0u; d < nDim; ++d) q[d + 1] = state.vel[d] * dRho + state.rho * dVel[d];
-  q[nDim + 1] = 0.5 * vel2 * dRho + state.rho * velDVel + gamma / (gamma - 1.0) * dPressure;
+  const su2double pressureFactor = Enthalpy ? gamma / (gamma - 1.0) : 1.0 / (gamma - 1.0);
+  q[nDim + 1] = 0.5 * vel2 * dRho + state.rho * velDVel + pressureFactor * dPressure;
 }
 
-/*--- T = d(rho, rho v, rho E + p)/dU. Only the energy entry changes, by Dp[AU] for an ideal gas. ---*/
-inline void ApplyConservativeStateMap(unsigned short nDim, su2double gamma, const su2double* vel, su2double* row) {
+inline su2double PressureAction(unsigned short nDim, su2double gamma, const su2double* vel, const su2double* row) {
   su2double dp = row[nDim + 1];
   for (auto d = 0u; d < nDim; ++d) dp += vel[d] * (0.5 * vel[d] * row[0] - row[d + 1]);
-  row[nDim + 1] += (gamma - 1.0) * dp;
+  return (gamma - 1.0) * dp;
+}
+
+/*--- T = d(rho, rho v, rho E + p)/dU. Only the energy entry changes, by Dp[row] for an ideal gas. ---*/
+inline void ApplyConservativeStateMap(unsigned short nDim, su2double gamma, const su2double* vel, su2double* row) {
+  row[nDim + 1] += PressureAction(nDim, gamma, vel, row);
+}
+
+/*--- Apply W = dw/dU by differentiating w = ((gamma-s)/(gamma-1) + w_E |v|^2/2, -w_E v, w_E). ---*/
+inline void EntropyVariableAction(unsigned short nDim, su2double gamma, const P1BoundaryClosure::EsState& state,
+                                  const su2double* x, su2double* result) {
+  const su2double dpOnP = PressureAction(nDim, gamma, state.vel, x) / state.p;
+  const su2double wEnergy = -state.rho / state.p;
+  const su2double dwEnergy = -x[0] / state.p - wEnergy * dpOnP;
+  su2double vel2 = 0.0, velDVel = 0.0;
+  for (auto d = 0u; d < nDim; ++d) {
+    const auto vel = state.vel[d];
+    const su2double dv = (x[d + 1] - vel * x[0]) / state.rho;
+    vel2 += vel * vel;
+    velDVel += vel * dv;
+    result[d + 1] = -dwEnergy * vel - wEnergy * dv;
+  }
+  result[0] = (gamma * x[0] / state.rho - dpOnP) / (gamma - 1.0) + 0.5 * vel2 * dwEnergy + wEnergy * velDVel;
+  result[nDim + 1] = dwEnergy;
 }
 
 inline void AddStencilDifference(unsigned short nVar, su2double a, const su2double* row_i, const su2double* row_k,
@@ -107,6 +132,43 @@ inline su2double DiagonalMatchFactor(su2double S, su2double Q, su2double C) {
 }
 
 inline bool IsFinite(const su2double& value) { return std::isfinite(SU2_TYPE::GetValue(value)); }
+
+using StateRow = std::array<su2double, P1BoundaryClosure::ES_NVAR>;
+
+/*--- The same symmetric H at the entropy midpoint acts on the inner jump and outer flux. ---*/
+inline void ApplyMidpointChord(unsigned short nDim, su2double gamma, const su2double* w_i, const su2double* w_k,
+                               StateRow& row) {
+  StateRow midpoint, U;
+  for (auto v = 0u; v < nDim + 2u; ++v) {
+    midpoint[v] = 0.5 * w_i[v] + 0.5 * w_k[v];
+    if (!IsFinite(midpoint[v]))
+      SU2_MPI::Error("ES4 CHORD_ROW requires finite midpoint entropy variables.", CURRENT_FUNCTION);
+  }
+  if (!(midpoint[nDim + 1] < 0.0))
+    SU2_MPI::Error("ES4 CHORD_ROW requires a negative midpoint energy entropy variable.", CURRENT_FUNCTION);
+  P1BoundaryClosure::EsState state;
+  P1BoundaryClosure::EsStateFromEntropyVariables(nDim, gamma, midpoint.data(), state);
+  P1BoundaryClosure::EsConservative(nDim, gamma, state, U.data());
+  if (!(state.rho > 0.0 && state.p > 0.0) || !IsFinite(state.p))
+    SU2_MPI::Error("ES4 CHORD_ROW requires positive finite midpoint density and pressure.", CURRENT_FUNCTION);
+  for (auto v = 0u; v < nDim + 2u; ++v)
+    if (!IsFinite(U[v]))
+      SU2_MPI::Error("ES4 CHORD_ROW requires a finite midpoint conservative state.", CURRENT_FUNCTION);
+
+  EntropyStateAction<false>(nDim, gamma, state, row.data(), row.data());
+  for (auto v = 0u; v < nDim + 2u; ++v)
+    if (!IsFinite(row[v]))
+      SU2_MPI::Error("ES4 CHORD_ROW produced a non-finite midpoint chord action.", CURRENT_FUNCTION);
+}
+
+inline StateRow ChordCouplingFlux(unsigned short nDim, su2double gamma, su2double a, su2double s_ik, su2double s_ki,
+                                  const su2double* w_i, const su2double* w_k, const su2double* Wq_i,
+                                  const su2double* Wq_k) {
+  StateRow row{};
+  AddCouplingFlux(nDim + 2, a, s_ik, s_ki, Wq_i, Wq_k, row);
+  ApplyMidpointChord(nDim, gamma, w_i, w_k, row);
+  return row;
+}
 
 using TensorRow = std::array<su2double, 6>;
 using Direction = std::array<su2double, 3>;

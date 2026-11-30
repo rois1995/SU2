@@ -60,7 +60,6 @@ protected:
   unsigned long P1SplitPairsVersion = 0;
   vector<P1PairJST::Node> P1SplitJSTNodes;
   su2activevector ESFourthPairWeight;
-  su2activematrix ESFourthW;
   ES4_VARIANT ESFourthVariant = ES4_VARIANT::NONE; /*!< \brief ES4 diagnostic variant on the fine grid. */
   bool ESFourthReported = false; /*!< \brief Whether the variant's initial-state counts or percentiles were reported. */
   su2activevector ESFourthJSTDiagonal; /*!< \brief DIAGONAL_MATCH legacy JST diagonal C_i on owned nodes. */

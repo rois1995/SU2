@@ -12520,6 +12520,44 @@ Block ReferenceBlock(const State& s, su2double coefficient) {
   return block;
 }
 
+Row ReferenceMultiply(const Block& matrix, const Row& row) {
+  Row result{};
+  for (auto v = 0u; v < 4; ++v)
+    for (auto j = 0u; j < 4; ++j) result[v] += matrix[4 * v + j] * row[j];
+  return result;
+}
+
+// Assemble the symmetric Hessian from its density, velocity and entropy quadratic form in primitive variations.
+Block ReferenceEntropyHessian(const State& s) {
+  const std::array<Row, 2> velocity{{{{-s.vel[0] / s.rho, 1.0 / s.rho, 0.0, 0.0}},
+                                     {{-s.vel[1] / s.rho, 0.0, 1.0 / s.rho, 0.0}}}};
+  const Row entropy{{(GasGamma - 1.0) * 0.5 * (s.vel[0] * s.vel[0] + s.vel[1] * s.vel[1]) / s.p - 1.0 / s.rho,
+                     -(GasGamma - 1.0) * s.vel[0] / s.p, -(GasGamma - 1.0) * s.vel[1] / s.p,
+                     (GasGamma - 1.0) / s.p}};
+  Block W{};
+  W[0] = 1.0 / s.rho;
+  for (auto v = 0u; v < 4; ++v)
+    for (auto j = 0u; j < 4; ++j)
+      W[4 * v + j] += s.rho * s.rho / s.p * (velocity[0][v] * velocity[0][j] + velocity[1][v] * velocity[1][j]) +
+                      s.rho / (GasGamma - 1.0) * entropy[v] * entropy[j];
+  return W;
+}
+
+Block ReferenceMidpoint(const Row& wi, const Row& wk) {
+  Row mid;
+  for (auto v = 0u; v < 4; ++v) mid[v] = 0.5 * (wi[v] + wk[v]);
+  State state;
+  P1BoundaryClosure::EsStateFromEntropyVariables(2, GasGamma, mid.data(), state);
+  su2double dP[5][5], dU[5][5];
+  P1BoundaryClosure::EsProjectionJacobian(2, GasGamma, state, dP);
+  P1BoundaryClosure::EsConservativeJacobian(2, GasGamma, state, dU);
+  Block H{};
+  for (auto v = 0u; v < 4; ++v)
+    for (auto j = 0u; j < 4; ++j)
+      for (auto p = 0u; p < 4; ++p) H[4 * v + j] += dU[v][p] * dP[p][j];
+  return H;
+}
+
 struct Expected {
   std::vector<Row> rowInput, x, q, residual, xScale, qScale, rScale;
   std::vector<su2double> sum, rho;
@@ -12553,6 +12591,7 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
   const bool match = variant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = variant == ES4_VARIANT::REFERENCE_STATE_J;
   const bool linearized = variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+  const bool chord = variant == ES4_VARIANT::CHORD_ROW;
   const auto mean = reference ? ReferenceMean(f) : State{};
   std::vector<su2double> C(nOwn), Q(nOwn);
   for (auto i = 0ul; i < n; ++i) {
@@ -12569,8 +12608,13 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
     }
     if (f.boundary[i] && !f.boundary[k]) return;
     out.sum[i] += a;
+    Row jump;
+    for (auto v = 0u; v < 4; ++v) jump[v] = out.rowInput[i][v] - out.rowInput[k][v];
+    if (chord && a != 0.0)
+      jump = ReferenceMultiply(ReferenceEntropyHessian(f.state[i]),
+                               ReferenceMultiply(ReferenceMidpoint(out.rowInput[i], out.rowInput[k]), jump));
     for (auto v = 0u; v < 4; ++v) {
-      const auto term = a * (out.rowInput[i][v] - out.rowInput[k][v]);
+      const auto term = a * jump[v];
       out.x[i][v] += term;
       out.xScale[i][v] += std::abs(term);
     }
@@ -12609,6 +12653,21 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
   return out;
 }
 
+Row ReferenceCouplingFlux(const Fixture& f, const Expected& out, const Coupling& e, ES4_VARIANT variant) {
+  const bool s = !f.boundary[e.i] || f.boundary[e.k], t = !f.boundary[e.k] || f.boundary[e.i];
+  Row flux{};
+  if (variant == ES4_VARIANT::CHORD_ROW) {
+    if (e.a == 0.0 && e.b == 0.0) return flux;
+    const auto H = ReferenceMidpoint(out.rowInput[e.i], out.rowInput[e.k]);
+    const auto left = ReferenceMultiply(H, ReferenceMultiply(ReferenceEntropyHessian(f.state[e.i]), out.q[e.i]));
+    const auto right = ReferenceMultiply(H, ReferenceMultiply(ReferenceEntropyHessian(f.state[e.k]), out.q[e.k]));
+    for (auto v = 0u; v < 4; ++v) flux[v] = s * e.a * left[v] - t * e.b * right[v];
+  } else {
+    for (auto v = 0u; v < 4; ++v) flux[v] = s * e.a * out.q[e.i][v] - t * e.b * out.q[e.k][v];
+  }
+  return flux;
+}
+
 /*--- The test reconstructs the global directed graph by exchanging independent q rows in global-ID order. ---*/
 void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Expected& out,
                        ES4_VARIANT variant = ES4_VARIANT::NONE) {
@@ -12631,9 +12690,9 @@ void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Exp
     if (variant == ES4_VARIANT::DIAGONAL_MATCH) out.rho[i] = row[9];
   }
   for (const auto& e : graph) {
-    const bool s = !f.boundary[e.i] || f.boundary[e.k], t = !f.boundary[e.k] || f.boundary[e.i];
+    const auto expectedFlux = ReferenceCouplingFlux(f, out, e, variant);
     for (auto v = 0u; v < 4; ++v) {
-      const auto flux = s * e.a * out.q[e.i][v] - t * e.b * out.q[e.k][v];
+      const auto flux = expectedFlux[v];
       out.residual[e.i][v] += flux;
       out.residual[e.k][v] -= flux;
       out.rScale[e.i][v] += std::abs(flux);
@@ -12876,15 +12935,17 @@ void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, 
   double rowMax = 0.0, splitMax = 0.0;
   std::vector<Row> isolated(nOwn), predicted(nOwn), scale(nOwn);
   const auto edges = full.TrueEdgeFluxes(), zeroEdges = zero.TrueEdgeFluxes();
+  const auto variant = full.config->GetJST_ES4_Variant();
   for (auto i = 0ul; i < nOwn; ++i) {
     isolated[i] = FourthRow(full, zero, i);
     for (const auto value : isolated[i]) rowMax = std::max(rowMax, std::abs(value));
   }
   for (const auto& e : graph) {
-    const bool s = !full.boundary[e.i] || full.boundary[e.k], t = !full.boundary[e.k] || full.boundary[e.i];
+    const auto referenceFlux = ReferenceCouplingFlux(full, expected, e, variant);
     for (auto v = 0u; v < 4; ++v) {
-      const auto flux = e.split ? s * e.a * expected.q[e.i][v] - t * e.b * expected.q[e.k][v]
-                                : edges[e.index][v] - zeroEdges[e.index][v];
+      const auto flux = e.split ? referenceFlux[v] : edges[e.index][v] - zeroEdges[e.index][v];
+      if (!e.split && variant == ES4_VARIANT::CHORD_ROW)
+        CHECK(flux == Approx(referenceFlux[v]).margin(1e-12 * std::abs(referenceFlux[v]) + 5e-15));
       auto add = [&](unsigned long i, su2double signedFlux) {
         if (i >= nOwn) return;
         if (e.split) predicted[i][v] += signedFlux;
@@ -12953,7 +13014,8 @@ void CheckVariantJacobian(const Fixture& full, const Fixture& zero, const Expect
     const auto i = e.i, k = e.k;
     const auto beta = (full.boundary[i] && !full.boundary[k]) ? 0.0 : e.a;
     const auto eta = (full.boundary[k] && !full.boundary[i]) ? 0.0 : e.b;
-    const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+    const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP ||
+                        variant == ES4_VARIANT::CHORD_ROW;
     const auto dI = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, i) + e.share) :
         expected.rho[i] * expected.sum[i] * beta + expected.rho[k] * eta * eta;
     const auto dK = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, k) + e.share) :
@@ -12985,7 +13047,7 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
                           ES4_VARIANT variant, bool pairs) {
   const auto nOwn = f.geometry->GetnPointDomain();
   double split = 0.0, asymmetric = 0.0, acrossRho = 0.0, acrossGhost = 0.0, sensorZero = 0.0;
-  double maskedEdgeJac = 0.0, maskedPairJac = 0.0;
+  double maskedEdgeJac = 0.0, maskedPairJac = 0.0, maskedCrossing = 0.0;
   /*--- The wall flags are allocated only with JST_WEAK_WALL_DISSIPATION; without it no node is a wall node. ---*/
   const bool wallFlags = f.config->GetJST_Weak_Wall_Diss();
   const auto sameWallFlag = [&](unsigned long i, unsigned long k) {
@@ -13001,6 +13063,7 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
     sensorZero += !e.split && e.chi == 0.0 && std::min(e.a, e.b) < 0.0 &&
                   sameWallFlag(e.i, e.k);
     if (e.eps2Lambda > 0.0 && !sameWallFlag(e.i, e.k)) ++(e.split ? maskedPairJac : maskedEdgeJac);
+    maskedCrossing += crosses && e.chi == 0.0 && !sameWallFlag(e.i, e.k);
     if (!e.split)
       CHECK(f.nodes->ESFourthEdgeWeight(e.index) == Approx(e.a).epsilon(1e-12).margin(1e-14));
     if (Directed(variant) && !e.split) {
@@ -13024,7 +13087,8 @@ void CheckVariantCoverage(const Fixture& f, const std::vector<Coupling>& graph, 
     if (SU2_MPI::GetSize() == 2) CHECK(GlobalSum(acrossGhost) > 0.0);
   }
   if (variant == ES4_VARIANT::LEGACY_JACOBIAN) CHECK(GlobalSum(maskedEdgeJac + maskedPairJac) > 0.0);
-  if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP) {
+  if (variant == ES4_VARIANT::CHORD_ROW && SU2_MPI::GetSize() == 2) CHECK(GlobalSum(maskedCrossing) > 0.0);
+  if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP || variant == ES4_VARIANT::CHORD_ROW) {
     CHECK(GlobalSum(maskedEdgeJac) > 0.0);
     CHECK(GlobalSum(maskedPairJac) > 0.0);
   }
@@ -13190,7 +13254,7 @@ TEST_CASE("S4 ES4 kappa4 zero preserves residual and Jacobian to round-off", "[E
 
 namespace {
 
-void CheckX3Control(const std::string& mesh, const es4test::Fixture& x3, const es4test::Expected& expected,
+void CheckJ1Control(const std::string& mesh, const es4test::Fixture& full, const es4test::Expected& expected,
                     const std::vector<es4test::Coupling>& graph) {
   using namespace es4test;
   Fixture legacy(mesh, MixedMeanOptions + "JST_ES4_VARIANT= LEGACY_JACOBIAN\n",
@@ -13199,31 +13263,34 @@ void CheckX3Control(const std::string& mesh, const es4test::Fixture& x3, const e
   legacy.Assemble(true);
   central.Assemble(true);
 
-  const auto nOwn = x3.geometry->GetnPointDomain();
-  const auto e0 = Apply(legacy, graph);
-  Expected removal(x3.geometry->GetnPoint());
-  for (auto i = 0ul; i < nOwn; ++i)
-    for (auto v = 0u; v < 4; ++v)
-      removal.q[i][v] = expected.q[i][v] - e0.q[i][v];
-  ExpectedTranspose(x3, graph, removal);
-  double signal = 0.0;
-  for (auto i = 0ul; i < nOwn; ++i)
-    for (auto v = 0u; v < 4; ++v) {
-      CAPTURE(i, v);
-      const auto delta = x3.flow->LinSysRes(i, v) - legacy.flow->LinSysRes(i, v);
-      CHECK(delta == Approx(removal.residual[i][v]).margin(1e-12 * expected.rScale[i][v] + 5e-15));
-      signal = std::max(signal, std::abs(removal.residual[i][v]));
-    }
-  CHECK(GlobalMax(signal) > 1e-10);
+  const auto nOwn = full.geometry->GetnPointDomain();
+  const auto variant = full.config->GetJST_ES4_Variant();
+  if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP) {
+    const auto e0 = Apply(legacy, graph);
+    Expected removal(full.geometry->GetnPoint());
+    for (auto i = 0ul; i < nOwn; ++i)
+      for (auto v = 0u; v < 4; ++v)
+        removal.q[i][v] = expected.q[i][v] - e0.q[i][v];
+    ExpectedTranspose(full, graph, removal);
+    double signal = 0.0;
+    for (auto i = 0ul; i < nOwn; ++i)
+      for (auto v = 0u; v < 4; ++v) {
+        CAPTURE(i, v);
+        const auto delta = full.flow->LinSysRes(i, v) - legacy.flow->LinSysRes(i, v);
+        CHECK(delta == Approx(removal.residual[i][v]).margin(1e-12 * expected.rScale[i][v] + 5e-15));
+        signal = std::max(signal, std::abs(removal.residual[i][v]));
+      }
+    CHECK(GlobalMax(signal) > 1e-10);
+  }
 
   // The central-only twin exposes the whole surrogate, including unmasked eps2Jac on wall crossings.
-  CheckVariantJacobian(x3, central, expected, graph, ES4_VARIANT::LINEARIZED_STATE_MAP);
+  CheckVariantJacobian(full, central, expected, graph, variant);
   for (auto i = 0ul; i < nOwn; ++i)
-    CheckBlockDelta(x3, legacy, i, i, Block{}, Block{}, false);
+    CheckBlockDelta(full, legacy, i, i, Block{}, Block{}, false);
   for (const auto& e : graph) {
     CAPTURE(e.split);
-    if (e.i < nOwn) CheckBlockDelta(x3, legacy, e.i, e.k, Block{}, Block{}, false);
-    if (e.k < nOwn) CheckBlockDelta(x3, legacy, e.k, e.i, Block{}, Block{}, false);
+    if (e.i < nOwn) CheckBlockDelta(full, legacy, e.i, e.k, Block{}, Block{}, false);
+    if (e.k < nOwn) CheckBlockDelta(full, legacy, e.k, e.i, Block{}, Block{}, false);
   }
 }
 
@@ -13232,19 +13299,20 @@ TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "
   const std::string mesh = "es4_diag_mixed.su2", wallMesh = "es4_diag_wall.su2";
   WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
   WriteMixedMesh(wallMesh, 2, 7, 0.18, 1.0, true);
-  const std::array<std::pair<ES4_VARIANT, const char*>, 6> cases{{
+  const std::array<std::pair<ES4_VARIANT, const char*>, 7> cases{{
       {ES4_VARIANT::REFERENCE_STATE_J, "REFERENCE_STATE_J"},
       {ES4_VARIANT::DIAGONAL_MATCH, "DIAGONAL_MATCH"},
       {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS"},
       {ES4_VARIANT::WALL_LINEAR_GHOST, "WALL_LINEAR_GHOST"},
       {ES4_VARIANT::LINEARIZED_STATE_MAP, "LINEARIZED_STATE_MAP"},
+      {ES4_VARIANT::CHORD_ROW, "CHORD_ROW"},
       {ES4_VARIANT::TENSOR_WEIGHTS, "TENSOR_WEIGHTS_CENTRAL"}
   }};
   for (size_t ic = 0; ic < cases.size(); ++ic) {
     const auto variant = cases[ic].first;
     const std::string tag = cases[ic].second;
-    const bool linearized = variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
-    const bool wall = variant == ES4_VARIANT::WALL_LINEAR_GHOST || linearized;
+    const bool j1Control = variant == ES4_VARIANT::LINEARIZED_STATE_MAP || variant == ES4_VARIANT::CHORD_ROW;
+    const bool wall = variant == ES4_VARIANT::WALL_LINEAR_GHOST || j1Control;
     const bool pairs = ic + 1 < cases.size();
     const auto& path = wall ? wallMesh : mesh;
     const auto& base = pairs ? MixedMeanOptions : MixedOptions;
@@ -13262,9 +13330,9 @@ TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "
     CheckVariantNodes(full, expected, variant);
     CheckVariantCoverage(full, graph, expected, variant, pairs);
     if (pairs) CheckSplitActivity(full, zero, expected, graph);
-    if (linearized) {
+    if (j1Control) {
       CheckFixtureCoverage(full, graph);
-      CheckX3Control(path, full, expected, graph);
+      CheckJ1Control(path, full, expected, graph);
       continue;
     }
     CheckVariantJacobian(full, zero, expected, graph, variant);
@@ -13275,26 +13343,28 @@ TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "
   }
 }
 
-TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][ES4Solver]") {
+namespace {
+
+void CheckUniformTangent(const std::string& variant) {
   using namespace es4test;
-  const std::string mesh = "es4_x3_uniform.su2";
+  const std::string mesh = "es4_" + variant + "_uniform.su2";
   WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
-  Fixture x3(mesh, MixedMeanOptions + "JST_ES4_VARIANT= LINEARIZED_STATE_MAP\n",
-             true, true, Field::Uniform, false, false, true);
+  Fixture candidate(mesh, MixedMeanOptions + "JST_ES4_VARIANT= " + variant + "\n",
+                    true, true, Field::Uniform, false, false, true);
   Fixture e0(mesh, MixedMeanOptions, true, true, Field::Uniform, false, false, true);
   Fixture zero(mesh, MixedMeanOptions, true, false, Field::Uniform, false, false, true);
-  const auto nOwn = x3.geometry->GetnPointDomain();
-  for (auto* f : {&x3, &e0, &zero}) f->Assemble();
+  const auto nOwn = candidate.geometry->GetnPointDomain();
+  for (auto* f : {&candidate, &e0, &zero}) f->Assemble();
   for (auto i = 0ul; i < nOwn; ++i) {
-    CHECK(FourthRow(x3, zero, i) == Row{});
+    CHECK(FourthRow(candidate, zero, i) == Row{});
     CHECK(FourthRow(e0, zero, i) == Row{});
   }
 
   // Compare centered differences of the residual itself, including state-dependent weights.
   constexpr double h = 1e-5;
-  std::vector<Row> e0Plus(nOwn), x3Plus(nOwn);
+  std::vector<Row> e0Plus(nOwn), candidatePlus(nOwn);
   auto assemblePerturbed = [&](double step) {
-    for (auto* f : {&x3, &e0, &zero}) {
+    for (auto* f : {&candidate, &e0, &zero}) {
       f->SetState(Field::Uniform, false, false, step);
       f->Assemble();
     }
@@ -13302,15 +13372,15 @@ TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][
   assemblePerturbed(h);
   for (auto i = 0ul; i < nOwn; ++i) {
     e0Plus[i] = FourthRow(e0, zero, i);
-    x3Plus[i] = FourthRow(x3, zero, i);
+    candidatePlus[i] = FourthRow(candidate, zero, i);
   }
   assemblePerturbed(-h);
   Row error{}, scale{};
   for (auto i = 0ul; i < nOwn; ++i) {
-    const auto e0Minus = FourthRow(e0, zero, i), x3Minus = FourthRow(x3, zero, i);
+    const auto e0Minus = FourthRow(e0, zero, i), candidateMinus = FourthRow(candidate, zero, i);
     for (auto v = 0u; v < 4; ++v) {
       const auto reference = (e0Plus[i][v] - e0Minus[v]) / (2 * h);
-      const auto actual = (x3Plus[i][v] - x3Minus[v]) / (2 * h);
+      const auto actual = (candidatePlus[i][v] - candidateMinus[v]) / (2 * h);
       error[v] = std::max(error[v], std::abs(actual - reference));
       scale[v] = std::max(scale[v], std::abs(reference));
     }
@@ -13321,6 +13391,16 @@ TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][
     CHECK(maxScale > 1e-8);
     CHECK(GlobalMax(error[v]) < 1e-6 * maxScale);
   }
+}
+
+}  // namespace
+
+TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][ES4Solver]") {
+  CheckUniformTangent("LINEARIZED_STATE_MAP");
+}
+
+TEST_CASE("CHORD_ROW and E0 have the same residual tangent at a uniform state", "[ES4][ES4Solver]") {
+  CheckUniformTangent("CHORD_ROW");
 }
 
 TEST_CASE("S6 ES4 legacy Jacobian keeps the active ES4 residual bitwise", "[ES4][ES4Solver]") {
@@ -13408,7 +13488,7 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   auto error = CConfig::GetJST_ES4_VariantError;
   CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
   for (const auto variant : {V::REFERENCE_STATE_J, V::DIAGONAL_MATCH, V::TENSOR_WEIGHTS,
-                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP}) {
+                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP, V::CHORD_ROW}) {
     const auto* message = error(variant, false, true, TURB_MODEL::NONE);
     REQUIRE(message != nullptr);
     CHECK(std::string(message).find("JST_ENTROPY_FOURTH_DIFFERENCE") != std::string::npos);
@@ -13417,7 +13497,7 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
   REQUIRE(wall != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
-  for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP}) {
+  for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP, V::CHORD_ROW}) {
     for (const auto model : {TURB_MODEL::SST, TURB_MODEL::SA}) {
       const auto* turbulence = error(variant, true, false, model);
       REQUIRE(turbulence != nullptr);

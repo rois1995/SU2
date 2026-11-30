@@ -356,7 +356,8 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     if (tensor || ghost) nodes->ESFourthEdgeWeightK.resize(geometry->GetnEdge());
     if (tensor) nodes->ESFourthNodeData.resize(nPoint, nDim * (nDim + 1) / 2 + 1);
     if (ghost) nodes->ESFourthNodeData.resize(nPoint, 4);
-    if (ESFourthVariant != ES4_VARIANT::LINEARIZED_STATE_MAP) ESFourthW.resize(nPoint, nVar);
+    if (ESFourthVariant != ES4_VARIANT::LINEARIZED_STATE_MAP) nodes->ESFourthW.resize(nPoint, nVar);
+    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW) nodes->ESFourthWq.resize(nPoint, nVar);
   }
 
   if (iMesh == MESH_0) {
@@ -2137,7 +2138,16 @@ void CEulerSolver::AddEntropyFourthPair(unsigned long pair, unsigned long i, uns
   const auto& nodal = nodes->ESFourthNodal;
   const auto s_ik = JSTEntropyFourth::StencilFlag(boundary(i), boundary(k));
   const auto s_ki = JSTEntropyFourth::StencilFlag(boundary(k), boundary(i));
-  if (a != 0.0) JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ik, s_ki, nodal[i], nodal[k], flux);
+  if (a != 0.0) {
+    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW) {
+      const auto& w = nodes->ESFourthW;
+      const auto& Wq = nodes->ESFourthWq;
+      const auto chord = JSTEntropyFourth::ChordCouplingFlux(nDim, Gamma, a, s_ik, s_ki, w[i], w[k], Wq[i], Wq[k]);
+      for (auto v = 0u; v < nVar; ++v) flux[v] += chord[v];
+    } else {
+      JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ik, s_ki, nodal[i], nodal[k], flux);
+    }
+  }
   if (implicit) {
     su2double d_i, d_k;
     if (legacyJacobian) {
@@ -3071,7 +3081,9 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
   auto& nodal = nodes->ESFourthNodal;
   const auto& boundary = nodes->ESFourthBoundary;
   const bool linearized = ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
-  const auto& rowInput = linearized ? nodes->GetSolution() : ESFourthW;
+  const bool chord = ESFourthVariant == ES4_VARIANT::CHORD_ROW;
+  auto& w = nodes->ESFourthW;
+  const auto& rowInput = linearized ? nodes->GetSolution() : w;
   /*--- A3 sums Q_i = sum s_ki a^2 and C_i = sum chi (n_i + pi), with chi = a^2/pi, over couplings with a != 0.
    * The directed variants pass alpha^1 to this row update when i is edge node 1. ---*/
   auto add = [&](unsigned long i, unsigned long k, su2double a, su2double share = 1.0) {
@@ -3081,13 +3093,20 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
       ESFourthJSTDiagonal(i) += (square / share) * (P1SplitJSTNodes[i].nNeighbor + share);
     }
     if (a == 0.0 || JSTEntropyFourth::StencilFlag(boundary(i), boundary(k)) == 0.0) return;
-    JSTEntropyFourth::AddStencilDifference(nVar, a, rowInput[i], rowInput[k], nodal[i]);
+    if (chord) {
+      JSTEntropyFourth::StateRow jump;
+      for (auto v = 0u; v < nVar; ++v) jump[v] = w(i, v) - w(k, v);
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[i], w[k], jump);
+      for (auto v = 0u; v < nVar; ++v) nodal(i, v) += a * jump[v];
+    } else {
+      JSTEntropyFourth::AddStencilDifference(nVar, a, rowInput[i], rowInput[k], nodal[i]);
+    }
     nodal(i, nVar) += a;
   };
   if (!linearized) {
     SU2_OMP_FOR_STAT(omp_chunk_size)
     for (auto i = 0ul; i < nPoint; ++i)
-      P1BoundaryClosure::EsEntropyVariables(nDim, Gamma, EntropyFourthState(i), ESFourthW[i]);
+      P1BoundaryClosure::EsEntropyVariables(nDim, Gamma, EntropyFourthState(i), w[i]);
     END_SU2_OMP_FOR
   }
 
@@ -3126,7 +3145,8 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
 void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* config, bool pairs) {
   const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = ESFourthVariant == ES4_VARIANT::REFERENCE_STATE_J;
-  const bool linearized = ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
+  const bool chord = ESFourthVariant == ES4_VARIANT::CHORD_ROW;
+  const bool conservativeRow = chord || ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
   if (reference) {
     SU2_OMP_SAFE_GLOBAL_ACCESS(ESFourthReference = EntropyFourthReferenceState(*geometry);)
   }
@@ -3134,12 +3154,12 @@ void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* 
   /*--- Apply the chosen state map to the owner rows before publishing q to the halos. ---*/
   SU2_OMP_FOR_STAT(omp_chunk_size)
   for (auto i = 0ul; i < nPointDomain; ++i) {
-    if (linearized) {
+    if (conservativeRow) {
       JSTEntropyFourth::ApplyConservativeStateMap(nDim, Gamma, P1SplitJSTNodes[i].vel, nodal[i]);
     } else {
       /*--- A5 retains the local T_i surrogate; the mean changes only J in q. ---*/
       const auto state = reference ? ESFourthReference : EntropyFourthState(i);
-      JSTEntropyFourth::EnthalpyStateAction(nDim, Gamma, state, nodal[i], nodal[i]);
+      JSTEntropyFourth::EntropyStateAction(nDim, Gamma, state, nodal[i], nodal[i]);
     }
     if (match) {
       auto& rho = nodal(i, nVar + 1);
@@ -3149,6 +3169,14 @@ void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* 
   }
   END_SU2_OMP_FOR
   CommPointData(geometry, config, nodal.data(), nVar + 1 + match);
+  if (chord) {
+    /*--- Cache Wq once for all incident true edges and split pairs, using exchanged owner q on halos. ---*/
+    auto& Wq = nodes->ESFourthWq;
+    SU2_OMP_FOR_STAT(omp_chunk_size)
+    for (auto i = 0ul; i < nPoint; ++i)
+      JSTEntropyFourth::EntropyVariableAction(nDim, Gamma, EntropyFourthState(i), nodal[i], Wq[i]);
+    END_SU2_OMP_FOR
+  }
   if (match && !ESFourthReported) {
     SU2_OMP_SAFE_GLOBAL_ACCESS(
       ReportEntropyFourthDiagonal(*geometry, pairs);

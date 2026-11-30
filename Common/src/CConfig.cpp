@@ -1865,9 +1865,10 @@ void CConfig::SetConfig_Options() {
   addBoolOption("JST_WEAK_WALL_DISSIPATION", JST_Weak_Wall_Diss, false);
   /*!\brief JST_ENTROPY_FOURTH_DIFFERENCE \n DESCRIPTION: Experimental entropy-stable fourth difference for fine-grid JST-P1ES or JST-PD. \ingroup Config \default false */
   addBoolOption("JST_ENTROPY_FOURTH_DIFFERENCE", JST_Entropy_Fourth, false);
-  /*!\brief JST_ES4_VARIANT \n DESCRIPTION: Diagnostics only. Non-NONE variants need JST_ENTROPY_FOURTH_DIFFERENCE= YES.
+  /*!\brief JST_ES4_VARIANT \n DESCRIPTION: Experimental variants. Non-NONE variants need JST_ENTROPY_FOURTH_DIFFERENCE= YES.
    * NONE uses standard ES4. REFERENCE_STATE_J uses q = J(u_ref) x with the volume mean state (laminar only).
    * LINEARIZED_STATE_MAP uses q = T_i (A U)_i and the legacy JST surrogate Jacobian (laminar only).
+   * CHORD_ROW uses the entropy-midpoint chord row and the legacy JST surrogate Jacobian (laminar only).
    * DIAGONAL_MATCH uses q_i = rho_i J_i x_i with rho_i = C_i/(S_i^2 + Q_i).
    * TENSOR_WEIGHTS uses directed true-edge weights from a nodal tensor fit of chi.
    * WALL_LINEAR_GHOST uses w_g = 2 w_k - w_m in the first interior rows and needs JST_WEAK_WALL_DISSIPATION= YES.
@@ -6377,6 +6378,8 @@ const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFo
     return "JST_ES4_VARIANT: REFERENCE_STATE_J requires laminar flow.";
   if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP && turbulence != TURB_MODEL::NONE)
     return "JST_ES4_VARIANT: LINEARIZED_STATE_MAP requires laminar flow.";
+  if (variant == ES4_VARIANT::CHORD_ROW && turbulence != TURB_MODEL::NONE)
+    return "JST_ES4_VARIANT: CHORD_ROW requires laminar flow.";
   return nullptr;
 }
 

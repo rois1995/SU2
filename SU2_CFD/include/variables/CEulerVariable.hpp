@@ -121,6 +121,8 @@ class CEulerVariable : public CFlowVariable {
   su2activevector ESFourthEdgeWeight; /*!< \brief True-edge a_ik = sqrt(chi_ik). */
   su2activevector ESFourthEdgeWeightK; /*!< \brief Directed weight at edge end 1. */
   su2activematrix ESFourthNodeData;     /*!< \brief Owner tensor + flag or ghost strength + target limbs. */
+  su2activematrix ESFourthW;            /*!< \brief Endpoint entropy variables, including halos. */
+  su2activematrix ESFourthWq;           /*!< \brief CHORD_ROW applies W to the exchanged q at each endpoint. */
   su2activematrix ESFourthNodal;        /*!< \brief Owner q_i, S_i and optional diagonal factor. */
 
   /*!
