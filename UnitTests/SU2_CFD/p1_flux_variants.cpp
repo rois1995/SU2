@@ -12636,7 +12636,7 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
         }
       continue;
     }
-    // Use the analytic primitive Jacobians independently of EnthalpyStateAction.
+    // Use the analytic primitive Jacobians independently of EntropyStateAction.
     su2double dP[5][5], dU[5][5];
     const auto& state = reference ? mean : f.state[i];
     P1BoundaryClosure::EsProjectionJacobian(2, GasGamma, state, dP);

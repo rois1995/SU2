@@ -33,7 +33,7 @@ Row Enthalpy(unsigned short dim, const pbc::EsState& state) {
 
 Row Action(unsigned short dim, const pbc::EsState& state, const Row& x) {
   Row q{};
-  es4::EnthalpyStateAction(dim, GasGamma, state, x.data(), q.data());
+  es4::EntropyStateAction(dim, GasGamma, state, x.data(), q.data());
   return q;
 }
 
