@@ -12127,9 +12127,9 @@ struct Fixture : MeshCase {
 
   Fixture(const std::string& mesh, const std::string& opts, bool es4, bool fourth,
           Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false,
-          bool second = true)
-      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall, second),
-                 sst ? "RANS" : wall ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing),
+          bool second = true, bool sa = false)
+      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall, second) + (sa ? "KIND_TURB_MODEL= SA\n" : ""),
+                 sst || sa ? "RANS" : wall ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing),
         sensor(geometry->GetnPoint()), boundary(geometry->GetnPoint()), state(geometry->GetnPoint()) {
     geometry->PreprocessP2PComms(geometry.get(), config.get());
     geometry->InitiateComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
@@ -12151,7 +12151,12 @@ struct Fixture : MeshCase {
     flow = static_cast<CEulerSolver*>(solvers.get()[FLOW_SOL]);
     nodes = static_cast<CEulerVariable*>(flow->GetNodes());
     for (size_t i = 0; i < rawHalo.size(); ++i) geometry->nodes->SetPhysicalBoundary(nOwn + i, rawHalo[i]);
-    SetState(field, sst, wall);
+    SetState(field, sst, wall || sa);
+    if (sa) {
+      auto* turbulence = solvers.get()[TURB_SOL]->GetNodes();
+      for (auto i = 0ul; i < geometry->GetnPoint(); ++i)
+        turbulence->SetSolution(i, 0, 1e-5 * (1 + geometry->nodes->GetGlobalIndex(i) % 7));
+    }
     flow->SetCentered_Dissipation_Sensor(geometry.get(), config.get());
     for (auto i = 0ul; i < geometry->GetnPoint(); ++i) {
       const auto id = geometry->nodes->GetGlobalIndex(i);
@@ -13483,6 +13488,46 @@ TEST_CASE("U16 ES4 wall ghost chooses an eligible true-edge line", "[ES4][ES4Sol
   // The sensor-zero target receiving a negative entry is also required by S5 on the assembled wall fixture.
 }
 
+TEST_CASE("CHORD_ROW fourth difference agrees between SA and laminar flow", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_chord_sa.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0, true);
+  for (const bool split : {false, true}) {
+    CAPTURE(split);
+    const auto options = (split ? MixedMeanOptions : MixedOptions) + "JST_ES4_VARIANT= CHORD_ROW\n";
+    Fixture laminar(mesh, options, true, true, Field::Nonuniform, false, true, true);
+    Fixture laminarZero(mesh, options, true, false, Field::Nonuniform, false, true, true);
+    Fixture sa(mesh, options, true, true, Field::Nonuniform, false, true, true, /*second=*/true, /*sa=*/true);
+    Fixture saZero(mesh, options, true, false, Field::Nonuniform, false, true, true, /*second=*/true, /*sa=*/true);
+    for (auto* f : {&laminar, &laminarZero, &sa, &saZero}) f->Assemble(true);
+
+    const auto variant = ES4_VARIANT::CHORD_ROW;
+    const auto graph = Graph(laminar, variant);
+    auto expected = Apply(laminar, graph, variant);
+    ExpectedTranspose(laminar, graph, expected, variant);
+    CheckIdentity(laminar, laminarZero, expected);
+    CheckIdentity(sa, saZero, expected);
+    if (split) {
+      CheckFixtureCoverage(sa, graph);
+      CheckSplitActivity(sa, saZero, expected, graph);
+    } else {
+      CHECK(sa.flow->GetESFourthPairWeight().empty());
+      double crossing = 0.0;
+      const auto owned = sa.geometry->GetnPointDomain();
+      for (const auto& e : graph)
+        crossing += e.chi > 0.0 && ((e.i < owned) != (e.k < owned));
+      if (SU2_MPI::GetSize() == 2) CHECK(GlobalSum(crossing) > 0.0);
+    }
+
+    // Hold state and weights fixed, and remove all contributions independent of kappa4.
+    REQUIRE(laminar.geometry->GetnPointDomain() == sa.geometry->GetnPointDomain());
+    for (auto i = 0ul; i < laminar.geometry->GetnPointDomain(); ++i) {
+      REQUIRE(laminar.geometry->nodes->GetGlobalIndex(i) == sa.geometry->nodes->GetGlobalIndex(i));
+      CHECK(FourthRow(laminar, laminarZero, i) == FourthRow(sa, saZero, i));
+    }
+  }
+}
+
 TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solver]") {
   using V = ES4_VARIANT;
   auto error = CConfig::GetJST_ES4_VariantError;
@@ -13497,7 +13542,11 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
   REQUIRE(wall != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
-  for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP, V::CHORD_ROW}) {
+  CHECK(error(V::CHORD_ROW, true, false, TURB_MODEL::SA) == nullptr);
+  const auto* chordSst = error(V::CHORD_ROW, true, false, TURB_MODEL::SST);
+  REQUIRE(chordSst != nullptr);
+  CHECK(std::string(chordSst).find("CHORD_ROW") != std::string::npos);
+  for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP}) {
     for (const auto model : {TURB_MODEL::SST, TURB_MODEL::SA}) {
       const auto* turbulence = error(variant, true, false, model);
       REQUIRE(turbulence != nullptr);

@@ -187,12 +187,12 @@ def read_pins(specs, tags):
 
 
 def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
-    knows_x3 = False
+    reference_version = 0
     if reference is not None:
         version = re.match(r"^(\d+)", reference)
         if not version:
             raise ValueError(f"reference tag must start with a number: {reference!r}")
-        knows_x3 = int(version[1]) >= 91
+        reference_version = int(version[1])
     rows = {}
     for line in manifest.read_text().splitlines():
         case, mesh, variant, slots, _, *arms = line.split()
@@ -205,6 +205,12 @@ def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
         rows[key] = [root / case / f"{arm}__{mesh}" for arm in arms]
     if rows.keys() != CASES:
         raise ValueError(f"{manifest}: missing cases: {sorted(CASES - rows.keys())}")
+
+    if reference_version >= 91:
+        actual = sum(len(arms) // 2 for arms in rows.values())
+        expected_total = 45 if reference_version >= 92 else 42
+        if actual != expected_total:
+            raise ValueError(f"{manifest}: expected {expected_total} comparisons at {ranks} rank(s), found {actual}")
 
     passed = failed = 0
     for key, arms in rows.items():
@@ -222,8 +228,10 @@ def check_labelled(root, manifest, candidate, reference, pins, ranks, activity):
                     expected.append("REFERENCE_STATE_J")
                 if cfg.get("JST_WEAK_WALL_DISSIPATION") == "YES":
                     expected.append("WALL_LINEAR_GHOST")
-                if laminar and knows_x3:
+                if laminar and reference_version >= 91:
                     expected.append("LINEARIZED_STATE_MAP")
+                if laminar and reference_version >= 92:
+                    expected.append("CHORD_ROW")
         if eligibility_error is None and len(expected) * 2 != len(arms):
             eligibility_error = ValueError(f"{manifest}: wrong number of arms for {key} (expected {len(expected) * 2})")
         for index, (a, b) in enumerate(zip(arms[::2], arms[1::2])):

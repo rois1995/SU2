@@ -7,6 +7,7 @@ phase=${3:?use P1, P2, bitwise_r1, bitwise_r2, bitwise_diag_r1, bitwise_diag_r2 
 
 labelled=
 diagpairs=
+campaign_arm=
 manifest="$study/jobs/es4_runs_${phase}.txt"
 case "$phase" in
   P1|P2) cases=cases_es4 ;;
@@ -21,6 +22,8 @@ case "$phase" in
     elif [[ $phase =~ ^diagpairs_[a-z0-9]+$ ]]; then
       labelled=yes
       diagpairs=yes
+    elif [[ $phase =~ ^arm_[a-z0-9]+$ ]]; then
+      campaign_arm=yes
     else
       printf '%s\n' "Unknown phase $phase" >&2; exit 1
     fi
@@ -46,7 +49,9 @@ if [[ $action == submit ]]; then
       hold=(-v "ES4_DIAG_TAG=${ES4_DIAG_TAG:?set the labelled candidate binary tag}"
             -v "ES4_REF_TAG=${ES4_REF_TAG:-}")
     fi
-    job=$(qsub -terse -S /bin/bash -cwd -q aero-ags.q,aero-aggpu.q -pe smp "$slots" \
+    queues=aero-ags.q,aero-aggpu.q
+    if [[ $campaign_arm ]] && ((slots <= 40)); then queues+=,aero-ag.q; fi
+    job=$(qsub -terse -S /bin/bash -cwd -q "$queues" -pe smp "$slots" \
       -N "es4_${case%%_*}_${mesh}" -o "$study/jobs/logs/es4_${phase}_${case}_${variant}_${mesh}.log" -j y \
       ${hold[@]+"${hold[@]}"} "$script" run "$study" "$phase" "$case" "$mesh" "$variant" "$limit")
     if [[ $phase == P2 && $case == T4_naca_a10 ]]; then sa_jobs+=("$job"); fi
@@ -72,13 +77,24 @@ names=("$variant" "${variant}_es4")
 if [[ $phase == bitwise_* && ! $labelled ]]; then
   names=("b0_$variant" "b1_$variant" "b2_$variant" "b3_$variant")
 fi
-if [[ $diagpairs || $labelled ]]; then
+if [[ $diagpairs || $labelled || $campaign_arm ]]; then
   row=$(awk -v c="$case" -v m="$mesh" -v p="$variant" '
     $1==c && $2==m && $3==p { print; ++matches }
     END { if (matches != 1) exit 1 }
   ' "$manifest")
   read -r _ _ _ slots expected_limit arms <<< "$row"
-  read -r -a names <<< "$arms"
+  if [[ $campaign_arm ]]; then
+    names=("$variant")
+    arm_tag=$arms
+    if [[ ! $arm_tag =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ||
+          ! $slots =~ ^[1-9][0-9]*$ || ! $expected_limit =~ ^[1-9][0-9]*$ ||
+          ${NSLOTS:-} != "$slots" || $limit != "$expected_limit" ]]; then
+      echo "Invalid campaign arm manifest row or allocation for $variant" >&2
+      exit 1
+    fi
+  else
+    read -r -a names <<< "$arms"
+  fi
   if [[ $diagpairs ]]; then
     count=2
     if [[ $variant == P-D ]]; then count=3; fi
@@ -88,7 +104,7 @@ if [[ $diagpairs || $labelled ]]; then
       echo "Invalid diagnostic manifest row or allocation for $variant" >&2
       exit 1
     fi
-  else
+  elif [[ $labelled ]]; then
     count=${#names[@]}
     if [[ $slots != "${phase: -1}" || ${NSLOTS:-$slots} != "$slots" || $limit != "$expected_limit" ]] ||
        ((count < 4 || count % 2)); then
@@ -114,6 +130,19 @@ for name in "${names[@]}"; do
       echo "Unexpected diagnostic binary tag $tag in $dir" >&2; exit 1;
     }
   fi
+  if [[ $campaign_arm ]]; then
+    tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/config.cfg")
+    [[ $tag == "$arm_tag" && ! -e $dir/DONE && ! -e $dir/ENDED ]] || {
+      echo "Unexpected campaign tag or existing results: $dir" >&2; exit 1;
+    }
+    if [[ $case == T2_* || $case == T4_* ]]; then
+      settle_tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/settle/config.cfg")
+      [[ $settle_tag == "$arm_tag" && ! -e $dir/settle/run.log &&
+         ! -e $dir/settle/DONE && ! -e $dir/settle/ENDED ]] || {
+        echo "Invalid or existing campaign continuation: $dir/settle" >&2; exit 1;
+      }
+    fi
+  fi
   [[ -f $dir/config.cfg && ! -e $dir/run.log && ! -e $dir/es4_status.csv ]] || {
     echo "Missing config or existing results in $dir" >&2
     exit 1
@@ -125,6 +154,7 @@ for name in "${names[@]}"; do
   cd "$base/${name}__${mesh}"
   tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' config.cfg)
   allowed_diag_tag=${ES4_DIAG_TAG:-90-es4-diag}
+  if [[ $campaign_arm ]]; then allowed_diag_tag=$arm_tag; fi
   if [[ $diagpairs ]]; then allowed_diag_tag=${ES4_DIAG_TAG:-90e-es4-diag}; fi
   case "$tag" in
     85-c9|89b-es4|89c-es4|"$allowed_diag_tag") ;;
@@ -149,7 +179,7 @@ for name in "${names[@]}"; do
     "$name" "$tag" "$rc" "$seconds" "$ranks" "${JOB_ID:-manual}" "${sha%% *}" > es4_status.csv
   if ((rc == 0)); then touch DONE; else touch ENDED; failed=1; fi
 done
-if [[ $diagpairs ]]; then
+if [[ $diagpairs || $campaign_arm && ( $case == T2_* || $case == T4_* ) ]]; then
   # Continue only after every timed arm has run, keeping continuation work out of the timings.
   for name in "${names[@]}"; do
     dir="$base/${name}__${mesh}"

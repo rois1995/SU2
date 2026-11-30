@@ -28,7 +28,7 @@ def table(path):
                 for row in csv.DictReader(stream, skipinitialspace=True)]
 
 
-def wall_metrics(run, cfg):
+def wall_metrics(run, cfg, case=None):
     name = cfg.get("SURFACE_FILENAME", "surface")
     surface = run / (name if name.endswith(".csv") else name + ".csv")
     if not surface.is_file():
@@ -41,7 +41,7 @@ def wall_metrics(run, cfg):
               if row.get("Velocity_x") and row.get("Velocity_y")]
     if speeds:
         wall.update(wall_slip_rms=math.sqrt(sum(v * v for v in speeds) / len(speeds)), wall_slip_max=max(speeds))
-    if run.parent.name == "T2_lam_plate" and rows:
+    if (case or run.parent.name) == "T2_lam_plate" and rows:
         # The campaign plate leading edge is x=0. Sample the same Re_x interval as the paper.
         reynolds_grad = float(cfg["REYNOLDS_NUMBER"]) / float(cfg.get("REYNOLDS_LENGTH", 1.0))
         samples = [(float(row["x"]) * reynolds_grad, float(row[cf_key])) for row in rows if "x" in row]
@@ -328,15 +328,320 @@ def export_diagnostic_pairs(root, out, suffix=""):
                     writer.writerow(("P-D", case, mesh, arm, "J1", *deltas))
 
 
+ARM_FIELDS = ("path", "reason", "tag", "rc", "done", "status", "conv_field", "target", "conv_start", "iter_cap",
+              "iter", "rho", "cd", "cl", "err_rho", "err_rhoe", "cf_abs_percent", "final_avg_cfl", "final_max_cfl")
+PHYSICS = {"SOLVER", "KIND_TURB_MODEL", "MACH_NUMBER", "AOA", "SIDESLIP_ANGLE", "REYNOLDS_NUMBER",
+           "REYNOLDS_LENGTH", "KIND_VERIFICATION_SOLUTION", "FLUID_MODEL", "GAMMA_VALUE", "GAS_CONSTANT",
+           "SPECIFIC_HEAT_CP", "SA_OPTIONS"}
+PHYSICS_PREFIXES = ("FREESTREAM_", "GAS_", "VISCOSITY_", "CONDUCTIVITY_", "MARKER_", "REF_")
+ES4_OPTIONS = {"JST_ENTROPY_FOURTH_DIFFERENCE", "JST_ES4_VARIANT"}
+RESTART_SWITCHES = ("RESTART_SOL", "RESTART_FLOW")
+RESIDUAL_COLUMNS = {
+    "RMS_DENSITY": "rms[Rho]", "RMS_ENERGY": "rms[RhoE]",
+    "RMS_MOMENTUM-X": "rms[RhoU]", "RMS_MOMENTUM-Y": "rms[RhoV]", "RMS_MOMENTUM-Z": "rms[RhoW]",
+    "RMS_NU_TILDE": "rms[nu]",
+}
+
+
+def arm_config(run):
+    lines = (run / "config.cfg").read_text().splitlines()
+    tags = re.findall(r"binary tag p1v/(\S+)", lines[0]) if lines else []
+    if len(tags) != 1:
+        raise ValueError("expected a recorded config binary tag")
+    cfg, pending = {}, ""
+    for line in lines:
+        text = line.partition("%")[0].strip()
+        if not text:
+            continue
+        text, continuation, _ = text.partition("\\")
+        pending = (pending + " " + text).strip()
+        if continuation:
+            continue
+        key, sep, value = pending.partition("=")
+        key = key.strip()
+        if not sep or not key or key in cfg:
+            raise ValueError(f"invalid or duplicate config key {key!r}")
+        cfg[key] = value.strip()
+        pending = ""
+    if pending:
+        raise ValueError("unfinished config continuation")
+    return tags[0], cfg
+
+
+def arm_mesh(run, cfg):
+    mesh = (run / cfg["MESH_FILENAME"]).resolve(strict=True)
+    if not mesh.is_file():
+        raise ValueError(f"{mesh}: mesh input is not a file")
+    return mesh, mesh.stat().st_size
+
+
+def arm_restart(run, cfg):
+    if not any(cfg.get(key) == "YES" for key in RESTART_SWITCHES):
+        return None
+    name = cfg.get("SOLUTION_FILENAME", "solution")
+    ext = ".dat" if cfg.get("READ_BINARY_RESTART", "YES") == "YES" else ".csv"
+    return (run / (name if name.endswith(ext) else name + ext)).resolve(strict=True)
+
+
+def normalized(cfg, key):
+    defaults = {"KIND_TURB_MODEL": "NONE", "KIND_VERIFICATION_SOLUTION": "NONE"}
+    return tuple(re.findall(r"[^\s,()]+", cfg.get(key, defaults.get(key, ""))))
+
+
+def verify_arm_reference(arm, config, run, cfg, label, tag):
+    if arm_mesh(arm, config) != arm_mesh(run, cfg):
+        raise ValueError("mesh identity differs")
+    keys = config.keys() | cfg.keys()
+    physics = {key for key in keys if key in PHYSICS or key.startswith(PHYSICS_PREFIXES)}
+    different = {key for key in physics if normalized(config, key) != normalized(cfg, key)}
+    if different:
+        raise ValueError(f"physics differs in {', '.join(sorted(different))}")
+    if label == "e0" and (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
+                          or cfg.get("JST_ES4_VARIANT", "NONE") != "NONE"):
+        raise ValueError("expected the original E0 operator")
+    if label == "ablation":
+        # The archived o85/c85 ES4-off configs were pinned to the first binary in the identity chain.
+        if tag != "85-c9" or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO":
+            raise ValueError("expected the pinned ES4-off ablation configuration")
+        ignored = ES4_OPTIONS | {"MESH_FILENAME", "SOLUTION_FILENAME"}
+        different = {key for key in keys - ignored if not key.startswith("HISTORY_")
+                     and normalized(config, key) != normalized(cfg, key)}
+        if different or arm_restart(arm, config) != arm_restart(run, cfg):
+            raise ValueError(f"ablation inputs differ outside ES4 and history settings: {', '.join(sorted(different))}")
+
+
+def arm_metadata(run, campaign, mesh, variant):
+    if campaign in {"arm", "es4"}:
+        rows = table(run / "es4_status.csv")
+    else:
+        # run_case_np.sh names its shared status CSV with the exact manifest mesh spelling.
+        original_mesh = run.name.split("__", 1)[1]
+        results = run.parents[3] / f"results_{campaign}"
+        paths = [results / f"{run.parent.name}__{name}.csv"
+                 for name in dict.fromkeys((original_mesh, mesh, mesh.replace("x", "-")))]
+        rows = [row for path in paths if path.is_file() for row in table(path)]
+    matching = [row for row in rows if row["variant"] == variant]
+    if not matching:
+        raise ValueError("missing runner status")
+    return matching[-1]
+
+
+def finite_number(value):
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def classify_arm(info, last, log):
+    if (info["rc"] != "0" or not info["done"]
+            or re.search(r"\b(?:NaN|diverged)\b|Interrupt signal received", log, re.IGNORECASE)):
+        return "failed"
+    fields = [RESIDUAL_COLUMNS.get(field, field) for field in info["conv_field"].split()]
+    if not last or not last.get("rms[Rho]") or not fields:
+        return "missing"
+    if finite_number(info["rho"]) is None:
+        return "failed"
+    iteration = info["iter"]
+    if iteration >= info["iter_cap"]:
+        return "stalled"
+    if any(not last.get(field) for field in fields):
+        return "missing"
+    values = [finite_number(last[field]) for field in fields]
+    if any(value is None for value in values):
+        return "failed"
+    if iteration - 1 >= max(1, info["conv_start"]) and all(value <= info["target"] for value in values):
+        return "target"
+    return "failed"
+
+
+def arm_endpoint(run, cfg, info):
+    fields = cfg.get("CONV_FIELD", "RMS_DENSITY")
+    info.update(conv_field=" ".join(re.findall(r"[^\s,()]+", fields)),
+                target=float(cfg.get("CONV_RESIDUAL_MINVAL", "-14")),
+                conv_start=int(cfg.get("CONV_STARTITER", "5")), iter_cap=int(cfg.get("ITER", "999999")))
+    try:
+        rows = diagnostic_history(run, cfg)
+        last = rows[-1] if rows else {}
+        if last:
+            info.update(iter=int(last["Inner_Iter"]) + 1, rho=last.get("rms[Rho]", ""),
+                        cd=last.get("CD", ""), cl=last.get("CL", ""), final_avg_cfl=last.get("Avg CFL", ""),
+                        final_max_cfl=last.get("Max CFL", ""))
+        log_path = run / "run.log"
+        log = log_path.read_text(errors="replace") if log_path.is_file() else ""
+        info["status"] = classify_arm(info, last, log)
+        if info["status"] == "missing":
+            info["reason"] = "missing convergence history evidence"
+    except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
+        info.update(status="missing" if info["rc"] == "0" and info["done"] else "failed", reason=str(error))
+        return
+    if "Global Error Analysis" in log:
+        error_block = log.rsplit("Global Error Analysis", 1)[1]
+        errors = dict(re.findall(r"RMS Error\s*\[(\w+)\]:\s*(\S+)", error_block))
+        info.update(err_rho=errors.get("Rho", ""), err_rhoe=errors.get("RhoE", ""))
+    if run.parent.name == "T2_lam_plate":
+        try:
+            info.update(wall_metrics(run, cfg))
+        except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
+            info["reason"] = f"plate metric unavailable: {error}"
+
+
+def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
+    info = {"path": str(run.resolve()), "status": "missing"}
+    try:
+        tag, cfg = arm_config(run)
+        if arm is not None:
+            verify_arm_reference(arm, config, run, cfg, label, tag)
+        metadata = arm_metadata(run, campaign, mesh, variant)
+        if metadata.get("tag") != tag or not metadata.get("rc"):
+            raise ValueError("runner tag or return code does not match the config record")
+        info.update(tag=tag, rc=metadata["rc"], done=(run / "DONE").is_file())
+        arm_endpoint(run, cfg, info)
+    except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
+        info["reason"] = str(error)
+    return info
+
+
+def arm_references(arm, config, mesh, variant):
+    case = arm.parent.name
+    mms, orig = mesh.startswith("N"), variant.endswith("_orig")
+    plain_campaign, plain_variant = ("o85" if mms else "j85"), ("jst_std_orig" if orig else "jst_std")
+    for label, campaign, scheme in (
+            ("plain", plain_campaign, plain_variant), ("ablation", "o85" if mms else "c85", variant),
+            ("e0", "es4", variant + "_es4")):
+        family = arm.parents[2] / f"cases_{campaign}" / case
+        paths = [family / f"{scheme}__{name}" for name in dict.fromkeys((mesh, mesh.replace("x", "-")))]
+        found = [path for path in paths if (path / "config.cfg").is_file()]
+        if len(found) != 1:
+            reason = "ambiguous reference" if found else "reference config missing"
+            yield label, {"path": str(paths[0].resolve()), "status": "missing", "reason": reason}
+        else:
+            yield label, arm_row(found[0], campaign, mesh, scheme, arm, config, label)
+
+
+def arm_settled(run, arm, case):
+    if not case.startswith(("T2_", "T4_")):
+        return ""
+    settle = run / "settle"
+    if not (settle / "DONE").is_file():
+        return False
+    try:
+        _, cfg = arm_config(settle)
+        rows = diagnostic_history(settle, cfg)
+        if [int(row["Inner_Iter"]) for row in rows] != list(range(100)):
+            return False
+        if case.startswith("T2_"):
+            old = [arm.get("cf_abs_percent")]
+            new = [wall_metrics(settle, cfg, case).get("cf_abs_percent")]
+        else:
+            old = [arm.get("cd"), arm.get("cl")]
+            new = [rows[-1].get("CD"), rows[-1].get("CL")]
+        pairs = [(finite_number(a), finite_number(b)) for a, b in zip(old, new)]
+        return all(a is not None and b is not None and (a == b or abs(b - a) < 1e-4 * abs(a)) for a, b in pairs)
+    except (OSError, ValueError, KeyError, AttributeError, csv.Error):
+        return False
+
+
+def arm_ratio(arm, plain, key):
+    a, p = finite_number(arm.get(key)), finite_number(plain.get(key))
+    return None if a is None or p in (None, 0.0) else a / p
+
+
+def arm_gate(row, finest):
+    arm, plain = row["sources"]["arm"], row["sources"]["plain"]
+    if plain["status"] == "missing":
+        return "unresolved"
+    if plain["status"] != "target":
+        return "unresolved" if arm["status"] == "missing" else "robustness"
+    if arm["status"] != "target":
+        return "fail: arm not at target"
+    if not finest:
+        return "reported"
+
+    tests = {"iter": (row["iteration_ratio"], 1.10)}
+    if row["mesh"].startswith("N"):
+        tests.update(rho=(row["rho_ratio"], 1.10), rhoe=(row["rhoe_ratio"], 1.10))
+    elif row["case"] == "T2_lam_plate":
+        tests["cf"] = row["cf_ratio"], 1.10
+    elif row["case"].startswith("T4_"):
+        tests["cd"] = row["cd_relative_error"], 0.01
+    failures = [field for field, (value, limit) in tests.items()
+                if value is None or not math.isfinite(value) or value > limit]
+    return "fail: " + ", ".join(failures) if failures else "pass"
+
+
+def arm_record(run):
+    variant, mesh = run.name.split("__", 1)
+    case = run.parent.name
+    topology = ("original" if variant.endswith("_orig") else "simplex")
+    _, config = arm_config(run)
+    arm = arm_row(run, "arm", mesh, variant)
+    references = dict(arm_references(run, config, mesh, variant))
+    plain = references["plain"]
+    ratio_fields = {"rho_ratio": "err_rho", "rhoe_ratio": "err_rhoe", "cf_ratio": "cf_abs_percent"}
+    metrics = {field: arm_ratio(arm, plain, metric) for field, metric in ratio_fields.items()}
+    drag = arm_ratio(arm, plain, "cd")
+    lift_a, lift_p = (finite_number(source.get("cl")) for source in (arm, plain))
+    metrics.update(
+        cd_relative_error=None if drag is None else abs(drag - 1),
+        cl_delta=None if lift_a is None or lift_p is None else lift_a - lift_p,
+        iteration_ratio=arm_ratio(arm, plain, "iter") if arm["status"] == plain["status"] == "target" else None,
+    )
+    return dict(case=case, mesh=mesh, topology=topology, variant=variant, settled=arm_settled(run, arm, case),
+                sources={"arm": arm, **references}, **metrics)
+
+
+def export_campaign_arm(root, out):
+    rows = [arm_record(config.parent) for config in sorted(root.glob("*/*/config.cfg"))]
+    if not rows:
+        raise ValueError(f"{root}: no campaign arm configs")
+    finest = {}
+    for row in rows:
+        key = row["case"], row["topology"]
+        level = int(re.search(r"\d+", row["mesh"])[0])
+        if row["sources"]["plain"]["status"] == "target":
+            finest[key] = max(finest.get(key, 0), level)
+        row["key"], row["level"] = key, level
+    columns = ("case", "mesh", "topology", "variant", "settled", "gate", "iteration_ratio", "rho_ratio",
+               "rhoe_ratio", "cf_ratio", "cd_relative_error", "cl_delta")
+    labels = ("arm", "plain", "ablation", "e0")
+    out.mkdir(parents=True, exist_ok=True)
+    dest = out / "campaign_arm.csv"
+    with dest.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, (*columns, *(f"{label}_{field}" for label in labels for field in ARM_FIELDS)),
+                                extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            row["gate"] = arm_gate(row, row["level"] == finest.get(row["key"]))
+            endpoints = {f"{label}_{field}": value for label, source in row["sources"].items()
+                         for field, value in source.items()}
+            writer.writerow({**row, **endpoints})
+    gates = [row["gate"] for row in rows]
+    # A partial tree can show a failure, but needs every planned arm to support promotion.
+    phase = "P2" if all(row["case"] == "T4_naca_a10" for row in rows) else "P1"
+    expected_count = 6 if phase == "P2" else 14
+    complete = len({(row["key"], row["level"]) for row in rows}) == len(rows) == expected_count
+    verdict = ("fail" if any(gate.startswith("fail") for gate in gates) else
+               "unresolved" if not complete or "unresolved" in gates or "pass" not in gates else "pass")
+    print(f"{dest}: {len(rows)} {phase} rows, promotion {verdict}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--arm", action="store_true", help="join a campaign arm to its archived references")
     args = parser.parse_args()
     if not args.cases.is_dir():
         sys.exit(f"Missing case tree {args.cases}")
     diagnostic = re.fullmatch(r"cases_es4_diagpairs(_[a-z0-9]+)?", args.cases.name)
-    if diagnostic:
+    if args.arm:
+        try:
+            export_campaign_arm(args.cases, args.output)
+        except (OSError, ValueError, KeyError, csv.Error) as error:
+            parser.exit(1, f"extract_es4.py: {error}\n")
+    elif diagnostic:
         try:
             export_diagnostic_pairs(args.cases, args.output, diagnostic[1] or "")
         except ModuleNotFoundError as error:
