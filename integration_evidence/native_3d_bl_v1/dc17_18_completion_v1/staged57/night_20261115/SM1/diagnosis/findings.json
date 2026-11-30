@@ -1,0 +1,16 @@
+{
+  "item": "SM1 diagnosis (user choice 2026-11-30 ~14:00: why the engine works harder after core surface moves)",
+  "kind": "read-only, existing counters of SM1/dev_A1 (build691) and SM1/dev_B1 (SM1 dev build), frozen CL4 event-1 replay",
+  "tables": ["ladder_A1_B1.txt (ladder.py)", "windows_A1_B1.txt (windows.py)"],
+  "findings": [
+    "The extra engine work is not on q-bad cells. It is on cells with a physical face outside the geometry tolerance (engine geometry_invalid, EngineSelectionCensus.cpp MeasureGeometryFace, curved type 6).",
+    "Handover (first engine STAGE row, length_collapse_exit, no engine collapse in mode S): geometry_bad sum 65 (A) vs 64 (B); rank 1 18 vs 17. The core moves did not create them. The core left distance demand it refused (pass 2 left_distance = left_refused: r0 20, r1 47, r2 9, r4 9) in both runs identically.",
+    "Engine construction split_surface reduced rank 1 18 -> 5 in A but 17 -> 12 in B (quality entry sums 41 vs 46). Cell-level cause not identified (no cell dump).",
+    "Quality step B: rank 1 kept 7-11 geometry-invalid cells for windows 3-32; they cleared only after the FP3-E stall hand-off (window 33: 9 -> 4 -> 2). A: rank 1 kept 2 for windows 9-22.",
+    "Cost: rank 1 ladder geometry refusals A/B kind0 157/608, kind1 49/356, kind2 469/4351; optimizer 24.2/73.1 s; quality-phase geometry_bound exclusive 21/45 s (10476/33907 calls); lane shared_wall trials 206/578, approved 180/275, 24.7/81.2 s.",
+    "Baseline A shows the same pattern in small: the quality step is extended by a few geometry-invalid cells that the engine fails to repair for many windows."
+  ],
+  "conclusion": "The lever for the core is the geometry (sag) debt at the handover (about 65 cells per event-1 replay, the core's refused distance splits), not the q-bad count. A core surface-quality repair is safe only after the core hands over zero geometry-invalid faces.",
+  "not_proven": "That the engine's stuck geometry cells are exactly the core's refused distance faces (needs a print-only cell dump at the handover).",
+  "production_change": "none"
+}
