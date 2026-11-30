@@ -1,0 +1,209 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..7333d448ec 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -10,6 +10,7 @@
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <iomanip>
+ #include <iostream>
+ #include <limits>
+@@ -38,6 +39,26 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG5 scratch prototype (not for commit): clear the blocker of a refused sag split, then retry the split.
++bool SagClear() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_CLEAR");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++struct SagClearCounts {
++  size_t validity = 0, near = 0, other = 0;
++  size_t v_parent_phys[5]{}, v_cap = 0, v_free_apex = 0, v_ring_gt2 = 0;
++  size_t cap_tried = 0, cap_split = 0, cap_outcome[16]{}, cap_then_split = 0;
++  size_t apex_tried = 0, apex_removed = 0, apex_no_plan = 0, apex_exact = 0, apex_then_split = 0;
++  size_t near_cap = 0, near_free_third = 0, near_rescued_cap = 0;
++  size_t apex_surface = 0, apex_border = 0, apex_stamped = 0, apex_blocked = 0, keep_tried = 0, keep_prepare = 0,
++         keep_size = 0, keep_shape = 0, keep_other = 0;
++  size_t retry_result[16]{};
++};
++SagClearCounts sag_clear;
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -794,6 +815,129 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     return *std::max_element(distances.begin(), distances.end()) > geometry.Limit(face);
+   };
+ 
++  // SAG5 scratch prototype: a refused sag split is retried after its blocker is cleared, (A) a flat boundary
++  // cap in the ring is split on its interior chord (existing CAP1 SplitCap), (B) a free apex of a parent cell
++  // is removed by the cheapest valid collapse (exact, long-edge limit). Near refusals are only classified.
++  const auto retry_split = [&](Edge edge) {
++    Slot seed = NoSlot;
++    for (const auto cell : Star(edge[0]))
++      if (cells_[cell].live && Has(cells_[cell].vertices, edge[1])) {
++        seed = cell;
++        break;
++      }
++    if (seed == NoSlot) return SurfaceRefusal::Topology;
++    const auto r = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                stats.report, nullptr, options_.distance_error_cut ? HandoverMetricEdge : 0);
++    ++sag_clear.retry_result[std::min<size_t>(OutcomeIndex(r), 15)];
++    return r;
++  };
++  const auto clear_split = [&](Edge edge, Slot seed, SurfaceRefusal first) -> SurfaceRefusal {
++    edge = ById(edge);
++    const auto ring = EdgeRing(edge, seed);
++    const auto parents = SurfaceParents(edge, ring);
++    if (ring.border || parents.size() != 2) {
++      ++sag_clear.other;
++      return first;
++    }
++    std::vector<Slot> caps, apices;
++    for (const auto& parent : parents) {
++      if (FlatCap(parent.cell) && !Has(caps, parent.cell)) caps.push_back(parent.cell);
++      const auto apex = cells_[parent.cell].vertices[parent.face];
++      if (first == SurfaceRefusal::Validity) {
++        sag_clear.apex_surface += points_[apex].surface;
++        sag_clear.apex_border += points_[apex].border;
++      }
++      if (points_[apex].Free() && !Has(apices, apex)) apices.push_back(apex);
++    }
++    if (first == SurfaceRefusal::Near) {
++      ++sag_clear.near;
++      sag_clear.near_cap += !caps.empty();
++      sag_clear.near_free_third += !apices.empty();
++      return first;
++    }
++    ++sag_clear.validity;
++    for (const auto& parent : parents) ++sag_clear.v_parent_phys[std::min<size_t>(PhysicalFaceCount(parent.cell), 4)];
++    sag_clear.v_cap += !caps.empty();
++    sag_clear.v_free_apex += !apices.empty();
++    sag_clear.v_ring_gt2 += ring.cells.size() > 2;
++
++    bool changed = false;
++    for (const auto cap : caps) {
++      if (!cells_[cap].live || !FlatCap(cap)) continue;
++      ++sag_clear.cap_tried;
++      const auto outcome = SplitCap(cap, point_ids, cell_limit, stats, false);
++      ++sag_clear.cap_outcome[std::min<size_t>(static_cast<size_t>(outcome), 15)];
++      if (outcome == CapOutcome::Split) {
++        ++sag_clear.cap_split;
++        changed = true;
++      }
++    }
++    if (changed && retry_split(edge) == SurfaceRefusal::None) {
++      ++sag_clear.cap_then_split;
++      return SurfaceRefusal::None;
++    }
++
++    for (const auto apex : apices) {
++      if (points_[apex].removed || !points_[apex].Free()) continue;
++      ++sag_clear.apex_tried;
++      const auto old = Star(apex);
++      // The prototype ignores the sweep stamps (it retries with a fresh seed); it counts them.
++      sag_clear.apex_stamped += std::any_of(old.begin(), old.end(), [this](Slot c) { return cells_[c].stamp == sweep_; });
++      if (Blocked(old)) {
++        ++sag_clear.apex_blocked;
++        continue;
++      }
++      std::set<Slot> neighbors;
++      for (const auto cell : old)
++        for (const auto p : cells_[cell].vertices)
++          if (p != apex) neighbors.insert(p);
++      Plan best;
++      bool have = false;
++      for (const auto keep : neighbors) {
++        std::vector<Vertices> fresh;
++        std::vector<Slot> incident;
++        for (const auto cell : old) {
++          const auto vertices = cells_[cell].vertices;
++          if (Has(vertices, keep)) incident.insert(incident.end(), vertices.begin(), vertices.end());
++          else fresh.push_back(Replace(vertices, apex, keep));
++        }
++        if (incident.empty()) continue;
++        ++sag_clear.keep_tried;
++        auto plan = Prepare(old, fresh);
++        if (!plan.Accepted()) {
++          ++sag_clear.keep_prepare;
++          continue;
++        }
++        MeasureCollapse(plan, keep, incident);
++        if (!plan.Accepted()) {
++          ++(plan.refusal == Refusal::Size ? sag_clear.keep_size
++             : plan.refusal == Refusal::Shape ? sag_clear.keep_shape : sag_clear.keep_other);
++          continue;
++        }
++        if (!have || plan.score < best.score) {
++          best = std::move(plan);
++          have = true;
++        }
++      }
++      if (!have) {
++        ++sag_clear.apex_no_plan;
++        continue;
++      }
++      if (!ExactlyPositive(best)) {
++        ++sag_clear.apex_exact;
++        continue;
++      }
++      RememberWorkPoints(best);
++      Commit(best, sweep_);
++      ++sag_clear.apex_removed;
++      if (retry_split(edge) == SurfaceRefusal::None) {
++        ++sag_clear.apex_then_split;
++        return SurfaceRefusal::None;
++      }
++    }
++    return first;
++  };
++
+   for (unsigned sweep = 0; sweep < SurfaceDistanceLimit; ++sweep) {
+     SurfaceSweepWatch watch(stats, "surface_distance", sweep + 1);
+     ++sweep_;
+@@ -922,9 +1066,11 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+         continue;
+       }
+       std::string near_row;
+-      const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+-                                       stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+-                                       options_.distance_error_cut ? HandoverMetricEdge : 0);
++      auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                 stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
++                                 options_.distance_error_cut ? HandoverMetricEdge : 0);
++      if (SagClear() && (result == SurfaceRefusal::Validity || result == SurfaceRefusal::Near))
++        result = clear_split(edge, seed, result);
+       watch.Record(stats, candidate.ids, result);
+       if (result == SurfaceRefusal::None) {
+         stats.Increment(stats.surface.splits_distance);
+@@ -950,6 +1096,24 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     for (const auto& entry : chosen) entry.first->reason = marks.at(entry.second).reason;
+     watch.Emit(stats, ordered.size(), live_cells_);
+   }
++  if (SagClear()) {
++    const auto& k = sag_clear;
++    std::ostringstream row;
++    row << "NATIVE3D_SAG_CLEAR validity=" << k.validity << " near=" << k.near << " other=" << k.other
++        << " v_parent_phys=" << k.v_parent_phys[1] << ',' << k.v_parent_phys[2] << ',' << k.v_parent_phys[3] << ','
++        << k.v_parent_phys[4] << " v_cap=" << k.v_cap << " v_free_apex=" << k.v_free_apex
++        << " v_ring_gt2=" << k.v_ring_gt2 << " cap_tried=" << k.cap_tried << " cap_split=" << k.cap_split
++        << " cap_then_split=" << k.cap_then_split << " cap_outcome=";
++    for (size_t i = 0; i < 16; ++i) row << (i ? "," : "") << k.cap_outcome[i];
++    row << " apex_tried=" << k.apex_tried << " apex_removed=" << k.apex_removed << " apex_no_plan=" << k.apex_no_plan
++        << " apex_exact=" << k.apex_exact << " apex_then_split=" << k.apex_then_split << " near_cap=" << k.near_cap
++        << " near_free_apex=" << k.near_free_third << " apex_surface=" << k.apex_surface
++        << " apex_border=" << k.apex_border << " apex_stamped=" << k.apex_stamped << " apex_blocked=" << k.apex_blocked
++        << " keep_tried=" << k.keep_tried << " keep_prepare=" << k.keep_prepare << " keep_size=" << k.keep_size
++        << " keep_shape=" << k.keep_shape << " keep_other=" << k.keep_other << " retry=";
++    for (size_t i = 0; i < 16; ++i) row << (i ? "," : "") << k.retry_result[i];
++    std::cout << row.str() << std::endl;
++  }
+ 
+   if (stats.report) {
+     for (const auto parent : PhysicalFaces()) {

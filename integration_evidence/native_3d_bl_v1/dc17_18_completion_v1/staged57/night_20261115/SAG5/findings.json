@@ -1,0 +1,21 @@
+{
+  "item": "SAG5 (user option 1 after SAG4: a method that closes the refused core sag splits; quick scratch prototype, frozen CL4 event-1 replay, not committed as code)",
+  "prototype": "On a refused sag split (Validity): (A) split a flat boundary cap in the ring with the existing CAP1 SplitCap, (B) remove a free apex of a parent cell by the cheapest valid collapse (exact, long-edge limit), then retry the split. Near refusals only classified. Switch SU2_NATIVE_SAG_CLEAR=1. C1 respects sweep stamps; C2 ignores them and adds reason counters.",
+  "runs": {
+    "C1": "handover geometry_bad_cells 68 (reference 65); 1 split rescued; mesh accepted",
+    "C2": "handover geometry_bad_cells 68; 1 split rescued; mesh accepted"
+  },
+  "measured": [
+    "90 Validity refusals: every parent cell has exactly one physical face; no flat caps in the rings (cap repair never applies).",
+    "Of the 180 parent apices, 81 are rank-border points (frozen in the core), 0 are surface points; the rest are free interior points.",
+    "Removing a free apex: 1163 collapse options tried, 1087 give an invalid cell (Prepare), 59 a too-long edge, 16 a bad shape; only 1 apex removed (that split then passed).",
+    "Near refusals: 52; no caps; 29 with a free apex."
+  ],
+  "conclusions": [
+    "Both prototype parts fail: the handover count does not fall.",
+    "Almost half of the refused sag splits sit next to the rank border, where the core may not edit. A core-only local fix cannot reach 0 there; the border coordination must let the sag splits happen (for example a sag retry after the border moves, or the owner of the whole ring does them).",
+    "The free apices sit in flat cells where every collapse inverts a cell: a removal is not the right local tool."
+  ],
+  "production_change": "none; source reverted (sag5_scratch.diff, sag5_p2_scratch.diff kept); clean rebuild .text/.rodata/.data/.data.rel.ro identical to build691",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/SAG5 (rank outputs)"
+}
