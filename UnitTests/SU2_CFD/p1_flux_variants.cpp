@@ -13592,7 +13592,6 @@ TEST_CASE("J1C adds the closure Laplacian to the implicit flow matrix", "[ES4][E
   }
 }
 
-namespace {
 namespace es4test {
 // Reference record choice: AVERAGE divides each weight by the record count of its node b; ONE keeps per node the
 // record with the largest |n_e . t_bk| (near ties within 1e-12 relative go to the smaller global index of k).
@@ -13628,7 +13627,6 @@ std::vector<ClosureLine> ReducedClosure(const Fixture& f, const std::vector<Clos
 }
 
 }  // namespace es4test
-}  // namespace
 
 TEST_CASE("CHORD_ROW_CLOSED record choice ONE and AVERAGE match the dense closure", "[ES4][ES4Solver]") {
   using namespace es4test;
