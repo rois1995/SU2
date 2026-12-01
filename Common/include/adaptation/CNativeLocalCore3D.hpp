@@ -45,6 +45,8 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
 constexpr double HandoverMetricEdge = 1e-2;
 constexpr double BadMargin = 1 + 1e-12;
 constexpr unsigned PassCount = 2;
+// ZR1 rev 19 (opt-in patch repair): two more border-shifted passes (Lower, Higher) and a patch-only last pass.
+constexpr unsigned PatchPassCount = PassCount + 3;
 // Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
 // only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
 // CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).

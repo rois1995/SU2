@@ -1150,8 +1150,9 @@ struct RemeshRun {
     const bool patch_enabled =
         config.GetAdap_Native_Local_Patch() &&
         workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
-    // With more ranks, a third pass repairs patches after the last border shift (ZR1 2.3).
-    const unsigned passes = workers.size == 1 ? 1 : core::PassCount + (patch_enabled ? 1 : 0);
+    // With more ranks and patches (ZR1 2.3): Lower/Higher shift pairs reach the cells at the earlier borders, and a
+    // last pass repairs patches after the last shift.
+    const unsigned passes = workers.size == 1 ? 1 : patch_enabled ? core::PatchPassCount : core::PassCount;
     std::optional<std::unordered_set<uint64_t>> patch_memo;  // refused regions of this call only (ZR1 2.8)
     if (patch_enabled) patch_memo.emplace();
     const bool report = control.timings;
@@ -1328,7 +1329,8 @@ struct RemeshRun {
       }
 
       if (passes > 1 && !options.patch_only) {
-        const bool lower = pass == 1;
+        // Lower after odd passes, Higher after even ones; with two passes this is today's single pair.
+        const bool lower = pass % 2 == 1;
         const double shift_begin = report ? workers.seconds() : 0;
         const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
         const auto shift =
@@ -1336,6 +1338,8 @@ struct RemeshRun {
         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
         if (report) PrintLocalShift(workers.rank, lower, shift, workers.seconds() - shift_begin);
         if (lower) previous.rendezvous = std::move(meeting.rendezvous);
+        // A Higher shift has used the saved rendezvous; with more pairs to come it is released (ZR1-31).
+        if (!lower && patch_enabled) previous = core::BorderMeeting{};
       }
     }
     if (report) {
