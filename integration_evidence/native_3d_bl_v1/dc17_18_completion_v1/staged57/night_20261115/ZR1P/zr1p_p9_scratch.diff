@@ -1,0 +1,1273 @@
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 9e6ee5bbd8..fa4b9ea1d8 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -44,6 +44,8 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
+ constexpr double HandoverMetricEdge = 1e-2;
+ constexpr double BadMargin = 1 + 1e-12;
+ constexpr unsigned PassCount = 2;
++extern bool patch_only_pass;  // ZR1P scratch: a third pass that runs only the patch optimizer
++extern unsigned patch_pass_index;  // ZR1P P9 scratch: 1-based core pass number (0 = unknown)
+ // Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
+ // only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
+ // CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
+@@ -422,8 +424,15 @@ class Mesh {
+   bool CollapseNear(Slot seed, size_t cell_limit);
+   void RepairRounds(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+ 
++  // ZR0 scratch: `physical` (oriented faces with their bindings) replaces every physical face of the cavity.
+   Plan Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
+-               const std::vector<ReplacedFace>& replaced = {}) const;
++               const std::vector<ReplacedFace>& replaced = {},
++               const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
++  void PatchRepair(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  bool PatchAttempt(Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit);
++  size_t SurfaceMoves(SurfaceGeometry& geometry, IdSequence& point_ids);
++  bool PatchOptimize(Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids);
++  bool SurfaceMove(Slot p, SurfaceGeometry& geometry, IdSequence& point_ids);
+   Plan CollapsePlan(Slot remove, Slot keep) const;
+   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
+   static double SmallestAltitude(Point a, Point b, Point c);
+diff --git a/Common/include/adaptation/CNativeLocalSurface3D.hpp b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+index c2943ff0c4..393f55cbbe 100644
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -10,6 +10,7 @@
+ #include "CNativeBoundaryParameters3D.hpp"
+ #include <memory>
+ #include <optional>
++#include <stdexcept>
+ 
+ namespace SU2NativeLocal3D {
+ using SU2Native3D::BoundaryPoint;
+@@ -55,6 +56,19 @@ class SurfaceGeometry {
+   virtual void Remove(Id) = 0;
+   virtual bool OnEntityFace(const SurfaceFace&) const = 0;
+   virtual bool WithinTolerance(const SurfaceFace&) = 0;
++  // ZR0 scratch (not for commit): a trial journal of Accept, undone by EndTrial(false). Remove is refused inside.
++  virtual void BeginTrial() { throw std::logic_error("Native local surface trials are not supported."); }
++  virtual void EndTrial(bool) { throw std::logic_error("Native local surface trials are not supported."); }
++  // ZR0 scratch (from SM1): project a target onto the sheet of `old` as a new point `fresh`, and trial queries.
++  virtual SurfacePlacement Relocate(Id, Point, const std::vector<SurfaceFace>&, Id) {
++    throw std::logic_error("Native local surface moves are not supported.");
++  }
++  virtual SurfaceSamples TrialSamples(const SurfaceFace&, const BoundaryPoint&) {
++    throw std::logic_error("Native local surface moves are not supported.");
++  }
++  virtual bool TrialOnEntityFace(const SurfaceFace&, const BoundaryPoint&) const {
++    throw std::logic_error("Native local surface moves are not supported.");
++  }
+ };
+ 
+ class SurfaceQueryScratch {
+@@ -97,9 +111,15 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
+   void Accept(SurfacePlacement&&) override;
+   unsigned Dimension(Id) const override;
+   void Remove(Id) override;
++  void BeginTrial() override;
++  void EndTrial(bool keep) override;
++  SurfacePlacement Relocate(Id old, Point target, const std::vector<SurfaceFace>& fan, Id fresh) override;
++  SurfaceSamples TrialSamples(const SurfaceFace& face, const BoundaryPoint& trial) override;
++  bool TrialOnEntityFace(const SurfaceFace& face, const BoundaryPoint& trial) const override;
+   bool OnEntityFace(const SurfaceFace&) const override;
+   bool WithinTolerance(const SurfaceFace&) override;
+   const BoundaryPoint* Find(Id) const;
++  std::shared_ptr<const SU2Native3D::PlanarReference> Reference() const;  // ZR0 scratch
+   const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const;
+   size_t ResidentBytes() const;
+   size_t PeakBytes() const;
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 65a37de428..1362923b8b 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1136,7 +1136,9 @@ struct RemeshRun {
+ 
+     constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+     core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
+-    const unsigned passes = workers.size == 1 ? 1 : core::PassCount;
++    // ZR1P scratch: SU2_NATIVE_ZR_PASS3=1 adds a patch-optimizer pass after the last border shift.
++    const bool zr_pass3 = std::getenv("SU2_NATIVE_ZR_PASS3") && std::getenv("SU2_NATIVE_ZR_PASS3")[0] == '1';
++    const unsigned passes = workers.size == 1 ? 1 : core::PassCount + (zr_pass3 ? 1 : 0);
+     const bool report = control.timings;
+     const auto stage = stats.normalization_stages - 1;
+     double exchange_seconds = 0;
+@@ -1228,8 +1230,11 @@ struct RemeshRun {
+           }
+           surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working),
+                                                       contact_bytes, screen_bytes));
++          core::patch_only_pass = zr_pass3 && pass == passes;
++          core::patch_pass_index = passes > 1 ? pass : 0;
+           counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
+                                      remote ? &*remote : nullptr);
++          core::patch_only_pass = false;
+           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
+             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
+           remote.reset();
+@@ -1300,7 +1305,7 @@ struct RemeshRun {
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+       }
+ 
+-      if (passes > 1) {
++      if (passes > 1 && !(zr_pass3 && pass == passes)) {
+         const bool lower = pass == 1;
+         const double shift_begin = report ? workers.seconds() : 0;
+         const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
+index 4687a92e52..d07556e6e2 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
+@@ -164,7 +164,8 @@ void Mesh::BuildFaces(bool allow_border) {
+ }
+ 
+ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
+-                         const std::vector<ReplacedFace>& replaced) const {
++                         const std::vector<ReplacedFace>& replaced,
++                         const std::vector<std::pair<Face, FacetBinding>>* physical) const {
+   Plan plan;
+   plan.refusal = Refusal::Topology;
+   if (old.empty() || fresh.empty()) return plan;
+@@ -176,7 +177,7 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
+   for (auto slot : old) {
+     if (slot >= cells_.size() || !cells_[slot].live) return plan;
+     const auto& row = cells_[slot];
+-    if (replaced.empty() && Blocked(row.vertices)) {
++    if (replaced.empty() && !physical && Blocked(row.vertices)) {
+       plan.refusal = Refusal::Blocked;
+       return plan;
+     }
+@@ -191,6 +192,12 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
+     }
+   }
+ 
++  if (physical) {
++    for (auto entry = outer.begin(); entry != outer.end();)
++      entry = entry->second.cell == Physical ? outer.erase(entry) : std::next(entry);
++    for (const auto& [face, binding] : *physical)
++      if (!outer.emplace(Sorted(face), OuterFace{Physical, 0, binding, FaceSign(face)}).second) return plan;
++  }
+   // Match the new oriented boundary. A split replaces each end in turn, and a collapse replaces
+   // only the removed end. A collapse parent on the edge disappears with its cell.
+   bool collapse_faces = false;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 3c5c997a35..3ee377eca0 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -5,7 +5,20 @@
+  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+  */
+ #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../include/adaptation/CNativeOptimize3D.hpp"
++#include "../../../include/adaptation/CNativeRegion3D.hpp"
++#include "../../../include/adaptation/CNativeMetricTransport3D.hpp"
+ #include <algorithm>
++#include <chrono>
++#include <cmath>
++#include <cstdlib>
++#include <iostream>
++#include <limits>
++#include <map>
++#include <set>
++#include <sstream>
+ #include <ostream>
+ #include <tuple>
+ #include <unordered_map>
+@@ -473,6 +486,796 @@ void Mesh::ReportResult(PassStats& stats) const {
+   }
+ }
+ 
++// ZR0 scratch prototype (not for commit): a patch transaction around each off-surface face.
++// The patch is copied into a private core mesh whose outer skin is frozen (border faces). The core's own
++// operators run there with the engine's construction rules; the whole result replaces the patch only if it
++// has fewer off-surface faces and no more bad cells. Otherwise every geometry publication is undone.
++extern bool patch_relax_near;
++namespace {
++unsigned PatchMode() {
++  static const unsigned mode = [] {
++    const char* value = std::getenv("SU2_NATIVE_ZR");
++    return value && value[0] >= '1' && value[0] <= '9' ? unsigned(value[0] - '0') : 0u;
++  }();
++  return mode;
++}
++bool PatchRepairOn() { return PatchMode() != 0; }
++unsigned patch_depth = 0;
++// ZR1P (a): regions whose optimizer result was refused, by a hash of their sorted cell keys (ids survive passes).
++std::set<uint64_t> failed_regions;
++struct PatchCounts {
++  size_t calls = 0, seeds = 0, attempts = 0, too_big = 0, sub_error = 0, no_gain = 0, worse_bad = 0,
++         removed_fixed = 0, prepare = 0, exact = 0, accepted = 0, off_before = 0, off_after = 0, bad_before = 0,
++         bad_after = 0, cells = 0;
++  size_t all_off_before = 0, all_off_after = 0, all_bad_before = 0, all_bad_after = 0, sub_split_d = 0,
++         sub_split_l = 0, sub_refused_valid = 0, sub_refused_near = 0, sub_refused_border = 0, sub_edge_removals = 0,
++         sub_face_swaps = 0, sub_moves = 0, sub_collapses = 0, sub_splits = 0, sub_caps = 0, surface_tries = 0,
++         surface_targets = 0, surface_moves = 0, surface_place = 0, surface_valid = 0, surface_long = 0,
++         surface_entity = 0, surface_progress = 0, surface_prepare = 0, opt_calls = 0, opt_changed = 0,
++         opt_traces = 0, opt_params = 0, opt_long = 0, opt_seconds_ms = 0, opt_moves = 0, opt_inserts = 0,
++         opt_swaps = 0, opt_collapses = 0, opt_coupled = 0, opt_cells_max = 0, memo_skips = 0, patch_only = 0, capped = 0;
++  std::string first_error;
++};
++PatchCounts patch_counts;
++}  // namespace
++
++void Mesh::PatchRepair(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  (void)stats;
++  ++patch_counts.calls;
++  const auto off = [&](Slot cell, unsigned k) {
++    const auto face = SurfaceFaceAt({cell, k});
++    const auto samples = geometry.Samples(face);
++    const double allowed = geometry.Limit(face);
++    return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
++  };
++  std::vector<std::pair<std::array<Id, 4>, Slot>> seeds, off_seeds;
++  const auto surface_bad = [&](Slot cell) {
++    const auto& v = cells_[cell].vertices;
++    return std::any_of(v.begin(), v.end(), [&](Slot p) { return points_[p].surface && !points_[p].border; }) &&
++           Margin(v) < BadMargin;
++  };
++  for (Slot cell = 0; cell < cells_.size(); ++cell) {
++    if (!cells_[cell].live) continue;
++    bool is_off = false;
++    for (unsigned k = 0; k < 4 && !is_off; ++k) is_off = cells_[cell].neighbors[k] == Physical && off(cell, k);
++    if (is_off) off_seeds.push_back({Key(cells_[cell].vertices), cell});
++    else if (PatchMode() == 2 && surface_bad(cell)) seeds.push_back({Key(cells_[cell].vertices), cell});
++  }
++  // ZR1P P9 (b): off-surface seeds first (sorted), then bad seeds (sorted); SU2_NATIVE_ZR_CAP limits the attempts.
++  std::sort(off_seeds.begin(), off_seeds.end());
++  std::sort(seeds.begin(), seeds.end());
++  seeds.insert(seeds.begin(), off_seeds.begin(), off_seeds.end());
++  static const size_t attempt_cap = [] {
++    const char* value = std::getenv("SU2_NATIVE_ZR_CAP");
++    return value ? size_t(std::strtoul(value, nullptr, 10)) : size_t(0);
++  }();
++  size_t call_attempts = 0;
++  patch_counts.seeds += seeds.size();
++  ++sweep_;
++  for (const auto& [key, cell] : seeds) {
++    if (!cells_[cell].live || Key(cells_[cell].vertices) != key) continue;
++    bool still = PatchMode() == 2 && surface_bad(cell);
++    for (unsigned k = 0; k < 4 && !still; ++k) still = cells_[cell].neighbors[k] == Physical && off(cell, k);
++    if (!still) continue;
++    if (attempt_cap && call_attempts >= attempt_cap) {
++      ++patch_counts.capped;
++      continue;
++    }
++    ++call_attempts;
++    ++patch_counts.attempts;
++    if (PatchMode() == 2)
++      PatchOptimize(cell, geometry, point_ids);
++    else
++      PatchAttempt(cell, geometry, point_ids, cell_limit);
++  }
++  const auto& k = patch_counts;
++  std::ostringstream row;
++  row << "NATIVE3D_ZR0 calls=" << k.calls << " seeds=" << k.seeds << " attempts=" << k.attempts
++      << " too_big=" << k.too_big << " sub_error=" << k.sub_error << " no_gain=" << k.no_gain
++      << " worse_bad=" << k.worse_bad << " removed_fixed=" << k.removed_fixed << " prepare=" << k.prepare
++      << " exact=" << k.exact << " accepted=" << k.accepted << " off_before=" << k.off_before
++      << " off_after=" << k.off_after << " bad_before=" << k.bad_before << " bad_after=" << k.bad_after
++      << " cells=" << k.cells << " all_off_before=" << k.all_off_before << " all_off_after=" << k.all_off_after
++      << " all_bad_before=" << k.all_bad_before << " all_bad_after=" << k.all_bad_after
++      << " sub_split_distance=" << k.sub_split_d << " sub_split_length=" << k.sub_split_l
++      << " sub_refused_valid=" << k.sub_refused_valid << " sub_refused_near=" << k.sub_refused_near
++      << " sub_border=" << k.sub_refused_border << " sub_edge_removals=" << k.sub_edge_removals
++      << " sub_face_swaps=" << k.sub_face_swaps << " sub_moves=" << k.sub_moves << " sub_collapses=" << k.sub_collapses
++      << " sub_splits=" << k.sub_splits << " surface_tries=" << k.surface_tries
++      << " surface_targets=" << k.surface_targets << " surface_moves=" << k.surface_moves
++      << " surface_place=" << k.surface_place << " surface_valid=" << k.surface_valid
++      << " surface_long=" << k.surface_long << " surface_entity=" << k.surface_entity
++      << " surface_progress=" << k.surface_progress << " surface_prepare=" << k.surface_prepare
++      << " opt_calls=" << k.opt_calls << " opt_changed=" << k.opt_changed << " opt_traces=" << k.opt_traces
++      << " opt_params=" << k.opt_params << " opt_long=" << k.opt_long << " opt_ms=" << k.opt_seconds_ms
++      << " opt_moves=" << k.opt_moves << " opt_inserts=" << k.opt_inserts << " opt_swaps=" << k.opt_swaps
++      << " memo_skips=" << k.memo_skips << " patch_only=" << k.patch_only << " capped=" << k.capped << " opt_collapses=" << k.opt_collapses << " opt_coupled=" << k.opt_coupled << " opt_cells_max=" << k.opt_cells_max
++      << " first_error=\"" << k.first_error << '"';
++  std::cout << row.str() << std::endl;
++}
++
++// ZR0 P6: the engine patch optimizer (OptimizeMetricMesh) inside the core patch transaction.
++bool Mesh::PatchOptimize(Slot seed, SurfaceGeometry& base, IdSequence& point_ids) {
++  auto& k = patch_counts;
++  auto* geometry = dynamic_cast<StateSurfaceGeometry*>(&base);
++  if (!geometry) return false;
++  // Small patches (<= 64 cells) keep the optimizer's coupled cap step available.
++  std::set<Slot> region;
++  for (const auto v : cells_[seed].vertices)
++    for (const auto c : Star(v)) region.insert(c);
++  if (region.size() > 64) {
++    region.clear();
++    for (const auto v : cells_[seed].vertices)
++      if (points_[v].surface)
++        for (const auto c : Star(v)) region.insert(c);
++  }
++  if (region.empty() || region.size() > 400) {
++    ++k.too_big;
++    return false;
++  }
++  uint64_t region_hash = 1469598103934665603ULL;
++  {
++    std::vector<std::array<Id, 4>> keys;
++    for (const auto c : region) keys.push_back(Key(cells_[c].vertices));
++    std::sort(keys.begin(), keys.end());
++    for (const auto& key4 : keys)
++      for (const auto id : key4) region_hash = (region_hash ^ id) * 1099511628211ULL;
++  }
++  if (failed_regions.count(region_hash)) {
++    ++k.memo_skips;
++    return false;
++  }
++  const auto refuse = [&] { failed_regions.insert(region_hash); };
++  k.opt_cells_max = std::max(k.opt_cells_max, region.size());
++  const auto off = [&](const SU2Native3D::SurfaceFace& face) {
++    const auto samples = base.Samples(face);
++    const double allowed = base.Limit(face);
++    return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
++  };
++  SU2Native3D::Owned local;
++  SU2Native3D::Patch patch;
++  std::vector<SU2Native3D::DonorCell> donors;
++  std::set<Slot> surface_points;
++  size_t off_before = 0, bad_before = 0;
++  Id key = 0;
++  for (const auto c : region) {
++    SU2Native3D::OwnedCell row;
++    row.cell.id = key;
++    row.physical = Bindings(c);
++    row.sensor_present = true;
++    SU2Native3D::DonorCell donor;
++    donor.cell.id = key;
++    for (unsigned i = 0; i < 4; ++i) {
++      const auto& point = points_[cells_[c].vertices[i]];
++      row.cell.v[i] = point.node;
++      row.sensor[i] = point.tensor;
++      donor.cell.v[i] = point.node;
++      donor.sensor[i] = point.tensor;
++      if (cells_[c].neighbors[i] != Physical) continue;
++      const auto face = SurfaceFaceAt({c, i});
++      off_before += off(face);
++      patch.surface.push_back(face);
++      for (const auto v : OrientedFace(cells_[c].vertices, i)) surface_points.insert(v);
++    }
++    bad_before += Margin(cells_[c].vertices) < BadMargin;
++    patch.cells.push_back(row.cell);
++    donors.push_back(donor);
++    local.emplace(key++, row);
++  }
++  for (const auto v : surface_points) {
++    const auto* point = geometry->Find(points_[v].node.id);
++    if (!point) {
++      ++k.opt_params;
++      return false;
++    }
++    patch.parameters.emplace(points_[v].node.id, *point);
++  }
++  for (const auto& face : patch.surface)
++    for (unsigned i = 0; i < 3; ++i) {
++      SurfaceEdge edge{face.v[i], face.v[(i + 1) % 3]};
++      if (edge[0] > edge[1]) std::swap(edge[0], edge[1]);
++      if (const auto* trace = geometry->FindTrace(edge)) patch.coverage.traces.emplace(edge, *trace);
++    }
++  SU2NativeGeometry::AtlasBudget budget;
++  budget.maximum_bytes = size_t(4) << 30;
++  budget.maximum_integer_bits = SurfaceAtlasIntegerBits();
++  budget.maximum_work = size_t(1) << 40;
++  SU2Native3D::OptimizeOptions options;
++  options.maximum_work = 200;
++  options.maximum_seconds = 0;
++  options.cache_entries = 8 * 128;
++  options.boundary = false;
++  // The core keeps faces under its own split limit (0.7 tol), so moved faces must not land between limit and tol.
++  options.surface_tolerance = base.Limit();
++  for (const auto c : region)
++    for (const auto v : cells_[c].vertices) {
++      const auto& point = points_[v];
++      const Id id = point.node.id;
++      if (point.border || point.unresolved ||
++          (point.surface && (base.Dimension(id) != 2 || base.FrozenSeamPoint(id))))
++        options.frozen_vertices.insert(id);
++    }
++  SU2Native3D::RegionMetric target(
++      [&donors](Point p) { return SU2Native3D::EvaluateCavitySensor(donors, p); },
++      [&donors](Point a, Point b) -> long double {
++        const PointRow x{{0, a}, SU2Native3D::EvaluateCavitySensor(donors, a)};
++        const PointRow y{{0, b}, SU2Native3D::EvaluateCavitySensor(donors, b)};
++        return Length(x, y);
++      });
++  const Id temporary = Id(1) << 60;
++  Id next_node = temporary, next_cell = key + 1;
++  SU2Native3D::OptimizeReport report;
++  bool changed = false;
++  ++k.opt_calls;
++  const auto clock = std::chrono::steady_clock::now();
++  try {
++    const auto context = geometry->Reference()->PrivateParameters(patch, &budget);
++    if (!context) throw std::runtime_error("ZR0 P6: no private parameter context.");
++    options.geometry = context.get();
++    changed = SU2Native3D::OptimizeMetricMesh(local, target, next_node, next_cell, options, report);
++  } catch (const std::exception& e) {
++    ++k.sub_error;
++    if (k.first_error.empty()) k.first_error = e.what();
++    return false;
++  }
++  k.opt_seconds_ms += size_t(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock).count());
++  if (!changed) {
++    ++k.no_gain;
++    refuse();
++    return false;
++  }
++  ++k.opt_changed;
++  k.opt_moves += report.moves;
++  k.opt_inserts += report.shell_insertions + report.neighbourhood_insertions + report.length_insertions;
++  k.opt_swaps += report.edge_removals + report.face_swaps + report.boundary_flips + report.length_removals;
++  k.opt_collapses += report.collapses + report.boundary_collapses;
++  for (const auto& entry : report.coverage.traces)
++    if (!patch.coverage.traces.count(entry.first)) {
++      ++k.opt_traces;
++      return false;
++    }
++  // Map optimizer ids: old ids stay; temporary ids get real ids.
++  std::map<Id, Id> real;
++  std::set<Id> moved_away;
++  for (const auto& [from, to] : report.relabel) moved_away.insert(from);
++  const auto real_id = [&](Id id) {
++    if (id < temporary) return id;
++    const auto found = real.find(id);
++    if (found != real.end()) return found->second;
++    const Id fresh = point_ids.Take();
++    real.emplace(id, fresh);
++    return fresh;
++  };
++  auto* certificates = SU2Native3D::geometry_certificates::active;
++  const auto certificate_start = certificates ? certificates->core.size() : 0;
++  const size_t points_before = points_.size();
++  base.BeginTrial();
++  bool keep = false;
++  try {
++    // Publish the moved and new surface points in the trial journal.
++    for (const auto old : moved_away)
++      if (patch.parameters.count(old)) base.Remove(old);
++    for (const auto& [id, point] : report.parameters) {
++      if (id < temporary) continue;
++      SurfacePlacement placement;
++      placement.point = point;
++      placement.point.node.id = real_id(id);
++      base.Accept(std::move(placement));
++    }
++    std::map<Id, Slot> slot_of;
++    for (const auto c : region)
++      for (const auto v : cells_[c].vertices) slot_of.emplace(points_[v].node.id, v);
++    const auto main_slot = [&](const Node& node, bool surface) {
++      const Id id = real_id(node.id);
++      const auto found = slot_of.find(id);
++      if (found != slot_of.end()) return found->second;
++      PointRow row{{id, node.p}, SU2Native3D::EvaluateCavitySensor(donors, node.p)};
++      row.surface = surface;
++      points_.push_back(row);
++      const auto slot = static_cast<Slot>(points_.size() - 1);
++      slot_of.emplace(id, slot);
++      return slot;
++    };
++    std::vector<Vertices> fresh;
++    std::vector<std::pair<Face, FacetBinding>> physical;
++    std::set<Slot> used;
++    for (const auto& [id, row] : local) {
++      std::array<bool, 4> on_surface{};
++      for (unsigned i = 0; i < 4; ++i)
++        if (row.physical[i].present)
++          for (unsigned j = 0; j < 4; ++j)
++            if (j != i) on_surface[j] = true;
++      Vertices v;
++      for (unsigned i = 0; i < 4; ++i) {
++        const auto& node = row.cell.v[i];
++        v[i] = main_slot(node, on_surface[i] || report.parameters.count(node.id) || patch.parameters.count(node.id));
++        used.insert(v[i]);
++      }
++      for (unsigned i = 0; i < 4; ++i)
++        if (row.physical[i].present) physical.push_back({OrientedFace(v, i), row.physical[i]});
++      fresh.push_back(v);
++    }
++    bool fixed_removed = false;
++    std::vector<Slot> dropped;
++    for (const auto c : region)
++      for (const auto v : cells_[c].vertices) {
++        if (used.count(v) || points_[v].Free()) continue;
++        if (points_[v].surface && moved_away.count(points_[v].node.id))
++          dropped.push_back(v);
++        else
++          fixed_removed = true;
++      }
++    // Only new edges must respect the long-edge limit; the optimizer may keep an existing long edge.
++    std::set<std::pair<Slot, Slot>> old_edges;
++    for (const auto c : region)
++      for (unsigned i = 0; i < 4; ++i)
++        for (unsigned j = i + 1; j < 4; ++j)
++          old_edges.insert(std::minmax(cells_[c].vertices[i], cells_[c].vertices[j]));
++    bool too_long = false;
++    for (const auto& v : fresh)
++      for (unsigned i = 0; i < 4; ++i)
++        for (unsigned j = i + 1; j < 4; ++j)
++          if (!old_edges.count(std::minmax(v[i], v[j]))) too_long |= !(Length(Edge{v[i], v[j]}) <= LongEdge);
++    size_t off_after = 0, bad_after = 0;
++    for (const auto& v : fresh) bad_after += Margin(v) < BadMargin;
++    for (const auto& [face, binding] : physical) {
++      SU2Native3D::SurfaceFace surface_face{{points_[face[0]].node.id, points_[face[1]].node.id, points_[face[2]].node.id},
++                                            binding.facet};
++      off_after += off(surface_face);
++    }
++    k.all_off_before += off_before;
++    k.all_off_after += off_after;
++    k.all_bad_before += bad_before;
++    k.all_bad_after += bad_after;
++    const bool better = (off_after < off_before && bad_after <= bad_before) ||
++                        (off_after <= off_before && bad_after < bad_before);
++    const std::vector<Slot> old(region.begin(), region.end());
++    Plan plan;
++    if (fixed_removed) {
++      ++k.removed_fixed;
++    } else if (too_long) {
++      ++k.opt_long;
++    } else if (!better) {
++      ++(off_after >= off_before ? k.no_gain : k.worse_bad);
++    } else if (!(plan = Prepare(old, fresh, {}, &physical)).Accepted()) {
++      ++k.prepare;
++    } else if (!ExactlyPositive(plan)) {
++      ++k.exact;
++    } else {
++      RememberWorkPoints(plan);
++      Commit(plan, sweep_);
++      frozen_.erase(std::remove_if(frozen_.begin(), frozen_.end(), [&](const auto& row) {
++        return std::find(dropped.begin(), dropped.end(), row.slot) != dropped.end();
++      }), frozen_.end());
++      for (Slot s = static_cast<Slot>(points_before); s < points_.size(); ++s)
++        if (points_[s].surface) frozen_.push_back({s, points_[s].node, points_[s].tensor});
++      keep = true;
++      ++k.accepted;
++      k.off_before += off_before;
++      k.off_after += off_after;
++      k.bad_before += bad_before;
++      k.bad_after += bad_after;
++      k.cells += region.size();
++      k.opt_coupled += report.shell_insertions;
++    }
++  } catch (const std::exception& e) {
++    ++k.sub_error;
++    if (k.first_error.empty()) k.first_error = e.what();
++  }
++  if (!keep) {
++    points_.resize(points_before);
++    refuse();
++  }
++  base.EndTrial(keep);
++  if (!keep && certificates) certificates->core.resize(certificate_start);
++  return keep;
++}
++
++bool Mesh::PatchAttempt(Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit) {
++  constexpr size_t PatchCells = 400;
++  auto& k = patch_counts;
++  std::set<Slot> ring;
++  for (const auto v : cells_[seed].vertices)
++    for (const auto c : Star(v)) ring.insert(c);
++  std::set<Slot> region = ring;
++  {
++    std::set<Slot> vertices;
++    for (const auto c : ring) vertices.insert(cells_[c].vertices.begin(), cells_[c].vertices.end());
++    for (const auto v : vertices)
++      for (const auto c : Star(v)) region.insert(c);
++  }
++  // Three vertex rings keep the seed away from the frozen patch skin.
++  for (unsigned grow = 0; grow < 1 && region.size() <= PatchCells; ++grow) {
++    std::set<Slot> vertices;
++    for (const auto c : region) vertices.insert(cells_[c].vertices.begin(), cells_[c].vertices.end());
++    auto next = region;
++    for (const auto v : vertices)
++      for (const auto c : Star(v)) next.insert(c);
++    if (next.size() <= PatchCells) region = std::move(next);
++  }
++  if (region.size() > PatchCells) region = ring;
++  if (region.size() > PatchCells) {
++    ++k.too_big;
++    return false;
++  }
++  const auto off = [&](const SU2Native3D::SurfaceFace& face) {
++    const auto samples = geometry.Samples(face);
++    const double allowed = geometry.Limit(face);
++    return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
++  };
++  SU2Native3D::Owned owned;
++  size_t off_before = 0, bad_before = 0;
++  {
++    Id key = 1;
++    for (const auto c : region) {
++      SU2Native3D::OwnedCell row;
++      row.cell.id = key;
++      row.physical = Bindings(c);
++      row.sensor_present = true;
++      for (unsigned i = 0; i < 4; ++i) {
++        const auto& point = points_[cells_[c].vertices[i]];
++        row.cell.v[i] = point.node;
++        row.sensor[i] = point.tensor;
++        if (cells_[c].neighbors[i] == Physical) off_before += off(SurfaceFaceAt({c, i}));
++      }
++      bad_before += Margin(cells_[c].vertices) < BadMargin;
++      owned.emplace(key++, row);
++    }
++  }
++  auto* certificates = SU2Native3D::geometry_certificates::active;
++  const auto certificate_start = certificates ? certificates->core.size() : 0;
++  geometry.BeginTrial();
++  bool keep = false;
++  const size_t points_before = points_.size();
++  try {
++    Mesh sub(owned, true, options_);
++    auto options = options_;
++    options.surface_collapses = false;
++    options.outward_collapses = false;
++    PassStats sub_stats;
++    sub_stats.report = true;
++    ++patch_depth;
++    patch_relax_near = std::getenv("SU2_NATIVE_ZR_RELAX") && std::getenv("SU2_NATIVE_ZR_RELAX")[0] == '1';
++    try {
++      // ZR0 P3: sag splits with the engine rules, then rounds of surface moves, volume quality and retried splits.
++      sub.options_ = options;
++      for (unsigned round = 0; round < 3; ++round) {
++        const auto moved = sub.SurfaceMoves(geometry, point_ids);
++        sub.QualityWork(point_ids, cell_limit, sub_stats);
++        sub.RepairRounds(point_ids, cell_limit, sub_stats);
++        const auto before = sub_stats.surface.splits_distance;
++        sub.SurfaceDistance(geometry, point_ids, cell_limit, sub_stats);
++        if (!moved && sub_stats.surface.splits_distance == before) break;
++      }
++      sub.Check();
++    } catch (...) {
++      --patch_depth;
++      patch_relax_near = false;
++      throw;
++    }
++    --patch_depth;
++    patch_relax_near = false;
++    size_t off_after = 0, bad_after = 0;
++    for (Slot c = 0; c < sub.cells_.size(); ++c) {
++      if (!sub.cells_[c].live) continue;
++      bad_after += sub.Margin(sub.cells_[c].vertices) < BadMargin;
++      for (unsigned i = 0; i < 4; ++i)
++        if (sub.cells_[c].neighbors[i] == Physical) off_after += off(sub.SurfaceFaceAt({c, i}));
++    }
++    k.all_off_before += off_before;
++    k.all_off_after += off_after;
++    k.all_bad_before += bad_before;
++    k.all_bad_after += bad_after;
++    k.sub_split_d += sub_stats.surface.splits_distance;
++    k.sub_split_l += sub_stats.surface.splits_length;
++    k.sub_refused_valid += sub_stats.surface.refused_valid;
++    k.sub_refused_near += sub_stats.surface.refused_near;
++    k.sub_refused_border += sub_stats.surface.left_border;
++    k.sub_edge_removals += sub_stats.edge_removals;
++    k.sub_face_swaps += sub_stats.face_swaps;
++    k.sub_moves += sub_stats.moves;
++    k.sub_collapses += sub_stats.collapses;
++    k.sub_splits += sub_stats.splits;
++    if (!(off_after < off_before)) {
++      ++k.no_gain;
++    } else if (bad_after > bad_before) {
++      ++k.worse_bad;
++    } else {
++      // Replace the patch: map sub points to main slots by id; new points are appended.
++      std::map<Id, Slot> slot_of;
++      for (const auto c : region)
++        for (const auto v : cells_[c].vertices) slot_of.emplace(points_[v].node.id, v);
++      const auto main_slot = [&](Slot s) {
++        const auto& p = sub.points_[s];
++        const auto found = slot_of.find(p.node.id);
++        if (found != slot_of.end()) return found->second;
++        PointRow row{p.node, p.tensor};
++        row.surface = p.surface;
++        if (points_.size() == NoSlot) throw std::length_error("Too many native local core points.");
++        points_.push_back(row);
++        const auto slot = static_cast<Slot>(points_.size() - 1);
++        slot_of.emplace(p.node.id, slot);
++        return slot;
++      };
++      std::vector<Vertices> fresh;
++      std::vector<std::pair<Face, FacetBinding>> physical;
++      std::set<Slot> used;
++      for (Slot c = 0; c < sub.cells_.size(); ++c) {
++        if (!sub.cells_[c].live) continue;
++        Vertices v;
++        for (unsigned i = 0; i < 4; ++i) {
++          v[i] = main_slot(sub.cells_[c].vertices[i]);
++          used.insert(v[i]);
++        }
++        const auto bindings = sub.Bindings(c);
++        for (unsigned i = 0; i < 4; ++i)
++          if (sub.cells_[c].neighbors[i] == Physical) physical.push_back({OrientedFace(v, i), bindings[i]});
++        fresh.push_back(v);
++      }
++      // A fixed point may leave only as a surface point that the patch moved (the geometry removed its id).
++      std::set<Id> moved_away;
++      for (const auto& row : sub.points_)
++        if (row.removed && row.surface) moved_away.insert(row.node.id);
++      bool fixed_removed = false;
++      std::vector<Slot> dropped;
++      for (const auto c : region)
++        for (const auto v : cells_[c].vertices) {
++          if (used.count(v) || points_[v].Free()) continue;
++          if (points_[v].surface && !points_[v].border && moved_away.count(points_[v].node.id))
++            dropped.push_back(v);
++          else
++            fixed_removed = true;
++        }
++      const std::vector<Slot> old(region.begin(), region.end());
++      Plan plan;
++      if (fixed_removed) {
++        ++k.removed_fixed;
++      } else if (!(plan = Prepare(old, fresh, {}, &physical)).Accepted()) {
++        ++k.prepare;
++      } else if (!ExactlyPositive(plan)) {
++        ++k.exact;
++      } else {
++        RememberWorkPoints(plan);
++        Commit(plan, sweep_);
++        frozen_.erase(std::remove_if(frozen_.begin(), frozen_.end(), [&](const auto& row) {
++          return std::find(dropped.begin(), dropped.end(), row.slot) != dropped.end();
++        }), frozen_.end());
++        for (Slot s = static_cast<Slot>(points_before); s < points_.size(); ++s)
++          if (points_[s].surface) frozen_.push_back({s, points_[s].node, points_[s].tensor});
++        keep = true;
++        ++k.accepted;
++        k.off_before += off_before;
++        k.off_after += off_after;
++        k.bad_before += bad_before;
++        k.bad_after += bad_after;
++        k.cells += region.size();
++      }
++    }
++  } catch (const std::exception& e) {
++    ++k.sub_error;
++    if (k.first_error.empty()) k.first_error = e.what();
++  }
++  if (!keep) points_.resize(points_before);
++  geometry.EndTrial(keep);
++  if (!keep && certificates) certificates->core.resize(certificate_start);
++  return keep;
++}
++
++namespace {
++// Engine shape debt (ValidityOnly): hinge of q and J below their gates; infinite for an inverted cell.
++double HingeDebt(const MetricMeasures& m) {
++  if (!(m.mean_ratio > 0) || !(m.minimum_scaled_jacobian > 0)) return std::numeric_limits<double>::infinity();
++  const double q = std::max(0., 1 - m.mean_ratio / SU2Native3D::MinimumMeanRatio);
++  const double j = std::max(0., 1 - m.minimum_scaled_jacobian / SU2Native3D::MinimumScaledJacobian);
++  return q * q + j * j;
++}
++}  // namespace
++
++size_t Mesh::SurfaceMoves(SurfaceGeometry& geometry, IdSequence& point_ids) {
++  ++sweep_;
++  std::vector<std::pair<std::array<Id, 4>, Slot>> cells;
++  for (Slot c = 0; c < cells_.size(); ++c)
++    if (cells_[c].live && Margin(cells_[c].vertices) < BadMargin) cells.push_back({Key(cells_[c].vertices), c});
++  for (Slot c = 0; c < cells_.size(); ++c) {
++    if (!cells_[c].live) continue;
++    for (unsigned k = 0; k < 4; ++k)
++      if (cells_[c].neighbors[k] == Physical) {
++        const auto face = SurfaceFaceAt({c, k});
++        const auto samples = geometry.Samples(face);
++        const double allowed = geometry.Limit(face);
++        if (std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); })) {
++          cells.push_back({Key(cells_[c].vertices), c});
++          break;
++        }
++      }
++  }
++  std::sort(cells.begin(), cells.end());
++  cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
++  size_t moved = 0;
++  for (const auto& [key, c] : cells) {
++    if (!cells_[c].live || Key(cells_[c].vertices) != key) continue;
++    auto vertices = cells_[c].vertices;
++    std::sort(vertices.begin(), vertices.end(), [this](Slot a, Slot b) { return points_[a].node.id < points_[b].node.id; });
++    for (const auto v : vertices) {
++      const auto& row = points_[v];
++      if (!row.surface || row.border || row.removed || row.unresolved) continue;
++      if (SurfaceMove(v, geometry, point_ids)) {
++        ++moved;
++        break;
++      }
++    }
++  }
++  return moved;
++}
++
++bool Mesh::SurfaceMove(Slot p, SurfaceGeometry& geometry, IdSequence& point_ids) {
++  auto& k = patch_counts;
++  const Id id = points_[p].node.id;
++  if (geometry.Dimension(id) != 2 || geometry.FrozenSeamPoint(id)) return false;
++  ++k.surface_tries;
++  const auto star = Star(p);
++  if (star.empty() || star.size() > 64) return false;
++  if (std::any_of(star.begin(), star.end(), [&](Slot c) { return cells_[c].stamp == sweep_; })) return false;
++  std::vector<PhysicalFace> uses;
++  std::vector<SU2Native3D::SurfaceFace> fan;
++  std::vector<Slot> neighbors, surface_neighbors;
++  for (const auto c : star)
++    for (unsigned i = 0; i < 4; ++i) {
++      if (cells_[c].vertices[i] != p) neighbors.push_back(cells_[c].vertices[i]);
++      if (cells_[c].neighbors[i] != Physical || cells_[c].vertices[i] == p) continue;
++      uses.push_back({c, i});
++      fan.push_back(SurfaceFaceAt({c, i}));
++      for (const auto v : OrientedFace(cells_[c].vertices, i))
++        if (v != p) surface_neighbors.push_back(v);
++    }
++  for (auto* list : {&neighbors, &surface_neighbors}) {
++    std::sort(list->begin(), list->end());
++    list->erase(std::unique(list->begin(), list->end()), list->end());
++  }
++  if (uses.empty() || surface_neighbors.empty()) return false;
++  // Old measures: star debt and the excess of the fan above the limit.
++  const auto excess_of = [&](const SurfaceSamples& samples, const SU2Native3D::SurfaceFace& face) {
++    const double allowed = geometry.Limit(face);
++    double worst = 0;
++    for (const double d : samples.distances) worst = std::max(worst, std::isfinite(d) ? d : 1e300);
++    const double over = std::max(0., worst - allowed);
++    return over * over;
++  };
++  double debt_before = 0, excess_before = 0;
++  for (const auto c : star) debt_before += HingeDebt(Shape(cells_[c].vertices));
++  for (const auto& face : fan) excess_before += excess_of(geometry.Samples(face), face);
++  if (!(debt_before > 0) && !(excess_before > 0)) return false;
++  std::vector<SU2Native3D::DonorCell> donors;
++  for (const auto c : star) {
++    SU2Native3D::DonorCell donor;
++    donor.cell.id = cells_[c].id;
++    for (unsigned i = 0; i < 4; ++i) {
++      donor.cell.v[i] = points_[cells_[c].vertices[i]].node;
++      donor.sensor[i] = points_[cells_[c].vertices[i]].tensor;
++    }
++    donors.push_back(donor);
++  }
++  // Targets: the mean of the surface neighbours at three steps, and axis steps (engine fallback targets).
++  const auto origin = points_[p].node.p;
++  std::array<long double, 3> mean{};
++  double shortest = std::numeric_limits<double>::infinity();
++  for (const auto x : surface_neighbors) {
++    const auto& q = points_[x].node.p;
++    mean[0] += q.x;
++    mean[1] += q.y;
++    mean[2] += q.z;
++    shortest = std::min(shortest, std::hypot(q.x - origin.x, q.y - origin.y, q.z - origin.z));
++  }
++  for (auto& value : mean) value /= surface_neighbors.size();
++  std::vector<Point> targets;
++  for (const long double step : {1.L, .5L, .25L})
++    targets.push_back({double(origin.x + step * (mean[0] - origin.x)), double(origin.y + step * (mean[1] - origin.y)),
++                       double(origin.z + step * (mean[2] - origin.z))});
++  for (const double step : {.25, .125, .0625})
++    for (unsigned axis = 0; axis < 3; ++axis)
++      for (const double sign : {-1., 1.}) {
++        auto q = origin;
++        (axis == 0 ? q.x : axis == 1 ? q.y : q.z) += sign * step * shortest;
++        targets.push_back(q);
++      }
++  // Stage the moved point in a fresh slot.
++  const Slot q = static_cast<Slot>(points_.size());
++  points_.push_back(points_[p]);
++  points_[q].incident = NoSlot;
++  bool found = false;
++  double best_debt = debt_before, best_excess = excess_before;
++  SurfacePlacement best;
++  PointRow best_row;
++  for (const auto& target : targets) {
++    ++k.surface_targets;
++    auto placement = geometry.Relocate(id, target, fan, point_ids.Peek());
++    if (!placement.Accepted()) {
++      ++k.surface_place;
++      continue;
++    }
++    auto& moved = points_[q];
++    moved = points_[p];
++    moved.incident = NoSlot;
++    moved.node = placement.point.node;
++    if (!SampleMovedTensorFloat(donors, moved.node.p, moved.tensor)) {
++      ++k.surface_place;
++      continue;
++    }
++    bool valid = true;
++    double debt = 0;
++    for (const auto c : star) {
++      auto v = cells_[c].vertices;
++      *std::find(v.begin(), v.end(), p) = q;
++      if (!TrialPositive(v)) {
++        valid = false;
++        break;
++      }
++      debt += HingeDebt(Shape(v));
++    }
++    if (!valid || !std::isfinite(debt)) {
++      ++k.surface_valid;
++      continue;
++    }
++    bool long_edge = false;
++    for (const auto x : neighbors) long_edge |= !(Length(Edge{q, x}) <= LongEdge);
++    if (long_edge) {
++      ++k.surface_long;
++      continue;
++    }
++    double excess = 0;
++    bool entity = true;
++    for (auto face : fan) {
++      *std::find(face.v.begin(), face.v.end(), id) = placement.point.node.id;
++      excess += excess_of(geometry.TrialSamples(face, placement.point), face);
++      entity = entity && geometry.TrialOnEntityFace(face, placement.point);
++    }
++    if (!entity) {
++      ++k.surface_entity;
++      continue;
++    }
++    // Engine rule: shape debt strictly down with the excess not up; or the excess strictly down with debt not up.
++    const bool shape = debt < best_debt * (1 - 1e-12) && excess <= best_excess;
++    const bool geometric = excess < best_excess * (1 - 1e-12) && debt <= best_debt;
++    if (!shape && !geometric) {
++      ++k.surface_progress;
++      continue;
++    }
++    found = true;
++    best_debt = debt;
++    best_excess = excess;
++    best = std::move(placement);
++    best_row = points_[q];
++  }
++  if (!found) {
++    points_.pop_back();
++    return false;
++  }
++  points_[q] = best_row;
++  std::vector<Vertices> fresh;
++  std::vector<ReplacedFace> edits;
++  for (const auto c : star) {
++    auto v = cells_[c].vertices;
++    *std::find(v.begin(), v.end(), p) = q;
++    fresh.push_back(v);
++  }
++  for (const auto& use : uses) edits.push_back({use.cell, use.face, p, NoSlot, q});
++  auto plan = Prepare(star, fresh, edits);
++  if (!plan.Accepted() || !ExactlyPositive(plan)) {
++    ++k.surface_prepare;
++    points_.pop_back();
++    return false;
++  }
++  RememberWorkPoints(plan);
++  Commit(plan, sweep_);
++  for (auto& row : frozen_)
++    if (row.slot == p) row = {q, points_[q].node, points_[q].tensor};
++  point_ids.Take();
++  geometry.Remove(id);
++  geometry.Accept(std::move(best));
++  ++k.surface_moves;
++  return true;
++}
++
+ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options,
+                         SurfaceGeometry* surface, RemoteSurface* remote) {
+   PassStats stats;
+@@ -480,9 +1283,20 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
+   return RunPass(point_ids, cell_limit, std::move(stats), options, surface, remote);
+ }
+ 
++bool patch_only_pass = false;
++unsigned patch_pass_index = 0;
++
+ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
+                         SurfaceGeometry* surface, RemoteSurface* remote) {
+   options_ = options;
++  if (patch_only_pass) {
++    // ZR1P (b): after the last border shift, only the patch optimizer runs on the cells that were on the border.
++    ++patch_counts.patch_only;
++    if (PatchRepairOn() && options.surface_splits && surface) PatchRepair(*surface, point_ids, cell_limit, stats);
++    Check();
++    if (stats.report) ReportResult(stats);
++    return stats;
++  }
+   if (stats.report) {
+     stats.cells_in = live_cells_;
+     stats.points_in = points_.size();
+@@ -495,6 +1309,11 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+   const auto quality_start = ReportClock(stats);
+   QualityWork(point_ids, cell_limit, stats);
+   if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
++  // ZR0 scratch: patch transactions before the cap repair, so CAP1 writes back its own last edits.
++  // ZR1P P9 (a): SU2_NATIVE_ZR_SKIP1=1 skips the patch optimizer in core pass 1 (the border moves after it).
++  static const bool skip_first = std::getenv("SU2_NATIVE_ZR_SKIP1") && std::getenv("SU2_NATIVE_ZR_SKIP1")[0] == '1';
++  if (PatchRepairOn() && !patch_depth && options.surface_splits && surface && !(skip_first && patch_pass_index == 1))
++    PatchRepair(*surface, point_ids, cell_limit, stats);
+   // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+   if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
+   const auto check_start = ReportClock(stats);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..c6b0d11c69 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -37,6 +37,12 @@ bool Has(const V& vertices, P point) {
+ }
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
++}  // namespace
++
++// ZR0 scratch (not for commit): inside a patch trial the engine's construction rules apply (no Near refusals).
++bool patch_relax_near = false;
++
++namespace {
+ 
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+@@ -400,13 +406,14 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+     const Point c = points_[*third].node.p;
+     const double first = SmallestAltitude(a.node.p, point.node.p, c);
+     const double second = SmallestAltitude(point.node.p, b.node.p, c);
+-    if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution)
++    if (!std::isfinite(first) || !std::isfinite(second) ||
++        (!patch_relax_near && (first < resolution || second < resolution)))
+       return refuse(SurfaceRefusal::Near);
+   }
+ 
+   PointRow middle{point.node, Mean(a.tensor, b.tensor)};
+   middle.surface = true;
+-  if (metric_floor > 0) {
++  if (metric_floor > 0 && !patch_relax_near) {
+     // Rule 2 bounds physical altitude. Bound every proposed edge with the hand-over census metric.
+     // A later collapse or volume edit can still make a short edge, so the final census stays the gate.
+     const auto refuse_metric = [&](SurfaceRefusal code) {
+diff --git a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+index e07fd33538..84f4acb36e 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -149,6 +149,19 @@ class Walker {
+     return side == UINT64_MAX ? Start(face, triangle, query, weights) : Interpolated(side, triangle, weights);
+   }
+ 
++  // ZR0 scratch (SM1): a walk that starts at a mesh point itself, on the smallest supporting facet of the entity.
++  WalkStart PointStart(const SurfaceFace& face, const SurfaceBinding& binding) const {
++    const auto entity = facets.at(face.facet).entity;
++    Id side = UINT64_MAX;
++    geometry.ForFacets(binding, [&](Id candidate) {
++      const auto row = facets.find(candidate);
++      if (row != facets.end() && row->second.entity == entity) side = std::min(side, candidate);
++    });
++    if (side == UINT64_MAX) return {};
++    const auto uv = geometry.SurfaceCoordinates(side, binding);
++    return {side, uv.y, uv.z};
++  }
++
+   WalkResult Run(Point query, WalkStart start) const {
+     if (start.facet == UINT64_MAX) return {};
+     auto best = Minimize(query, start.facet, start.u, start.v);
+@@ -645,6 +658,47 @@ struct StateSurfaceGeometry::Impl {
+     }
+   }
+ 
++  // ZR0 scratch (SM1 2.1): project a target onto the sheet of `old`, starting the walk at `old` itself.
++  SurfacePlacement Relocate(Id old, Point target, const SurfaceFace& start_face, Id fresh) {
++    const auto& geometry = state.Geometry();
++    const auto& mobility = state.Mobility();
++    const auto& from = At(old);
++    if (geometry.MobilityDimension(from.binding, mobility) != 2) return Refused(SurfaceRefusal::Protected);
++    const bool mixed = SU2NativeGeometry::MixedRoleClasses(mobility);
++    if (mixed && geometry.FrozenSeamPoint(from.binding, mobility))
++      return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
++    WalkResult hit;
++    SurfaceBinding binding;
++    Point realized;
++    double upper = 0;
++    try {
++      const auto start = walker.PointStart(start_face, from.binding);
++      if (start.facet == UINT64_MAX) return Refused(SurfaceRefusal::Walk);
++      hit = walker.Run(target, start);
++      if (hit.facet == UINT64_MAX) return Refused(SurfaceRefusal::Walk);
++      binding = walker.Binding(hit);
++      realized = geometry.Realize(binding);
++      if (!hit.converged) upper = ProjectorBound(target, binding);
++    } catch (const std::runtime_error& e) {
++      return Refused(SurfaceRefusal::Walk, e.what());
++    } catch (const std::invalid_argument& e) {
++      return Refused(SurfaceRefusal::Walk, e.what());
++    } catch (const std::out_of_range& e) {
++      return Refused(SurfaceRefusal::Walk, e.what());
++    } catch (const std::domain_error& e) {
++      return Refused(SurfaceRefusal::Walk, e.what());
++    }
++    CheckBudget();
++    if (!hit.converged && !(upper <= state.GeometryTolerance() / 8)) return Refused(SurfaceRefusal::Walk);
++    if (geometry.MobilityDimension(binding, mobility) != 2) return Refused(SurfaceRefusal::Protected);
++    SurfacePlacement result;
++    result.point = {{fresh, realized}, binding};
++    if (Duplicate(result.point)) return Refused(SurfaceRefusal::Duplicate);
++    if (mixed && geometry.FrozenSeamPoint(binding, mobility))
++      return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
++    return result;
++  }
++
+   std::shared_ptr<const PlanarReference> original;
+   const SU2Native3D::BoundaryParameterState& state;
+   Walker walker;
+@@ -659,6 +713,29 @@ struct StateSurfaceGeometry::Impl {
+   size_t local_splits = 0, local_removals = 0;
+   std::vector<Id> pending_points, pending_removed;
+   std::vector<SurfaceEdge> pending_traces, pending_erased;
++  // ZR0 scratch: the undo journal of an open trial.
++  struct AcceptUndo {
++    BoundaryPoint point;
++    std::optional<SurfaceEdge> parent;
++    std::optional<EdgeTrace> parent_overlay;
++    bool parent_erased = false;
++    std::vector<SurfaceEdge> children;
++    size_t pending_traces = 0, pending_erased = 0;
++  };
++  struct RemoveUndo {
++    Id id;
++    std::optional<BoundaryPoint> created;
++    size_t pending_index = SIZE_MAX;
++    size_t pending_removed = 0;
++  };
++  // Each journal step is an Accept or a Remove; undone in reverse order.
++  struct Step {
++    bool remove = false;
++    AcceptUndo accept;
++    RemoveUndo removal;
++  };
++  bool trial = false;
++  std::vector<Step> journal;
+ };
+ 
+ StateSurfaceGeometry::StateSurfaceGeometry(std::shared_ptr<const PlanarReference> reference, AtlasBudget budget)
+@@ -760,6 +837,22 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
+   if (!placement.Accepted() || geometry.removed.count(placement.point.node.id) || geometry.Duplicate(placement.point) ||
+       !geometry.created.emplace(placement.point.node.id, placement.point).second)
+     throw std::invalid_argument("Native local surface attempted a duplicate or refused publication.");
++  if (geometry.trial) {
++    Impl::AcceptUndo undo;
++    undo.point = placement.point;
++    undo.pending_traces = geometry.pending_traces.size();
++    undo.pending_erased = geometry.pending_erased.size();
++    if (placement.parent) {
++      undo.parent = *placement.parent;
++      undo.parent_erased = geometry.erased.count(*placement.parent) > 0;
++      const auto found = geometry.overlay.traces.find(*placement.parent);
++      if (found != geometry.overlay.traces.end()) undo.parent_overlay = found->second;
++      for (const auto& child : placement.children) undo.children.push_back(child.first);
++    }
++    Impl::Step step;
++    step.accept = std::move(undo);
++    geometry.journal.push_back(std::move(step));
++  }
+   geometry.AddKeys(placement.point);
+   ++geometry.local_splits;
+   geometry.pending_points.push_back(placement.point.node.id);
+@@ -777,8 +870,68 @@ unsigned StateSurfaceGeometry::Dimension(Id id) const {
+   return impl_->state.Geometry().MobilityDimension(impl_->At(id).binding, impl_->state.Mobility());
+ }
+ 
++void StateSurfaceGeometry::BeginTrial() {
++  if (impl_->trial) throw std::logic_error("Native local surface trial is already open.");
++  impl_->trial = true;
++  impl_->journal.clear();
++}
++
++void StateSurfaceGeometry::EndTrial(bool keep) {
++  auto& g = *impl_;
++  if (!g.trial) throw std::logic_error("Native local surface trial is not open.");
++  g.trial = false;
++  if (keep) {
++    g.journal.clear();
++    return;
++  }
++  for (auto step = g.journal.rbegin(); step != g.journal.rend(); ++step) {
++    if (step->remove) {
++      const auto& r = step->removal;
++      g.removed.erase(r.id);
++      --g.local_removals;
++      g.pending_removed.resize(r.pending_removed);
++      if (r.created) {
++        g.created.emplace(r.id, *r.created);
++        g.AddKeys(*r.created);
++        if (r.pending_index != SIZE_MAX)
++          g.pending_points.insert(g.pending_points.begin() + std::min(r.pending_index, g.pending_points.size()), r.id);
++      }
++      continue;
++    }
++    const auto* undo = &step->accept;
++    const Id id = undo->point.node.id;
++    g.created.erase(id);
++    g.supports.erase(BindingKey(undo->point));
++    g.coordinates.erase(Values(undo->point.node.p));
++    const auto pending = std::find(g.pending_points.begin(), g.pending_points.end(), id);
++    if (pending != g.pending_points.end()) g.pending_points.erase(pending);
++    --g.local_splits;
++    if (undo->parent) {
++      for (const auto& child : undo->children) g.overlay.traces.erase(child);
++      if (undo->parent_overlay) g.overlay.traces.insert_or_assign(*undo->parent, *undo->parent_overlay);
++      if (!undo->parent_erased) g.erased.erase(*undo->parent);
++    }
++    g.pending_traces.resize(undo->pending_traces);
++    g.pending_erased.resize(undo->pending_erased);
++  }
++  g.journal.clear();
++}
++
+ void StateSurfaceGeometry::Remove(Id id) {
+   auto& g = *impl_;
++  if (g.trial) {
++    Impl::Step step;
++    step.remove = true;
++    step.removal.id = id;
++    step.removal.pending_removed = g.pending_removed.size();
++    const auto created = g.created.find(id);
++    if (created != g.created.end()) {
++      step.removal.created = created->second;
++      const auto pending = std::find(g.pending_points.begin(), g.pending_points.end(), id);
++      if (pending != g.pending_points.end()) step.removal.pending_index = pending - g.pending_points.begin();
++    }
++    g.journal.push_back(std::move(step));
++  }
+   if (g.removed.count(id))
+     throw std::invalid_argument("Native local surface point was already removed.");
+   const auto created = g.created.find(id);
+@@ -799,6 +952,39 @@ void StateSurfaceGeometry::Remove(Id id) {
+   ++g.local_removals;
+ }
+ 
++SurfacePlacement StateSurfaceGeometry::Relocate(Id old, Point target, const std::vector<SurfaceFace>& fan, Id fresh) {
++  Scope timing(Operation::GeometryBound);
++  impl_->BeginQuery();
++  const QueryPeak query_peak(impl_->budget);
++  if (fan.empty()) return Refused(SurfaceRefusal::Ineligible);
++  for (const auto& face : fan)
++    for (Id x : face.v)
++      if (x != old && impl_->Trace(EdgeKey(old, x)))
++        return Refused(SurfaceRefusal::Feature, "Native local surface move found a traced fan edge.");
++  const auto first = std::min_element(fan.begin(), fan.end(), [](const SurfaceFace& a, const SurfaceFace& b) {
++    return FaceKey(a.v) < FaceKey(b.v);
++  });
++  return impl_->Relocate(old, target, *first, fresh);
++}
++
++std::shared_ptr<const PlanarReference> StateSurfaceGeometry::Reference() const { return impl_->original; }
++
++SurfaceSamples StateSurfaceGeometry::TrialSamples(const SurfaceFace& face, const BoundaryPoint& trial) {
++  Scope timing(Operation::GeometryBound);
++  impl_->budget.CheckTime();
++  const auto hits = impl_->walker.Samples(face, impl_->Corners(face, &trial));
++  SurfaceSamples samples;
++  for (size_t k = 0; k < hits.size(); ++k) {
++    samples.distances[k] = hits[k].distance;
++    samples.unconverged += !hits[k].converged;
++  }
++  return samples;
++}
++
++bool StateSurfaceGeometry::TrialOnEntityFace(const SurfaceFace& face, const BoundaryPoint& trial) const {
++  return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face, &trial));
++}
++
+ bool StateSurfaceGeometry::OnEntityFace(const SurfaceFace& face) const {
+   return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face));
+ }

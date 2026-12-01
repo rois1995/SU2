@@ -5,14 +5,17 @@
     "ZR6": "surface tolerance = full tol, all long edges refused: handover off-surface 43 (65), but an engine idle tail of 17066 rounds, 739 s",
     "ZR7": "tolerance = core limit, only new long edges refused: handover 39, q-bad at quality entry 20-101 per rank (93-194), last round 802, 365 s",
     "A1_B1": "back to back: A1 clean 341.1 s (core end 204.8 s, engine after core 121.5 s); B1 = ZR7 367.6 s (core end 258.8 s: +54 s optimizer; engine after core 94 s: -27 s); B1 mesh accepted, 381265 cells",
-    "Z1B": "end-of-pass census (ZR7 driver): after core pass 2 the remaining bad cells are 6-103 per rank, mostly touching rank-border points (3-59 per rank); off-surface faces 0-29 per rank, about half at the border"
+    "Z1B": "end-of-pass census (ZR7 driver): after core pass 2 the remaining bad cells are 6-103 per rank, mostly touching rank-border points (3-59 per rank); off-surface faces 0-29 per rank, about half at the border",
+    "A2_B2": "round 2 (P8 = memo + work 200 + patch-only pass 3): A2 clean 277.8 s, B2 282.6 s (+4.8 s, noise level); handover 37; q-bad at entry 12-70",
+    "round3_P9": "P9 = P8 + (a) SU2_NATIVE_ZR_SKIP1=1: no patch optimizer in core pass 1 (the border moves after it); (b) off-surface seeds first, then bad seeds, at most SU2_NATIVE_ZR_CAP=80 attempts per pass. Driver test_driver_zr9 (ca5c8b0ac41bce29). A3/B3 (A first): A3 301.5 s (core end 172, engine after core 117), B3 284.3 s (core end 205, engine after core 64). B4/A4 (B first): TIMING INVALID (host load 17-22 from another program); files valid. B5/A5 (B first, load log median 6.4 = our 6 ranks): B5 266.9 s (core end 199, engine after core 67), A5 280.5 s (core end 166, engine after core 114). B3 = B4 = B5 files identical (a4597254b9de...); A3 = A4 = A5 identical (b8e3269e4b36..., = clean reference). B: accepted, 381086 cells, handover off-surface 46 (65), q-bad at quality entry 35/85/20/9/77/43 (118/193/93/100/194/160), last round 590 (698). Optimizer per rank 4-30 s (rank 1 126 calls, 30 s; 91 seeds capped)."
   },
   "conclusions": [
     "Embedding the engine optimizer in the core transaction works: accepted meshes, off-surface handover 65 -> 39, q-bad at quality entry cut to about one third.",
     "It does not pay yet: the core optimizer adds about 54 s, the engine saves about 27 s (net +27 s); the engine quality step keeps a large fixed cost (join waits, communication) while any bad cell remains.",
-    "Most remaining bad cells touch the rank border, which a rank-local core cannot edit; reaching zero needs a border strategy (another pass with a moved border, or ownership of border patches)."
+    "Most remaining bad cells touch the rank border, which a rank-local core cannot edit; reaching zero needs a border strategy (another pass with a moved border, or ownership of border patches).",
+    "Round 3 (P9) is net positive in both valid back-to-back pairs, in both orders: -17.2 s (A first) and -13.6 s (B first), about -5 %. The core takes about 33 s more, the engine after the core about 50 s less. Handover off-surface 46 (P8 37): the cap drops some repairs, but the total time falls. Next: the real design (ZR1) and the Codex review loop."
   ],
   "note": "MeshOptimizer::Run opens its own Quality phase timer, so core optimizer time shows up in the quality phase column; use the wall-clock boundaries.",
-  "production_change": "none; source reverted (zr1p_p6, zr1p_p7, z1 diffs kept); clean rebuild = 257e20667cfaad83",
-  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/ZR1P (drivers test_driver_clean and test_driver_zr7, rank outputs)"
+  "production_change": "none; source reverted (zr1p_p6/p7/p8/p9, z1 diffs kept); clean rebuild = 257e20667cfaad83",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/ZR1P (drivers test_driver_clean, _zr7, _zr8, _zr9; rank outputs of all runs)"
 }
