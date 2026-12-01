@@ -1,0 +1,55 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 3c5c997a35..377f252443 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -5,7 +5,10 @@
+  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+  */
+ #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+ #include <algorithm>
++#include <cstdlib>
++#include <iostream>
+ #include <ostream>
+ #include <tuple>
+ #include <unordered_map>
+@@ -497,6 +500,39 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+   if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
+   // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+   if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
++  // Z0 scratch census (not for commit): curved caps and off-surface faces at the end of the pass.
++  if (const char* z0 = std::getenv("SU2_NATIVE_CAP_CENSUS"); z0 && z0[0] == '1' && surface) {
++    size_t caps = 0, flat = 0, bad_caps = 0, caps_off = 0, off_faces = 0, off_in_caps = 0, off_in_bad = 0, bad_cells = 0;
++    for (Slot cell = 0; cell < cells_.size(); ++cell) {
++      const auto& row = cells_[cell];
++      if (!row.live) continue;
++      const bool bad = Margin(row.vertices) < BadMargin;
++      bad_cells += bad;
++      const auto count = PhysicalFaceCount(cell);
++      size_t off = 0;
++      for (unsigned k = 0; k < 4; ++k) {
++        if (row.neighbors[k] != Physical) continue;
++        const auto face = SurfaceFaceAt({cell, k});
++        const auto samples = surface->Samples(face);
++        const double allowed = surface->Limit(face);
++        off += std::any_of(samples.distances.begin(), samples.distances.end(),
++                           [&](double d) { return !(d <= allowed); });
++      }
++      off_faces += off;
++      off_in_bad += bad ? off : 0;
++      if (count == 2) {
++        ++caps;
++        flat += FlatCap(cell);
++        bad_caps += bad;
++        caps_off += off > 0;
++        off_in_caps += off;
++      }
++    }
++    std::cout << "NATIVE3D_Z0_CAPS cells=" << live_cells_ << " bad_cells=" << bad_cells << " caps=" << caps
++              << " flat_caps=" << flat << " bad_caps=" << bad_caps << " caps_with_off_face=" << caps_off
++              << " off_faces=" << off_faces << " off_faces_in_caps=" << off_in_caps
++              << " off_faces_in_bad_cells=" << off_in_bad << std::endl;
++  }
+   const auto check_start = ReportClock(stats);
+   Check();
+   if (stats.report) {
