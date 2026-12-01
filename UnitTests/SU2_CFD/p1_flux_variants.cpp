@@ -293,15 +293,17 @@ struct MeshCase {
   std::unique_ptr<CGeometry> geometry;
 
   explicit MeshCase(const std::string& mesh, const std::string& extra = "",
-                    const std::string& solver = "EULER", bool noSlip = false, bool linearPartition = false) {
+                    const std::string& solver = "EULER", bool noSlip = false, bool linearPartition = false,
+                    bool custom = false) {
     SU2_MPI::Barrier(SU2_MPI::GetComm());
     auto* buf = std::cout.rdbuf();
     std::cout.rdbuf(nullptr);
 
     std::stringstream options;
     options << "SOLVER= " << solver << "\nMESH_FORMAT= SU2\nMESH_FILENAME= " << mesh << "\n"
-            << (noSlip ? "MARKER_HEATFLUX= ( bottom, 0.0 )\n" : "MARKER_EULER= ( bottom )\n")
-            << "MARKER_FAR= ( rest )\n"
+            << (custom ? "MARKER_CUSTOM= ( bottom, rest )\n"
+                       : noSlip ? "MARKER_HEATFLUX= ( bottom, 0.0 )\nMARKER_FAR= ( rest )\n"
+                                : "MARKER_EULER= ( bottom )\nMARKER_FAR= ( rest )\n")
             << "MACH_NUMBER= 0.5\nINIT_OPTION= TD_CONDITIONS\n" << extra;
     config = std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
     {
@@ -12127,9 +12129,9 @@ struct Fixture : MeshCase {
 
   Fixture(const std::string& mesh, const std::string& opts, bool es4, bool fourth,
           Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false,
-          bool second = true, bool sa = false)
-      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall, second) + (sa ? "KIND_TURB_MODEL= SA\n" : ""),
-                 sst || sa ? "RANS" : wall ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing),
+          bool second = true, bool sa = false, bool custom = false)
+      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall || custom, second) + (sa ? "KIND_TURB_MODEL= SA\n" : ""),
+                 sst || sa ? "RANS" : (wall || custom) ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing, custom),
         sensor(geometry->GetnPoint()), boundary(geometry->GetnPoint()), state(geometry->GetnPoint()) {
     geometry->PreprocessP2PComms(geometry.get(), config.get());
     geometry->InitiateComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
@@ -12151,7 +12153,7 @@ struct Fixture : MeshCase {
     flow = static_cast<CEulerSolver*>(solvers.get()[FLOW_SOL]);
     nodes = static_cast<CEulerVariable*>(flow->GetNodes());
     for (size_t i = 0; i < rawHalo.size(); ++i) geometry->nodes->SetPhysicalBoundary(nOwn + i, rawHalo[i]);
-    SetState(field, sst, wall || sa);
+    SetState(field, sst, wall || sa || custom);
     if (sa) {
       auto* turbulence = solvers.get()[TURB_SOL]->GetNodes();
       for (auto i = 0ul; i < geometry->GetnPoint(); ++i)
@@ -12563,6 +12565,84 @@ Block ReferenceMidpoint(const Row& wi, const Row& wk) {
   return H;
 }
 
+struct ClosureLine {
+  unsigned long b, k, k2;
+  su2double a;
+};
+
+std::vector<ClosureLine> ReferenceClosure(const Fixture& f, const std::vector<Coupling>& graph) {
+  const auto& points = *f.geometry->nodes;
+  std::vector<ClosureLine> lines;
+  for (const auto& edge : graph) {
+    if (edge.split || edge.a <= 0.0 || f.boundary[edge.i] == f.boundary[edge.k]) continue;
+    const auto b = f.boundary[edge.i] ? edge.i : edge.k;
+    const auto k = f.boundary[edge.i] ? edge.k : edge.i;
+    const auto outward = UnitEdge(f, k, b);
+    std::map<unsigned long, unsigned long> candidates;
+    for (const auto& neighbor : graph) {
+      if (neighbor.split || (neighbor.i != k && neighbor.k != k)) continue;
+      const auto m = neighbor.i == k ? neighbor.k : neighbor.i;
+      if (!f.boundary[m]) candidates.emplace(points.GetGlobalIndex(m), m);
+    }
+    auto target = f.geometry->GetnPoint();
+    double best = -0.9;
+    for (const auto& candidate : candidates) {
+      const auto m = candidate.second;
+      const auto direction = UnitEdge(f, k, m);
+      const auto cosine = outward[0] * direction[0] + outward[1] * direction[1];
+      if (cosine <= -0.9 && (target == f.geometry->GetnPoint() || cosine < best - 1e-14)) {
+        best = cosine;
+        target = m;
+      }
+    }
+    if (target != f.geometry->GetnPoint()) lines.push_back({b, k, target, edge.a});
+  }
+  return lines;
+}
+
+// Form the dense B matrix in entropy variables from independently reconstructed weights and analytic Jacobians.
+std::vector<Block> ClosureBlocks(const Fixture& f, const std::vector<ClosureLine>& lines, bool chord) {
+  const auto n = f.state.size();
+  std::vector<Block> B(n * n);
+  std::vector<Row> w(n);
+  for (auto i = 0ul; i < n; ++i)
+    P1BoundaryClosure::EsEntropyVariables(2, GasGamma, f.state[i], w[i].data());
+  for (const auto& line : lines) {
+    const auto b = line.b, k = line.k, k2 = line.k2;
+    const auto W = ReferenceEntropyHessian(f.state[b]);
+    auto add = [&](unsigned long minus, const Block& H) {
+      for (auto v = 0u; v < 4; ++v) {
+        for (auto j = 0u; j < 4; ++j) {
+          su2double block = v == j ? line.a : 0.0;
+          if (chord) {
+            block = 0.0;
+            for (auto p = 0u; p < 4; ++p) block += line.a * W[4 * v + p] * H[4 * p + j];
+          }
+          B[b * n + k][4 * v + j] += block;
+          B[b * n + minus][4 * v + j] -= block;
+        }
+      }
+    };
+    add(b, ReferenceMidpoint(w[b], w[k]));
+    add(k2, ReferenceMidpoint(w[k], w[k2]));
+  }
+  return B;
+}
+
+void ApplyClosureTranspose(const std::vector<Block>& B, const std::vector<Row>& q,
+                           std::vector<Row>& residual, std::vector<Row>& scale) {
+  if (B.empty()) return;
+  const auto n = q.size();
+  for (auto i = 0ul; i < n; ++i)
+    for (auto k = 0ul; k < n; ++k)
+      for (auto v = 0u; v < 4; ++v)
+        for (auto j = 0u; j < 4; ++j) {
+          const auto term = B[i * n + k][4 * j + v] * q[i][j];
+          residual[k][v] += term;
+          scale[k][v] += std::abs(term);
+        }
+}
+
 struct Expected {
   std::vector<Row> rowInput, x, q, residual, xScale, qScale, rScale;
   std::vector<su2double> sum, rho;
@@ -12590,13 +12670,14 @@ State ReferenceMean(const Fixture& f) {
   return result;
 }
 
-Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT variant = ES4_VARIANT::NONE) {
+Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT variant = ES4_VARIANT::NONE,
+               const std::vector<Block>& closure = {}) {
   const auto n = f.geometry->GetnPoint(), nOwn = f.geometry->GetnPointDomain();
   Expected out(n);
   const bool match = variant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = variant == ES4_VARIANT::REFERENCE_STATE_J;
   const bool linearized = variant == ES4_VARIANT::LINEARIZED_STATE_MAP;
-  const bool chord = variant == ES4_VARIANT::CHORD_ROW;
+  const bool chord = IsES4ChordRow(variant);
   const auto mean = reference ? ReferenceMean(f) : State{};
   std::vector<su2double> C(nOwn), Q(nOwn);
   for (auto i = 0ul; i < n; ++i) {
@@ -12629,6 +12710,18 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
     add(e.k, e.i, e.b, e);
   }
   for (auto i = 0ul; i < nOwn; ++i) {
+    if (!closure.empty()) {
+      // The dense B rows sum to zero. Center w at the receiving node to avoid canceling the uniform component.
+      for (auto k = 0ul; k < n; ++k) {
+        Row jump;
+        for (auto v = 0u; v < 4; ++v) jump[v] = out.rowInput[k][v] - out.rowInput[i][v];
+        const auto term = ReferenceMultiply(closure[i * n + k], jump);
+        for (auto v = 0u; v < 4; ++v) {
+          out.x[i][v] += term[v];
+          out.xScale[i][v] += std::abs(term[v]);
+        }
+      }
+    }
     const auto diagonal = out.sum[i] * out.sum[i] + Q[i];
     if (match && diagonal > 0.0) out.rho[i] = C[i] / diagonal;
     if (linearized) {
@@ -12661,7 +12754,7 @@ Expected Apply(const Fixture& f, const std::vector<Coupling>& graph, ES4_VARIANT
 Row ReferenceCouplingFlux(const Fixture& f, const Expected& out, const Coupling& e, ES4_VARIANT variant) {
   const bool s = !f.boundary[e.i] || f.boundary[e.k], t = !f.boundary[e.k] || f.boundary[e.i];
   Row flux{};
-  if (variant == ES4_VARIANT::CHORD_ROW) {
+  if (IsES4ChordRow(variant)) {
     if (e.a == 0.0 && e.b == 0.0) return flux;
     const auto H = ReferenceMidpoint(out.rowInput[e.i], out.rowInput[e.k]);
     const auto left = ReferenceMultiply(H, ReferenceMultiply(ReferenceEntropyHessian(f.state[e.i]), out.q[e.i]));
@@ -12675,7 +12768,7 @@ Row ReferenceCouplingFlux(const Fixture& f, const Expected& out, const Coupling&
 
 /*--- The test reconstructs the global directed graph by exchanging independent q rows in global-ID order. ---*/
 void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Expected& out,
-                       ES4_VARIANT variant = ES4_VARIANT::NONE) {
+                       ES4_VARIANT variant = ES4_VARIANT::NONE, const std::vector<Block>& closure = {}) {
   const auto nOwn = f.geometry->GetnPointDomain();
   constexpr int width = 10;
   std::vector<su2double> local(width * f.geometry->GetGlobal_nPointDomain());
@@ -12705,6 +12798,7 @@ void ExpectedTranspose(const Fixture& f, const std::vector<Coupling>& graph, Exp
       if (e.split) out.splitFlux = std::max(out.splitFlux, std::abs(flux));
     }
   }
+  ApplyClosureTranspose(closure, out.q, out.residual, out.rScale);
 }
 
 Row FourthRow(const Fixture& f, const Fixture& zero, unsigned long i, double k = 0.0) {
@@ -12717,7 +12811,10 @@ Row FourthRow(const Fixture& f, const Fixture& zero, unsigned long i, double k =
 
 void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& expected, bool sst = false) {
   Row sum{}, scale{};
-  const bool entropyIdentity = full.config->GetJST_ES4_Variant() != ES4_VARIANT::LINEARIZED_STATE_MAP;
+  const auto variant = full.config->GetJST_ES4_Variant();
+  const bool entropyIdentity = variant != ES4_VARIANT::LINEARIZED_STATE_MAP;
+  const bool closed = variant == ES4_VARIANT::CHORD_ROW_CLOSED;
+  const double tolerance = closed ? 64 * std::numeric_limits<su2double>::epsilon() : 1e-12;
   double rate = 0.0, production = 0.0, magnitude = 0.0;
   for (auto i = 0ul; i < full.geometry->GetnPointDomain(); ++i) {
     CAPTURE(i, full.geometry->nodes->GetGlobalIndex(i));
@@ -12729,27 +12826,28 @@ void CheckIdentity(const Fixture& full, const Fixture& zero, const Expected& exp
       if (entropyIdentity) {
         term -= expected.rowInput[i][v] * r[v];
         production -= expected.x[i][v] * expected.q[i][v];
+        if (closed) magnitude += std::abs(expected.rowInput[i][v] * r[v]);
       }
       sum[v] += r[v];
-      scale[v] += expected.rScale[i][v];
+      scale[v] += closed ? std::abs(r[v]) : expected.rScale[i][v];
     }
     CHECK(full.nodes->ESFourthNodal(i, 4) == Approx(expected.sum[i]).epsilon(1e-12));
     rate += term;
-    magnitude += std::abs(term);
+    if (!closed) magnitude += std::abs(term);
   }
   if (entropyIdentity) {
     rate = GlobalSum(rate);
     production = GlobalSum(production);
     magnitude = GlobalSum(magnitude);
     CAPTURE(rate, production, magnitude, std::abs(rate - production) / magnitude);
-    CHECK(std::abs(rate - production) <= 1e-12 * magnitude);
+    CHECK(std::abs(rate - production) <= tolerance * magnitude);
     CHECK(production < 0.0);
   }
   double conservation = 0.0;
   for (auto v = 0u; v < 4; ++v) {
     const auto error = std::abs(GlobalSum(sum[v])) / GlobalSum(scale[v]);
     CAPTURE(v, error);
-    CHECK(error < 1e-12);
+    CHECK(error <= tolerance);
     conservation = std::max(conservation, error);
   }
   if (entropyIdentity && SU2_MPI::GetRank() == MASTER_NODE)
@@ -12935,10 +13033,12 @@ void CheckJacobianRoundoff(const Fixture& on, const Fixture& off) {
     }
   }
 }
-void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, const std::vector<Coupling>& graph) {
+void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, const std::vector<Coupling>& graph,
+                        const std::vector<Block>& closure = {}) {
   const auto nOwn = full.geometry->GetnPointDomain();
   double rowMax = 0.0, splitMax = 0.0;
   std::vector<Row> isolated(nOwn), predicted(nOwn), scale(nOwn);
+  ApplyClosureTranspose(closure, expected.q, predicted, scale);
   const auto edges = full.TrueEdgeFluxes(), zeroEdges = zero.TrueEdgeFluxes();
   const auto variant = full.config->GetJST_ES4_Variant();
   for (auto i = 0ul; i < nOwn; ++i) {
@@ -12949,7 +13049,7 @@ void CheckSplitActivity(Fixture& full, Fixture& zero, const Expected& expected, 
     const auto referenceFlux = ReferenceCouplingFlux(full, expected, e, variant);
     for (auto v = 0u; v < 4; ++v) {
       const auto flux = e.split ? referenceFlux[v] : edges[e.index][v] - zeroEdges[e.index][v];
-      if (!e.split && variant == ES4_VARIANT::CHORD_ROW)
+      if (!e.split && IsES4ChordRow(variant))
         CHECK(flux == Approx(referenceFlux[v]).margin(1e-12 * std::abs(referenceFlux[v]) + 5e-15));
       auto add = [&](unsigned long i, su2double signedFlux) {
         if (i >= nOwn) return;
@@ -13020,7 +13120,7 @@ void CheckVariantJacobian(const Fixture& full, const Fixture& zero, const Expect
     const auto beta = (full.boundary[i] && !full.boundary[k]) ? 0.0 : e.a;
     const auto eta = (full.boundary[k] && !full.boundary[i]) ? 0.0 : e.b;
     const bool legacy = variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP ||
-                        variant == ES4_VARIANT::CHORD_ROW;
+                        IsES4ChordRow(variant);
     const auto dI = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, i) + e.share) :
         expected.rho[i] * expected.sum[i] * beta + expected.rho[k] * eta * eta;
     const auto dK = legacy ? e.eps2Lambda + e.chi * (NeighborWeight(full, k) + e.share) :
@@ -13348,6 +13448,164 @@ TEST_CASE("S5 S7 ES4 diagnostic variants match independent directed assembly", "
   }
 }
 
+TEST_CASE("CHORD_ROW_CLOSED matches dense closure on a mixed mesh", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
+  const std::string mesh = "es4_closed_mixed.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  constexpr auto variant = ES4_VARIANT::CHORD_ROW_CLOSED;
+  const auto options = MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\n";
+  Fixture full(mesh, options, true, true, Field::Nonuniform, false, false, false, true, false, true);
+  Fixture zero(mesh, options, true, false, Field::Nonuniform, false, false, false, true, false, true);
+  REQUIRE(full.config->GetJST_Weak_Wall_Diss());  // The actual custom-marker setup must pass.
+  full.Assemble();
+  zero.Assemble();
+  CHECK(zero.flow->GetESFourthClosure().empty());
+  const auto graph = Graph(full, variant);
+  const auto lines = ReferenceClosure(full, graph);
+  const auto& actual = full.flow->GetESFourthClosure();
+  const auto& points = *full.geometry->nodes;
+  REQUIRE(actual.size() == lines.size());
+  REQUIRE(lines.size() >= 2);
+  const auto n = full.geometry->GetnPoint();
+  std::vector<unsigned> destinations(n);
+  for (auto i = 0ul; i < lines.size(); ++i) {
+    CHECK(points.GetGlobalIndex(actual[i].b) == points.GetGlobalIndex(lines[i].b));
+    CHECK(points.GetGlobalIndex(actual[i].k) == points.GetGlobalIndex(lines[i].k));
+    CHECK(points.GetGlobalIndex(actual[i].k2) == points.GetGlobalIndex(lines[i].k2));
+    CHECK(actual[i].a == Approx(lines[i].a).epsilon(1e-12));
+    for (auto node : {lines[i].b, lines[i].k, lines[i].k2}) ++destinations[node];
+  }
+  CHECK(*std::max_element(destinations.begin(), destinations.end()) >= 2);
+
+  const auto B = ClosureBlocks(full, lines, true);
+  auto expected = Apply(full, graph, variant, B);
+  ExpectedTranspose(full, graph, expected, variant, B);
+  CheckIdentity(full, zero, expected);
+  CheckSplitActivity(full, zero, expected, graph, B);
+  bool oneSided = false;
+  for (const auto& pair : graph) {
+    if (!pair.split || pair.a == 0.0 || full.boundary[pair.i] == full.boundary[pair.k] ||
+        !(destinations[pair.i] || destinations[pair.k])) continue;
+    const auto flux = ReferenceCouplingFlux(full, expected, pair, variant);
+    for (const auto value : flux) oneSided |= std::abs(value) > 1e-10;
+  }
+  CHECK(oneSided);
+
+  // The analytical J1 reference checks both sets of off-diagonal blocks and the nodal diagonals.
+  Fixture central(mesh, options, true, false, Field::Nonuniform, false, false, false, false, false, true);
+  central.Assemble();
+  CheckVariantJacobian(full, central, expected, graph, variant);
+  Fixture chord(mesh, MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW\n", true, true,
+                Field::Nonuniform, false, false, false, true, false, true);
+  chord.Assemble();
+  for (auto i = 0ul; i < n; ++i) CheckBlockDelta(full, chord, i, i, Block{}, Block{}, false);
+  for (const auto& e : graph) {
+    CAPTURE(e.split);
+    CheckBlockDelta(full, chord, e.i, e.k, Block{}, Block{}, false);
+    CheckBlockDelta(full, chord, e.k, e.i, Block{}, Block{}, false);
+  }
+
+  // Force an empty closure while keeping the base chord dissipation active on edges and split pairs.
+  for (auto* f : {&full, &chord}) {
+    f->nodes->ESFourthBoundary = su2double(0.0);
+    f->Assemble();
+  }
+  CHECK(full.flow->GetESFourthClosure().empty());
+  for (auto i = 0ul; i < n; ++i)
+    CHECK(std::memcmp(full.flow->LinSysRes.GetBlock(i), chord.flow->LinSysRes.GetBlock(i),
+                      4 * sizeof(su2double)) == 0);
+}
+
+TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID order", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
+  const std::string mesh = "es4_closed_selector.su2";
+  WriteMixedMesh(mesh, 2, 4, 0.0, 1.0);
+  Fixture f(mesh, MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\n", true, true);
+  auto& points = *f.geometry->nodes;
+  const auto& edges = *f.geometry->edges;
+  auto k = 0ul;
+  const auto n = f.geometry->GetnPoint();
+  while (k < n && points.GetGlobalIndex(k) != 12) ++k;
+  REQUIRE(k < n);
+  std::vector<unsigned long> neighbors;
+  for (auto edge : points.GetEdges(k)) {
+    const auto i = edges.GetNode(edge, 0);
+    neighbors.push_back(i == k ? edges.GetNode(edge, 1) : i);
+  }
+  REQUIRE(neighbors.size() >= 4);
+  // Make the higher global ID appear first in the actual edge order.
+  const auto b = neighbors[0], high = neighbors[1], low = neighbors[2], excluded = neighbors[3];
+  const auto first = points.GetGlobalIndex(high), second = points.GetGlobalIndex(low);
+  if (first < second) {
+    points.SetGlobalIndex(high, second);
+    points.SetGlobalIndex(low, first);
+  }
+  const su2double origin[] = {0.0, 0.0}, outward[] = {1.0, 0.0}, side[] = {0.0, 1.0}, opposite[] = {-1.0, 0.0};
+  points.SetCoord(k, origin);
+  for (auto i : neighbors) points.SetCoord(i, side);
+  points.SetCoord(b, outward);
+  points.SetCoord(excluded, opposite);
+  auto direction = [&](unsigned long i, double cosine) {
+    const su2double position[] = {cosine, std::sqrt(1.0 - cosine * cosine)};
+    points.SetCoord(i, position);
+  };
+  f.nodes->ESFourthBoundary = su2double(0.0);
+  f.nodes->ESFourthBoundary(b) = f.nodes->ESFourthBoundary(excluded) = 1.0;
+  f.nodes->ESFourthEdgeWeight = su2double(0.0);
+  const auto edge = f.geometry->FindEdge(b, k);
+  f.nodes->ESFourthEdgeWeight(edge) = 0.125;
+  auto checkRecord = [&](unsigned long target) {
+    f.flow->BuildEntropyFourthClosure(*f.geometry);
+    const auto& records = f.flow->GetESFourthClosure();
+    REQUIRE(records.size() == 1);
+    CHECK(points.GetGlobalIndex(records[0].b) == points.GetGlobalIndex(b));
+    CHECK(points.GetGlobalIndex(records[0].k) == points.GetGlobalIndex(k));
+    CHECK(points.GetGlobalIndex(records[0].k2) == points.GetGlobalIndex(target));
+    CHECK(records[0].a == 0.125);
+  };
+  direction(low, -0.95);
+  direction(high, -0.95);
+  checkRecord(low);
+  direction(high, -0.95 - 5e-15);
+  checkRecord(low);
+  direction(high, -0.95 - 2e-14);
+  checkRecord(high);
+  direction(high, -0.95);
+  f.nodes->ESFourthEdgeWeight(edge) = 0.0;
+  f.flow->BuildEntropyFourthClosure(*f.geometry);
+  CHECK(f.flow->GetESFourthClosure().empty());
+  f.nodes->ESFourthEdgeWeight(edge) = 0.125;
+  points.SetCoord(low, side);
+  points.SetCoord(high, side);
+  f.flow->BuildEntropyFourthClosure(*f.geometry);
+  CHECK(f.flow->GetESFourthClosure().empty());
+}
+
+TEST_CASE("CHORD_ROW_CLOSED setup guards distinguish weak walls from custom markers", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const std::string mesh = "es4_closed_guards.su2";
+  WriteMixedMesh(mesh, 2, 4, 0.0, 1.0);
+  const auto opts = Fixture::Options(MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\n",
+                                     true, true, false, true, true);
+  MeshCase custom(mesh, opts, "NAVIER_STOKES", false, true, true);
+  MeshCase wall(mesh, opts, "NAVIER_STOKES", true, true);
+  const auto guard = CEulerSolver::GetEntropyFourthClosedSetupError;
+  CHECK(guard(*custom.geometry, *custom.config, 1, 1) == nullptr);
+  const auto* rankError = guard(*custom.geometry, *custom.config, 2, 1);
+  const auto* threadError = guard(*custom.geometry, *custom.config, 1, 2);
+  REQUIRE(rankError != nullptr);
+  REQUIRE(threadError != nullptr);
+  CHECK(std::string(rankError).find("MPI rank") != std::string::npos);
+  CHECK(std::string(threadError).find("OpenMP thread") != std::string::npos);
+  if (SU2_MPI::GetSize() == 1) {
+    const auto* error = guard(*wall.geometry, *wall.config, 1, 1);
+    REQUIRE(error != nullptr);
+    CHECK(std::string(error).find("weak-wall nodes") != std::string::npos);
+  }
+}
+
 namespace {
 
 void CheckUniformTangent(const std::string& variant) {
@@ -13358,6 +13616,7 @@ void CheckUniformTangent(const std::string& variant) {
                     true, true, Field::Uniform, false, false, true);
   Fixture e0(mesh, MixedMeanOptions, true, true, Field::Uniform, false, false, true);
   Fixture zero(mesh, MixedMeanOptions, true, false, Field::Uniform, false, false, true);
+  const bool closed = variant == "CHORD_ROW_CLOSED";
   const auto nOwn = candidate.geometry->GetnPointDomain();
   for (auto* f : {&candidate, &e0, &zero}) f->Assemble();
   for (auto i = 0ul; i < nOwn; ++i) {
@@ -13374,22 +13633,37 @@ void CheckUniformTangent(const std::string& variant) {
       f->Assemble();
     }
   };
+  auto closedE0 = [&]() {
+    const auto graph = Graph(e0, ES4_VARIANT::NONE);
+    const auto lines = ReferenceClosure(e0, graph);
+    REQUIRE_FALSE(lines.empty());
+    const auto B = ClosureBlocks(e0, lines, false);
+    auto expected = Apply(e0, graph, ES4_VARIANT::NONE, B);
+    ExpectedTranspose(e0, graph, expected, ES4_VARIANT::NONE, B);
+    return expected.residual;
+  };
   assemblePerturbed(h);
+  const auto closedPlus = closed ? closedE0() : std::vector<Row>{};
   for (auto i = 0ul; i < nOwn; ++i) {
     e0Plus[i] = FourthRow(e0, zero, i);
     candidatePlus[i] = FourthRow(candidate, zero, i);
   }
   assemblePerturbed(-h);
+  const auto closedMinus = closed ? closedE0() : std::vector<Row>{};
   Row error{}, scale{};
+  double closureSignal = 0.0;
   for (auto i = 0ul; i < nOwn; ++i) {
     const auto e0Minus = FourthRow(e0, zero, i), candidateMinus = FourthRow(candidate, zero, i);
     for (auto v = 0u; v < 4; ++v) {
-      const auto reference = (e0Plus[i][v] - e0Minus[v]) / (2 * h);
+      const auto base = (e0Plus[i][v] - e0Minus[v]) / (2 * h);
+      const auto reference = closed ? (closedPlus[i][v] - closedMinus[i][v]) / (2 * h) : base;
+      closureSignal = std::max(closureSignal, std::abs(reference - base));
       const auto actual = (candidatePlus[i][v] - candidateMinus[v]) / (2 * h);
       error[v] = std::max(error[v], std::abs(actual - reference));
       scale[v] = std::max(scale[v], std::abs(reference));
     }
   }
+  if (closed) CHECK(closureSignal > 1e-8);
   for (auto v = 0u; v < 4; ++v) {
     CAPTURE(v);
     const auto maxScale = GlobalMax(scale[v]);
@@ -13406,6 +13680,10 @@ TEST_CASE("X3 and E0 have the same residual tangent at a uniform state", "[ES4][
 
 TEST_CASE("CHORD_ROW and E0 have the same residual tangent at a uniform state", "[ES4][ES4Solver]") {
   CheckUniformTangent("CHORD_ROW");
+}
+
+TEST_CASE("CHORD_ROW_CLOSED has the E0 tangent with signed closure entries", "[ES4][ES4Solver]") {
+  if (SU2_MPI::GetSize() == 1 && omp_get_max_threads() == 1) CheckUniformTangent("CHORD_ROW_CLOSED");
 }
 
 TEST_CASE("S6 ES4 legacy Jacobian keeps the active ES4 residual bitwise", "[ES4][ES4Solver]") {
@@ -13533,7 +13811,8 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   auto error = CConfig::GetJST_ES4_VariantError;
   CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
   for (const auto variant : {V::REFERENCE_STATE_J, V::DIAGONAL_MATCH, V::TENSOR_WEIGHTS,
-                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP, V::CHORD_ROW}) {
+                             V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP, V::CHORD_ROW,
+                             V::CHORD_ROW_CLOSED}) {
     const auto* message = error(variant, false, true, TURB_MODEL::NONE);
     REQUIRE(message != nullptr);
     CHECK(std::string(message).find("JST_ENTROPY_FOURTH_DIFFERENCE") != std::string::npos);
@@ -13542,10 +13821,12 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
   REQUIRE(wall != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
-  CHECK(error(V::CHORD_ROW, true, false, TURB_MODEL::SA) == nullptr);
-  const auto* chordSst = error(V::CHORD_ROW, true, false, TURB_MODEL::SST);
-  REQUIRE(chordSst != nullptr);
-  CHECK(std::string(chordSst).find("CHORD_ROW") != std::string::npos);
+  for (const auto variant : {V::CHORD_ROW, V::CHORD_ROW_CLOSED}) {
+    CHECK(error(variant, true, false, TURB_MODEL::SA) == nullptr);
+    const auto* chordSst = error(variant, true, false, TURB_MODEL::SST);
+    REQUIRE(chordSst != nullptr);
+    CHECK(std::string(chordSst).find("CHORD_ROW") != std::string::npos);
+  }
   for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP}) {
     for (const auto model : {TURB_MODEL::SST, TURB_MODEL::SA}) {
       const auto* turbulence = error(variant, true, false, model);

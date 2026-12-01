@@ -1869,6 +1869,8 @@ void CConfig::SetConfig_Options() {
    * NONE uses standard ES4. REFERENCE_STATE_J uses q = J(u_ref) x with the volume mean state (laminar only).
    * LINEARIZED_STATE_MAP uses q = T_i (A U)_i and the legacy JST surrogate Jacobian (laminar only).
    * CHORD_ROW uses the entropy-midpoint chord row and the legacy JST surrogate Jacobian (laminar or SA).
+   * CHORD_ROW_CLOSED adds the true-edge boundary closure with the same Jacobian. It requires one MPI rank,
+   * one OpenMP thread, and no weak-wall nodes when JST_WEAK_WALL_DISSIPATION is enabled.
    * DIAGONAL_MATCH uses q_i = rho_i J_i x_i with rho_i = C_i/(S_i^2 + Q_i).
    * TENSOR_WEIGHTS uses directed true-edge weights from a nodal tensor fit of chi.
    * WALL_LINEAR_GHOST uses w_g = 2 w_k - w_m in the first interior rows and needs JST_WEAK_WALL_DISSIPATION= YES.
@@ -6379,8 +6381,9 @@ const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFo
   if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP && turbulence != TURB_MODEL::NONE)
     return "JST_ES4_VARIANT: LINEARIZED_STATE_MAP requires laminar flow.";
   // The chord row uses flow conservative variables without a turbulent-energy component.
-  if (variant == ES4_VARIANT::CHORD_ROW && turbulence != TURB_MODEL::NONE && turbulence != TURB_MODEL::SA)
-    return "JST_ES4_VARIANT: CHORD_ROW requires laminar flow or SA.";
+  if (IsES4ChordRow(variant) && turbulence != TURB_MODEL::NONE && turbulence != TURB_MODEL::SA)
+    return variant == ES4_VARIANT::CHORD_ROW_CLOSED ? "JST_ES4_VARIANT: CHORD_ROW_CLOSED requires laminar flow or SA."
+                                                   : "JST_ES4_VARIANT: CHORD_ROW requires laminar flow or SA.";
   return nullptr;
 }
 

@@ -554,7 +554,7 @@ private:
       const bool directed = es4Variant == ES4_VARIANT::TENSOR_WEIGHTS || es4Variant == ES4_VARIANT::WALL_LINEAR_GHOST;
       const bool match = es4Variant == ES4_VARIANT::DIAGONAL_MATCH;
       const Double a_j = directed ? gatherVariables(iEdge, solution.ESFourthEdgeWeightK) : a;
-      if (es4Variant == ES4_VARIANT::CHORD_ROW) {
+      if (IsES4ChordRow(es4Variant)) {
         const auto wi = gatherVariables<nVar>(iPoint, solution.ESFourthW);
         const auto wj = gatherVariables<nVar>(jPoint, solution.ESFourthW);
         const auto Wqi = gatherVariables<nVar>(iPoint, solution.ESFourthWq);

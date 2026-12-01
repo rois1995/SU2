@@ -1010,8 +1010,12 @@ static const MapType<std::string, ENUM_GUST_DIR> Gust_Dir_Map = {
 
 enum class ES4_VARIANT {
   NONE, REFERENCE_STATE_J, DIAGONAL_MATCH, TENSOR_WEIGHTS, WALL_LINEAR_GHOST, LEGACY_JACOBIAN, LINEARIZED_STATE_MAP,
-  CHORD_ROW
+  CHORD_ROW, CHORD_ROW_CLOSED
 };
+
+inline constexpr bool IsES4ChordRow(ES4_VARIANT variant) {
+  return variant == ES4_VARIANT::CHORD_ROW || variant == ES4_VARIANT::CHORD_ROW_CLOSED;
+}
 
 static const MapType<std::string, ES4_VARIANT> ES4_Variant_Map = {
   MakePair("NONE", ES4_VARIANT::NONE)
@@ -1022,6 +1026,7 @@ static const MapType<std::string, ES4_VARIANT> ES4_Variant_Map = {
   MakePair("LEGACY_JACOBIAN", ES4_VARIANT::LEGACY_JACOBIAN)
   MakePair("LINEARIZED_STATE_MAP", ES4_VARIANT::LINEARIZED_STATE_MAP)
   MakePair("CHORD_ROW", ES4_VARIANT::CHORD_ROW)
+  MakePair("CHORD_ROW_CLOSED", ES4_VARIANT::CHORD_ROW_CLOSED)
 };
 
 // If you add to ENUM_CENTERED, you must also add the option to ENUM_CONVECTIVE

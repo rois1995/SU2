@@ -53,13 +53,31 @@
 #include "../../include/output/CTurboOutput.hpp"
 
 namespace {
-void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
+bool IsJSTWeakWall(unsigned short kind) { return kind == HEAT_FLUX || kind == ISOTHERMAL; }
 }  // namespace
+
+const char* CEulerSolver::GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config,
+                                                           int ranks, int threads) {
+  if (ranks > 1) return "CHORD_ROW_CLOSED requires one MPI rank.";
+  if (threads > 1) return "CHORD_ROW_CLOSED requires one OpenMP thread.";
+  if (config.GetJST_Weak_Wall_Diss()) {
+    for (auto marker = 0u; marker < geometry.GetnMarker(); ++marker)
+      if (IsJSTWeakWall(config.GetMarker_All_KindBC(marker)) && geometry.GetnVertex(marker) > 0)
+        return "CHORD_ROW_CLOSED with JST_WEAK_WALL_DISSIPATION= YES cannot run on a mesh with weak-wall nodes.";
+  }
+  return nullptr;
+}
 
 CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
                            unsigned short iMesh, const bool navier_stokes) :
   CFVMFlowSolverBase<CEulerVariable, ENUM_REGIME::COMPRESSIBLE>(*geometry, *config) {
   SU2_ZONE_SCOPED
+
+  if (config->GetJST_Entropy_Fourth(iMesh) && config->GetJST_ES4_Variant() == ES4_VARIANT::CHORD_ROW_CLOSED) {
+    if (const auto* error = GetEntropyFourthClosedSetupError(*geometry, *config, SU2_MPI::GetSize(),
+                                                             omp_get_max_threads()))
+      SU2_MPI::Error(error, CURRENT_FUNCTION);
+  }
 
   /*--- Based on the navier_stokes boolean, determine if this constructor is
    *    being called by itself, or by its derived class CNSSolver. ---*/
@@ -357,7 +375,7 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     if (tensor) nodes->ESFourthNodeData.resize(nPoint, nDim * (nDim + 1) / 2 + 1);
     if (ghost) nodes->ESFourthNodeData.resize(nPoint, 4);
     if (ESFourthVariant != ES4_VARIANT::LINEARIZED_STATE_MAP) nodes->ESFourthW.resize(nPoint, nVar);
-    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW) nodes->ESFourthWq.resize(nPoint, nVar);
+    if (IsES4ChordRow(ESFourthVariant)) nodes->ESFourthWq.resize(nPoint, nVar);
   }
 
   if (iMesh == MESH_0) {
@@ -375,8 +393,7 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     if (config->GetJST_Weak_Wall_Diss()) {
       /*--- JST_WEAK_WALL_DISSIPATION: the weak no-slip walls of BC_WALL_ENTROPY_P1, flags on owned and halo nodes. ---*/
       auto isWeakWall = [&](unsigned short iMarker) {
-        const auto kind = config->GetMarker_All_KindBC(iMarker);
-        return (kind == HEAT_FLUX) || (kind == ISOTHERMAL);
+        return IsJSTWeakWall(config->GetMarker_All_KindBC(iMarker));
       };
       JSTWeakWall::WallNodeFlags(*geometry, *config, isWeakWall, nodes->JSTWallNode);
     }
@@ -1994,6 +2011,7 @@ void CEulerSolver::Centered_Residual(CGeometry *geometry, CSolver **solver_conta
   }
   EdgeFluxResidual(geometry, solver_container, config);
   if ((iMesh == MESH_0) && (config->GetSplit_Edge_Flux() || config->GetEdge_Form_P1_Mixed())) SplitEdgeResidual(geometry, config, turbMatched);
+  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure();
   if ((iMesh == MESH_0) && config->GetGCL_Exact_P1()) SweptBoundaryResidual(geometry, config, turbMatched);
 }
 
@@ -2139,7 +2157,7 @@ void CEulerSolver::AddEntropyFourthPair(unsigned long pair, unsigned long i, uns
   const auto s_ik = JSTEntropyFourth::StencilFlag(boundary(i), boundary(k));
   const auto s_ki = JSTEntropyFourth::StencilFlag(boundary(k), boundary(i));
   if (a != 0.0) {
-    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW) {
+    if (IsES4ChordRow(ESFourthVariant)) {
       const auto& w = nodes->ESFourthW;
       const auto& Wq = nodes->ESFourthWq;
       const auto chord = JSTEntropyFourth::ChordCouplingFlux(nDim, Gamma, a, s_ik, s_ki, w[i], w[k], Wq[i], Wq[k]);
@@ -2417,10 +2435,6 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
   END_SU2_OMP_SAFE_GLOBAL_ACCESS
 }
 
-namespace {
-void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
-}  // namespace
-
 void CEulerSolver::SetEdgeBlendLambda(CGeometry *geometry, const CConfig *config, const CVariable* turbMatched) {
   SU2_ZONE_SCOPED
 
@@ -2658,12 +2672,11 @@ void CEulerSolver::SetEdgeBlendLambda(CGeometry *geometry, const CConfig *config
   END_SU2_OMP_SAFE_GLOBAL_ACCESS
 }
 
-namespace {
 /*!
  * \brief Copy count values per point of a contiguous row major array (rows = points) from the owners to the halos,
  *        as CSolver::InitiateComms/CompleteComms for the solver quantities. Called by all threads.
  */
-void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count) {
+void CEulerSolver::CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count) {
   geometry->AllocateP2PComms(count);
   su2double* bufDSend = geometry->bufD_P2PSend;
 
@@ -2706,7 +2719,6 @@ void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, 
 #endif
   }
 }
-}  // namespace
 
 P1PairJST::Node CEulerSolver::JSTNode(const CGeometry& geometry, unsigned long point, bool meanDiss, bool weakWall,
                                      const CVariable* turbMatched, bool readLaplacian) const {
@@ -3073,6 +3085,83 @@ P1BoundaryClosure::EsState CEulerSolver::EntropyFourthState(unsigned long point)
   return state;
 }
 
+void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
+  ESFourthClosure.clear();
+  const auto& boundary = nodes->ESFourthBoundary;
+  const auto& edges = *geometry.edges;
+  const auto& points = *geometry.nodes;
+  vector<unsigned long> candidates;
+  for (auto e = 0ul; e < geometry.GetnEdge(); ++e) {
+    const auto a = nodes->ESFourthEdgeWeight(e);
+    if (!(a > 0.0)) continue;
+    auto b = edges.GetNode(e, 0), k = edges.GetNode(e, 1);
+    if (boundary(b) == boundary(k)) continue;
+    if (boundary(b) == 0.0) std::swap(b, k);
+
+    su2double outward[3];
+    if (!ESFourthDirection(geometry, k, b, outward)) continue;
+    candidates.clear();
+    for (const auto neighborEdge : points.GetEdges(k)) {
+      const auto i = edges.GetNode(neighborEdge, 0);
+      const auto m = i == k ? edges.GetNode(neighborEdge, 1) : i;
+      if (m != b && boundary(m) == 0.0) candidates.push_back(m);
+    }
+    std::sort(candidates.begin(), candidates.end(), [&](unsigned long left, unsigned long right) {
+      return points.GetGlobalIndex(left) < points.GetGlobalIndex(right);
+    });
+
+    auto k2 = nPoint;
+    su2double best = -0.9;
+    for (const auto m : candidates) {
+      su2double direction[3];
+      if (!ESFourthDirection(geometry, k, m, direction)) continue;
+      const auto cosine = GeometryToolbox::DotProduct(nDim, outward, direction);
+      if (cosine <= -0.9 && (k2 == nPoint || best - cosine > 1e-14)) {
+        best = cosine;
+        k2 = m;
+      }
+    }
+    if (k2 != nPoint) ESFourthClosure.push_back({b, k, k2, a});
+  }
+}
+
+void CEulerSolver::AddEntropyFourthClosureNodal() {
+  const auto& w = nodes->ESFourthW;
+  auto& nodal = nodes->ESFourthNodal;
+  // Add B before the conservative state map. W_b H1 and W_b H2 act on the two signed jumps in entropy space.
+  for (const auto& record : ESFourthClosure) {
+    const auto b = record.b, k = record.k, k2 = record.k2;
+    JSTEntropyFourth::StateRow first, second;
+    for (auto v = 0u; v < nVar; ++v) {
+      first[v] = w(k, v) - w(b, v);
+      second[v] = w(k, v) - w(k2, v);
+    }
+    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
+    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+    for (auto v = 0u; v < nVar; ++v) nodal(b, v) += record.a * (first[v] + second[v]);
+  }
+}
+
+void CEulerSolver::ScatterEntropyFourthClosure() {
+  const auto& w = nodes->ESFourthW;
+  const auto& Wq = nodes->ESFourthWq;
+  // LinSysRes adds the dissipation flux as in the base chord pass. Transpose B using symmetry of H1 and H2.
+  for (const auto& record : ESFourthClosure) {
+    const auto b = record.b, k = record.k, k2 = record.k2;
+    JSTEntropyFourth::StateRow first, second;
+    std::copy_n(Wq[b], nVar, first.begin());
+    std::copy_n(Wq[b], nVar, second.begin());
+    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
+    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+    for (auto v = 0u; v < nVar; ++v) {
+      const auto f1 = record.a * first[v], f2 = record.a * second[v];
+      LinSysRes(b, v) -= f1;
+      LinSysRes(k, v) += f1 + f2;
+      LinSysRes(k2, v) -= f2;
+    }
+  }
+}
+
 void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config) {
   SU2_ZONE_SCOPED
   const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
@@ -3081,7 +3170,7 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
   auto& nodal = nodes->ESFourthNodal;
   const auto& boundary = nodes->ESFourthBoundary;
   const bool linearized = ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
-  const bool chord = ESFourthVariant == ES4_VARIANT::CHORD_ROW;
+  const bool chord = IsES4ChordRow(ESFourthVariant);
   auto& w = nodes->ESFourthW;
   const auto& rowInput = linearized ? nodes->GetSolution() : w;
   /*--- A3 sums Q_i = sum s_ki a^2 and C_i = sum chi (n_i + pi), with chi = a^2/pi, over couplings with a != 0.
@@ -3139,13 +3228,17 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
     END_SU2_OMP_SAFE_GLOBAL_ACCESS
   }
 
+  if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) {
+    BuildEntropyFourthClosure(*geometry);
+    AddEntropyFourthClosureNodal();
+  }
   FinishEntropyFourthNodal(geometry, config, pairsOn);
 }
 
 void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* config, bool pairs) {
   const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = ESFourthVariant == ES4_VARIANT::REFERENCE_STATE_J;
-  const bool chord = ESFourthVariant == ES4_VARIANT::CHORD_ROW;
+  const bool chord = IsES4ChordRow(ESFourthVariant);
   const bool conservativeRow = chord || ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
   if (reference) {
     SU2_OMP_SAFE_GLOBAL_ACCESS(ESFourthReference = EntropyFourthReferenceState(*geometry);)

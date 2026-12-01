@@ -17,7 +17,7 @@ namespace JSTEntropyFourth {
 
 inline constexpr bool UsesLegacyJacobian(ES4_VARIANT variant) {
   return variant == ES4_VARIANT::LEGACY_JACOBIAN || variant == ES4_VARIANT::LINEARIZED_STATE_MAP ||
-         variant == ES4_VARIANT::CHORD_ROW;
+         IsES4ChordRow(variant);
 }
 
 inline su2double CouplingWeight(su2double chi, su2double share = 1.0) { return sqrt(share * chi); }
