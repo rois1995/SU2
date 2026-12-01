@@ -1,0 +1,18 @@
+{
+  "item": "ZR1P (user choice 2026-12-01 ~11:45: bring the whole engine optimizer into the core; scratch prototype before a design), frozen CL4 event-1 replays, not committed as code",
+  "prototype": "Core patch transaction (ZR0) that calls the engine's OptimizeMetricMesh on a small patch (stars of the seed vertices, <= 64 cells when possible) around each cell with an off-surface face or each q/J-bad cell with a surface vertex: metric = lambda over the patch donors (core tensors are the target), geometry = PrivateParameters(patch, separate atlas budget), non-sheet, seam, border and unresolved points frozen, no clock limit, work 400, surface tolerance = core limit; result relabelled to real ids, moved/new surface points published in the geometry trial, whole patch judged with core measures and installed through Prepare.",
+  "runs": {
+    "ZR6": "surface tolerance = full tol, all long edges refused: handover off-surface 43 (65), but an engine idle tail of 17066 rounds, 739 s",
+    "ZR7": "tolerance = core limit, only new long edges refused: handover 39, q-bad at quality entry 20-101 per rank (93-194), last round 802, 365 s",
+    "A1_B1": "back to back: A1 clean 341.1 s (core end 204.8 s, engine after core 121.5 s); B1 = ZR7 367.6 s (core end 258.8 s: +54 s optimizer; engine after core 94 s: -27 s); B1 mesh accepted, 381265 cells",
+    "Z1B": "end-of-pass census (ZR7 driver): after core pass 2 the remaining bad cells are 6-103 per rank, mostly touching rank-border points (3-59 per rank); off-surface faces 0-29 per rank, about half at the border"
+  },
+  "conclusions": [
+    "Embedding the engine optimizer in the core transaction works: accepted meshes, off-surface handover 65 -> 39, q-bad at quality entry cut to about one third.",
+    "It does not pay yet: the core optimizer adds about 54 s, the engine saves about 27 s (net +27 s); the engine quality step keeps a large fixed cost (join waits, communication) while any bad cell remains.",
+    "Most remaining bad cells touch the rank border, which a rank-local core cannot edit; reaching zero needs a border strategy (another pass with a moved border, or ownership of border patches)."
+  ],
+  "note": "MeshOptimizer::Run opens its own Quality phase timer, so core optimizer time shows up in the quality phase column; use the wall-clock boundaries.",
+  "production_change": "none; source reverted (zr1p_p6, zr1p_p7, z1 diffs kept); clean rebuild = 257e20667cfaad83",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/ZR1P (drivers test_driver_clean and test_driver_zr7, rank outputs)"
+}
