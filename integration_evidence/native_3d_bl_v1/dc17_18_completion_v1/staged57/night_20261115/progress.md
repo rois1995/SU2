@@ -3073,3 +3073,11 @@ rev 2 written 18:45; Codex pass 2 started
 rev 3 written 18:56; Codex pass 3 started
 rev 4 written 19:03; Codex pass 4 started
 ZR1 Codex pass 4 (19:06) did not run: Codex workspace out of credits (log ZR1/reviews/codex_pass4.log). Review state: pass 1 11 blockers, pass 2 8, pass 3 5 (ZR1-02, 03, 07, 16, 17), rev 4 answers them. Implementation waits for the Codex release (rule: Codex reviews until 'No blocker: release'). STOP for the user (credits).
+ZR1 Codex pass 4 restarted 19:14 with codex-personal (user's personal account; ~/.codex had been switched to the polimi account by the desktop app)
+rev 5 written 19:20; Codex pass 5 started (codex-personal)
+rev 6 written 19:26; Codex pass 6 started (codex-personal)
+rev 7 written 19:33 (allocation guard, coverage share); Codex pass 7 started
+rev 8 written 19:38 (inherit the optimizer memory model; guard whole PatchWork); Codex pass 8 started
+rev 9 written 19:43; Codex pass 9 started
+rev 10 written 19:48; Codex pass 10 started
+ZR1 design RELEASED 19:51: Codex pass 10 'No blocker: release' on rev 10 (blockers per pass 11/8/5/4/3/3/3/1/1/0). Plan sha in ZR1/inputs/ZR1_PLAN.sha256. Next: source check (R4), implementation, fixtures, gates of section 4.
