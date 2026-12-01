@@ -31,11 +31,45 @@ case "$phase" in
     ;;
 esac
 
+arm_options=()
+if [[ $action == submit && $# -gt 3 ]]; then
+  arm_options=("${@:4}")
+elif [[ $action == run && $# -gt 7 ]]; then
+  arm_options=("${@:8}")
+fi
+if ((${#arm_options[@]})); then
+  if [[ ! $campaign_arm ]] || ((${#arm_options[@]} != 4)) ||
+     [[ ${arm_options[0]} != --variant || ${arm_options[1]} != CHORD_ROW_CLOSED ||
+        ${arm_options[2]} != --slots || ${arm_options[3]} != 1 ]]; then
+    echo "Expected --variant CHORD_ROW_CLOSED --slots 1 for a closed campaign arm" >&2
+    exit 1
+  fi
+fi
+
+check_arm_allocation() {
+  local cfg=$1 slots=$2 closed=
+  if awk -F= '
+      { sub(/%.*/, "") }
+      $1 ~ /^[[:space:]]*JST_ES4_VARIANT[[:space:]]*$/ &&
+      $2 ~ /^[[:space:]]*CHORD_ROW_CLOSED[[:space:]]*$/ { found = 1 }
+      END { exit !found }' "$cfg"; then
+    closed=yes
+  fi
+  if { [[ $closed ]] && ((${#arm_options[@]} == 0)); } ||
+     { ((${#arm_options[@]})) && [[ ! $closed || $slots != 1 ]]; }; then
+    echo "CHORD_ROW_CLOSED requires --variant CHORD_ROW_CLOSED --slots 1 and a one-slot manifest: $cfg" >&2
+    exit 1
+  fi
+}
+
 if [[ $action == submit ]]; then
   script=$(realpath "$0")
   mkdir -p "$study/jobs/logs"
   sa_jobs=()
   while read -r case mesh variant slots limit extra; do
+    if [[ $campaign_arm ]]; then
+      check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots"
+    fi
     hold=()
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
       ((${#sa_jobs[@]} > 0)) || { echo "SA jobs must precede SST in the manifest" >&2; exit 1; }
@@ -50,10 +84,14 @@ if [[ $action == submit ]]; then
             -v "ES4_REF_TAG=${ES4_REF_TAG:-}")
     fi
     queues=aero-ags.q,aero-aggpu.q
-    if [[ $campaign_arm ]] && ((slots <= 40)); then queues+=,aero-ag.q; fi
+    if ((${#arm_options[@]})); then
+      queues=aero-ags.q
+    elif [[ $campaign_arm ]] && ((slots <= 40)); then
+      queues+=,aero-ag.q
+    fi
     job=$(qsub -terse -S /bin/bash -cwd -q "$queues" -pe smp "$slots" \
       -N "es4_${case%%_*}_${mesh}" -o "$study/jobs/logs/es4_${phase}_${case}_${variant}_${mesh}.log" -j y \
-      ${hold[@]+"${hold[@]}"} "$script" run "$study" "$phase" "$case" "$mesh" "$variant" "$limit")
+      ${hold[@]+"${hold[@]}"} "$script" run "$study" "$phase" "$case" "$mesh" "$variant" "$limit" "${arm_options[@]}")
     if [[ $phase == P2 && $case == T4_naca_a10 ]]; then sa_jobs+=("$job"); fi
     printf '%s %s %s %s\n' "$job" "$case" "$mesh" "$variant" | tee -a "$study/jobs/es4_${phase}.jobs"
   done < "$manifest"
@@ -131,6 +169,7 @@ for name in "${names[@]}"; do
     }
   fi
   if [[ $campaign_arm ]]; then
+    check_arm_allocation "$dir/config.cfg" "$slots"
     tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/config.cfg")
     [[ $tag == "$arm_tag" && ! -e $dir/DONE && ! -e $dir/ENDED ]] || {
       echo "Unexpected campaign tag or existing results: $dir" >&2; exit 1;

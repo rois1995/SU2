@@ -499,6 +499,8 @@ def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
         metadata = arm_metadata(run, campaign, mesh, variant)
         if metadata.get("tag") != tag or not metadata.get("rc"):
             raise ValueError("runner tag or return code does not match the config record")
+        if cfg.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" and metadata.get("ranks") != "1":
+            raise ValueError("CHORD_ROW_CLOSED requires a one-rank runner record")
         info.update(tag=tag, rc=metadata["rc"], done=(run / "DONE").is_file())
         arm_endpoint(run, cfg, info)
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
@@ -551,7 +553,28 @@ def arm_ratio(arm, plain, key):
     return None if a is None or p in (None, 0.0) else a / p
 
 
+def closed_arm_gate(row):
+    arm, plain, ablation = (row["sources"][name] for name in ("arm", "plain", "ablation"))
+    if plain["status"] == "target" and arm["status"] in {"failed", "stalled"}:
+        return "fail: arm not at target"
+    if row["mesh"] != "N512":
+        return "reported"
+    if any(source["status"] != "target" for source in (arm, plain, ablation)):
+        return "unresolved"
+
+    failures = []
+    for field in ("err_rho", "err_rhoe"):
+        actual, jst, p1 = (finite_number(source.get(field)) for source in (arm, plain, ablation))
+        if any(value is None or value < 0 for value in (actual, jst, p1)):
+            return "unresolved"
+        if actual > 1.10 * min(jst, p1):
+            failures.append(field)
+    return "fail: " + ", ".join(failures) if failures else "pass"
+
+
 def arm_gate(row, finest):
+    if row["es4_variant"] == "CHORD_ROW_CLOSED":
+        return closed_arm_gate(row)
     arm, plain = row["sources"]["arm"], row["sources"]["plain"]
     if plain["status"] == "missing":
         return "unresolved"
@@ -591,7 +614,8 @@ def arm_record(run):
         cl_delta=None if lift_a is None or lift_p is None else lift_a - lift_p,
         iteration_ratio=arm_ratio(arm, plain, "iter") if arm["status"] == plain["status"] == "target" else None,
     )
-    return dict(case=case, mesh=mesh, topology=topology, variant=variant, settled=arm_settled(run, arm, case),
+    return dict(case=case, mesh=mesh, topology=topology, variant=variant,
+                es4_variant=config.get("JST_ES4_VARIANT", "NONE"), settled=arm_settled(run, arm, case),
                 sources={"arm": arm, **references}, **metrics)
 
 
@@ -603,10 +627,10 @@ def export_campaign_arm(root, out):
     for row in rows:
         key = row["case"], row["topology"]
         level = int(re.search(r"\d+", row["mesh"])[0])
-        if row["sources"]["plain"]["status"] == "target":
+        if row["es4_variant"] != "CHORD_ROW_CLOSED" and row["sources"]["plain"]["status"] == "target":
             finest[key] = max(finest.get(key, 0), level)
         row["key"], row["level"] = key, level
-    columns = ("case", "mesh", "topology", "variant", "settled", "gate", "iteration_ratio", "rho_ratio",
+    columns = ("case", "mesh", "topology", "variant", "es4_variant", "settled", "gate", "iteration_ratio", "rho_ratio",
                "rhoe_ratio", "cf_ratio", "cd_relative_error", "cl_delta")
     labels = ("arm", "plain", "ablation", "e0")
     out.mkdir(parents=True, exist_ok=True)
