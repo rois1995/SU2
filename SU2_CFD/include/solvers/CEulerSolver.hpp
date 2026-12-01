@@ -472,8 +472,14 @@ public:
   const su2activevector& GetESFourthPairWeight() const { return ESFourthPairWeight; }
   const vector<ESFourthClosureRecord>& GetESFourthClosure() const { return ESFourthClosure; }
 
-  /*! \brief Select the true-edge boundary closure records from the current ES4 edge weights. */
-  void BuildEntropyFourthClosure(const CGeometry& geometry);
+  /*! \brief Select the true-edge boundary closure records from the current ES4 edge weights,
+   *  then keep ALL records, ONE record per boundary node, or every record with weight a / n_b (AVERAGE). */
+  void BuildEntropyFourthClosure(const CGeometry& geometry, ES4_CLOSURE_RECORDS records = ES4_CLOSURE_RECORDS::ALL);
+
+  /*! \brief Reduce the records of each boundary node to ONE or AVERAGE (no change for ALL).
+   *  \param[in] score - |n_e . t_bk| of the b-k edge of each record, in record order. */
+  void ReduceEntropyFourthClosure(const CGeometry& geometry, ES4_CLOSURE_RECORDS records,
+                                  const vector<su2double>& score);
 
   /*! \brief Setup validation for CHORD_ROW_CLOSED before starting the serial diagnostic. */
   static const char* GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config,

@@ -13592,6 +13592,99 @@ TEST_CASE("J1C adds the closure Laplacian to the implicit flow matrix", "[ES4][E
   }
 }
 
+namespace {
+namespace es4test {
+// Reference record choice: AVERAGE divides each weight by the record count of its node b; ONE keeps per node the
+// record with the largest |n_e . t_bk| (near ties within 1e-12 relative go to the smaller global index of k).
+std::vector<ClosureLine> ReducedClosure(const Fixture& f, const std::vector<ClosureLine>& lines,
+                                        ES4_CLOSURE_RECORDS records) {
+  if (records == ES4_CLOSURE_RECORDS::ALL) return lines;
+  const auto& points = *f.geometry->nodes;
+  std::map<unsigned long, std::vector<unsigned long>> byNode;
+  for (auto r = 0ul; r < lines.size(); ++r) byNode[lines[r].b].push_back(r);
+  auto score = [&](const ClosureLine& line) {
+    const auto* normal = f.geometry->edges->GetNormal(f.geometry->FindEdge(line.b, line.k));
+    const auto t = UnitEdge(f, line.b, line.k);
+    return std::abs(normal[0] * t[0] + normal[1] * t[1]);
+  };
+  std::vector<ClosureLine> out;
+  for (auto r = 0ul; r < lines.size(); ++r) {
+    const auto& group = byNode.at(lines[r].b);
+    if (records == ES4_CLOSURE_RECORDS::AVERAGE) {
+      out.push_back({lines[r].b, lines[r].k, lines[r].k2, lines[r].a / su2double(group.size())});
+      continue;
+    }
+    auto best = group.front();
+    for (const auto other : group) {
+      const double tolerance = 1e-12 * score(lines[best]);
+      if (score(lines[other]) > score(lines[best]) + tolerance ||
+          (std::abs(score(lines[other]) - score(lines[best])) <= tolerance &&
+           points.GetGlobalIndex(lines[other].k) < points.GetGlobalIndex(lines[best].k)))
+        best = other;
+    }
+    if (best == r) out.push_back(lines[r]);
+  }
+  return out;
+}
+
+}  // namespace es4test
+}  // namespace
+
+TEST_CASE("CHORD_ROW_CLOSED record choice ONE and AVERAGE match the dense closure", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  CHECK(CConfig::GetJST_ES4_ClosureRecordsError(ES4_VARIANT::CHORD_ROW, ES4_CLOSURE_RECORDS::ONE) != nullptr);
+  CHECK(CConfig::GetJST_ES4_ClosureRecordsError(ES4_VARIANT::NONE, ES4_CLOSURE_RECORDS::AVERAGE) != nullptr);
+  CHECK(CConfig::GetJST_ES4_ClosureRecordsError(ES4_VARIANT::CHORD_ROW, ES4_CLOSURE_RECORDS::ALL) == nullptr);
+  CHECK(CConfig::GetJST_ES4_ClosureRecordsError(ES4_VARIANT::CHORD_ROW_CLOSED, ES4_CLOSURE_RECORDS::ONE) == nullptr);
+  if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
+  // Unjittered checkerboard: boundary nodes at a triangle diagonal get a same-row and a diagonal record.
+  const std::string mesh = "es4_closed_records.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.0, 1.0);
+  constexpr auto variant = ES4_VARIANT::CHORD_ROW_CLOSED;
+  const auto base = MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\n";
+  const auto records = GENERATE(ES4_CLOSURE_RECORDS::ONE, ES4_CLOSURE_RECORDS::AVERAGE);
+  const auto options = base + (records == ES4_CLOSURE_RECORDS::ONE ? "JST_ES4_CLOSURE_RECORDS= ONE\n"
+                                                                    : "JST_ES4_CLOSURE_RECORDS= AVERAGE\n");
+  Fixture all(mesh, base, true, true, Field::Nonuniform, false, false, false, true, false, true);
+  Fixture full(mesh, options, true, true, Field::Nonuniform, false, false, false, true, false, true);
+  Fixture zero(mesh, options, true, false, Field::Nonuniform, false, false, false, true, false, true);
+  REQUIRE(full.config->GetJST_ES4_Closure_Records() == records);
+  REQUIRE(all.config->GetJST_ES4_Closure_Records() == ES4_CLOSURE_RECORDS::ALL);
+  all.Assemble();
+  full.Assemble();
+  zero.Assemble();
+  const auto& points = *full.geometry->nodes;
+
+  // ALL keeps the reference selection; the test mesh must have nodes with two records.
+  const auto graph = Graph(full, variant);
+  const auto lines = ReferenceClosure(full, graph);
+  REQUIRE(all.flow->GetESFourthClosure().size() == lines.size());
+  std::map<unsigned long, unsigned> count;
+  for (const auto& line : lines) ++count[line.b];
+  unsigned maxCount = 0;
+  for (const auto& entry : count) maxCount = std::max(maxCount, entry.second);
+  REQUIRE(maxCount >= 2);
+
+  // The solver keeps the reduced records in the original order.
+  const auto reduced = ReducedClosure(full, lines, records);
+  const auto& actual = full.flow->GetESFourthClosure();
+  REQUIRE(actual.size() == reduced.size());
+  if (records == ES4_CLOSURE_RECORDS::ONE) CHECK(reduced.size() == count.size());
+  if (records == ES4_CLOSURE_RECORDS::AVERAGE) CHECK(reduced.size() == lines.size());
+  for (auto i = 0ul; i < reduced.size(); ++i) {
+    CHECK(points.GetGlobalIndex(actual[i].b) == points.GetGlobalIndex(reduced[i].b));
+    CHECK(points.GetGlobalIndex(actual[i].k) == points.GetGlobalIndex(reduced[i].k));
+    CHECK(points.GetGlobalIndex(actual[i].k2) == points.GetGlobalIndex(reduced[i].k2));
+    CHECK(actual[i].a == Approx(reduced[i].a).epsilon(1e-12));
+  }
+
+  // Residual against the dense closure of the reduced records: same transpose structure as ALL.
+  const auto B = ClosureBlocks(full, reduced, true);
+  auto expected = Apply(full, graph, variant, B);
+  ExpectedTranspose(full, graph, expected, variant, B);
+  CheckIdentity(full, zero, expected);
+}
+
 TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID order", "[ES4][ES4Solver]") {
   using namespace es4test;
   if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;

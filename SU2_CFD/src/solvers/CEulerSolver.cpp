@@ -26,6 +26,7 @@
  */
 
 #include <cstring>
+#include <unordered_map>
 #include "../../include/solvers/CEulerSolver.hpp"
 #include "../../include/variables/CNSVariable.hpp"
 #include "../../../Common/include/toolboxes/geometry_toolbox.hpp"
@@ -3085,8 +3086,9 @@ P1BoundaryClosure::EsState CEulerSolver::EntropyFourthState(unsigned long point)
   return state;
 }
 
-void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
+void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry, ES4_CLOSURE_RECORDS records) {
   ESFourthClosure.clear();
+  vector<su2double> score;
   const auto& boundary = nodes->ESFourthBoundary;
   const auto& edges = *geometry.edges;
   const auto& points = *geometry.nodes;
@@ -3121,8 +3123,56 @@ void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
         k2 = m;
       }
     }
-    if (k2 != nPoint) ESFourthClosure.push_back({b, k, k2, a});
+    if (k2 == nPoint) continue;
+    ESFourthClosure.push_back({b, k, k2, a});
+    /*--- Share of the dual face of edge b-k that points along the edge (used by ONE). ---*/
+    su2double inward[3];
+    ESFourthDirection(geometry, b, k, inward);
+    score.push_back(fabs(GeometryToolbox::DotProduct(nDim, edges.GetNormal(e), inward)));
   }
+  ReduceEntropyFourthClosure(geometry, records, score);
+}
+
+void CEulerSolver::ReduceEntropyFourthClosure(const CGeometry& geometry, ES4_CLOSURE_RECORDS records,
+                                              const vector<su2double>& score) {
+  /*--- Several records at one node b (e.g. the same-row and the diagonal neighbour of a triangle mesh) add a
+   * tangential (-1,+2,-1) stencil along the boundary. It cancels the tangential dissipation of the b-b' edges for
+   * short waves and leaves a weakly damped boundary mode (ES4_CLOSURE_PLAN.md section 10). ---*/
+  if (records == ES4_CLOSURE_RECORDS::ALL) return;
+  const auto& points = *geometry.nodes;
+
+  /*--- Per node b: the record count and, for ONE, the index of the kept record. ---*/
+  std::unordered_map<unsigned long, std::pair<unsigned long, unsigned long>> perNode;
+  for (auto r = 0ul; r < ESFourthClosure.size(); ++r) {
+    const auto b = ESFourthClosure[r].b;
+    auto found = perNode.find(b);
+    if (found == perNode.end()) {
+      perNode.emplace(b, std::make_pair(1ul, r));
+      continue;
+    }
+    auto& [count, best] = found->second;
+    ++count;
+    /*--- Larger score wins; near ties (relative 1e-12) go to the smaller global index of k. ---*/
+    const su2double tolerance = 1e-12 * score[best];
+    const bool larger = score[r] > score[best] + tolerance;
+    const bool tie = fabs(score[r] - score[best]) <= tolerance;
+    if (larger || (tie && points.GetGlobalIndex(ESFourthClosure[r].k) <
+                              points.GetGlobalIndex(ESFourthClosure[best].k))) {
+      best = r;
+    }
+  }
+
+  if (records == ES4_CLOSURE_RECORDS::AVERAGE) {
+    for (auto& record : ESFourthClosure) record.a /= su2double(perNode.at(record.b).first);
+    return;
+  }
+  /*--- ONE: keep the chosen record of each node, in the original record order. ---*/
+  vector<ESFourthClosureRecord> kept;
+  kept.reserve(perNode.size());
+  for (auto r = 0ul; r < ESFourthClosure.size(); ++r) {
+    if (perNode.at(ESFourthClosure[r].b).second == r) kept.push_back(ESFourthClosure[r]);
+  }
+  ESFourthClosure.swap(kept);
 }
 
 void CEulerSolver::AddEntropyFourthClosureNodal() {
@@ -3259,7 +3309,7 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
   }
 
   if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) {
-    BuildEntropyFourthClosure(*geometry);
+    BuildEntropyFourthClosure(*geometry, config->GetJST_ES4_Closure_Records());
     AddEntropyFourthClosureNodal();
   }
   FinishEntropyFourthNodal(geometry, config, pairsOn);

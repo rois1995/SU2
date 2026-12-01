@@ -1029,6 +1029,19 @@ static const MapType<std::string, ES4_VARIANT> ES4_Variant_Map = {
   MakePair("CHORD_ROW_CLOSED", ES4_VARIANT::CHORD_ROW_CLOSED)
 };
 
+/*!
+ * \brief JST_ES4_CLOSURE_RECORDS: which CHORD_ROW_CLOSED records a boundary node keeps.
+ * ALL keeps every record. ONE keeps the record whose edge carries the largest |n_e . t_bk|.
+ * AVERAGE keeps every record with weight a / n_b, where n_b is the record count of the node.
+ */
+enum class ES4_CLOSURE_RECORDS { ALL, ONE, AVERAGE };
+
+static const MapType<std::string, ES4_CLOSURE_RECORDS> ES4_Closure_Records_Map = {
+  MakePair("ALL", ES4_CLOSURE_RECORDS::ALL)
+  MakePair("ONE", ES4_CLOSURE_RECORDS::ONE)
+  MakePair("AVERAGE", ES4_CLOSURE_RECORDS::AVERAGE)
+};
+
 // If you add to ENUM_CENTERED, you must also add the option to ENUM_CONVECTIVE
 /*!
  * \brief Types of centered spatial discretizations
