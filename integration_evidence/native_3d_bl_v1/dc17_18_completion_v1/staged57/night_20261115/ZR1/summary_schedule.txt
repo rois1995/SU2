@@ -1,0 +1,14 @@
+Scratch schedule tests (opt-in YES, CL4 event 1; drivers in build-integrated-v2/compile-tmp/zr_drv):
+run_Y1 accepted True seconds 318.6 cells 381482 handover_off 46 q_bad_entry [53, 88, 29, 14, 106, 53] last_round 776
+   phase max: {'preparation': 54.0, 'metric': 3.7, 'construction': 161.6, 'quality': 82.7, 'final_proof': 8.8, 'transfer': 6.8}
+run_E1 accepted True seconds 286.7 cells 374000 handover_off 25 q_bad_entry [11, 56, 17, 5, 34, 7] last_round 122
+   phase max: {'preparation': 53.3, 'metric': 3.2, 'construction': 188.3, 'quality': 26.2, 'final_proof': 8.4, 'transfer': 6.4}
+run_E2 accepted True seconds 307.6 cells 373397 handover_off 25 q_bad_entry [8, 54, 13, 5, 20, 6] last_round 125
+   phase max: {'preparation': 54.0, 'metric': 3.5, 'construction': 203.7, 'quality': 30.6, 'final_proof': 8.5, 'transfer': 6.4}
+run_E3 accepted True seconds 291.4 cells 373649 handover_off 25 q_bad_entry [11, 56, 16, 5, 28, 7] last_round 106
+   phase max: {'preparation': 53.6, 'metric': 3.5, 'construction': 190.0, 'quality': 28.4, 'final_proof': 8.5, 'transfer': 6.4}
+Y1 wall: length_collapse_exit=202,0 construction_entry=208,0 construction_entry=275,0 construction_entry=286,0 exit=306,0 final=318,0 
+E1 wall: length_collapse_exit=232,0 construction_entry=235,0 construction_entry=257,0 exit=275,0 final=286,0 
+E2 wall: length_collapse_exit=249,0 construction_entry=252,0 exit=296,0 final=307,0 
+E3 wall: length_collapse_exit=235,0 construction_entry=238,0 exit=279,0 final=291,0 
+Y1 = rev 18 (3 passes: skip, full, patch-only). E1 = 5 passes, shifts L,H,L,H, pass 1 skips patches, pass 5 patch-only (ec381d47e08d5468). E2 = 7 passes, same pattern (02074e147163d3b1). E3 = 5 passes, all full, no shift after pass 5 (0624b38bfda29674).

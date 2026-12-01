@@ -3092,3 +3092,8 @@ rev 16 written 22:44; Codex pass 16 started
 rev 17 written 22:48; Codex pass 17 started
 rev 18 written 22:51; Codex pass 18 started
 ZR1 implementation committed 22:53 (design rev 18 released at Codex pass 18; opt-in ADAP_NATIVE_LOCAL_PATCH default NO; fixtures pass; gates 4 and 5 pending)
+ZR1 gate 5 PASSED 23:06: Y1 = Y2 files, H 46, 318 s, coverage >= 99.44 %, fixedstorage 4120 (summary_gate5.txt)
+E1 scratch (5 core passes, L/H/L/H shifts, last patch-only; driver ec381d47e08d5468, opt-in YES): 286.7 s, H 25, q-bad at entry 130 (Y1 343), engine quality 26 s (Y1 83), last round 122 (Y1 776). E2 (7 passes) started 23:13.
+Schedule tests E1-E3 (23:26): 5 passes best (E1 286.7 s, H 25, q-bad 130, engine quality 26 s). Rev 19 = 5-pass opt-in schedule; Codex pass 19 started
+rev 20 written 23:28; Codex pass 20 started
+ZR1 gate 5 (rev 20) PASSED 23:42: Y3 = Y4, H 25, 287 s, schedule verified (summary_gate5_rev20.txt). Next: gate 4 chain build692 -> scoped -> G5 S1 -> S2.

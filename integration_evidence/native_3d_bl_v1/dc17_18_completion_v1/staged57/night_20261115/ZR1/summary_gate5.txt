@@ -1,0 +1,21 @@
+ZR1 gate 5 (opt-in ADAP_NATIVE_LOCAL_PATCH= YES appended to the sealed CL4 event-1 run.cfg; driver test_driver_zr1c 4ea09ce800582630 = commit 31fa4581cb):
+Finished with result: success
+Service runtime: 5min 24.015s
+Finished with result: success
+Service runtime: 5min 24.143s
+run_Y1 accepted True seconds 318.6 cells 381482 handover_off 46 q_bad_entry [53, 88, 29, 14, 106, 53] last_round 776
+   phase max: {'preparation': 54.0, 'metric': 3.7, 'construction': 161.6, 'quality': 82.7, 'final_proof': 8.8, 'transfer': 6.8}
+run_Y2 accepted True seconds 318.4 cells 381482 handover_off 46 q_bad_entry [53, 88, 29, 14, 106, 53] last_round 776
+   phase max: {'preparation': 53.4, 'metric': 3.8, 'construction': 161.3, 'quality': 83.3, 'final_proof': 8.7, 'transfer': 6.9}
+Y1 files: 397f53cda6e5 8c839170eb5e 2e99fb7870e2 
+Y2 files: 397f53cda6e5 8c839170eb5e 2e99fb7870e2 
+Y1 coverage/fixedstorage: coverage=0.99576946464639404 fixedstorage=4120 coverage=0.99593651706486319 fixedstorage=4120 coverage=0.99623948555862774 fixedstorage=4120 coverage=0.99559725113332609 fixedstorage=4120 coverage=0.99446733045983515 fixedstorage=4120 coverage=0.99581598617482847 fixedstorage=4120 
+Y2 coverage/fixedstorage: coverage=0.99598856199344643 fixedstorage=4120 coverage=0.99615391798511621 fixedstorage=4120 coverage=0.99641684370600259 fixedstorage=4120 coverage=0.99582419135582279 fixedstorage=4120 coverage=0.99485611316939315 fixedstorage=4120 coverage=0.99597056805919171 fixedstorage=4120 
+	Maximum resident set size (kbytes): 1353868
+	Maximum resident set size (kbytes): 1392268
+run_Y1 {'accepted': True, 'seconds': 318.572432828}
+run_Y2 {'accepted': True, 'seconds': 318.444178196}
+
+[exited with code 0]
+Memory bound: the summed process peak is at most 6 x the largest process peak = 6 x 1392268 kB = 8.0 GiB < 19073 MiB.
+RESULT: PASSED (identical files Y1 = Y2; H 46 <= 50; accepted; 318 s; coverage >= 99.44 % and fixedstorage=4120 on every rank). Time vs clean (A8/A9/A10/A11 280.5-299.9 s): reported only (opt-in).

@@ -75,7 +75,7 @@ index 5f1dcc1fdf..63409a35b3 100644
  void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
  void PrintPassContactFields(std::ostream&, const PassContactCheck&);
 diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
-index 9e6ee5bbd8..d7eee73817 100644
+index 9e6ee5bbd8..6bd2a49ab0 100644
 --- a/Common/include/adaptation/CNativeLocalCore3D.hpp
 +++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
 @@ -17,6 +17,7 @@
@@ -86,7 +86,16 @@ index 9e6ee5bbd8..d7eee73817 100644
  #include <vector>
  
  namespace SU2NativeLocal3D {
-@@ -52,6 +53,16 @@ constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
+@@ -44,6 +45,8 @@ constexpr double ShortEdge = SU2Native3D::CoarseningMetricEdge;
+ constexpr double HandoverMetricEdge = 1e-2;
+ constexpr double BadMargin = 1 + 1e-12;
+ constexpr unsigned PassCount = 2;
++// ZR1 rev 19 (opt-in patch repair): two more border-shifted passes (Lower, Higher) and a patch-only last pass.
++constexpr unsigned PatchPassCount = PassCount + 3;
+ // Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
+ // only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
+ // CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
+@@ -52,6 +55,16 @@ constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
  constexpr unsigned CapSweepLimit = 4;
  constexpr size_t CapRingLimit = 16;
  constexpr size_t CapEvaluations = 160;
@@ -103,7 +112,7 @@ index 9e6ee5bbd8..d7eee73817 100644
  
  Face OrientedFace(Vertices vertices, unsigned face);
  class SurfaceGeometry;
-@@ -77,6 +88,12 @@ struct CoreOptions {
+@@ -77,6 +90,12 @@ struct CoreOptions {
    bool distance_error_cut = false;
    bool outward_collapses = false;
    bool cap_repair = false;
@@ -116,7 +125,7 @@ index 9e6ee5bbd8..d7eee73817 100644
  };
  
  struct PointRow {
-@@ -202,6 +219,30 @@ struct CapCounters {
+@@ -202,6 +221,30 @@ struct CapCounters {
  void PrintCapFields(std::ostream&, const CapCounters&);
  void CheckCapWriteBack(const Owned& owned, const CapCounters& caps);
  
@@ -147,7 +156,7 @@ index 9e6ee5bbd8..d7eee73817 100644
  struct PassStats : SweepCounters {
    SurfaceCounters surface;
    size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
-@@ -216,6 +257,7 @@ struct PassStats : SweepCounters {
+@@ -216,6 +259,7 @@ struct PassStats : SweepCounters {
           blocked_wall = 0;
    size_t four_surface_cells = 0;
    CapCounters caps;
@@ -155,7 +164,7 @@ index 9e6ee5bbd8..d7eee73817 100644
    size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
    unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
    bool limit = false;
-@@ -333,9 +375,13 @@ class Mesh {
+@@ -333,9 +377,13 @@ class Mesh {
    static size_t ArrayBytes(size_t cells);
    static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
    static const size_t BytesPerCell;
@@ -169,7 +178,7 @@ index 9e6ee5bbd8..d7eee73817 100644
    struct PhysicalFace {
      Slot cell;
      unsigned face;
-@@ -422,8 +468,12 @@ class Mesh {
+@@ -422,8 +470,12 @@ class Mesh {
    bool CollapseNear(Slot seed, size_t cell_limit);
    void RepairRounds(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
  
@@ -495,7 +504,7 @@ index e4e28ef4d7..7714f42174 100644
    Index();
  
 diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
-index 65a37de428..90604e27ef 100644
+index 65a37de428..5d96a8da1e 100644
 --- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
 +++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
 @@ -920,6 +920,14 @@ struct RemeshRun {
@@ -528,7 +537,7 @@ index 65a37de428..90604e27ef 100644
      stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
      if (result.state) {
        std::shared_ptr<const PlanarReference> next;
-@@ -1136,7 +1144,16 @@ struct RemeshRun {
+@@ -1136,7 +1144,17 @@ struct RemeshRun {
  
      constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
      core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
@@ -539,14 +548,15 @@ index 65a37de428..90604e27ef 100644
 +    const bool patch_enabled =
 +        config.GetAdap_Native_Local_Patch() &&
 +        workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
-+    // With more ranks, a third pass repairs patches after the last border shift (ZR1 2.3).
-+    const unsigned passes = workers.size == 1 ? 1 : core::PassCount + (patch_enabled ? 1 : 0);
++    // With more ranks and patches (ZR1 2.3): Lower/Higher shift pairs reach the cells at the earlier borders, and a
++    // last pass repairs patches after the last shift.
++    const unsigned passes = workers.size == 1 ? 1 : patch_enabled ? core::PatchPassCount : core::PassCount;
 +    std::optional<std::unordered_set<uint64_t>> patch_memo;  // refused regions of this call only (ZR1 2.8)
 +    if (patch_enabled) patch_memo.emplace();
      const bool report = control.timings;
      const auto stage = stats.normalization_stages - 1;
      double exchange_seconds = 0;
-@@ -1150,8 +1167,15 @@ struct RemeshRun {
+@@ -1150,8 +1168,15 @@ struct RemeshRun {
        options.outward_collapses = true;
        options.cap_repair = true;
      }
@@ -562,7 +572,7 @@ index 65a37de428..90604e27ef 100644
        if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
        auto meeting = core::MeetBorderPoints(workers, working, budget, previous.Bytes(), report);
        const auto held = transfer_memory::Add(kernel.caller_bytes, previous.Bytes(), meeting.Bytes());
-@@ -1167,7 +1191,7 @@ struct RemeshRun {
+@@ -1167,7 +1192,7 @@ struct RemeshRun {
        if (options.outward_collapses && workers.size > 1) {
          const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
          remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
@@ -571,7 +581,7 @@ index 65a37de428..90604e27ef 100644
          if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
        }
        const auto screen_bytes = remote ? remote->Bytes() : 0;
-@@ -1175,15 +1199,17 @@ struct RemeshRun {
+@@ -1175,15 +1200,17 @@ struct RemeshRun {
        auto cell_limit = (kernel.memory_ceiling - kernel.caller_bytes) / (owned_row_bytes + core::Mesh::BytesPerCell);
        size_t contact_bytes = 0;
        if (options.outward_collapses) {
@@ -592,7 +602,7 @@ index 65a37de428..90604e27ef 100644
                       (owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true));
        }
        budget.Require(workers, bytes, "Native local core arrays exceed working-storage admission.");
-@@ -1268,6 +1294,7 @@ struct RemeshRun {
+@@ -1268,6 +1295,7 @@ struct RemeshRun {
        const auto elected = workers.elect(local);
        if (report && !local.Failed()) {
          PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
@@ -600,16 +610,28 @@ index 65a37de428..90604e27ef 100644
          if (surface) {
            PrintLocalSurfacePass(workers.rank, pass, counts.surface);
            const auto scratch = counts.surface.query_scratch_max;
-@@ -1300,7 +1327,7 @@ struct RemeshRun {
+@@ -1300,8 +1328,9 @@ struct RemeshRun {
          stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
        }
  
 -      if (passes > 1) {
+-        const bool lower = pass == 1;
 +      if (passes > 1 && !options.patch_only) {
-         const bool lower = pass == 1;
++        // Lower after odd passes, Higher after even ones; with two passes this is today's single pair.
++        const bool lower = pass % 2 == 1;
          const double shift_begin = report ? workers.seconds() : 0;
          const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
-@@ -1330,7 +1357,7 @@ struct RemeshRun {
+         const auto shift =
+@@ -1309,6 +1338,8 @@ struct RemeshRun {
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+         if (report) PrintLocalShift(workers.rank, lower, shift, workers.seconds() - shift_begin);
+         if (lower) previous.rendezvous = std::move(meeting.rendezvous);
++        // A Higher shift has used the saved rendezvous; with more pairs to come it is released (ZR1-31).
++        if (!lower && patch_enabled) previous = core::BorderMeeting{};
+       }
+     }
+     if (report) {
+@@ -1330,7 +1361,7 @@ struct RemeshRun {
          error("Unknown shifted mesh probe error");
        }
      }

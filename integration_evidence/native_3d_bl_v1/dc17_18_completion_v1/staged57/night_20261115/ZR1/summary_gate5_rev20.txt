@@ -1,0 +1,21 @@
+ZR1 gate 5, rev 20 (five-pass schedule; driver test_driver_zr1d 5f00fb1f1c94e869 = commit fa3ab560ab; opt-in YES appended to the sealed CL4 event-1 run.cfg):
+Finished with result: success
+Service runtime: 4min 52.052s
+Finished with result: success
+Service runtime: 4min 53.094s
+run_Y3 accepted True seconds 287.8 cells 374000 handover_off 25 q_bad_entry [11, 56, 17, 5, 34, 7] last_round 122
+   phase max: {'preparation': 53.2, 'metric': 3.3, 'construction': 189.6, 'quality': 26.1, 'final_proof': 8.4, 'transfer': 6.4}
+run_Y4 accepted True seconds 286.5 cells 374000 handover_off 25 q_bad_entry [11, 56, 17, 5, 34, 7] last_round 122
+   phase max: {'preparation': 53.7, 'metric': 3.7, 'construction': 187.3, 'quality': 25.9, 'final_proof': 8.2, 'transfer': 6.7}
+Y3 files: 9a218dfbb32e 8c839170eb5e 2e99fb7870e2 
+Y3 schedule: [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] 
+Y3 coverage/fixedstorage: coverage=0.9958 fixedstorage=4120 coverage=0.9960 fixedstorage=4120 coverage=0.9962 fixedstorage=4120 coverage=0.9957 fixedstorage=4120 coverage=0.9947 fixedstorage=4120 coverage=0.9958 fixedstorage=4120 
+	Maximum resident set size (kbytes): 1344532
+Y4 files: 9a218dfbb32e 8c839170eb5e 2e99fb7870e2 
+Y4 schedule: [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] [5 patch rows, shifts: direction=lower,direction=higher,direction=lower,direction=higher,] 
+Y4 coverage/fixedstorage: coverage=0.9955 fixedstorage=4120 coverage=0.9956 fixedstorage=4120 coverage=0.9959 fixedstorage=4120 coverage=0.9953 fixedstorage=4120 coverage=0.9946 fixedstorage=4120 coverage=0.9955 fixedstorage=4120 
+	Maximum resident set size (kbytes): 1350836
+
+[exited with code 0]
+Memory bound: summed process peak <= 6 x 1350836 kB = 7.7 GiB < 19073 MiB.
+RESULT: PASSED (Y3 = Y4 files; H 25 <= 50; accepted; 287 s; schedule 5 passes with shifts L,H,L,H on every rank; coverage >= 99.46 %, fixedstorage=4120). Time vs clean (A8-A11 280.5-299.9 s): reported only.
