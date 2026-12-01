@@ -1,0 +1,15 @@
+{
+  "item": "GEOFIX1 (user choice 2026-12-01 08:35 'Vai'): which old-engine operation removes each off-surface face the core hands over; print-only scratch trace in EngineCommit.cpp (not committed as code), frozen CL4 event-1 replay",
+  "runs": {
+    "T1": "trace unguarded: the trace's SurfaceDeviation threw in the first quality batch ('Mapped surface leaves its parameter authority'), the engine stopped, accepted=false; construction rows unaffected (rank 1 geometry_bad 18 -> 16 -> 13 -> 5 as the reference)",
+    "T2": "trace guarded with try/catch: accepted, 381829 cells (= reference SAG3 A1), handover 65; 1069 quality-batch measures failed (private parameters)",
+    "T3": "trace with the patch's private parameters: accepted, 381829 cells, handover 65, no trace errors",
+    "T4": "T3 + split edge, point offset, old cells and moved points: accepted, 381829 cells"
+  },
+  "result": {
+    "construction": "engine surface splits remove net 30 handover faces (split 28, insert 2). 21 of the 23 fixing split edits are on an edge the core refused (SAG2 sites: altitude 8, metric_floor 5, prepare 7, entity 1), on the same 2-3 cell ring, with the same curved point (e.g. 4201-73798 offset 1.02877e-4 in both), and with no other point moved",
+    "quality": "the engine patch optimizer (ladder 1, OptimizePatch 'OptimizeMetricMesh' in MeshOptimizer.cpp; median 38 cells, 20 surface faces) removes net 36; point moves (ladder 0) 5; geometry split with reclosure (ladder 2) 3"
+  },
+  "production_change": "none; trace reverted (diffs kept); clean rebuild test_driver sha256 prefix 257e20667cfaad83 = verified clean build",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/GEOFIX1"
+}

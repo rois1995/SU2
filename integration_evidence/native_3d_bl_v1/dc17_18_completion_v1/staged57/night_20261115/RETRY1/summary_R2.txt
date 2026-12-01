@@ -1,0 +1,11 @@
+handover geometry_bad_cells per rank: {'rank.0': 7, 'rank.1': 24, 'rank.2': 8, 'rank.3': 0, 'rank.4': 26, 'rank.5': 6} sum 71
+phase        path  op          ladder opt  edits old_bad new_bad   net   fix  make
+quality      batch reconnect   1      1      170     477     396    81    49     3
+quality      batch reconnect   2      0       13      23      10    13     9     0
+quality      batch move        0      0       44      98      86    12     9     0
+construction slot  insert      -1     0       17      50      48     2     5     6
+quality      batch reconnect   2      1        1       2       0     2     1     0
+quality      batch coordinates 0      0        2       4       4     0     0     0
+construction slot  split       -1     0       50      91     110   -19     6    28
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 7:23.24
+construction_result {'accepted': True, 'seconds': 435.20163905100003, 'final_cells': 383236}

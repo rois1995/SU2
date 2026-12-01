@@ -1,0 +1,10 @@
+{
+  "item": "RETRY1 (follow-up of GEOFIX1; scratch, not committed as code): the core retries its refused sag splits at the end of each pass (mode 1), and also without its two Near rules, child altitude and metric floor (mode 2); GEOFIX1 trace on",
+  "runs": {
+    "R1": "mode 1: retry splits 56 in all; handover off-surface 95 (reference 65); accepted, 382196 cells, 361 s",
+    "R2": "mode 2: retry splits 155; handover 71; engine construction splits now make more off-surface faces than they remove (net -19); accepted, 383236 cells, 435 s"
+  },
+  "conclusion": "Doing the engine's split in the core (same edge, same point, later or without the Near rules) does not lower the handover count. The engine's split works because its patch optimizer cleans the neighbourhood afterwards (quality ladder 1 removes the most). The repair that matters is the coupled patch optimizer (surface points moved on the curved surface together with inner points, plus local reconnection), which is also the main part of the engine quality step.",
+  "production_change": "none; source reverted (retry1_scratch.diff kept); clean rebuild = verified clean build 257e20667cfaad83",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/RETRY1"
+}

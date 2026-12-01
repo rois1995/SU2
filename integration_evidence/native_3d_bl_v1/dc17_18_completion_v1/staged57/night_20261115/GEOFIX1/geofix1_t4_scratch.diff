@@ -1,0 +1,133 @@
+diff --git a/Common/src/adaptation/native_engine3d/EngineCommit.cpp b/Common/src/adaptation/native_engine3d/EngineCommit.cpp
+index 6527fd4688..0754152e20 100644
+--- a/Common/src/adaptation/native_engine3d/EngineCommit.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineCommit.cpp
+@@ -6,6 +6,54 @@ EngineCommit::~EngineCommit() = default;
+ 
+ namespace commit_cert = geometry_certificates;
+ 
++// GEOFIX1 scratch (not for commit): print each accepted engine edit that removes or makes off-surface faces.
++bool GeofixTrace() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_GEOFIX_TRACE");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++
++size_t GeofixOffSurface(const PlanarReference& base, const Patch& patch, double tolerance) {
++  // Moved surface points carry private parameters, as in SplitSurfaceStrip.
++  const auto parameter_context = base.PrivateParameters(patch);
++  const auto& geometry = parameter_context ? *parameter_context : base;
++  std::map<Id, Point> points;
++  for (const auto& cell : patch.cells)
++    for (const auto& node : cell.v) points.emplace(node.id, node.p);
++  size_t count = 0;
++  for (const auto& face : patch.surface) {
++    std::array<Point, 3> triangle{};
++    bool known = true;
++    for (size_t i = 0; i < 3 && known; ++i) {
++      const auto found = points.find(face.v[i]);
++      known = found != points.end();
++      if (known) triangle[i] = found->second;
++    }
++    if (!known) continue;
++    const double error =
++        geometry.SurfaceDeviation(face.facet, triangle, SU2NativeGeometry::SurfaceQueryNeed::Magnitude().ForMarker());
++    if (!(error <= FaceTolerance(geometry, face.facet, tolerance))) ++count;
++  }
++  return count;
++}
++
++void GeofixRow(const char* path, int rank, int phase, size_t round, const char* op, int ladder, bool optimized,
++               bool geometric, const Patch& old, const Patch& fresh, size_t old_bad, size_t new_bad) {
++  std::ostringstream row;
++  row << "NATIVE3D_GEOFIX path=" << path << " rank=" << rank << " phase=" << phase << " round=" << round
++      << " op=" << op << " ladder=" << ladder << " optimized=" << optimized << " geometric=" << geometric
++      << " old_cells=" << old.cells.size() << " new_cells=" << fresh.cells.size()
++      << " old_surface=" << old.surface.size() << " new_surface=" << fresh.surface.size() << " old_bad=" << old_bad
++      << " new_bad=" << new_bad;
++  if (!old.surface.empty()) {
++    row << " face0=" << old.surface.front().v[0] << ',' << old.surface.front().v[1] << ','
++        << old.surface.front().v[2];
++  }
++  std::cout << row.str() << std::endl;
++}
++
+ // The exported patch stores the actual cell coordinates and its forward bindings.
+ std::optional<commit_cert::Key> CommitFaceKey(const BoundaryParameterState& state, const SurfaceFace& face,
+                                              const BoundaryPoints* patch_points) {
+@@ -637,6 +685,24 @@ void RepairBatchCommit::CountPublishedRepairs() {
+   auto& standalone_coarsening = *context.control.standalone_coarsening;
+   auto& repair_proposals = *round_state.repair_proposals;
+   auto& lane_slots = *round_state.lane_slots;
++  for (const auto& proposal : repair_proposals)
++    if (proposal.approved && GeofixTrace() && !proposal.old.surface.empty()) try {
++      const auto old_bad = GeofixOffSurface(context.geometry, proposal.old, options.surface_tolerance);
++      const auto new_bad = GeofixOffSurface(context.geometry, proposal.fresh, options.surface_tolerance);
++      if (old_bad || new_bad) {
++        const char* op = proposal.cavity_inserted   ? "insert"
++                         : proposal.coordinate_only ? "coordinates"
++                         : proposal.repair_approved ? (proposal.moved ? "move" : "reconnect")
++                                                    : "repair";
++        const auto& phase = context.setup.control_prefix.phase;
++        GeofixRow("batch", context.world.rank, phase ? static_cast<int>(*phase) : -1,
++                  round_state.round, op, int(proposal.ladder), proposal.optimization_approved,
++                  proposal.geometric_progress != 0, proposal.old, proposal.fresh, old_bad, new_bad);
++      }
++    } catch (const std::exception& error) {
++      std::cout << "NATIVE3D_GEOFIX_ERROR path=batch rank=" << context.world.rank << " what=" << error.what()
++                << std::endl;
++    }
+   for (const auto& proposal : repair_proposals)
+     if (proposal.approved) {
+       if (standalone_coarsening && checkpoint.valid) checkpoint.trial = true;
+@@ -1339,6 +1405,48 @@ void SlotCommit::RecordAcceptedSlot() {
+   auto& surface_edit = *slot_state.surface_edit;
+   auto& parameter_edits = *slot_state.parameter_edits;
+   auto& slot = slot_state.slot;
++  if (approved && GeofixTrace() && !old.surface.empty()) try {
++    const auto old_bad = GeofixOffSurface(context.geometry, old, options.surface_tolerance);
++    const auto new_bad = GeofixOffSurface(context.geometry, fresh, options.surface_tolerance);
++    if (old_bad || new_bad) {
++      const char* op = cavity_inserted ? "insert"
++                       : repair_approved ? (moved ? "move" : "reconnect")
++                       : coarsening      ? "collapse"
++                                         : "split";
++      const auto& phase = context.setup.control_prefix.phase;
++      GeofixRow("slot", context.world.rank, phase ? static_cast<int>(*phase) : -1, round_state.round,
++                op, -1, optimization_approved, choice.geometric, old, fresh, old_bad, new_bad);
++      std::map<Id, Point> nodes;
++      for (const auto& cell : old.cells)
++        for (const auto& node : cell.v) nodes.emplace(node.id, node.p);
++      std::ostringstream edge_row;
++      edge_row << std::setprecision(10) << "NATIVE3D_GEOFIX_EDGE rank=" << context.world.rank << " round="
++               << round_state.round << " edge=" << choice.edge[0] << ',' << choice.edge[1] << " point=" << point.id;
++      const auto a = nodes.find(choice.edge[0]), b = nodes.find(choice.edge[1]);
++      if (a != nodes.end() && b != nodes.end()) {
++        const Point mid{(a->second.x + b->second.x) / 2, (a->second.y + b->second.y) / 2,
++                        (a->second.z + b->second.z) / 2};
++        edge_row << " length=" << std::hypot(a->second.x - b->second.x, a->second.y - b->second.y, a->second.z - b->second.z)
++                 << " offset=" << std::hypot(point.p.x - mid.x, point.p.y - mid.y, point.p.z - mid.z);
++      }
++      edge_row << " old=";
++      for (const auto& cell : old.cells)
++        edge_row << cell.v[0].id << ':' << cell.v[1].id << ':' << cell.v[2].id << ':' << cell.v[3].id << ';';
++      edge_row << " moved=";
++      for (const auto& cell : fresh.cells)
++        for (const auto& node : cell.v) {
++          const auto found = nodes.find(node.id);
++          if (found != nodes.end() && (found->second.x != node.p.x || found->second.y != node.p.y ||
++                                       found->second.z != node.p.z)) {
++            edge_row << node.id << ';';
++            nodes.erase(found);
++          }
++        }
++      std::cout << edge_row.str() << std::endl;
++    }
++  } catch (const std::exception& error) {
++    std::cout << "NATIVE3D_GEOFIX_ERROR path=slot rank=" << context.world.rank << " what=" << error.what() << std::endl;
++  }
+   if (approved) {
+     if (standalone_coarsening && checkpoint.valid) checkpoint.trial = true;
+     construction_changed = true;
