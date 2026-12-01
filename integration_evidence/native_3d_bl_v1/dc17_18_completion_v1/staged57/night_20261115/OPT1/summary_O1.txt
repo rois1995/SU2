@@ -1,0 +1,13 @@
+handover geometry_bad_cells per rank: {'rank.0': 11, 'rank.1': 18, 'rank.2': 11, 'rank.3': 1, 'rank.4': 16, 'rank.5': 8} sum 65
+phase        path  op          ladder opt  edits old_bad new_bad   net   fix  make
+quality      batch reconnect   1      1       79     253     217    36    20     0
+construction slot  split       -1     0       38      78      50    28    19     5
+quality      batch move        0      0       19      39      34     5     3     0
+quality      batch reconnect   2      0        5       8       5     3     2     0
+construction slot  insert      -1     0       13      37      35     2     4     3
+ladder rank 0: kind0 trials=525 commits=75 s=2.9 kind1 trials=162 commits=110 s=16.7 kind2 trials=546 commits=3 s=0.2
+ladder rank 1: kind0 trials=813 commits=151 s=7.9 kind1 trials=204 commits=149 s=22.6 kind2 trials=577 commits=9 s=0.5
+ladder rank 2: kind0 trials=537 commits=97 s=3.6 kind1 trials=142 commits=104 s=8.8 kind2 trials=333 commits=3 s=0.2
+ladder rank 3: kind0 trials=298 commits=59 s=3.0 kind1 trials=80 commits=66 s=7.5 kind2 trials=121 commits=1 s=0.0
+ladder rank 4: kind0 trials=933 commits=150 s=7.4 kind1 trials=257 commits=151 s=24.1 kind2 trials=1289 commits=10 s=0.5
+ladder rank 5: kind0 trials=856 commits=145 s=4.9 kind1 trials=231 commits=166 s=20.2 kind2 trials=680 commits=6 s=0.3

@@ -1,0 +1,10 @@
+{
+  "item": "OPT1 (user choice 2026-12-01: bring the engine patch optimizer into the core; step 1 = measure which optimizer actions remove the off-surface faces); print-only scratch trace, not committed as code; frozen CL4 event-1 replay O1 (accepted, 381829 cells = reference, handover 65)",
+  "result": {
+    "fixing_optimizer_edits": "20 ladder-1 edits (OptimizePatch / OptimizeMetricMesh, repair options: boundary flips and boundary collapses off) remove net 36 off-surface faces. Their actions in total: boundary (surface) point moves 41, interior point moves 7, insertions 20, swaps (edge removal / face swap) 41, collapses 2; 1032 surface move candidates, 131 refused by geometry; 5.6 s optimizer time.",
+    "optimizer_share_of_quality_step": "ladder 1 per rank: 80-257 trials, 66-166 commits (about 70 % of trials commit), 7.5-24.1 s; ladder 0 (single point moves) 59-151 commits, 2.9-7.9 s; ladder 2 (geometry split + reclosure) 1-10 commits. The patch optimizer makes about half of all quality commits.",
+    "how_surface_points_move": "SmoothBoundary: complete physical star, forward targets in the bound parameter (feature edge: dyadic points of the support edge; sheet: (u,v) steps), fallback metric mean and axis steps; exact checks; points stay bound to the surface parameter"
+  },
+  "production_change": "none; trace reverted (opt1_scratch.diff kept); clean rebuild = verified clean build 257e20667cfaad83",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/OPT1"
+}
