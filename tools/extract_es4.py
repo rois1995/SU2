@@ -24,8 +24,11 @@ def options(path):
 
 def table(path):
     with path.open(newline="") as stream:
+        # Some runner status files have a wrapped line (a lone checksum): DictReader then gives None for the
+        # missing fields or a None key for extra ones. Keep only complete rows.
         return [{key.strip().strip('"'): value.strip() for key, value in row.items()}
-                for row in csv.DictReader(stream, skipinitialspace=True)]
+                for row in csv.DictReader(stream, skipinitialspace=True)
+                if None not in row and None not in row.values()]
 
 
 def wall_metrics(run, cfg, case=None):
