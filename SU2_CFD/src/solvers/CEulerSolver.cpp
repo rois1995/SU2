@@ -2011,7 +2011,7 @@ void CEulerSolver::Centered_Residual(CGeometry *geometry, CSolver **solver_conta
   }
   EdgeFluxResidual(geometry, solver_container, config);
   if ((iMesh == MESH_0) && (config->GetSplit_Edge_Flux() || config->GetEdge_Form_P1_Mixed())) SplitEdgeResidual(geometry, config, turbMatched);
-  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure();
+  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure(*config);
   if ((iMesh == MESH_0) && config->GetGCL_Exact_P1()) SweptBoundaryResidual(geometry, config, turbMatched);
 }
 
@@ -3142,7 +3142,24 @@ void CEulerSolver::AddEntropyFourthClosureNodal() {
   }
 }
 
-void CEulerSolver::ScatterEntropyFourthClosure() {
+void CEulerSolver::ScatterEntropyFourthClosure(const CConfig& config) {
+  const bool addJacobian = config.GetJST_ES4_Closure_Jacobian() && config.GetKind_TimeIntScheme() == EULER_IMPLICIT;
+  const auto fixFactor = SU2_TYPE::GetValue(config.GetCent_Jac_Fix_Factor());
+  auto addIdentity = [&](unsigned long row, unsigned long col, passivedouble scale) {
+    auto block = Jacobian.GetBlockView(row, col);
+    assert(block);
+    using MatrixScalar = decltype(block(0, 0));
+    const MatrixScalar value = scale;
+    if (block.ptr) {
+      for (auto v = 0u; v < nVar; ++v) block.ptr[v * nVar + v] += value;
+      return;
+    }
+    // Quantized off-diagonals need a snapshot before encoding updates the original row scales.
+    MatrixScalar updated[MAXNVAR * MAXNVAR];
+    for (auto i = 0u; i < nVar; ++i)
+      for (auto j = 0u; j < nVar; ++j) updated[i * nVar + j] = block(i, j) + (i == j ? value : MatrixScalar(0.0));
+    Jacobian.SetBlock(row, col, static_cast<const MatrixScalar*>(updated));
+  };
   const auto& w = nodes->ESFourthW;
   const auto& Wq = nodes->ESFourthWq;
   // LinSysRes adds the dissipation flux as in the base chord pass. Transpose B using symmetry of H1 and H2.
@@ -3158,6 +3175,19 @@ void CEulerSolver::ScatterEntropyFourthClosure() {
       LinSysRes(b, v) -= f1;
       LinSysRes(k, v) += f1 + f2;
       LinSysRes(k2, v) -= f2;
+    }
+    if (addJacobian) {
+      // Lump the outer pair into the diagonals. Each record adds a Laplacian on its two true edges.
+      const auto a = SU2_TYPE::GetValue(record.a);
+      const auto weight = 2.0 * (a * a) * fixFactor;
+      if (weight == 0.0) continue;
+      addIdentity(b, b, weight);
+      addIdentity(k, k, 2.0 * weight);
+      addIdentity(k2, k2, weight);
+      addIdentity(b, k, -weight);
+      addIdentity(k, b, -weight);
+      addIdentity(k, k2, -weight);
+      addIdentity(k2, k, -weight);
     }
   }
 }

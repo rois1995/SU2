@@ -337,7 +337,7 @@ PHYSICS = {"SOLVER", "KIND_TURB_MODEL", "MACH_NUMBER", "AOA", "SIDESLIP_ANGLE", 
            "REYNOLDS_LENGTH", "KIND_VERIFICATION_SOLUTION", "FLUID_MODEL", "GAMMA_VALUE", "GAS_CONSTANT",
            "SPECIFIC_HEAT_CP", "SA_OPTIONS"}
 PHYSICS_PREFIXES = ("FREESTREAM_", "GAS_", "VISCOSITY_", "CONDUCTIVITY_", "MARKER_", "REF_")
-ES4_OPTIONS = {"JST_ENTROPY_FOURTH_DIFFERENCE", "JST_ES4_VARIANT"}
+ES4_OPTIONS = {"JST_ENTROPY_FOURTH_DIFFERENCE", "JST_ES4_VARIANT", "JST_ES4_CLOSURE_JACOBIAN"}
 RESTART_SWITCHES = ("RESTART_SOL", "RESTART_FLOW")
 RESIDUAL_COLUMNS = {
     "RMS_DENSITY": "rms[Rho]", "RMS_ENERGY": "rms[RhoE]",
@@ -647,8 +647,15 @@ def export_campaign_arm(root, out):
     gates = [row["gate"] for row in rows]
     # A partial tree can show a failure, but needs every planned arm to support promotion.
     phase = "P2" if all(row["case"] == "T4_naca_a10" for row in rows) else "P1"
-    expected_count = 6 if phase == "P2" else 14
-    complete = len({(row["key"], row["level"]) for row in rows}) == len(rows) == expected_count
+    cases = {(row["key"], row["level"]) for row in rows}
+    if all(row["es4_variant"] == "CHORD_ROW_CLOSED" for row in rows):
+        expected = {((family, "simplex"), level)
+                    for family in ("tri_blcurved_aligned", "mix_blcurved_aligned")
+                    for level in (128, 256, 512)}
+        complete = cases == expected and len(rows) == len(expected)
+    else:
+        expected_count = 6 if phase == "P2" else 14
+        complete = len(cases) == len(rows) == expected_count
     verdict = ("fail" if any(gate.startswith("fail") for gate in gates) else
                "unresolved" if not complete or "unresolved" in gates or "pass" not in gates else "pass")
     print(f"{dest}: {len(rows)} {phase} rows, promotion {verdict}")

@@ -12129,15 +12129,16 @@ struct Fixture : MeshCase {
 
   Fixture(const std::string& mesh, const std::string& opts, bool es4, bool fourth,
           Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false,
-          bool second = true, bool sa = false, bool custom = false)
-      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall || custom, second) + (sa ? "KIND_TURB_MODEL= SA\n" : ""),
+          bool second = true, bool sa = false, bool custom = false, bool implicit = true)
+      : MeshCase(mesh, Options(opts, es4, fourth, sst, wall || custom, second, implicit) +
+                           (sa ? "KIND_TURB_MODEL= SA\n" : ""),
                  sst || sa ? "RANS" : (wall || custom) ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing, custom),
         sensor(geometry->GetnPoint()), boundary(geometry->GetnPoint()), state(geometry->GetnPoint()) {
     geometry->PreprocessP2PComms(geometry.get(), config.get());
     geometry->InitiateComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
     geometry->CompleteComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
     geometry->UpdateP1FluxCoefficients(config.get());
-    config->SetKind_TimeIntScheme(EULER_IMPLICIT);
+    config->SetKind_TimeIntScheme(implicit ? EULER_IMPLICIT : EULER_EXPLICIT);
     const auto nOwn = geometry->GetnPointDomain();
     std::vector<bool> rawHalo;
     for (auto i = 0ul; i < geometry->GetnPoint(); ++i) {
@@ -12170,8 +12171,10 @@ struct Fixture : MeshCase {
     if (!es4) flow->SetUndivided_Laplacian(geometry.get(), config.get());
   }
 
-  static std::string Options(const std::string& opts, bool es4, bool fourth, bool sst, bool wall, bool second) {
-    std::string text = opts + "TIME_DISCRE_FLOW= EULER_IMPLICIT\nEDGE_COLORING_GROUP_SIZE= 1\nMGLEVEL= 0\n" +
+  static std::string Options(const std::string& opts, bool es4, bool fourth, bool sst, bool wall, bool second,
+                             bool implicit = true) {
+    std::string text = opts + "TIME_DISCRE_FLOW= " + (implicit ? "EULER_IMPLICIT" : "EULER_EXPLICIT") +
+                       "\nEDGE_COLORING_GROUP_SIZE= 1\nMGLEVEL= 0\n" +
                        option + (es4 ? "YES\n" : "NO\n") + "JST_SENSOR_COEFF= ( " +
                        (second ? "0.5" : "0.0") + (fourth ? ", 0.025 )\n" : ", 0.0 )\n");
     if (sst) text += "KIND_TURB_MODEL= SST\nMUSCL_TURB= NO\n";
@@ -12224,7 +12227,7 @@ struct Fixture : MeshCase {
         geometry->nodes->SetPhysicalBoundary(i, !boundary[i]);
     }
     flow->LinSysRes.SetValZero();
-    flow->Jacobian.SetValZero();
+    if (config->GetKind_TimeIntScheme() == EULER_IMPLICIT) flow->Jacobian.SetValZero();
     flow->Centered_Residual(geometry.get(), solvers.get(), nullptr, config.get(), MESH_0, 0);
   }
 
@@ -13517,6 +13520,78 @@ TEST_CASE("CHORD_ROW_CLOSED matches dense closure on a mixed mesh", "[ES4][ES4So
                       4 * sizeof(su2double)) == 0);
 }
 
+TEST_CASE("J1C adds the closure Laplacian to the implicit flow matrix", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
+  const std::string mesh = "es4_j1c_mixed.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  constexpr auto variant = ES4_VARIANT::CHORD_ROW_CLOSED;
+  constexpr double fixFactor = 2.75;
+  const auto options = MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\nCENTRAL_JACOBIAN_FIX_FACTOR= 2.75\n";
+  const auto onOptions = options + "JST_ES4_CLOSURE_JACOBIAN= YES\n";
+  const auto offOptions = options + "JST_ES4_CLOSURE_JACOBIAN= NO\n";
+  const bool implicit = GENERATE(true, false);
+  Fixture off(mesh, offOptions, true, true, Field::Nonuniform, false, false, false, true, false, true, implicit);
+  Fixture on(mesh, onOptions, true, true, Field::Nonuniform, false, false, false, true, false, true, implicit);
+  REQUIRE(on.config->GetJST_ES4_Closure_Jacobian());
+  REQUIRE_FALSE(off.config->GetJST_ES4_Closure_Jacobian());
+  off.Assemble();
+  on.Assemble();
+
+  const auto n = off.geometry->GetnPoint();
+  REQUIRE(on.flow->GetESFourthClosure().size() >= 2);
+  for (auto i = 0ul; i < n; ++i)
+    CHECK(std::memcmp(on.flow->LinSysRes.GetBlock(i), off.flow->LinSysRes.GetBlock(i), sizeof(Row)) == 0);
+  if (!implicit) return;
+
+  Fixture baseline(mesh, options, true, true, Field::Nonuniform, false, false, false, true, false, true);
+  REQUIRE_FALSE(baseline.config->GetJST_ES4_Closure_Jacobian());
+  baseline.Assemble();
+  const auto lines = ReferenceClosure(off, Graph(off, variant));
+  REQUIRE(lines.size() == on.flow->GetESFourthClosure().size());
+  std::vector<unsigned> destinations(n);
+  std::vector<su2double> expected(n * n);
+  for (const auto& line : lines) {
+    const auto b = line.b, k = line.k, k2 = line.k2;
+    const auto weight = fixFactor * line.a * line.a;
+    for (const auto point : {b, k, k2}) ++destinations[point];
+    for (const auto& edge : {std::make_pair(b, k), std::make_pair(k, k2)}) {
+      const auto i = edge.first, j = edge.second;
+      REQUIRE(on.flow->Jacobian.GetBlock(i, j) != nullptr);
+      REQUIRE(on.flow->Jacobian.GetBlock(j, i) != nullptr);
+      expected[i * n + i] += 2.0 * weight;
+      expected[j * n + j] += 2.0 * weight;
+      expected[i * n + j] -= 2.0 * weight;
+      expected[j * n + i] -= 2.0 * weight;
+    }
+  }
+  REQUIRE(*std::max_element(destinations.begin(), destinations.end()) >= 2);
+  for (auto i = 0ul; i < n; ++i) {
+    Block rowSum{};
+    double rowScale = 0.0;
+    auto check = [&](unsigned long j) {
+      const auto* no = off.flow->Jacobian.GetBlock(i, j);
+      const auto* def = baseline.flow->Jacobian.GetBlock(i, j);
+      const auto* yes = on.flow->Jacobian.GetBlock(i, j);
+      REQUIRE(no != nullptr);
+      REQUIRE(def != nullptr);
+      REQUIRE(yes != nullptr);
+      CHECK(std::memcmp(no, def, 16 * sizeof(*no)) == 0);
+      Block ref{};
+      for (auto v = 0u; v < 16; v += 5) ref[v] = expected[i * n + j];
+      CheckBlockDelta(on, off, i, j, ref, ref, false);
+      for (auto v = 0u; v < 16; ++v) {
+        rowSum[v] += su2double(yes[v]) - su2double(no[v]);
+        rowScale += std::abs(yes[v]) + std::abs(no[v]);
+      }
+    };
+    check(i);
+    off.flow->Jacobian.ForEachOffDiagColumn(i, check);
+    for (const auto sum : rowSum)
+      CHECK(std::abs(sum) <= 32 * std::numeric_limits<su2mixedfloat>::epsilon() * rowScale);
+  }
+}
+
 TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID order", "[ES4][ES4Solver]") {
   using namespace es4test;
   if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
@@ -13808,8 +13883,13 @@ TEST_CASE("CHORD_ROW fourth difference agrees between SA and laminar flow", "[ES
 
 TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solver]") {
   using V = ES4_VARIANT;
-  auto error = CConfig::GetJST_ES4_VariantError;
+  auto error = [](V variant, bool entropyFourth, bool weakWall, TURB_MODEL turbulence, bool closureJacobian = false) {
+    return CConfig::GetJST_ES4_VariantError(variant, entropyFourth, weakWall, turbulence, closureJacobian);
+  };
   CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
+  const auto* withoutVariant = error(V::NONE, false, false, TURB_MODEL::NONE, true);
+  REQUIRE(withoutVariant != nullptr);
+  CHECK(std::string(withoutVariant).find("JST_ES4_CLOSURE_JACOBIAN") != std::string::npos);
   for (const auto variant : {V::REFERENCE_STATE_J, V::DIAGONAL_MATCH, V::TENSOR_WEIGHTS,
                              V::WALL_LINEAR_GHOST, V::LEGACY_JACOBIAN, V::LINEARIZED_STATE_MAP, V::CHORD_ROW,
                              V::CHORD_ROW_CLOSED}) {
@@ -13817,7 +13897,15 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
     REQUIRE(message != nullptr);
     CHECK(std::string(message).find("JST_ENTROPY_FOURTH_DIFFERENCE") != std::string::npos);
     CHECK(error(variant, true, true, TURB_MODEL::NONE) == nullptr);
+    const auto* closure = error(variant, true, true, TURB_MODEL::NONE, true);
+    if (variant == V::CHORD_ROW_CLOSED) {
+      CHECK(closure == nullptr);
+    } else {
+      REQUIRE(closure != nullptr);
+      CHECK(std::string(closure).find("JST_ES4_CLOSURE_JACOBIAN") != std::string::npos);
+    }
   }
+  CHECK(error(V::CHORD_ROW_CLOSED, true, false, TURB_MODEL::SA, true) == nullptr);
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
   REQUIRE(wall != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);

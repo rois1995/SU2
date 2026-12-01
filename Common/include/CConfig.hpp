@@ -101,6 +101,7 @@ private:
   bool BC_Wall_Entropy_P1;     /*!< \brief Entropy stable weak no-slip walls: closure C plus the SIPG penalty in entropy variables. */
   bool P1_Wall_Forces;         /*!< \brief Wall forces, Cf and heat flux from the boundary fluxes of the P1 entropy walls. */
   bool JST_Weak_Wall_Diss;     /*!< \brief JST fourth-order term off on edges that leave a weak no-slip wall (P1_WALL_DISSIPATION.md). */
+  bool JST_ES4_Closure_Jacobian;  /*!< \brief Add the implicit CHORD_ROW_CLOSED Jacobian surrogate. */
   ES4_VARIANT JST_ES4_Variant; /*!< \brief JST_ES4_VARIANT: ES4 diagnostic variant, NONE by default (ES4_DIAG_SWITCHES_PLAN.md). */
   bool JST_Entropy_Fourth;    /*!< \brief Use A^T J A w for the fine-grid JST fourth difference. */
   bool MMS_Source_Dual_Quad;   /*!< \brief MMS source integrated over the actual dual cell (moved or median), not s(x_i)|V_i|. */
@@ -10192,7 +10193,9 @@ public:
   /*! \brief Return the selected ES4 diagnostic variant. */
   ES4_VARIANT GetJST_ES4_Variant() const { return JST_ES4_Variant; }
   /*! \brief Return the ES4 variant error text or nullptr. Shared by config validation and the unit test. */
-  static const char* GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall, TURB_MODEL turbulence);
+  static const char* GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall,
+                                             TURB_MODEL turbulence, bool closureJacobian);
+  bool GetJST_ES4_Closure_Jacobian() const { return JST_ES4_Closure_Jacobian; }
   bool GetJST_Entropy_Fourth() const { return JST_Entropy_Fourth; }
   bool GetJST_Entropy_Fourth(unsigned iMesh) const { return iMesh == MESH_0 && GetJST_Entropy_Fourth(); }
   bool GetJST_Entropy_Fourth_Pairs(unsigned iMesh) const {

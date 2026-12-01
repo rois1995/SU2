@@ -1869,13 +1869,15 @@ void CConfig::SetConfig_Options() {
    * NONE uses standard ES4. REFERENCE_STATE_J uses q = J(u_ref) x with the volume mean state (laminar only).
    * LINEARIZED_STATE_MAP uses q = T_i (A U)_i and the legacy JST surrogate Jacobian (laminar only).
    * CHORD_ROW uses the entropy-midpoint chord row and the legacy JST surrogate Jacobian (laminar or SA).
-   * CHORD_ROW_CLOSED adds the true-edge boundary closure with the same Jacobian. It requires one MPI rank,
+   * CHORD_ROW_CLOSED adds the true-edge boundary closure and uses the same Jacobian by default. It requires one MPI rank,
    * one OpenMP thread, and no weak-wall nodes when JST_WEAK_WALL_DISSIPATION is enabled.
    * DIAGONAL_MATCH uses q_i = rho_i J_i x_i with rho_i = C_i/(S_i^2 + Q_i).
    * TENSOR_WEIGHTS uses directed true-edge weights from a nodal tensor fit of chi.
    * WALL_LINEAR_GHOST uses w_g = 2 w_k - w_m in the first interior rows and needs JST_WEAK_WALL_DISSIPATION= YES.
    * LEGACY_JACOBIAN uses the ES4 residual with the legacy JST surrogate Jacobian. \ingroup Config \default NONE */
   addEnumOption("JST_ES4_VARIANT", JST_ES4_Variant, ES4_Variant_Map, ES4_VARIANT::NONE);
+  /*!\brief JST_ES4_CLOSURE_JACOBIAN: add the true-edge closure Jacobian surrogate in implicit CHORD_ROW_CLOSED. */
+  addBoolOption("JST_ES4_CLOSURE_JACOBIAN", JST_ES4_Closure_Jacobian, false);
   /*!\brief MMS_SOURCE_DUAL_QUADRATURE \n DESCRIPTION: Verification only. The manufactured source of node i is the integral of s over the dual cell V_i of the residual (moved dual of MOD_CENTROIDS, or median), by a 7-point degree-5 rule on the sub-triangles node / edge midpoint / element dual point, instead of s(x_i)|V_i|. The flux residual of a vertex scheme is the integral of div F over V_i, so the one-point rule puts an error of size grad(s).(xbar_i - x_i)|V_i| in each node, with xbar_i the centroid of V_i; on the moved dual xbar_i - x_i jumps with the element shape. Steady, 2D, fine grid, no grid motion. \ingroup Config \default false */
   addBoolOption("MMS_SOURCE_DUAL_QUADRATURE", MMS_Source_Dual_Quad, false);
   /*!\brief P1_WALL_FORCES \n DESCRIPTION: Output only. Wall forces from the boundary fluxes of the scheme instead of the nodal values: the friction force is the weighted SIPG traction -Fhat of BC_WALL_ENTROPY_P1 per wall vertex (consistency and penalty terms, moved shares and mixed sub-simplex weights included, without the adjoint term), skin friction its tangential part over the vertex area, heat flux its energy part over the vertex area; the pressure force is the closure C pressure at the entropy projected face points on BC_WALL_ENTROPY_P1 walls and, with BC_ENTROPY_P1, on Euler walls. The nodal values are kept as the history fields *_NODAL and the surface fields SKIN_FRICTION_NODAL, HEAT_FLUX_NODAL. Needs BC_WALL_ENTROPY_P1 in viscous runs, BC_ENTROPY_P1 in inviscid runs (closure C pressure force of the Euler walls), static meshes, no FIXED_CL_MODE. \ingroup Config \default false */
@@ -6371,7 +6373,9 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
 }
 
 const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall,
-                                            TURB_MODEL turbulence) {
+                                             TURB_MODEL turbulence, bool closureJacobian) {
+  if (closureJacobian && variant != ES4_VARIANT::CHORD_ROW_CLOSED)
+    return "JST_ES4_CLOSURE_JACOBIAN: needs JST_ES4_VARIANT= CHORD_ROW_CLOSED.";
   if (variant == ES4_VARIANT::NONE) return nullptr;
   if (!entropyFourth) return "JST_ES4_VARIANT: needs JST_ENTROPY_FOURTH_DIFFERENCE= YES.";
   if (variant == ES4_VARIANT::WALL_LINEAR_GHOST && !weakWall)
@@ -6412,6 +6416,7 @@ void CConfig::CheckP1FluxOptions() const {
   if (JST_Weak_Wall_Diss) active.push_back("JST_WEAK_WALL_DISSIPATION");
   if (JST_Entropy_Fourth) active.push_back("JST_ENTROPY_FOURTH_DIFFERENCE");
   if (JST_ES4_Variant != ES4_VARIANT::NONE) active.push_back("JST_ES4_VARIANT");
+  if (JST_ES4_Closure_Jacobian) active.push_back("JST_ES4_CLOSURE_JACOBIAN");
   if (SST_Energy_Consistent) active.push_back("SST_ENERGY_CONSISTENT");
   if (P1_Wall_Forces) active.push_back("P1_WALL_FORCES");
   if (Visc_P1_Entropy_Moved) active.push_back("VISC_P1_ENTROPY_MOVED");
@@ -6816,7 +6821,8 @@ void CConfig::CheckP1FluxOptions() const {
           SU2_MPI::Error(name + "not available for the custom marker " + Marker_PyCustom[iMarker] + ".", CURRENT_FUNCTION);
     }
   }
-  if (const auto* error = GetJST_ES4_VariantError(JST_ES4_Variant, JST_Entropy_Fourth, JST_Weak_Wall_Diss, Kind_Turb_Model))
+  if (const auto* error = GetJST_ES4_VariantError(JST_ES4_Variant, JST_Entropy_Fourth, JST_Weak_Wall_Diss,
+                                                  Kind_Turb_Model, JST_ES4_Closure_Jacobian))
     SU2_MPI::Error(error, CURRENT_FUNCTION);
   if (JST_Entropy_Fourth) {
     const string name = "JST_ENTROPY_FOURTH_DIFFERENCE: ";
