@@ -3081,3 +3081,14 @@ rev 8 written 19:38 (inherit the optimizer memory model; guard whole PatchWork);
 rev 9 written 19:43; Codex pass 9 started
 rev 10 written 19:48; Codex pass 10 started
 ZR1 design RELEASED 19:51: Codex pass 10 'No blocker: release' on rev 10 (blockers per pass 11/8/5/4/3/3/3/1/1/0). Plan sha in ZR1/inputs/ZR1_PLAN.sha256. Next: source check (R4), implementation, fixtures, gates of section 4.
+ZR1 gate 4.5 round 1 (21:07): B8/B9 319 s vs A8/A9 280.5/283.5 s, H 65 = 65; diagnosis D1: all 535 contact refusals are the box-only remote screen, all at rank-border regions (design flaw of rev 10 step 14b, R5 cause in the proposal). Rev 11: exact remote predicate as the pass-end verifier; Codex pass 11 started.
+rev 12 written 21:11; Codex pass 12 started
+rev 13 written 21:13; Codex pass 13 started
+rev 13 written 21:15; Codex pass 13 started
+USER 2026-12-01 21:23: going to sleep; continue autonomously, do not stop for questions; goal = supersede the old engine completely so that BL is implemented directly on the new core.
+ZR1 gate 4.5 round 2 + D2-D5 (22:22): rev 13 H 51, slower; D5 count rule H 46; engine time after core unchanged in all variants -> rev 14: opt-in key + count rule; Codex pass 14 started
+rev 15 written 22:27; Codex pass 15 started
+rev 16 written 22:44; Codex pass 16 started
+rev 17 written 22:48; Codex pass 17 started
+rev 18 written 22:51; Codex pass 18 started
+ZR1 implementation committed 22:53 (design rev 18 released at Codex pass 18; opt-in ADAP_NATIVE_LOCAL_PATCH default NO; fixtures pass; gates 4 and 5 pending)

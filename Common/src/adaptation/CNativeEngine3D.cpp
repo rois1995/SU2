@@ -322,6 +322,8 @@ std::array<Face, 4> Faces(const Cell& c) {
            {v[0].id,v[1].id,v[3].id}, {v[0].id,v[2].id,v[1].id}}};
 }
 constexpr size_t AtlasScratchBytes=16u<<20;
+}  // namespace
+// Shared with the local core's patch repair (ZR1); the definition is unchanged.
 void RetainPhysicalCoverage(Patch& patch) {
   std::set<Face> faces;std::set<Edge> edges;
   for(auto face:patch.surface){std::rotate(face.v.begin(),std::min_element(face.v.begin(),face.v.end()),face.v.end());faces.insert(face.v);
@@ -329,6 +331,7 @@ void RetainPhysicalCoverage(Patch& patch) {
   for(auto it=patch.coverage.faces.begin();it!=patch.coverage.faces.end();)if(!faces.count(it->first))it=patch.coverage.faces.erase(it);else ++it;
   for(auto it=patch.coverage.traces.begin();it!=patch.coverage.traces.end();)if(!edges.count(it->first))it=patch.coverage.traces.erase(it);else ++it;
 }
+namespace {
 Patch GeometryPatch(const Imported& imported,const PlanarReference* geometry=nullptr) {
   Patch patch;
   for (const auto& row : imported.cells) {

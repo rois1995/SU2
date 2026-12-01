@@ -17,6 +17,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace SU2NativeLocal3D {
@@ -52,6 +53,16 @@ constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
 constexpr unsigned CapSweepLimit = 4;
 constexpr size_t CapRingLimit = 16;
 constexpr size_t CapEvaluations = 160;
+// Patch repair (design ZR1): a small patch around an off-surface or bad boundary cell is optimised as a whole by the
+// engine optimizer and installed only when the whole patch is better. The coupled boundary step needs <= 64 cells,
+// and ValidatePrescribedInterface bounds a replacement by MaximumReplacementCells.
+constexpr size_t PatchSeedCells = 64;
+constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
+constexpr size_t PatchAttemptsPerPass = 80;
+constexpr size_t PatchOptimizerWork = 200;
+constexpr size_t PatchCacheEntries = 8 * SU2Native3D::MaximumReplacementCells;
+constexpr Id PatchTemporaryIds = Id(1) << 60;
+constexpr size_t PatchTraceBytes = size_t(64) << 10;
 
 Face OrientedFace(Vertices vertices, unsigned face);
 class SurfaceGeometry;
@@ -77,6 +88,12 @@ struct CoreOptions {
   bool distance_error_cut = false;
   bool outward_collapses = false;
   bool cap_repair = false;
+  // Patch repair (ZR1). patch_skip: the pass runs without it (the border moves after the pass); patch_only: the
+  // pass runs only the patch step, its check and its report. patch_memo: refused regions of one RunLocalCore call.
+  bool patch_repair = false, patch_skip = false, patch_only = false;
+  std::unordered_set<uint64_t>* patch_memo = nullptr;
+  // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
+  unsigned patch_test_refusal = 0;
 };
 
 struct PointRow {
@@ -202,6 +219,30 @@ struct CapCounters {
 void PrintCapFields(std::ostream&, const CapCounters&);
 void CheckCapWriteBack(const Owned& owned, const CapCounters& caps);
 
+/*! Result of one patch attempt (ZR1 2.6). MemoSkip is a region refused earlier in the same RunLocalCore call. */
+enum class PatchRefusal {
+  None, MemoSkip, TooBig, TracesBig, Params, NoGeometry, SubError, NoChange, Traces, Interface, RemovedFixed, Memory,
+  Long, Prepare, Exact, Contact, Geometry, NoGain, WorseBad
+};
+constexpr size_t PatchRefusalCount = static_cast<size_t>(PatchRefusal::WorseBad) + 1;
+
+/*! Print-only counters of the patch step of one pass (row NATIVE3D_LOCAL_PATCH); no decision reads them. */
+struct PatchCounters {
+  size_t seeds_off = 0, seeds_bad = 0, attempts = 0, capped = 0, accepted = 0;
+  std::array<size_t, PatchRefusalCount> refused{};
+  size_t off_before = 0, off_after = 0, bad_before = 0, bad_after = 0, cells = 0, coupled = 0;
+  uint64_t atlas_work = 0;
+  double optimizer_seconds = 0;
+};
+void PrintPatchFields(std::ostream&, const PatchCounters&);
+
+/*! One undo step of a surface geometry trial (ZR1 2.7), written before its Accept changes the geometry. */
+struct SurfaceTrialStep {
+  Id id = 0;
+  bool support_inserted = false, coordinate_inserted = false;
+  size_t pending_points = 0, pending_traces = 0, pending_erased = 0, local_splits = 0;
+};
+
 struct PassStats : SweepCounters {
   SurfaceCounters surface;
   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
@@ -216,6 +257,7 @@ struct PassStats : SweepCounters {
          blocked_wall = 0;
   size_t four_surface_cells = 0;
   CapCounters caps;
+  PatchCounters patch;
   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
   bool limit = false;
@@ -333,9 +375,13 @@ class Mesh {
   static size_t ArrayBytes(size_t cells);
   static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
   static const size_t BytesPerCell;
+  /*! ZR1 2.1: the bytes one patch holds in the adapter (scope) and with the optimizer's coupled window (reserve). */
+  static size_t PatchScopeBytes();
+  static size_t PatchReserveBytes();
 
  private:
   friend struct SurfaceFixtureAccess;
+  friend class PatchRepair;
   struct PhysicalFace {
     Slot cell;
     unsigned face;
@@ -422,8 +468,12 @@ class Mesh {
   bool CollapseNear(Slot seed, size_t cell_limit);
   void RepairRounds(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
 
+  // `physical` (ZR1 2.6a): the oriented faces with bindings that replace every physical face of the cavity.
   Plan Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
-               const std::vector<ReplacedFace>& replaced = {}) const;
+               const std::vector<ReplacedFace>& replaced = {},
+               const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
+  void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                 RemoteSurface* remote);
   Plan CollapsePlan(Slot remove, Slot keep) const;
   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
   static double SmallestAltitude(Point a, Point b, Point c);

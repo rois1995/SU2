@@ -312,12 +312,25 @@ size_t RemoteSurface::Bytes() const {
 bool RemoteSurface::Near(const ContactBox& box) {
   if (!data_) return false;
   Query(data_->tree.get(), box, data_->hits);
+  // The filter stays on the face boxes [0, n): with full_cells the tree indexes the larger cell boxes, which
+  // contain the face boxes, so the hits that pass this filter are the same as without them.
   return std::any_of(data_->hits.begin(), data_->hits.end(),
                      [&](size_t hit) { return Meets(box, data_->boxes[hit]); });
 }
 
+bool RemoteSurface::Disjoint(const Cell& cell) {
+  if (!data_) return true;
+  const auto n = data_->rows.size();
+  if (data_->boxes.size() != 2 * n) throw std::logic_error("Native local remote surface has no cell boxes.");
+  const auto box = BoundsOf(cell);
+  Query(data_->tree.get(), box, data_->hits);
+  for (auto hit : data_->hits)
+    if (Meets(box, data_->boxes[n + hit]) && !ConformingDisjoint(cell, data_->rows[hit].cell)) return false;
+  return true;
+}
+
 RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margin, MemoryBudget& budget,
-                                   size_t caller, bool report) {
+                                   size_t caller, bool report, bool full_cells) {
   RemoteSurface result;
   const auto start = Clock(report);
   size_t count = 0;
@@ -335,7 +348,9 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
   received.erase(std::remove_if(received.begin(), received.end(),
                                 [&](const auto& row) { return row.source == world.rank; }), received.end());
   const auto n = received.size();
-  const auto rows_boxes = Add(sizeof(RemoteSurface::Data), transfer_memory::Bytes(received), Mul(n, sizeof(ContactBox)));
+  // With full_cells the box vector holds the face boxes [0, n) and the grown cell boxes [n, 2n).
+  const auto box_count = full_cells ? Mul(2, n) : n;
+  const auto rows_boxes = Add(sizeof(RemoteSurface::Data), transfer_memory::Bytes(received), Mul(box_count, sizeof(ContactBox)));
   Admit(world, budget, Add(caller, rows_boxes, TreePeak(n)), result.peak_bytes_);
   ContactStep(world, [&] {
     result.data_ = std::make_unique<RemoteSurface::Data>();
@@ -344,17 +359,20 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
     std::sort(data.rows.begin(), data.rows.end(), [](const auto& a, const auto& b) {
       return std::tie(a.source, a.cell.id, a.face) < std::tie(b.source, b.cell.id, b.face);
     });
-    data.boxes.reserve(n);
-    for (const auto& row : data.rows) {
-      auto box = BoundsOf(row.cell, row.face);
+    data.boxes.reserve(box_count);
+    const auto grown = [margin](ContactBox box) {
       const auto infinity = std::numeric_limits<double>::infinity();
       for (unsigned i = 0; i < 3; ++i) {
         box[i] = std::nextafter(box[i] - margin, -infinity);
         box[i + 3] = std::nextafter(box[i + 3] + margin, infinity);
       }
-      data.boxes.push_back(box);
-    }
-    data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[i]; });
+      return box;
+    };
+    for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell, row.face)));
+    if (full_cells)
+      for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell)));
+    const size_t first = full_cells ? n : 0;
+    data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[first + i]; });
     data.hits.reserve(n);
     data.reservation = Add(rows_boxes, TreeBytes(data.tree), transfer_memory::Bytes(data.hits),
                            n > 200 ? GrowthBound(n, 2 * sizeof(unsigned long)) : 0);

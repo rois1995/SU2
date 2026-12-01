@@ -383,4 +383,6 @@ EngineResult Repair(World& world, const Owned& accepted, const std::vector<Donor
 std::pair<size_t, size_t> GeometryCounts(const Patch& patch, const PlanarReference& geometry,
                                          double strict_tolerance, SU2NativeGeometry::AtlasBudget& atlas_budget,
                                          uint64_t& measured_faces, std::set<Edge>* failed_edges = nullptr);
+/*! Keeps only the coverage records of the patch's physical faces and their edges (in place). */
+void RetainPhysicalCoverage(Patch& patch);
 }  // namespace SU2Native3D

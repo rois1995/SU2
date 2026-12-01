@@ -197,6 +197,7 @@ size_t BoundaryCoverageBytes(const BoundaryCoverage& c) {
     n=transfer_memory::Add(n,BaryBytes(p.first),BaryBytes(p.last),RatioBytes(p.end));}
   return n;
 }
+size_t EdgeTraceBytes(const EdgeTrace& trace){return TraceBytes(trace);}
 size_t BoundaryAtlasBytes(const BoundaryCoverage& c,const MobilityPolicy& p) {SU2NativeBoundary2D::RecordStream out;WriteAtlas(out,c,p);return out.Size();}
 std::vector<char> EncodeBoundaryAtlas(const BoundaryCoverage& c,const MobilityPolicy& p,size_t ceiling,size_t caller) {
   const auto size=BoundaryAtlasBytes(c,p),need=transfer_memory::Add(caller,BoundaryCoverageBytes(c),size);
@@ -1551,7 +1552,12 @@ struct PlanarReference::ParameterView {
     if(!accepted->Geometry().Admissible(p.binding,p.node.p))throw std::invalid_argument("Private boundary point violates its geometry binding.");
     const auto key=PointKey(p.node.p);const auto old=coordinates.find(key);
     if(old!=coordinates.end()&&old->second!=p.node.id)throw std::invalid_argument("Private boundary coordinates have conflicting identities.");
-    const auto before=local.find(p.node.id);if(before!=local.end())coordinates.erase(PointKey(before->second.node.p));
+    const auto before=local.find(p.node.id);
+    // ZR1: inside a patch scope a new identity is bounded before any mutation, so a refused insertion leaves the view
+    // unchanged; elsewhere the legacy order (insert, then Bound) stays.
+    if(patch_view_bound&&before==local.end()&&local.size()+pending.size()+1>8*MaximumReplacementCells)
+      throw std::length_error("Private boundary parameter workspace exhausted.");
+    if(before!=local.end())coordinates.erase(PointKey(before->second.node.p));
     local[p.node.id]=p;coordinates[key]=p.node.id;Bound();
   }
 };
@@ -1668,8 +1674,12 @@ void PlanarReference::ExportParameters(Patch& patch,AtlasBudget* reservation)con
   for(const auto& row:patch.coverage.faces)if(!faces.count(row.first))throw std::invalid_argument("Private atlas has an extraneous face descriptor.");
   for(const auto& row:patch.coverage.traces)if(!edges.count(row.first))throw std::invalid_argument("Private atlas has an extraneous edge descriptor.");
   auto copy=[&](const BoundaryCoverage& source){
-    for(const auto& face:faces){const auto record=source.faces.find(face);if(record!=source.faces.end())patch.coverage.faces.emplace(*record);}
-    for(const auto& edge:edges){const auto record=source.traces.find(edge);if(record!=source.traces.end())patch.coverage.traces.emplace(*record);}
+    // Inside a local-core patch scope (ZR1) try_emplace never copies a record whose key is already present; outside
+    // it the legacy emplace stays. Both store the same record.
+    for(const auto& face:faces){const auto record=source.faces.find(face);if(record==source.faces.end())continue;
+      if(patch_view_bound)patch.coverage.faces.try_emplace(record->first,record->second);else patch.coverage.faces.emplace(*record);}
+    for(const auto& edge:edges){const auto record=source.traces.find(edge);if(record==source.traces.end())continue;
+      if(patch_view_bound)patch.coverage.traces.try_emplace(record->first,record->second);else patch.coverage.traces.emplace(*record);}
   };
   copy(parameter_view->coverage);copy(parameter_view->accepted->Coverage());
   if(EntityGeometry()) {

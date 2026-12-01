@@ -1,0 +1,2721 @@
+diff --git a/Common/include/CConfig.hpp b/Common/include/CConfig.hpp
+index 9188df6ffb..770ffec6a8 100644
+--- a/Common/include/CConfig.hpp
++++ b/Common/include/CConfig.hpp
+@@ -1321,6 +1321,7 @@ private:
+   bool Adap_Native_Repartition = false;     /*!< \brief Cost-weighted native working partition, independent of CFD. */
+   bool Adap_Native_Local_Core = false;      /*!< \brief Run fixed-surface local remeshing before the native 3D engine. */
+   bool Adap_Native_Local_Surface = false;   /*!< \brief Split native 3D surface edges in the local core. */
++  bool Adap_Native_Local_Patch = false;     /*!< \brief Run the patch optimizer in the native 3D local core (ZR1, opt-in). */
+   string Adap_Native_Symmetry_Reference; /*!< \brief Explicit audited initial Cartesian symmetry reference file. */
+   bool Adap_Surface = true;                 /*!< \brief The remesher may change the boundary (surface) mesh. */
+   ADAP_REMESHER Kind_Adap_Remesher=ADAP_REMESHER::MMG; /*!< \brief Opt-in native backend; MMG remains default. */
+@@ -10498,6 +10499,7 @@ public:
+   /*! \brief Use the optional native 3D local volume core. */
+   bool GetAdap_Native_Local_Core(void) const { return Adap_Native_Local_Core; }
+   bool GetAdap_Native_Local_Surface(void) const { return Adap_Native_Local_Surface; }
++  bool GetAdap_Native_Local_Patch(void) const { return Adap_Native_Local_Patch; }
+   /*! Explicit native3D working-storage ceiling in bytes; zero retains default/automatic policies. */
+   size_t GetAdap_Native_MemoryLimit() const { return size_t(Adap_Native_MemoryLimit)*(size_t(1)<<20); }
+   /*! Whole-job process peak RSS ceiling in bytes; zero disables refusal. */
+diff --git a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+index f70c95ea3b..05fde90186 100644
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+@@ -31,6 +31,11 @@ struct BoundaryPoint {
+ };
+ using BoundaryPoints=std::map<Id,BoundaryPoint>;
+ size_t BoundaryCoverageBytes(const SU2NativeGeometry::BoundaryCoverage&);
++/*! ZR1: true while a local-core patch scope is open on this thread; then a private view bounds a new parameter row
++ *  before it mutates (ZR1-29). Without a patch scope the legacy insertion order is kept. */
++inline thread_local bool patch_view_bound = false;
++/*! Deep payload bytes of one trace record, the per-trace measure that BoundaryCoverageBytes sums. */
++size_t EdgeTraceBytes(const SU2NativeGeometry::EdgeTrace&);
+ size_t BoundaryAtlasBytes(const SU2NativeGeometry::BoundaryCoverage&,const SU2NativeGeometry::MobilityPolicy&);
+ std::vector<char> EncodeBoundaryAtlas(const SU2NativeGeometry::BoundaryCoverage&,const SU2NativeGeometry::MobilityPolicy&,
+                                     size_t ceiling=SIZE_MAX,size_t caller_bytes=0);
+diff --git a/Common/include/adaptation/CNativeEngine3D.hpp b/Common/include/adaptation/CNativeEngine3D.hpp
+index c6580921cc..6cb3f7d745 100644
+--- a/Common/include/adaptation/CNativeEngine3D.hpp
++++ b/Common/include/adaptation/CNativeEngine3D.hpp
+@@ -383,4 +383,6 @@ EngineResult Repair(World& world, const Owned& accepted, const std::vector<Donor
+ std::pair<size_t, size_t> GeometryCounts(const Patch& patch, const PlanarReference& geometry,
+                                          double strict_tolerance, SU2NativeGeometry::AtlasBudget& atlas_budget,
+                                          uint64_t& measured_faces, std::set<Edge>* failed_edges = nullptr);
++/*! Keeps only the coverage records of the patch's physical faces and their edges (in place). */
++void RetainPhysicalCoverage(Patch& patch);
+ }  // namespace SU2Native3D
+diff --git a/Common/include/adaptation/CNativeLocalContact3D.hpp b/Common/include/adaptation/CNativeLocalContact3D.hpp
+index 5f1dcc1fdf..63409a35b3 100644
+--- a/Common/include/adaptation/CNativeLocalContact3D.hpp
++++ b/Common/include/adaptation/CNativeLocalContact3D.hpp
+@@ -58,9 +58,12 @@ class RemoteSurface {
+   RemoteSurface& operator=(RemoteSurface&&) noexcept;
+   size_t Bytes() const;
+   bool Near(const ContactBox&);
++  // ZR1 step 14b: exact disjointness of a fresh cell from every remote physical-face owner whose grown cell box
++  // meets it (only for a set gathered with full_cells; the pass-end verifier stays the authority).
++  bool Disjoint(const SU2Native3D::Cell&);
+ 
+  private:
+-  friend RemoteSurface GatherRemoteSurface(World&, const Owned&, double, MemoryBudget&, size_t, bool);
++  friend RemoteSurface GatherRemoteSurface(World&, const Owned&, double, MemoryBudget&, size_t, bool, bool);
+   friend void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
+   struct Data;
+   std::unique_ptr<Data> data_;
+@@ -84,7 +87,9 @@ struct PassContactCheck {
+   size_t verify_cells = 0, verify_candidates = 0, verify_calls = 0;
+   double seconds_gather = 0, seconds_verify = 0;
+ };
+-RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report);
++// full_cells (ZR1): also keep the grown full-cell box of each row and index those, for RemoteSurface::Disjoint.
++RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report,
++                                  bool full_cells = false);
+ PassContactCheck VerifyPassContact(World&, const Owned&, MemoryBudget&, size_t caller, bool report);
+ void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
+ void PrintPassContactFields(std::ostream&, const PassContactCheck&);
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 9e6ee5bbd8..d7eee73817 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -17,6 +17,7 @@
+ #include <optional>
+ #include <set>
+ #include <string>
++#include <unordered_set>
+ #include <vector>
+ 
+ namespace SU2NativeLocal3D {
+@@ -52,6 +53,16 @@ constexpr double CapCosine = 0.86602540378443864676;  // cos(30 deg)
+ constexpr unsigned CapSweepLimit = 4;
+ constexpr size_t CapRingLimit = 16;
+ constexpr size_t CapEvaluations = 160;
++// Patch repair (design ZR1): a small patch around an off-surface or bad boundary cell is optimised as a whole by the
++// engine optimizer and installed only when the whole patch is better. The coupled boundary step needs <= 64 cells,
++// and ValidatePrescribedInterface bounds a replacement by MaximumReplacementCells.
++constexpr size_t PatchSeedCells = 64;
++constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
++constexpr size_t PatchAttemptsPerPass = 80;
++constexpr size_t PatchOptimizerWork = 200;
++constexpr size_t PatchCacheEntries = 8 * SU2Native3D::MaximumReplacementCells;
++constexpr Id PatchTemporaryIds = Id(1) << 60;
++constexpr size_t PatchTraceBytes = size_t(64) << 10;
+ 
+ Face OrientedFace(Vertices vertices, unsigned face);
+ class SurfaceGeometry;
+@@ -77,6 +88,12 @@ struct CoreOptions {
+   bool distance_error_cut = false;
+   bool outward_collapses = false;
+   bool cap_repair = false;
++  // Patch repair (ZR1). patch_skip: the pass runs without it (the border moves after the pass); patch_only: the
++  // pass runs only the patch step, its check and its report. patch_memo: refused regions of one RunLocalCore call.
++  bool patch_repair = false, patch_skip = false, patch_only = false;
++  std::unordered_set<uint64_t>* patch_memo = nullptr;
++  // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
++  unsigned patch_test_refusal = 0;
+ };
+ 
+ struct PointRow {
+@@ -202,6 +219,30 @@ struct CapCounters {
+ void PrintCapFields(std::ostream&, const CapCounters&);
+ void CheckCapWriteBack(const Owned& owned, const CapCounters& caps);
+ 
++/*! Result of one patch attempt (ZR1 2.6). MemoSkip is a region refused earlier in the same RunLocalCore call. */
++enum class PatchRefusal {
++  None, MemoSkip, TooBig, TracesBig, Params, NoGeometry, SubError, NoChange, Traces, Interface, RemovedFixed, Memory,
++  Long, Prepare, Exact, Contact, Geometry, NoGain, WorseBad
++};
++constexpr size_t PatchRefusalCount = static_cast<size_t>(PatchRefusal::WorseBad) + 1;
++
++/*! Print-only counters of the patch step of one pass (row NATIVE3D_LOCAL_PATCH); no decision reads them. */
++struct PatchCounters {
++  size_t seeds_off = 0, seeds_bad = 0, attempts = 0, capped = 0, accepted = 0;
++  std::array<size_t, PatchRefusalCount> refused{};
++  size_t off_before = 0, off_after = 0, bad_before = 0, bad_after = 0, cells = 0, coupled = 0;
++  uint64_t atlas_work = 0;
++  double optimizer_seconds = 0;
++};
++void PrintPatchFields(std::ostream&, const PatchCounters&);
++
++/*! One undo step of a surface geometry trial (ZR1 2.7), written before its Accept changes the geometry. */
++struct SurfaceTrialStep {
++  Id id = 0;
++  bool support_inserted = false, coordinate_inserted = false;
++  size_t pending_points = 0, pending_traces = 0, pending_erased = 0, local_splits = 0;
++};
++
+ struct PassStats : SweepCounters {
+   SurfaceCounters surface;
+   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
+@@ -216,6 +257,7 @@ struct PassStats : SweepCounters {
+          blocked_wall = 0;
+   size_t four_surface_cells = 0;
+   CapCounters caps;
++  PatchCounters patch;
+   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
+   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
+   bool limit = false;
+@@ -333,9 +375,13 @@ class Mesh {
+   static size_t ArrayBytes(size_t cells);
+   static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
+   static const size_t BytesPerCell;
++  /*! ZR1 2.1: the bytes one patch holds in the adapter (scope) and with the optimizer's coupled window (reserve). */
++  static size_t PatchScopeBytes();
++  static size_t PatchReserveBytes();
+ 
+  private:
+   friend struct SurfaceFixtureAccess;
++  friend class PatchRepair;
+   struct PhysicalFace {
+     Slot cell;
+     unsigned face;
+@@ -422,8 +468,12 @@ class Mesh {
+   bool CollapseNear(Slot seed, size_t cell_limit);
+   void RepairRounds(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+ 
++  // `physical` (ZR1 2.6a): the oriented faces with bindings that replace every physical face of the cavity.
+   Plan Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
+-               const std::vector<ReplacedFace>& replaced = {}) const;
++               const std::vector<ReplacedFace>& replaced = {},
++               const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
++  void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                 RemoteSurface* remote);
+   Plan CollapsePlan(Slot remove, Slot keep) const;
+   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
+   static double SmallestAltitude(Point a, Point b, Point c);
+diff --git a/Common/include/adaptation/CNativeLocalSurface3D.hpp b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+index c2943ff0c4..d57f77914e 100644
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -8,8 +8,10 @@
+ 
+ #include "CNativeLocalCore3D.hpp"
+ #include "CNativeBoundaryParameters3D.hpp"
++#include "CNativeBoundary3D.hpp"
+ #include <memory>
+ #include <optional>
++#include <stdexcept>
+ 
+ namespace SU2NativeLocal3D {
+ using SU2Native3D::BoundaryPoint;
+@@ -36,6 +38,12 @@ struct SurfacePlacement {
+   bool Accepted() const { return refusal == SurfaceRefusal::None; }
+ };
+ 
++/*! While open, one patch's live bytes are part of every geometry query's baseline (ZR1 2.4, 2.7). */
++class SurfacePatchScope {
++ public:
++  virtual ~SurfacePatchScope() = default;
++};
++
+ class SurfaceGeometry {
+  public:
+   virtual ~SurfaceGeometry() = default;
+@@ -55,6 +63,19 @@ class SurfaceGeometry {
+   virtual void Remove(Id) = 0;
+   virtual bool OnEntityFace(const SurfaceFace&) const = 0;
+   virtual bool WithinTolerance(const SurfaceFace&) = 0;
++
++  // Patch repair (ZR1 2.7). A geometry without patch support returns no parameter context, so every patch is
++  // refused before its trial; its scope is a no-op and it never sees a trial.
++  virtual const BoundaryPoint* Find(Id) const { return nullptr; }
++  virtual const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const { return nullptr; }
++  virtual std::unique_ptr<SurfacePatchScope> OpenPatchScope(size_t /*live*/) { return nullptr; }
++  virtual std::unique_ptr<SU2Native3D::PlanarReference> PatchParameters(const SU2Native3D::Patch&) { return nullptr; }
++  /*! A trial journals each Accept so that EndTrial(false) undoes them without allocation; Remove is refused. */
++  virtual void ReserveTrial(size_t) { throw std::logic_error("Native local surface trials are not supported."); }
++  virtual void BeginTrial() { throw std::logic_error("Native local surface trials are not supported."); }
++  virtual void EndTrial(bool) { throw std::logic_error("Native local surface trials are not supported."); }
++  /*! Records a physical skin edit with no point edit, so the surface state is rebuilt (ZR1-12). */
++  virtual void MarkSkinChanged() {}
+ };
+ 
+ class SurfaceQueryScratch {
+@@ -99,8 +120,17 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
+   void Remove(Id) override;
+   bool OnEntityFace(const SurfaceFace&) const override;
+   bool WithinTolerance(const SurfaceFace&) override;
+-  const BoundaryPoint* Find(Id) const;
+-  const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const;
++  const BoundaryPoint* Find(Id) const override;
++  const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const override;
++  std::unique_ptr<SurfacePatchScope> OpenPatchScope(size_t live) override;
++  std::unique_ptr<SU2Native3D::PlanarReference> PatchParameters(const SU2Native3D::Patch&) override;
++  void ReserveTrial(size_t points) override;
++  void BeginTrial() override;
++  void EndTrial(bool keep) override;
++  void MarkSkinChanged() override;
++  size_t SkinEdits() const;
++  /*! Sizes of the pending rows the next Exchange sends: points, removals, traces, erased traces (observation only). */
++  std::array<size_t, 4> PendingCounts() const;
+   size_t ResidentBytes() const;
+   size_t PeakBytes() const;
+   void SetCallerBytes(size_t);
+@@ -113,12 +143,14 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
+ 
+  private:
+   struct Impl;
++  class PatchScope;
+   std::unique_ptr<Impl> impl_;
+ };
+ 
+ size_t SurfaceAtlasIntegerBits();
+ SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry&, const SurfaceEdits&, size_t ceiling, size_t caller,
+                                      bool report = true);
++// skin_edits_reduced: the rank-agreed patch step ran (ZR1), so face-only skin edits also ask for a rebuild.
+ SurfaceStateResult BuildSurfaceState(World&, const Owned&, const StateSurfaceGeometry&, MemoryBudget&, size_t caller,
+-                                     bool report = true);
++                                     bool report = true, bool skin_edits_reduced = false);
+ }  // namespace SU2NativeLocal3D
+diff --git a/Common/include/adaptation/CNativeOptimize3D.hpp b/Common/include/adaptation/CNativeOptimize3D.hpp
+index a611095caf..be8d789101 100644
+--- a/Common/include/adaptation/CNativeOptimize3D.hpp
++++ b/Common/include/adaptation/CNativeOptimize3D.hpp
+@@ -39,6 +39,11 @@ struct OptimizeOptions {
+    *  (census, bad-cell list, re-checks) use it instead of re-measuring every cell per sweep; fresh candidates are
+    *  always measured. Returns false when unknown. */
+   std::function<bool(Id, double&, double&)> mesh_quality;
++  /*! ZR1: an operation whose result would leave the private mesh with more cells than this is refused
++   *  (report.rejected_cells), in this optimizer and in its nested coupled optimizer. Default: no cap. */
++  size_t maximum_cells = SIZE_MAX;
++  /*! ZR1: false keeps the caller's timer phase; Run then opens only its QualityOptimization scope. */
++  bool phase_scope = true;
+ };
+ struct OptimizeReport {
+   size_t sweeps = 0, trials = 0, edge_removals = 0, face_swaps = 0, collapses = 0, moves = 0;
+@@ -46,6 +51,7 @@ struct OptimizeReport {
+   size_t length_removals = 0, long_edges_seen = 0;    // O1L: interior edges > 1.8 removed by swaps
+   size_t rejected_orientation = 0, rejected_interface = 0, rejected_quality = 0, rejected_edge = 0, rejected_frozen = 0;
+   size_t rejected_validity = 0;  // a fresh cell without exact positive orientation or finite measured shape
++  size_t rejected_cells = 0;     // ZR1: refused by OptimizeOptions::maximum_cells
+   size_t shell_insertions = 0, neighbourhood_insertions = 0, length_insertions = 0;  // O7 / O8 / O7L (DC-13)
+   size_t placements = 0, placement_refusals = 0;   // placement searches; proposals refused by the exact checks
+   uint64_t placement_evaluations = 0;              // Placement probes before candidate certification.
+diff --git a/Common/src/CConfig.cpp b/Common/src/CConfig.cpp
+index 295a1e2a43..4ff8ca7035 100644
+--- a/Common/src/CConfig.cpp
++++ b/Common/src/CConfig.cpp
+@@ -3374,6 +3374,8 @@ void CConfig::SetConfig_Options() {
+   addBoolOption("ADAP_NATIVE_REPARTITION", Adap_Native_Repartition, false);
+   addBoolOption("ADAP_NATIVE_LOCAL_CORE", Adap_Native_Local_Core, false);
+   addBoolOption("ADAP_NATIVE_LOCAL_SURFACE", Adap_Native_Local_Surface, false);
++  /*!\brief ADAP_NATIVE_LOCAL_PATCH \n DESCRIPTION: Run the patch optimizer in the native 3D local core (requires ADAP_NATIVE_LOCAL_SURFACE= YES). \n DEFAULT: NO \ingroup Config*/
++  addBoolOption("ADAP_NATIVE_LOCAL_PATCH", Adap_Native_Local_Patch, false);
+   addUnsignedLongOption("ADAP_NATIVE_RANKS", Adap_Native_Ranks, 0);
+   addUnsignedLongOption("ADAP_NATIVE_MEMORY_LIMIT", Adap_Native_MemoryLimit, 0);
+   addUnsignedLongOption("ADAP_NATIVE_JOB_MEMORY_LIMIT", Adap_Native_Job_MemoryLimit, 0);
+@@ -6517,6 +6519,8 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
+     SU2_MPI::Error("ADAP_NATIVE_LOCAL_CORE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+   if (Adap_Native_Local_Surface && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+     SU2_MPI::Error("ADAP_NATIVE_LOCAL_SURFACE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
++  if (Adap_Native_Local_Patch && !Adap_Native_Local_Surface)
++    SU2_MPI::Error("ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.", CURRENT_FUNCTION);
+ 
+   if (Adap_Native_Ranks > static_cast<unsigned long>(size))
+     SU2_MPI::Error("ADAP_NATIVE_RANKS cannot exceed the CFD communicator size.", CURRENT_FUNCTION);
+diff --git a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+index 81667dc7e3..893e673829 100644
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -197,6 +197,7 @@ size_t BoundaryCoverageBytes(const BoundaryCoverage& c) {
+     n=transfer_memory::Add(n,BaryBytes(p.first),BaryBytes(p.last),RatioBytes(p.end));}
+   return n;
+ }
++size_t EdgeTraceBytes(const EdgeTrace& trace){return TraceBytes(trace);}
+ size_t BoundaryAtlasBytes(const BoundaryCoverage& c,const MobilityPolicy& p) {SU2NativeBoundary2D::RecordStream out;WriteAtlas(out,c,p);return out.Size();}
+ std::vector<char> EncodeBoundaryAtlas(const BoundaryCoverage& c,const MobilityPolicy& p,size_t ceiling,size_t caller) {
+   const auto size=BoundaryAtlasBytes(c,p),need=transfer_memory::Add(caller,BoundaryCoverageBytes(c),size);
+@@ -1551,7 +1552,12 @@ struct PlanarReference::ParameterView {
+     if(!accepted->Geometry().Admissible(p.binding,p.node.p))throw std::invalid_argument("Private boundary point violates its geometry binding.");
+     const auto key=PointKey(p.node.p);const auto old=coordinates.find(key);
+     if(old!=coordinates.end()&&old->second!=p.node.id)throw std::invalid_argument("Private boundary coordinates have conflicting identities.");
+-    const auto before=local.find(p.node.id);if(before!=local.end())coordinates.erase(PointKey(before->second.node.p));
++    const auto before=local.find(p.node.id);
++    // ZR1: inside a patch scope a new identity is bounded before any mutation, so a refused insertion leaves the view
++    // unchanged; elsewhere the legacy order (insert, then Bound) stays.
++    if(patch_view_bound&&before==local.end()&&local.size()+pending.size()+1>8*MaximumReplacementCells)
++      throw std::length_error("Private boundary parameter workspace exhausted.");
++    if(before!=local.end())coordinates.erase(PointKey(before->second.node.p));
+     local[p.node.id]=p;coordinates[key]=p.node.id;Bound();
+   }
+ };
+@@ -1668,8 +1674,12 @@ void PlanarReference::ExportParameters(Patch& patch,AtlasBudget* reservation)con
+   for(const auto& row:patch.coverage.faces)if(!faces.count(row.first))throw std::invalid_argument("Private atlas has an extraneous face descriptor.");
+   for(const auto& row:patch.coverage.traces)if(!edges.count(row.first))throw std::invalid_argument("Private atlas has an extraneous edge descriptor.");
+   auto copy=[&](const BoundaryCoverage& source){
+-    for(const auto& face:faces){const auto record=source.faces.find(face);if(record!=source.faces.end())patch.coverage.faces.emplace(*record);}
+-    for(const auto& edge:edges){const auto record=source.traces.find(edge);if(record!=source.traces.end())patch.coverage.traces.emplace(*record);}
++    // Inside a local-core patch scope (ZR1) try_emplace never copies a record whose key is already present; outside
++    // it the legacy emplace stays. Both store the same record.
++    for(const auto& face:faces){const auto record=source.faces.find(face);if(record==source.faces.end())continue;
++      if(patch_view_bound)patch.coverage.faces.try_emplace(record->first,record->second);else patch.coverage.faces.emplace(*record);}
++    for(const auto& edge:edges){const auto record=source.traces.find(edge);if(record==source.traces.end())continue;
++      if(patch_view_bound)patch.coverage.traces.try_emplace(record->first,record->second);else patch.coverage.traces.emplace(*record);}
+   };
+   copy(parameter_view->coverage);copy(parameter_view->accepted->Coverage());
+   if(EntityGeometry()) {
+diff --git a/Common/src/adaptation/CNativeEngine3D.cpp b/Common/src/adaptation/CNativeEngine3D.cpp
+index 63d5d63b70..0f0f4a2c97 100644
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -322,6 +322,8 @@ std::array<Face, 4> Faces(const Cell& c) {
+            {v[0].id,v[1].id,v[3].id}, {v[0].id,v[2].id,v[1].id}}};
+ }
+ constexpr size_t AtlasScratchBytes=16u<<20;
++}  // namespace
++// Shared with the local core's patch repair (ZR1); the definition is unchanged.
+ void RetainPhysicalCoverage(Patch& patch) {
+   std::set<Face> faces;std::set<Edge> edges;
+   for(auto face:patch.surface){std::rotate(face.v.begin(),std::min_element(face.v.begin(),face.v.end()),face.v.end());faces.insert(face.v);
+@@ -329,6 +331,7 @@ void RetainPhysicalCoverage(Patch& patch) {
+   for(auto it=patch.coverage.faces.begin();it!=patch.coverage.faces.end();)if(!faces.count(it->first))it=patch.coverage.faces.erase(it);else ++it;
+   for(auto it=patch.coverage.traces.begin();it!=patch.coverage.traces.end();)if(!edges.count(it->first))it=patch.coverage.traces.erase(it);else ++it;
+ }
++namespace {
+ Patch GeometryPatch(const Imported& imported,const PlanarReference* geometry=nullptr) {
+   Patch patch;
+   for (const auto& row : imported.cells) {
+diff --git a/Common/src/adaptation/CNativePredicates3D.cpp b/Common/src/adaptation/CNativePredicates3D.cpp
+index d12e2fcb9e..e94c869d65 100644
+--- a/Common/src/adaptation/CNativePredicates3D.cpp
++++ b/Common/src/adaptation/CNativePredicates3D.cpp
+@@ -448,17 +448,20 @@ static bool SharedSimplexSeparated(const Cell& a, const Cell& b, const std::arra
+     }
+     return true;
+   };
+-  std::vector<Ref> extra;
+-  for (size_t i = 0; i < na; ++i) extra.push_back({0, ua[i]});
+-  for (size_t j = 0; j < nb; ++j) extra.push_back({1, ub[j]});
++  // At most four unshared vertices per cell: a fixed array keeps this query free of heap scratch (ZR1-24);
++  // the enumeration order is the one of the former vector.
++  std::array<Ref, 8> extra{};
++  size_t extras = 0;
++  for (size_t i = 0; i < na; ++i) extra[extras++] = {0, ua[i]};
++  for (size_t j = 0; j < nb; ++j) extra[extras++] = {1, ub[j]};
+   if (k == 3) return separates({Ref{0, sa[0]}, Ref{0, sa[1]}, Ref{0, sa[2]}});
+   if (k == 2) {
+-    for (const auto& x : extra) if (separates({Ref{0, sa[0]}, Ref{0, sa[1]}, x})) return true;
++    for (size_t i = 0; i < extras; ++i) if (separates({Ref{0, sa[0]}, Ref{0, sa[1]}, extra[i]})) return true;
+     return false;
+   }
+   if (k == 1) {
+-    for (size_t i = 0; i < extra.size(); ++i)
+-      for (size_t j = i + 1; j < extra.size(); ++j)
++    for (size_t i = 0; i < extras; ++i)
++      for (size_t j = i + 1; j < extras; ++j)
+         if (separates({Ref{0, sa[0]}, extra[i], extra[j]})) return true;
+     return false;
+   }
+diff --git a/Common/src/adaptation/native_engine3d/MeshOptimizer.cpp b/Common/src/adaptation/native_engine3d/MeshOptimizer.cpp
+index e4e28ef4d7..7714f42174 100644
+--- a/Common/src/adaptation/native_engine3d/MeshOptimizer.cpp
++++ b/Common/src/adaptation/native_engine3d/MeshOptimizer.cpp
+@@ -591,6 +591,14 @@ class MeshOptimizer {
+     changed = true;
+     Bound();
+   }
++  // ZR1: a caller cell cap refuses an operation that would leave the private mesh larger than the cap.
++  // The default cap (SIZE_MAX) never refuses, so callers without a cap see no change.
++  bool WithinCellCap(size_t old_cells, size_t fresh_cells) {
++    if (options.maximum_cells == SIZE_MAX) return true;
++    if (mesh.size() - old_cells + fresh_cells <= options.maximum_cells) return true;
++    ++report.rejected_cells;
++    return false;
++  }
+   // Caches a pure-shape refusal up to the existing entry bound.
+   void RememberRejectedSmooth(Id p) {
+     if (!options.cache_entries) return;
+@@ -1006,6 +1014,7 @@ bool MeshOptimizer::RemoveInteriorRing(const std::vector<Id>& shell, const std::
+       return false;
+     }
+     if (!Interface(shell, fresh)) return false;
++    if (!WithinCellCap(shell.size(), fresh.size())) return false;
+     Commit(shell, fresh);
+     ++(lengthDriven ? report.length_removals : report.edge_removals);
+     return true;
+@@ -1048,6 +1057,7 @@ bool MeshOptimizer::FaceSwap(const Face& f) {
+     return false;
+   }
+   if (!Interface(both, fresh)) return false;
++  if (!WithinCellCap(both.size(), fresh.size())) return false;
+   Commit(both, fresh);
+   ++report.face_swaps;
+   return true;
+@@ -2237,6 +2247,7 @@ bool MeshOptimizer::FlipBoundaryRing(const std::vector<Id>& shell, const std::ve
+     }
+     std::map<Face, FacetBinding> added;
+     if (!BoundaryReplacement(shell, fresh, faces, faces[0].binding, added)) return false;
++    if (!WithinCellCap(shell.size(), fresh.size())) return false;
+     Commit(shell, fresh, UINT64_MAX, added);
+     ++report.boundary_flips;
+     return true;
+@@ -2435,6 +2446,7 @@ bool MeshOptimizer::CertifyConeReplacement(const std::vector<Id>& old, const std
+     ++report.placement_refusals;
+     return false;
+   }
++  if (!WithinCellCap(old.size(), fresh.size())) return false;
+   ++next_node;
+   Commit(old, fresh);
+   ++(kind == Insert::Shell           ? report.shell_insertions
+@@ -2560,6 +2572,7 @@ bool MeshOptimizer::ShellBoundary(Id id) {
+       return false;
+     }
+   }
++  if (!WithinCellCap(shell.size(), fresh.cells.size())) return false;
+   return CommitShellBoundary(shell, fresh, geometry, bindings);
+ }
+ // Publishes the certified boundary shell and refreshes the parameter overlay.
+@@ -2667,6 +2680,7 @@ void MeshOptimizer::AccountNested(const OptimizeReport& n, bool selected) {
+     report.rejected_edge += n.rejected_edge;
+     report.rejected_frozen += n.rejected_frozen;
+     report.rejected_validity += n.rejected_validity;
++    report.rejected_cells += n.rejected_cells;
+     report.placements += n.placements;
+     report.placement_refusals += n.placement_refusals;
+     report.placement_evaluations += n.placement_evaluations;
+@@ -2806,6 +2820,8 @@ bool MeshOptimizer::PrepareCoupledBoundary(const std::vector<Id>& shell, Id a, I
+       throw std::logic_error("Coupled boundary candidate repeats a cell identity.");
+   }
+   if (pending.size() > MaximumReplacementCells) return false;
++  // The nested optimizer copies the cap, so the coupled result never grows past it either.
++  if (!WithinCellCap(mesh.size(), pending.size())) return false;
+   return OptimizeCoupledBoundary(all_ids, original, refined, pending, geometry, reason);
+ }
+ // Builds the private mesh patch with the original overlay and coverage order.
+@@ -2988,7 +3004,10 @@ bool MeshOptimizer::PublishCoupledBoundary(Owned& pending, Id node, Id cell, Pat
+ }
+ // Runs the original metric optimization sweep and reports the final census.
+ bool MeshOptimizer::Run() {
+-  SU2NativeTiming3D::PhaseScope quality_phase(SU2NativeTiming3D::Phase::Quality);
++  // A caller inside another phase (the local core's construction, ZR1) keeps its phase.
++  std::optional<SU2NativeTiming3D::PhaseScope> quality_phase;
++  if (options.phase_scope)
++    quality_phase.emplace(SU2NativeTiming3D::Phase::Quality, SU2NativeTiming3D::SourceSite{__builtin_FILE(), __builtin_LINE()});
+   SU2NativeTiming3D::Scope optimization_timer(SU2NativeTiming3D::Operation::QualityOptimization);
+   Index();
+ 
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 65a37de428..90604e27ef 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -920,6 +920,14 @@ struct RemeshRun {
+     std::cout << out.str() << std::flush;
+   }
+ 
++  void PrintLocalPatch(int rank, unsigned pass, const SU2NativeLocal3D::PatchCounters& counts) {
++    std::ostringstream out;
++    out << "NATIVE3D_LOCAL_PATCH rank=" << rank << " pass=" << pass;
++    SU2NativeLocal3D::PrintPatchFields(out, counts);
++    out << '\n';
++    std::cout << out.str() << std::flush;
++  }
++
+   void PrintLocalCap(int rank, unsigned pass, const SU2NativeLocal3D::CapSplitRow& row) {
+     std::ostringstream out;
+     out << std::setprecision(17) << "NATIVE3D_LOCAL_CAP rank=" << rank << " stage=" << stats.normalization_stages - 1
+@@ -1075,12 +1083,12 @@ struct RemeshRun {
+ 
+   bool InstallLocalSurface(ReferencePreparation& preparation, const Owned& working, WorkerTrial& trial,
+                            const SU2NativeLocal3D::StateSurfaceGeometry& surface, SU2NativeLocal3D::MemoryBudget& budget,
+-                           double exchange_seconds) {
++                           double exchange_seconds, bool patch_enabled) {
+     auto& workers = trial.workers;
+     const bool report = control.timings;
+     const auto rss = report ? CurrentRSS3D() : 0;
+     const auto caller_bytes = transfer_memory::Add(trial.kernel.caller_bytes, OwnedStorageBytes(working));
+-    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report);
++    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report, patch_enabled);
+     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+     if (result.state) {
+       std::shared_ptr<const PlanarReference> next;
+@@ -1136,7 +1144,16 @@ struct RemeshRun {
+ 
+     constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+     core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
+-    const unsigned passes = workers.size == 1 ? 1 : core::PassCount;
++    // Patch repair (ZR1 2.2): only with ADAP_NATIVE_LOCAL_PATCH= YES, and then ordinary mode S only, agreed by every
++    // rank. Without it, every mode keeps today's options and pass schedule.
++    // Opt-in (ZR1 rev 14): the reduction runs only when the key asks for it, so the default adds no collective.
++    const bool patch_enabled =
++        config.GetAdap_Native_Local_Patch() &&
++        workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
++    // With more ranks, a third pass repairs patches after the last border shift (ZR1 2.3).
++    const unsigned passes = workers.size == 1 ? 1 : core::PassCount + (patch_enabled ? 1 : 0);
++    std::optional<std::unordered_set<uint64_t>> patch_memo;  // refused regions of this call only (ZR1 2.8)
++    if (patch_enabled) patch_memo.emplace();
+     const bool report = control.timings;
+     const auto stage = stats.normalization_stages - 1;
+     double exchange_seconds = 0;
+@@ -1150,8 +1167,15 @@ struct RemeshRun {
+       options.outward_collapses = true;
+       options.cap_repair = true;
+     }
++    options.patch_repair = patch_enabled;
++    if (patch_enabled) options.patch_memo = &*patch_memo;
+     for (unsigned pass = 1; pass <= passes; ++pass) {
+       const double begin = report ? workers.seconds() : 0;
++      // Pass 1 skips the patches (the border moves after it); the last pass of three runs only the patches.
++      options.patch_skip = patch_enabled && passes > 1 && pass == 1;
++      options.patch_only = patch_enabled && passes > core::PassCount && pass == passes;
++      // The patch window is admitted at its peak together with the pass (ZR1 2.4).
++      const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
+       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
+       auto meeting = core::MeetBorderPoints(workers, working, budget, previous.Bytes(), report);
+       const auto held = transfer_memory::Add(kernel.caller_bytes, previous.Bytes(), meeting.Bytes());
+@@ -1167,7 +1191,7 @@ struct RemeshRun {
+       if (options.outward_collapses && workers.size > 1) {
+         const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
+         remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
+-                                                budget, caller, report));
++                                                budget, caller, report, patch_enabled));
+         if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
+       }
+       const auto screen_bytes = remote ? remote->Bytes() : 0;
+@@ -1175,15 +1199,17 @@ struct RemeshRun {
+       auto cell_limit = (kernel.memory_ceiling - kernel.caller_bytes) / (owned_row_bytes + core::Mesh::BytesPerCell);
+       size_t contact_bytes = 0;
+       if (options.outward_collapses) {
+-        const auto fixed = transfer_memory::Add(held, surface->ResidentBytes(), screen_bytes);
++        const auto fixed = transfer_memory::Add(held, surface->ResidentBytes(), screen_bytes, patch_bytes);
+         const auto per_cell = owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true);
+         const auto admission = core::AdmittedContactPass(kernel.memory_ceiling, fixed, per_cell);
+         cell_limit = admission.cell_limit;
+         bytes = cell_limit < working.size() ? SIZE_MAX : admission.peak_bytes;
+         contact_bytes = admission.contact_bytes;
+       } else if (surface) {
+-        bytes = transfer_memory::Add(bytes, surface->ResidentBytes(), core::Mesh::SurfaceArrayBytes(working.size(), true));
+-        cell_limit = (kernel.memory_ceiling - budget.caller_bytes) /
++        bytes = transfer_memory::Add(bytes, surface->ResidentBytes(), core::Mesh::SurfaceArrayBytes(working.size(), true),
++                                     patch_bytes);
++        const auto reserved = transfer_memory::Add(budget.caller_bytes, patch_bytes);
++        cell_limit = (kernel.memory_ceiling - std::min(kernel.memory_ceiling, reserved)) /
+                      (owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true));
+       }
+       budget.Require(workers, bytes, "Native local core arrays exceed working-storage admission.");
+@@ -1268,6 +1294,7 @@ struct RemeshRun {
+       const auto elected = workers.elect(local);
+       if (report && !local.Failed()) {
+         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
++        if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
+         if (surface) {
+           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
+           const auto scratch = counts.surface.query_scratch_max;
+@@ -1300,7 +1327,7 @@ struct RemeshRun {
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+       }
+ 
+-      if (passes > 1) {
++      if (passes > 1 && !options.patch_only) {
+         const bool lower = pass == 1;
+         const double shift_begin = report ? workers.seconds() : 0;
+         const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
+@@ -1330,7 +1357,7 @@ struct RemeshRun {
+         error("Unknown shifted mesh probe error");
+       }
+     }
+-    const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds);
++    const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds, patch_enabled);
+     return {installed, options.surface_collapses};
+   }
+ 
+diff --git a/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp b/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
+index dbd1002f67..6df3eb6849 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
+@@ -312,12 +312,25 @@ size_t RemoteSurface::Bytes() const {
+ bool RemoteSurface::Near(const ContactBox& box) {
+   if (!data_) return false;
+   Query(data_->tree.get(), box, data_->hits);
++  // The filter stays on the face boxes [0, n): with full_cells the tree indexes the larger cell boxes, which
++  // contain the face boxes, so the hits that pass this filter are the same as without them.
+   return std::any_of(data_->hits.begin(), data_->hits.end(),
+                      [&](size_t hit) { return Meets(box, data_->boxes[hit]); });
+ }
+ 
++bool RemoteSurface::Disjoint(const Cell& cell) {
++  if (!data_) return true;
++  const auto n = data_->rows.size();
++  if (data_->boxes.size() != 2 * n) throw std::logic_error("Native local remote surface has no cell boxes.");
++  const auto box = BoundsOf(cell);
++  Query(data_->tree.get(), box, data_->hits);
++  for (auto hit : data_->hits)
++    if (Meets(box, data_->boxes[n + hit]) && !ConformingDisjoint(cell, data_->rows[hit].cell)) return false;
++  return true;
++}
++
+ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margin, MemoryBudget& budget,
+-                                   size_t caller, bool report) {
++                                   size_t caller, bool report, bool full_cells) {
+   RemoteSurface result;
+   const auto start = Clock(report);
+   size_t count = 0;
+@@ -335,7 +348,9 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
+   received.erase(std::remove_if(received.begin(), received.end(),
+                                 [&](const auto& row) { return row.source == world.rank; }), received.end());
+   const auto n = received.size();
+-  const auto rows_boxes = Add(sizeof(RemoteSurface::Data), transfer_memory::Bytes(received), Mul(n, sizeof(ContactBox)));
++  // With full_cells the box vector holds the face boxes [0, n) and the grown cell boxes [n, 2n).
++  const auto box_count = full_cells ? Mul(2, n) : n;
++  const auto rows_boxes = Add(sizeof(RemoteSurface::Data), transfer_memory::Bytes(received), Mul(box_count, sizeof(ContactBox)));
+   Admit(world, budget, Add(caller, rows_boxes, TreePeak(n)), result.peak_bytes_);
+   ContactStep(world, [&] {
+     result.data_ = std::make_unique<RemoteSurface::Data>();
+@@ -344,17 +359,20 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
+     std::sort(data.rows.begin(), data.rows.end(), [](const auto& a, const auto& b) {
+       return std::tie(a.source, a.cell.id, a.face) < std::tie(b.source, b.cell.id, b.face);
+     });
+-    data.boxes.reserve(n);
+-    for (const auto& row : data.rows) {
+-      auto box = BoundsOf(row.cell, row.face);
++    data.boxes.reserve(box_count);
++    const auto grown = [margin](ContactBox box) {
+       const auto infinity = std::numeric_limits<double>::infinity();
+       for (unsigned i = 0; i < 3; ++i) {
+         box[i] = std::nextafter(box[i] - margin, -infinity);
+         box[i + 3] = std::nextafter(box[i + 3] + margin, infinity);
+       }
+-      data.boxes.push_back(box);
+-    }
+-    data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[i]; });
++      return box;
++    };
++    for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell, row.face)));
++    if (full_cells)
++      for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell)));
++    const size_t first = full_cells ? n : 0;
++    data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[first + i]; });
+     data.hits.reserve(n);
+     data.reservation = Add(rows_boxes, TreeBytes(data.tree), transfer_memory::Bytes(data.hits),
+                            n > 200 ? GrowthBound(n, 2 * sizeof(unsigned long)) : 0);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
+index 4687a92e52..6e85fa3572 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp
+@@ -164,7 +164,8 @@ void Mesh::BuildFaces(bool allow_border) {
+ }
+ 
+ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
+-                         const std::vector<ReplacedFace>& replaced) const {
++                         const std::vector<ReplacedFace>& replaced,
++                         const std::vector<std::pair<Face, FacetBinding>>* physical) const {
+   Plan plan;
+   plan.refusal = Refusal::Topology;
+   if (old.empty() || fresh.empty()) return plan;
+@@ -176,7 +177,8 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
+   for (auto slot : old) {
+     if (slot >= cells_.size() || !cells_[slot].live) return plan;
+     const auto& row = cells_[slot];
+-    if (replaced.empty() && Blocked(row.vertices)) {
++    // A patch (ZR1) keeps its unresolved vertices frozen in the optimizer and is judged as a whole.
++    if (replaced.empty() && !physical && Blocked(row.vertices)) {
+       plan.refusal = Refusal::Blocked;
+       return plan;
+     }
+@@ -191,6 +193,14 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
+     }
+   }
+ 
++  if (physical) {
++    // ZR1 2.6a: the given faces replace the cavity's physical skin; every other outer face must still match.
++    for (auto entry = outer.begin(); entry != outer.end();)
++      entry = entry->second.cell == Physical ? outer.erase(entry) : std::next(entry);
++    for (const auto& [face, binding] : *physical)
++      if (!outer.emplace(Sorted(face), OuterFace{Physical, 0, binding, FaceSign(face)}).second) return plan;
++  }
++
+   // Match the new oriented boundary. A split replaces each end in turn, and a collapse replaces
+   // only the removed end. A collapse parent on the edge disappears with its cell.
+   bool collapse_faces = false;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 3c5c997a35..515f65fc4c 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -489,14 +489,25 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+     for (const auto& row : cells_)
+       if (row.live && Margin(row.vertices) < BadMargin) ++stats.bad_in;
+   }
+-  // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
+-  if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+-  LengthWork(point_ids, cell_limit, stats);
+-  const auto quality_start = ReportClock(stats);
+-  QualityWork(point_ids, cell_limit, stats);
+-  if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
+-  // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+-  if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
++  // The patch step (ZR1) needs the surface geometry; a pass after which the border moves skips it.
++  const bool patch = options.patch_repair && !options.patch_skip && surface;
++  double quality_start = 0;
++  if (options.patch_only) {
++    // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports.
++    quality_start = ReportClock(stats);
++    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
++  } else {
++    // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
++    if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
++    LengthWork(point_ids, cell_limit, stats);
++    quality_start = ReportClock(stats);
++    QualityWork(point_ids, cell_limit, stats);
++    if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
++    // Patches run before the cap repair, so CAP1 writes back its own last edits.
++    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
++    // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
++    if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
++  }
+   const auto check_start = ReportClock(stats);
+   Check();
+   if (stats.report) {
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+new file mode 100644
+index 0000000000..420fff947b
+--- /dev/null
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -0,0 +1,1028 @@
++/*!
++ * \file CNativeLocalCore3DPatch.cpp
++ * \brief Patch repair of off-surface and bad boundary cells with the engine optimizer (design ZR1).
++ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
++ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
++ *
++ * Single core edits judged alone cannot remove the cells whose physical face lies off the curved reference; the
++ * engine removes them with its patch optimizer, mostly through a coupled boundary step. This step ports that repair
++ * into the core: for each cell with an off-surface physical face, and then for each bad cell with a free surface
++ * vertex, it copies a small patch, runs the engine optimizer on the copy (surface moves on the curved reference) and
++ * installs the result only if the WHOLE patch is better under the core's measures and passes every check of the
++ * engine's own patch caller and of the core. A refused patch leaves the core mesh, the surface geometry and the
++ * certificates as they were.
++ *
++ * Each patch runs in three stages:
++ *   A (pure)            copy, optimize, export, relabel, interface check, point staging and the core's checks;
++ *   B (geometry trial)  publish the new surface points in an undoable trial and screen the new faces;
++ *   C (commit)          keep the trial and replace the cells; no refusal after this point.
++ */
++#include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../include/adaptation/CNativeLocalContact3D.hpp"
++#include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../include/adaptation/CNativeOptimize3D.hpp"
++#include "../../../include/adaptation/CNativeEngine3D.hpp"
++#include "../../../include/adaptation/CNativeCavity3D.hpp"
++#include "../../../include/adaptation/CNativeMetricTransport3D.hpp"
++
++#include <unistd.h>
++
++#include <algorithm>
++#include <cstdlib>
++#include <map>
++#include <new>
++#include <optional>
++#include <ostream>
++#include <set>
++#include <stdexcept>
++#include <tuple>
++#include <typeinfo>
++
++namespace SU2NativeLocal3D {
++namespace {
++namespace cert = SU2Native3D::geometry_certificates;
++using SU2Native3D::Cell;
++using SU2NativeGeometry::BoundaryCoverage;
++using SU2NativeGeometry::EdgeTrace;
++using SU2NativeGeometry::ExactBary;
++using SU2NativeGeometry::ExactRatio;
++using transfer_memory::Add;
++using transfer_memory::Mul;
++using Ids = std::array<Id, 3>;
++
++// ---- Allocation failure (ZR1 2.6 step 8) -------------------------------------------------------------------------
++
++/*! Ends the job at once with a named reason. It allocates nothing, so it is safe inside a failed operator new, and
++ *  no catch block can turn the failure into a refused candidate or a cached score. */
++[[noreturn]] void PatchAllocationFailure() {
++  static const char line[] = "NATIVE3D_LOCAL_PATCH_ABORT reason=allocation_failure\n";
++  const auto written = ::write(2, line, sizeof(line) - 1);
++  (void)written;
++#ifdef HAVE_MPI
++  int initialized = 0;
++  MPI_Initialized(&initialized);
++  if (initialized) MPI_Abort(MPI_COMM_WORLD, 3);
++#endif
++  std::abort();
++}
++
++void PatchAllocationHandler() { PatchAllocationFailure(); }
++
++/*! Installs the abort handler for operator new for one patch step. The ranks are single-threaded (OMP 1). */
++class AllocationGuard {
++ public:
++  AllocationGuard() : previous_(std::set_new_handler(&PatchAllocationHandler)) {}
++  ~AllocationGuard() { std::set_new_handler(previous_); }
++  AllocationGuard(const AllocationGuard&) = delete;
++  AllocationGuard& operator=(const AllocationGuard&) = delete;
++
++ private:
++  std::new_handler previous_;
++};
++
++// ---- Exception classes (ZR1 2.6 step 8) --------------------------------------------------------------------------
++
++/*! Runs one geometry or optimizer call. Returns false when it threw a candidate refusal; rethrows the FATAL classes:
++ *  an admission denial (std::length_error), an optimizer reservation invariant (exactly std::logic_error) and an
++ *  explicit std::bad_alloc (handled at the step boundary). */
++template <class Call>
++bool CandidateCall(Call&& call) {
++  try {
++    call();
++    return true;
++  } catch (const std::bad_alloc&) {
++    throw;
++  } catch (const std::length_error&) {
++    throw;
++  } catch (const std::exception& error) {
++    if (typeid(error) == typeid(std::logic_error)) throw;
++    return false;
++  }
++}
++
++/*! A sticky reservation means the event's atlas work, deadline or geometry failed: the core step fails. */
++void CheckReservation(const SU2Native3D::PlanarReference& context) {
++  const auto* reservation = context.AtlasReservation();
++  if (!reservation) return;
++  if (reservation->work_exhausted || reservation->time_exhausted || !reservation->geometry_failure.empty())
++    throw std::length_error("Native local patch exhausted the surface geometry reservation.");
++}
++
++// ---- Faces, traces and the region hash -----------------------------------------------------------------------------
++
++/*! The oriented face rotated to start at its least id (ZR1-17), so a face gives the same samples in any cell order. */
++SurfaceFace Rotated(SurfaceFace face) {
++  std::rotate(face.v.begin(), std::min_element(face.v.begin(), face.v.end()), face.v.end());
++  return face;
++}
++
++bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face) {
++  const auto samples = geometry.Samples(face);
++  const double allowed = geometry.Limit(face);
++  return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
++}
++
++SurfaceEdge EdgeOf(Id a, Id b) { return {std::min(a, b), std::max(a, b)}; }
++
++bool SameRatio(const ExactRatio& a, const ExactRatio& b) {
++  return a.negative == b.negative && a.numerator == b.numerator && a.denominator == b.denominator;
++}
++
++bool SameBary(const ExactBary& a, const ExactBary& b) { return SameRatio(a.u, b.u) && SameRatio(a.v, b.v); }
++
++/*! Byte-for-byte equal traces, or both absent. */
++bool SameTrace(const EdgeTrace* a, const EdgeTrace* b) {
++  if (!a || !b) return !a && !b;
++  if (a->pieces.size() != b->pieces.size()) return false;
++  for (size_t i = 0; i < a->pieces.size(); ++i) {
++    const auto& x = a->pieces[i];
++    const auto& y = b->pieces[i];
++    if (x.facet != y.facet || !SameBary(x.first, y.first) || !SameBary(x.last, y.last) || !SameRatio(x.end, y.end))
++      return false;
++  }
++  return true;
++}
++
++/*! FNV-1a 64 over the bytes of the ids. */
++uint64_t Fnv1a(uint64_t hash, Id id) {
++  for (unsigned byte = 0; byte < sizeof(Id); ++byte) {
++    hash ^= (id >> (8 * byte)) & 0xff;
++    hash *= 1099511628211ULL;
++  }
++  return hash;
++}
++
++/*! Refusals that a later attempt on the same region would repeat (ZR1 2.8). Resource refusals are not remembered. */
++bool Remembered(PatchRefusal refusal) {
++  switch (refusal) {
++    case PatchRefusal::NoChange: case PatchRefusal::Interface: case PatchRefusal::Traces:
++    case PatchRefusal::RemovedFixed: case PatchRefusal::Long: case PatchRefusal::Prepare: case PatchRefusal::Exact:
++    case PatchRefusal::Contact: case PatchRefusal::Geometry: case PatchRefusal::NoGain: case PatchRefusal::WorseBad:
++    case PatchRefusal::SubError:
++      return true;
++    default:
++      return false;
++  }
++}
++
++template <class T>
++bool Contains(const std::vector<T>& rows, const T& value) {
++  return std::find(rows.begin(), rows.end(), value) != rows.end();
++}
++
++size_t Checked(size_t bytes) {
++  if (bytes == SIZE_MAX) throw std::length_error("Native local patch byte model overflows.");
++  return bytes;
++}
++}  // namespace
++
++// ---- The patch step ----------------------------------------------------------------------------------------------
++
++/*! Runs the patch step of one pass on one mesh (ZR1 2.5, 2.6). A friend of Mesh. */
++class PatchRepair {
++ public:
++  PatchRepair(Mesh& mesh, SurfaceGeometry& geometry, IdSequence& ids, size_t cell_limit, PassStats& stats,
++              RemoteSurface* remote)
++      : mesh_(mesh), geometry_(geometry), ids_(ids), cell_limit_(cell_limit), stats_(stats), counts_(stats.patch),
++        remote_(remote), report_(stats.report) {}
++
++  void Run();
++
++  static size_t StagingBytes();
++  static size_t ScopeBytes() {
++    constexpr auto cells = SU2Native3D::MaximumReplacementCells;
++    return Checked(Add(Mul(cells, 8192), Mul(Mul(8, cells), 64), StagingBytes()));
++  }
++  static size_t ReserveBytes() {
++    return Checked(Add(ScopeBytes(), Mul(Mul(2, SU2Native3D::MaximumReplacementCells), 8192)));
++  }
++
++ private:
++  /*! One seed row (ZR1 2.5 step 1): off-surface cells (class A) before bad surface cells (class B). */
++  struct Seed {
++    bool bad;
++    std::array<Id, 4> key;
++    Slot cell;
++    bool operator<(const Seed& other) const {
++      return std::tie(bad, key, cell) < std::tie(other.bad, other.key, other.cell);
++    }
++  };
++
++  /*! A physical face of the old patch or of the result, by rotated global ids and binding (the same-face rule). */
++  struct SkinFace {
++    Ids ids;
++    FacetBinding binding;
++    bool off = false;
++    bool Same(const SkinFace& other) const {
++      return ids == other.ids && binding.present == other.binding.present && binding.facet == other.binding.facet;
++    }
++  };
++
++  /*! A new surface point to publish: its exported parameters with the real id. */
++  using NewPoint = BoundaryPoint;
++
++  /*! The state of one patch from its region to its commit. */
++  struct Attempt {
++    // Stage A: the copy and the optimizer result.
++    std::vector<Slot> region;
++    uint64_t hash = 0;
++    SU2Native3D::Owned local;
++    SU2Native3D::Patch input, proposal;
++    std::vector<SU2Native3D::DonorCell> donors;
++    std::vector<SkinFace> old_faces, final_faces;
++    std::set<Id> old_skin;
++    size_t off_before = 0, bad_before = 0, off_after = 0, bad_after = 0;
++    SU2Native3D::OptimizeReport report;
++    // Relabel and staging.
++    std::map<Id, Id> real;  // temporary id -> real id
++    std::map<Id, Tensor> tensors;  // real id of a new point -> its sampled tensor
++    std::set<Id> live_skin;  // real ids on the final physical faces
++    std::vector<NewPoint> publish;
++    std::vector<Vertices> fresh;
++    std::vector<std::pair<Face, FacetBinding>> physical;
++    Mesh::Plan plan;
++    bool skin_changed = false;
++  };
++
++  /*! Undoes a refused patch: the open geometry trial, the certificate pushes of the trial and the staged point rows
++   *  (ZR1 2.6 steps 13 and 17). Every refusal and exception before the commit boundary closes it; the commit releases
++   *  it. Its undo never allocates. */
++  class Transaction {
++   public:
++    Transaction(Mesh& mesh, SurfaceGeometry& geometry) : mesh_(mesh), geometry_(geometry) {}
++    ~Transaction() { Undo(); }
++    Transaction(const Transaction&) = delete;
++    Transaction& operator=(const Transaction&) = delete;
++
++    void OpenPoints() {
++      points_open_ = true;
++      points_before_ = mesh_.points_.size();
++    }
++    /*! Stages one point row: a retired slot first (last first, as Split does), else an appended row. */
++    Slot Stage(const PointRow& row) {
++      auto& points = mesh_.points_;
++      if (!mesh_.free_points_.empty()) {
++        const auto slot = mesh_.free_points_.back();
++        mesh_.free_points_.pop_back();
++        taken_.push_back({slot, points[slot]});
++        points[slot] = row;
++        return slot;
++      }
++      if (points.size() == NoSlot) throw std::length_error("Too many native local core points.");
++      points.push_back(row);
++      return static_cast<Slot>(points.size() - 1);
++    }
++    void OpenTrial(size_t points) {
++      events_ = cert::active;
++      certificate_start_ = events_ ? events_->core.size() : 0;
++      geometry_.ReserveTrial(points);
++      geometry_.BeginTrial();
++      trial_open_ = true;
++    }
++    /*! The commit boundary: the trial is kept and the taken slots are consumed. */
++    void Keep() {
++      trial_open_ = false;
++      geometry_.EndTrial(true);
++      points_open_ = false;
++      taken_.clear();
++    }
++    void Undo() noexcept {
++      if (trial_open_) {
++        trial_open_ = false;
++        try {
++          geometry_.EndTrial(false);
++        } catch (...) {
++        }
++        if (events_ && events_->core.size() > certificate_start_) events_->core.resize(certificate_start_);
++      }
++      if (!points_open_) return;
++      points_open_ = false;
++      // Restore each taken slot's row and return the slots in their original order; then drop appended rows.
++      for (auto entry = taken_.rbegin(); entry != taken_.rend(); ++entry) {
++        mesh_.points_[entry->first] = entry->second;
++        mesh_.free_points_.push_back(entry->first);
++      }
++      taken_.clear();
++      mesh_.points_.erase(mesh_.points_.begin() + points_before_, mesh_.points_.end());
++    }
++
++   private:
++    Mesh& mesh_;
++    SurfaceGeometry& geometry_;
++    std::vector<std::pair<Slot, PointRow>> taken_;
++    size_t points_before_ = 0, certificate_start_ = 0;
++    cert::Event* events_ = nullptr;
++    bool points_open_ = false, trial_open_ = false;
++  };
++
++  std::vector<Seed> Seeds();
++  bool HasOffFace(Slot cell);
++  bool BadSurfaceCell(Slot cell) const;
++  bool Holds(const Seed& seed);
++  void Count(PatchRefusal refusal, const Attempt& patch);
++
++  PatchRefusal Repair(Slot seed);
++  bool Region(Slot seed, std::vector<Slot>& region) const;
++  bool CollectStars(const std::vector<Slot>& points, size_t bound, std::vector<Slot>& region) const;
++  uint64_t Hash(const std::vector<Slot>& region) const;
++  size_t LiveBytes() const;
++
++  // Stage A.
++  PatchRefusal Copy(Attempt& patch);
++  std::set<Id> Frozen(const Attempt& patch) const;
++  PatchRefusal Optimize(Attempt& patch);
++  PatchRefusal Propose(Attempt& patch, const SU2Native3D::PlanarReference& context);
++  bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
++  PatchRefusal Relabel(Attempt& patch);
++  PatchRefusal Interface(Attempt& patch) const;
++  void StageCells(Attempt& patch, Transaction& transaction);
++  PatchRefusal Screen(Attempt& patch);
++  bool RemovesFixedPoint(const Attempt& patch) const;
++  bool AddsLongEdge(const Attempt& patch) const;
++  void FinalFaces(Attempt& patch) const;
++  bool RemoteContact(const Attempt& patch);
++  Cell CellOf(const Vertices& vertices) const;
++  // Stage B and C.
++  PatchRefusal Trial(Attempt& patch, Transaction& transaction);
++  void Install(Attempt& patch, Transaction& transaction);
++  void UpdateSurfaceRows(const Attempt& patch, const std::set<Slot>& fixed_before);
++
++  Mesh& mesh_;
++  SurfaceGeometry& geometry_;
++  IdSequence& ids_;
++  size_t cell_limit_;
++  PassStats& stats_;
++  PatchCounters& counts_;
++  RemoteSurface* remote_;
++  bool report_;
++  std::optional<LocalContactIndex> index_;
++  std::optional<ContactContext> contact_;
++};
++
++size_t PatchRepair::StagingBytes() {
++  // Point rows and frozen rows of up to four new points per cell, the copied and staged cells with their faces, the
++  // trial journal and pending rows, and the input trace copy and retained proposal coverage (each bounded by the cap).
++  constexpr auto cells = PatchMaximumCells;
++  const auto per_point = Add(sizeof(PointRow), sizeof(Mesh::FrozenPoint));
++  const auto per_cell = Add(sizeof(OwnedCell), sizeof(DonorCell), sizeof(Vertices),
++                            Mul(4, Add(sizeof(Face), sizeof(FacetBinding))));
++  return Checked(Add(Mul(Mul(4, cells), per_point), Mul(cells, per_cell),
++                     Mul(Mul(2 * 4, cells), sizeof(SurfaceTrialStep)), Mul(2, PatchTraceBytes)));
++}
++
++size_t Mesh::PatchScopeBytes() { return PatchRepair::ScopeBytes(); }
++size_t Mesh::PatchReserveBytes() { return PatchRepair::ReserveBytes(); }
++
++void Mesh::PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                     RemoteSurface* remote) {
++  // The allocation guard covers the whole step: the seed list, the contact index and every patch.
++  const AllocationGuard guard;
++  try {
++    PatchRepair(*this, geometry, point_ids, cell_limit, stats, remote).Run();
++  } catch (const std::bad_alloc&) {
++    PatchAllocationFailure();  // An explicit bad_alloc never reaches the pass catch and its string formatting.
++  }
++}
++
++// ---- Seeds (ZR1 2.5) -----------------------------------------------------------------------------------------------
++
++void PatchRepair::Run() {
++  ++mesh_.sweep_;
++  const auto seeds = Seeds();
++  // One contact index for the step, as the surface collapse step builds it; the pass's contact admission covers it.
++  if (mesh_.options_.outward_collapses) {
++    index_.emplace(mesh_, ContactFreshLimit, report_ ? &stats_.surface : nullptr);
++    contact_.emplace(ContactContext{*index_, remote_});
++  }
++  size_t attempts = 0;
++  for (auto seed = seeds.begin(); seed != seeds.end(); ++seed) {
++    if (!Holds(*seed)) continue;
++    // Every attempt counts, including memo skips and oversized regions.
++    if (attempts == PatchAttemptsPerPass) {
++      if (report_) counts_.capped += seeds.end() - seed;
++      break;
++    }
++    ++attempts;
++    if (report_) ++counts_.attempts;
++    Repair(seed->cell);
++  }
++}
++
++std::vector<PatchRepair::Seed> PatchRepair::Seeds() {
++  std::vector<Seed> rows;
++  for (Slot cell = 0; cell < mesh_.cells_.size(); ++cell) {
++    if (!mesh_.cells_[cell].live) continue;
++    const auto key = mesh_.Key(mesh_.cells_[cell].vertices);
++    if (HasOffFace(cell)) {
++      rows.push_back({false, key, cell});
++      if (report_) ++counts_.seeds_off;
++    } else if (BadSurfaceCell(cell)) {
++      rows.push_back({true, key, cell});
++      if (report_) ++counts_.seeds_bad;
++    }
++  }
++  std::sort(rows.begin(), rows.end());
++  return rows;
++}
++
++bool PatchRepair::HasOffFace(Slot cell) {
++  const auto& row = mesh_.cells_[cell];
++  for (unsigned k = 0; k < 4; ++k)
++    if (row.neighbors[k] == Physical && OffSurface(geometry_, Rotated(mesh_.SurfaceFaceAt({cell, k})))) return true;
++  return false;
++}
++
++bool PatchRepair::BadSurfaceCell(Slot cell) const {
++  const auto& vertices = mesh_.cells_[cell].vertices;
++  const bool free_surface = std::any_of(vertices.begin(), vertices.end(), [this](Slot p) {
++    return mesh_.points_[p].surface && !mesh_.points_[p].border;
++  });
++  return free_surface && mesh_.Margin(vertices) < BadMargin;
++}
++
++bool PatchRepair::Holds(const Seed& seed) {
++  // Commit recycles slots, so a stored slot must still hold the same cell, and its class must still apply.
++  const auto& row = mesh_.cells_[seed.cell];
++  if (!row.live || mesh_.Key(row.vertices) != seed.key) return false;
++  return seed.bad ? BadSurfaceCell(seed.cell) : HasOffFace(seed.cell);
++}
++
++void PatchRepair::Count(PatchRefusal refusal, const Attempt& patch) {
++  if (!report_) return;
++  counts_.atlas_work += patch.report.atlas_work;
++  if (refusal != PatchRefusal::None) {
++    ++counts_.refused[static_cast<size_t>(refusal)];
++    return;
++  }
++  ++counts_.accepted;
++  counts_.off_before += patch.off_before;
++  counts_.off_after += patch.off_after;
++  counts_.bad_before += patch.bad_before;
++  counts_.bad_after += patch.bad_after;
++  counts_.cells += patch.region.size();
++  counts_.coupled += patch.report.boundary_flips;
++}
++
++// ---- One patch (ZR1 2.6) -------------------------------------------------------------------------------------------
++
++PatchRefusal PatchRepair::Repair(Slot seed) {
++  Attempt patch;
++  auto refusal = PatchRefusal::None;
++  auto* memo = mesh_.options_.patch_memo;
++  if (!Region(seed, patch.region)) {
++    refusal = PatchRefusal::TooBig;
++  } else {
++    patch.hash = Hash(patch.region);
++    if (memo && memo->count(patch.hash)) refusal = PatchRefusal::MemoSkip;
++  }
++  if (refusal != PatchRefusal::None) {
++    Count(refusal, patch);
++    return refusal;
++  }
++  // The scope charges the live core arrays and this patch from before any copy until the patch ends.
++  const auto scope = geometry_.OpenPatchScope(LiveBytes());
++  Transaction transaction(mesh_, geometry_);
++  refusal = Copy(patch);
++  if (refusal == PatchRefusal::None) refusal = Optimize(patch);
++  if (refusal == PatchRefusal::None) refusal = Relabel(patch);
++  if (refusal == PatchRefusal::None) refusal = Interface(patch);
++  if (refusal == PatchRefusal::None) {
++    transaction.OpenPoints();
++    StageCells(patch, transaction);
++    refusal = Screen(patch);
++  }
++  if (refusal == PatchRefusal::None && mesh_.options_.patch_test_refusal == 1) refusal = PatchRefusal::NoGain;
++  if (refusal == PatchRefusal::None) refusal = Trial(patch, transaction);
++  if (refusal == PatchRefusal::None) Install(patch, transaction);
++  transaction.Undo();  // A refused patch leaves the mesh and the geometry as they were; a no-op after Install.
++  if (memo && Remembered(refusal)) memo->insert(patch.hash);
++  Count(refusal, patch);
++  return refusal;
++}
++
++bool PatchRepair::Region(Slot seed, std::vector<Slot>& region) const {
++  // R1: the stars of the four seed vertices, kept when the coupled boundary step can still run on it (<= 64).
++  const auto& vertices = mesh_.cells_[seed].vertices;
++  if (!CollectStars(std::vector<Slot>(vertices.begin(), vertices.end()), PatchSeedCells, region)) {
++    // R2: only the stars of the seed's surface vertices, bounded by the replacement admission.
++    std::vector<Slot> surface;
++    for (auto p : vertices)
++      if (mesh_.points_[p].surface) surface.push_back(p);
++    if (!CollectStars(surface, PatchMaximumCells, region)) return false;
++  }
++  if (region.empty()) return false;
++  std::sort(region.begin(), region.end());
++  return true;
++}
++
++bool PatchRepair::CollectStars(const std::vector<Slot>& points, size_t bound, std::vector<Slot>& region) const {
++  // The traversal stops as soon as the union exceeds its bound, so a large star is never collected.
++  region.clear();
++  for (auto p : points) {
++    const auto start = mesh_.points_[p].incident;
++    if (start == NoSlot) continue;
++    std::vector<Slot> star{start};
++    for (size_t i = 0; i < star.size(); ++i) {
++      if (!Contains(region, star[i])) {
++        region.push_back(star[i]);
++        if (region.size() > bound) return false;
++      }
++      const auto& cell = mesh_.cells_[star[i]];
++      for (unsigned k = 0; k < 4; ++k) {
++        const auto n = cell.neighbors[k];
++        if (cell.vertices[k] == p || n < 0) continue;
++        if (!Contains(star, static_cast<Slot>(n))) star.push_back(static_cast<Slot>(n));
++      }
++    }
++  }
++  return true;
++}
++
++uint64_t PatchRepair::Hash(const std::vector<Slot>& region) const {
++  std::vector<std::array<Id, 4>> keys;
++  keys.reserve(region.size());
++  for (auto cell : region) keys.push_back(mesh_.Key(mesh_.cells_[cell].vertices));
++  std::sort(keys.begin(), keys.end());
++  uint64_t hash = 1469598103934665603ULL;
++  for (const auto& key : keys)
++    for (auto id : key) hash = Fnv1a(hash, id);
++  return hash;
++}
++
++size_t PatchRepair::LiveBytes() const {
++  // The live core arrays, as the surface collapse step charges them, and this adapter's own scope.
++  const auto capacity = mesh_.cells_.capacity();
++  return Add(Mesh::ArrayBytes(capacity), Mesh::SurfaceArrayBytes(capacity, false), ScopeBytes());
++}
++
++// ---- Stage A: copy (steps 3 and 4) ---------------------------------------------------------------------------------
++
++PatchRefusal PatchRepair::Copy(Attempt& patch) {
++  const auto& cells = mesh_.cells_;
++  const auto& points = mesh_.points_;
++  for (Id index = 0; index < patch.region.size(); ++index) {
++    const auto slot = patch.region[index];
++    OwnedCell row;
++    row.cell.id = index;
++    row.physical = mesh_.Bindings(slot);
++    row.sensor_present = true;
++    DonorCell donor;
++    donor.cell.id = index;
++    for (unsigned k = 0; k < 4; ++k) {
++      const auto& point = points[cells[slot].vertices[k]];
++      if (point.node.id >= PatchTemporaryIds) throw std::logic_error("Native local patch point id is reserved.");
++      row.cell.v[k] = donor.cell.v[k] = point.node;
++      row.sensor[k] = donor.sensor[k] = point.tensor;
++      if (cells[slot].neighbors[k] != Physical) continue;
++      const auto face = Rotated(mesh_.SurfaceFaceAt({slot, k}));
++      patch.input.surface.push_back(face);
++      patch.old_faces.push_back({face.v, row.physical[k], OffSurface(geometry_, face)});
++      patch.off_before += patch.old_faces.back().off;
++      patch.old_skin.insert(face.v.begin(), face.v.end());
++    }
++    patch.bad_before += mesh_.Margin(cells[slot].vertices) < BadMargin;
++    patch.input.cells.push_back(row.cell);
++    patch.donors.push_back(donor);
++    patch.local.emplace(index, row);
++  }
++  for (auto id : patch.old_skin) {
++    const auto* parameters = geometry_.Find(id);
++    if (!parameters) return PatchRefusal::Params;
++    patch.input.parameters.emplace(id, *parameters);
++  }
++  // The deep trace payload is measured before anything is copied.
++  std::set<SurfaceEdge> edges;
++  for (const auto& face : patch.old_faces)
++    for (unsigned k = 0; k < 3; ++k) edges.insert(EdgeOf(face.ids[k], face.ids[(k + 1) % 3]));
++  size_t bytes = 0;
++  for (const auto& edge : edges)
++    if (const auto* trace = geometry_.FindTrace(edge)) bytes = Add(bytes, SU2Native3D::EdgeTraceBytes(*trace));
++  if (bytes > PatchTraceBytes) return PatchRefusal::TracesBig;
++  for (const auto& edge : edges)
++    if (const auto* trace = geometry_.FindTrace(edge)) patch.input.coverage.traces.emplace(edge, *trace);
++  return PatchRefusal::None;
++}
++
++std::set<Id> PatchRepair::Frozen(const Attempt& patch) const {
++  // Rank-border and unresolved vertices stay, and so do surface vertices that cannot slide on a sheet.
++  std::set<Id> frozen;
++  for (auto cell : patch.region)
++    for (auto slot : mesh_.cells_[cell].vertices) {
++      const auto& point = mesh_.points_[slot];
++      const Id id = point.node.id;
++      if (point.border || point.unresolved ||
++          (point.surface && (geometry_.Dimension(id) != 2 || geometry_.FrozenSeamPoint(id))))
++        frozen.insert(id);
++    }
++  return frozen;
++}
++
++// ---- Stage A: optimize and propose (steps 5 to 10) -----------------------------------------------------------------
++
++PatchRefusal PatchRepair::Optimize(Attempt& patch) {
++  // The core tensors are the composed target; the optimizer measures points and edges in them.
++  const auto& donors = patch.donors;
++  const SU2Native3D::RegionMetric target(
++      [&donors](Point p) { return SU2Native3D::EvaluateCavitySensor(donors, p); },
++      [&donors](Point a, Point b) -> long double {
++        const PointRow x{{0, a}, SU2Native3D::EvaluateCavitySensor(donors, a)};
++        const PointRow y{{0, b}, SU2Native3D::EvaluateCavitySensor(donors, b)};
++        return Mesh::Length(x, y);
++      });
++  // The private context stands on the surface geometry's own reservation and on the open patch scope.
++  std::unique_ptr<SU2Native3D::PlanarReference> context;
++  if (!CandidateCall([&] { context = geometry_.PatchParameters(patch.input); })) return PatchRefusal::SubError;
++  if (!context) return PatchRefusal::NoGeometry;
++
++  SU2Native3D::OptimizeOptions options;
++  options.maximum_cells = PatchMaximumCells;  // the private mesh never exceeds the replacement bound
++  options.maximum_work = PatchOptimizerWork;
++  options.maximum_seconds = 0;  // no clock in a decision
++  options.cache_entries = PatchCacheEntries;
++  options.boundary = false;
++  // Used only without a marker table; stage B enforces the core limit per face either way.
++  options.surface_tolerance = geometry_.Limit();
++  options.frozen_vertices = Frozen(patch);
++  options.phase_scope = false;  // the core's time stays in the construction phase
++  options.geometry = context.get();
++  // The core runs under ValidityOnly admission, which the optimizer's coupled boundary step requires.
++  Id next_node = PatchTemporaryIds, next_cell = patch.local.size();
++  bool changed = false;
++  const double start = report_ ? SU2_MPI::Wtime() : 0;
++  const bool ran = CandidateCall([&] {
++    changed = SU2Native3D::OptimizeMetricMesh(patch.local, target, next_node, next_cell, options, patch.report);
++  });
++  if (report_) counts_.optimizer_seconds += SU2_MPI::Wtime() - start;
++  CheckReservation(*context);
++  if (!ran) return PatchRefusal::SubError;
++  if (patch.report.trials > PatchOptimizerWork || next_node - PatchTemporaryIds > patch.report.trials)
++    throw std::logic_error("Native local patch optimizer exceeded its work or node reservation.");
++  if (!changed) return PatchRefusal::NoChange;
++  return Propose(patch, *context);
++}
++
++PatchRefusal PatchRepair::Propose(Attempt& patch, const SU2Native3D::PlanarReference& context) {
++  // As the engine's patch caller: the optimizer's cells and faces with the old parameters and coverage overwritten
++  // by the optimizer's; the coverage is moved, not copied, since the input patch is not used again.
++  if (patch.local.size() > SU2Native3D::MaximumReplacementCells)
++    throw std::logic_error("Native local patch optimizer exceeded its cell cap.");
++  auto& proposal = patch.proposal;
++  proposal.parameters = std::move(patch.input.parameters);
++  for (const auto& row : patch.report.parameters) proposal.parameters.insert_or_assign(row.first, row.second);
++  const Id first = patch.region.size();
++  for (const auto& row : patch.local) {
++    auto cell = row.second.cell;
++    cell.id = first + proposal.cells.size();
++    proposal.cells.push_back(cell);
++    for (unsigned k = 0; k < 4; ++k) {
++      if (!row.second.physical[k].present) continue;
++      const auto face = OrientedFace({0, 1, 2, 3}, k);
++      proposal.surface.push_back({{cell.v[face[0]].id, cell.v[face[1]].id, cell.v[face[2]].id},
++                                  row.second.physical[k].facet});
++    }
++  }
++  proposal.coverage = std::move(patch.input.coverage);
++  for (auto& row : patch.report.coverage.traces)
++    proposal.coverage.traces.insert_or_assign(row.first, std::move(row.second));
++  for (auto& row : patch.report.coverage.faces)
++    proposal.coverage.faces.insert_or_assign(row.first, std::move(row.second));
++  SU2Native3D::RetainPhysicalCoverage(proposal);
++  if (!ExportFits(patch, context)) return PatchRefusal::TracesBig;
++
++  // The final context exports the live parameters and coverage of the final skin only.
++  std::unique_ptr<SU2Native3D::PlanarReference> final_context;
++  if (!CandidateCall([&] {
++        final_context = context.PrivateParameters(proposal);
++        if (final_context) final_context->ExportParameters(proposal);
++      }))
++    return PatchRefusal::SubError;
++
++  // The core cannot publish trace changes: every final skin edge keeps its old trace, or has none in both.
++  bool same = true;
++  for (const auto& face : proposal.surface)
++    for (unsigned k = 0; k < 3 && same; ++k) {
++      const auto edge = EdgeOf(face.v[k], face.v[(k + 1) % 3]);
++      const auto found = proposal.coverage.traces.find(edge);
++      same = SameTrace(found == proposal.coverage.traces.end() ? nullptr : &found->second, geometry_.FindTrace(edge));
++    }
++  // The proposal coverage is released before stage B; the contexts are released on return.
++  proposal.coverage.traces.clear();
++  proposal.coverage.faces.clear();
++  BoundaryCoverage().traces.swap(proposal.coverage.traces);
++  return same ? PatchRefusal::None : PatchRefusal::Traces;
++}
++
++bool PatchRepair::ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const {
++  // Export preflight (ZR1-03): the coverage the proposal will hold after the export. The records already present
++  // count with their map rows; a final edge without a record gets the accepted state's record, read in place. The
++  // context's private coverage is the input patch coverage, all of whose final-skin records are in the proposal,
++  // and an entity state holds no face records, so no other record can be added.
++  const auto& proposal = patch.proposal;
++  size_t bytes = SU2Native3D::BoundaryCoverageBytes(proposal.coverage);
++  const auto* accepted = context.Parameters();
++  if (accepted) {
++    std::set<SurfaceEdge> edges;
++    for (const auto& face : proposal.surface)
++      for (unsigned k = 0; k < 3; ++k) edges.insert(EdgeOf(face.v[k], face.v[(k + 1) % 3]));
++    for (const auto& edge : edges) {
++      if (proposal.coverage.traces.count(edge)) continue;
++      const auto found = accepted->Coverage().traces.find(edge);
++      if (found != accepted->Coverage().traces.end()) bytes = Add(bytes, SU2Native3D::EdgeTraceBytes(found->second));
++    }
++  }
++  return bytes <= PatchTraceBytes;
++}
++
++// ---- Stage A: relabel and interface (steps 11 and 12) --------------------------------------------------------------
++
++PatchRefusal PatchRepair::Relabel(Attempt& patch) {
++  // Temporary ids get real ids in ascending order; a refused patch burns them (ids stay unique, not dense).
++  std::set<Id> temporary;
++  for (const auto& cell : patch.proposal.cells)
++    for (const auto& node : cell.v)
++      if (node.id >= PatchTemporaryIds) temporary.insert(node.id);
++  for (auto id : temporary) {
++    const Id real = ids_.Take();
++    if (real >= PatchTemporaryIds) throw std::logic_error("Native local patch real id enters the temporary range.");
++    patch.real.emplace(id, real);
++  }
++  const auto real = [&](Id id) { return id >= PatchTemporaryIds ? patch.real.at(id) : id; };
++  // New points sample the composed target as every core edit does.
++  std::map<Id, Point> positions;
++  for (const auto& cell : patch.proposal.cells)
++    for (const auto& node : cell.v)
++      if (node.id >= PatchTemporaryIds) positions.emplace(real(node.id), node.p);
++  if (!CandidateCall([&] {
++        for (const auto& [id, p] : positions) patch.tensors.emplace(id, SU2Native3D::EvaluateCavitySensor(patch.donors, p));
++      }))
++    return PatchRefusal::SubError;
++  for (auto& cell : patch.proposal.cells)
++    for (auto& node : cell.v) node.id = real(node.id);
++  for (auto& face : patch.proposal.surface) {
++    for (auto& id : face.v) {
++      const Id exported = id;
++      id = real(id);
++      if (!patch.live_skin.insert(id).second) continue;
++      // A live skin point without an association before the trial is new: publish its exported parameters.
++      if (geometry_.Find(id)) continue;
++      const auto parameters = patch.proposal.parameters.find(exported);
++      if (parameters == patch.proposal.parameters.end())
++        throw std::logic_error("Native local patch export omitted a new surface point.");
++      auto point = parameters->second;
++      point.node.id = id;
++      patch.publish.push_back(point);
++    }
++  }
++  return PatchRefusal::None;
++}
++
++PatchRefusal PatchRepair::Interface(Attempt& patch) const {
++  // As the engine's patch caller: the old non-physical skin is fixed and the final physical faces replace the old.
++  std::vector<Cell> old;
++  for (const auto& cell : patch.input.cells) old.push_back(cell);
++  std::set<SU2Native3D::Face> old_physical;
++  for (const auto& face : patch.old_faces) {
++    auto key = face.ids;
++    std::sort(key.begin(), key.end());
++    old_physical.insert(key);
++  }
++  std::map<SU2Native3D::Face, SU2Native3D::Face> expected;
++  const auto add = [&expected](SU2Native3D::Face face) {
++    std::rotate(face.begin(), std::min_element(face.begin(), face.end()), face.end());
++    auto key = face;
++    std::sort(key.begin(), key.end());
++    expected.emplace(key, face);
++  };
++  for (const auto& face : SU2Native3D::Incidence(old).Boundary()) {
++    auto key = face;
++    std::sort(key.begin(), key.end());
++    if (!old_physical.count(key)) expected.emplace(key, face);
++  }
++  for (const auto& face : patch.proposal.surface) add(face.v);
++  std::vector<SU2Native3D::Face> skin;
++  for (const auto& row : expected) skin.push_back(row.second);
++  std::string reason;
++  return SU2Native3D::ValidatePrescribedInterface(old, patch.proposal.cells, skin, reason, nullptr, PatchMaximumCells)
++             ? PatchRefusal::None
++             : PatchRefusal::Interface;
++}
++
++// ---- Stage A: staging and the core's checks (steps 13 and 14) ------------------------------------------------------
++
++void PatchRepair::StageCells(Attempt& patch, Transaction& transaction) {
++  std::map<Id, Slot> slot_of;
++  for (auto cell : patch.region)
++    for (auto slot : mesh_.cells_[cell].vertices) slot_of.emplace(mesh_.points_[slot].node.id, slot);
++  const auto slot = [&](const Node& node) {
++    const auto found = slot_of.find(node.id);
++    if (found != slot_of.end()) return found->second;
++    PointRow row{node, patch.tensors.at(node.id)};
++    row.surface = patch.live_skin.count(node.id) > 0;
++    const auto staged = transaction.Stage(row);
++    slot_of.emplace(node.id, staged);
++    return staged;
++  };
++  // The optimizer's cells in their identity order; their bindings carry the final physical skin.
++  size_t index = 0;
++  for (const auto& row : patch.local) {
++    const auto& cell = patch.proposal.cells.at(index++);
++    Vertices vertices;
++    for (unsigned k = 0; k < 4; ++k) vertices[k] = slot(cell.v[k]);
++    for (unsigned k = 0; k < 4; ++k)
++      if (row.second.physical[k].present) patch.physical.push_back({OrientedFace(vertices, k), row.second.physical[k]});
++    patch.fresh.push_back(vertices);
++  }
++  FinalFaces(patch);
++}
++
++void PatchRepair::FinalFaces(Attempt& patch) const {
++  for (const auto& [face, binding] : patch.physical) {
++    SurfaceFace ids{{mesh_.points_[face[0]].node.id, mesh_.points_[face[1]].node.id, mesh_.points_[face[2]].node.id},
++                    binding.facet};
++    patch.final_faces.push_back({Rotated(ids).v, binding});
++  }
++  // The changed skin (step 18 flag): old faces that are not final faces, or final faces that are not old faces.
++  const auto include = [&](const Ids&) { patch.skin_changed = true; };
++  const auto among = [](const SkinFace& face, const std::vector<SkinFace>& faces) {
++    return std::any_of(faces.begin(), faces.end(), [&](const SkinFace& other) { return face.Same(other); });
++  };
++  for (const auto& face : patch.old_faces)
++    if (!among(face, patch.final_faces)) include(face.ids);
++  for (const auto& face : patch.final_faces)
++    if (!among(face, patch.old_faces)) include(face.ids);
++}
++
++PatchRefusal PatchRepair::Screen(Attempt& patch) {
++  if (RemovesFixedPoint(patch)) return PatchRefusal::RemovedFixed;
++  if (!mesh_.Fits(patch.region.size(), patch.fresh.size(), cell_limit_)) return PatchRefusal::Memory;
++  if (AddsLongEdge(patch)) return PatchRefusal::Long;
++  patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
++  if (!patch.plan.Accepted()) return PatchRefusal::Prepare;
++  if (!mesh_.ExactlyPositive(patch.plan)) return PatchRefusal::Exact;
++  // Local contact as the surface collapse tests it: only new/new and new/kept pairs can change.
++  if (contact_ && (!index_->NewCellsDisjoint(patch.fresh, stats_.surface, report_) ||
++                   !index_->KeptCellsDisjoint(patch.fresh, patch.region, stats_.surface, report_)))
++    return PatchRefusal::Contact;
++  if (RemoteContact(patch)) return PatchRefusal::Contact;
++  return PatchRefusal::None;
++}
++
++bool PatchRepair::RemovesFixedPoint(const Attempt& patch) const {
++  // A fixed point may leave the patch only as a surface point that the optimizer moved (a new identity).
++  std::set<Slot> used;
++  for (const auto& vertices : patch.fresh) used.insert(vertices.begin(), vertices.end());
++  for (auto cell : patch.region)
++    for (auto slot : mesh_.cells_[cell].vertices) {
++      const auto& point = mesh_.points_[slot];
++      if (point.Free() || used.count(slot)) continue;
++      if (point.surface && patch.report.relabel.count(point.node.id)) continue;
++      return true;
++    }
++  return false;
++}
++
++bool PatchRepair::AddsLongEdge(const Attempt& patch) const {
++  // The optimizer may keep an existing long edge; only new edges must meet the core's long-edge limit.
++  std::set<std::pair<Slot, Slot>> old_edges;
++  for (auto cell : patch.region) {
++    const auto& v = mesh_.cells_[cell].vertices;
++    for (unsigned i = 0; i < 4; ++i)
++      for (unsigned j = i + 1; j < 4; ++j) old_edges.insert(std::minmax(v[i], v[j]));
++  }
++  for (const auto& v : patch.fresh)
++    for (unsigned i = 0; i < 4; ++i)
++      for (unsigned j = i + 1; j < 4; ++j)
++        if (!old_edges.count(std::minmax(v[i], v[j])) && !(mesh_.Length(Edge{v[i], v[j]}) <= LongEdge)) return true;
++  return false;
++}
++
++Cell PatchRepair::CellOf(const Vertices& vertices) const {
++  // A fresh cell with the core's point rows (ids and coordinates), for the exact contact predicate.
++  Cell cell;
++  for (unsigned i = 0; i < 4; ++i) cell.v[i] = mesh_.points_[vertices[i]].node;
++  return cell;
++}
++
++bool PatchRepair::RemoteContact(const Attempt& patch) {
++  // Prefilter (ZR1 rev 13, step 14b): every fresh cell must be exactly disjoint from the remote physical-face owners
++  // whose grown cell boxes meet it, with the pass-end verifier's predicate. That verifier stays the contact gate.
++  if (!remote_) return false;
++  for (const auto& vertices : patch.fresh)
++    if (!remote_->Disjoint(CellOf(vertices))) return true;
++  return false;
++}
++
++// ---- Stage B: the geometry trial (steps 15 to 17) ------------------------------------------------------------------
++
++PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
++  transaction.OpenTrial(patch.publish.size());
++  if (!CandidateCall([&] {
++        for (const auto& point : patch.publish) {
++          SurfacePlacement placement;
++          placement.point = point;
++          geometry_.Accept(std::move(placement));
++        }
++      }))
++    return PatchRefusal::SubError;
++  // New faces must lie inside the whole-face bound and on their entity (ZR1 rev 14 step 16). A new face above the
++  // core limit counts as off, so the patch must lower the off count (or keep it and lower the bad count) as a whole.
++  bool inside = true;
++  size_t new_off = 0;
++  if (!CandidateCall([&] {
++        for (const auto& face : patch.final_faces) {
++          const bool old = std::any_of(patch.old_faces.begin(), patch.old_faces.end(),
++                                       [&](const SkinFace& other) { return face.Same(other); });
++          if (old) continue;
++          const SurfaceFace query{face.ids, face.binding.facet};
++          if (!geometry_.WithinTolerance(query) || !geometry_.OnEntityFace(query)) {
++            inside = false;
++            return;
++          }
++          new_off += OffSurface(geometry_, query);
++        }
++      }))
++    return PatchRefusal::SubError;
++  if (!inside) return PatchRefusal::Geometry;
++  if (mesh_.options_.patch_test_refusal == 2) return PatchRefusal::NoGain;
++  patch.off_after += new_off;
++  for (const auto& face : patch.old_faces)
++    if (face.off && std::any_of(patch.final_faces.begin(), patch.final_faces.end(),
++                                [&](const SkinFace& other) { return face.Same(other); }))
++      ++patch.off_after;
++  for (const auto& vertices : patch.fresh) patch.bad_after += mesh_.Margin(vertices) < BadMargin;
++  const bool fewer_off = patch.off_after < patch.off_before && patch.bad_after <= patch.bad_before;
++  const bool fewer_bad = patch.off_after <= patch.off_before && patch.bad_after < patch.bad_before;
++  if (fewer_off || fewer_bad) return PatchRefusal::None;
++  return patch.off_after >= patch.off_before ? PatchRefusal::NoGain : PatchRefusal::WorseBad;
++}
++
++// ---- Stage C: commit (step 18) -------------------------------------------------------------------------------------
++
++void PatchRepair::Install(Attempt& patch, Transaction& transaction) {
++  // No refusal after this point: an exception here fails the core step on this rank.
++  transaction.Keep();
++  for (auto id : patch.old_skin)
++    if (!patch.live_skin.count(id)) geometry_.Remove(id);
++  if (patch.skin_changed) geometry_.MarkSkinChanged();
++  // The region's fixed points before the commit are exactly its rows in the frozen list.
++  std::set<Slot> fixed_before;
++  for (auto cell : patch.region)
++    for (auto slot : mesh_.cells_[cell].vertices)
++      if (!mesh_.points_[slot].Free()) fixed_before.insert(slot);
++  mesh_.RememberWorkPoints(patch.plan);
++  const auto slots = mesh_.Commit(patch.plan, mesh_.sweep_);
++  UpdateSurfaceRows(patch, fixed_before);
++  if (contact_) index_->Committed(slots, stats_.surface, report_);
++}
++
++void PatchRepair::UpdateSurfaceRows(const Attempt& patch, const std::set<Slot>& fixed_before) {
++  // A point is a surface point exactly when it lies on a physical face, and the frozen rows are the fixed points.
++  auto& points = mesh_.points_;
++  std::set<Slot> touched(fixed_before);
++  for (const auto& vertices : patch.fresh) touched.insert(vertices.begin(), vertices.end());
++  for (auto cell : patch.region)
++    for (auto slot : mesh_.cells_[cell].vertices) touched.insert(slot);
++  for (auto slot : touched) {
++    auto& point = points[slot];
++    if (point.removed) continue;
++    if (patch.live_skin.count(point.node.id))
++      point.surface = true;
++    else if (patch.old_skin.count(point.node.id))
++      point.surface = false;
++  }
++  std::set<Slot> dropped;
++  for (auto slot : fixed_before)
++    if (points[slot].removed || points[slot].Free()) dropped.insert(slot);
++  auto& frozen = mesh_.frozen_;
++  if (!dropped.empty())
++    frozen.erase(std::remove_if(frozen.begin(), frozen.end(),
++                                [&](const Mesh::FrozenPoint& row) { return dropped.count(row.slot) > 0; }),
++                 frozen.end());
++  for (auto slot : touched) {
++    const auto& point = points[slot];
++    if (!point.removed && !point.Free() && !fixed_before.count(slot)) frozen.push_back({slot, point.node, point.tensor});
++  }
++}
++
++// ---- Print-only row (ZR1 2.12) -------------------------------------------------------------------------------------
++
++void PrintPatchFields(std::ostream& out, const PatchCounters& counts) {
++  const auto refused = [&counts](PatchRefusal refusal) { return counts.refused[static_cast<size_t>(refusal)]; };
++  out << " seeds_off=" << counts.seeds_off << " seeds_bad=" << counts.seeds_bad << " attempts=" << counts.attempts
++      << " capped=" << counts.capped << " memo_skips=" << refused(PatchRefusal::MemoSkip)
++      << " too_big=" << refused(PatchRefusal::TooBig) << " traces_big=" << refused(PatchRefusal::TracesBig)
++      << " params=" << refused(PatchRefusal::Params) << " no_geometry=" << refused(PatchRefusal::NoGeometry)
++      << " sub_error=" << refused(PatchRefusal::SubError) << " no_change=" << refused(PatchRefusal::NoChange)
++      << " traces=" << refused(PatchRefusal::Traces) << " interface=" << refused(PatchRefusal::Interface)
++      << " removed_fixed=" << refused(PatchRefusal::RemovedFixed) << " memory=" << refused(PatchRefusal::Memory)
++      << " long=" << refused(PatchRefusal::Long) << " prepare=" << refused(PatchRefusal::Prepare)
++      << " exact=" << refused(PatchRefusal::Exact) << " contact=" << refused(PatchRefusal::Contact)
++      << " geometry=" << refused(PatchRefusal::Geometry) << " no_gain=" << refused(PatchRefusal::NoGain)
++      << " worse_bad=" << refused(PatchRefusal::WorseBad) << " accepted=" << counts.accepted
++      << " off_before=" << counts.off_before << " off_after=" << counts.off_after
++      << " bad_before=" << counts.bad_before << " bad_after=" << counts.bad_after << " cells=" << counts.cells
++      << " coupled=" << counts.coupled << " atlas_work=" << counts.atlas_work
++      << " optimizer_seconds=" << counts.optimizer_seconds;
++}
++}  // namespace SU2NativeLocal3D
+diff --git a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+index e07fd33538..2a9d94aa8b 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -521,7 +521,11 @@ struct StateSurfaceGeometry::Impl {
+   }
+ 
+   size_t ResidentBytes() const {
+-    return Add(sizeof(*this), walker.ResidentBytes(), MapBytes(created), MapBytes(removed), MapBytes(erased),
++    // The patch pointer is the last member and pointer-aligned, so sizeof without it is the legacy size (ZR1-26).
++    static_assert(alignof(std::remove_reference_t<decltype(*this)>) == alignof(std::unique_ptr<PatchState>),
++                  "Native local surface geometry layout changed; recheck the legacy byte charge.");
++    const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
++    return Add(sizeof(*this) - sizeof(patch), patch_bytes, walker.ResidentBytes(), MapBytes(created), MapBytes(removed), MapBytes(erased),
+                MapBytes(supports), MapBytes(coordinates), SU2Native3D::BoundaryCoverageBytes(overlay),
+                transfer_memory::Bytes(pending_points), transfer_memory::Bytes(pending_removed),
+                transfer_memory::Bytes(pending_traces), transfer_memory::Bytes(pending_erased));
+@@ -659,6 +663,74 @@ struct StateSurfaceGeometry::Impl {
+   size_t local_splits = 0, local_removals = 0;
+   std::vector<Id> pending_points, pending_removed;
+   std::vector<SurfaceEdge> pending_traces, pending_erased;
++  // Undoes one journaled Accept; erase and resize never allocate.
++  void Undo(const SurfaceTrialStep& step) noexcept {
++    const auto found = created.find(step.id);
++    if (found != created.end()) {
++      if (step.support_inserted) supports.erase(BindingKey(found->second));
++      if (step.coordinate_inserted) coordinates.erase(Values(found->second.node.p));
++      created.erase(found);
++    }
++    pending_points.resize(step.pending_points);
++    pending_traces.resize(step.pending_traces);
++    pending_erased.resize(step.pending_erased);
++    local_splits = step.local_splits;
++  }
++
++  // Patch repair state (ZR1 2.7), allocated only when a patch step uses this geometry (ADAP_NATIVE_LOCAL_PATCH):
++  // the open trial's undo journal, the open patch scope and the face-only skin edits. It is the LAST member, so
++  // ResidentBytes can charge the legacy layout without it (ZR1-26: the default path keeps its modelled bytes).
++  struct PatchState {
++    bool trial = false, scope = false;
++    std::vector<SurfaceTrialStep> journal;
++    size_t skin_edits = 0;
++  };
++  std::unique_ptr<PatchState> patch;
++  PatchState& Patching() {
++    if (!patch) patch = std::make_unique<PatchState>();
++    return *patch;
++  }
++  bool Trial() const { return patch && patch->trial; }
++};
++
++/*! Charges one patch's live bytes to the geometry's own caller bytes (ZR1 2.4). The live core arrays are part of
++ *  those bytes while the scope is open, so the certificate event does not add them again. */
++class StateSurfaceGeometry::PatchScope final : public SurfacePatchScope {
++ public:
++  PatchScope(Impl& geometry, size_t live)
++      : geometry_(geometry), event_(SU2Native3D::geometry_certificates::active),
++        caller_(geometry.caller_bytes), budget_caller_(geometry.budget.caller_bytes),
++        live_extra_(event_ ? event_->core_live_extra : 0), view_bound_(SU2Native3D::patch_view_bound) {
++    if (geometry.Patching().scope) throw std::logic_error("Native local surface patch scope is already open.");
++    geometry.Patching().scope = true;
++    SU2Native3D::patch_view_bound = true;
++    geometry.caller_bytes = Add(caller_, live);
++    if (event_) event_->core_live_extra = 0;
++    try {
++      geometry.BeginQuery();
++    } catch (...) {
++      Restore();  // BeginQuery writes budget.caller_bytes before its ceiling check.
++      throw;
++    }
++  }
++  ~PatchScope() override { Restore(); }
++  PatchScope(const PatchScope&) = delete;
++  PatchScope& operator=(const PatchScope&) = delete;
++
++ private:
++  // Plain assignments only: the next normal query re-runs the deadline and ceiling checks.
++  void Restore() noexcept {
++    geometry_.caller_bytes = caller_;
++    geometry_.budget.caller_bytes = budget_caller_;
++    if (event_) event_->core_live_extra = live_extra_;
++    geometry_.Patching().scope = false;
++    SU2Native3D::patch_view_bound = view_bound_;
++  }
++
++  Impl& geometry_;
++  SU2Native3D::geometry_certificates::Event* event_;
++  size_t caller_, budget_caller_, live_extra_;
++  bool view_bound_;
+ };
+ 
+ StateSurfaceGeometry::StateSurfaceGeometry(std::shared_ptr<const PlanarReference> reference, AtlasBudget budget)
+@@ -757,9 +829,25 @@ bool StateSurfaceGeometry::OnEntity(const SurfaceFace& face, const BoundaryPoint
+ 
+ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
+   auto& geometry = *impl_;
+-  if (!placement.Accepted() || geometry.removed.count(placement.point.node.id) || geometry.Duplicate(placement.point) ||
+-      !geometry.created.emplace(placement.point.node.id, placement.point).second)
++  const Id id = placement.point.node.id;
++  // In a trial (ZR1 2.7) the undo step is recorded before the publication mutates anything.
++  SurfaceTrialStep step;
++  const bool trial = geometry.Trial();
++  if (trial) {
++    // A patch point has no parent edge (ZR1 2.6 step 10), so its undo needs no trace state.
++    if (placement.parent) throw std::logic_error("Native local surface trial cannot accept a feature split.");
++    step.id = id;
++    step.support_inserted = !geometry.supports.count(BindingKey(placement.point));
++    step.coordinate_inserted = !geometry.coordinates.count(Values(placement.point.node.p));
++    step.pending_points = geometry.pending_points.size();
++    step.pending_traces = geometry.pending_traces.size();
++    step.pending_erased = geometry.pending_erased.size();
++    step.local_splits = geometry.local_splits;
++  }
++  if (!placement.Accepted() || geometry.removed.count(id) || geometry.Duplicate(placement.point) ||
++      !geometry.created.emplace(id, placement.point).second)
+     throw std::invalid_argument("Native local surface attempted a duplicate or refused publication.");
++  if (trial) geometry.Patching().journal.push_back(step);  // capacity reserved by ReserveTrial: no reallocation
+   geometry.AddKeys(placement.point);
+   ++geometry.local_splits;
+   geometry.pending_points.push_back(placement.point.node.id);
+@@ -779,6 +867,7 @@ unsigned StateSurfaceGeometry::Dimension(Id id) const {
+ 
+ void StateSurfaceGeometry::Remove(Id id) {
+   auto& g = *impl_;
++  if (g.Trial()) throw std::logic_error("Native local surface trial cannot remove a point.");
+   if (g.removed.count(id))
+     throw std::invalid_argument("Native local surface point was already removed.");
+   const auto created = g.created.find(id);
+@@ -799,6 +888,50 @@ void StateSurfaceGeometry::Remove(Id id) {
+   ++g.local_removals;
+ }
+ 
++std::unique_ptr<SurfacePatchScope> StateSurfaceGeometry::OpenPatchScope(size_t live) {
++  return std::make_unique<PatchScope>(*impl_, live);
++}
++
++std::unique_ptr<PlanarReference> StateSurfaceGeometry::PatchParameters(const Patch& patch) {
++  // The private context stands on the geometry's own reservation (work ledger and deadline) and on the patch scope.
++  if (!impl_->patch || !impl_->patch->scope) throw std::logic_error("Native local surface patch parameters need an open patch scope.");
++  impl_->BeginQuery();
++  return impl_->original->PrivateParameters(patch, &impl_->budget);
++}
++
++void StateSurfaceGeometry::ReserveTrial(size_t points) {
++  auto& g = *impl_;
++  auto& journal = g.Patching().journal;
++  journal.reserve(Add(journal.size(), points));
++  g.pending_points.reserve(Add(g.pending_points.size(), points));
++  g.pending_traces.reserve(Add(g.pending_traces.size(), points));
++  g.pending_erased.reserve(Add(g.pending_erased.size(), points));
++}
++
++void StateSurfaceGeometry::BeginTrial() {
++  auto& state = impl_->Patching();
++  if (state.trial) throw std::logic_error("Native local surface trial is already open.");
++  state.journal.clear();
++  state.trial = true;
++}
++
++void StateSurfaceGeometry::EndTrial(bool keep) {
++  auto& g = *impl_;
++  if (!g.Trial()) throw std::logic_error("Native local surface trial is not open.");
++  auto& state = *g.patch;
++  if (!keep)
++    for (auto step = state.journal.rbegin(); step != state.journal.rend(); ++step) g.Undo(*step);
++  state.journal.clear();
++  state.trial = false;
++}
++
++void StateSurfaceGeometry::MarkSkinChanged() { ++impl_->Patching().skin_edits; }
++size_t StateSurfaceGeometry::SkinEdits() const { return impl_->patch ? impl_->patch->skin_edits : 0; }
++std::array<size_t, 4> StateSurfaceGeometry::PendingCounts() const {
++  const auto& g = *impl_;
++  return {g.pending_points.size(), g.pending_removed.size(), g.pending_traces.size(), g.pending_erased.size()};
++}
++
+ bool StateSurfaceGeometry::OnEntityFace(const SurfaceFace& face) const {
+   return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face));
+ }
+@@ -999,12 +1132,17 @@ SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry& geometry, const
+ }
+ 
+ SurfaceStateResult BuildSurfaceState(World& world, const Owned& owned, const StateSurfaceGeometry& geometry,
+-                                     MemoryBudget& budget, size_t caller, bool report) {
++                                     MemoryBudget& budget, size_t caller, bool report, bool skin_edits_reduced) {
+   const auto splits = world.size == 1 ? geometry.Splits()
+                                       : world.reduce<uint64_t>(geometry.Splits(), CPassiveComm::Op::SUM);
+   const auto removals = world.size == 1 ? geometry.Removals()
+                                        : world.reduce<uint64_t>(geometry.Removals(), CPassiveComm::Op::SUM);
+-  if (!splits && !removals) return {};
++  // A patch can change the physical skin without a point edit (ZR1-12). The third reduction runs only when the
++  // rank-agreed patch step ran (ZR1-25), so the default adds no collective.
++  const auto skin_edits = !skin_edits_reduced ? uint64_t(0)
++                          : world.size == 1   ? uint64_t(geometry.SkinEdits())
++                                              : world.reduce<uint64_t>(geometry.SkinEdits(), CPassiveComm::Op::SUM);
++  if (!splits && !removals && !skin_edits) return {};
+   const auto begin = Clock(report);
+   const auto baseline = Add(caller, geometry.ResidentBytes());
+   std::vector<SurfaceFace> local;
+diff --git a/Common/src/meson.build b/Common/src/meson.build
+index 4696036b3f..d0321f9a6e 100644
+--- a/Common/src/meson.build
++++ b/Common/src/meson.build
+@@ -57,6 +57,7 @@ accurate_sum_lib = static_library('SU2AccurateSum',
+                                          'adaptation/native_local/CNativeLocalContact3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DPass.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DCaps.cpp',
++                                         'adaptation/native_local/CNativeLocalCore3DPatch.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DSurface.cpp',
+                                          'adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp',
+                                          'adaptation/native_local/CNativeLocalCore3DShift.cpp']),
+diff --git a/UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp
+new file mode 100644
+index 0000000000..bbd413bb85
+--- /dev/null
++++ b/UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp
+@@ -0,0 +1,665 @@
++/*!
++ * \file CNativeLocalCore3DPatch_tests.cpp
++ * \brief Patch repair of the native local core with the engine optimizer (design ZR1, fixtures P1-P6).
++ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
++ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
++ *
++ * The curved fixture is a pyramid over the unit square with its apex T above the centre. The bottom is two reference
++ * facets: A (c0, c2, c1) is flat and holds the free surface point p close to c1, so the two cells of p next to c1 are
++ * flat; B (c0, c3, c2) bulges below the mesh face, so that face is off the surface. An interior point q next to T is
++ * collapsed by the core before the patch, so its slot is on the retired list. Every fixture runs under
++ * ShapeAdmission::ValidityOnly, as the core does.
++ */
++#include "native_local_fixture_access.hpp"
++#include "../../../Common/include/adaptation/CNativeEngine3D.hpp"
++#include "../../../Common/include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../Common/include/parallelization/mpi_structure.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstring>
++#include <functional>
++#include <iostream>
++#include <map>
++#include <memory>
++#include <set>
++#include <sstream>
++#include <tuple>
++#include <vector>
++
++namespace {
++using namespace SU2Native3D;
++namespace local = SU2NativeLocal3D;
++namespace cert = SU2Native3D::geometry_certificates;
++using local::Slot;
++using Tet = std::array<size_t, 4>;
++using FaceIds = std::array<Id, 3>;
++
++constexpr size_t Ceiling = size_t(1) << 28;
++constexpr Id PointBase = 1000;
++constexpr Id C0 = 0, C1 = 1, C2 = 2, C3 = 3, P = 4, T = 5, Q = 6, X = 7;
++constexpr Id FacetA = 1, FacetB = 2;
++constexpr double Bulge = 0.1, Tolerance = 0.01;
++
++SU2NativeGeometry::AtlasBudget Budget() { return {size_t(1) << 29, Ceiling, 4096}; }
++
++Face Key(Face face) {
++  std::sort(face.begin(), face.end());
++  return face;
++}
++
++Face FaceAt(const Cell& cell, unsigned k) {
++  constexpr unsigned order[4][3]{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
++  return {cell.v[order[k][0]].id, cell.v[order[k][1]].id, cell.v[order[k][2]].id};
++}
++
++FaceIds Rotated(FaceIds face) {
++  std::rotate(face.begin(), std::min_element(face.begin(), face.end()), face.end());
++  return face;
++}
++
++/*! The core runs under validity-only admission; fixtures set it for their scope and restore it. */
++struct ScopedAdmission {
++  ShapeAdmission previous = GetShapeAdmission();
++  ScopedAdmission() { SetShapeAdmission(ShapeAdmission::ValidityOnly); }
++  ~ScopedAdmission() { SetShapeAdmission(previous); }
++};
++
++/*! Cells with unit nodal metrics; an unshared face is physical with the facet `facet_of` gives, unless it is a border
++ *  face. */
++Owned Rows(const std::vector<Point>& points, const std::vector<Tet>& tets, const std::map<Face, Id>& facet_of,
++           const std::set<Face>& border = {}) {
++  Owned owned;
++  std::map<Face, std::vector<std::pair<Id, unsigned>>> uses;
++  for (const auto& tet : tets) {
++    OwnedCell row;
++    row.cell.id = 1 + 11 * owned.size();
++    row.sensor_present = true;
++    row.sensor.fill({1, 0, 0, 1, 0, 1});
++    auto& v = row.cell.v;
++    for (unsigned k = 0; k < 4; ++k) v[k] = {tet[k], points.at(tet[k])};
++    if (Orientation(v[0].p, v[1].p, v[2].p, v[3].p) < 0) std::swap(v[0], v[1]);
++    REQUIRE(Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0);
++    for (unsigned k = 0; k < 4; ++k) uses[Key(FaceAt(row.cell, k))].emplace_back(row.cell.id, k);
++    owned.emplace(row.cell.id, row);
++  }
++  for (const auto& [key, rows] : uses) {
++    REQUIRE(rows.size() <= 2);
++    if (rows.size() != 1 || border.count(key)) continue;
++    owned.at(rows.front().first).physical[rows.front().second] = {true, facet_of.at(key)};
++  }
++  return owned;
++}
++
++std::vector<SurfaceFace> Surface(const Owned& owned) {
++  std::vector<SurfaceFace> faces;
++  for (const auto& [id, row] : owned)
++    for (unsigned k = 0; k < 4; ++k)
++      if (row.physical[k].present) faces.push_back({FaceAt(row.cell, k), row.physical[k].facet});
++  return faces;
++}
++
++/*! Unshared faces of the union mesh in their outward order. */
++std::vector<Face> OuterFaces(const std::vector<Point>& points, const std::vector<Tet>& tets) {
++  std::map<Face, std::vector<Face>> uses;
++  for (const auto& tet : tets) {
++    Cell cell;
++    for (unsigned k = 0; k < 4; ++k) cell.v[k] = {tet[k], points.at(tet[k])};
++    if (Orientation(cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p) < 0) std::swap(cell.v[0], cell.v[1]);
++    for (unsigned k = 0; k < 4; ++k) uses[Key(FaceAt(cell, k))].push_back(FaceAt(cell, k));
++  }
++  std::vector<Face> outer;
++  for (const auto& [key, faces] : uses)
++    if (faces.size() == 1) outer.push_back(faces.front());
++  return outer;
++}
++
++/*! A cubic net that reproduces the flat triangle and moves its centre control point by `offset` along z. */
++SU2NativeGeometry::MappedFacetReference::CubicNet Net(const std::array<Point, 3>& corners, double offset) {
++  constexpr unsigned powers[10][3]{{3, 0, 0}, {0, 3, 0}, {0, 0, 3}, {2, 1, 0}, {1, 2, 0},
++                                   {0, 2, 1}, {0, 1, 2}, {1, 0, 2}, {2, 0, 1}, {1, 1, 1}};
++  SU2NativeGeometry::MappedFacetReference::CubicNet net;
++  for (unsigned k = 0; k < 10; ++k) {
++    Point point{};
++    for (unsigned j = 0; j < 3; ++j) {
++      point.x += powers[k][j] * corners[j].x / 3;
++      point.y += powers[k][j] * corners[j].y / 3;
++      point.z += powers[k][j] * corners[j].z / 3;
++    }
++    net[k] = point;
++  }
++  net[9].z += offset;
++  return net;
++}
++
++/*! A mesh, its entity geometry and the rows one rank owns. */
++struct Fixture {
++  std::vector<Point> points;
++  std::vector<Tet> tets;
++  Owned owned;
++  std::shared_ptr<const PlanarReference> reference;
++  std::shared_ptr<SU2NativeGeometry::MappedFacetReference> mapped;
++  std::map<Face, Id> facets;
++};
++
++/*! Builds the entity reference of the union mesh: listed facets (with their nets) and one flat facet per other outer
++ *  face. `associate` places and binds the surface points that are not reference vertices, once the map exists. */
++using Associate = std::function<void(const SU2NativeGeometry::MappedFacetReference&, BoundaryPoints&)>;
++void BuildReference(Fixture& f, const std::vector<Facet>& listed, const std::map<Face, Id>& listed_faces,
++                    const SU2NativeGeometry::MappedFacetReference::CurvedNets& curves, const Associate& associate,
++                    double tolerance) {
++  std::vector<Facet> facets = listed;
++  f.facets = listed_faces;
++  std::set<Id> reference_vertices;
++  for (const auto& facet : listed)
++    for (const auto& node : facet.v) reference_vertices.insert(node.id);
++  Id next = 100;
++  for (const auto& face : OuterFaces(f.points, f.tets)) {
++    if (f.facets.count(Key(face))) continue;
++    Facet facet{next, 0, {}};
++    for (unsigned j = 0; j < 3; ++j) {
++      facet.v[j] = {face[j], f.points.at(face[j])};
++      reference_vertices.insert(face[j]);
++    }
++    facets.push_back(facet);
++    f.facets.emplace(Key(face), next++);
++  }
++  std::map<Id, double> errors;
++  for (const auto& facet : facets) errors.emplace(facet.id, 1e-12);
++  // A curved map needs a net on every facet; the planar ones get their flat net.
++  auto nets = curves;
++  if (!nets.empty())
++    for (const auto& facet : facets)
++      if (!nets.count(facet.id)) nets[facet.id] = Net({facet.v[0].p, facet.v[1].p, facet.v[2].p}, 0);
++  auto definition = std::make_shared<PlanarReference>(facets);
++  f.mapped = std::make_shared<SU2NativeGeometry::MappedFacetReference>(definition, errors, 75, Ceiling, false, nets);
++  auto budget = Budget();
++  std::string reason;
++  SU2NativeGeometry::MobilityPolicy policy;
++  INFO(reason);
++  REQUIRE(f.mapped->BuildMobilityPolicy(45, {{0, 2}}, policy, budget, reason));
++  BoundaryPoints points;
++  for (Id id : reference_vertices) points.emplace(id, BoundaryPoint{{id, f.points.at(id)}, f.mapped->Vertex(id)});
++  associate(*f.mapped, points);
++  const auto all = Rows(f.points, f.tets, f.facets);
++  const BoundaryParameterState initial(f.mapped, points, Surface(all), 1, Ceiling, 0, {}, policy, &budget);
++  f.reference = PlanarReference::WithParameters(definition, initial.WithEntityGeometry(tolerance, budget, Ceiling));
++}
++
++/*! The curved pyramid. `part`: -1 the whole serial mesh; 0 or 1 the rank parts of the mesh glued to the cell
++ *  (c2, c3, T, X), with the face (c2, c3, T) between the ranks. */
++Fixture Pyramid(int part = -1) {
++  Fixture f;
++  f.points = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {}, {.5, .5, 1}, {}, {.5, 1.37, .6}};
++  // q lies on the segment from T to the centroid of (c0, c2, c3), close to T.
++  f.points[Q] = {.5 + .02 * (1. / 3 - .5), .5 + .02 * (2. / 3 - .5), 1 - .02};
++  // Facet A is flat; B bulges outward (below z = 0) through its centre control point.
++  const std::array<Point, 3> a{f.points[C0], f.points[C2], f.points[C1]};
++  const std::array<Point, 3> b{f.points[C0], f.points[C3], f.points[C2]};
++  const std::vector<Facet> listed{{FacetA, 0, {{{C0, a[0]}, {C2, a[1]}, {C1, a[2]}}}},
++                                  {FacetB, 0, {{{C0, b[0]}, {C3, b[1]}, {C2, b[2]}}}}};
++  SU2NativeGeometry::MappedFacetReference::CurvedNets curves;
++  curves[FacetB] = Net(b, -Bulge);
++  std::map<Face, Id> listed_faces{{Key({C0, C1, P}), FacetA}, {Key({C1, C2, P}), FacetA},
++                                  {Key({C0, C2, P}), FacetA}, {Key({C0, C2, C3}), FacetB}};
++  f.tets = {{C0, C1, P, T}, {C1, C2, P, T}, {C2, C0, P, T}, {C2, C3, T, Q}, {C0, C3, T, Q}, {C0, C2, T, Q},
++            {C0, C2, C3, Q}};
++  if (part >= 0) f.tets.push_back({C2, C3, T, X});
++  // p sits inside facet A at weights (0.03, 0.03, 0.94) of (c0, c2, c1), 0.03 from both edges at c1; it is realized
++  // from its binding once the map exists (the provisional value only orients the outer faces).
++  f.points[P] = {.97, .03, 0};
++  BuildReference(f, listed, listed_faces, curves,
++                 [&](const SU2NativeGeometry::MappedFacetReference& mapped, BoundaryPoints& points) {
++                   const auto binding = mapped.FacetPoint(FacetA, .03, .94);
++                   f.points[P] = mapped.Realize(binding);
++                   points.emplace(P, BoundaryPoint{{P, f.points[P]}, binding});
++                 },
++                 Tolerance);
++  if (part < 0) {
++    f.owned = Rows(f.points, f.tets, f.facets);
++  } else {
++    const std::set<Face> border{Key({C2, C3, T})};
++    std::vector<Tet> mine(f.tets.begin(), f.tets.end() - 1);
++    if (part == 1) mine = {f.tets.back()};
++    f.owned = Rows(f.points, mine, f.facets, border);
++  }
++  return f;
++}
++
++/*! Exact rows of a core mesh: points (id, coordinates, tensor, flags) and live cells (ids, neighbours, bindings). */
++std::vector<double> Snapshot(const local::Mesh& mesh) {
++  std::vector<double> bytes;
++  for (const auto& p : mesh.Points())
++    bytes.insert(bytes.end(), {double(p.node.id), p.node.p.x, p.node.p.y, p.node.p.z, p.tensor.xx, p.tensor.yy,
++                               p.tensor.zz, double(p.incident), double(p.surface), double(p.border),
++                               double(p.removed), double(p.changed_at)});
++  for (Slot c = 0; c < mesh.Cells().size(); ++c) {
++    const auto& row = mesh.Cells()[c];
++    bytes.push_back(row.live);
++    if (!row.live) continue;
++    const auto bindings = mesh.Bindings(c);
++    for (unsigned k = 0; k < 4; ++k)
++      bytes.insert(bytes.end(), {double(row.vertices[k]), double(row.neighbors[k]), double(bindings[k].present),
++                                 double(bindings[k].facet)});
++  }
++  return bytes;
++}
++
++/*! Oriented boundary faces of a core mesh by global ids (rotated), with kind and binding. */
++std::vector<std::tuple<FaceIds, int32_t, bool, Id>> Boundary(const local::Mesh& mesh) {
++  std::vector<std::tuple<FaceIds, int32_t, bool, Id>> rows;
++  const auto& cells = mesh.Cells();
++  const auto& points = mesh.Points();
++  for (Slot cell = 0; cell < cells.size(); ++cell) {
++    if (!cells[cell].live) continue;
++    const auto bindings = mesh.Bindings(cell);
++    for (unsigned k = 0; k < 4; ++k) {
++      if (cells[cell].neighbors[k] != local::Physical && cells[cell].neighbors[k] != local::Border) continue;
++      const auto f = local::OrientedFace(cells[cell].vertices, k);
++      const FaceIds ids{points[f[0]].node.id, points[f[1]].node.id, points[f[2]].node.id};
++      rows.emplace_back(Rotated(ids), cells[cell].neighbors[k], bindings[k].present, bindings[k].facet);
++    }
++  }
++  std::sort(rows.begin(), rows.end());
++  return rows;
++}
++
++std::vector<std::tuple<Id, double, double, double>> LivePoints(const local::Mesh& mesh) {
++  std::vector<std::tuple<Id, double, double, double>> rows;
++  for (const auto& p : mesh.Points())
++    if (!p.removed) rows.emplace_back(p.node.id, p.node.p.x, p.node.p.y, p.node.p.z);
++  std::sort(rows.begin(), rows.end());
++  return rows;
++}
++
++std::vector<std::array<Id, 4>> LiveCells(const local::Mesh& mesh) {
++  std::vector<std::array<Id, 4>> rows;
++  for (const auto& row : mesh.Cells()) {
++    if (!row.live) continue;
++    std::array<Id, 4> ids{};
++    for (unsigned k = 0; k < 4; ++k) ids[k] = mesh.Points()[row.vertices[k]].node.id;
++    std::sort(ids.begin(), ids.end());
++    rows.push_back(ids);
++  }
++  std::sort(rows.begin(), rows.end());
++  return rows;
++}
++
++std::string PatchRow(const local::PassStats& stats) {
++  std::ostringstream row;
++  local::PrintPatchFields(row, stats.patch);
++  return row.str();
++}
++
++local::CoreOptions PatchOnly() {
++  local::CoreOptions options;
++  options.patch_repair = true;
++  return options;
++}
++
++BoundaryPoint OnFacetA(const Fixture& f, Id id, double u, double v) {
++  const auto binding = f.mapped->FacetPoint(FacetA, u, v);
++  return {{id, f.mapped->Realize(binding)}, binding};
++}
++
++/*! The result of one serial patch pass on the curved pyramid. */
++struct PassResult {
++  local::PassStats stats;
++  std::vector<std::tuple<Id, double, double, double>> points;
++  std::vector<std::array<Id, 4>> cells;
++  std::vector<std::tuple<FaceIds, int32_t, bool, Id>> boundary;
++  size_t new_surface_points = 0, new_faces = 0, new_faces_off = 0, unbound_faces = 0, unassociated = 0;
++};
++
++PassResult RunPyramid(const Fixture& f) {
++  local::StateSurfaceGeometry geometry(f.reference, Budget());
++  local::Mesh mesh(f.owned, false, PatchOnly());
++  local::IdSequence ids(PointBase);
++  local::PassStats stats;
++  stats.report = true;
++  PassResult result;
++  result.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), PatchOnly(), &geometry, nullptr);
++  mesh.Check();
++  std::set<Face> input;
++  for (const auto& face : Surface(f.owned)) input.insert(Key(face.v));
++  const auto& cells = mesh.Cells();
++  const auto& points = mesh.Points();
++  for (Slot cell = 0; cell < cells.size(); ++cell) {
++    if (!cells[cell].live) continue;
++    for (unsigned k = 0; k < 4; ++k) {
++      if (cells[cell].neighbors[k] != local::Physical) continue;
++      if (!mesh.Bindings(cell)[k].present) ++result.unbound_faces;
++      const auto o = local::OrientedFace(cells[cell].vertices, k);
++      const SurfaceFace face{{points[o[0]].node.id, points[o[1]].node.id, points[o[2]].node.id},
++                             mesh.Bindings(cell)[k].facet};
++      for (auto id : face.v) result.unassociated += geometry.Find(id) == nullptr;
++      if (input.count(Key(face.v))) continue;
++      ++result.new_faces;
++      const auto samples = geometry.Samples({Rotated(face.v), face.facet});
++      const double limit = geometry.Limit(face);
++      result.new_faces_off += std::any_of(samples.distances.begin(), samples.distances.end(),
++                                          [&](double d) { return !(d <= limit); });
++    }
++  }
++  for (const auto& p : points) result.new_surface_points += !p.removed && p.surface && p.node.id >= PointBase;
++  result.points = LivePoints(mesh);
++  result.cells = LiveCells(mesh);
++  result.boundary = Boundary(mesh);
++  return result;
++}
++}  // namespace
++
++TEST_CASE("P1 a surface trial undoes its accepts and refuses removals and nesting", "[.][NativeLocalPatch3D]") {
++  const auto f = Pyramid();
++  local::StateSurfaceGeometry geometry(f.reference, Budget());
++  const auto first = OnFacetA(f, 2000, .3, .3), second = OnFacetA(f, 2001, .2, .5);
++  const auto pending = geometry.PendingCounts();
++  const auto splits = geometry.Splits();
++  const auto dimension = geometry.Dimension(P);
++  REQUIRE(geometry.Find(P) != nullptr);
++  REQUIRE(geometry.Find(first.node.id) == nullptr);
++  geometry.ReserveTrial(2);
++  geometry.BeginTrial();
++  for (const auto& point : {first, second}) {
++    local::SurfacePlacement placement;
++    placement.point = point;
++    geometry.Accept(std::move(placement));
++  }
++  CHECK(geometry.Find(first.node.id) != nullptr);
++  CHECK(geometry.Splits() == splits + 2);
++  CHECK_THROWS_AS(geometry.Remove(P), std::logic_error);
++  CHECK_THROWS_AS(geometry.BeginTrial(), std::logic_error);
++  geometry.EndTrial(false);
++  CHECK(geometry.Find(first.node.id) == nullptr);
++  CHECK(geometry.Find(second.node.id) == nullptr);
++  CHECK(geometry.Dimension(P) == dimension);
++  CHECK(geometry.PendingCounts() == pending);
++  CHECK(geometry.Splits() == splits);
++  CHECK_THROWS_AS(geometry.EndTrial(false), std::logic_error);
++  // The undo erased the support and coordinate keys, so the same points are accepted again and kept.
++  geometry.ReserveTrial(2);
++  geometry.BeginTrial();
++  for (const auto& point : {first, second}) {
++    local::SurfacePlacement placement;
++    placement.point = point;
++    geometry.Accept(std::move(placement));
++  }
++  geometry.EndTrial(true);
++  CHECK(geometry.Find(first.node.id) != nullptr);
++  CHECK(geometry.Splits() == splits + 2);
++  CHECK(geometry.PendingCounts()[0] == pending[0] + 2);
++  std::cout << "ZR1_FIXTURE P1 accepts=2 undone=1 kept=1\n";
++}
++
++TEST_CASE("P2 Prepare with a physical skin matches only the physical faces it replaces", "[.][NativeLocalPatch3D]") {
++  using Access = local::SurfaceFixtureAccess;
++  const auto f = Pyramid(0);  // rank 0 part: (c2, c3, T) is a border face
++  local::Mesh mesh(f.owned, true);
++  const auto slot_of = [&](Id id) {
++    const auto& points = mesh.Points();
++    return static_cast<Slot>(std::find_if(points.begin(), points.end(), [&](const auto& p) {
++                               return p.node.id == id && !p.removed;
++                             }) - points.begin());
++  };
++  // Replaces `from` by `to` in the star of `from`; the physical faces of the new cells are the given skin.
++  const auto moved = [&](Slot from, Slot to, std::vector<std::pair<local::Face, FacetBinding>>& physical) {
++    const auto old = Access::StarOf(mesh, from);
++    std::vector<local::Vertices> fresh;
++    for (auto cell : old) {
++      auto vertices = mesh.Cells()[cell].vertices;
++      *std::find(vertices.begin(), vertices.end(), from) = to;
++      fresh.push_back(vertices);
++      const auto bindings = mesh.Bindings(cell);
++      for (unsigned k = 0; k < 4; ++k)
++        if (mesh.Cells()[cell].neighbors[k] == local::Physical)
++          physical.push_back({local::OrientedFace(vertices, k), bindings[k]});
++    }
++    return std::make_pair(old, fresh);
++  };
++  const auto p = slot_of(P);
++  auto row = mesh.Points()[p];
++  row.node = {3000, {.6, .3, 0}};
++  row.incident = local::NoSlot;
++  const auto p2 = Access::AddPoint(mesh, row);
++  {
++    std::vector<std::pair<local::Face, FacetBinding>> physical;
++    const auto [old, fresh] = moved(p, p2, physical);
++    CHECK(Access::PreparePhysical(mesh, old, fresh, physical) == local::Refusal::None);
++    // A duplicate physical face is refused.
++    physical.push_back(physical.front());
++    CHECK(Access::PreparePhysical(mesh, old, fresh, physical) != local::Refusal::None);
++  }
++  {
++    // Moving T changes the border face (c2, c3, T): refused although every physical face is supplied.
++    const auto t = slot_of(T);
++    auto apex = mesh.Points()[t];
++    apex.node = {3001, {.5, .5, 1.05}};
++    apex.incident = local::NoSlot;
++    const auto t2 = Access::AddPoint(mesh, apex);
++    std::vector<std::pair<local::Face, FacetBinding>> physical;
++    const auto [old, fresh] = moved(t, t2, physical);
++    CHECK(Access::PreparePhysical(mesh, old, fresh, physical) == local::Refusal::Topology);
++    // The star of p with T moved changes the interior outer face (c0, c2, T): refused as well.
++    std::vector<local::Vertices> star_fresh;
++    std::vector<std::pair<local::Face, FacetBinding>> star_physical;
++    const auto star = Access::StarOf(mesh, p);
++    for (auto cell : star) {
++      auto vertices = mesh.Cells()[cell].vertices;
++      *std::find(vertices.begin(), vertices.end(), t) = t2;
++      star_fresh.push_back(vertices);
++      const auto bindings = mesh.Bindings(cell);
++      for (unsigned k = 0; k < 4; ++k)
++        if (mesh.Cells()[cell].neighbors[k] == local::Physical)
++          star_physical.push_back({local::OrientedFace(vertices, k), bindings[k]});
++    }
++    CHECK(Access::PreparePhysical(mesh, star, star_fresh, star_physical) == local::Refusal::Topology);
++  }
++  std::cout << "ZR1_FIXTURE P2 moved_surface=accepted border=refused interior=refused duplicate=refused\n";
++}
++
++TEST_CASE("P3 a patch repairs a bad boundary cell next to an off-surface face", "[.][NativeLocalPatch3D]") {
++  const ScopedAdmission admission;
++  const auto f = Pyramid();
++  const auto first = RunPyramid(f);
++  INFO(PatchRow(first.stats));
++  std::cout << "ZR1_FIXTURE P3" << PatchRow(first.stats) << " collapses=" << first.stats.collapses
++            << " new_surface_points=" << first.new_surface_points << " new_faces=" << first.new_faces << '\n';
++  REQUIRE(first.stats.patch.accepted >= 1);
++  CHECK(first.new_surface_points >= 1);
++  CHECK(first.new_faces_off == 0);
++  CHECK(first.unbound_faces == 0);
++  CHECK(first.unassociated == 0);
++  // A repeat from a fresh copy gives identical ids, coordinates, cells and bindings.
++  const auto second = RunPyramid(f);
++  CHECK(first.points == second.points);
++  CHECK(first.cells == second.cells);
++  CHECK(first.boundary == second.boundary);
++}
++
++TEST_CASE("P4 a patch refused after staging restores the mesh, the slots and the geometry", "[.][NativeLocalPatch3D]") {
++  using Access = local::SurfaceFixtureAccess;
++  const ScopedAdmission admission;
++  const auto f = Pyramid();
++  for (const unsigned refusal : {0u, 1u, 2u}) {
++    CAPTURE(refusal);
++    local::StateSurfaceGeometry geometry(f.reference, Budget());
++    local::Mesh mesh(f.owned, false);
++    local::IdSequence ids(PointBase);
++    // The core's own pass collapses q onto T, which puts q's slot on the retired list (q is next to the wall).
++    local::CoreOptions collapse;
++    collapse.wall_collapses = true;
++    mesh.RunPass(ids, SIZE_MAX, true, collapse, &geometry, nullptr);
++    const auto free_before = Access::FreePoints(mesh);
++    REQUIRE_FALSE(free_before.empty());
++    const auto retired = free_before.back();
++    const auto retired_row = Snapshot(mesh);
++    const auto pending = geometry.PendingCounts();
++    const auto splits = geometry.Splits(), removals = geometry.Removals();
++    const auto first_id = ids.Peek();
++    cert::Event event(0, 0, true);
++    event.StartStage(geometry.State(), 1, 0, Ceiling);
++    const cert::ScopedValue<cert::Event*> bind(cert::active, &event);
++    const auto capacity = event.core.capacity();
++    auto options = PatchOnly();
++    options.patch_test_refusal = refusal;
++    local::PassStats stats;
++    stats.report = true;
++    Access::PatchWork(mesh, options, geometry, ids, stats);
++    INFO(PatchRow(stats));
++    std::cout << "ZR1_FIXTURE P4 refusal=" << refusal << PatchRow(stats) << '\n';
++    REQUIRE(stats.patch.attempts >= 1);
++    mesh.Check();
++    if (refusal == 0) {
++      // The accepted patch stages its new point into the retired slot (last first).
++      REQUIRE(stats.patch.accepted >= 1);
++      CHECK_FALSE(mesh.Points()[retired].removed);
++      CHECK(mesh.Points()[retired].node.id >= PointBase);
++      CHECK(Snapshot(mesh) != retired_row);
++      continue;
++    }
++    CHECK(stats.patch.accepted == 0);
++    CHECK(stats.patch.refused[static_cast<size_t>(local::PatchRefusal::NoGain)] >= 1);
++    CHECK(Snapshot(mesh) == retired_row);
++    CHECK(Access::FreePoints(mesh) == free_before);
++    CHECK(geometry.PendingCounts() == pending);
++    CHECK(geometry.Splits() == splits);
++    CHECK(geometry.Removals() == removals);
++    for (Id id = first_id; id < ids.Peek(); ++id) CHECK(geometry.Find(id) == nullptr);
++    CHECK(event.core.empty());
++    // Case 2 refuses after the WithinTolerance screen, which pushed (and the undo removed) a certificate.
++    if (refusal == 2) CHECK(event.core.capacity() > capacity);
++  }
++}
++
++namespace {
++/*! The CAP1 ring: a flat cap (c, d, r0, r_cap) whose reference is the peeled skin: the facets (c, d, r0) and
++ *  (c, d, r_cap). Its peel changes the mesh skin onto the reference with no point edit. */
++Fixture Ring(double cap_angle) {
++  constexpr double pi = 3.14159265358979323846;
++  Fixture f;
++  f.points = {{0, 0, -.6}, {0, 0, .6}};
++  for (double angle : {0., cap_angle, 240., 300.})
++    f.points.push_back({.8 * std::cos(angle * pi / 180), .8 * std::sin(angle * pi / 180), 0});
++  for (size_t i = 0; i < 4; ++i) f.tets.push_back({0, 1, 2 + i, 2 + (i + 1) % 4});
++  // The peeled skin faces, oriented as the cells next to the cap see them.
++  const std::vector<Tet> peeled(f.tets.begin() + 1, f.tets.end());
++  std::vector<Facet> listed;
++  for (const auto& face : OuterFaces(f.points, peeled))
++    if (Key(face) == Face{0, 1, 2} || Key(face) == Face{0, 1, 3})
++      listed.push_back({Key(face) == Face{0, 1, 2} ? Id(1) : Id(2), 0,
++                        {{{face[0], f.points[face[0]]}, {face[1], f.points[face[1]]}, {face[2], f.points[face[2]]}}}});
++  REQUIRE(listed.size() == 2);
++  // The accepted surface state is the peeled skin; the core mesh still holds the cap, whose two faces are anchored on
++  // the two reference facets they cross (the geometry answers their queries on the entity, as for any core face).
++  const auto all = f.tets;
++  f.tets = peeled;
++  // The engine's peel anchors both new faces on one facet of the entity, whose whole-face bound is measured on that
++  // facet; a tolerance above the ring size admits that anchor (the fixture tests the face-only rebuild, not sag).
++  BuildReference(f, listed, {{Face{0, 1, 2}, 1}, {Face{0, 1, 3}, 2}}, {},
++                 [](const SU2NativeGeometry::MappedFacetReference&, BoundaryPoints&) {}, 2.);
++  f.tets = all;
++  f.facets.emplace(Face{0, 2, 3}, 1);
++  f.facets.emplace(Face{1, 2, 3}, 2);
++  f.owned = Rows(f.points, f.tets, f.facets);
++  return f;
++}
++}  // namespace
++
++TEST_CASE("P6 a face-only patch edit rebuilds the surface state", "[.][NativeLocalPatch3D]") {
++  using Access = local::SurfaceFixtureAccess;
++  const ScopedAdmission admission;
++  const auto f = Ring(176);
++  local::StateSurfaceGeometry geometry(f.reference, Budget());
++  local::Mesh mesh(f.owned, false);
++  local::IdSequence ids(PointBase);
++  local::PassStats stats;
++  stats.report = true;
++  const auto points_before = LivePoints(mesh);
++  const auto boundary_before = Boundary(mesh);
++  Access::PatchWork(mesh, PatchOnly(), geometry, ids, stats);
++  INFO(PatchRow(stats));
++  std::cout << "ZR1_FIXTURE P6" << PatchRow(stats) << '\n';
++  REQUIRE(stats.patch.accepted >= 1);
++  mesh.Check();
++  // A peel: the same points, a different physical skin.
++  CHECK(LivePoints(mesh) == points_before);
++  CHECK(Boundary(mesh) != boundary_before);
++  Owned working = f.owned;
++  local::IdSequence cell_ids(working.rbegin()->first);
++  mesh.WriteBack(working, cell_ids);
++  World world;
++  REQUIRE(world.size == 1);
++  CHECK(geometry.Splits() == 0);
++  CHECK(geometry.Removals() == 0);
++  CHECK(geometry.SkinEdits() > 0);
++  local::MemoryBudget memory{Ceiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
++  const auto rebuilt = local::BuildSurfaceState(world, working, geometry, memory, f.reference->ResidentBytes(), true, true);
++  REQUIRE(rebuilt.state);
++  CHECK(rebuilt.state->Surface().size() == Surface(working).size());
++  std::cout << "ZR1_FIXTURE P6 rebuilt=1 faces=" << rebuilt.state->Surface().size() << '\n';
++}
++
++TEST_CASE("P5 two ranks keep their shared border faces after a patch next to the border", "[.][NativeLocalPatch3DMPI]") {
++  const ScopedAdmission admission;
++  World world;
++  REQUIRE(world.size == 2);
++  const auto f = Pyramid(world.rank);
++  local::StateSurfaceGeometry geometry(f.reference, Budget());
++  Owned working = f.owned;
++  local::MemoryBudget memory{Ceiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
++  const auto meeting = local::MeetBorderPoints(world, working, memory);
++  local::IdSequence ids(PointBase, world.rank, world.size);
++  local::IdSequence cell_ids(1000000, world.rank, world.size);
++  local::PassStats stats;
++  stats.report = true;
++  std::vector<std::tuple<FaceIds, int32_t, bool, Id>> border_rows;
++  std::string error;
++  try {
++    local::Mesh mesh(working, true, PatchOnly());
++    mesh.MarkBorderSurface(meeting);
++    stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), PatchOnly(), &geometry, nullptr);
++    mesh.Check();
++    mesh.WriteBack(working, cell_ids);
++  } catch (const std::exception& e) {
++    error = e.what();
++  }
++  INFO(error);
++  REQUIRE(world.maximum(!error.empty()) == 0);
++  std::cout << "ZR1_FIXTURE P5 rank=" << world.rank << PatchRow(stats) << '\n';
++  const auto accepted = world.reduce<uint64_t>(stats.patch.accepted, CPassiveComm::Op::SUM);
++  REQUIRE(accepted >= 1);
++  geometry.Exchange(world, memory, memory.OwnedBytes(working.size()));
++  const auto caller = transfer_memory::Add(f.reference->ResidentBytes(), memory.OwnedBytes(working.size()));
++  const auto rebuilt = local::BuildSurfaceState(world, working, geometry, memory, caller, true, true);
++  REQUIRE(rebuilt.state);
++  // The shared border face: the same ids on both ranks with opposite orientation and equal point values.
++  local::Mesh after(working, true);
++  FaceIds oriented{};
++  size_t borders = 0;
++  for (const auto& row : Boundary(after))
++    if (std::get<1>(row) == local::Border) {
++      oriented = std::get<0>(row);
++      ++borders;
++    }
++  REQUIRE(world.maximum(borders != 1) == 0);
++  std::vector<double> mine;
++  auto sorted = oriented;
++  std::sort(sorted.begin(), sorted.end());
++  for (auto id : sorted)
++    for (const auto& p : after.Points())
++      if (!p.removed && p.node.id == id)
++        mine.insert(mine.end(), {p.node.p.x, p.node.p.y, p.node.p.z, p.tensor.xx, p.tensor.xy, p.tensor.xz,
++                                 p.tensor.yy, p.tensor.yz, p.tensor.zz});
++  REQUIRE(mine.size() == 27);
++  for (auto id : oriented) mine.push_back(double(id));
++  std::vector<double> all(2 * mine.size());
++  SU2_MPI::Allgather(mine.data(), int(mine.size()), MPI_DOUBLE, all.data(), int(mine.size()), MPI_DOUBLE,
++                     SU2_MPI::GetComm());
++  CHECK(std::equal(all.begin(), all.begin() + 27, all.begin() + mine.size()));
++  const FaceIds a{Id(all[27]), Id(all[28]), Id(all[29])};
++  const FaceIds b{Id(all[mine.size() + 27]), Id(all[mine.size() + 28]), Id(all[mine.size() + 29])};
++  CHECK(a == Rotated({b[0], b[2], b[1]}));
++  if (world.rank == 0)
++    std::cout << "ZR1_FIXTURE P5 ranks=2 accepted=" << accepted << " faces=" << rebuilt.state->Surface().size() << '\n';
++}
+diff --git a/UnitTests/Common/adaptation/native_local_fixture_access.hpp b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
+index b3243d43dc..9d04d79e67 100644
+--- a/UnitTests/Common/adaptation/native_local_fixture_access.hpp
++++ b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
+@@ -119,5 +119,22 @@ struct SurfaceFixtureAccess {
+                                    const char* checkpoint, int rank);
+   static void VolumeRounds(std::ostream&, Mesh&, IdSequence&, size_t cell_limit, PassStats&, Id point_base,
+                            int rank, unsigned pass, const std::string& mode);
++
++  // ZR1 patch fixtures (CNativeLocalCore3DPatch_tests.cpp).
++  static void PatchWork(Mesh& mesh, const CoreOptions& options, SurfaceGeometry& geometry, IdSequence& ids,
++                        PassStats& stats) {
++    mesh.options_ = options;
++    mesh.PatchWork(geometry, ids, SIZE_MAX, stats, nullptr);
++  }
++  static const std::vector<Slot>& FreePoints(const Mesh& mesh) { return mesh.free_points_; }
++  static Slot AddPoint(Mesh& mesh, const PointRow& row) {
++    mesh.points_.push_back(row);
++    return static_cast<Slot>(mesh.points_.size() - 1);
++  }
++  static Refusal PreparePhysical(const Mesh& mesh, const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
++                                 const std::vector<std::pair<Face, FacetBinding>>& physical) {
++    return mesh.Prepare(old, fresh, {}, &physical).refusal;
++  }
++  static std::vector<Slot> StarOf(const Mesh& mesh, Slot point) { return mesh.Star(point); }
+ };
+ }  // namespace SU2NativeLocal3D
+diff --git a/UnitTests/meson.build b/UnitTests/meson.build
+index 9f6f319eb0..6cfad88abc 100644
+--- a/UnitTests/meson.build
++++ b/UnitTests/meson.build
+@@ -47,6 +47,7 @@ su2_cfd_tests = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DSurface_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DOperators_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DCaps_tests.cpp',
++                       'Common/adaptation/CNativeLocalCore3DPatch_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DShift_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeBox_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeH_tests.cpp',

@@ -448,17 +448,20 @@ static bool SharedSimplexSeparated(const Cell& a, const Cell& b, const std::arra
     }
     return true;
   };
-  std::vector<Ref> extra;
-  for (size_t i = 0; i < na; ++i) extra.push_back({0, ua[i]});
-  for (size_t j = 0; j < nb; ++j) extra.push_back({1, ub[j]});
+  // At most four unshared vertices per cell: a fixed array keeps this query free of heap scratch (ZR1-24);
+  // the enumeration order is the one of the former vector.
+  std::array<Ref, 8> extra{};
+  size_t extras = 0;
+  for (size_t i = 0; i < na; ++i) extra[extras++] = {0, ua[i]};
+  for (size_t j = 0; j < nb; ++j) extra[extras++] = {1, ub[j]};
   if (k == 3) return separates({Ref{0, sa[0]}, Ref{0, sa[1]}, Ref{0, sa[2]}});
   if (k == 2) {
-    for (const auto& x : extra) if (separates({Ref{0, sa[0]}, Ref{0, sa[1]}, x})) return true;
+    for (size_t i = 0; i < extras; ++i) if (separates({Ref{0, sa[0]}, Ref{0, sa[1]}, extra[i]})) return true;
     return false;
   }
   if (k == 1) {
-    for (size_t i = 0; i < extra.size(); ++i)
-      for (size_t j = i + 1; j < extra.size(); ++j)
+    for (size_t i = 0; i < extras; ++i)
+      for (size_t j = i + 1; j < extras; ++j)
         if (separates({Ref{0, sa[0]}, extra[i], extra[j]})) return true;
     return false;
   }

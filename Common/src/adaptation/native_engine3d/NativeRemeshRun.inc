@@ -920,6 +920,14 @@ struct RemeshRun {
     std::cout << out.str() << std::flush;
   }
 
+  void PrintLocalPatch(int rank, unsigned pass, const SU2NativeLocal3D::PatchCounters& counts) {
+    std::ostringstream out;
+    out << "NATIVE3D_LOCAL_PATCH rank=" << rank << " pass=" << pass;
+    SU2NativeLocal3D::PrintPatchFields(out, counts);
+    out << '\n';
+    std::cout << out.str() << std::flush;
+  }
+
   void PrintLocalCap(int rank, unsigned pass, const SU2NativeLocal3D::CapSplitRow& row) {
     std::ostringstream out;
     out << std::setprecision(17) << "NATIVE3D_LOCAL_CAP rank=" << rank << " stage=" << stats.normalization_stages - 1
@@ -1075,12 +1083,12 @@ struct RemeshRun {
 
   bool InstallLocalSurface(ReferencePreparation& preparation, const Owned& working, WorkerTrial& trial,
                            const SU2NativeLocal3D::StateSurfaceGeometry& surface, SU2NativeLocal3D::MemoryBudget& budget,
-                           double exchange_seconds) {
+                           double exchange_seconds, bool patch_enabled) {
     auto& workers = trial.workers;
     const bool report = control.timings;
     const auto rss = report ? CurrentRSS3D() : 0;
     const auto caller_bytes = transfer_memory::Add(trial.kernel.caller_bytes, OwnedStorageBytes(working));
-    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report);
+    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report, patch_enabled);
     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
     if (result.state) {
       std::shared_ptr<const PlanarReference> next;
@@ -1136,7 +1144,16 @@ struct RemeshRun {
 
     constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
     core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
-    const unsigned passes = workers.size == 1 ? 1 : core::PassCount;
+    // Patch repair (ZR1 2.2): only with ADAP_NATIVE_LOCAL_PATCH= YES, and then ordinary mode S only, agreed by every
+    // rank. Without it, every mode keeps today's options and pass schedule.
+    // Opt-in (ZR1 rev 14): the reduction runs only when the key asks for it, so the default adds no collective.
+    const bool patch_enabled =
+        config.GetAdap_Native_Local_Patch() &&
+        workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
+    // With more ranks, a third pass repairs patches after the last border shift (ZR1 2.3).
+    const unsigned passes = workers.size == 1 ? 1 : core::PassCount + (patch_enabled ? 1 : 0);
+    std::optional<std::unordered_set<uint64_t>> patch_memo;  // refused regions of this call only (ZR1 2.8)
+    if (patch_enabled) patch_memo.emplace();
     const bool report = control.timings;
     const auto stage = stats.normalization_stages - 1;
     double exchange_seconds = 0;
@@ -1150,8 +1167,15 @@ struct RemeshRun {
       options.outward_collapses = true;
       options.cap_repair = true;
     }
+    options.patch_repair = patch_enabled;
+    if (patch_enabled) options.patch_memo = &*patch_memo;
     for (unsigned pass = 1; pass <= passes; ++pass) {
       const double begin = report ? workers.seconds() : 0;
+      // Pass 1 skips the patches (the border moves after it); the last pass of three runs only the patches.
+      options.patch_skip = patch_enabled && passes > 1 && pass == 1;
+      options.patch_only = patch_enabled && passes > core::PassCount && pass == passes;
+      // The patch window is admitted at its peak together with the pass (ZR1 2.4).
+      const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
       auto meeting = core::MeetBorderPoints(workers, working, budget, previous.Bytes(), report);
       const auto held = transfer_memory::Add(kernel.caller_bytes, previous.Bytes(), meeting.Bytes());
@@ -1167,7 +1191,7 @@ struct RemeshRun {
       if (options.outward_collapses && workers.size > 1) {
         const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
         remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
-                                                budget, caller, report));
+                                                budget, caller, report, patch_enabled));
         if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
       }
       const auto screen_bytes = remote ? remote->Bytes() : 0;
@@ -1175,15 +1199,17 @@ struct RemeshRun {
       auto cell_limit = (kernel.memory_ceiling - kernel.caller_bytes) / (owned_row_bytes + core::Mesh::BytesPerCell);
       size_t contact_bytes = 0;
       if (options.outward_collapses) {
-        const auto fixed = transfer_memory::Add(held, surface->ResidentBytes(), screen_bytes);
+        const auto fixed = transfer_memory::Add(held, surface->ResidentBytes(), screen_bytes, patch_bytes);
         const auto per_cell = owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true);
         const auto admission = core::AdmittedContactPass(kernel.memory_ceiling, fixed, per_cell);
         cell_limit = admission.cell_limit;
         bytes = cell_limit < working.size() ? SIZE_MAX : admission.peak_bytes;
         contact_bytes = admission.contact_bytes;
       } else if (surface) {
-        bytes = transfer_memory::Add(bytes, surface->ResidentBytes(), core::Mesh::SurfaceArrayBytes(working.size(), true));
-        cell_limit = (kernel.memory_ceiling - budget.caller_bytes) /
+        bytes = transfer_memory::Add(bytes, surface->ResidentBytes(), core::Mesh::SurfaceArrayBytes(working.size(), true),
+                                     patch_bytes);
+        const auto reserved = transfer_memory::Add(budget.caller_bytes, patch_bytes);
+        cell_limit = (kernel.memory_ceiling - std::min(kernel.memory_ceiling, reserved)) /
                      (owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true));
       }
       budget.Require(workers, bytes, "Native local core arrays exceed working-storage admission.");
@@ -1268,6 +1294,7 @@ struct RemeshRun {
       const auto elected = workers.elect(local);
       if (report && !local.Failed()) {
         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
+        if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
         if (surface) {
           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
           const auto scratch = counts.surface.query_scratch_max;
@@ -1300,7 +1327,7 @@ struct RemeshRun {
         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
       }
 
-      if (passes > 1) {
+      if (passes > 1 && !options.patch_only) {
         const bool lower = pass == 1;
         const double shift_begin = report ? workers.seconds() : 0;
         const auto direction = lower ? core::Direction::Lower : core::Direction::Higher;
@@ -1330,7 +1357,7 @@ struct RemeshRun {
         error("Unknown shifted mesh probe error");
       }
     }
-    const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds);
+    const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds, patch_enabled);
     return {installed, options.surface_collapses};
   }
 

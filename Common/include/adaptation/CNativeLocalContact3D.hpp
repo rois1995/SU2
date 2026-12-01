@@ -58,9 +58,12 @@ class RemoteSurface {
   RemoteSurface& operator=(RemoteSurface&&) noexcept;
   size_t Bytes() const;
   bool Near(const ContactBox&);
+  // ZR1 step 14b: exact disjointness of a fresh cell from every remote physical-face owner whose grown cell box
+  // meets it (only for a set gathered with full_cells; the pass-end verifier stays the authority).
+  bool Disjoint(const SU2Native3D::Cell&);
 
  private:
-  friend RemoteSurface GatherRemoteSurface(World&, const Owned&, double, MemoryBudget&, size_t, bool);
+  friend RemoteSurface GatherRemoteSurface(World&, const Owned&, double, MemoryBudget&, size_t, bool, bool);
   friend void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
   struct Data;
   std::unique_ptr<Data> data_;
@@ -84,7 +87,9 @@ struct PassContactCheck {
   size_t verify_cells = 0, verify_candidates = 0, verify_calls = 0;
   double seconds_gather = 0, seconds_verify = 0;
 };
-RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report);
+// full_cells (ZR1): also keep the grown full-cell box of each row and index those, for RemoteSurface::Disjoint.
+RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report,
+                                  bool full_cells = false);
 PassContactCheck VerifyPassContact(World&, const Owned&, MemoryBudget&, size_t caller, bool report);
 void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
 void PrintPassContactFields(std::ostream&, const PassContactCheck&);

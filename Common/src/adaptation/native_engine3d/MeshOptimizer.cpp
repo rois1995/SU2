@@ -591,6 +591,14 @@ class MeshOptimizer {
     changed = true;
     Bound();
   }
+  // ZR1: a caller cell cap refuses an operation that would leave the private mesh larger than the cap.
+  // The default cap (SIZE_MAX) never refuses, so callers without a cap see no change.
+  bool WithinCellCap(size_t old_cells, size_t fresh_cells) {
+    if (options.maximum_cells == SIZE_MAX) return true;
+    if (mesh.size() - old_cells + fresh_cells <= options.maximum_cells) return true;
+    ++report.rejected_cells;
+    return false;
+  }
   // Caches a pure-shape refusal up to the existing entry bound.
   void RememberRejectedSmooth(Id p) {
     if (!options.cache_entries) return;
@@ -1006,6 +1014,7 @@ bool MeshOptimizer::RemoveInteriorRing(const std::vector<Id>& shell, const std::
       return false;
     }
     if (!Interface(shell, fresh)) return false;
+    if (!WithinCellCap(shell.size(), fresh.size())) return false;
     Commit(shell, fresh);
     ++(lengthDriven ? report.length_removals : report.edge_removals);
     return true;
@@ -1048,6 +1057,7 @@ bool MeshOptimizer::FaceSwap(const Face& f) {
     return false;
   }
   if (!Interface(both, fresh)) return false;
+  if (!WithinCellCap(both.size(), fresh.size())) return false;
   Commit(both, fresh);
   ++report.face_swaps;
   return true;
@@ -2237,6 +2247,7 @@ bool MeshOptimizer::FlipBoundaryRing(const std::vector<Id>& shell, const std::ve
     }
     std::map<Face, FacetBinding> added;
     if (!BoundaryReplacement(shell, fresh, faces, faces[0].binding, added)) return false;
+    if (!WithinCellCap(shell.size(), fresh.size())) return false;
     Commit(shell, fresh, UINT64_MAX, added);
     ++report.boundary_flips;
     return true;
@@ -2435,6 +2446,7 @@ bool MeshOptimizer::CertifyConeReplacement(const std::vector<Id>& old, const std
     ++report.placement_refusals;
     return false;
   }
+  if (!WithinCellCap(old.size(), fresh.size())) return false;
   ++next_node;
   Commit(old, fresh);
   ++(kind == Insert::Shell           ? report.shell_insertions
@@ -2560,6 +2572,7 @@ bool MeshOptimizer::ShellBoundary(Id id) {
       return false;
     }
   }
+  if (!WithinCellCap(shell.size(), fresh.cells.size())) return false;
   return CommitShellBoundary(shell, fresh, geometry, bindings);
 }
 // Publishes the certified boundary shell and refreshes the parameter overlay.
@@ -2667,6 +2680,7 @@ void MeshOptimizer::AccountNested(const OptimizeReport& n, bool selected) {
     report.rejected_edge += n.rejected_edge;
     report.rejected_frozen += n.rejected_frozen;
     report.rejected_validity += n.rejected_validity;
+    report.rejected_cells += n.rejected_cells;
     report.placements += n.placements;
     report.placement_refusals += n.placement_refusals;
     report.placement_evaluations += n.placement_evaluations;
@@ -2806,6 +2820,8 @@ bool MeshOptimizer::PrepareCoupledBoundary(const std::vector<Id>& shell, Id a, I
       throw std::logic_error("Coupled boundary candidate repeats a cell identity.");
   }
   if (pending.size() > MaximumReplacementCells) return false;
+  // The nested optimizer copies the cap, so the coupled result never grows past it either.
+  if (!WithinCellCap(mesh.size(), pending.size())) return false;
   return OptimizeCoupledBoundary(all_ids, original, refined, pending, geometry, reason);
 }
 // Builds the private mesh patch with the original overlay and coverage order.
@@ -2988,7 +3004,10 @@ bool MeshOptimizer::PublishCoupledBoundary(Owned& pending, Id node, Id cell, Pat
 }
 // Runs the original metric optimization sweep and reports the final census.
 bool MeshOptimizer::Run() {
-  SU2NativeTiming3D::PhaseScope quality_phase(SU2NativeTiming3D::Phase::Quality);
+  // A caller inside another phase (the local core's construction, ZR1) keeps its phase.
+  std::optional<SU2NativeTiming3D::PhaseScope> quality_phase;
+  if (options.phase_scope)
+    quality_phase.emplace(SU2NativeTiming3D::Phase::Quality, SU2NativeTiming3D::SourceSite{__builtin_FILE(), __builtin_LINE()});
   SU2NativeTiming3D::Scope optimization_timer(SU2NativeTiming3D::Operation::QualityOptimization);
   Index();
 

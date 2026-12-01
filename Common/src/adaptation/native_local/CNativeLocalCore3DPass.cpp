@@ -489,14 +489,25 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
     for (const auto& row : cells_)
       if (row.live && Margin(row.vertices) < BadMargin) ++stats.bad_in;
   }
-  // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
-  if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
-  LengthWork(point_ids, cell_limit, stats);
-  const auto quality_start = ReportClock(stats);
-  QualityWork(point_ids, cell_limit, stats);
-  if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
-  // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
-  if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
+  // The patch step (ZR1) needs the surface geometry; a pass after which the border moves skips it.
+  const bool patch = options.patch_repair && !options.patch_skip && surface;
+  double quality_start = 0;
+  if (options.patch_only) {
+    // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports.
+    quality_start = ReportClock(stats);
+    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
+  } else {
+    // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
+    if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+    LengthWork(point_ids, cell_limit, stats);
+    quality_start = ReportClock(stats);
+    QualityWork(point_ids, cell_limit, stats);
+    if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
+    // Patches run before the cap repair, so CAP1 writes back its own last edits.
+    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
+    // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+    if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
+  }
   const auto check_start = ReportClock(stats);
   Check();
   if (stats.report) {

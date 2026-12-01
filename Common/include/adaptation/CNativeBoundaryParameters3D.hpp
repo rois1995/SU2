@@ -31,6 +31,11 @@ struct BoundaryPoint {
 };
 using BoundaryPoints=std::map<Id,BoundaryPoint>;
 size_t BoundaryCoverageBytes(const SU2NativeGeometry::BoundaryCoverage&);
+/*! ZR1: true while a local-core patch scope is open on this thread; then a private view bounds a new parameter row
+ *  before it mutates (ZR1-29). Without a patch scope the legacy insertion order is kept. */
+inline thread_local bool patch_view_bound = false;
+/*! Deep payload bytes of one trace record, the per-trace measure that BoundaryCoverageBytes sums. */
+size_t EdgeTraceBytes(const SU2NativeGeometry::EdgeTrace&);
 size_t BoundaryAtlasBytes(const SU2NativeGeometry::BoundaryCoverage&,const SU2NativeGeometry::MobilityPolicy&);
 std::vector<char> EncodeBoundaryAtlas(const SU2NativeGeometry::BoundaryCoverage&,const SU2NativeGeometry::MobilityPolicy&,
                                     size_t ceiling=SIZE_MAX,size_t caller_bytes=0);

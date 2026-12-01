@@ -119,5 +119,22 @@ struct SurfaceFixtureAccess {
                                    const char* checkpoint, int rank);
   static void VolumeRounds(std::ostream&, Mesh&, IdSequence&, size_t cell_limit, PassStats&, Id point_base,
                            int rank, unsigned pass, const std::string& mode);
+
+  // ZR1 patch fixtures (CNativeLocalCore3DPatch_tests.cpp).
+  static void PatchWork(Mesh& mesh, const CoreOptions& options, SurfaceGeometry& geometry, IdSequence& ids,
+                        PassStats& stats) {
+    mesh.options_ = options;
+    mesh.PatchWork(geometry, ids, SIZE_MAX, stats, nullptr);
+  }
+  static const std::vector<Slot>& FreePoints(const Mesh& mesh) { return mesh.free_points_; }
+  static Slot AddPoint(Mesh& mesh, const PointRow& row) {
+    mesh.points_.push_back(row);
+    return static_cast<Slot>(mesh.points_.size() - 1);
+  }
+  static Refusal PreparePhysical(const Mesh& mesh, const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
+                                 const std::vector<std::pair<Face, FacetBinding>>& physical) {
+    return mesh.Prepare(old, fresh, {}, &physical).refusal;
+  }
+  static std::vector<Slot> StarOf(const Mesh& mesh, Slot point) { return mesh.Star(point); }
 };
 }  // namespace SU2NativeLocal3D

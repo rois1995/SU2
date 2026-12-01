@@ -8,8 +8,10 @@
 
 #include "CNativeLocalCore3D.hpp"
 #include "CNativeBoundaryParameters3D.hpp"
+#include "CNativeBoundary3D.hpp"
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 namespace SU2NativeLocal3D {
 using SU2Native3D::BoundaryPoint;
@@ -36,6 +38,12 @@ struct SurfacePlacement {
   bool Accepted() const { return refusal == SurfaceRefusal::None; }
 };
 
+/*! While open, one patch's live bytes are part of every geometry query's baseline (ZR1 2.4, 2.7). */
+class SurfacePatchScope {
+ public:
+  virtual ~SurfacePatchScope() = default;
+};
+
 class SurfaceGeometry {
  public:
   virtual ~SurfaceGeometry() = default;
@@ -55,6 +63,19 @@ class SurfaceGeometry {
   virtual void Remove(Id) = 0;
   virtual bool OnEntityFace(const SurfaceFace&) const = 0;
   virtual bool WithinTolerance(const SurfaceFace&) = 0;
+
+  // Patch repair (ZR1 2.7). A geometry without patch support returns no parameter context, so every patch is
+  // refused before its trial; its scope is a no-op and it never sees a trial.
+  virtual const BoundaryPoint* Find(Id) const { return nullptr; }
+  virtual const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const { return nullptr; }
+  virtual std::unique_ptr<SurfacePatchScope> OpenPatchScope(size_t /*live*/) { return nullptr; }
+  virtual std::unique_ptr<SU2Native3D::PlanarReference> PatchParameters(const SU2Native3D::Patch&) { return nullptr; }
+  /*! A trial journals each Accept so that EndTrial(false) undoes them without allocation; Remove is refused. */
+  virtual void ReserveTrial(size_t) { throw std::logic_error("Native local surface trials are not supported."); }
+  virtual void BeginTrial() { throw std::logic_error("Native local surface trials are not supported."); }
+  virtual void EndTrial(bool) { throw std::logic_error("Native local surface trials are not supported."); }
+  /*! Records a physical skin edit with no point edit, so the surface state is rebuilt (ZR1-12). */
+  virtual void MarkSkinChanged() {}
 };
 
 class SurfaceQueryScratch {
@@ -99,8 +120,17 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   void Remove(Id) override;
   bool OnEntityFace(const SurfaceFace&) const override;
   bool WithinTolerance(const SurfaceFace&) override;
-  const BoundaryPoint* Find(Id) const;
-  const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const;
+  const BoundaryPoint* Find(Id) const override;
+  const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const override;
+  std::unique_ptr<SurfacePatchScope> OpenPatchScope(size_t live) override;
+  std::unique_ptr<SU2Native3D::PlanarReference> PatchParameters(const SU2Native3D::Patch&) override;
+  void ReserveTrial(size_t points) override;
+  void BeginTrial() override;
+  void EndTrial(bool keep) override;
+  void MarkSkinChanged() override;
+  size_t SkinEdits() const;
+  /*! Sizes of the pending rows the next Exchange sends: points, removals, traces, erased traces (observation only). */
+  std::array<size_t, 4> PendingCounts() const;
   size_t ResidentBytes() const;
   size_t PeakBytes() const;
   void SetCallerBytes(size_t);
@@ -113,12 +143,14 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
 
  private:
   struct Impl;
+  class PatchScope;
   std::unique_ptr<Impl> impl_;
 };
 
 size_t SurfaceAtlasIntegerBits();
 SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry&, const SurfaceEdits&, size_t ceiling, size_t caller,
                                      bool report = true);
+// skin_edits_reduced: the rank-agreed patch step ran (ZR1), so face-only skin edits also ask for a rebuild.
 SurfaceStateResult BuildSurfaceState(World&, const Owned&, const StateSurfaceGeometry&, MemoryBudget&, size_t caller,
-                                     bool report = true);
+                                     bool report = true, bool skin_edits_reduced = false);
 }  // namespace SU2NativeLocal3D

@@ -1,0 +1,26 @@
+Gate 4.5 round 2 (rev 13 production, driver b6d45b68f23b8945) and diagnostics D2-D5
+run_B10 accepted True seconds 354.7 cells 381488 handover_off 51 q_bad_entry [53, 104, 29, 14, 108, 53] last_round 666
+   phase max: {'preparation': 53.8, 'metric': 4.9, 'construction': 176.9, 'quality': 100.6, 'final_proof': 9.3, 'transfer': 8.1}
+run_A10 accepted True seconds 299.9 cells 381829 handover_off 65 q_bad_entry [118, 193, 93, 100, 194, 160] last_round 698
+   phase max: {'preparation': 57.1, 'metric': 3.6, 'construction': 134.1, 'quality': 87.9, 'final_proof': 9.3, 'transfer': 6.8}
+run_A11 accepted True seconds 284.5 cells 381829 handover_off 65 q_bad_entry [118, 193, 93, 100, 194, 160] last_round 698
+   phase max: {'preparation': 55.5, 'metric': 3.2, 'construction': 125.4, 'quality': 83.7, 'final_proof': 9.0, 'transfer': 6.7}
+run_B11 accepted True seconds 325.2 cells 381488 handover_off 51 q_bad_entry [53, 104, 29, 14, 108, 53] last_round 666
+   phase max: {'preparation': 53.8, 'metric': 3.3, 'construction': 165.4, 'quality': 86.3, 'final_proof': 8.7, 'transfer': 6.7}
+run_D2 accepted True seconds 334.0 cells 381403 handover_off 51 q_bad_entry [47, 91, 26, 11, 103, 51] last_round 658
+   phase max: {'preparation': 54.8, 'metric': 3.5, 'construction': 182.7, 'quality': 76.5, 'final_proof': 9.0, 'transfer': 6.6}
+run_D3 accepted True seconds 290.0 cells 381723 handover_off 65 q_bad_entry [113, 187, 92, 55, 169, 155] last_round 650
+   phase max: {'preparation': 54.3, 'metric': 3.5, 'construction': 133.5, 'quality': 82.0, 'final_proof': 8.8, 'transfer': 6.9}
+run_D4 accepted True seconds 323.8 cells 381488 handover_off 51 q_bad_entry [53, 104, 29, 14, 108, 53] last_round 666
+   phase max: {'preparation': 53.3, 'metric': 3.3, 'construction': 165.4, 'quality': 86.6, 'final_proof': 8.8, 'transfer': 6.8}
+run_D5 accepted True seconds 317.8 cells 381482 handover_off 46 q_bad_entry [53, 88, 29, 14, 106, 53] last_round 776
+   phase max: {'preparation': 53.6, 'metric': 3.5, 'construction': 161.2, 'quality': 82.9, 'final_proof': 9.0, 'transfer': 6.7}
+B10 wall: length_collapse_exit=215,0 construction_entry=222,0 construction_entry=304,0 construction_entry=318,0 exit=339,0 final=354,0 
+A10 wall: length_collapse_exit=178,0 construction_entry=184,0 exit=287,0 final=299,0 
+A11 wall: length_collapse_exit=169,0 construction_entry=175,0 exit=273,0 final=284,0 
+B11 wall: length_collapse_exit=206,0 construction_entry=212,0 construction_entry=281,0 construction_entry=294,0 exit=313,0 final=325,0 
+D2 wall: length_collapse_exit=225,0 construction_entry=231,0 construction_entry=302,0 exit=322,0 final=334,0 
+D3 wall: length_collapse_exit=176,0 construction_entry=181,0 exit=278,0 final=290,0 
+D4 wall: length_collapse_exit=205,0 construction_entry=210,0 construction_entry=279,0 construction_entry=293,0 exit=312,0 final=323,0 
+D5 wall: length_collapse_exit=202,0 construction_entry=207,0 construction_entry=274,0 construction_entry=286,0 exit=306,0 final=317,0 
+D2 = no attempt cap + geometry refusal split (all geo_off: new faces above the core limit); D3 = optimizer with a scaled marker table (sub_error 240: old faces fail the scaled tolerance; wrong); D4 = optimizer new-face factor 0.7 at MeshOptimizer:2552 (no effect: identical files to B11; the optimizer admits surface moves by excess, not by that strict flag); D5 = count rule: new faces must pass WithinTolerance and OnEntityFace, a new face above the core limit counts as off (H 46).

@@ -39,6 +39,11 @@ struct OptimizeOptions {
    *  (census, bad-cell list, re-checks) use it instead of re-measuring every cell per sweep; fresh candidates are
    *  always measured. Returns false when unknown. */
   std::function<bool(Id, double&, double&)> mesh_quality;
+  /*! ZR1: an operation whose result would leave the private mesh with more cells than this is refused
+   *  (report.rejected_cells), in this optimizer and in its nested coupled optimizer. Default: no cap. */
+  size_t maximum_cells = SIZE_MAX;
+  /*! ZR1: false keeps the caller's timer phase; Run then opens only its QualityOptimization scope. */
+  bool phase_scope = true;
 };
 struct OptimizeReport {
   size_t sweeps = 0, trials = 0, edge_removals = 0, face_swaps = 0, collapses = 0, moves = 0;
@@ -46,6 +51,7 @@ struct OptimizeReport {
   size_t length_removals = 0, long_edges_seen = 0;    // O1L: interior edges > 1.8 removed by swaps
   size_t rejected_orientation = 0, rejected_interface = 0, rejected_quality = 0, rejected_edge = 0, rejected_frozen = 0;
   size_t rejected_validity = 0;  // a fresh cell without exact positive orientation or finite measured shape
+  size_t rejected_cells = 0;     // ZR1: refused by OptimizeOptions::maximum_cells
   size_t shell_insertions = 0, neighbourhood_insertions = 0, length_insertions = 0;  // O7 / O8 / O7L (DC-13)
   size_t placements = 0, placement_refusals = 0;   // placement searches; proposals refused by the exact checks
   uint64_t placement_evaluations = 0;              // Placement probes before candidate certification.

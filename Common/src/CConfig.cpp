@@ -3374,6 +3374,8 @@ void CConfig::SetConfig_Options() {
   addBoolOption("ADAP_NATIVE_REPARTITION", Adap_Native_Repartition, false);
   addBoolOption("ADAP_NATIVE_LOCAL_CORE", Adap_Native_Local_Core, false);
   addBoolOption("ADAP_NATIVE_LOCAL_SURFACE", Adap_Native_Local_Surface, false);
+  /*!\brief ADAP_NATIVE_LOCAL_PATCH \n DESCRIPTION: Run the patch optimizer in the native 3D local core (requires ADAP_NATIVE_LOCAL_SURFACE= YES). \n DEFAULT: NO \ingroup Config*/
+  addBoolOption("ADAP_NATIVE_LOCAL_PATCH", Adap_Native_Local_Patch, false);
   addUnsignedLongOption("ADAP_NATIVE_RANKS", Adap_Native_Ranks, 0);
   addUnsignedLongOption("ADAP_NATIVE_MEMORY_LIMIT", Adap_Native_MemoryLimit, 0);
   addUnsignedLongOption("ADAP_NATIVE_JOB_MEMORY_LIMIT", Adap_Native_Job_MemoryLimit, 0);
@@ -6517,6 +6519,8 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
     SU2_MPI::Error("ADAP_NATIVE_LOCAL_CORE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
   if (Adap_Native_Local_Surface && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
     SU2_MPI::Error("ADAP_NATIVE_LOCAL_SURFACE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+  if (Adap_Native_Local_Patch && !Adap_Native_Local_Surface)
+    SU2_MPI::Error("ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.", CURRENT_FUNCTION);
 
   if (Adap_Native_Ranks > static_cast<unsigned long>(size))
     SU2_MPI::Error("ADAP_NATIVE_RANKS cannot exceed the CFD communicator size.", CURRENT_FUNCTION);

@@ -521,7 +521,11 @@ struct StateSurfaceGeometry::Impl {
   }
 
   size_t ResidentBytes() const {
-    return Add(sizeof(*this), walker.ResidentBytes(), MapBytes(created), MapBytes(removed), MapBytes(erased),
+    // The patch pointer is the last member and pointer-aligned, so sizeof without it is the legacy size (ZR1-26).
+    static_assert(alignof(std::remove_reference_t<decltype(*this)>) == alignof(std::unique_ptr<PatchState>),
+                  "Native local surface geometry layout changed; recheck the legacy byte charge.");
+    const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
+    return Add(sizeof(*this) - sizeof(patch), patch_bytes, walker.ResidentBytes(), MapBytes(created), MapBytes(removed), MapBytes(erased),
                MapBytes(supports), MapBytes(coordinates), SU2Native3D::BoundaryCoverageBytes(overlay),
                transfer_memory::Bytes(pending_points), transfer_memory::Bytes(pending_removed),
                transfer_memory::Bytes(pending_traces), transfer_memory::Bytes(pending_erased));
@@ -659,6 +663,74 @@ struct StateSurfaceGeometry::Impl {
   size_t local_splits = 0, local_removals = 0;
   std::vector<Id> pending_points, pending_removed;
   std::vector<SurfaceEdge> pending_traces, pending_erased;
+  // Undoes one journaled Accept; erase and resize never allocate.
+  void Undo(const SurfaceTrialStep& step) noexcept {
+    const auto found = created.find(step.id);
+    if (found != created.end()) {
+      if (step.support_inserted) supports.erase(BindingKey(found->second));
+      if (step.coordinate_inserted) coordinates.erase(Values(found->second.node.p));
+      created.erase(found);
+    }
+    pending_points.resize(step.pending_points);
+    pending_traces.resize(step.pending_traces);
+    pending_erased.resize(step.pending_erased);
+    local_splits = step.local_splits;
+  }
+
+  // Patch repair state (ZR1 2.7), allocated only when a patch step uses this geometry (ADAP_NATIVE_LOCAL_PATCH):
+  // the open trial's undo journal, the open patch scope and the face-only skin edits. It is the LAST member, so
+  // ResidentBytes can charge the legacy layout without it (ZR1-26: the default path keeps its modelled bytes).
+  struct PatchState {
+    bool trial = false, scope = false;
+    std::vector<SurfaceTrialStep> journal;
+    size_t skin_edits = 0;
+  };
+  std::unique_ptr<PatchState> patch;
+  PatchState& Patching() {
+    if (!patch) patch = std::make_unique<PatchState>();
+    return *patch;
+  }
+  bool Trial() const { return patch && patch->trial; }
+};
+
+/*! Charges one patch's live bytes to the geometry's own caller bytes (ZR1 2.4). The live core arrays are part of
+ *  those bytes while the scope is open, so the certificate event does not add them again. */
+class StateSurfaceGeometry::PatchScope final : public SurfacePatchScope {
+ public:
+  PatchScope(Impl& geometry, size_t live)
+      : geometry_(geometry), event_(SU2Native3D::geometry_certificates::active),
+        caller_(geometry.caller_bytes), budget_caller_(geometry.budget.caller_bytes),
+        live_extra_(event_ ? event_->core_live_extra : 0), view_bound_(SU2Native3D::patch_view_bound) {
+    if (geometry.Patching().scope) throw std::logic_error("Native local surface patch scope is already open.");
+    geometry.Patching().scope = true;
+    SU2Native3D::patch_view_bound = true;
+    geometry.caller_bytes = Add(caller_, live);
+    if (event_) event_->core_live_extra = 0;
+    try {
+      geometry.BeginQuery();
+    } catch (...) {
+      Restore();  // BeginQuery writes budget.caller_bytes before its ceiling check.
+      throw;
+    }
+  }
+  ~PatchScope() override { Restore(); }
+  PatchScope(const PatchScope&) = delete;
+  PatchScope& operator=(const PatchScope&) = delete;
+
+ private:
+  // Plain assignments only: the next normal query re-runs the deadline and ceiling checks.
+  void Restore() noexcept {
+    geometry_.caller_bytes = caller_;
+    geometry_.budget.caller_bytes = budget_caller_;
+    if (event_) event_->core_live_extra = live_extra_;
+    geometry_.Patching().scope = false;
+    SU2Native3D::patch_view_bound = view_bound_;
+  }
+
+  Impl& geometry_;
+  SU2Native3D::geometry_certificates::Event* event_;
+  size_t caller_, budget_caller_, live_extra_;
+  bool view_bound_;
 };
 
 StateSurfaceGeometry::StateSurfaceGeometry(std::shared_ptr<const PlanarReference> reference, AtlasBudget budget)
@@ -757,9 +829,25 @@ bool StateSurfaceGeometry::OnEntity(const SurfaceFace& face, const BoundaryPoint
 
 void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
   auto& geometry = *impl_;
-  if (!placement.Accepted() || geometry.removed.count(placement.point.node.id) || geometry.Duplicate(placement.point) ||
-      !geometry.created.emplace(placement.point.node.id, placement.point).second)
+  const Id id = placement.point.node.id;
+  // In a trial (ZR1 2.7) the undo step is recorded before the publication mutates anything.
+  SurfaceTrialStep step;
+  const bool trial = geometry.Trial();
+  if (trial) {
+    // A patch point has no parent edge (ZR1 2.6 step 10), so its undo needs no trace state.
+    if (placement.parent) throw std::logic_error("Native local surface trial cannot accept a feature split.");
+    step.id = id;
+    step.support_inserted = !geometry.supports.count(BindingKey(placement.point));
+    step.coordinate_inserted = !geometry.coordinates.count(Values(placement.point.node.p));
+    step.pending_points = geometry.pending_points.size();
+    step.pending_traces = geometry.pending_traces.size();
+    step.pending_erased = geometry.pending_erased.size();
+    step.local_splits = geometry.local_splits;
+  }
+  if (!placement.Accepted() || geometry.removed.count(id) || geometry.Duplicate(placement.point) ||
+      !geometry.created.emplace(id, placement.point).second)
     throw std::invalid_argument("Native local surface attempted a duplicate or refused publication.");
+  if (trial) geometry.Patching().journal.push_back(step);  // capacity reserved by ReserveTrial: no reallocation
   geometry.AddKeys(placement.point);
   ++geometry.local_splits;
   geometry.pending_points.push_back(placement.point.node.id);
@@ -779,6 +867,7 @@ unsigned StateSurfaceGeometry::Dimension(Id id) const {
 
 void StateSurfaceGeometry::Remove(Id id) {
   auto& g = *impl_;
+  if (g.Trial()) throw std::logic_error("Native local surface trial cannot remove a point.");
   if (g.removed.count(id))
     throw std::invalid_argument("Native local surface point was already removed.");
   const auto created = g.created.find(id);
@@ -797,6 +886,50 @@ void StateSurfaceGeometry::Remove(Id id) {
   if (created != g.created.end()) g.created.erase(created);
   g.removed.insert(id);
   ++g.local_removals;
+}
+
+std::unique_ptr<SurfacePatchScope> StateSurfaceGeometry::OpenPatchScope(size_t live) {
+  return std::make_unique<PatchScope>(*impl_, live);
+}
+
+std::unique_ptr<PlanarReference> StateSurfaceGeometry::PatchParameters(const Patch& patch) {
+  // The private context stands on the geometry's own reservation (work ledger and deadline) and on the patch scope.
+  if (!impl_->patch || !impl_->patch->scope) throw std::logic_error("Native local surface patch parameters need an open patch scope.");
+  impl_->BeginQuery();
+  return impl_->original->PrivateParameters(patch, &impl_->budget);
+}
+
+void StateSurfaceGeometry::ReserveTrial(size_t points) {
+  auto& g = *impl_;
+  auto& journal = g.Patching().journal;
+  journal.reserve(Add(journal.size(), points));
+  g.pending_points.reserve(Add(g.pending_points.size(), points));
+  g.pending_traces.reserve(Add(g.pending_traces.size(), points));
+  g.pending_erased.reserve(Add(g.pending_erased.size(), points));
+}
+
+void StateSurfaceGeometry::BeginTrial() {
+  auto& state = impl_->Patching();
+  if (state.trial) throw std::logic_error("Native local surface trial is already open.");
+  state.journal.clear();
+  state.trial = true;
+}
+
+void StateSurfaceGeometry::EndTrial(bool keep) {
+  auto& g = *impl_;
+  if (!g.Trial()) throw std::logic_error("Native local surface trial is not open.");
+  auto& state = *g.patch;
+  if (!keep)
+    for (auto step = state.journal.rbegin(); step != state.journal.rend(); ++step) g.Undo(*step);
+  state.journal.clear();
+  state.trial = false;
+}
+
+void StateSurfaceGeometry::MarkSkinChanged() { ++impl_->Patching().skin_edits; }
+size_t StateSurfaceGeometry::SkinEdits() const { return impl_->patch ? impl_->patch->skin_edits : 0; }
+std::array<size_t, 4> StateSurfaceGeometry::PendingCounts() const {
+  const auto& g = *impl_;
+  return {g.pending_points.size(), g.pending_removed.size(), g.pending_traces.size(), g.pending_erased.size()};
 }
 
 bool StateSurfaceGeometry::OnEntityFace(const SurfaceFace& face) const {
@@ -999,12 +1132,17 @@ SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry& geometry, const
 }
 
 SurfaceStateResult BuildSurfaceState(World& world, const Owned& owned, const StateSurfaceGeometry& geometry,
-                                     MemoryBudget& budget, size_t caller, bool report) {
+                                     MemoryBudget& budget, size_t caller, bool report, bool skin_edits_reduced) {
   const auto splits = world.size == 1 ? geometry.Splits()
                                       : world.reduce<uint64_t>(geometry.Splits(), CPassiveComm::Op::SUM);
   const auto removals = world.size == 1 ? geometry.Removals()
                                        : world.reduce<uint64_t>(geometry.Removals(), CPassiveComm::Op::SUM);
-  if (!splits && !removals) return {};
+  // A patch can change the physical skin without a point edit (ZR1-12). The third reduction runs only when the
+  // rank-agreed patch step ran (ZR1-25), so the default adds no collective.
+  const auto skin_edits = !skin_edits_reduced ? uint64_t(0)
+                          : world.size == 1   ? uint64_t(geometry.SkinEdits())
+                                              : world.reduce<uint64_t>(geometry.SkinEdits(), CPassiveComm::Op::SUM);
+  if (!splits && !removals && !skin_edits) return {};
   const auto begin = Clock(report);
   const auto baseline = Add(caller, geometry.ResidentBytes());
   std::vector<SurfaceFace> local;

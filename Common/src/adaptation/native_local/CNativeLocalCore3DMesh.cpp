@@ -164,7 +164,8 @@ void Mesh::BuildFaces(bool allow_border) {
 }
 
 Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
-                         const std::vector<ReplacedFace>& replaced) const {
+                         const std::vector<ReplacedFace>& replaced,
+                         const std::vector<std::pair<Face, FacetBinding>>* physical) const {
   Plan plan;
   plan.refusal = Refusal::Topology;
   if (old.empty() || fresh.empty()) return plan;
@@ -176,7 +177,8 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
   for (auto slot : old) {
     if (slot >= cells_.size() || !cells_[slot].live) return plan;
     const auto& row = cells_[slot];
-    if (replaced.empty() && Blocked(row.vertices)) {
+    // A patch (ZR1) keeps its unresolved vertices frozen in the optimizer and is judged as a whole.
+    if (replaced.empty() && !physical && Blocked(row.vertices)) {
       plan.refusal = Refusal::Blocked;
       return plan;
     }
@@ -189,6 +191,14 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
       const auto reverse = neighbor < 0 ? 0 : ReverseSlot(cells_[neighbor].neighbors, slot);
       if (!outer.emplace(Sorted(face), OuterFace{neighbor, reverse, bindings[k], FaceSign(face)}).second) return plan;
     }
+  }
+
+  if (physical) {
+    // ZR1 2.6a: the given faces replace the cavity's physical skin; every other outer face must still match.
+    for (auto entry = outer.begin(); entry != outer.end();)
+      entry = entry->second.cell == Physical ? outer.erase(entry) : std::next(entry);
+    for (const auto& [face, binding] : *physical)
+      if (!outer.emplace(Sorted(face), OuterFace{Physical, 0, binding, FaceSign(face)}).second) return plan;
   }
 
   // Match the new oriented boundary. A split replaces each end in turn, and a collapse replaces
