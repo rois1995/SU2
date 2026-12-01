@@ -1,0 +1,17 @@
+{
+  "item": "SAG7 (user choice 2026-12-01: option 1 = general core cavity insertion; quick scratch replay before a design and Codex loop; frozen CL4 event-1 replay, not committed as code)",
+  "prototype": "After a Validity or Near refusal of a core sag split, insert the curved point m into a cavity that grows until m sees every kept boundary face (interior neighbour cells join; a non-visible physical face joins the lid). A lid fan triangle thinner than the resolution, or a kept vertex below the metric floor, removes its nearest regular surface vertex (or a free volume vertex). Checks: Prepare (lid faces replaced by the fan from m), exact positivity, long-edge and metric-floor lengths, fan altitude and normal, outward tolerance, OnEntity. S2 adds the collapse whole-face bound (samples + WithinTolerance) to fans over a removed surface vertex. Switch SU2_NATIVE_SAG_CAVITY=1.",
+  "runs": {
+    "S1": "cavity insertion: 112 inserted (40 Validity, 72 Near with 74 surface vertices removed); handover geometry_bad_cells 92 (reference 65); mesh accepted",
+    "S2": "S1 + whole-face bound on fans over removed surface vertices: all 30 Near fans fail the bound, 40 Validity inserted; handover 100; mesh accepted",
+    "S3": "S2 + print-only left-face census: handover 100 (equal to S2, deterministic); at the end of core pass 2, rank 4 has 25 off-surface faces left and 13 of them touch a cavity point (20 cavity points); rank 1 70 left, 14 touch, 42 lie next to one"
+  },
+  "conclusions": [
+    "The cavity insertion is geometrically possible (no Prepare or exact refusals), but it raises the handover off-surface count (65 -> 92 / 100).",
+    "The faces made around an inserted point stay above the core distance limit, and their own splits are refused in the same thin near-wall cells; one refused face becomes several.",
+    "Fans over a removed surface vertex are larger and leave the tolerance (S1 accepted them with point samples only; with the whole-face bound none passes).",
+    "Five local core methods (SAG3 move/lift, SAG4 kernel move, SAG5 cap+apex, SAG6 merge, SAG7 cavity) fail on the same cells: near-wall cells at the leading edge and tip are thinner than the curve sag, so the surface cannot be curved there without first giving the volume room."
+  ],
+  "production_change": "none; source reverted (sag7_scratch.diff, sag7_s2_scratch.diff, sag7_s3_scratch.diff kept); clean rebuild test_driver sha256 prefix 257e20667cfaad83 = the clean rebuild verified in SAG4-SAG6 (code sections identical to build691)",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/SAG7 (rank outputs and input copies)"
+}

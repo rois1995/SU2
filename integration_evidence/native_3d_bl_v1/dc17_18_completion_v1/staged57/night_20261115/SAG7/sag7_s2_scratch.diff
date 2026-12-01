@@ -1,0 +1,369 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..599cda04d0 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -10,6 +10,7 @@
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <iomanip>
+ #include <iostream>
+ #include <limits>
+@@ -38,6 +39,23 @@ bool Has(const V& vertices, P point) {
+ 
+ double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
+ 
++// SAG7 scratch prototype (not for commit): insert a refused curved point into a grown cavity.
++bool SagCavity() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_SAG_CAVITY");
++    return value && value[0] == '1';
++  }();
++  return on;
++}
++struct SagCavityCounts {
++  size_t attempts = 0, from_validity = 0, from_near = 0, border = 0, no_place = 0, limit = 0, border_face = 0,
++         near_unfixable = 0, floor_unfixable = 0, disc = 0, interior_fixed = 0, prepare_valid = 0,
++         prepare_other = 0, exact = 0, too_long = 0, too_short = 0, thin = 0, flipped = 0, outward = 0, entity = 0,
++         inserted_validity = 0, inserted_near = 0, cells_max = 0, cells_sum = 0, removed_surface = 0,
++         removed_volume = 0, lid_max = 0, metric_error = 0, bound_feature = 0, bound = 0;
++};
++SagCavityCounts sag_cavity;
++
+ constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
+     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
+     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
+@@ -794,6 +812,294 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     return *std::max_element(distances.begin(), distances.end()) > geometry.Limit(face);
+   };
+ 
++  // SAG7 scratch prototype: after a Validity or Near refusal, insert the curved point m into a cavity that
++  // grows until m sees every kept boundary face. A lid of physical faces is replaced by the fan from m;
++  // a lid fan triangle thinner than the resolution removes its nearest regular surface vertex.
++  const auto cavity_split = [&](Edge edge, Slot seed, SurfaceRefusal original) -> SurfaceRefusal {
++    auto& k = sag_cavity;
++    ++k.attempts;
++    ++(original == SurfaceRefusal::Validity ? k.from_validity : k.from_near);
++    edge = ById(edge);
++    const auto ring = EdgeRing(edge, seed);
++    const auto parents = SurfaceParents(edge, ring);
++    if (ring.border || parents.size() != 2) {
++      ++k.border;
++      return original;
++    }
++    const std::array<Node, 2> ends{points_[edge[0]].node, points_[edge[1]].node};
++    const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
++    auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++    if (!placement.Accepted()) {
++      ++k.no_place;
++      return original;
++    }
++    PointRow middle{placement.point.node, Mean(points_[edge[0]].tensor, points_[edge[1]].tensor)};
++    middle.surface = true;
++    const bool append = free_points_.empty();
++    if (append && points_.size() == NoSlot) throw std::length_error("Too many native local core points.");
++    const Slot slot = append ? static_cast<Slot>(points_.size()) : free_points_.back();
++    PointRow previous;
++    if (append) points_.push_back(middle);
++    else {
++      previous = points_[slot];
++      points_[slot] = middle;
++    }
++    const auto restore = [&] {
++      if (append) points_.pop_back();
++      else points_[slot] = previous;
++    };
++    const auto fail = [&](size_t& counter) {
++      ++counter;
++      restore();
++      return original;
++    };
++    using FaceKey = std::pair<Slot, unsigned>;
++    using SortedEdge = std::array<Slot, 2>;
++    bool committed = false;
++    try {
++    const Point m = middle.node.p;
++    const double resolution = geometry.Limit();
++    std::set<Slot> cavity(ring.cells.begin(), ring.cells.end());
++    std::set<FaceKey> lid;
++    for (const auto& parent : parents) lid.insert({parent.cell, parent.face});
++    std::vector<Slot> removed;
++    const auto cone = [&](Slot cell, unsigned face) {
++      auto vertices = cells_[cell].vertices;
++      vertices[face] = slot;
++      return vertices;
++    };
++    const auto kept_face = [&](Slot cell, unsigned face) {
++      const auto n = cells_[cell].neighbors[face];
++      if (n >= 0) return !cavity.count(static_cast<Slot>(n));
++      return !(n == Physical && lid.count({cell, face}));
++    };
++    const auto remove_surface = [&](Slot r) {
++      if (r == edge[0] || r == edge[1] || Has(removed, r)) return false;
++      const auto& row = points_[r];
++      if (!row.surface || row.border || row.removed || row.unresolved) return false;
++      if (geometry.Dimension(row.node.id) != 2 || geometry.FrozenSeamPoint(row.node.id)) return false;
++      for (const auto cell : Star(r)) {
++        cavity.insert(cell);
++        for (unsigned f = 0; f < 4; ++f)
++          if (cells_[cell].neighbors[f] == Physical && cells_[cell].vertices[f] != r) lid.insert({cell, f});
++      }
++      removed.push_back(r);
++      return true;
++    };
++    struct RimSide {
++      FaceKey face;
++      Slot opposite;
++      size_t uses = 0;
++    };
++    const auto rim_edges = [&] {
++      std::map<SortedEdge, RimSide> sides;
++      for (const auto& key : lid) {
++        const auto face = OrientedFace(cells_[key.first].vertices, key.second);
++        for (unsigned i = 0; i < 3; ++i) {
++          const SortedEdge e = Sorted(SortedEdge{face[i], face[(i + 1) % 3]});
++          auto& side = sides[e];
++          ++side.uses;
++          side.face = key;
++          side.opposite = face[(i + 2) % 3];
++        }
++      }
++      std::vector<std::pair<SortedEdge, RimSide>> rim;
++      for (const auto& entry : sides)
++        if (entry.second.uses == 1) rim.push_back(entry);
++      return rim;
++    };
++    const auto fan_face = [&](const RimSide& side) {
++      return Replace(OrientedFace(cells_[side.face.first].vertices, side.face.second), side.opposite, slot);
++    };
++    const auto altitude = [&](Face face) {
++      return SmallestAltitude(points_[face[0]].node.p, points_[face[1]].node.p, points_[face[2]].node.p);
++    };
++
++    for (unsigned round = 0;; ++round) {
++      if (round > 60 || cavity.size() > 96 || removed.size() > 3 || lid.size() > 24) return fail(k.limit);
++      bool grown = false;
++      // Volume: every kept boundary face must see m.
++      for (const auto cell : std::vector<Slot>(cavity.begin(), cavity.end()))
++        for (unsigned f = 0; f < 4; ++f) {
++          if (!kept_face(cell, f) || TrialPositive(cone(cell, f))) continue;
++          const auto n = cells_[cell].neighbors[f];
++          if (n >= 0) cavity.insert(static_cast<Slot>(n));
++          else if (n == Physical) lid.insert({cell, f});
++          else return fail(k.border_face);
++          grown = true;
++        }
++      if (grown) continue;
++      // Surface: a thin lid fan triangle removes its nearest regular surface vertex.
++      for (const auto& [e, side] : rim_edges()) {
++        if (altitude(fan_face(side)) >= resolution) continue;
++        std::vector<Slot> options;
++        for (const auto v : e)
++          if (v != edge[0] && v != edge[1]) options.push_back(v);
++        std::sort(options.begin(), options.end(), [&](Slot l, Slot r) {
++          return std::make_pair(Distance(points_[l].node.p, m), points_[l].node.id) <
++                 std::make_pair(Distance(points_[r].node.p, m), points_[r].node.id);
++        });
++        for (const auto v : options)
++          if (remove_surface(v)) {
++            grown = true;
++            break;
++          }
++        if (!grown) return fail(k.near_unfixable);
++        break;
++      }
++      if (grown) continue;
++      // Metric floor: a kept vertex too near m leaves the cavity boundary.
++      if (options_.distance_error_cut)
++        for (const auto cell : std::vector<Slot>(cavity.begin(), cavity.end())) {
++          for (unsigned f = 0; f < 4 && !grown; ++f) {
++            if (!kept_face(cell, f)) continue;
++            for (unsigned i = 0; i < 4 && !grown; ++i) {
++              const auto v = cells_[cell].vertices[i];
++              if (i == f || Length(Edge{slot, v}) >= HandoverMetricEdge) continue;
++              if (points_[v].surface) {
++                if (!remove_surface(v)) return fail(k.floor_unfixable);
++              } else if (points_[v].Free()) {
++                for (const auto c : Star(v)) cavity.insert(c);
++              } else {
++                return fail(k.floor_unfixable);
++              }
++              grown = true;
++            }
++          }
++          if (grown) break;
++        }
++      if (!grown) break;
++    }
++
++    // The lid must be a disc: every rim vertex has two rim edges.
++    const auto rim = rim_edges();
++    std::map<Slot, unsigned> rim_degree;
++    for (const auto& entry : rim)
++      for (const auto v : entry.first) ++rim_degree[v];
++    if (std::any_of(rim_degree.begin(), rim_degree.end(), [](const auto& d) { return d.second != 2; }))
++      return fail(k.disc);
++
++    std::vector<Vertices> fresh;
++    std::set<Slot> kept;
++    for (const auto cell : cavity)
++      for (unsigned f = 0; f < 4; ++f) {
++        if (!kept_face(cell, f)) continue;
++        fresh.push_back(cone(cell, f));
++        for (unsigned i = 0; i < 4; ++i)
++          if (i != f) kept.insert(cells_[cell].vertices[i]);
++      }
++    std::set<Slot> volume_gone;
++    for (const auto cell : cavity)
++      for (const auto v : cells_[cell].vertices) {
++        if (kept.count(v) || Has(removed, v)) continue;
++        if (!points_[v].Free()) return fail(k.interior_fixed);
++        volume_gone.insert(v);
++      }
++    const size_t volume_removed = volume_gone.size();
++    for (const auto r : removed)
++      if (kept.count(r)) return fail(k.interior_fixed);
++
++    std::map<FaceKey, std::vector<Slot>> lid_ends;
++    for (const auto& key : lid) lid_ends[key];
++    for (const auto& [e, side] : rim) lid_ends[side.face].push_back(side.opposite);
++    std::vector<ReplacedFace> replaced;
++    for (const auto& [key, opposite] : lid_ends) {
++      const auto face = OrientedFace(cells_[key.first].vertices, key.second);
++      if (opposite.empty()) replaced.push_back({key.first, key.second, NoSlot, face[0], face[0]});
++      else if (opposite.size() == 1) replaced.push_back({key.first, key.second, opposite[0], NoSlot, slot});
++      else if (opposite.size() == 2) replaced.push_back({key.first, key.second, opposite[0], opposite[1], slot});
++      else return fail(k.disc);
++    }
++
++    {
++      const std::vector<Slot> old(cavity.begin(), cavity.end());
++      auto plan = Prepare(old, fresh, replaced);
++      if (!plan.Accepted()) return fail(plan.refusal == Refusal::Validity ? k.prepare_valid : k.prepare_other);
++      if (!ExactlyPositive(plan)) return fail(k.exact);
++      for (const auto v : kept) {
++        const double length = Length(Edge{slot, v});
++        if (!(length <= LongEdge)) return fail(k.too_long);
++        if (options_.distance_error_cut && length < HandoverMetricEdge) return fail(k.too_short);
++      }
++      for (const auto& key : lid) {
++        const auto face = OrientedFace(cells_[key.first].vertices, key.second);
++        const double h = Height(points_[face[0]].node.p, points_[face[1]].node.p, points_[face[2]].node.p, m);
++        if (!std::isfinite(h) || h < -geometry.Tolerance()) return fail(k.outward);
++      }
++      for (const auto& [e, side] : rim) {
++        const auto old_face = OrientedFace(cells_[side.face.first].vertices, side.face.second);
++        const auto child = fan_face(side);
++        if (!(altitude(child) >= resolution)) return fail(k.thin);
++        const auto normal = [&](Face f) {
++          const auto& p0 = points_[f[0]].node.p;
++          const auto& p1 = points_[f[1]].node.p;
++          const auto& p2 = points_[f[2]].node.p;
++          const Point u{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z}, w{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
++          return Point{u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x};
++        };
++        const auto n0 = normal(old_face), n1 = normal(child);
++        if (!(n0.x * n1.x + n0.y * n1.y + n0.z * n1.z > 0)) return fail(k.flipped);
++        auto surface_child = SurfaceFaceAt({side.face.first, side.face.second});
++        for (unsigned i = 0; i < 3; ++i) surface_child.v[i] = points_[child[i]].node.id;
++        if (!geometry.OnEntity(surface_child, placement.point)) return fail(k.entity);
++      }
++      // A fan over a removed surface vertex is larger than a split child: bound the whole face as a collapse does.
++      bool accepted = false;
++      if (!removed.empty()) {
++        if (placement.parent) return fail(k.bound_feature);
++        auto* certificates = SU2Native3D::geometry_certificates::active;
++        const auto certificate_start = certificates ? certificates->core.size() : 0;
++        const Id middle_id = placement.point.node.id;
++        geometry.Accept(std::move(placement));
++        accepted = true;
++        bool bounded = true;
++        for (const auto& [e, side] : rim) {
++          const auto child = fan_face(side);
++          auto surface_child = SurfaceFaceAt({side.face.first, side.face.second});
++          for (unsigned i = 0; i < 3; ++i) surface_child.v[i] = points_[child[i]].node.id;
++          const auto samples = geometry.Samples(surface_child);
++          const double allowed = geometry.Limit(surface_child);
++          bounded = std::all_of(samples.distances.begin(), samples.distances.end(),
++                                [&](double d) { return std::isfinite(d) && d <= allowed; }) &&
++                    geometry.WithinTolerance(surface_child);
++          if (!bounded) break;
++        }
++        if (!bounded) {
++          if (certificates) certificates->core.resize(certificate_start);
++          geometry.Remove(middle_id);
++          point_ids.Take();  // the removed id cannot be published again
++          return fail(k.bound);
++        }
++      }
++      RememberWorkPoints(plan);
++      if (!append) free_points_.pop_back();
++      point_ids.Take();
++      committed = true;
++      Commit(plan, sweep_);
++      if (!accepted) geometry.Accept(std::move(placement));
++      for (const auto r : removed) {
++        frozen_.erase(std::remove_if(frozen_.begin(), frozen_.end(), [&](const auto& row) { return row.slot == r; }),
++                      frozen_.end());
++        geometry.Remove(points_[r].node.id);
++      }
++      frozen_.push_back({slot, middle.node, middle.tensor});
++    }
++    ++(original == SurfaceRefusal::Validity ? k.inserted_validity : k.inserted_near);
++    k.cells_max = std::max(k.cells_max, cavity.size());
++    k.cells_sum += cavity.size();
++    k.lid_max = std::max(k.lid_max, lid.size());
++    k.removed_surface += removed.size();
++    k.removed_volume += volume_removed;
++    return SurfaceRefusal::None;
++    } catch (const std::runtime_error&) {
++      if (committed) throw;
++      return fail(k.metric_error);
++    } catch (...) {
++      restore();
++      throw;
++    }
++  };
++
+   for (unsigned sweep = 0; sweep < SurfaceDistanceLimit; ++sweep) {
+     SurfaceSweepWatch watch(stats, "surface_distance", sweep + 1);
+     ++sweep_;
+@@ -922,9 +1228,11 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+         continue;
+       }
+       std::string near_row;
+-      const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+-                                       stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+-                                       options_.distance_error_cut ? HandoverMetricEdge : 0);
++      auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
++                                 stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
++                                 options_.distance_error_cut ? HandoverMetricEdge : 0);
++      if (SagCavity() && (result == SurfaceRefusal::Validity || result == SurfaceRefusal::Near))
++        result = cavity_split(edge, seed, result);
+       watch.Record(stats, candidate.ids, result);
+       if (result == SurfaceRefusal::None) {
+         stats.Increment(stats.surface.splits_distance);
+@@ -950,6 +1258,22 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     for (const auto& entry : chosen) entry.first->reason = marks.at(entry.second).reason;
+     watch.Emit(stats, ordered.size(), live_cells_);
+   }
++  if (SagCavity()) {
++    const auto& k = sag_cavity;
++    std::ostringstream row;
++    row << "NATIVE3D_SAG_CAVITY attempts=" << k.attempts << " from_validity=" << k.from_validity
++        << " from_near=" << k.from_near << " border=" << k.border << " no_place=" << k.no_place << " limit=" << k.limit
++        << " border_face=" << k.border_face << " near_unfixable=" << k.near_unfixable
++        << " floor_unfixable=" << k.floor_unfixable << " disc=" << k.disc << " interior_fixed=" << k.interior_fixed
++        << " prepare_valid=" << k.prepare_valid << " prepare_other=" << k.prepare_other << " exact=" << k.exact
++        << " too_long=" << k.too_long << " too_short=" << k.too_short << " thin=" << k.thin
++        << " flipped=" << k.flipped << " outward=" << k.outward << " entity=" << k.entity
++        << " metric_error=" << k.metric_error << " inserted_validity=" << k.inserted_validity
++        << " inserted_near=" << k.inserted_near << " cells_max=" << k.cells_max << " cells_sum=" << k.cells_sum
++        << " lid_max=" << k.lid_max << " removed_surface=" << k.removed_surface
++        << " removed_volume=" << k.removed_volume << " bound_feature=" << k.bound_feature << " bound=" << k.bound;
++    std::cout << row.str() << std::endl;
++  }
+ 
+   if (stats.report) {
+     for (const auto parent : PhysicalFaces()) {
