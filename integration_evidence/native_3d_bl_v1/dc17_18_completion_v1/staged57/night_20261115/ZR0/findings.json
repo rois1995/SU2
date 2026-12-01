@@ -1,0 +1,18 @@
+{
+  "item": "ZR0 (user choice 2026-12-01: bring the engine patch optimizer into the core; quick scratch prototype before a design), frozen CL4 event-1 replays, not committed as code",
+  "prototype": "Core patch transaction: for each cell with a physical face above the core limit, copy a 2-3 ring patch (<= 400 cells) into a private core Mesh with a frozen border skin, run core operators there, replace the patch in the main mesh only if the whole result has fewer off-surface faces and no more bad cells (Prepare with a new physical skin, exact check, commit); otherwise undo every geometry publication (trial journal of Accept and Remove, certificate rollback). P2 adds surface point moves on the curved surface (SM1 Relocate + trial samples, engine rule: star shape debt strictly down with the fan excess not up, or the excess down with the debt not up; best of 21 targets).",
+  "runs": {
+    "ZR1": "core pass in the patch, Near rules off: 299 trials, 0 accepted; handover 65; accepted mesh",
+    "ZR2": "same with counters: inside patches off-surface faces fall a little, bad cells rise strongly (rank 4 558 -> 3870)",
+    "ZR3": "+ surface moves, full core pass in the patch: 4 patches accepted, then the event was rejected ('Native local core cap repair was not written back': the patch replaced points made by CAP1 in the same pass)",
+    "ZR4": "patch before CAP1, focused sub-run (splits, then 3 rounds of surface moves, volume quality, repair rounds, splits), Near rules off: 4 accepted, handover 61 (reference 65), accepted mesh, 397 s; bad cells inside patches still explode (rank 4 840 -> 5708)",
+    "ZR5": "as ZR4 with the core Near rules on and moves before splits: 5 accepted, handover 63, accepted mesh, 381 s"
+  },
+  "conclusions": [
+    "The transaction framework works: whole-patch replacement through Prepare, exact checks, and the geometry trial journal (rollback leaves the handover count unchanged).",
+    "The core's own operators plus single surface moves do not reproduce the engine's repair: inside the patches bad cells rise and off-surface faces fall only a little; best handover 61 of 65.",
+    "The engine's fix is a full optimizer (debt objective, best improvement over many operators, cap peel and coupled split with nested optimisation, many sweeps). Porting it means rebuilding that optimizer in the core."
+  ],
+  "production_change": "none; source reverted (diffs zr0_p1..p5 kept); clean rebuild = verified clean build 257e20667cfaad83",
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/ZR0"
+}
