@@ -1,0 +1,101 @@
+{
+ "purpose": "CO1 runtime manifest in force after the system update of 2026-12-02 06:15 (unattended upgrades: libevent, libicu) on top of the 2026-11-30 libudev update. Cumulative against the sealed 2026-11-13 manifest; the ZR1 manifest and record stay sealed evidence and are not edited.",
+ "old_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/runtime_20261113_474/loaded_runtime_pins.json",
+  "sha256": "e2daaed3b3b33a648db277ce13f2172d51eb919f5f36e1c95456fe42af6357d7",
+  "entries": 193
+ },
+ "superseded_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/loaded_runtime_pins.json",
+  "sha256": "758f72c6b603700e98b7b4547f4c2fb54d737e4da498ec9fcc2ee367cf0bd54d",
+  "record": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/change_record.json"
+ },
+ "new_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO1/runtime_20261202b/loaded_runtime_pins.json",
+  "sha256": "d2510388717cdd25b2fdbac04db4e790eec40f423464075c8d929668f6f99625",
+  "entries": 193
+ },
+ "changed": [
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "old_sha256": "7fa4592ebaec38a7c1ce665c29244fbaae249cab6c1dbdd5024418dcdfd4898e",
+   "new_sha256": "91ac4e048eb731011a8b5e73e158f74ab7b68d7c02a33f1b5cbd983a841dd3f2",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 215216,
+   "dpkg_owner": "libevent-core-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "package": "libevent-core-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-core-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "old_sha256": "e386329c9c16032b489bebbd545750f35eafc0f50ab88ef0c986a31acb4b47a2",
+   "new_sha256": "910f669f12ca93dad24f827fca6f5ff05c2ff1f261e5de1bc20af5167c8a43b7",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 14256,
+   "dpkg_owner": "libevent-pthreads-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "package": "libevent-pthreads-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-pthreads-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "old_sha256": "ddbb3718b8bd9cbd780e5ab08b4503c30a6c4fa0706ebe5d074ed6b596c1714e",
+   "new_sha256": "bcc988c2d953e23b782e6d4d3945e8fea71810b3dfbf9902ac2671360aad80ed",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:15:52 +0100",
+   "mtime_local": "2026-11-25 07:04:11 +0100",
+   "size_bytes": 30795392,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.2",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "old_sha256": "7560aadde38e5f4237a47a1ddd5891f9b36768a77a60faae30beee003ac01901",
+   "new_sha256": "ddc5bb9c75554ca3ab7c5dab7f837f276d7914ebc33683ef0a541eb3d9620b4d",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:15:52 +0100",
+   "mtime_local": "2026-11-25 07:04:11 +0100",
+   "size_bytes": 2140336,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.2",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "old_sha256": "0d6934adafb2ef3c640382440c14d6bd60f391e688c000796ffcea0c72849269",
+   "new_sha256": "c9ec54d4aac342ad4e068de632dd8a9451a8d7302b7d4756b29c985989f2c02d",
+   "recorded_in": "ZR1/runtime_20261202/change_record.json",
+   "ctime_local": "2026-11-30 09:59:49 +0100",
+   "mtime_local": "2026-10-15 17:58:12 +0200",
+   "size_bytes": 207288,
+   "dpkg_owner": "libudev1:amd64: /usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "package": "libudev1:amd64",
+   "package_version_now": "255.4-1ubuntu8.19",
+   "dpkg_log_upgrade": []
+  }
+ ],
+ "unchanged": {
+  "entries": 188,
+  "statement": "Every other pinned path was re-hashed at checked_unix and equals its digest in the old manifest; key set and order identical.",
+  "verified_now": true
+ },
+ "checked_unix": 1796204314.9016554,
+ "checked_local": "2026-12-02 10:38:34 +0100",
+ "comparability": "Same binary, sources and inputs; system shared libraries differ only as listed (Ubuntu security / bug-fix updates). The CO1 identity gates compare files and rows with ZR2 runs made before the 06:15 update; no wall-time equivalence is claimed beyond the standing time-noise rules."
+}

@@ -1,0 +1,26 @@
+diff --git a/Common/src/adaptation/CNativePredicates3D.cpp b/Common/src/adaptation/CNativePredicates3D.cpp
+index e94c869d65..7f31ac69ae 100644
+--- a/Common/src/adaptation/CNativePredicates3D.cpp
++++ b/Common/src/adaptation/CNativePredicates3D.cpp
+@@ -139,6 +139,12 @@ Integer<198> ExactDeterminant(Point a, Point b, Point c, Point d) {
+   negativeThird.negative = !negativeThird.negative;
+   return Difference(Difference(first, second), negativeThird);
+ }
++// A product of three differences of binary64 values neither underflows nor overflows in this long double, so a
++// computed term is zero exactly when one of its exact factors is zero.
++constexpr bool ProductsAreExactZeroTests =
++    std::numeric_limits<long double>::max_exponent >= 3 * std::numeric_limits<double>::max_exponent + 8 &&
++    std::numeric_limits<long double>::min_exponent - std::numeric_limits<long double>::digits <=
++        3 * (std::numeric_limits<double>::min_exponent - std::numeric_limits<double>::digits) - 8;
+ long double Determinant(Point a, Point b, Point c, Point d, KernelStats* stats, long double relative_error, bool exact = true) {
+   if (!(Finite(a) && Finite(b) && Finite(c) && Finite(d)))
+     throw std::invalid_argument("Native 3D orientation requires finite coordinates.");
+@@ -158,6 +164,8 @@ long double Determinant(Point a, Point b, Point c, Point d, KernelStats* stats,
+   }
+   if (!exact) return 0;  // Unresolved filters defer to the caller's exact clip, without duplicating exact arithmetic.
+   if (stats) ++stats->exact_orientations;
++  // Every term holds an exactly zero factor, so the exact determinant is zero (no big-integer evaluation needed).
++  if (ProductsAreExactZeroTests && permanent == 0) return 0;
+   return Rounded(ExactDeterminant(a, b, c, d));
+ }
+ 
