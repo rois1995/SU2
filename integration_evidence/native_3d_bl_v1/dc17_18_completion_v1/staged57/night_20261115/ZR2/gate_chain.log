@@ -1,0 +1,86 @@
+2026-12-02 02:48:01 PREFLIGHT (unit none)
+2026-12-02 02:48:01 DRY build_fp3.py 693 --check
+ZR2 build693 inputs authenticated: base c0ec2501e7 (c0ec2501e7; HEAD^ is 43127b70e4), baseline build692 (e6c14a727a), 4 changed files, 2443 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114; binary users now: 0.
+2026-12-02 02:48:02 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/loaded_runtime_pins.json (193 pins, all hold now; change record 9bf4d8338fb5).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+ZR2 scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order ZR2_PLAN.md, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-02 02:48:03 DRY run_full.py 693 --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/loaded_runtime_pins.json (193 pins, all hold now; change record 9bf4d8338fb5).
+ZR2 S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+Schedule gate: CL9 run passes on 6 ranks x 2 events; ZR1 S1 (NO) fails on all 12 rank-events (passes [], shifts ['lower', 'higher']).
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+New S reference target: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/accepted_reference.json (exists: False).
+2026-12-02 02:48:05 DRY run_config_reject.py --self-check
+Staged fixture file: 2 visible [NativeLocalPatchConfig] cases, 1 hidden reject case.
+ZR2 gate 4.2 runner self-check passed: 10 judgements; build693 receipt absent (run refuses).
+2026-12-02 02:48:05 DRY run_cl10.py self-check
+Sealed CL2/CL3 references, terminal CL8 run and CL10 configuration verified (sha256 46c87c0364d7355351a8ad416d7f3adba76f399b4e98a0119a8f996e991b81cd, unchanged template, ADAP_NATIVE_LOCAL_PATCH absent, surface option on).
+CL9 reference: 12 payload hashes from CL9_692.json (e60442913e01), 8 cross-checked with the committed shock receipt, 12 re-hashed on disk.
+ZR2/build_fp3.py is committed at HEAD.
+Build 693: Refused: no build 693 receipt (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/build693/build_status.json); the build is not terminal.
+ZR2 chain (report only): done=False, config=missing, scoped=missing, S1=missing, S2=missing, reference=missing; active ZR1/ZR2 units: none.
+2026-12-02 02:48:06 DRY finish_cl10.py --self-check
+CL10 finish self-check passed: CL9 and CL8 comparison records, gates 7/8 bookkeeping, gate 8 on the CL9 run (12 files equal) and the ZR2 tables render.
+2026-12-02 02:48:11 DRY cap_checks.py --self-check
+CL10 cap_checks self-check passed. CL8 per event: event 1: H 68, q_bad entry 858, last round 642, remesh 300.3 s; event 2: H 0, q_bad entry 64, last round 56, remesh 117.6 s; event 3: H 0, q_bad entry 20, last round 59, remesh 95.3 s; event 4: H 0, q_bad entry 21, last round 21, remesh 121.9 s
+2026-12-02 02:48:12 START su2-zr2-build693: python3 -B build_fp3.py 693
+Running as unit: su2-zr2-build693.service; invocation ID: 37b62636ca21490cb903faff8a4dba00
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 3min 33.456s
+CPU time consumed: 1min 45.180s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-02 02:51:45 END su2-zr2-build693 rc=0
+2026-12-02 02:51:45 START su2-zr2-config693: python3 -B run_config_reject.py 693
+Running as unit: su2-zr2-config693.service; invocation ID: 0c286fdc15a44102b962763ab00b2f18
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 10.191s
+CPU time consumed: 3.840s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 02:51:56 END su2-zr2-config693 rc=0
+2026-12-02 02:51:56 START su2-zr2-scoped693: python3 -B run_controls_runtime.py 693
+Running as unit: su2-zr2-scoped693.service; invocation ID: bfdec09008b94b799ccdcef0510934cb
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 58min 1.882s
+CPU time consumed: 2h 25min 24.756s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 03:49:57 END su2-zr2-scoped693 rc=0
+2026-12-02 03:49:57 START su2-zr2-g5s1-693: python3 -B run_full.py 693 S1
+Running as unit: su2-zr2-g5s1-693.service; invocation ID: 5e926af7b37f41ac8287b9ad20bbb0d1
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 15min 23.584s
+CPU time consumed: 1h 22min 52.734s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 04:05:21 END su2-zr2-g5s1-693 rc=0
+2026-12-02 04:05:21 START su2-zr2-g5s2-693: python3 -B run_full.py 693 S2
+Running as unit: su2-zr2-g5s2-693.service; invocation ID: eb50d511f4844dafb09590760d72774a
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 15min 25.179s
+CPU time consumed: 1h 23min 7.649s
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-02 04:20:46 END su2-zr2-g5s2-693 rc=0
+2026-12-02 04:20:46 START su2-cl10-zr2: python3 -B run_cl10.py launch
+Running as unit: su2-cl10-zr2.service; invocation ID: 1211b4cb5f30404c91872f9c5cc561b1
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 54min 59.352s
+CPU time consumed: 5h 23min 6.319s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-02 05:15:46 END su2-cl10-zr2 rc=0
+2026-12-02 05:16:16 finish_cl10 rc=0: CL10: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4
+2026-12-02 05:16:21 cap_checks rc=0
+2026-12-02 05:16:21 CHAIN DONE rc=0

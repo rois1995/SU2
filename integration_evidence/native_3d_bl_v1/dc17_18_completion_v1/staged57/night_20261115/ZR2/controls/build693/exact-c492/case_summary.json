@@ -1,0 +1,141 @@
+{
+  "status": "passed",
+  "subruns": {
+    "bl": {
+      "status": "passed",
+      "raw": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/p6_bl_receipt.json",
+      "raw_sha256": "b9df0daba074be7cf87aa91265174991a50536057c8533906b4f3653053a9e64",
+      "first_failure": null,
+      "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048",
+      "switch_receipt": {
+        "entered": [],
+        "no_entry_marker": [
+          0
+        ],
+        "mismatches": [],
+        "catch": [
+          "All tests passed (919791 assertions in 1 test case)"
+        ],
+        "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.log",
+        "raw": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.log",
+        "command": {
+          "closure_setting": "absent",
+          "trace_setting": "0",
+          "ranks": 1,
+          "timeout_seconds": 600,
+          "probe": {
+            "variable": "SU2_NATIVE_FP3_PROBE",
+            "value": "0",
+            "ranks": 1,
+            "mpi_exported": false
+          }
+        }
+      },
+      "wait": {
+        "actual_host_proc": true,
+        "controller": {
+          "pid": 1836048,
+          "start_ticks": 167057076
+        },
+        "returncode": 0,
+        "elapsed_seconds": 610.4694738388062,
+        "terminal": true
+      },
+      "watchdog": null,
+      "comparison": null,
+      "pins": {
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_host_preflight.json": "7fac1d07d9242ee131af66da34077270cf97b2224d2ea9e8a1debfd9f7df8b38",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_launch.json": "ab9c4f7d24edd12e2ffd58d8e2e05afa46a8c0dd51ee45d2bbab58012d4ffaf3",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_wait.json": "e2b18299f8bcdb85b52da8c38776f0e35574f44e4199ffab7fddecdeb719e0ed",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_outer.log": "5c85d53f45e7dd9c00f87266687a39b493078db2b4e1942d4ba7abdfd774c0d1",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/command.json": "502e0465ac2ea681dbe45e76e7e8ba71b255c9f68c340eac2c80c9f14eaad564",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/status.json": "3793b76ed308629764b5393f071091c9398a28e22fcd5ffae72f6c569064874b",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/pins.json": "f4adba75974c87a11ba452ad8d11f9a4d0220f178204fbca0d83a7f1c7be2a5e",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.log": "82d9b16c67837d4b274a3aed750083a1be4a2ad7ef9bf27aa7b2a5e86e6f20ea",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/resources.jsonl": "e05d41c9f313f6f8dc450d062b49fe88bcacd2e529be88bdad9ca6282f8c47de",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/safeguard_process_receipt.json": "14a1fa1fb11a8f91cb5b9f0fc3a189cb6ff478dc15a68d5c393b95779f07334a",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/actual_saved_surface_stage_rank0.json": "44a88131222117c32a5ba03b23cb51ecaadc3aa04310d035d1a6855858db95e2",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/nose_target_observation.jsonl": "87c849374d1fb22d335c31820cbe41e1f3313a9cff05d24c9ce485b857a9cca8",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/p6_bl_receipt.json": "b9df0daba074be7cf87aa91265174991a50536057c8533906b4f3653053a9e64",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/case_summary.json": "d5f10cea5aecea81e4e93e95194261e071ce117f7d091d693868b16d9fb3c7e5",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/pins.json": "03759bbda4cc9198b0186e5b3ceb5816f1f4ca2b7d7a3ad27d89da7943dea05a",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/case_summary.json": "7f7312a6cb8503ca719036da56ff747430fa2d9e265460dc95bdb6d753ec5637",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/pins.json": "bf5e67fadaf3509f943be002e9202dfca8865d36a03f7c02d2c6d12df132760f",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/legacy_launch_config.json": "1995de0a0c1747e3090de86082a90e8b2f79ee0090baa1981104fddc3571c01e"
+      },
+      "legacy_config": {
+        "sealed_config": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/run.cfg",
+        "sealed_sha256": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+        "sealed_receipts": {
+          "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/case_summary.json": "d5f10cea5aecea81e4e93e95194261e071ce117f7d091d693868b16d9fb3c7e5",
+          "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/pins.json": "03759bbda4cc9198b0186e5b3ceb5816f1f4ca2b7d7a3ad27d89da7943dea05a",
+          "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/case_summary.json": "7f7312a6cb8503ca719036da56ff747430fa2d9e265460dc95bdb6d753ec5637",
+          "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/pins.json": "bf5e67fadaf3509f943be002e9202dfca8865d36a03f7c02d2c6d12df132760f",
+          "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a"
+        },
+        "inserted_lines": [],
+        "derived_config": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.cfg",
+        "derived_sha256": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+        "launch_metadata": {
+          "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/pins.json",
+          "sha256": "f4adba75974c87a11ba452ad8d11f9a4d0220f178204fbca0d83a7f1c7be2a5e"
+        }
+      }
+    }
+  },
+  "environment": {
+    "SU2_NATIVE_GEOMETRY_WORK_TRACE": "0",
+    "SU2_NATIVE_FP3_PROBE": "0"
+  },
+  "first_difference": null,
+  "pins": {
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_controls.py": "cf26039f7d6e3f0c1e24a2d18778b10c2d83a088005afe0b324f9aa6e082953f",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md": "147d457148d4d45be4ec2c01de7c6c138c3998b1eb05c5379cc8241f2b28ad3b",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.sha256": "1458abf9915e023b981659141b491ae69759b74a53d29cd5ab6d7871ec471aba",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/reviews/codex_review_zr2_pass3.md": "1149e6f46e89c9f00274908660c2bfe04eab79336642a3c39ee6a9a102c65b24",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP2_P3/accepted_reference.json": "9d191c742b37e6c0dcba284442966d00068475ce74ba2d3d0a527373a2f53734",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP2_P3/run_scoped.py": "9d5af23a91294347058af3a3d209e53f1a98466b62463c4cef1150926687a252",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/run_controls.py": "bf0184c6fbbb6c8ea422f8f054641afc38898a562a4e0794335045bb1e2688dd",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/legacy_config.py": "83b98574d37e7e47aa1c863440a549560f5ed868ded5c760715201c466550db9",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/build_fp3.py": "1c4bfa7e9872e728ce142ba9503459a902bfef1356fe86f23810edd4c1882972",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/build693/build_status.json": "1ef3ccf432cc1ad109acab937f8434770c15cc9e2129f84c1b16aa9b535ac896",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/build693/source_pins.json": "cef0a6030419d75a8caa721cd658967d812e1cea1005fd8b5df3704b6ea11ee8",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_controls_runtime.py": "64ac8f824a983902514c712afe3f8e661e1fbf4e3c75d43183aba15f65a86bdb",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_pins.py": "d576505edace8a9a8e46c4e96c6ac7e27843ae33c2c9cab98127d771c847ffc7",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/loaded_runtime_pins.json": "758f72c6b603700e98b7b4547f4c2fb54d737e4da498ec9fcc2ee367cf0bd54d",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/change_record.json": "9bf4d8338fb5de419a07cbe44a9d310a3b17c1c5097668c1d32b2ffa8dbf7470",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_controls_runtime_g3.py": "9e5866e03b402074d758b8536b93525f5ae1f1941bcf949895aa46b9eac6ac7b",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/run_controls_runtime.py": "1ce5c6552d00d8176d38a62cbf15da7e833647223e7cccf8c36a9b319e86c5f6",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/zr2_config.py": "26f02ed8a583a094d347868f9cec949a26567ea50ab6f0c2d9a37345952d9048",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_host_preflight.json": "7fac1d07d9242ee131af66da34077270cf97b2224d2ea9e8a1debfd9f7df8b38",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_launch.json": "ab9c4f7d24edd12e2ffd58d8e2e05afa46a8c0dd51ee45d2bbab58012d4ffaf3",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_wait.json": "e2b18299f8bcdb85b52da8c38776f0e35574f44e4199ffab7fddecdeb719e0ed",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/controller_outer.log": "5c85d53f45e7dd9c00f87266687a39b493078db2b4e1942d4ba7abdfd774c0d1",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/command.json": "502e0465ac2ea681dbe45e76e7e8ba71b255c9f68c340eac2c80c9f14eaad564",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/status.json": "3793b76ed308629764b5393f071091c9398a28e22fcd5ffae72f6c569064874b",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/pins.json": "f4adba75974c87a11ba452ad8d11f9a4d0220f178204fbca0d83a7f1c7be2a5e",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/run.log": "82d9b16c67837d4b274a3aed750083a1be4a2ad7ef9bf27aa7b2a5e86e6f20ea",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/resources.jsonl": "e05d41c9f313f6f8dc450d062b49fe88bcacd2e529be88bdad9ca6282f8c47de",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/safeguard_process_receipt.json": "14a1fa1fb11a8f91cb5b9f0fc3a189cb6ff478dc15a68d5c393b95779f07334a",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/actual_saved_surface_stage_rank0.json": "44a88131222117c32a5ba03b23cb51ecaadc3aa04310d035d1a6855858db95e2",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/nose_target_observation.jsonl": "87c849374d1fb22d335c31820cbe41e1f3313a9cff05d24c9ce485b857a9cca8",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/p6_bl_receipt.json": "b9df0daba074be7cf87aa91265174991a50536057c8533906b4f3653053a9e64",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/case_summary.json": "d5f10cea5aecea81e4e93e95194261e071ce117f7d091d693868b16d9fb3c7e5",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP3_E/controls/build680/exact-c492/bl/attempt1/cases/p6c_bl_20261127T140037_3397339/pins.json": "03759bbda4cc9198b0186e5b3ceb5816f1f4ca2b7d7a3ad27d89da7943dea05a",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/case_summary.json": "7f7312a6cb8503ca719036da56ff747430fa2d9e265460dc95bdb6d753ec5637",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/pins.json": "bf5e67fadaf3509f943be002e9202dfca8865d36a03f7c02d2c6d12df132760f",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/DEF1/controls/build681/exact-c492/bl/attempt1/cases/p6c_bl_20261127T205557_4037171/run.cfg": "47465112c03706bb137af73e3becb138b81e65750ef6ae8b5709b094030f4e9a",
+    "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/controls/build693/exact-c492/bl/attempt1/cases/p6c_bl_20261202T022437_1836048/legacy_launch_config.json": "1995de0a0c1747e3090de86082a90e8b2f79ee0090baa1981104fddc3571c01e"
+  },
+  "build": 693,
+  "binary_sha256": "8780035d960b8334e4befe2b399cbb84839e3cf5f515d50aa9a7c7aa717f93fd",
+  "test_binary_sha256": "f26d4118bdacab416e7b1f5fe7b512698a5504a5af8c7361971056d188109b3f",
+  "source_pins_sha256": "cef0a6030419d75a8caa721cd658967d812e1cea1005fd8b5df3704b6ea11ee8",
+  "name": "exact-c492",
+  "passed": true
+}

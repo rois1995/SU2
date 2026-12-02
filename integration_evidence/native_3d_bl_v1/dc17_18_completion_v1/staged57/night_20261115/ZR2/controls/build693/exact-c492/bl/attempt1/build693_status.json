@@ -1,0 +1,46 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 693,
+  "exit_code": 0,
+  "base": "c0ec2501e7",
+  "baseline_build": 692,
+  "source_commit": "42f521fd1b3ca17ea58f5d4a3c716b2339006a9f",
+  "pins_verified": true,
+  "changed": [
+    "Common/src/CConfig.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "UnitTests/Common/adaptation/CNativeLocalPatchConfig_tests.cpp",
+    "UnitTests/meson.build"
+  ],
+  "source_pins_sha256": "cef0a6030419d75a8caa721cd658967d812e1cea1005fd8b5df3704b6ea11ee8",
+  "production_diff_sha256": "8c5699e73a13dc462ec47f2b8063396f0ff6c073cca514bfb63dafff713be904",
+  "graph_before": {
+    "build.ninja": "d675b7a3894fc206882969ab761a270374cdcbdd0084a2567d4564e81c20df12",
+    "compile_commands.json": "e979c7cbb1d80c45cfcf476b8e6243014c366e308785d6bee730555a0f60d7ce"
+  },
+  "graph_after": {
+    "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
+    "compile_commands.json": "58c43c440772e5f09c7432b41182d173d688897e21f08f0f58ba916c2c72ad03"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "8780035d960b8334e4befe2b399cbb84839e3cf5f515d50aa9a7c7aa717f93fd",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "f26d4118bdacab416e7b1f5fe7b512698a5504a5af8c7361971056d188109b3f",
+  "warnings": [
+    "WARNING: CMake Toolchain: Failed to determine CMake compilers state",
+    "../../SU2_PY/meson.build:75: WARNING: Project targets '>=1.8.2' but uses feature deprecated since '0.60.0': install_subdir with empty directory. It worked by accident and is buggy. Use install_emptydir instead.",
+    "WARNING: Deprecated features used:"
+  ],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 1774835,
+      "start_ticks": 166840236
+    },
+    "returncode": 0,
+    "elapsed_seconds": 206.58241605758667,
+    "terminal": true
+  },
+  "completed_build": true
+}

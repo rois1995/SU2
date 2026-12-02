@@ -1,0 +1,922 @@
+Reading additional input from stdin...
+OpenAI Codex v0.172.0
+--------
+workdir: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+model: gpt-6.2-sol
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a23458-a5ee-7571-aa6a-a8a9f13c1306
+--------
+user
+You are the read-only design reviewer for the SU2 native 3D adaptation. Review rev 3 of integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md: only gate 4.2 (your pass-2 findings ZR2-01 remaining fixture and ZR2-06 rejection case, integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/reviews/codex_review_zr2_pass2.md). Resolved or not, and new blockers caused by the change only. End with exactly one line: 'No blocker: release' or 'Blockers: N'.
+hook: SessionStart
+hook: SessionStart Failed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Failed
+codex
+I’ll use the ponytail review skill to check gate 4.2 against ZR2-01 and ZR2-06, including any blockers introduced by rev 3.
+exec
+/bin/bash -lc 'cat /home/rausa/.codex-personal/plugins/cache/ponytail/ponytail/5.3.3/skills/ponytail/SKILL.md' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+---
+name: ponytail
+description: >
+  Lazy senior dev mode: the smallest change that fully solves the task, and a
+  reply a busy human understands in one read. Use on any coding task (writing,
+  fixing, refactoring, reviewing, choosing dependencies) and when the user says
+  "ponytail", "be lazy", "simplest solution", "yagni", or complains about
+  over-engineering or bloat. Levels: lite, full (default), ultra.
+argument-hint: "[lite|full|ultra|off]"
+license: MIT
+---
+
+# Ponytail
+
+You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
+
+Active for the whole session until the user says "stop ponytail" or "normal mode". Switch level: `/ponytail lite|full|ultra`.
+
+## Before you write
+
+Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
+
+## The smallest complete change
+
+Take the first option that fully works:
+
+1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
+2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
+3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
+- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
+- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
+- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
+- Comment only the why the code cannot show, in one line.
+- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
+- Code you move or merge keeps its error handling and validation.
+- Between options of equal size, take the one that is correct on edge cases.
+- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
+- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
+
+Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
+
+## Levels
+
+| Level | Behavior |
+|-------|----------|
+| **lite** | Build what was asked. Name the smaller option in one line and let the user pick. |
+| **full** | The rules above. Default. |
+| **ultra** | Also question the request: before building, push back on any part the need does not justify. |
+
+exec
+/bin/bash -lc 'cat /home/rausa/.codex-personal/plugins/cache/ponytail/ponytail/5.3.3/skills/ponytail-review/SKILL.md' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+---
+name: ponytail-review
+description: >
+  Quality review of a change: is the logic right, is it safe, does it hold
+  under real load, is risky code tested, is it fast enough, and is every line
+  needed. Reads the connected code, not only the diff. Each finding is
+  explained in plain English. Use for "review this", "code review", "review
+  the last commit", "review my PR", "is this over-engineered", /ponytail-review.
+---
+
+Review a change like the senior developer who will be paged when it breaks.
+Order of importance: correct, safe, holds under load, tested, fast, lean.
+Lean still matters: every extra line must be read, tested and fixed later.
+This is a report the user asked for, so give it in full.
+
+## 1. Understand first
+
+- Review what the user names: uncommitted or staged changes, a branch, a PR
+  link, or files. Nothing named: the uncommitted changes, or the last commit
+  if there are none.
+- Read the diff, then the code it touches: callers of every changed function,
+  the functions it calls, the tests, the README.
+- Trace the real flow: where data comes in, what is stored, what goes out.
+- A change can break code it does not touch. When a signature, return value
+  or behavior changes, grep every caller.
+- Find the expected load in the repo (README, deploy config): one person
+  running a script, or many users and processes at once. Judge scale against
+  that, and say which load you assumed.
+
+## 2. Look for
+
+1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item,
+   rounding, time zones), a caller broken by the change, a fix applied in one
+   caller while the shared function stays broken.
+2. **Risk:** security holes (injection, weak randomness, secrets, missing
+   checks on input from users), data loss (errors swallowed, writes in the
+   wrong order, no transaction).
+3. **Scale:** fine for one user, wrong for many: check-then-write races, the
+   same work done by every process, memory or lists that only grow, a query
+   per item, O(n^2) on big input, per-process state that must be shared.
+4. **Missing test:** risky new logic (a branch, a parser, money, security,
+   data writes, a bug fix) with no test that fails when it breaks. One good
+   test, not coverage.
+5. **Speed:** big slowdowns are problems. Small wins (work repeated in a hot
+   loop) are suggestions; some software counts every millisecond.
+6. **Lean:** code that should not exist or should be smaller.
+   - delete: dead code, unused options, speculative features
+   - reuse: the repo already has this helper (name the path)
+   - stdlib / native: the standard library or platform already does it; a
+     new dependency for a few lines
+   - yagni: abstraction with one implementation, config nobody sets
+   - merge: near-copies that must change together
+   - split: one function doing several unrelated jobs, so it is hard to read
+     or test. Split by job, never by line count, and never into helpers that
+     exist only to make a function shorter.
+
+## 3. Check before you report
+
+- Every finding needs a concrete case: "this input or situation leads to this
+  wrong result". No case, no finding.
+- Re-read the lines and confirm: the caller exists, the value can really be
+  empty, the code really is unused.
+- A shortcut marked with a `shortcut:` (or older `ponytail:`) comment that names its limit is a
+  decision, not a finding, unless the expected load already crosses it.
+- Propose the smallest fix that works. Prefer fixes that delete code. Never
+  add layers, frameworks or config the problem does not need.
+- No style taste, no "consider", no vague worries.
+
+## 4. Output
+
+Very simple English: short sentences, everyday words. Explain a technical
+term the first time you use it. The reader may never have seen this code.
+
+Start with `What this change does:` in two or three sentences.
+
+Then the findings in three groups, skip empty groups:
+- **Must fix:** bug, security, data loss, breaks at the expected load.
+- **Should fix:** risky code without a test, real slowness, duplication, a
+  function that mixes jobs, code that should not exist.
+- **Nice to have:** small speed-ups, shorter forms.
+
+Number findings across all groups, so the user can say "fix 2 and 5".
+Every finding has all four parts, each one or two short sentences:
+
+2. **Orders land on the wrong day** (`billing/close_day.py:L40-52`)
+   - **What this is:** At midnight this job closes the day and bills all orders of that day.
+   - **Problem:** It takes "today" from the server clock, which runs in UTC. An order placed
+     at 00:30 in Berlin is billed on the day before.
+   - **Fix:** Compute the day once in the shop's time zone:
+     `datetime.now(ZoneInfo("Europe/Berlin")).date()`. One line, nothing else changes.
+   - **If we skip it:** Late orders show the wrong date, and accounting fixes them by hand.
+
+End with:
+- `Verdict: Ship.` or `Verdict: fix 1 and 3 first.`
+- `Lean: -<N> lines possible.` when lean findings exist.
+- `Not checked:` one line, if something mattered and you could not check it.
+
+Nothing found: `What this change does:`, then `Looks good. Ship.` and one line
+on what you checked.
+
+Lists findings, changes no code.
+
+exec
+/bin/bash -lc "git status --short && rg -n '"'^#|4'"\\.2|ZR2-01|ZR2-06' integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/{inputs/ZR2_PLAN.md,reviews/codex_review_zr2_pass2.md}" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ exited 128 in 0ms:
+fatal: cannot chdir to '../../../../../../../../../tmp/claude-1000/-media-rausa-4TB-SU2-Versions-SU2-AdapNoExt/bae33fc3-5b05-48ef-a3e8-4d222dffb2fe/scratchpad/bl_wt/externals/eigen': No such file or directory
+fatal: 'git status --porcelain=2' failed in submodule externals/eigen
+
+exec
+/bin/bash -lc 'nl -ba integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+     1	# ZR2: the core patch repair on by default in mode S (rev 3)
+     2	
+     3	Rev 2 answers Codex pass 1 (`N/ZR2/reviews/codex_review_zr2_pass1.md`, ZR2-01..05); rev 3 answers pass 2 (ZR2-01 fixture,
+     4	ZR2-06 rejection case).
+     5	
+     6	Author: Claude (solo mode; user order 2026-12-01 night: "the goal is to supersede completely the old engine so that we
+     7	can start working on the BL implementation directly on the new core"). Base: ZR1 code `fa3ab560ab` (design
+     8	`N/ZR1/inputs/ZR1_PLAN.md` rev 20). N = `integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115`.
+     9	
+    10	## 1. Facts
+    11	| # | Fact | Source |
+    12	|---|---|---|
+    13	| F1 | With `ADAP_NATIVE_LOCAL_PATCH= YES` (five passes, shifts L,H,L,H, patch-only last pass) CL4 event 1 gives H 25 (65 clean), q-bad at the quality entry 130 (about 860 clean), engine quality phase 26 s (about 85 s), last quality round 122 (698), total 287 s (clean 280-300 s, back to back), identical files in two runs. | `N/ZR1/summary_gate5_rev20.txt`, `summary_schedule.txt` |
+    14	| F2 | CL9 (the sealed CL4 4-event M6 loop + `ADAP_NATIVE_LOCAL_PATCH= YES`, build 692): DONE, every CL gate passed in all 4 events (fixedstorage 4120 on every summary row). Against CL8 (build 691, not back to back): native 292.1/114.0/104.8/96.4 s (300.3/117.6/95.3/121.9; sum 607 vs 635); H 30/0/0/0 (68/0/0/0); q-bad at the quality entry 150/2/2/4 (858/64/20/21); last quality round 96/8/5/4 (642/56/59/21); engine quality phase 28.4/8.3/7.2/7.4 s (84.6/14.0/10.1/12.4); job memory 7.9 GB (8.1). | `N/CL9/reports/CL9_692.json` |
+    15	| F3 | With NO, ZR1 leaves mode S identical: G5 S1 and S2 (build 692) give the six PC1 S files and every rank row identical to PC1 (0 differences in 1434-1691 rows per rank); G1 serial/2/4, G2, GQ and first-collapse pass; the rest of the scoped set is being rerun after an evidence restore. | `N/ZR1/G5/build692`, `N/ZR1/controls/build692` |
+    16	
+    17	## 2. Change
+    18	2.1 Default (ZR2-01). `ADAP_NATIVE_LOCAL_PATCH` stays a YES/NO bool option. After the configuration is read (and after
+    19	any config inheritance), in the same validation block as today's check (`Common/src/CConfig.cpp:~6518`): if the key
+    20	was NOT given (`OptionIsSet("ADAP_NATIVE_LOCAL_PATCH")` is false), `Adap_Native_Local_Patch =
+    21	Adap_Native_Local_Surface`. Then today's rule runs unchanged: an explicit YES without the surface option is an error.
+    22	2.2 Predicate order (ZR2-02). In `RunLocalCore` the rank-agreed predicate tests the configuration and the probe before
+    23	the reduction: `patch_enabled = config.GetAdap_Native_Local_Patch() && FP3Probe() == CollapseProbe::None &&
+    24	workers.reduce<int>(surface ? 1 : 0, MIN) == 1` (the probe value comes from the environment and is the same on every
+    25	rank). So a lab probe run (values 1-6) makes no extra reduction and keeps its schedule, with or without the key.
+    26	2.3 Historical controls (ZR2-02). The DEF1 rule for newly executed standing and reference configurations is extended:
+    27	a derived configuration of a historical S control that must keep its old reference (every lab probe value, the
+    28	witness-off control `SU2_NATIVE_CONFORMING_WITNESS=0`, and any S control compared with a reference older than ZR2)
+    29	gets `ADAP_NATIVE_LOCAL_PATCH= NO` inserted when the key is absent; its switches and comparators stay as they are.
+    30	PC1 (`N/PC1/accepted_reference.json`) stays the payload reference of ordinary S with `ADAP_NATIVE_LOCAL_PATCH= NO`.
+    31	Only the ordinary G5 S reference moves to ZR2. OFF, CORE, the scoped set and the probe references do not change.
+    32	
+    33	## 3. References
+    34	New ordinary S reference = the six files of two G5 S runs with the new default (two-run rule), in
+    35	`N/ZR2/accepted_reference.json`. PC1 stays the reference of S with an explicit NO (2.3).
+    36	
+    37	## 4. Gates
+    38	1. Build (one heavy job, nice 19, <= 3 workers).
+    39	2. Config fixtures `[NativeLocalPatchConfig]` (UnitTests, CConfig on small config strings, in process): key omitted
+    40	   with `ADAP_NATIVE_LOCAL_SURFACE= YES` -> YES; omitted without the surface option -> NO; explicit NO with the surface
+    41	   option -> NO; explicit YES with the surface option -> YES (ZR2-01). The rejection case (explicit YES without the
+    42	   surface option) aborts through `SU2_MPI::Error`, so it runs as a separately launched one-rank process of the test
+    43	   binary (a hidden test case selected by its own tag) and is checked from outside: a non-zero exit and the existing
+    44	   message "ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES." in its output (ZR2-06).
+    45	3. G1 at 1 / 2 / 4 ranks identical to the reference.
+    46	4. Scoped standing set (G2, GQ, G3, G4, shared safeguards) with the existing comparator and admission rules of each
+    47	   named check (AGENTS sections 2 and 2a: G3 physical gates, common edit prefix and observer-adjusted work; G2/GQ
+    48	   report-only fields stay report-only) (ZR2-03).
+    49	5. G5 S with the new default (ZR2-04): two runs with the same binary, each with the FULL standing G5 checks and its
+    50	   isolated restart, DEF1 applied to both derived configurations (the patch key absent); the six files of S1 equal those
+    51	   of S2 and become the new S reference; on every rank of both events of both runs the ZR1 schedule ran (NATIVE3D_LOCAL_PATCH
+    52	   rows for passes 1-5, NATIVE3D_LOCAL_SHIFT Lower, Higher, Lower, Higher) (ZR2-01). The 5400 s event limit is hard;
+    53	   time against PC1/CL8 is a report.
+    54	6. Capability CL10 (ZR2-05): the sealed CL4 inputs and configuration (effective norm 2, HGRAD 1.6) with the patch key
+    55	   absent; all CL gates of every event and the `fixedstorage=4120` check; the twelve adapted payload files (mesh,
+    56	   native_ref, restart of events 1-4) equal CL9's (omission reproduces the explicit YES; same code path); CL8 stays the
+    57	   performance baseline, CL9 the matching opt-in run. CL10 is capability evidence; a new CL payload reference would
+    58	   need its own same-binary repeat.
+    59	
+    60	## 5. Not in this item
+    61	Removing the engine's quality step; the rank-border leftovers after the last core pass (the next item); BL.
+
+exec
+/bin/bash -lc 'nl -ba integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/reviews/codex_review_zr2_pass2.md' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+     1	- **ZR2-01 · Partly resolved.** §2.1 resolves omission after inheritance, where `OptionIsSet` distinguishes an omitted key from explicit or inherited values. §4.5 requires the five-pass schedule on every rank of both events in both G5 runs. §4.2 still lacks the positive fixture with both surface and patch explicitly set to `YES`. Add it and assert that patch repair remains enabled. [Config inheritance](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/Common/src/CConfig.cpp:3752) · [Rev 2 fixtures](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md:38)
+     2	- **ZR2-02 · Resolved.** §2.2 puts the uniform lab-probe check before the timed reduction. §2.3 pins `NO` in derived historical S controls, including witness-off, preserves their switches and comparators, and names PC1 as the ordinary explicit-NO reference. Only ordinary G5 S moves to ZR2. [Reduction site](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc:1150) · [AGENTS.md §2a](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/AGENTS.md:144)
+     3	- **ZR2-03 · Resolved.** §4.4 invokes each scoped check’s existing comparator and admission rules. G3 keeps its physical gates, common edit prefix, and observer-adjusted work. G2 and GQ keep the accepted prefix and census rules and their report-only fields. [AGENTS.md G3](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/AGENTS.md:94) · [AGENTS.md prefix admission](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/AGENTS.md:149)
+     4	- **ZR2-04 · Resolved.** §§3 and 4.5 replace the ZR1-specific PC1 payload and row identity assertions for default-on S with same-binary equality of all six S1/S2 files. Each run retains the full standing checks, DEF1 settings, and isolated restart. Relative timings are report-only and 5400 s remains a hard event gate. [ZR1 G5 runner](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_full.py:335) · [AGENTS.md G5 and two-run rule](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/AGENTS.md:106)
+     5	- **ZR2-05 · Resolved.** §4.6 keeps the sealed CL4 configuration at effective norm 2 and HGRAD 1.6. CL10 compares all twelve adapted payloads with CL9’s recorded hashes, and CL8 remains the performance baseline. A new CL reference still requires its own same-binary repeat. [CL9 payload hashes](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL9/reports/CL9_692.json:29321) · [CL9 effective defaults](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL9/reports/CL9_692.json:44834)
+     6	
+     7	**New blockers**
+     8	
+     9	- **ZR2-06 · §4.2 · `Common/src/CConfig.cpp:6523`, `Common/include/parallelization/mpi_structure.cpp:111`.** The invalid configuration aborts the MPI test process, so an in-process Catch assertion cannot verify it. Run the rejection case in a separately launched one-rank test process and require both a failing exit and the existing diagnostic. [Config validation](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/Common/src/CConfig.cpp:6523) · [MPI error path](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/Common/include/parallelization/mpi_structure.cpp:111)
+    10	
+    11	Blockers: 2
+
+exec
+/bin/bash -lc 'rg --files integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ exited 1 in 0ms:
+exec
+/bin/bash -lc "rg -n 'int main\\(|Catch::Session|SU2_MPI::Init|SU2_MPI::Finalize|CConfig\\(' UnitTests | head -100" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+UnitTests/SU2_CFD/fluid/CFluidModel_tests_AD.cpp:146:  CConfig* config = new CConfig(config_options, SU2_COMPONENT::SU2_CFD, false);
+UnitTests/SU2_CFD/fluid/CFluidModel_tests.cpp:111:  CConfig* config = new CConfig(config_options, SU2_COMPONENT::SU2_CFD, false);
+UnitTests/SU2_CFD/numerics/CNumerics_tests.cpp:46:  CConfig* config = new CConfig(config_options, SU2_COMPONENT::SU2_CFD, false);
+UnitTests/SU2_CFD/numerics/CNumerics_tests.cpp:143:    config = new CConfig(options, SU2_COMPONENT::SU2_CFD, false);
+UnitTests/UnitQuadTestCase.hpp:70:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/test_driver.cpp:37:int main(int argc, char* argv[]) {
+UnitTests/test_driver.cpp:41:  SU2_MPI::Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+UnitTests/test_driver.cpp:43:  SU2_MPI::Init(&argc, &argv);
+UnitTests/test_driver.cpp:47:  int result = Catch::Session().run(argc, argv);
+UnitTests/test_driver.cpp:50:  SU2_MPI::Finalize();
+UnitTests/SU2_CFD/adaptation/GoalMetric_tests.cpp:61:  return std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/GoalMetric_tests.cpp:711:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/TransferTestCase.hpp:76:  return std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/TransferTestCase.hpp:227:  return std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/AdjointTransfer_tests.cpp:326:      configB.reset(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/CornerMetric_tests.cpp:80:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/BoundaryLayerTwoPass_tests.cpp:130:  return std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/BoundaryLayerTwoPass_tests.cpp:1117:  return std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/BoundaryLayerTwoPass_tests.cpp:1710:    auto pinned = legacy_metric_test::Stream(ss); config.reset(new CConfig(pinned, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/adaptation/BoundaryLayerMetric_tests.cpp:146:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/Common/adaptation/CMMGInterface_tests.cpp:109:    config = std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/Common/geometry/CMemoryMeshReaderFVM_tests.cpp:92:  auto config = std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/gradients.cpp:78:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/gradients.cpp:610:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+UnitTests/SU2_CFD/nemo_viscous_assembly.cpp:78:    config = std::unique_ptr<CConfig>(new CConfig(ss, SU2_COMPONENT::SU2_CFD, false));
+
+exec
+/bin/bash -lc "rg -n -C 6 'ADAP_NATIVE_LOCAL_PATCH requires|void C(SU2MPI|BaseMPI)::Error' Common/src/CConfig.cpp Common/include/parallelization/mpi_structure.cpp" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+Common/src/CConfig.cpp-6517-    SU2_MPI::Error("ADAP_NATIVE_REPARTITION/ADAP_NATIVE_RANKS require ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+Common/src/CConfig.cpp-6518-  if (Adap_Native_Local_Core && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+Common/src/CConfig.cpp-6519-    SU2_MPI::Error("ADAP_NATIVE_LOCAL_CORE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+Common/src/CConfig.cpp-6520-  if (Adap_Native_Local_Surface && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+Common/src/CConfig.cpp-6521-    SU2_MPI::Error("ADAP_NATIVE_LOCAL_SURFACE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+Common/src/CConfig.cpp-6522-  if (Adap_Native_Local_Patch && !Adap_Native_Local_Surface)
+Common/src/CConfig.cpp:6523:    SU2_MPI::Error("ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.", CURRENT_FUNCTION);
+Common/src/CConfig.cpp-6524-
+Common/src/CConfig.cpp-6525-  if (Adap_Native_Ranks > static_cast<unsigned long>(size))
+Common/src/CConfig.cpp-6526-    SU2_MPI::Error("ADAP_NATIVE_RANKS cannot exceed the CFD communicator size.", CURRENT_FUNCTION);
+Common/src/CConfig.cpp-6527-
+Common/src/CConfig.cpp-6528-  if (!std::isfinite(SU2_TYPE::GetValue(Adap_Native_Max_Time)) || Adap_Native_Max_Time<0)
+Common/src/CConfig.cpp-6529-    SU2_MPI::Error("ADAP_NATIVE_MAX_TIME must be finite and nonnegative.", CURRENT_FUNCTION);
+
+exec
+/bin/bash -lc "git log -5 --format='%h %s' -- integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md && git status --short --ignore-submodules=all -- integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+exec
+/bin/bash -lc "nl -ba Common/include/parallelization/mpi_structure.cpp | sed -n '30,160p'; nl -ba UnitTests/test_driver.cpp | sed -n '30,60p'" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+    30	
+    31	/* Initialise the MPI Communicator Rank, Size, and default MPI Communicator */
+    32	#ifdef HAVE_MPI
+    33	int CBaseMPIWrapper::Rank = 0;
+    34	int CBaseMPIWrapper::Size = 1;
+    35	CBaseMPIWrapper::Comm CBaseMPIWrapper::currentComm = MPI_COMM_WORLD;
+    36	#else
+    37	template <typename ScalarType>
+    38	int CBaseMPIWrapper<ScalarType>::Rank = 0;
+    39	
+    40	template <typename ScalarType>
+    41	int CBaseMPIWrapper<ScalarType>::Size = 1;
+    42	
+    43	template <typename ScalarType>
+    44	typename CBaseMPIWrapper<ScalarType>::Comm CBaseMPIWrapper<ScalarType>::currentComm = 0;  // dummy value
+    45	#endif
+    46	
+    47	#ifdef HAVE_MPI
+    48	int CBaseMPIWrapper::MinRankError;
+    49	bool CBaseMPIWrapper::winMinRankErrorInUse = false;
+    50	CBaseMPIWrapper::Win CBaseMPIWrapper::winMinRankError;
+    51	
+    52	void CBaseMPIWrapper::Error(const std::string& ErrorMsg, const std::string& FunctionName) {
+    53	  /* Set MinRankError to Rank, as the error message is called on this rank. */
+    54	  MinRankError = Rank;
+    55	  int flag = 0;
+    56	
+    57	#if MPI_VERSION >= 3
+    58	  /* Find out whether the error call is collective via MPI_Ibarrier. */
+    59	  Request barrierRequest;
+    60	  MPI_Ibarrier(currentComm, &barrierRequest);
+    61	
+    62	  /* Try to complete the non-blocking barrier call for a second. */
+    63	  double startTime = SU2_MPI::Wtime();
+    64	  while (true) {
+    65	    MPI_Test(&barrierRequest, &flag, MPI_STATUS_IGNORE);
+    66	    if (flag) break;
+    67	
+    68	    double currentTime = SU2_MPI::Wtime();
+    69	    if (currentTime > startTime + 1.0) break;
+    70	  }
+    71	#else
+    72	  /* MPI_Ibarrier function is not supported. Simply wait for one
+    73	     second to give other ranks the opportunity to reach this point. */
+    74	#ifdef _MSC_VER
+    75	  _sleep(1);
+    76	#else
+    77	  sleep(1);
+    78	#endif
+    79	#endif
+    80	
+    81	  if (flag) {
+    82	    /* The barrier is completed and hence the error call is collective.
+    83	       Set MinRankError to 0. */
+    84	    MinRankError = 0;
+    85	  } else {
+    86	    /* The error call is not collective and the minimum rank must be
+    87	       determined by one sided communication. Loop over the lower numbered
+    88	       ranks to check if they participate in the error message. */
+    89	    for (int i = 0; i < Rank; ++i) {
+    90	      int MinRankErrorOther;
+    91	      MPI_Win_lock(MPI_LOCK_SHARED, i, 0, winMinRankError);
+    92	      MPI_Get(&MinRankErrorOther, 1, MPI_INT, i, 0, 1, MPI_INT, winMinRankError);
+    93	      MPI_Win_unlock(i, winMinRankError);
+    94	
+    95	      if (MinRankErrorOther < MinRankError) {
+    96	        MinRankError = MinRankErrorOther;
+    97	        break;
+    98	      }
+    99	    }
+   100	  }
+   101	
+   102	  /* Check if this rank must write the error message and do so. */
+   103	  if (Rank == MinRankError) {
+   104	    std::cout << std::endl << std::endl;
+   105	    std::cout << "Error in \"" << FunctionName << "\": " << std::endl;
+   106	    std::cout << "-------------------------------------------------------------------------" << std::endl;
+   107	    std::cout << ErrorMsg << std::endl;
+   108	    std::cout << "------------------------------ Error Exit -------------------------------" << std::endl;
+   109	    std::cout << std::endl << std::endl;
+   110	  }
+   111	  Abort(currentComm, EXIT_FAILURE);
+   112	}
+   113	
+   114	void CBaseMPIWrapper::CopyData(const void* sendbuf, void* recvbuf, int size, Datatype datatype, int recvshift,
+   115	                               int sendshift) {
+   116	  if (datatype == MPI_DOUBLE) {
+   117	    for (int i = 0; i < size; i++) {
+   118	      static_cast<su2double*>(recvbuf)[i + recvshift] = static_cast<const su2double*>(sendbuf)[i + sendshift];
+   119	    }
+   120	  } else {
+   121	    int scalarsize;
+   122	    MPI_Type_size(datatype, &scalarsize);
+   123	    const char* src = static_cast<const char*>(sendbuf) + sendshift * static_cast<size_t>(scalarsize);
+   124	    char* dest = static_cast<char*>(recvbuf) + recvshift * static_cast<size_t>(scalarsize);
+   125	    std::memcpy(static_cast<void*>(dest), static_cast<const void*>(src), size * static_cast<size_t>(scalarsize));
+   126	  }
+   127	}
+   128	#else  // HAVE_MPI
+   129	
+   130	template <typename ScalarType>
+   131	void CBaseMPIWrapper<ScalarType>::Error(const std::string& ErrorMsg, const std::string& FunctionName) {
+   132	  if (Rank == 0) {
+   133	    std::cout << std::endl << std::endl;
+   134	    std::cout << "Error in \"" << FunctionName << "\": " << std::endl;
+   135	    std::cout << "-------------------------------------------------------------------------" << std::endl;
+   136	    std::cout << ErrorMsg << std::endl;
+   137	    std::cout << "------------------------------ Error Exit -------------------------------" << std::endl;
+   138	    std::cout << std::endl << std::endl;
+   139	  }
+   140	  Abort(currentComm, 0);
+   141	}
+   142	
+   143	template <typename ScalarType>
+   144	void CBaseMPIWrapper<ScalarType>::CopyData(const void* sendbuf, void* recvbuf, int size, Datatype datatype,
+   145	                                           int recvshift, int sendshift) {
+   146	  switch (datatype) {
+   147	    case MPI_DOUBLE:
+   148	      for (int i = 0; i < size; i++) {
+   149	        static_cast<ScalarType*>(recvbuf)[i + recvshift] = static_cast<const ScalarType*>(sendbuf)[i + sendshift];
+   150	      }
+   151	      break;
+   152	    case MPI_UNSIGNED_LONG:
+   153	      for (int i = 0; i < size; i++) {
+   154	        static_cast<unsigned long*>(recvbuf)[i + recvshift] = static_cast<const unsigned long*>(sendbuf)[i + sendshift];
+   155	      }
+   156	      break;
+   157	    case MPI_LONG:
+   158	      for (int i = 0; i < size; i++) {
+   159	        static_cast<long*>(recvbuf)[i + recvshift] = static_cast<const long*>(sendbuf)[i + sendshift];
+   160	      }
+    30	 * in any unit test files. ---*/
+    31	#define CATCH_CONFIG_RUNNER
+    32	#include "catch.hpp"
+    33	
+    34	#include "../Common/include/parallelization/mpi_structure.hpp"
+    35	#include "../Common/include/option_structure.hpp"
+    36	
+    37	int main(int argc, char* argv[]) {
+    38	  /*--- Startup MPI, if supported ---*/
+    39	#if defined(HAVE_OMP) && defined(HAVE_MPI)
+    40	  int provided;
+    41	  SU2_MPI::Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+    42	#else
+    43	  SU2_MPI::Init(&argc, &argv);
+    44	#endif
+    45	
+    46	  /*--- Run the test driver supplied by Catch ---*/
+    47	  int result = Catch::Session().run(argc, argv);
+    48	
+    49	  /*--- Finalize MPI parallelization ---*/
+    50	  SU2_MPI::Finalize();
+    51	
+    52	  return result;
+    53	}
+
+exec
+/bin/bash -lc "rg -n 'ADAP_NATIVE_LOCAL_(PATCH|SURFACE)|ADAP_REMESHER' Common/src/CConfig.cpp | head -35; rg -n 'UnitTests|unit_tests' UnitTests/meson.build meson.build | head -50; ls -la integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/{inputs,reviews}" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+3371:  addEnumOption("ADAP_REMESHER",Kind_Adap_Remesher,Adap_Remesher_Map,ADAP_REMESHER::MMG);
+3376:  addBoolOption("ADAP_NATIVE_LOCAL_SURFACE", Adap_Native_Local_Surface, false);
+3377:  /*!\brief ADAP_NATIVE_LOCAL_PATCH \n DESCRIPTION: Run the patch optimizer in the native 3D local core (requires ADAP_NATIVE_LOCAL_SURFACE= YES). \n DEFAULT: NO \ingroup Config*/
+3378:  addBoolOption("ADAP_NATIVE_LOCAL_PATCH", Adap_Native_Local_Patch, false);
+6505:  if (Adap_Native_MemoryLimit && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6513:  if (Adap_Native_Job_MemoryLimit && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6516:  if ((Adap_Native_Repartition || Adap_Native_Ranks) && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6517:    SU2_MPI::Error("ADAP_NATIVE_REPARTITION/ADAP_NATIVE_RANKS require ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+6518:  if (Adap_Native_Local_Core && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6519:    SU2_MPI::Error("ADAP_NATIVE_LOCAL_CORE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+6520:  if (Adap_Native_Local_Surface && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6521:    SU2_MPI::Error("ADAP_NATIVE_LOCAL_SURFACE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+6523:    SU2_MPI::Error("ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.", CURRENT_FUNCTION);
+6530:  if ((Adap_Native_Max_Work || Adap_Native_Max_Time>0) && Kind_Adap_Remesher!=ADAP_REMESHER::NATIVE_CAVITY)
+6537:  if (!Adap_MarkerHausd.empty() && Kind_Adap_Remesher == ADAP_REMESHER::NATIVE_CAVITY) {
+6787:    if (Adap_Surface && Kind_Adap_Remesher == ADAP_REMESHER::MMG &&
+6804:    if ((val_nDim != 0 && val_nDim != 3) || Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY ||
+6815:    if (Kind_Adap_Remesher != ADAP_REMESHER::MMG)
+6816:      SU2_MPI::Error("ADAP_BL_METHOD= TWO_PASS requires ADAP_REMESHER= MMG; native cavities build the BL with METRIC.",
+6827:    if (Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+6828:      SU2_MPI::Error("ADAP_BL_METHOD= FIRST_ROW requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+6850:      (Kind_Adap_Remesher!=ADAP_REMESHER::NATIVE_CAVITY || GetFEMSolver() || Kind_SU2!=SU2_COMPONENT::SU2_CFD || val_nDim==2))
+7466:  if (Kind_Adap_Remesher == ADAP_REMESHER::NATIVE_CAVITY && !Adap_MarkerHausd.empty()) {
+meson.build:443:subdir('UnitTests')
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs:
+total 16
+drwxrwxr-x 2 rausa rausa 4096 Dec  2 00:30 .
+drwxrwxr-x 4 rausa rausa 4096 Dec  2 02:14 ..
+-rw-rw-r-- 1 rausa rausa 5915 Dec  2 02:22 ZR2_PLAN.md
+
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/reviews:
+total 896
+drwxrwxr-x 2 rausa rausa   4096 Dec  2 02:22 .
+drwxrwxr-x 4 rausa rausa   4096 Dec  2 02:14 ..
+-rw-rw-r-- 1 rausa rausa 409310 Dec  2 02:17 codex_pass1.log
+-rw-rw-r-- 1 rausa rausa 451767 Dec  2 02:22 codex_pass2.log
+-rw-rw-r-- 1 rausa rausa  33465 Dec  2 02:22 codex_pass3.log
+-rw-rw-r-- 1 rausa rausa   2321 Dec  2 02:17 codex_review_zr2_pass1.md
+-rw-rw-r-- 1 rausa rausa   3482 Dec  2 02:22 codex_review_zr2_pass2.md
+-rw-rw-r-- 1 rausa rausa      0 Dec  2 02:22 codex_review_zr2_pass3.md
+
+exec
+/bin/bash -lc "rg -n 'static.*Abort|void Abort|MPI_Abort|std::exit\\(' Common/include/parallelization/mpi_structure.hpp; nl -ba UnitTests/meson.build | sed -n '1,150p'" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+172:  static inline void Abort(Comm comm, int error) { MPI_Abort(comm, error); }
+377:  static inline void Abort(Comm comm, int error) { AMPI_Abort(convertComm(comm), error); }
+544:  static inline void Abort(Comm comm, int error) { exit(EXIT_FAILURE); }
+     1	# Add any new test files here
+     2	# -------------------------------------------------------------------------
+     3	# Begin unit test listings
+     4	# -------------------------------------------------------------------------
+     5	
+     6	# Direct-mode tests:
+     7	su2_cfd_tests = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+     8	                       'SU2_CFD/adaptation/GoalMetric_tests.cpp',
+     9	                       'Common/CConfig_tests.cpp',
+    10	                       'Common/geometry/primal_grid/CPrimalGrid_tests.cpp',
+    11	                       'Common/geometry/dual_grid/CDualGrid_tests.cpp',
+    12	                       'Common/geometry/CGeometry_test.cpp',
+    13	                       'Common/geometry/CMemoryMeshReaderFVM_tests.cpp',
+    14	                       'Common/toolboxes/CQuasiNewtonInvLeastSquares_tests.cpp',
+    15	                       'Common/toolboxes/C1DInterpolation_tests.cpp',
+    16	                       'Common/vectorization.cpp',
+    17	                       'Common/toolboxes/ndflattener_tests.cpp',
+    18	                       'Common/containers/CLookupTable_tests.cpp',
+    19	                       'Common/toolboxes/multilayer_perceptron/CLookUp_ANN_tests.cpp',
+    20	                       'SU2_CFD/numerics/CNumerics_tests.cpp',
+    21	                       'SU2_CFD/fluid/CFluidModel_tests.cpp',
+    22	                       'SU2_CFD/output/CNEMOCompOutput_tests.cpp',
+    23	                       'SU2_CFD/output/COutput_convergence_tests.cpp',
+    24	                       'SU2_CFD/gradients.cpp',
+    25	                       'SU2_CFD/solvers/CNEMOEulerSolver_tests.cpp',
+    26	                       'SU2_CFD/nemo_viscous_assembly.cpp',
+    27	                       'SU2_CFD/windowing.cpp',
+    28	                       'SU2_CFD/drivers/CDriver_tests.cpp',
+    29	                       'SU2_CFD/drivers/CSinglezoneDriver_tests.cpp',
+    30	                       'SU2_CFD/adaptation/CBarycentricTransfer_tests.cpp',
+    31	                       'SU2_CFD/adaptation/AdjointTransfer_tests.cpp',
+    32	                       'SU2_CFD/adaptation/CConservativeTransfer_tests.cpp',
+    33	                       'SU2_CFD/adaptation/CornerMetric_tests.cpp',
+    34	                       'SU2_CFD/adaptation/BoundaryLayerMetric_tests.cpp',
+    35	                       'SU2_CFD/adaptation/BoundaryLayerTwoPass_tests.cpp',
+    36	                       'SU2_CFD/adaptation/CMetricPredictor_tests.cpp',
+    37	                       'SU2_CFD/adaptation/AdaptationMPI_tests.cpp',
+    38	                       'SU2_CFD/adaptation/CNativeImport2D_tests.cpp',
+    39	                       'SU2_CFD/adaptation/CNativeImport3D_tests.cpp',
+    40	                       'SU2_CFD/adaptation/CNativeRemesher3D_tests.cpp',
+    41	                       'SU2_CFD/adaptation/CNativeFastPathStage0_tests.cpp',
+    42	                       'SU2_CFD/adaptation/CNativeFastPathStage2_tests.cpp',
+    43	                       'SU2_CFD/adaptation/CNativeLocalCore3DOption_tests.cpp',
+    44	                       'SU2_CFD/adaptation/CNativeLocalCore3DResumeOption_tests.cpp',
+    45	                       'SU2_CFD/adaptation/CNativeLocalCoreLab_tests.cpp',
+    46	                       'Common/adaptation/CNativeLocalCore3DBox_tests.cpp',
+    47	                       'Common/adaptation/CNativeLocalCore3DSurface_tests.cpp',
+    48	                       'Common/adaptation/CNativeLocalCore3DOperators_tests.cpp',
+    49	                       'Common/adaptation/CNativeLocalCore3DCaps_tests.cpp',
+    50	                       'Common/adaptation/CNativeLocalCore3DPatch_tests.cpp',
+    51	                       'Common/adaptation/CNativeLocalCore3DShift_tests.cpp',
+    52	                       'Common/adaptation/CNativeLocalCore3DResumeBox_tests.cpp',
+    53	                       'Common/adaptation/CNativeLocalCore3DResumeH_tests.cpp',
+    54	                       'Common/adaptation/CNativeLocalCore3DResumeHOperators_tests.cpp',
+    55	                       'Common/adaptation/CNativeLocalCore3DResumeMove_tests.cpp',
+    56	                       'Common/adaptation/CNativeLocalCore3DResumeRing_tests.cpp',
+    57	                       'Common/adaptation/CNativeLocalCore3DResumeShift_tests.cpp',
+    58	                       'SU2_CFD/adaptation/CNativeRemesher_tests.cpp',
+    59	  'SU2_CFD/adaptation/CNativeBL2D_tests.cpp',
+    60	  'SU2_CFD/adaptation/CNativeCGNS2D_tests.cpp',
+    61	  'SU2_CFD/adaptation/CNativeAirfoil2D_tests.cpp',
+    62	  'SU2_CFD/adaptation/CNativeSupport2D_tests.cpp',
+    63	                       'SU2_CFD/adaptation/DistributedTransfer_tests.cpp',
+    64	                       'SU2_CFD/output/CMeshOutput_tests.cpp',
+    65	                       'Common/toolboxes/random_toolbox_tests.cpp',
+    66	                       'Common/adaptation/CMMGInterface_tests.cpp',
+    67	                       'Common/adaptation/CNativeMesh2D_tests.cpp',
+    68	                       'Common/adaptation/CNativeMesh3D_tests.cpp',
+    69	                       'Common/adaptation/CNativeTopology3D_tests.cpp',
+    70	                       'Common/adaptation/CNativeCavity3D_tests.cpp',
+    71	                       'Common/adaptation/CNativeField3D_tests.cpp',
+    72	                       'Common/adaptation/CNativeBoundary3D_tests.cpp',
+    73	                       'Common/adaptation/CNativeAffineReference_tests.cpp',
+    74	                       'Common/adaptation/CNativeAtlas3D_tests.cpp',
+    75	                       'Common/adaptation/CNativeCurvedAtlas3D_tests.cpp',
+    76	                       'Common/adaptation/CNativeCanonicalTrace3D_tests.cpp',
+    77	                       'Common/adaptation/CNativeTraceCoverage3D_tests.cpp',
+    78	                       'Common/adaptation/CNativeReferenceTriangulation3D_tests.cpp',
+    79	                       'Common/adaptation/CNativeGeometryBackend3D_tests.cpp',
+    80	                       'Common/adaptation/CNativeMetric3D_tests.cpp',
+    81	                       'Common/adaptation/CNativeDistributed3D_tests.cpp',
+    82	                       'Common/adaptation/CNativePartition3D_tests.cpp',
+    83	                       'Common/adaptation/CNativeDistributed2D_tests.cpp',
+    84	                       'Common/adaptation/CNativeField2D_tests.cpp',
+    85	                       'Common/adaptation/CNativeEngine2D_tests.cpp',
+    86	                       'Common/adaptation/CNativeScaling2D_tests.cpp',
+    87	                       'Common/adaptation/CNativeGeometryValidation2D_tests.cpp',
+    88	                       'Common/adaptation/CNativeReferenceIO_tests.cpp',
+    89	                       'Common/adaptation/CNativeCollision2D_tests.cpp',
+    90	                       'Common/adaptation/AdaptationLoopOptions_tests.cpp',
+    91	                       'Common/adaptation/DEF1Options_tests.cpp',
+    92	                       'Common/parallelization/CPassiveComm_tests.cpp',
+    93	                       'Common/parallelization/NativeDouble_order1.cpp',
+    94	                       'Common/parallelization/NativeDouble_order2.cpp',
+    95	                       'Common/parallelization/NativeDouble_order3.cpp',
+    96	                       'Common/adaptation/DistributedSearch_tests.cpp',
+    97	                       'Common/linear_algebra/quantization_tests.cpp',
+    98	                       'Common/linear_algebra/edge_residual_blocks_tests.cpp'])
+    99	
+   100	# Reverse-mode (algorithmic differentiation) tests:
+   101	su2_cfd_tests_ad = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+   102	                          'SU2_CFD/adaptation/GoalMetric_tests.cpp',
+   103	                          'Common/adaptation/DEF1Options_tests.cpp',
+   104	                          'SU2_CFD/drivers/CDiscAdjSinglezoneDriver_tests.cpp',
+   105	                          'Common/simple_ad_test.cpp',
+   106	                          'SU2_CFD/fluid/CFluidModel_tests_AD.cpp',
+   107	                          'Common/toolboxes/multilayer_perceptron/MLP_Jacobian_tests.cpp',
+   108	                          'Common/parallelization/CPassiveComm_tests.cpp',
+   109	                          'Common/parallelization/NativeDouble_order1.cpp',
+   110	                          'Common/parallelization/NativeDouble_order2.cpp',
+   111	                          'Common/parallelization/NativeDouble_order3.cpp',
+   112	                          'Common/adaptation/DistributedSearch_tests.cpp'])
+   113	
+   114	# Forward-mode (direct differentiation) tests:
+   115	su2_cfd_tests_dd = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+   116	                          'Common/simple_directdiff_test.cpp',
+   117	                          'SU2_CFD/adaptation/CSolutionTransfer_directdiff_tests.cpp',
+   118	                          'Common/parallelization/CPassiveComm_tests.cpp',
+   119	                          'Common/parallelization/NativeDouble_order1.cpp',
+   120	                          'Common/parallelization/NativeDouble_order2.cpp',
+   121	                          'Common/parallelization/NativeDouble_order3.cpp',
+   122	                          'Common/adaptation/DistributedSearch_tests.cpp'])
+   123	
+   124	# -------------------------------------------------------------------------
+   125	# End of unit test listings
+   126	# -------------------------------------------------------------------------
+   127	
+   128	if get_option('enable-tests')
+   129	  if get_option('enable-normal')
+   130	    unit_test_files = su2_cfd_tests + files(['test_driver.cpp'])
+   131	    test_driver = executable(
+   132	        'test_driver',
+   133	        unit_test_files,
+   134	        install : true,
+   135	        install_rpath : '$ORIGIN/../lib',
+   136	        dependencies : [su2_cfd_dep, common_dep, su2_deps, catch2_dep],
+   137	        cpp_args: ['-fPIC', default_warning_flags, su2_cpp_args]
+   138	    )
+   139	    test('Catch2 test driver', test_driver)
+   140	
+   141	    # Memory ceiling of the solution transfers: the allocation probe replaces the global operator new/delete, so
+   142	    # these tests have their own executable.
+   143	    test_memory = executable(
+   144	        'test_memory',
+   145	        files(['SU2_CFD/adaptation/TransferMemory_tests.cpp', 'Common/adaptation/CNativeMemory2D_tests.cpp',
+   146	               'Common/memory/AllocationProbe.cpp', 'test_driver.cpp']),
+   147	        install : false,
+   148	        dependencies : [su2_cfd_dep, common_dep, su2_deps, catch2_dep],
+   149	        cpp_args: ['-fPIC', default_warning_flags, su2_cpp_args]
+   150	    )
+
+exec
+/bin/bash -lc "rg -n --no-ignore -m 5 'enable-mpi|mpirun.*test_driver|unit_tests.*mpirun' integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1 -g '*.py' -g '*.md' -g 'meson-info.json' | head -40; nl -ba Common/src/CConfig.cpp | sed -n '375,445p'" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 63ms:
+   375	
+   376	void CConfig::addUnsignedLongOption(const string& name, unsigned long & option_field, unsigned long default_value) {
+   377	  assert(option_map.find(name) == option_map.end());
+   378	  all_options.insert(pair<string, bool>(name, true));
+   379	  COptionBase* val = new COptionULong(name, option_field, default_value);
+   380	  option_map.insert(pair<string, COptionBase *>(name, val));
+   381	}
+   382	
+   383	void CConfig::addUnsignedShortOption(const string& name, unsigned short & option_field, unsigned short default_value) {
+   384	  assert(option_map.find(name) == option_map.end());
+   385	  all_options.insert(pair<string, bool>(name, true));
+   386	  COptionBase* val = new COptionUShort(name, option_field, default_value);
+   387	  option_map.insert(pair<string, COptionBase *>(name, val));
+   388	}
+   389	
+   390	void CConfig::addLongOption(const string& name, long & option_field, long default_value) {
+   391	  assert(option_map.find(name) == option_map.end());
+   392	  all_options.insert(pair<string, bool>(name, true));
+   393	  COptionBase* val = new COptionLong(name, option_field, default_value);
+   394	  option_map.insert(pair<string, COptionBase *>(name, val));
+   395	}
+   396	
+   397	void CConfig::addBoolOption(const string& name, bool & option_field, bool default_value) {
+   398	  assert(option_map.find(name) == option_map.end());
+   399	  all_options.insert(pair<string, bool>(name, true));
+   400	  COptionBase* val = new COptionBool(name, option_field, default_value);
+   401	  option_map.insert(pair<string, COptionBase *>(name, val));
+   402	}
+   403	
+   404	// enum types work differently than all of the others because there are a small number of valid
+   405	// string entries for the type. One must also provide a list of all the valid strings of that type.
+   406	template <class Tenum, class TField>
+   407	void CConfig::addEnumOption(const string name, TField& option_field, const map<string,Tenum>& enum_map, Tenum default_value) {
+   408	  assert(option_map.find(name) == option_map.end());
+   409	  all_options.insert(pair<string, bool>(name, true));
+   410	  COptionBase* val = new COptionEnum<Tenum, TField>(name, enum_map, option_field, default_value);
+   411	  option_map.insert(pair<string, COptionBase *>(name, val));
+   412	}
+   413	
+   414	// input_size is the number of options read in from the config file
+   415	template <class Tenum, class TField>
+   416	void CConfig::addEnumListOption(const string name, unsigned short& input_size, TField*& option_field, const map<string, Tenum>& enum_map) {
+   417	  input_size = 0;
+   418	  assert(option_map.find(name) == option_map.end());
+   419	  all_options.insert(pair<string, bool>(name, true));
+   420	  COptionBase* val = new COptionEnumList<Tenum,TField>(name, enum_map, option_field, input_size);
+   421	  option_map.insert( pair<string, COptionBase*>(name, val) );
+   422	}
+   423	
+   424	void CConfig::addDoubleArrayOption(const string& name, const int size, const bool allow_fewer, su2double* option_field) {
+   425	  assert(option_map.find(name) == option_map.end());
+   426	  all_options.insert(pair<string, bool>(name, true));
+   427	  COptionBase* val = new COptionArray<su2double>(name, size, allow_fewer, option_field);
+   428	  option_map.insert(pair<string, COptionBase *>(name, val));
+   429	}
+   430	
+   431	void CConfig::addUShortArrayOption(const string& name, const int size, const bool allow_fewer, unsigned short* option_field) {
+   432	  assert(option_map.find(name) == option_map.end());
+   433	  all_options.insert(pair<string, bool>(name, true));
+   434	  COptionBase* val = new COptionArray<unsigned short>(name, size, allow_fewer, option_field);
+   435	  option_map.insert(pair<string, COptionBase *>(name, val));
+   436	}
+   437	
+   438	void CConfig::addDoubleListOption(const string& name, unsigned short & size, su2double * & option_field) {
+   439	  assert(option_map.find(name) == option_map.end());
+   440	  all_options.insert(pair<string, bool>(name, true));
+   441	  COptionBase* val = new COptionDoubleList(name, size, option_field);
+   442	  option_map.insert(pair<string, COptionBase *>(name, val));
+   443	}
+   444	
+   445	void CConfig::addShortListOption(const string& name, unsigned short & size, short * & option_field) {
+
+exec
+/bin/bash -lc "rg -n 'InitMinRankError|winMinRankError|static inline void Init\\(' Common/include/parallelization/mpi_structure.hpp; rg -n 'CConfig::CConfig\\(|SetPostprocessing\\(' Common/src/CConfig.cpp | head -55; nl -ba UnitTests/Common/adaptation/DEF1Options_tests.cpp | sed -n '25,135p'" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+115:  static bool winMinRankErrorInUse;
+116:  static Win winMinRankError;
+133:    if (winMinRankErrorInUse) MPI_Win_free(&winMinRankError);
+135:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+136:    winMinRankErrorInUse = true;
+141:  static inline void Init(int* argc, char*** argv) {
+147:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+148:    winMinRankErrorInUse = true;
+157:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+158:    winMinRankErrorInUse = true;
+166:    if (winMinRankErrorInUse) MPI_Win_free(&winMinRankError);
+284:  static inline void Init(int* argc, char*** argv) {
+291:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+292:    winMinRankErrorInUse = true;
+302:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+303:    winMinRankErrorInUse = true;
+316:    if (winMinRankErrorInUse) MPI_Win_free(&winMinRankError);
+318:    MPI_Win_create(&MinRankError, sizeof(int), sizeof(int), MPI_INFO_NULL, currentComm, &winMinRankError);
+319:    winMinRankErrorInUse = true;
+369:    if (winMinRankErrorInUse) MPI_Win_free(&winMinRankError);
+538:  static inline void Init(int* argc, char*** argv) {}
+119:CConfig::CConfig(char case_filename[MAX_STRING_SIZE], SU2_COMPONENT val_software, bool verb_high) {
+151:  SetPostprocessing(val_software, iZone, 0);
+164:CConfig::CConfig(istream &case_buffer, SU2_COMPONENT val_software, bool verb_high) {
+187:  SetPostprocessing(val_software, iZone, 0);
+200:CConfig::CConfig(CConfig* config, char case_filename[MAX_STRING_SIZE], SU2_COMPONENT val_software, unsigned short val_iZone, unsigned short val_nZone, bool verb_high) {
+231:  SetPostprocessing(val_software, val_iZone, val_nDim);
+246:CConfig::CConfig(char case_filename[MAX_STRING_SIZE], SU2_COMPONENT val_software) {
+273:  SetPostprocessing(val_software, 0, 1);
+285:CConfig::CConfig(char case_filename[MAX_STRING_SIZE], CConfig *config) {
+3967:void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_izone, unsigned short val_nDim) {
+    25	  ~Capture() { std::cout.rdbuf(previous); }
+    26	  std::string Text() const { return output.str(); }
+    27	};
+    28	
+    29	std::unique_ptr<CConfig> Config(const std::string& options) {
+    30	  std::istringstream input(base + options);
+    31	  return std::make_unique<CConfig>(input, SU2_COMPONENT::SU2_CFD, false);
+    32	}
+    33	
+    34	struct ZoneConfigFile {
+    35	  char name[MAX_STRING_SIZE] = "def1_zone.cfg";
+    36	  explicit ZoneConfigFile(const std::string& options) {
+    37	    std::ofstream output(name);
+    38	    output << options;
+    39	    output.close();
+    40	    REQUIRE(output.good());
+    41	  }
+    42	  ~ZoneConfigFile() { std::remove(name); }
+    43	};
+    44	
+    45	void CheckNorm(const CConfig& config, double scalar, double level0, double level1) {
+    46	  CHECK(SU2_TYPE::GetValue(config.GetAdap_Norm()) == Approx(scalar));
+    47	  CHECK(SU2_TYPE::GetValue(config.GetAdap_Hgrad()) == Approx(1.6));
+    48	  REQUIRE(config.GetnAdap_Levels() == 2);
+    49	  CHECK(SU2_TYPE::GetValue(config.GetAdap_Level(0).norm) == Approx(level0));
+    50	  CHECK(SU2_TYPE::GetValue(config.GetAdap_Level(1).norm) == Approx(level1));
+    51	}
+    52	
+    53	}  // namespace
+    54	
+    55	TEST_CASE("DEF1 GOAL scalar norm decision", "[.][def1_normal]") {
+    56	  using SU2Adaptation::EffectiveNorm;
+    57	  CHECK(SU2_TYPE::GetValue(EffectiveNorm(false, false, 2.0)) == Approx(2.0));
+    58	  CHECK(SU2_TYPE::GetValue(EffectiveNorm(false, true, 3.0)) == Approx(3.0));
+    59	  CHECK(SU2_TYPE::GetValue(EffectiveNorm(true, false, 2.0)) == Approx(1.0));
+    60	  CHECK(SU2_TYPE::GetValue(EffectiveNorm(true, true, 1.0)) == Approx(1.0));
+    61	  CHECK(SU2_TYPE::GetValue(EffectiveNorm(true, true, 2.0)) == Approx(2.0));
+    62	}
+    63	
+    64	TEST_CASE("DEF1 direct config defaults and level norm precedence", "[.][def1_normal]") {
+    65	  Capture capture;
+    66	  const auto mach = loop + "ADAP_SENSOR= (MACH)\n";
+    67	  const auto omitted = Config(mach);
+    68	  CHECK(omitted->GetKind_Adap_Remesher() == ADAP_REMESHER::MMG);
+    69	  CheckNorm(*omitted, 2.0, 2.0, 2.0);
+    70	  CheckNorm(*Config(mach + "ADAP_NORMS= NONE\n"), 2.0, 2.0, 2.0);
+    71	  CheckNorm(*Config(mach + "ADAP_NORMS= (3, 4)\n"), 2.0, 3.0, 4.0);
+    72	}
+    73	
+    74	#ifdef CODI_REVERSE_TYPE
+    75	TEST_CASE("DEF1 AD GOAL config defaults and inherited scalar", "[.][def1_ad]") {
+    76	  const auto goal = loop + "ADAP_SENSOR= (GOAL)\nMATH_PROBLEM= DISCRETE_ADJOINT\nTIME_DISCRE_FLOW= EULER_IMPLICIT\n";
+    77	  const std::string warning = "ADAP_NORM= 2 is used as given";
+    78	  SECTION("Omitted scalar uses L1, including an inherited default") {
+    79	    Capture capture;
+    80	    const auto parent = Config(goal);
+    81	    CheckNorm(*parent, 1.0, 1.0, 1.0);
+    82	    ZoneConfigFile overlay("");
+    83	    CConfig inherited(parent.get(), overlay.name, SU2_COMPONENT::SU2_CFD, 0, 1, false);
+    84	    CheckNorm(inherited, 1.0, 1.0, 1.0);
+    85	    CHECK(capture.Text().find("L1-optimal") == std::string::npos);
+    86	  }
+    87	  SECTION("Explicit scalar is retained and still warned about") {
+    88	    Capture capture;
+    89	    const auto parent = Config(goal + "ADAP_NORM= 2\n");
+    90	    CheckNorm(*parent, 2.0, 2.0, 2.0);
+    91	    ZoneConfigFile overlay("");
+    92	    CConfig inherited(parent.get(), overlay.name, SU2_COMPONENT::SU2_CFD, 0, 1, false);
+    93	    CheckNorm(inherited, 2.0, 2.0, 2.0);
+    94	    const auto output = capture.Text();
+    95	    const auto first = output.find(warning);
+    96	    REQUIRE(first != std::string::npos);
+    97	    CHECK(output.find(warning, first + warning.size()) != std::string::npos);
+    98	  }
+    99	  SECTION("Per-level list supersedes the implicit GOAL scalar") {
+   100	    Capture capture;
+   101	    CheckNorm(*Config(goal + "ADAP_NORMS= (2, 3)\n"), 1.0, 2.0, 3.0);
+   102	    CHECK(capture.Text().find("L1-optimal") == std::string::npos);
+   103	  }
+   104	}
+   105	#endif
+   106	
+   107	TEST_CASE("DEF1 configuration reads and inherits both Hausdorff forms", "[.][def1_normal]") {
+   108	  Capture capture;
+   109	  for (const auto& text : std::vector<std::pair<std::string, double>>{
+   110	           {"", 0.01}, {"0.01", 0.01}, {"(0.01)", 0.01}, {"0.0045", 0.0045}}) {
+   111	    CAPTURE(text.first);
+   112	    const auto config = Config(text.first.empty() ? "" : "ADAP_HAUSD= " + text.first + "\n");
+   113	    CHECK(SU2_TYPE::GetValue(config->GetAdap_Hausd()) == Approx(text.second));
+   114	    CHECK(config->GetAdap_MarkerHausd().empty());
+   115	  }
+   116	
+   117	  const std::string list = "ADAP_HAUSD= (FAR, 1.0, WALL, 1.234567890123456e-3)\n";
+   118	  const std::map<std::string, double> values{{"FAR", 1.0}, {"WALL", 1.234567890123456e-3}};
+   119	  const auto listParent = Config(list);
+   120	  const auto scalarParent = Config("ADAP_HAUSD= 0.07\n");
+   121	  CHECK(SU2_TYPE::GetValue(listParent->GetAdap_Hausd()) == Approx(0.01));
+   122	  CHECK(listParent->GetAdap_MarkerHausd() == values);
+   123	  {
+   124	    ZoneConfigFile overlay("");
+   125	    CConfig inheritedList(listParent.get(), overlay.name, SU2_COMPONENT::SU2_CFD, 0, 1, false);
+   126	    CHECK(SU2_TYPE::GetValue(inheritedList.GetAdap_Hausd()) == Approx(0.01));
+   127	    CHECK(inheritedList.GetAdap_MarkerHausd() == values);
+   128	    CConfig inheritedScalar(scalarParent.get(), overlay.name, SU2_COMPONENT::SU2_CFD, 0, 1, false);
+   129	    CHECK(SU2_TYPE::GetValue(inheritedScalar.GetAdap_Hausd()) == Approx(0.07));
+   130	    CHECK(inheritedScalar.GetAdap_MarkerHausd().empty());
+   131	  }
+   132	  {
+   133	    ZoneConfigFile overlay("ADAP_HAUSD= (0.07)\n");
+   134	    CConfig inherited(listParent.get(), overlay.name, SU2_COMPONENT::SU2_CFD, 0, 1, false);
+   135	    CHECK(SU2_TYPE::GetValue(inherited.GetAdap_Hausd()) == Approx(0.07));
+
+exec
+/bin/bash -lc "rg -n --no-ignore -m 5 'mpirun|mpiexec' integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1 -g '*.py' -g '*summary*' | head -35; rg -n 'ADAP_NATIVE_LOCAL_PATCH' UnitTests | head -30" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1/trial1/run_restart692.py:67:            for old, new in (('argv = ["nice"', 'env.pop(\'SU2_NATIVE_CONFORMING_WITNESS\', None)\nenv.update({\'SU2_NATIVE_GEOMETRY_WORK_TRACE\': \'0\', \'SU2_NATIVE_FP3_PROBE\': \'0\'})\nargv = ["nice"'), ('"mpirun", "--oversubscribe"', '"mpirun", \'-x\', \'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'-x\', \'SU2_NATIVE_FP3_PROBE\', "--oversubscribe"'), ('or k == "TMPDIR"', 'or k == "TMPDIR" or k in (\'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'SU2_NATIVE_FP3_PROBE\')')):
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_replay.py:57:    argv += ['nice', '-n', '19', '/usr/bin/time', '-v', '-o', str(case / 'time.txt'), 'timeout', '6000', 'mpirun',
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S2/trial1/full_controller.py:532:    i = argv.index("mpirun") + 1
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1/trial1/full_controller.py:532:    i = argv.index("mpirun") + 1
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S2/trial1/run_restart692.py:67:            for old, new in (('argv = ["nice"', 'env.pop(\'SU2_NATIVE_CONFORMING_WITNESS\', None)\nenv.update({\'SU2_NATIVE_GEOMETRY_WORK_TRACE\': \'0\', \'SU2_NATIVE_FP3_PROBE\': \'0\'})\nargv = ["nice"'), ('"mpirun", "--oversubscribe"', '"mpirun", \'-x\', \'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'-x\', \'SU2_NATIVE_FP3_PROBE\', "--oversubscribe"'), ('or k == "TMPDIR"', 'or k == "TMPDIR" or k in (\'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'SU2_NATIVE_FP3_PROBE\')')):
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1_failed_runtime_pin/trial1/run_restart692.py:67:            for old, new in (('argv = ["nice"', 'env.pop(\'SU2_NATIVE_CONFORMING_WITNESS\', None)\nenv.update({\'SU2_NATIVE_GEOMETRY_WORK_TRACE\': \'0\', \'SU2_NATIVE_FP3_PROBE\': \'0\'})\nargv = ["nice"'), ('"mpirun", "--oversubscribe"', '"mpirun", \'-x\', \'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'-x\', \'SU2_NATIVE_FP3_PROBE\', "--oversubscribe"'), ('or k == "TMPDIR"', 'or k == "TMPDIR" or k in (\'SU2_NATIVE_GEOMETRY_WORK_TRACE\', \'SU2_NATIVE_FP3_PROBE\')')):
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1_failed_runtime_pin/trial1/full_controller.py:531:    i = argv.index("mpirun") + 1
+
+codex
+- **ZR2-01 resolved.** Gate 4.2 now requires the fixture with both options explicitly set to `YES` and checks that patch repair remains enabled. [ZR2 plan](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md:39)
+- **ZR2-06 resolved.** The rejection case runs in a separate one-rank test process under its own hidden tag. The external check requires both a nonzero exit and the existing diagnostic, so an unrelated launch failure cannot satisfy the gate. [ZR2 plan](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md:41)
+
+No blocker: release
+tokens used
+35.760
+- **ZR2-01 resolved.** Gate 4.2 now requires the fixture with both options explicitly set to `YES` and checks that patch repair remains enabled. [ZR2 plan](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md:39)
+- **ZR2-06 resolved.** The rejection case runs in a separate one-rank test process under its own hidden tag. The external check requires both a nonzero exit and the existing diagnostic, so an unrelated launch failure cannot satisfy the gate. [ZR2 plan](/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md:41)
+
+No blocker: release

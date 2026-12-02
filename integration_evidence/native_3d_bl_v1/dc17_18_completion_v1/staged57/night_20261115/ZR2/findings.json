@@ -1,0 +1,52 @@
+{
+  "item": "ZR2: ADAP_NATIVE_LOCAL_PATCH follows ADAP_NATIVE_LOCAL_SURFACE when omitted (core patch repair on by default in mode S)",
+  "design": "inputs/ZR2_PLAN.md rev 3 (Codex passes 1-3, released)",
+  "code": "43127b70e4",
+  "scripts": "42f521fd1b",
+  "gates": {
+    "build693": "passed",
+    "config": "passed (fixtures 5 assertions; reject case exit 1 with the message)",
+    "scoped": "12/12 passed (step1_scoped.json; 0 patch-key insertions needed)",
+    "G5": "S1 and S2 passed; S2 six files = S1; five-pass schedule on every rank of both events",
+    "CL10": "DONE, all gates; the twelve adapted files equal CL9 (omission reproduces the explicit YES)"
+  },
+  "time": {
+    "G5_event_seconds": {
+      "ZR2_S1": [
+        501.1,
+        145.9
+      ],
+      "ZR2_S2": [
+        507.5,
+        145.5
+      ],
+      "ZR1_NO_S1_tonight": [
+        417.2,
+        124.3
+      ],
+      "PC1_S1": [
+        431.9,
+        133.2
+      ]
+    },
+    "cause": "event 1 core +122 s (two extra full passes about 73 s; patch optimizer on the slowest rank about 95 s; G5 cell imbalance up to 167k vs 18k per rank after the shifts), engine after the core -38 s",
+    "CL10_native_seconds": [
+      291.4,
+      114.5,
+      106.5,
+      97.5
+    ],
+    "CL8_native_seconds": [
+      300.3,
+      117.6,
+      95.3,
+      121.9
+    ]
+  },
+  "status": "OPEN for the user: all result gates passed, but the standing G5 time is about +20 % / +17 % (CL setup -4 %). The S reference is NOT adopted; accepted_reference_candidate.json holds the two-run files.",
+  "next_ideas": [
+    "passes 3-4 only on a band of cells near the earlier borders",
+    "late-pass patch seeds only near the border",
+    "rebalance cells after the shifts"
+  ]
+}
