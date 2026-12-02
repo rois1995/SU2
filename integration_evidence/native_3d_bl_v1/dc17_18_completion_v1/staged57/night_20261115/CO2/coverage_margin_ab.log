@@ -1,0 +1,30 @@
+pair A1/B1:
+60 final summaries (standing parser; all passed now: True); roots ['mesh_output', 'metric', 'remesh', 'replace']; lowest coverage now 0.9914.
+Measured savings per root (A/B replays): {remesh: 10.7%}; other roots assume 90%; unattributed allowance x2.
+  root mesh_output: lowest bound 1.0000 (saving allowed 100%; root 27.3 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.2/stdout)
+  root metric: lowest bound 0.9957 (saving allowed 90%; root 46.9 s, coverage now 0.999786; CO1/G5/build694/S2/trial1/disk_restart_full694_run1_event2/rank_output/1/rank.5/stdout)
+  root remesh: lowest bound 0.9782 (saving allowed 21%; root 128.6 s, coverage now 0.991410; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.0/stdout)
+  root replace: lowest bound 1.0000 (saving allowed 90%; root 8.1 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.5/stdout)
+GATE: lowest coverage after the change under these allowances 0.9782 (>= 0.95 required).
+REPORT (per scope): if all geometry_bound + import + output seconds vanished: 0.0000 (0 for a root made only of these scopes).
+rc=0
+pair A2/B2:
+60 final summaries (standing parser; all passed now: True); roots ['mesh_output', 'metric', 'remesh', 'replace']; lowest coverage now 0.9914.
+Measured savings per root (A/B replays): {remesh: 8.9%}; other roots assume 90%; unattributed allowance x2.
+  root mesh_output: lowest bound 1.0000 (saving allowed 100%; root 27.3 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.2/stdout)
+  root metric: lowest bound 0.9957 (saving allowed 90%; root 46.9 s, coverage now 0.999786; CO1/G5/build694/S2/trial1/disk_restart_full694_run1_event2/rank_output/1/rank.5/stdout)
+  root remesh: lowest bound 0.9791 (saving allowed 18%; root 128.6 s, coverage now 0.991410; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.0/stdout)
+  root replace: lowest bound 1.0000 (saving allowed 90%; root 8.1 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.5/stdout)
+GATE: lowest coverage after the change under these allowances 0.9791 (>= 0.95 required).
+REPORT (per scope): if all geometry_bound + import + output seconds vanished: 0.0000 (0 for a root made only of these scopes).
+rc=0
+pair A3/B3:
+60 final summaries (standing parser; all passed now: True); roots ['mesh_output', 'metric', 'remesh', 'replace']; lowest coverage now 0.9914.
+Measured savings per root (A/B replays): {remesh: 9.5%}; other roots assume 90%; unattributed allowance x2.
+  root mesh_output: lowest bound 1.0000 (saving allowed 100%; root 27.3 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.2/stdout)
+  root metric: lowest bound 0.9957 (saving allowed 90%; root 46.9 s, coverage now 0.999786; CO1/G5/build694/S2/trial1/disk_restart_full694_run1_event2/rank_output/1/rank.5/stdout)
+  root remesh: lowest bound 0.9788 (saving allowed 19%; root 128.6 s, coverage now 0.991410; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.0/stdout)
+  root replace: lowest bound 1.0000 (saving allowed 90%; root 8.1 s, coverage now 1.000000; CO1/G5/build694/S2/trial1/full694_run1/rank_output/1/rank.5/stdout)
+GATE: lowest coverage after the change under these allowances 0.9788 (>= 0.95 required).
+REPORT (per scope): if all geometry_bound + import + output seconds vanished: 0.0000 (0 for a root made only of these scopes).
+rc=0
