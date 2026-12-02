@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/run_full.py", line 414, in <module>
+    p3.launch_child(args.label, args.part, 1, args.retry_full)
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP2_P3/run_full.py", line 141, in launch_child
+    BASE['launch_full'](work, HERE / f'build{label}', MODES[part])
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP2_A/run_g5.py", line 104, in launch_full
+    namespace['main']()
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1/trial1/full_controller.py", line 505, in main
+    input_hashes.update(runtime_pins)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: runtime dependency changed

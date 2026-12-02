@@ -1,0 +1,19 @@
+ZR1 build692 inputs authenticated: base 19d42df7ba, baseline build691 (d69a892710), 22 changed files, 2437 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114.
+2026-12-01 23:43:11 START su2-zr1-build692: python3 -B build_fp3.py 692
+Running as unit: su2-zr1-build692.service; invocation ID: 844d45ffd30b4d9582bee96a57a15f62
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 19min 27.869s
+CPU time consumed: 52min 50.045s
+Memory peak: 388.0K
+Memory swap peak: 0B
+2026-12-02 00:02:39 END su2-zr1-build692 rc=0
+2026-12-02 00:02:39 START su2-zr1-scoped692: python3 -B run_controls.py 692
+Running as unit: su2-zr1-scoped692.service; invocation ID: f1f6ecc19d0545308f5ba6db22c87055
+Finished with result: exit-code
+Main processes terminated with: code=exited/status=1
+Service runtime: 13min 46.155s
+CPU time consumed: 13min 54.767s
+Memory peak: 552.0K
+Memory swap peak: 0B
+2026-12-02 00:16:25 END su2-zr1-scoped692 rc=1

@@ -1,0 +1,38 @@
+{
+ "purpose": "ZR1 runtime manifest in force after a system update replaced one pinned library. The historical manifest is sealed evidence and is not edited; this manifest equals it except for the changed digests below.",
+ "old_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/runtime_20261113_474/loaded_runtime_pins.json",
+  "sha256": "e2daaed3b3b33a648db277ce13f2172d51eb919f5f36e1c95456fe42af6357d7",
+  "entries": 193
+ },
+ "new_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/runtime_20261202/loaded_runtime_pins.json",
+  "sha256": "758f72c6b603700e98b7b4547f4c2fb54d737e4da498ec9fcc2ee367cf0bd54d",
+  "entries": 193
+ },
+ "changed": [
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "old_sha256": "0d6934adafb2ef3c640382440c14d6bd60f391e688c000796ffcea0c72849269",
+   "new_sha256": "c9ec54d4aac342ad4e068de632dd8a9451a8d7302b7d4756b29c985989f2c02d",
+   "ctime_unix": 1796029189.1503887,
+   "ctime_local": "2026-11-30 09:59:49 +0100",
+   "mtime_local": "2026-10-15 17:58:12 +0200",
+   "size_bytes": 207288,
+   "dpkg_owner": "libudev1:amd64: /usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "package": "libudev1:amd64",
+   "package_version_now": "255.4-1ubuntu8.19",
+   "dpkg_log_upgrade": [
+    "2026-11-30 09:59:49 upgrade libudev1:amd64 255.4-1ubuntu8.18 255.4-1ubuntu8.19"
+   ]
+  }
+ ],
+ "unchanged": {
+  "entries": 192,
+  "statement": "Every other pinned path was re-hashed at checked_unix and equals its digest in the old manifest; the key set and key order of the two manifests are identical.",
+  "verified_now": true
+ },
+ "checked_unix": 1796167505.1140375,
+ "checked_local": "2026-12-02 00:25:05 +0100",
+ "comparability": "Same binary, sources and inputs; one system shared library differs (package libudev1 255.4-1ubuntu8.18 -> 255.4-1ubuntu8.19, Ubuntu system update). No wall-time equivalence is claimed beyond the standing time-noise rules."
+}

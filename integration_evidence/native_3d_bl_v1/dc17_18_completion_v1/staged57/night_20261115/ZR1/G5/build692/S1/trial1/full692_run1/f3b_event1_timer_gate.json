@@ -1,0 +1,3239 @@
+{
+  "event": 1,
+  "passed": true,
+  "ranks": [
+    {
+      "rank": 0,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "0",
+          "ranks": "6",
+          "root_seconds": "417.27434586600003",
+          "sumexclusive": "417.27434586599639",
+          "unattributed": "1.1284746620002117",
+          "coverage": "0.99729560498223735",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.72245414299999999",
+            "exclusive_seconds": "2.0299999992090534e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "10.539947376997009",
+            "exclusive_seconds": "8.9579085399970104"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "53.780327671000009",
+            "exclusive_seconds": "18.654510315000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060642932",
+            "exclusive_seconds": "0.58634540900021292"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "49709",
+            "inclusive_call_seconds": "1.8629921570000161",
+            "exclusive_seconds": "1.8629921570000161"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.668161462",
+            "exclusive_seconds": "16.668161462"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.070331719000000001",
+            "exclusive_seconds": "0.070317637000000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "12.214511376000004",
+            "exclusive_seconds": "9.4411553140000066"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00046741600000000007",
+            "exclusive_seconds": "0.00046741600000000007"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5480768460000003",
+            "exclusive_seconds": "1.4900000033790661e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89201654500000005",
+            "exclusive_seconds": "0.57786426099999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.81054193999999991",
+            "exclusive_seconds": "0.78973594400000147"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5480766969999999",
+            "exclusive_seconds": "1.1804764919999997"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.76029321800019",
+            "exclusive_seconds": "0.09567222800000863"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.31823480600000026",
+            "exclusive_seconds": "0.2787106859999991"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "target_composition",
+            "calls": "1",
+            "inclusive_call_seconds": "1.8200000000000002e-07",
+            "exclusive_seconds": "1.8200000000000002e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5560000000000002e-06",
+            "exclusive_seconds": "2.5560000000000002e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.1831396599999966",
+            "exclusive_seconds": "3.0683924900000012"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "81919",
+            "inclusive_call_seconds": "199.91618498299877",
+            "exclusive_seconds": "105.3442395329991"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "26",
+            "inclusive_call_seconds": "0.0090117749999999996",
+            "exclusive_seconds": "0.0090117749999999996"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1946",
+            "inclusive_call_seconds": "0.38626108300000012",
+            "exclusive_seconds": "0.033366967999999962"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "3.103165437000007",
+            "exclusive_seconds": "2.1406260270000042"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "18766",
+            "inclusive_call_seconds": "148.96222979600037",
+            "exclusive_seconds": "38.258081200999939"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "21.977097391000541",
+            "exclusive_seconds": "16.118835704999842"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "2038",
+            "inclusive_call_seconds": "0.016944687000000028",
+            "exclusive_seconds": "0.0064356820000000016"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.083370521000000003",
+            "exclusive_seconds": "0.083370521000000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83661382199999978",
+            "exclusive_seconds": "0.29514095000000007"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "453",
+            "inclusive_call_seconds": "207.32367299800006",
+            "exclusive_seconds": "0.024650488000001903"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "4480",
+            "inclusive_call_seconds": "0.17215003000000575",
+            "exclusive_seconds": "0.17215003000000575"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "16.775370267000003",
+            "exclusive_seconds": "10.099370133000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "7562",
+            "inclusive_call_seconds": "38.193511843999936",
+            "exclusive_seconds": "28.839169965999986"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "4470",
+            "inclusive_call_seconds": "0.82397667599999891",
+            "exclusive_seconds": "0.82397667599999891"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "198",
+            "inclusive_call_seconds": "21.528195439999998",
+            "exclusive_seconds": "3.8601368640000024"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "13303",
+            "inclusive_call_seconds": "0.010281301000000014",
+            "exclusive_seconds": "0.010281301000000014"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "4007",
+            "inclusive_call_seconds": "70.698388023999939",
+            "exclusive_seconds": "4.2165403280000016"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.5821432950000025",
+            "exclusive_seconds": "2.5452332549999985"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.7719498389999968",
+            "exclusive_seconds": "0.15706303999999988"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "14.911667264000057",
+            "exclusive_seconds": "14.607239203000024"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "4737",
+            "inclusive_call_seconds": "0.22918649199999941",
+            "exclusive_seconds": "0.22918649199999941"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.16051042399999998",
+            "exclusive_seconds": "0.16051042399999998"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "75.689175953000031",
+            "exclusive_seconds": "75.689175953000031"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8250893619999946",
+            "exclusive_seconds": "3.3113932130000037"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110266290000006",
+            "exclusive_seconds": "0.0046343100000013557"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "6074",
+            "inclusive_call_seconds": "24.420878693999995",
+            "exclusive_seconds": "24.420878693999995"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "8.6786928620000001",
+            "exclusive_seconds": "8.6786928620000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "47.421730042",
+            "exclusive_seconds": "8.0060604240000153"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8926636850000005",
+            "exclusive_seconds": "5.6200000031481068e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8926631230000002",
+            "exclusive_seconds": "5.8389694290000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "8.5700000000000001e-07",
+            "exclusive_seconds": "8.5700000000000001e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "0",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.053896132999999999",
+            "exclusive_seconds": "0.053692837"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 416.1458712039962,
+        "root_residual_seconds": 1.0035167220038375
+      },
+      "legacy_join": {
+        "join_seconds": 75.68926506100006,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 75.68917595300003,
+      "join_relative_difference": 1.177287161581005e-06,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.024650488000001903,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    },
+    {
+      "rank": 1,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "1",
+          "ranks": "6",
+          "root_seconds": "417.27280722400002",
+          "sumexclusive": "417.27280722399718",
+          "unattributed": "1.2540013840000708",
+          "coverage": "0.99699476850086977",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.72245319100000005",
+            "exclusive_seconds": "3.1400000000125772e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "10.560576267996122",
+            "exclusive_seconds": "9.0374663359961218"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "53.928686357000004",
+            "exclusive_seconds": "18.614567102999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060651590000001",
+            "exclusive_seconds": "0.64206123800032877"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "56404",
+            "inclusive_call_seconds": "1.1359325910000229",
+            "exclusive_seconds": "1.1359325910000229"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.875103221",
+            "exclusive_seconds": "16.875103221"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.030682629000000003",
+            "exclusive_seconds": "0.028742908000000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "12.642437585",
+            "exclusive_seconds": "9.8560186660000024"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00044430100000000003",
+            "exclusive_seconds": "0.00044430100000000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5482093360000002",
+            "exclusive_seconds": "1.3799999987185174e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89201954600000011",
+            "exclusive_seconds": "0.5722487650000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.80355912800000306",
+            "exclusive_seconds": "0.77717342400000022"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5482091980000003",
+            "exclusive_seconds": "1.1987870090000081"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.80039083099965",
+            "exclusive_seconds": "0.2050351429999771"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.27978028499999741",
+            "exclusive_seconds": "0.26564733499999788"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "target_composition",
+            "calls": "12",
+            "inclusive_call_seconds": "2.7170000000000004e-06",
+            "exclusive_seconds": "2.7170000000000004e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "2.3990000000000002e-06",
+            "exclusive_seconds": "2.3990000000000002e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.1821512599999986",
+            "exclusive_seconds": "1.6565472919999955"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "70139",
+            "inclusive_call_seconds": "178.25673361500191",
+            "exclusive_seconds": "96.061917804000899"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "60",
+            "inclusive_call_seconds": "0.014556459000000002",
+            "exclusive_seconds": "0.014556459000000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1943",
+            "inclusive_call_seconds": "0.38010264100000085",
+            "exclusive_seconds": "0.24544919199999901"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "3.0197344060000004",
+            "exclusive_seconds": "2.0080193030000006"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "16233",
+            "inclusive_call_seconds": "148.99404207599937",
+            "exclusive_seconds": "37.968591690999531"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "32.946658434000348",
+            "exclusive_seconds": "26.898406982000417"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "3408",
+            "inclusive_call_seconds": "0.061154118000000056",
+            "exclusive_seconds": "0.059816261999999953"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.083785073000000002",
+            "exclusive_seconds": "0.083785073000000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83665590199999984",
+            "exclusive_seconds": "0.30341005600000004"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "520",
+            "inclusive_call_seconds": "207.18288097600004",
+            "exclusive_seconds": "0.028023981999994414"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "5151",
+            "inclusive_call_seconds": "0.19015457300000713",
+            "exclusive_seconds": "0.19015457300000713"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "10.106550012999998",
+            "exclusive_seconds": "3.373702138000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "7399",
+            "inclusive_call_seconds": "44.844202258000117",
+            "exclusive_seconds": "32.518125906999778"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "4568",
+            "inclusive_call_seconds": "0.76609574100000066",
+            "exclusive_seconds": "0.76609574100000066"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "265",
+            "inclusive_call_seconds": "21.38780381599998",
+            "exclusive_seconds": "3.6981181560000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "12803",
+            "inclusive_call_seconds": "0.010291757000000054",
+            "exclusive_seconds": "0.010291757000000054"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "5163",
+            "inclusive_call_seconds": "75.63344431599981",
+            "exclusive_seconds": "4.0452626469999977"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.5841476740000031",
+            "exclusive_seconds": "1.6578997139999991"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.7722219690000038",
+            "exclusive_seconds": "0.18214259800000029"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "22.114351930000044",
+            "exclusive_seconds": "21.765784378000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "6024",
+            "inclusive_call_seconds": "0.26522341099999885",
+            "exclusive_seconds": "0.26522341099999885"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.16204025200000011",
+            "exclusive_seconds": "0.16204025200000011"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "73.204276566999994",
+            "exclusive_seconds": "73.204276566999994"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8248808939999943",
+            "exclusive_seconds": "2.8785356620000035"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110261780000002",
+            "exclusive_seconds": "0.0046683359999957208"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "924",
+            "inclusive_call_seconds": "6.7130298900000041",
+            "exclusive_seconds": "6.7130298900000041"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "26.873911494000001",
+            "exclusive_seconds": "26.873911494000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "48.295623298000002",
+            "exclusive_seconds": "7.5186520599999982"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8908611670000006",
+            "exclusive_seconds": "3.990000001508065e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8908607680000005",
+            "exclusive_seconds": "5.8233107500000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.302e-06",
+            "exclusive_seconds": "1.302e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "1",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.067572728000000026",
+            "exclusive_seconds": "0.067548716000000023"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 416.0188058399971,
+        "root_residual_seconds": 1.0162730720029458
+      },
+      "legacy_join": {
+        "join_seconds": 73.20437409499996,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 73.204276567,
+      "join_relative_difference": 1.3322701160281776e-06,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.028023981999994414,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    },
+    {
+      "rank": 2,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "2",
+          "ranks": "6",
+          "root_seconds": "417.27281729100002",
+          "sumexclusive": "417.272817290989",
+          "unattributed": "1.3156018760000427",
+          "coverage": "0.99684714215380454",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.72244366100000001",
+            "exclusive_seconds": "1.7099999993774873e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "10.735718059997305",
+            "exclusive_seconds": "9.3850236199973054"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "53.174066676000002",
+            "exclusive_seconds": "18.417481162999998"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060655507",
+            "exclusive_seconds": "1.512145036000323"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "88058",
+            "inclusive_call_seconds": "1.5878954959999254",
+            "exclusive_seconds": "1.5878954959999254"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.560554993",
+            "exclusive_seconds": "16.560554993"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.074046578000000002",
+            "exclusive_seconds": "0.070181468999999996"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "11.194699932000002",
+            "exclusive_seconds": "8.519420653000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00044358800000000002",
+            "exclusive_seconds": "0.00044358800000000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5482091690000002",
+            "exclusive_seconds": "1.6300000016400418e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89202089000000007",
+            "exclusive_seconds": "0.55967687299999991"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.77571187300000344",
+            "exclusive_seconds": "0.74409775800000311"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.548209006",
+            "exclusive_seconds": "1.2444343749999953"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.74607632399974",
+            "exclusive_seconds": "0.085091169000013331"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.29820643199999858",
+            "exclusive_seconds": "0.25727045599999937"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "3.366e-06",
+            "exclusive_seconds": "3.366e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.179802097999997",
+            "exclusive_seconds": "2.0931753740000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "45045",
+            "inclusive_call_seconds": "123.74826157699893",
+            "exclusive_seconds": "64.724680947999914"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "4",
+            "inclusive_call_seconds": "0.00092725100000000003",
+            "exclusive_seconds": "0.00092725100000000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1941",
+            "inclusive_call_seconds": "0.37600057600000042",
+            "exclusive_seconds": "0.017507728999999975"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "2.9495267430000029",
+            "exclusive_seconds": "2.1041549690000059"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "9556",
+            "inclusive_call_seconds": "148.92353719800002",
+            "exclusive_seconds": "36.93874841800104"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "64.622763459990182",
+            "exclusive_seconds": "59.153495924990366"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "1995",
+            "inclusive_call_seconds": "0.01532966500000001",
+            "exclusive_seconds": "0.0047654959999999967"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.094674991",
+            "exclusive_seconds": "0.094674991"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83659258600000019",
+            "exclusive_seconds": "0.24438387600000006"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "462",
+            "inclusive_call_seconds": "202.48008746899993",
+            "exclusive_seconds": "0.021651878000004957"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "4148",
+            "inclusive_call_seconds": "0.13506390100000146",
+            "exclusive_seconds": "0.13506390100000146"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "12.173611631000002",
+            "exclusive_seconds": "5.3082014630000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "6358",
+            "inclusive_call_seconds": "33.914078727999986",
+            "exclusive_seconds": "24.010218431000055"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "3749",
+            "inclusive_call_seconds": "0.64569114999999788",
+            "exclusive_seconds": "0.64569114999999788"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "207",
+            "inclusive_call_seconds": "16.683856407000004",
+            "exclusive_seconds": "3.0883843469999994"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "12121",
+            "inclusive_call_seconds": "0.0087475689999999863",
+            "exclusive_seconds": "0.0087475689999999863"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "3927",
+            "inclusive_call_seconds": "59.384903609000006",
+            "exclusive_seconds": "2.9627192619999958"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.582876723",
+            "exclusive_seconds": "1.9334895249999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.771221312999991",
+            "exclusive_seconds": "0.11809342400000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "22.684296927999995",
+            "exclusive_seconds": "22.311365802999969"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "4362",
+            "inclusive_call_seconds": "0.18953082899999887",
+            "exclusive_seconds": "0.18953082899999887"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.16204562600000011",
+            "exclusive_seconds": "0.16204562600000011"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "81.468511790000065",
+            "exclusive_seconds": "81.468511790000065"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8244671580000009",
+            "exclusive_seconds": "2.3831154080000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110267668000006",
+            "exclusive_seconds": "0.0045973469999988498"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "2489",
+            "inclusive_call_seconds": "32.719788993000051",
+            "exclusive_seconds": "32.719788993000051"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "1.0231448999999999",
+            "exclusive_seconds": "1.0231448999999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "47.932666827000006",
+            "exclusive_seconds": "7.362736427999959"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8912231269999999",
+            "exclusive_seconds": "3.8399999979787935e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8912227430000002",
+            "exclusive_seconds": "5.734776321"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "2.8380000000000002e-06",
+            "exclusive_seconds": "2.8380000000000002e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "2",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.15682291600000003",
+            "exclusive_seconds": "0.15644358400000002"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 415.957215414989,
+        "root_residual_seconds": 1.2042607640110532
+      },
+      "legacy_join": {
+        "join_seconds": 81.46860738,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 81.46851179000006,
+      "join_relative_difference": 1.1733353865236668e-06,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.021651878000004957,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    },
+    {
+      "rank": 3,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "3",
+          "ranks": "6",
+          "root_seconds": "417.27280637000001",
+          "sumexclusive": "417.2728063699908",
+          "unattributed": "1.6971136020001376",
+          "coverage": "0.99593284399056847",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.72418250500000003",
+            "exclusive_seconds": "1.3600000003943791e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "11.007172223999971",
+            "exclusive_seconds": "9.9527267529999683"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "53.668629511000013",
+            "exclusive_seconds": "18.662938910000008"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060665625",
+            "exclusive_seconds": "3.1410904559998705"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "156026",
+            "inclusive_call_seconds": "2.3194902200000547",
+            "exclusive_seconds": "2.3194902200000547"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.523590351999999",
+            "exclusive_seconds": "16.523590351999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.068728032000000008",
+            "exclusive_seconds": "0.064371127000000014"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "7.3603113230000048",
+            "exclusive_seconds": "5.0392374320000046"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00047527900000000006",
+            "exclusive_seconds": "0.00047527900000000006"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5470203410000001",
+            "exclusive_seconds": "1.7999999979423364e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89202386400000011",
+            "exclusive_seconds": "0.59228940600000013"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.84678313399999516",
+            "exclusive_seconds": "0.81664184999999523"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5470201610000003",
+            "exclusive_seconds": "1.1380889049999967"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.74184928399993",
+            "exclusive_seconds": "0.10789371799999194"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.32826881299999988",
+            "exclusive_seconds": "0.28421561999999884"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "target_composition",
+            "calls": "4",
+            "inclusive_call_seconds": "3.4080000000000002e-06",
+            "exclusive_seconds": "3.4080000000000002e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.5880000000000001e-06",
+            "exclusive_seconds": "1.5880000000000001e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.1800355639999971",
+            "exclusive_seconds": "2.2600123630000013"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "49671",
+            "inclusive_call_seconds": "105.80319760800076",
+            "exclusive_seconds": "54.83985324199999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "27",
+            "inclusive_call_seconds": "0.0078127279999999997",
+            "exclusive_seconds": "0.0078127279999999997"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1942",
+            "inclusive_call_seconds": "0.37520087999999979",
+            "exclusive_seconds": "0.029445148000000011"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "2.7999432940000064",
+            "exclusive_seconds": "2.3662444450000124"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "8065",
+            "inclusive_call_seconds": "148.91892041199992",
+            "exclusive_seconds": "50.338736597999386"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "59.628457848991147",
+            "exclusive_seconds": "55.200831660991014"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "1947",
+            "inclusive_call_seconds": "0.013210361000000032",
+            "exclusive_seconds": "0.0022469850000000008"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.11431930100000001",
+            "exclusive_seconds": "0.11431930100000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83660795600000026",
+            "exclusive_seconds": "0.16231811700000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "527",
+            "inclusive_call_seconds": "198.62892964500003",
+            "exclusive_seconds": "0.024853096999995907"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "5529",
+            "inclusive_call_seconds": "0.18232485600000364",
+            "exclusive_seconds": "0.18232485600000364"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "12.992492966000002",
+            "exclusive_seconds": "6.3854622550000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "7917",
+            "inclusive_call_seconds": "21.875846179999829",
+            "exclusive_seconds": "15.974200623000012"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "5086",
+            "inclusive_call_seconds": "0.83870271199999813",
+            "exclusive_seconds": "0.83870271199999813"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "272",
+            "inclusive_call_seconds": "12.833316050000002",
+            "exclusive_seconds": "2.9916143489999998"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "15267",
+            "inclusive_call_seconds": "0.011101933999999963",
+            "exclusive_seconds": "0.011101933999999963"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "6520",
+            "inclusive_call_seconds": "48.920916051000091",
+            "exclusive_seconds": "5.6034149500000128"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.5805767499999983",
+            "exclusive_seconds": "2.0797056739999973"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.7724751469999935",
+            "exclusive_seconds": "0.194507758"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "21.05996365100011",
+            "exclusive_seconds": "20.732823122000177"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "7147",
+            "inclusive_call_seconds": "0.29755022700000006",
+            "exclusive_seconds": "0.29755022700000006"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.157371543",
+            "exclusive_seconds": "0.157371543"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "86.39915059900008",
+            "exclusive_seconds": "86.39915059900008"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8259127340000099",
+            "exclusive_seconds": "2.8734288580000023"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110266453000001",
+            "exclusive_seconds": "0.0044933819999945501"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "1240",
+            "inclusive_call_seconds": "8.9627802259999836",
+            "exclusive_seconds": "8.9627802259999836"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "23.884578964000003",
+            "exclusive_seconds": "23.884578964000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "48.948679040000009",
+            "exclusive_seconds": "8.2584138810000205"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8915787440000003",
+            "exclusive_seconds": "4.0100000031628724e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8915783429999999",
+            "exclusive_seconds": "5.7364705530000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.052e-06",
+            "exclusive_seconds": "1.052e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "3",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.155480955",
+            "exclusive_seconds": "0.15510673800000002"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 415.5756927679906,
+        "root_residual_seconds": 1.5598726880094205
+      },
+      "legacy_join": {
+        "join_seconds": 86.39925958800002,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 86.39915059900008,
+      "join_relative_difference": 1.261457568737595e-06,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.024853096999995907,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    },
+    {
+      "rank": 4,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "4",
+          "ranks": "6",
+          "root_seconds": "417.272816057",
+          "sumexclusive": "417.2728160569892",
+          "unattributed": "1.1181902409997222",
+          "coverage": "0.99732024182268575",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.722453762",
+            "exclusive_seconds": "1.5399999997445235e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "10.551768000999166",
+            "exclusive_seconds": "9.0500934869991649"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "54.029148926000005",
+            "exclusive_seconds": "18.736893176000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060644421999999",
+            "exclusive_seconds": "0.64476473700056758"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "54090",
+            "inclusive_call_seconds": "1.9205175690000322",
+            "exclusive_seconds": "1.9205175690000322"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.73284529",
+            "exclusive_seconds": "16.73284529"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.041426398000000003",
+            "exclusive_seconds": "0.040866383000000006"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "11.783397883999999",
+            "exclusive_seconds": "9.0732108869999966"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00047794600000000003",
+            "exclusive_seconds": "0.00047794600000000003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5482184140000004",
+            "exclusive_seconds": "2.0800000033460719e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89202168900000001",
+            "exclusive_seconds": "0.57848162599999997"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.82592895900000363",
+            "exclusive_seconds": "0.80334014099999829"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.548218206",
+            "exclusive_seconds": "1.1663964389999919"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.78592976300001",
+            "exclusive_seconds": "0.078280895999992148"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.32185960099999888",
+            "exclusive_seconds": "0.27464163999999841"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.3230000000000001e-06",
+            "exclusive_seconds": "1.3230000000000001e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.179568845999996",
+            "exclusive_seconds": "2.5375056170000021"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "62911",
+            "inclusive_call_seconds": "117.93043016400109",
+            "exclusive_seconds": "65.01877557599947"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "7",
+            "inclusive_call_seconds": "0.001291167",
+            "exclusive_seconds": "0.001291167"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1942",
+            "inclusive_call_seconds": "0.37887443099999957",
+            "exclusive_seconds": "0.01352164200000004"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "3.0705756330000078",
+            "exclusive_seconds": "2.0948794710000049"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "15136",
+            "inclusive_call_seconds": "148.96822383699964",
+            "exclusive_seconds": "36.684387183999483"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "64.604160209991022",
+            "exclusive_seconds": "58.794033237990568"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "1963",
+            "inclusive_call_seconds": "0.014342269000000027",
+            "exclusive_seconds": "0.0038754040000000011"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.089155185000000026",
+            "exclusive_seconds": "0.089155185000000026"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83656810400000026",
+            "exclusive_seconds": "0.16804118400000004"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "358",
+            "inclusive_call_seconds": "193.32145848100001",
+            "exclusive_seconds": "0.015102440000000241"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "3372",
+            "inclusive_call_seconds": "0.11489982599999647",
+            "exclusive_seconds": "0.11489982599999647"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "14.159259100999996",
+            "exclusive_seconds": "7.175259101"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "3139",
+            "inclusive_call_seconds": "11.21739663",
+            "exclusive_seconds": "9.2287442510000055"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "1589",
+            "inclusive_call_seconds": "0.29777398500000007",
+            "exclusive_seconds": "0.29777398500000007"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "103",
+            "inclusive_call_seconds": "7.5257543670000011",
+            "exclusive_seconds": "1.4083694629999959"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "3954",
+            "inclusive_call_seconds": "0.0026247910000000057",
+            "exclusive_seconds": "0.0026247910000000057"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "2415",
+            "inclusive_call_seconds": "23.905858527000063",
+            "exclusive_seconds": "2.469467593000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.5859247489999975",
+            "exclusive_seconds": "2.2238427409999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.7691247390000031",
+            "exclusive_seconds": "0.085753500999999857"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "20.861698572000062",
+            "exclusive_seconds": "20.479772435000186"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "2819",
+            "inclusive_call_seconds": "0.1386274130000002",
+            "exclusive_seconds": "0.1386274130000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.161939745",
+            "exclusive_seconds": "0.161939745"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "99.33656698599998",
+            "exclusive_seconds": "99.33656698599998"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8234276370000106",
+            "exclusive_seconds": "1.6075746229999983"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110262800000008",
+            "exclusive_seconds": "0.004640793000001163"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "4318",
+            "inclusive_call_seconds": "25.748751578999968",
+            "exclusive_seconds": "25.748751578999968"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "7.2080850000000005",
+            "exclusive_seconds": "7.2080850000000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "47.705348355000005",
+            "exclusive_seconds": "8.148785428000048"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8897914",
+            "exclusive_seconds": "3.5699999934024618e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8897910430000007",
+            "exclusive_seconds": "5.8635949530000007"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.666e-06",
+            "exclusive_seconds": "1.666e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "4",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.026613454999999998",
+            "exclusive_seconds": "0.026194423999999997"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 416.15462581598945,
+        "root_residual_seconds": 1.0201653930105294
+      },
+      "legacy_join": {
+        "join_seconds": 99.33664262800005,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 99.33656698599998,
+      "join_relative_difference": 7.614712765468348e-07,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.015102440000000241,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    },
+    {
+      "rank": 5,
+      "ledger": {
+        "summary": {
+          "root": "remesh",
+          "boundary": "final",
+          "rank": "5",
+          "ranks": "6",
+          "root_seconds": "417.272812085",
+          "sumexclusive": "417.27281208498874",
+          "unattributed": "1.1677122319997575",
+          "coverage": "0.99720156166857599",
+          "fixedstorage": "4120"
+        },
+        "rows": [
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "0.72245175000000006",
+            "exclusive_seconds": "1.6700000005087645e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "import",
+            "calls": "16683",
+            "inclusive_call_seconds": "10.532288648999014",
+            "exclusive_seconds": "8.9151216639990132"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "mobility_policy",
+            "calls": "3",
+            "inclusive_call_seconds": "53.263774519999998",
+            "exclusive_seconds": "18.422830815999998"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "census",
+            "calls": "2",
+            "inclusive_call_seconds": "12.060651063000002",
+            "exclusive_seconds": "0.61869617000054244"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "geometry_bound",
+            "calls": "55053",
+            "inclusive_call_seconds": "3.2638416540001005",
+            "exclusive_seconds": "3.2638416540001005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "geometry_preparation",
+            "calls": "1",
+            "inclusive_call_seconds": "16.626172410000002",
+            "exclusive_seconds": "16.626172410000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "topology",
+            "calls": "1",
+            "inclusive_call_seconds": "0.087937881000000009",
+            "exclusive_seconds": "0.085636790000000004"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "communication",
+            "calls": "279",
+            "inclusive_call_seconds": "11.292194697000003",
+            "exclusive_seconds": "8.3404779239999982"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "preparation",
+            "operation": "output",
+            "calls": "2",
+            "inclusive_call_seconds": "0.00043733400000000005",
+            "exclusive_seconds": "0.00043733400000000005"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "metric",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "2.5482149680000004",
+            "exclusive_seconds": "8.0000000401980742e-08"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "metric",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "0.89202367300000007",
+            "exclusive_seconds": "0.578800113"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "metric",
+            "operation": "communication",
+            "calls": "23005",
+            "inclusive_call_seconds": "0.82326775100000205",
+            "exclusive_seconds": "0.79576562700000086"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "metric",
+            "operation": "metric_normalization",
+            "calls": "1",
+            "inclusive_call_seconds": "2.548214888",
+            "exclusive_seconds": "1.1736491480000013"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "unattributed",
+            "calls": "1266",
+            "inclusive_call_seconds": "177.74459709100029",
+            "exclusive_seconds": "0.12273531300000128"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "import",
+            "calls": "9082",
+            "inclusive_call_seconds": "0.30024570600000072",
+            "exclusive_seconds": "0.26617228600000026"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "target_composition",
+            "calls": "17",
+            "inclusive_call_seconds": "5.5149999999999997e-06",
+            "exclusive_seconds": "5.5149999999999997e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "6.8400000000000004e-07",
+            "exclusive_seconds": "6.8400000000000004e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "census",
+            "calls": "628",
+            "inclusive_call_seconds": "7.1825247540000019",
+            "exclusive_seconds": "1.8394537919999996"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "geometry_bound",
+            "calls": "60136",
+            "inclusive_call_seconds": "167.02364098400065",
+            "exclusive_seconds": "87.236556218998999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "geometry_projection",
+            "calls": "64",
+            "inclusive_call_seconds": "0.013216194000000001",
+            "exclusive_seconds": "0.013216194000000001"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "candidate",
+            "calls": "1941",
+            "inclusive_call_seconds": "0.37303365899999891",
+            "exclusive_seconds": "0.10702019500000018"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "scheduling",
+            "calls": "3145",
+            "inclusive_call_seconds": "3.0970736659999969",
+            "exclusive_seconds": "2.2766549390000046"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "topology",
+            "calls": "14144",
+            "inclusive_call_seconds": "148.92722170499977",
+            "exclusive_seconds": "27.315366107000759"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "communication",
+            "calls": "126410",
+            "inclusive_call_seconds": "51.959767842990054",
+            "exclusive_seconds": "46.104563286989929"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "metric_normalization",
+            "calls": "2351",
+            "inclusive_call_seconds": "0.027661235999999995",
+            "exclusive_seconds": "0.019035576999999977"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "output",
+            "calls": "21",
+            "inclusive_call_seconds": "0.079754464000000011",
+            "exclusive_seconds": "0.079754464000000011"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "construction",
+            "operation": "clearance",
+            "calls": "76",
+            "inclusive_call_seconds": "0.83664309000000003",
+            "exclusive_seconds": "0.33433039800000014"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "unattributed",
+            "calls": "1401",
+            "inclusive_call_seconds": "245.90898870800007",
+            "exclusive_seconds": "0.051463240999993484"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "import",
+            "calls": "13226",
+            "inclusive_call_seconds": "0.69670916400000227",
+            "exclusive_seconds": "0.69670916400000227"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "census",
+            "calls": "289",
+            "inclusive_call_seconds": "10.704466996000004",
+            "exclusive_seconds": "4.7938312649999997"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "geometry_bound",
+            "calls": "41258",
+            "inclusive_call_seconds": "42.726031720000201",
+            "exclusive_seconds": "34.651308626999494"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "geometry_projection",
+            "calls": "33797",
+            "inclusive_call_seconds": "5.740019544000063",
+            "exclusive_seconds": "5.740019544000063"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "quality_optimization",
+            "calls": "1146",
+            "inclusive_call_seconds": "60.114154503000009",
+            "exclusive_seconds": "29.81284385099999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "old_cavity_measurement",
+            "calls": "64951",
+            "inclusive_call_seconds": "0.063812957000000017",
+            "exclusive_seconds": "0.063812957000000017"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "candidate",
+            "calls": "26409",
+            "inclusive_call_seconds": "163.88750907199938",
+            "exclusive_seconds": "13.430773174999944"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "scheduling",
+            "calls": "1523",
+            "inclusive_call_seconds": "3.5699085190000015",
+            "exclusive_seconds": "2.2809724819999992"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "topology",
+            "calls": "506",
+            "inclusive_call_seconds": "7.7755767599999999",
+            "exclusive_seconds": "0.44271985499999977"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "communication",
+            "calls": "66228",
+            "inclusive_call_seconds": "16.892606669999992",
+            "exclusive_seconds": "16.583650441000088"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "metric_normalization",
+            "calls": "24626",
+            "inclusive_call_seconds": "0.87897295300000089",
+            "exclusive_seconds": "0.87897295300000089"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "output",
+            "calls": "288",
+            "inclusive_call_seconds": "0.14834429599999999",
+            "exclusive_seconds": "0.14834429599999999"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "join_wait",
+            "calls": "253",
+            "inclusive_call_seconds": "27.94449505900003",
+            "exclusive_seconds": "27.94449505900003"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "quality",
+            "operation": "clearance",
+            "calls": "461",
+            "inclusive_call_seconds": "8.8284924320000009",
+            "exclusive_seconds": "7.2254174720000091"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "final_proof",
+            "operation": "unattributed",
+            "calls": "2",
+            "inclusive_call_seconds": "41.110263310000008",
+            "exclusive_seconds": "0.0046292220000062889"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "final_proof",
+            "operation": "geometry_bound",
+            "calls": "920",
+            "inclusive_call_seconds": "3.6246093190000086",
+            "exclusive_seconds": "3.6246093190000086"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "final_proof",
+            "operation": "communication",
+            "calls": "19",
+            "inclusive_call_seconds": "29.730228772000004",
+            "exclusive_seconds": "29.730228772000004"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "final_proof",
+            "operation": "certification",
+            "calls": "3",
+            "inclusive_call_seconds": "48.43618498",
+            "exclusive_seconds": "7.7507959969999902"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "transfer",
+            "operation": "unattributed",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8920355850000004",
+            "exclusive_seconds": "2.6799999996995894e-07"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "transfer",
+            "operation": "import",
+            "calls": "1",
+            "inclusive_call_seconds": "5.8920353170000004",
+            "exclusive_seconds": "5.7503531680000002"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "transfer",
+            "operation": "mobility_policy",
+            "calls": "1",
+            "inclusive_call_seconds": "1.5190000000000002e-06",
+            "exclusive_seconds": "1.5190000000000002e-06"
+          },
+          {
+            "root": "remesh",
+            "boundary": "final",
+            "rank": "5",
+            "phase": "transfer",
+            "operation": "communication",
+            "calls": "22",
+            "inclusive_call_seconds": "0.14207193599999998",
+            "exclusive_seconds": "0.14168063"
+          }
+        ],
+        "gates": {
+          "positive_root": true,
+          "unique_operation_rows": true,
+          "exclusive_total_telescopes": true,
+          "nonnegative_root_residual": true,
+          "named_rows_match_summary": true,
+          "coverage_matches_rows": true,
+          "valid_operation_records": true,
+          "named_coverage_at_least_95_percent": true
+        },
+        "passed": true,
+        "named_seconds": 416.105099852989,
+        "root_residual_seconds": 0.9888839410110108
+      },
+      "legacy_join": {
+        "join_seconds": 27.94452135,
+        "windows": 36,
+        "exit_rows": 1
+      },
+      "join_wait_seconds": 27.94449505900003,
+      "join_relative_difference": 9.408284235683249e-07,
+      "join_within_one_percent": true,
+      "quality_unattributed_seconds": 0.051463240999993484,
+      "prediction_quality_gap_15_to_25": false,
+      "prediction_coverage_96p5_to_97": false
+    }
+  ],
+  "scope": "95%coverage and1%join agreement are gates; reviewer ranges are predictions, reported without tuning."
+}

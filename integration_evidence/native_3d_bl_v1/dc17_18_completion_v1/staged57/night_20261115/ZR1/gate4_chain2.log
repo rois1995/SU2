@@ -1,0 +1,31 @@
+2026-12-02 00:29:55 START su2-zr1-scoped692: python3 -B run_controls_runtime.py 692
+Running as unit: su2-zr1-scoped692.service; invocation ID: 46e1053714e442dfb9e3b7df07ab1476
+Finished with result: exit-code
+Main processes terminated with: code=exited/status=1
+Service runtime: 19min 5.454s
+CPU time consumed: 1h 46min 6.598s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 00:49:00 END su2-zr1-scoped692 rc=1
+2026-12-02 00:49:00 START su2-zr1-g5s1-692: python3 -B run_full.py 692 S1
+Running as unit: su2-zr1-g5s1-692.service; invocation ID: fae4465d511e46fd86cd6301fe68e9cc
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 13min 46.282s
+CPU time consumed: 1h 11min 55.199s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 01:02:46 END su2-zr1-g5s1-692 rc=0
+2026-12-02 01:02:46 START su2-zr1-g5s2-692: python3 -B run_full.py 692 S2
+Running as unit: su2-zr1-g5s2-692.service; invocation ID: 8b0aa0f84ed24b5fbd15cf8536300fab
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 13min 41.188s
+CPU time consumed: 1h 11min 44.135s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 01:16:28 END su2-zr1-g5s2-692 rc=0
+2026-12-02 01:16:28 START su2-cl9: /usr/bin/python3 -B run_cl9.py launch
+Failed to start transient service unit: Access denied
+2026-12-02 01:16:28 END su2-cl9 rc=1
+2026-12-02 01:16:28 CHAIN DONE

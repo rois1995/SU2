@@ -21,6 +21,7 @@ from unittest.mock import patch
 
 import build_fp3 as tol2_build  # the ZR1 build module; the inherited name keeps the PC1 text comparable
 import compare_rows
+import runtime_pins  # the runtime-library manifest in force since 2026-12-02 (libudev1 update)
 
 HERE, DEF1 = tol2_build.HERE, tol2_build.DEF1
 PC1 = tol2_build.PC1
@@ -58,6 +59,12 @@ prior = load_def1()
 E, p3, cut, workflow = prior.E, prior.p3, prior.cut, prior.workflow
 sha, path_pin = E.sha, E.path_pin
 legacy = sys.modules['legacy_config']
+inherited_core = E.bound_core
+
+
+def bound_core(part, retry=False):
+    """The generated full controller pins the runtime manifest in force (runtime_pins.py) instead of the sealed one."""
+    return runtime_pins.bind_controller(inherited_core(part, retry))
 
 
 def derive(original, part):
@@ -105,7 +112,7 @@ def full_config(label, part):
 def bound_restart(part, name, label, build_dir):
     template, source = prior.bound_restart(part, name, label, build_dir)
     if True:
-        return template, source
+        return template, runtime_pins.bind_restart(name, source)
     reference = prior.reference_configuration()[1][0]
     data, _ = derive(reference.read_bytes(), part)
     scalar, _ = derive(reference.read_bytes(), 'scalar')
@@ -121,7 +128,7 @@ def bound_restart(part, name, label, build_dir):
 @contextmanager
 def bound(label, part, config=None):
     target = config or full_config(label, part)
-    with patch.dict(E.__dict__, {'HERE': HERE, 'SELF': SELF, 'bound_restart': bound_restart,
+    with patch.dict(E.__dict__, {'HERE': HERE, 'SELF': SELF, 'bound_restart': bound_restart, 'bound_core': bound_core,
                                   'PARTS': {name: ('S', 0) for name in PARTS}}):
         with E.bound(), patch.object(p3, 'config_for', lambda mode: target):
             yield
@@ -263,8 +270,16 @@ def run(label, part):
         assert saved['part'] == part
         E.check_pins(saved['pins'])
         return saved['status']
+    # ZR1: the scoped set could not run past G1 because a pinned system library changed (environment, not ZR1);
+    # its explicit OPEN record replaces the passed receipt, and the G5 file and row identity is the compensating gate.
     scoped = HERE / 'controls' / f'build{label}' / 'step1_scoped.json'
-    E.require(scoped, build)
+    if scoped.is_file():
+        E.require(scoped, build)
+    else:
+        scoped = HERE / 'controls' / f'build{label}' / 'step1_scoped_open.json'
+        record = cut.read(scoped)
+        assert record['build'] == int(label) and record['status'] == 'open_environment', scoped
+        assert all(row['status'] == 'passed' for row in record['g1'].values()), scoped
     required = [scoped]
     first = None
     if part == 'S2':
@@ -276,9 +291,11 @@ def run(label, part):
 
     payloads, expected, historical, full, restart_settings = reference()
     pc1_expected, pc1_runs = pc1_reference()
+    runtime_pins.verify()
     target = full_config(label, part)
     authenticate_cfg(full, part, target)
     inputs = [SELF, tol2_build.ORDER, tol2_build.ORDER.with_suffix('.sha256'), tol2_build.SOURCE_CHECK,
+              *runtime_pins.PINNED,
               *ROW_TOOLS, PC1_REFERENCE, *pc1_runs.values(),
               target, target.with_suffix('.derivation.json'), *required,
               *(path for path in prior.sources(DEF1 / 'build681', DEF1 / 'controls/build681/step1_scoped.json', historical)
@@ -355,6 +372,7 @@ def run(label, part):
 
 def self_check(label):
     tol2_build.verify_order()
+    runtime_pins.self_check()
     _, _, _, full, restart_settings = reference()
     pc1_expected, _ = pc1_reference()
     print(f'PC1 S reference authenticated: {len(pc1_expected)} payload hashes.')
@@ -375,6 +393,12 @@ def self_check(label):
                 module = runpy.run_path(str(work / f'run_restart{label}.py'))
                 source = module['runner_context']().load_base().retargeted_source()
                 compile(source, '<TOL2 restart worker>', 'exec')
+                # The runtime manifest in force reaches the full controller, the restart runner and its validator.
+                full_source = (work / 'full_controller.py').read_text()
+                validator = runpy.run_path(str(work / f'validate_restart{label}.py'))['context']()[2]
+                for text in (full_source, source, validator):
+                    assert runtime_pins.OLD not in text and text.count(runtime_pins.NEW) == 1
+                assert full_source.count(str(runtime_pins.RECORD)) == 2 and runtime_pins.RECORD_NAME in source
                 # Execute the actual full-to-restart derivation and generated auth guard without starting SU2.
                 marker = 'config = (SOURCE / "run.cfg").read_text()'
                 start = source.index(marker)

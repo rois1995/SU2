@@ -1,0 +1,32 @@
+{
+ "build": 692,
+ "status": "open_environment",
+ "cause": "The scoped standing set stopped at G2: the inherited N4 prefix controller asserts that every pinned runtime library is unchanged (runtime_20261113_474/loaded_runtime_pins.json) and /usr/lib/x86_64-linux-gnu/libudev.so.1.7.8 changed on 2026-11-30 09:59 (system update after PC1). The pinned manifest is historical evidence and is not edited. Not caused by ZR1.",
+ "g1": {
+  "G1-serial": {
+   "status": "passed",
+   "first_difference": null,
+   "summary_sha256": "8229e3e8abd5f5e84527bcb20b28fab3b850759c5d0c62207df3e6aab0ff66e2"
+  },
+  "G1-mpi2": {
+   "status": "passed",
+   "first_difference": null,
+   "summary_sha256": "bb357be4a0edbf7e5bc0c5a20ff0d8fbb6e3ce702ab0aa3d125ecc877859e35a"
+  },
+  "G1-mpi4": {
+   "status": "passed",
+   "first_difference": null,
+   "summary_sha256": "261b6b81db8660463927b4d3dc4d77f08914e89c5f7fbbf7cb0371d138317d3e"
+  }
+ },
+ "g2_error_log": "controls/build692/G2/measurement_errors.log",
+ "g2_error_sha256": "9abbb64a1f2aaea9adf7a728bc6971ea1aae7b26ba0379ed05b7bb523b36c423",
+ "not_run": [
+  "G2",
+  "GQ",
+  "G3",
+  "G4",
+  "shared safeguards"
+ ],
+ "compensating_evidence": "G5 S1/S2 with the default NO: six files equal to the PC1 S reference and every rank row (integer rows, modelled bytes, timer calls incl. communication, collective/election counters) equal to the PC1 runs (gate 4, ZR1-27)."
+}

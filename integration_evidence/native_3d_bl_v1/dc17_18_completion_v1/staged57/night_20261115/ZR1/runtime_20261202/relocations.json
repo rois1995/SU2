@@ -1,0 +1,41 @@
+{
+ "purpose": "Failed attempts of ZR1 build 692 that stopped at \"runtime dependency changed\" (libudev1 update, see change_record.json), moved aside unchanged so that S1 and the scoped rows after G1 can be relaunched against the runtime manifest in force. controls/build692/step1_scoped_open.json still names controls/build692/G2/measurement_errors.log; that file is now under G2_failed_runtime_pin (same sha256).",
+ "moved_local": "2026-12-02 00:28:39 +0100",
+ "moves": [
+  {
+   "from": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1",
+   "to": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/G5/build692/S1_failed_runtime_pin",
+   "files_sha256": {
+    "case_summary.json": "0cf18e19322a9836dea63a67dbc7a5a2404dc75e55a6688daa9916fd16b4d930",
+    "trial1/check_complete_events.py": "e30d5b6b3a69fa1cc289eaed5c013a1027ce49073c5fb2479117cccbb13d7d72",
+    "trial1/check_connected_events.py": "e668f733b14c195e551b1d9d5425c89783b39ebf490ef0b3c10366e50c7ef318",
+    "trial1/check_timer_tree.py": "1ca6e9f54197073ce7132e983ca046b046a4f50fbea51ded30a9c6d9761810af",
+    "trial1/failed_attempt.json": "d4e5293767140f9a79d14a46b66a837d9826da4a3e5bf48278b2ed27a382296e",
+    "trial1/full692_run1/run.cfg": "46975f42e8cfa78e932e57a724fc9fa241879d0fcf4a0b0e9bf3ed661afc1e2b",
+    "trial1/full_controller.py": "e3d1f0f9c54ec7a27f9c8c78b05d40a34a990fec179cc9db6ee17c19a5c7da2e",
+    "trial1/full_host_preflight.json": "7a8fbea71f22bb59a3acf5c018238a1d5b5ec03d888ce276709ea5d6a1237386",
+    "trial1/full_launch.json": "e88a4998570221ff6483becd2073bd3be0923131f96fc6d1d968872be6ced484",
+    "trial1/full_outer.log": "a1e113d97a15de37407e6e0ef2d0b76a0549fd421e194b22c3a5a269bc9d8057",
+    "trial1/full_wait.json": "570a99d68986dea2eaa41f411bb8f748c5cab0cd88c364563f9e72d099ebefa8",
+    "trial1/helper_pins.json": "2510d56cefb374f6bc3970c30ab152e524c452ced2b270a2fc06f49ffa81e832",
+    "trial1/run_restart692.py": "458aa159ffc621f5e97b9cbae9537cc7b36dfa01aab1069090c7e2340175d143",
+    "trial1/unchanged_build499_source_pins.json": "28d0f7e5041fdb94da82ac2fafea9d4936be18042a75fef7e9cfc50261f58392",
+    "trial1/validate_restart692.py": "cd5e8e3a5af82de9902fa42bcf065943b2995212f327dec29e166016b59ce3a9"
+   }
+  },
+  {
+   "from": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/controls/build692/G2",
+   "to": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/controls/build692/G2_failed_runtime_pin",
+   "files_sha256": {
+    "attempt1/G2_host_preflight.json": "c6c3945a372df81a7b729804e253ffb82658cfe675e0bb64da58b7dce46b7dbe",
+    "attempt1/G2_launch.json": "082909976d52285a19d924d1ff07ed2ad1453aaa2208cd7454a72436c4992b02",
+    "attempt1/G2_outer.log": "7b20a2fd3dc33dd0ae6ae4e65918e09013bbf91fdc72a81afa3a68405559731e",
+    "attempt1/G2_wait.json": "a71fafb62a5d4c1db81ef59a3e221cacf10df056ca1bc37157f82cf2d222ca5d",
+    "attempt1/cases/G2/launch_preflight.json": "c8f1280047132f97c09a2a1c8195fc576d0f163d3cb98b10856ab7b25c356107",
+    "attempt1/cases/G2/legacy_config.json": "95fff073d123c73442c81cd24ff8828217630e8cf380ac4366848a1ff589808a",
+    "attempt1/cases/G2/run.cfg": "811d287818c9e9aa2fd2a869858fa7735612be5b1323ccad2949fa9e9f7db09d",
+    "measurement_errors.log": "9abbb64a1f2aaea9adf7a728bc6971ea1aae7b26ba0379ed05b7bb523b36c423"
+   }
+  }
+ ]
+}

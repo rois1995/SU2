@@ -1,0 +1,22 @@
+{
+  "item": "ZR1 (user choice 2026-12-01 ~17:30, option 1: core patch optimizer design + implementation after the prototype rounds ZR1P P6-P9)",
+  "design": "inputs/ZR1_PLAN.md rev 20 (sha in inputs/ZR1_PLAN.sha256), Codex read-only reviews passes 1-20 in reviews/ (codex-personal from pass 4 on; pass 4 first attempt failed: polimi workspace out of credits)",
+  "code": [
+    "31fa4581cb (rev 18, opt-in ADAP_NATIVE_LOCAL_PATCH default NO)",
+    "fa3ab560ab (rev 20, five-pass opt-in schedule)"
+  ],
+  "production_diff": "production.diff (19d42df7ba..fa3ab560ab, Common SU2_CFD UnitTests)",
+  "fixtures": "[NativeLocalPatch3D] P1-P4, P6 serial and P5 [NativeLocalPatch3DMPI] at 2 ranks pass; existing core selectors pass",
+  "history": [
+    "Gate 4.5 round 1 (rev 13 on by default): box-only remote screen refused every border patch (D1: 535 remote, 0 local); H 65, +37 s -> rev 11-13 exact remote prefilter",
+    "Gate 4.5 round 2 (rev 13): H 51 (> 50), slower; D2-D5 diagnostics: new faces above the core limit refused; count rule (D5) H 46; engine time after the core unchanged in every variant -> rev 14 opt-in",
+    "Schedule tests E1-E3 (summary_schedule.txt): 5 passes with L,H,L,H shifts: H 25, q-bad at quality entry 130 (343 with 3 passes), engine quality phase 26 s (83 s), last round 122 (776), total = clean -> rev 19/20"
+  ],
+  "gates": {
+    "5_rev18": "PASSED (summary_gate5.txt): Y1 = Y2, H 46, 318 s",
+    "5_rev20": "PASSED (summary_gate5_rev20.txt): Y3 = Y4, H 25, 287 s, five-pass schedule verified on every rank, coverage >= 99.46 %, fixedstorage 4120",
+    "4": "RUNNING: build692 passed; scoped standing set, G5 S1, G5 S2 with default NO (gate4_chain.log)"
+  },
+  "outputs": "/media/rausa/Elements2/claude_scratch_archive_20261129/ZR1 (rank outputs of all replays, scratch drivers)",
+  "next": "CL9 = 4-event M6 loop with YES (measurement for a default-ON item); scripts in ../CL9"
+}
