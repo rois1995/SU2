@@ -1144,12 +1144,12 @@ struct RemeshRun {
 
     constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
     core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
-    // Patch repair (ZR1 2.2): only with ADAP_NATIVE_LOCAL_PATCH= YES, and then ordinary mode S only, agreed by every
-    // rank. Without it, every mode keeps today's options and pass schedule.
-    // Opt-in (ZR1 rev 14): the reduction runs only when the key asks for it, so the default adds no collective.
+    // Patch repair (ZR1 2.2, ZR2 2.2): with ADAP_NATIVE_LOCAL_PATCH (by default the value of ADAP_NATIVE_LOCAL_SURFACE)
+    // and ordinary mode S only, agreed by every rank. The configuration and the lab probe value (the same environment
+    // on every rank) are tested before the reduction, so a probe run or a run without the key adds no collective.
     const bool patch_enabled =
-        config.GetAdap_Native_Local_Patch() &&
-        workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
+        config.GetAdap_Native_Local_Patch() && core::FP3Probe() == core::CollapseProbe::None &&
+        workers.reduce<int>(surface ? 1 : 0, CPassiveComm::Op::MIN) == 1;
     // With more ranks and patches (ZR1 2.3): Lower/Higher shift pairs reach the cells at the earlier borders, and a
     // last pass repairs patches after the last shift.
     const unsigned passes = workers.size == 1 ? 1 : patch_enabled ? core::PatchPassCount : core::PassCount;
