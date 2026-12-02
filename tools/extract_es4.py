@@ -499,8 +499,10 @@ def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
         metadata = arm_metadata(run, campaign, mesh, variant)
         if metadata.get("tag") != tag or not metadata.get("rc"):
             raise ValueError("runner tag or return code does not match the config record")
-        if cfg.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" and metadata.get("ranks") != "1":
-            raise ValueError("CHORD_ROW_CLOSED requires a one-rank runner record")
+        # The closure runs on any rank count since bin 97; only the opt-in closure Jacobian (J1C) is one-rank.
+        if (cfg.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" and cfg.get("JST_ES4_CLOSURE_JACOBIAN") == "YES"
+                and metadata.get("ranks") != "1"):
+            raise ValueError("JST_ES4_CLOSURE_JACOBIAN requires a one-rank runner record")
         info.update(tag=tag, rc=metadata["rc"], done=(run / "DONE").is_file())
         arm_endpoint(run, cfg, info)
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
