@@ -65,9 +65,12 @@ protected:
     su2double a;
   };
   vector<ESFourthClosureRecord> ESFourthClosure;
+  CSysVector<su2double> ESFourthClosureBuffer;
   static void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
-  void AddEntropyFourthClosureNodal();
-  void ScatterEntropyFourthClosure(const CConfig& config);
+  static void SumHaloToOwner(CGeometry* geometry, const CConfig* config, CSysVector<su2double>& data);
+  void AddEntropyFourthClosureNodal(CGeometry* geometry, const CConfig* config);
+  void ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config);
+  void AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& record, passivedouble weight);
   ES4_VARIANT ESFourthVariant = ES4_VARIANT::NONE; /*!< \brief ES4 diagnostic variant on the fine grid. */
   bool ESFourthReported = false; /*!< \brief Whether the variant's initial-state counts or percentiles were reported. */
   su2activevector ESFourthJSTDiagonal; /*!< \brief DIAGONAL_MATCH legacy JST diagonal C_i on owned nodes. */
@@ -475,9 +478,8 @@ public:
   /*! \brief Select the true-edge boundary closure records from the current ES4 edge weights. */
   void BuildEntropyFourthClosure(const CGeometry& geometry);
 
-  /*! \brief Setup validation for CHORD_ROW_CLOSED before starting the serial diagnostic. */
-  static const char* GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config,
-                                                     int ranks, int threads);
+  /*! \brief Collective setup validation for CHORD_ROW_CLOSED. */
+  static const char* GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config, int ranks);
 
   /*! \brief Pass 0 (WALL_LINEAR_GHOST): select m_k along the opposite true-edge line for an owned row. */
   static bool FindEntropyFourthGhostTarget(const CGeometry& geometry, const CEulerVariable& nodes,

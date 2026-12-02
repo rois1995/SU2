@@ -57,13 +57,17 @@ bool IsJSTWeakWall(unsigned short kind) { return kind == HEAT_FLUX || kind == IS
 }  // namespace
 
 const char* CEulerSolver::GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config,
-                                                           int ranks, int threads) {
-  if (ranks > 1) return "CHORD_ROW_CLOSED requires one MPI rank.";
-  if (threads > 1) return "CHORD_ROW_CLOSED requires one OpenMP thread.";
+                                                           int ranks) {
+  if (ranks > 1 && config.GetJST_ES4_Closure_Jacobian()) return "closure Jacobian requires one MPI rank";
   if (config.GetJST_Weak_Wall_Diss()) {
+    int localWall = 0;
     for (auto marker = 0u; marker < geometry.GetnMarker(); ++marker)
-      if (IsJSTWeakWall(config.GetMarker_All_KindBC(marker)) && geometry.GetnVertex(marker) > 0)
-        return "CHORD_ROW_CLOSED with JST_WEAK_WALL_DISSIPATION= YES cannot run on a mesh with weak-wall nodes.";
+      localWall |= IsJSTWeakWall(config.GetMarker_All_KindBC(marker)) && geometry.GetnVertex(marker) > 0;
+    int wall = localWall;
+    if (ranks > 1)
+      SU2_MPI::Allreduce(&localWall, &wall, 1, MPI_INT, MPI_MAX, SU2_MPI::GetComm());
+    if (wall)
+      return "CHORD_ROW_CLOSED with JST_WEAK_WALL_DISSIPATION= YES cannot run on a mesh with weak-wall nodes.";
   }
   return nullptr;
 }
@@ -74,8 +78,7 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
   SU2_ZONE_SCOPED
 
   if (config->GetJST_Entropy_Fourth(iMesh) && config->GetJST_ES4_Variant() == ES4_VARIANT::CHORD_ROW_CLOSED) {
-    if (const auto* error = GetEntropyFourthClosedSetupError(*geometry, *config, SU2_MPI::GetSize(),
-                                                             omp_get_max_threads()))
+    if (const auto* error = GetEntropyFourthClosedSetupError(*geometry, *config, size))
       SU2_MPI::Error(error, CURRENT_FUNCTION);
   }
 
@@ -376,6 +379,8 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     if (ghost) nodes->ESFourthNodeData.resize(nPoint, 4);
     if (ESFourthVariant != ES4_VARIANT::LINEARIZED_STATE_MAP) nodes->ESFourthW.resize(nPoint, nVar);
     if (IsES4ChordRow(ESFourthVariant)) nodes->ESFourthWq.resize(nPoint, nVar);
+    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED && size > 1)
+      ESFourthClosureBuffer.Initialize(nPoint, nPointDomain, nVar);
   }
 
   if (iMesh == MESH_0) {
@@ -2011,7 +2016,7 @@ void CEulerSolver::Centered_Residual(CGeometry *geometry, CSolver **solver_conta
   }
   EdgeFluxResidual(geometry, solver_container, config);
   if ((iMesh == MESH_0) && (config->GetSplit_Edge_Flux() || config->GetEdge_Form_P1_Mixed())) SplitEdgeResidual(geometry, config, turbMatched);
-  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure(*config);
+  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure(geometry, config);
   if ((iMesh == MESH_0) && config->GetGCL_Exact_P1()) SweptBoundaryResidual(geometry, config, turbMatched);
 }
 
@@ -2720,6 +2725,13 @@ void CEulerSolver::CommPointData(CGeometry* geometry, const CConfig* config, su2
   }
 }
 
+/* Add the halo rows of a distributed vector to its owned rows. Called by all threads. */
+void CEulerSolver::SumHaloToOwner(CGeometry* geometry, const CConfig* config, CSysVector<su2double>& data) {
+  constexpr auto reverse = MPI_QUANTITIES::SOLUTION_MATRIXTRANS;
+  CSysMatrixComms::Initiate(data, geometry, config, reverse);
+  CSysMatrixComms::Complete(data, geometry, config, reverse);
+}
+
 P1PairJST::Node CEulerSolver::JSTNode(const CGeometry& geometry, unsigned long point, bool meanDiss, bool weakWall,
                                      const CVariable* turbMatched, bool readLaplacian) const {
   P1PairJST::Node N;
@@ -3097,6 +3109,7 @@ void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
     auto b = edges.GetNode(e, 0), k = edges.GetNode(e, 1);
     if (boundary(b) == boundary(k)) continue;
     if (boundary(b) == 0.0) std::swap(b, k);
+    if (k >= nPointDomain) continue;  // Only the owner of k has its complete one-ring.
 
     su2double outward[3];
     if (!ESFourthDirection(geometry, k, b, outward)) continue;
@@ -3125,26 +3138,39 @@ void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
   }
 }
 
-void CEulerSolver::AddEntropyFourthClosureNodal() {
+void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConfig* config) {
   const auto& w = nodes->ESFourthW;
   auto& nodal = nodes->ESFourthNodal;
-  // Add B before the conservative state map. W_b H1 and W_b H2 act on the two signed jumps in entropy space.
-  for (const auto& record : ESFourthClosure) {
-    const auto b = record.b, k = record.k, k2 = record.k2;
-    JSTEntropyFourth::StateRow first, second;
-    for (auto v = 0u; v < nVar; ++v) {
-      first[v] = w(k, v) - w(b, v);
-      second[v] = w(k, v) - w(k2, v);
+  auto& buffer = ESFourthClosureBuffer;
+  if (size > 1) buffer.SetValZero();
+  BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
+    for (const auto& record : ESFourthClosure) {
+      const auto b = record.b, k = record.k, k2 = record.k2;
+      JSTEntropyFourth::StateRow first, second;
+      for (auto v = 0u; v < nVar; ++v) {
+        first[v] = w(k, v) - w(b, v);
+        second[v] = w(k, v) - w(k2, v);
+      }
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+      // On one rank, add directly to preserve the original summation order.
+      auto* row = size == 1 ? nodal[b] : buffer.GetBlock(b);
+      for (auto v = 0u; v < nVar; ++v) row[v] += record.a * (first[v] + second[v]);
     }
-    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
-    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
-    for (auto v = 0u; v < nVar; ++v) nodal(b, v) += record.a * (first[v] + second[v]);
   }
+  END_SU2_OMP_SAFE_GLOBAL_ACCESS
+
+  if (size == 1) return;
+  // The conservative state map needs the complete owner row.
+  SumHaloToOwner(geometry, config, buffer);
+  SU2_OMP_FOR_STAT(omp_chunk_size)
+  for (auto i = 0ul; i < nPointDomain; ++i)
+    for (auto v = 0u; v < nVar; ++v) nodal(i, v) += buffer(i, v);
+  END_SU2_OMP_FOR
 }
 
-void CEulerSolver::ScatterEntropyFourthClosure(const CConfig& config) {
-  const bool addJacobian = config.GetJST_ES4_Closure_Jacobian() && config.GetKind_TimeIntScheme() == EULER_IMPLICIT;
-  const auto fixFactor = SU2_TYPE::GetValue(config.GetCent_Jac_Fix_Factor());
+void CEulerSolver::AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& record, passivedouble weight) {
+  if (weight == 0.0) return;
   auto addIdentity = [&](unsigned long row, unsigned long col, passivedouble scale) {
     auto block = Jacobian.GetBlockView(row, col);
     assert(block);
@@ -3160,36 +3186,53 @@ void CEulerSolver::ScatterEntropyFourthClosure(const CConfig& config) {
       for (auto j = 0u; j < nVar; ++j) updated[i * nVar + j] = block(i, j) + (i == j ? value : MatrixScalar(0.0));
     Jacobian.SetBlock(row, col, static_cast<const MatrixScalar*>(updated));
   };
+  // Lump the outer pair into the diagonals. Each record adds a Laplacian on its two true edges.
+  const auto b = record.b, k = record.k, k2 = record.k2;
+  addIdentity(b, b, weight);
+  addIdentity(k, k, 2.0 * weight);
+  addIdentity(k2, k2, weight);
+  addIdentity(b, k, -weight);
+  addIdentity(k, b, -weight);
+  addIdentity(k, k2, -weight);
+  addIdentity(k2, k, -weight);
+}
+
+void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config) {
+  const bool addJacobian = config->GetJST_ES4_Closure_Jacobian() && config->GetKind_TimeIntScheme() == EULER_IMPLICIT;
+  const auto fixFactor = SU2_TYPE::GetValue(config->GetCent_Jac_Fix_Factor());
   const auto& w = nodes->ESFourthW;
   const auto& Wq = nodes->ESFourthWq;
-  // LinSysRes adds the dissipation flux as in the base chord pass. Transpose B using symmetry of H1 and H2.
-  for (const auto& record : ESFourthClosure) {
-    const auto b = record.b, k = record.k, k2 = record.k2;
-    JSTEntropyFourth::StateRow first, second;
-    std::copy_n(Wq[b], nVar, first.begin());
-    std::copy_n(Wq[b], nVar, second.begin());
-    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
-    JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
-    for (auto v = 0u; v < nVar; ++v) {
-      const auto f1 = record.a * first[v], f2 = record.a * second[v];
-      LinSysRes(b, v) -= f1;
-      LinSysRes(k, v) += f1 + f2;
-      LinSysRes(k2, v) -= f2;
-    }
-    if (addJacobian) {
-      // Lump the outer pair into the diagonals. Each record adds a Laplacian on its two true edges.
-      const auto a = SU2_TYPE::GetValue(record.a);
-      const auto weight = 2.0 * (a * a) * fixFactor;
-      if (weight == 0.0) continue;
-      addIdentity(b, b, weight);
-      addIdentity(k, k, 2.0 * weight);
-      addIdentity(k2, k2, weight);
-      addIdentity(b, k, -weight);
-      addIdentity(k, b, -weight);
-      addIdentity(k, k2, -weight);
-      addIdentity(k2, k, -weight);
+  auto& buffer = ESFourthClosureBuffer;
+  if (size > 1) buffer.SetValZero();
+  BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
+    auto& residual = size == 1 ? LinSysRes : buffer;
+    // Transpose the closure using the symmetry of the two midpoint chord actions.
+    for (const auto& record : ESFourthClosure) {
+      const auto b = record.b, k = record.k, k2 = record.k2;
+      JSTEntropyFourth::StateRow first, second;
+      std::copy_n(Wq[b], nVar, first.begin());
+      std::copy_n(Wq[b], nVar, second.begin());
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+      for (auto v = 0u; v < nVar; ++v) {
+        const auto f1 = record.a * first[v], f2 = record.a * second[v];
+        residual(b, v) -= f1;
+        residual(k, v) += f1 + f2;
+        residual(k2, v) -= f2;
+      }
+      if (addJacobian) {
+        const auto a = SU2_TYPE::GetValue(record.a);
+        AddEntropyFourthClosureJacobian(record, 2.0 * (a * a) * fixFactor);
+      }
     }
   }
+  END_SU2_OMP_SAFE_GLOBAL_ACCESS
+
+  if (size == 1) return;
+  SumHaloToOwner(geometry, config, buffer);
+  SU2_OMP_FOR_STAT(omp_chunk_size)
+  for (auto i = 0ul; i < nPointDomain; ++i) LinSysRes.AddBlock(i, buffer.GetBlock(i));
+  END_SU2_OMP_FOR
 }
 
 void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config) {
@@ -3259,8 +3302,8 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
   }
 
   if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) {
-    BuildEntropyFourthClosure(*geometry);
-    AddEntropyFourthClosureNodal();
+    SU2_OMP_SAFE_GLOBAL_ACCESS(BuildEntropyFourthClosure(*geometry);)
+    AddEntropyFourthClosureNodal(geometry, config);
   }
   FinishEntropyFourthNodal(geometry, config, pairsOn);
 }

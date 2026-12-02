@@ -289,12 +289,13 @@ void WriteGeneralMesh(const std::string& name, int nDim, int kind, unsigned long
  * \brief Config and partitioned geometry of a mesh file.
  */
 struct MeshCase {
+  using PointPartition = int (*)(unsigned long);
   std::unique_ptr<CConfig> config;
   std::unique_ptr<CGeometry> geometry;
 
   explicit MeshCase(const std::string& mesh, const std::string& extra = "",
                     const std::string& solver = "EULER", bool noSlip = false, bool linearPartition = false,
-                    bool custom = false) {
+                    bool custom = false, PointPartition partition = nullptr) {
     SU2_MPI::Barrier(SU2_MPI::GetComm());
     auto* buf = std::cout.rdbuf();
     std::cout.rdbuf(nullptr);
@@ -308,9 +309,12 @@ struct MeshCase {
     config = std::unique_ptr<CConfig>(new CConfig(options, SU2_COMPONENT::SU2_CFD, false));
     {
       auto aux = std::unique_ptr<CGeometry>(new CPhysicalGeometry(config.get(), 0, 1));
-      if (linearPartition) {
+      if (linearPartition || partition) {
         // The reader loads a linear slice on each rank but initializes every point color to zero.
-        for (auto i = 0ul; i < aux->GetnPoint(); ++i) aux->nodes->SetColor(i, SU2_MPI::GetRank());
+        for (auto i = 0ul; i < aux->GetnPoint(); ++i) {
+          const auto color = partition ? partition(aux->nodes->GetGlobalIndex(i)) : SU2_MPI::GetRank();
+          aux->nodes->SetColor(i, color);
+        }
       }
       geometry = std::unique_ptr<CGeometry>(new CPhysicalGeometry(aux.get(), config.get()));
     }
@@ -12129,10 +12133,12 @@ struct Fixture : MeshCase {
 
   Fixture(const std::string& mesh, const std::string& opts, bool es4, bool fourth,
           Field field = Field::Nonuniform, bool sst = false, bool wall = false, bool partitionCrossing = false,
-          bool second = true, bool sa = false, bool custom = false, bool implicit = true)
+          bool second = true, bool sa = false, bool custom = false, bool implicit = true,
+          PointPartition partition = nullptr)
       : MeshCase(mesh, Options(opts, es4, fourth, sst, wall || custom, second, implicit) +
                            (sa ? "KIND_TURB_MODEL= SA\n" : ""),
-                 sst || sa ? "RANS" : (wall || custom) ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing, custom),
+                 sst || sa ? "RANS" : (wall || custom) ? "NAVIER_STOKES" : "EULER", wall, partitionCrossing, custom,
+                 partition),
         sensor(geometry->GetnPoint()), boundary(geometry->GetnPoint()), state(geometry->GetnPoint()) {
     geometry->PreprocessP2PComms(geometry.get(), config.get());
     geometry->InitiateComms(geometry.get(), config.get(), MPI_QUANTITIES::NEIGHBORS);
@@ -12173,8 +12179,9 @@ struct Fixture : MeshCase {
 
   static std::string Options(const std::string& opts, bool es4, bool fourth, bool sst, bool wall, bool second,
                              bool implicit = true) {
+    const auto groupSize = omp_get_max_threads() > 1 ? Double::Size : 1;
     std::string text = opts + "TIME_DISCRE_FLOW= " + (implicit ? "EULER_IMPLICIT" : "EULER_EXPLICIT") +
-                       "\nEDGE_COLORING_GROUP_SIZE= 1\nMGLEVEL= 0\n" +
+                       "\nEDGE_COLORING_GROUP_SIZE= " + std::to_string(groupSize) + "\nMGLEVEL= 0\n" +
                        option + (es4 ? "YES\n" : "NO\n") + "JST_SENSOR_COEFF= ( " +
                        (second ? "0.5" : "0.0") + (fourth ? ", 0.025 )\n" : ", 0.0 )\n");
     if (sst) text += "KIND_TURB_MODEL= SST\nMUSCL_TURB= NO\n";
@@ -13658,7 +13665,160 @@ TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID orde
   CHECK(f.flow->GetESFourthClosure().empty());
 }
 
-TEST_CASE("CHORD_ROW_CLOSED setup guards distinguish weak walls from custom markers", "[ES4][ES4Solver]") {
+namespace {
+using ClosureTriple = std::array<unsigned long, 3>;
+using ClosureRow = std::array<su2double, 9>;
+
+int ClosedPointPartition(unsigned long id) {
+  const auto ranks = SU2_MPI::GetSize();
+  if (ranks == 1) return 0;
+  // Bottom point 24 has a vertical record through 25 and a diagonal record through 33 to 42.
+  if (id == 24) return 0;
+  if (id == 25) return ranks == 4 ? 1 : 0;
+  if (id == 33) return ranks / 2;
+  if (id == 42) return ranks == 4 ? 3 : 0;
+  // In the four-rank case, the owner of 42 has no record centers.
+  return std::min(static_cast<int>(id * ranks / 64), ranks == 4 ? 2 : 1);
+}
+
+es4test::Fixture ClosedMPIFixture(const std::string& mesh, const std::string& options, const char* variant) {
+  return es4test::Fixture(mesh, options + "JST_ES4_VARIANT= " + variant + "\n",
+                        true, true, es4test::Field::Nonuniform, false, false, true, true, false, false, false,
+                        ClosedPointPartition);
+}
+
+std::vector<ClosureTriple> GatherClosureTriples(const es4test::Fixture& f) {
+  const auto& points = *f.geometry->nodes;
+  std::vector<unsigned long> local;
+  for (const auto& r : f.flow->GetESFourthClosure()) {
+    local.insert(local.end(), {points.GetGlobalIndex(r.b), points.GetGlobalIndex(r.k), points.GetGlobalIndex(r.k2)});
+  }
+  const auto ranks = SU2_MPI::GetSize();
+  const auto comm = SU2_MPI::GetComm();
+  const int count = local.size();
+  std::vector<int> counts(ranks), offsets(ranks);
+  SU2_MPI::Allgather(&count, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
+  for (int r = 1; r < ranks; ++r) offsets[r] = offsets[r - 1] + counts[r - 1];
+  std::vector<unsigned long> entries(offsets.back() + counts.back());
+  SU2_MPI::Allgatherv(local.data(), count, MPI_UNSIGNED_LONG, entries.data(), counts.data(), offsets.data(),
+                      MPI_UNSIGNED_LONG, comm);
+  std::vector<ClosureTriple> triples;
+  for (auto i = 0ul; i < entries.size(); i += 3)
+    triples.push_back({entries[i], entries[i + 1], entries[i + 2]});
+  std::sort(triples.begin(), triples.end());
+  return triples;
+}
+
+ClosureRow ReadClosureRow(const es4test::Fixture& closed, const es4test::Fixture& chord, unsigned long i) {
+  CHECK(closed.geometry->nodes->GetGlobalIndex(i) == chord.geometry->nodes->GetGlobalIndex(i));
+  ClosureRow row;
+  std::copy_n(closed.nodes->ESFourthNodal[i], 5, row.begin());
+  // Subtract the open chord residual to include exactly the changes due to closing the row.
+  const auto delta = es4test::FourthRow(closed, chord, i);
+  std::copy(delta.begin(), delta.end(), row.begin() + 5);
+  return row;
+}
+
+struct SerialClosure {
+  std::vector<ClosureTriple> triples;
+  std::vector<ClosureRow> rows;
+};
+
+SerialClosure GetSerialClosure(const std::string& mesh, const std::string& options) {
+#ifdef HAVE_MPI
+  struct ScopedSerialComm {
+    const SU2_MPI::Comm previous = SU2_MPI::GetComm();
+    const bool change = SU2_MPI::GetSize() > 1;
+    ScopedSerialComm() { if (change) SU2_MPI::SetComm(MPI_COMM_SELF); }
+    ~ScopedSerialComm() { if (change) SU2_MPI::SetComm(previous); }
+  } serialComm;
+#endif
+  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED");
+  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW");
+  closed.Assemble();
+  chord.Assemble();
+  const auto n = closed.geometry->GetnPointDomain();
+  SerialClosure result{GatherClosureTriples(closed), std::vector<ClosureRow>(n)};
+  for (auto i = 0ul; i < n; ++i)
+    result.rows[closed.geometry->nodes->GetGlobalIndex(i)] = ReadClosureRow(closed, chord, i);
+  return result;
+}
+
+void CheckClosurePartition(const es4test::Fixture& f) {
+  const auto& records = f.flow->GetESFourthClosure();
+  const auto nOwn = f.geometry->GetnPointDomain();
+  const auto& points = *f.geometry->nodes;
+  int local[4] = {0, 0, 0, records.empty() && f.geometry->GetnPoint() > nOwn}, global[4] = {};
+  for (const auto& r : records) {
+    CHECK(r.k < nOwn);
+    if (points.GetGlobalIndex(r.b) == 24) {
+      local[0] |= r.b >= nOwn;
+      local[2] = 1;
+    }
+    local[1] |= points.GetGlobalIndex(r.k2) == 42 && r.k2 >= nOwn;
+  }
+  SU2_MPI::Allreduce(local, global, 4, MPI_INT, MPI_SUM, SU2_MPI::GetComm());
+  const bool fourRanks = SU2_MPI::GetSize() == 4;
+  CHECK(global[0] >= (fourRanks ? 2 : 1));
+  CHECK(global[1] > 0);
+  CHECK(global[2] >= 2);  // One owned boundary row receives the inner term from distinct ranks.
+  if (fourRanks) CHECK(global[3] > 0);
+}
+}  // namespace
+
+TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP team", "[ES4][ES4Solver]") {
+  const auto ranks = SU2_MPI::GetSize();
+  if (ranks != 1 && ranks != 2 && ranks != 4) return;
+  const bool mixed = GENERATE(false, true);
+  const std::string mesh = mixed ? "es4_closed_mpi_mix.su2" : "es4_closed_mpi_tri.su2";
+  const auto& options = mixed ? MixedMeanOptions : MixedOptions;
+  CAPTURE(ranks, mixed);
+  if (mixed)
+    WriteMixedMesh(mesh, 2, 7, 0.0, 1.0);
+  else
+    WriteSimplexMesh(mesh, 2, 7, 0.0, 1.0, nullptr, false);
+  SU2_MPI::Barrier(SU2_MPI::GetComm());
+
+  struct ScopedThreads {
+    const int previous = omp_get_max_threads();
+    ~ScopedThreads() { omp_set_num_threads(previous); }
+  } threads;
+  omp_set_num_threads(1);
+  const auto serial = GetSerialClosure(mesh, options);
+  REQUIRE_FALSE(serial.triples.empty());
+
+  omp_set_num_threads(2);
+  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED");
+  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW");
+  SU2_OMP_PARALLEL_ON(2) { chord.Assemble(); }
+  END_SU2_OMP_PARALLEL
+  for (int pass = 0; pass < 2; ++pass) {
+    int teamSize = 0;
+    SU2_OMP_PARALLEL_ON(2) {
+      SU2_OMP_MASTER
+      teamSize = omp_get_num_threads();
+      END_SU2_OMP_MASTER
+      closed.Assemble();
+    }
+    END_SU2_OMP_PARALLEL
+    CAPTURE(pass);
+    CHECK(teamSize == omp_get_max_threads());
+    CHECK(GatherClosureTriples(closed) == serial.triples);
+    if (ranks > 1) CheckClosurePartition(closed);
+    for (auto i = 0ul; i < closed.geometry->GetnPointDomain(); ++i) {
+      const auto id = closed.geometry->nodes->GetGlobalIndex(i);
+      const auto actual = ReadClosureRow(closed, chord, i);
+      const auto& expected = serial.rows[id];
+      CAPTURE(id);
+      for (auto v = 0ul; v < actual.size(); ++v) {
+        CAPTURE(v);
+        CHECK(std::abs(actual[v] - expected[v]) <= 1e-14 + 1e-12 * std::abs(expected[v]));
+      }
+    }
+  }
+}
+
+TEST_CASE("CHORD_ROW_CLOSED setup guards reject weak walls and the multi-rank closure Jacobian", "[ES4][ES4Solver]") {
   using namespace es4test;
   const std::string mesh = "es4_closed_guards.su2";
   WriteMixedMesh(mesh, 2, 4, 0.0, 1.0);
@@ -13666,19 +13826,17 @@ TEST_CASE("CHORD_ROW_CLOSED setup guards distinguish weak walls from custom mark
                                      true, true, false, true, true);
   MeshCase custom(mesh, opts, "NAVIER_STOKES", false, true, true);
   MeshCase wall(mesh, opts, "NAVIER_STOKES", true, true);
+  MeshCase jacobian(mesh, opts + "JST_ES4_CLOSURE_JACOBIAN= YES\n", "NAVIER_STOKES", false, true, true);
   const auto guard = CEulerSolver::GetEntropyFourthClosedSetupError;
-  CHECK(guard(*custom.geometry, *custom.config, 1, 1) == nullptr);
-  const auto* rankError = guard(*custom.geometry, *custom.config, 2, 1);
-  const auto* threadError = guard(*custom.geometry, *custom.config, 1, 2);
+  const auto ranks = SU2_MPI::GetSize();
+  CHECK(guard(*custom.geometry, *custom.config, ranks) == nullptr);
+  CHECK(guard(*jacobian.geometry, *jacobian.config, 1) == nullptr);
+  const auto* rankError = guard(*jacobian.geometry, *jacobian.config, std::max(2, ranks));
   REQUIRE(rankError != nullptr);
-  REQUIRE(threadError != nullptr);
-  CHECK(std::string(rankError).find("MPI rank") != std::string::npos);
-  CHECK(std::string(threadError).find("OpenMP thread") != std::string::npos);
-  if (SU2_MPI::GetSize() == 1) {
-    const auto* error = guard(*wall.geometry, *wall.config, 1, 1);
-    REQUIRE(error != nullptr);
-    CHECK(std::string(error).find("weak-wall nodes") != std::string::npos);
-  }
+  CHECK(std::string(rankError) == "closure Jacobian requires one MPI rank");
+  const auto* wallError = guard(*wall.geometry, *wall.config, ranks);
+  REQUIRE(wallError != nullptr);
+  CHECK(std::string(wallError).find("weak-wall nodes") != std::string::npos);
 }
 
 namespace {
