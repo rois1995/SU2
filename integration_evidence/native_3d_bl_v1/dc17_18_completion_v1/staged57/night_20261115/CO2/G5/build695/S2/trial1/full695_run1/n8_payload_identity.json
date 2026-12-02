@@ -1,0 +1,186 @@
+{
+  "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO2/G5/build695/S2/trial1/full695_run1",
+  "reference": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO2/G5/build695/S2/trial1/full695_run1/accepted_reference_payloads.json",
+  "reference_sha256": "3b00602c424fc84c798f92f43f681ee84433b6a547e0ce67b8f95980fe4948a0",
+  "hashes": {
+    "adapted_mesh_adap_00001.su2": "8378f70f83fca7626360ee3edf3761d6dbeee923dcb32e0e4d10e3b7cbbf72c9",
+    "adapted_mesh_adap_00001.su2.native_ref": "e6c55d8b3250849b3f34e0df67b17f87ff0733798f99254ae45de85934e4d785",
+    "restart_flow_adap_00001.dat": "6fce99063293f91e3921102e704dc9d0eefe7833147c9d560d821ca427572f0e",
+    "adapted_mesh_adap_00002.su2": "dadbcb6c29caf09c18785516c12e7a0a6d17331f693c26f42bb32dd490fc7318",
+    "adapted_mesh_adap_00002.su2.native_ref": "b886feb69e538b7dd332696f70a51245aa0d332e89f02e586488079ec8f5d1e8",
+    "restart_flow_adap_00002.dat": "8a9ddc98a3745f4ec40b420a3e69b51cc666bc502f8ee8124ab8719cea75d44c"
+  },
+  "mismatches": {},
+  "passed": true,
+  "workflow_gates_passed": true,
+  "timer_and_wall_report": {
+    "timer_summary_count": 108,
+    "all_fixedstorage_4120": true,
+    "wall_law_row_count": 12,
+    "wall_law_rows": [
+      {
+        "file": "rank_output/1/rank.0/stdout",
+        "line": 1277,
+        "rank": "0",
+        "boundary": "exit",
+        "faces": "2658",
+        "edge_incidences": "7974",
+        "need_incidences": "1038",
+        "unsupported_incidences": "0",
+        "max_ratio": "46.273414229199695",
+        "seconds": "1.777948131"
+      },
+      {
+        "file": "rank_output/1/rank.0/stdout",
+        "line": 1990,
+        "rank": "0",
+        "boundary": "exit",
+        "faces": "3549",
+        "edge_incidences": "10647",
+        "need_incidences": "2696",
+        "unsupported_incidences": "0",
+        "max_ratio": "162.63321639637576",
+        "seconds": "2.3464218250000002"
+      },
+      {
+        "file": "rank_output/1/rank.1/stdout",
+        "line": 937,
+        "rank": "1",
+        "boundary": "exit",
+        "faces": "6285",
+        "edge_incidences": "18855",
+        "need_incidences": "3863",
+        "unsupported_incidences": "0",
+        "max_ratio": "99.244142392905644",
+        "seconds": "5.6032319619999997"
+      },
+      {
+        "file": "rank_output/1/rank.1/stdout",
+        "line": 1385,
+        "rank": "1",
+        "boundary": "exit",
+        "faces": "3008",
+        "edge_incidences": "9024",
+        "need_incidences": "3053",
+        "unsupported_incidences": "0",
+        "max_ratio": "113.52693885207998",
+        "seconds": "2.3429439159999998"
+      },
+      {
+        "file": "rank_output/1/rank.2/stdout",
+        "line": 984,
+        "rank": "2",
+        "boundary": "exit",
+        "faces": "3973",
+        "edge_incidences": "11919",
+        "need_incidences": "3039",
+        "unsupported_incidences": "0",
+        "max_ratio": "162.63321639637576",
+        "seconds": "3.4456466460000001"
+      },
+      {
+        "file": "rank_output/1/rank.2/stdout",
+        "line": 1425,
+        "rank": "2",
+        "boundary": "exit",
+        "faces": "4140",
+        "edge_incidences": "12420",
+        "need_incidences": "6930",
+        "unsupported_incidences": "0",
+        "max_ratio": "4924.9832181650645",
+        "seconds": "3.4154432990000001"
+      },
+      {
+        "file": "rank_output/1/rank.3/stdout",
+        "line": 966,
+        "rank": "3",
+        "boundary": "exit",
+        "faces": "3219",
+        "edge_incidences": "9657",
+        "need_incidences": "3475",
+        "unsupported_incidences": "0",
+        "max_ratio": "4024.1029115856181",
+        "seconds": "1.9622354049999999"
+      },
+      {
+        "file": "rank_output/1/rank.3/stdout",
+        "line": 1453,
+        "rank": "3",
+        "boundary": "exit",
+        "faces": "3135",
+        "edge_incidences": "9405",
+        "need_incidences": "3038",
+        "unsupported_incidences": "0",
+        "max_ratio": "3957.420960826345",
+        "seconds": "2.032953139"
+      },
+      {
+        "file": "rank_output/1/rank.4/stdout",
+        "line": 883,
+        "rank": "4",
+        "boundary": "exit",
+        "faces": "5172",
+        "edge_incidences": "15516",
+        "need_incidences": "3920",
+        "unsupported_incidences": "0",
+        "max_ratio": "117.10353147772869",
+        "seconds": "4.310006274"
+      },
+      {
+        "file": "rank_output/1/rank.4/stdout",
+        "line": 1328,
+        "rank": "4",
+        "boundary": "exit",
+        "faces": "3162",
+        "edge_incidences": "9486",
+        "need_incidences": "2808",
+        "unsupported_incidences": "0",
+        "max_ratio": "4197.4288511159466",
+        "seconds": "2.3507207299999999"
+      },
+      {
+        "file": "rank_output/1/rank.5/stdout",
+        "line": 965,
+        "rank": "5",
+        "boundary": "exit",
+        "faces": "4325",
+        "edge_incidences": "12975",
+        "need_incidences": "6290",
+        "unsupported_incidences": "0",
+        "max_ratio": "4924.9832181650645",
+        "seconds": "3.563099749"
+      },
+      {
+        "file": "rank_output/1/rank.5/stdout",
+        "line": 1397,
+        "rank": "5",
+        "boundary": "exit",
+        "faces": "3888",
+        "edge_incidences": "11664",
+        "need_incidences": "2922",
+        "unsupported_incidences": "0",
+        "max_ratio": "185.73958962338332",
+        "seconds": "3.519094489"
+      }
+    ],
+    "wall_law_rank_coverage": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "wall_law_required": false,
+    "wall_law_seconds_sum": 36.669745565
+  },
+  "workflow_receipt_sha256": "f703c7f1ae6ecb4d79bb221911f69a80dcfd4b80a9cb5315375052a67cdf5111",
+  "rank_stdout_sha256": {
+    "rank_output/1/rank.0/stdout": "c3135ab44f8bbd639277a93a7a4c06b7aa5c5a3d4a7cebaa3e6159c6ad517150",
+    "rank_output/1/rank.1/stdout": "c6b26af06a4948c516d73188b9603ac38a84ae9e244fec6b0216ca2f60f851a9",
+    "rank_output/1/rank.2/stdout": "a9e64cae6895329ca902fb147c5cd663db343207172ee4b12e404a4075b6432b",
+    "rank_output/1/rank.3/stdout": "39de35b56e218acf13fe71d71ccec46360ecf670dbcad5b686866d36e1c2374e",
+    "rank_output/1/rank.4/stdout": "d72b7e504c36f9c97d5d0c0f060ea756c4a0fceb145d89cfd27972603e2852a8",
+    "rank_output/1/rank.5/stdout": "6c419aca73f273bfe86114e6cccd537bf97f1ffc9382e1af937ee22d3a81e1f8"
+  }
+}

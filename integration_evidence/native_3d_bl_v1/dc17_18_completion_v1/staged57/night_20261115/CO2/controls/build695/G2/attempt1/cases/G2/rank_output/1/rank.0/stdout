@@ -1,0 +1,308 @@
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:-------------------------------------------------------------------------
+Wed Dec  2 14:00:03 2026<stdout>:|    ___ _   _ ___                                                      |
+Wed Dec  2 14:00:03 2026<stdout>:|   / __| | | |_  )   Release 8.5.0 "Harrier"                           |
+Wed Dec  2 14:00:03 2026<stdout>:|   \__ \ |_| |/ /                                                      |
+Wed Dec  2 14:00:03 2026<stdout>:|   |___/\___//___|   Suite (Computational Fluid Dynamics Code)         |
+Wed Dec  2 14:00:03 2026<stdout>:|                                                                       |
+Wed Dec  2 14:00:03 2026<stdout>:-------------------------------------------------------------------------
+Wed Dec  2 14:00:03 2026<stdout>:| SU2 Project Website: https://su2code.github.io                        |
+Wed Dec  2 14:00:03 2026<stdout>:|                                                                       |
+Wed Dec  2 14:00:03 2026<stdout>:| The SU2 Project is maintained by the SU2 Foundation                   |
+Wed Dec  2 14:00:03 2026<stdout>:| (http://su2foundation.org)                                            |
+Wed Dec  2 14:00:03 2026<stdout>:-------------------------------------------------------------------------
+Wed Dec  2 14:00:03 2026<stdout>:| Copyright 2012-2026, SU2 Contributors                                 |
+Wed Dec  2 14:00:03 2026<stdout>:|                                                                       |
+Wed Dec  2 14:00:03 2026<stdout>:| SU2 is free software; you can redistribute it and/or                  |
+Wed Dec  2 14:00:03 2026<stdout>:| modify it under the terms of the GNU Lesser General Public            |
+Wed Dec  2 14:00:03 2026<stdout>:| License as published by the Free Software Foundation; either          |
+Wed Dec  2 14:00:03 2026<stdout>:| version 2.1 of the License, or (at your option) any later version.    |
+Wed Dec  2 14:00:03 2026<stdout>:|                                                                       |
+Wed Dec  2 14:00:03 2026<stdout>:| SU2 is distributed in the hope that it will be useful,                |
+Wed Dec  2 14:00:03 2026<stdout>:| but WITHOUT ANY WARRANTY; without even the implied warranty of        |
+Wed Dec  2 14:00:03 2026<stdout>:| MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU      |
+Wed Dec  2 14:00:03 2026<stdout>:| Lesser General Public License for more details.                       |
+Wed Dec  2 14:00:03 2026<stdout>:|                                                                       |
+Wed Dec  2 14:00:03 2026<stdout>:| You should have received a copy of the GNU Lesser General Public      |
+Wed Dec  2 14:00:03 2026<stdout>:| License along with SU2. If not, see <http://www.gnu.org/licenses/>.   |
+Wed Dec  2 14:00:03 2026<stdout>:-------------------------------------------------------------------------
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:Parsing config file for zone 0
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:----------------- Physical Case Definition ( Zone 0 ) -------------------
+Wed Dec  2 14:00:03 2026<stdout>:Compressible Euler equations.
+Wed Dec  2 14:00:03 2026<stdout>:Mach number: 0.8395.
+Wed Dec  2 14:00:03 2026<stdout>:Angle of attack (AoA): 3.06 deg, and angle of sideslip (AoS): 0 deg.
+Wed Dec  2 14:00:03 2026<stdout>:Reading and writing binary SU2 native restart files.
+Wed Dec  2 14:00:03 2026<stdout>:Read flow solution from: baseline_euler_seed.
+Wed Dec  2 14:00:03 2026<stdout>:Dimensional simulation.
+Wed Dec  2 14:00:03 2026<stdout>:The reference area is 0.7532 m^2.
+Wed Dec  2 14:00:03 2026<stdout>:The semi-span will be computed using the max y(3D) value.
+Wed Dec  2 14:00:03 2026<stdout>:The reference length is 0.64607 m.
+Wed Dec  2 14:00:03 2026<stdout>:Reference origin for moment evaluation is (0.25, 0, 0).
+Wed Dec  2 14:00:03 2026<stdout>:Surface(s) where the force coefficients are evaluated: WING3D.
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:Surface(s) plotted in the output file: WING3D.
+Wed Dec  2 14:00:03 2026<stdout>:Input mesh file name: m6.su2
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:--------------- Space Numerical Integration ( Zone 0 ) ------------------
+Wed Dec  2 14:00:03 2026<stdout>:Roe (with entropy fix = 0.001) solver for the flow inviscid terms.
+Wed Dec  2 14:00:03 2026<stdout>:Standard Roe without low-dissipation function.
+Wed Dec  2 14:00:03 2026<stdout>:Second order integration in space, with slope limiter.
+Wed Dec  2 14:00:03 2026<stdout>:Venkatakrishnan slope-limiting method, with constant: 1.
+Wed Dec  2 14:00:03 2026<stdout>:The reference element size is: 1. 
+Wed Dec  2 14:00:03 2026<stdout>:Gradient for upwind reconstruction: Green-Gauss.
+Wed Dec  2 14:00:03 2026<stdout>:Gradient for viscous and source terms: Green-Gauss.
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:--------------- Time Numerical Integration  ( Zone 0 ) ------------------
+Wed Dec  2 14:00:03 2026<stdout>:Local time stepping (steady state simulation).
+Wed Dec  2 14:00:03 2026<stdout>:Euler implicit method for the flow equations.
+Wed Dec  2 14:00:03 2026<stdout>:FGMRES is used for solving the linear system.
+Wed Dec  2 14:00:03 2026<stdout>:Using LU-SGS preconditioning.
+Wed Dec  2 14:00:03 2026<stdout>:Convergence criteria of the linear solver: 0.0001.
+Wed Dec  2 14:00:03 2026<stdout>:Max number of linear iterations: 5.
+Wed Dec  2 14:00:03 2026<stdout>:No CFL adaptation.
+Wed Dec  2 14:00:03 2026<stdout>:Courant-Friedrichs-Lewy number:        1
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:------------------ Convergence Criteria  ( Zone 0 ) ---------------------
+Wed Dec  2 14:00:03 2026<stdout>:Maximum number of solver subiterations: 1.
+Wed Dec  2 14:00:03 2026<stdout>:Begin convergence monitoring at iteration 10.
+Wed Dec  2 14:00:03 2026<stdout>:Residual minimum value: 1e-10.
+Wed Dec  2 14:00:03 2026<stdout>:Cauchy series min. value: 1e-06.
+Wed Dec  2 14:00:03 2026<stdout>:Number of Cauchy elements: 100.
+Wed Dec  2 14:00:03 2026<stdout>:Begin windowed time average at iteration 0.
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:-------------------- Output Information ( Zone 0 ) ----------------------
+Wed Dec  2 14:00:03 2026<stdout>:File writing frequency: 
+Wed Dec  2 14:00:03 2026<stdout>:+------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                     File| Frequency|
+Wed Dec  2 14:00:03 2026<stdout>:+------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                  RESTART|         1|
+Wed Dec  2 14:00:03 2026<stdout>:+------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:Writing the convergence history file every 1 inner iterations.
+Wed Dec  2 14:00:03 2026<stdout>:Writing the screen convergence history every 10 inner iterations.
+Wed Dec  2 14:00:03 2026<stdout>:The tabular file format is CSV (.csv).
+Wed Dec  2 14:00:03 2026<stdout>:Convergence history file name: history.
+Wed Dec  2 14:00:03 2026<stdout>:Forces breakdown file name: forces_breakdown.dat.
+Wed Dec  2 14:00:03 2026<stdout>:Surface file name: surface.
+Wed Dec  2 14:00:03 2026<stdout>:Volume file name: flow.
+Wed Dec  2 14:00:03 2026<stdout>:Restart file name: restart_flow.
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:------------- Config File Boundary Information ( Zone 0 ) ---------------
+Wed Dec  2 14:00:03 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                        Marker Type|                        Marker Name|
+Wed Dec  2 14:00:03 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                         Euler wall|                             WING3D|
+Wed Dec  2 14:00:03 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                          Far-field|                           FARFIELD|
+Wed Dec  2 14:00:03 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:|                     Symmetry plane|                           SYMMETRY|
+Wed Dec  2 14:00:03 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:-------------------- Output Preprocessing ( Zone 0 ) --------------------
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:WARNING: SURFACE_PRESSURE_DROP can only be computed for at least 2 surfaces (outlet, inlet, ...)
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:Screen output fields: INNER_ITER, RMS_DENSITY, LIFT, DRAG
+Wed Dec  2 14:00:03 2026<stdout>:History output group(s): ITER, RMS_RES
+Wed Dec  2 14:00:03 2026<stdout>:Convergence field(s): RMS_DENSITY
+Wed Dec  2 14:00:03 2026<stdout>:Warning: No (valid) fields chosen for time convergence monitoring. Time convergence monitoring inactive.
+Wed Dec  2 14:00:03 2026<stdout>:Volume output fields: COORDINATES, SOLUTION, PRIMITIVE, METRIC, ADAP_SENSOR
+Wed Dec  2 14:00:03 2026<stdout>:
+Wed Dec  2 14:00:03 2026<stdout>:------------------- Geometry Preprocessing ( Zone 0 ) -------------------
+Wed Dec  2 14:00:03 2026<stdout>:Three dimensional problem.
+Wed Dec  2 14:00:03 2026<stdout>:61330 grid points before partitioning.
+Wed Dec  2 14:00:03 2026<stdout>:303359 volume elements before partitioning.
+Wed Dec  2 14:00:03 2026<stdout>:3 surface markers.
+Wed Dec  2 14:00:03 2026<stdout>:2060 boundary elements in index 0 (Marker = FARFIELD).
+Wed Dec  2 14:00:03 2026<stdout>:8094 boundary elements in index 1 (Marker = SYMMETRY).
+Wed Dec  2 14:00:03 2026<stdout>:38800 boundary elements in index 2 (Marker = WING3D).
+Wed Dec  2 14:00:03 2026<stdout>:Executing the partitioning functions.
+Wed Dec  2 14:00:03 2026<stdout>:Building the graph adjacency structure.
+Wed Dec  2 14:00:03 2026<stdout>:Calling ParMETIS... graph partitioning complete (9257 edge cuts).
+Wed Dec  2 14:00:03 2026<stdout>:Distributing ParMETIS coloring.
+Wed Dec  2 14:00:04 2026<stdout>:Rebalancing vertices.
+Wed Dec  2 14:00:04 2026<stdout>:Rebalancing volume element connectivity.
+Wed Dec  2 14:00:04 2026<stdout>:Rebalancing markers and surface elements.
+Wed Dec  2 14:00:04 2026<stdout>:66760 vertices including ghost points. 
+Wed Dec  2 14:00:04 2026<stdout>:316843 interior elements including halo cells. 
+Wed Dec  2 14:00:04 2026<stdout>:316843 tetrahedra.
+Wed Dec  2 14:00:04 2026<stdout>:Establishing MPI communication patterns.
+Wed Dec  2 14:00:04 2026<stdout>:Setting point connectivity.
+Wed Dec  2 14:00:05 2026<stdout>:Renumbering points (Reverse Cuthill McKee Ordering).
+Wed Dec  2 14:00:05 2026<stdout>:Recomputing point connectivity.
+Wed Dec  2 14:00:05 2026<stdout>:Setting element connectivity.
+Wed Dec  2 14:00:05 2026<stdout>:Checking the numerical grid orientation.
+Wed Dec  2 14:00:05 2026<stdout>:All volume elements are correctly oriented.
+Wed Dec  2 14:00:05 2026<stdout>:All surface elements are correctly oriented.
+Wed Dec  2 14:00:05 2026<stdout>:Identifying edges and vertices.
+Wed Dec  2 14:00:05 2026<stdout>:Setting the control volume structure.
+Wed Dec  2 14:00:05 2026<stdout>:Volume of the computational grid: 2.08846e+06.
+Wed Dec  2 14:00:05 2026<stdout>:Searching for the closest normal neighbors to the surfaces.
+Wed Dec  2 14:00:05 2026<stdout>:Storing a mapping from global to local point index.
+Wed Dec  2 14:00:05 2026<stdout>:Compute the surface curvature.
+Wed Dec  2 14:00:05 2026<stdout>:Max K: 72103.8. Mean K: 541.635. Standard deviation K: 3508.42.
+Wed Dec  2 14:00:05 2026<stdout>:Computing mesh quality statistics for the dual control volumes.
+Wed Dec  2 14:00:05 2026<stdout>:+--------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|           Mesh Quality Metric|        Minimum|        Maximum|
+Wed Dec  2 14:00:05 2026<stdout>:+--------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|    Orthogonality Angle (deg.)|        6.83474|        84.2921|
+Wed Dec  2 14:00:05 2026<stdout>:|     CV Face Area Aspect Ratio|        1.05639|        157.983|
+Wed Dec  2 14:00:05 2026<stdout>:|           CV Sub-Volume Ratio|        1.00915|        1864.59|
+Wed Dec  2 14:00:05 2026<stdout>:|                     CV Volume|    4.23004e-13|        1347.01|
+Wed Dec  2 14:00:05 2026<stdout>:+--------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:Finding max control volume width.
+Wed Dec  2 14:00:05 2026<stdout>:Communicating number of neighbors.
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=0 ranks=6 time_iter=0 total=2.1670440329999998 other=2.9629999998004308e-06 cpu=1.7704869999999999 cpu_other=1.0000000000287557e-06 process_peak_rss=87764992 partition=0.11747458199999999 partition_cpu=0.095416000000000001 migration=1.0088446440000001 migration_cpu=0.81342300000000001 preprocess=1.0407218439999999 preprocess_cpu=0.86164699999999994
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=1 ranks=6 time_iter=0 total=2.1784184120000001 other=2.1570000001691625e-06 cpu=1.9949219999999999 cpu_other=1.999999999946489e-06 process_peak_rss=79728640 partition=0.12557412600000001 partition_cpu=0.11675999999999999 migration=1.0151393520000001 migration_cpu=0.88139800000000001 preprocess=1.0377027769999998 preprocess_cpu=0.99676199999999993
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=2 ranks=6 time_iter=0 total=2.1529415109999999 other=2.1939999998998871e-06 cpu=2.0102329999999999 cpu_other=2.0000000000575113e-06 process_peak_rss=121630720 partition=0.100780127 partition_cpu=0.098701999999999998 migration=0.98582688899999993 migration_cpu=0.95867199999999997 preprocess=1.0663323010000001 preprocess_cpu=0.95285699999999995
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=3 ranks=6 time_iter=0 total=2.1352193989999999 other=2.0350000000668444e-06 cpu=1.7049989999999999 cpu_other=2.0000000000575113e-06 process_peak_rss=140865536 partition=0.083041169000000026 partition_cpu=0.072410000000000002 migration=0.98945445900000006 migration_cpu=0.77336899999999997 preprocess=1.0627217359999999 preprocess_cpu=0.85921799999999993
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=4 ranks=6 time_iter=0 total=2.1434805490000004 other=2.0630000003851734e-06 cpu=1.8524369999999999 cpu_other=1.0000000000287557e-06 process_peak_rss=141000704 partition=0.091313576999999979 partition_cpu=0.088888999999999996 migration=1.0647431360000001 migration_cpu=0.89625099999999991 preprocess=0.98742177299999989 preprocess_cpu=0.86729599999999996
+Wed Dec  2 14:00:05 2026<stdout>:NATIVE3D_STAGE stage=cfd_geometry_initial rank=5 ranks=6 time_iter=0 total=2.1486351080000001 other=1.9810000002618011e-06 cpu=1.9789679999999998 cpu_other=9.9999999991773336e-07 process_peak_rss=138694656 partition=0.096389807999999966 partition_cpu=0.096120999999999998 migration=0.98351473300000003 migration_cpu=0.88992499999999997 preprocess=1.068728586 preprocess_cpu=0.99292099999999994
+Wed Dec  2 14:00:05 2026<stdout>:CFD geometry seconds partition/migration/preprocess (maximum across ranks): 0.125569 1.06474 1.06878
+Wed Dec  2 14:00:05 2026<stdout>:Semi-span length = 1.21848 m.
+Wed Dec  2 14:00:05 2026<stdout>:Wetted area = 1.55706 m^2.
+Wed Dec  2 14:00:05 2026<stdout>:Area projection in the x-plane = 0.0743682 m^2, y-plane = 0.0181104 m^2, z-plane = 0.758905 m^2.
+Wed Dec  2 14:00:05 2026<stdout>:Max. coordinate in the x-direction = 1.14408 m, y-direction = 1.21848 m, z-direction = 0.0394304 m.
+Wed Dec  2 14:00:05 2026<stdout>:Min. coordinate in the x-direction = -6.1346e-14 m, y-direction = -1.06253e-13 m, z-direction = -0.0394304 m.
+Wed Dec  2 14:00:05 2026<stdout>:Computing wall distances.
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:-------------------- Solver Preprocessing ( Zone 0 ) --------------------
+Wed Dec  2 14:00:05 2026<stdout>:Inviscid flow: Computing density based on free-stream
+Wed Dec  2 14:00:05 2026<stdout>:temperature and pressure using the ideal gas law.
+Wed Dec  2 14:00:05 2026<stdout>:Force coefficients computed using free-stream values.
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:-- Models:
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|          Viscosity Model|        Conductivity Model|              Fluid Model|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|                        -|                         -|             STANDARD_AIR|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:-- Fluid properties:
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|          Gas Constant|       287.058|             1|  N.m/kg.K|       287.058|
+Wed Dec  2 14:00:05 2026<stdout>:|      Spec. Heat Ratio|             -|             -|         -|           1.4|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:-- Initial and free-stream conditions:
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|       Static Pressure|        101325|             1|        Pa|        101325|
+Wed Dec  2 14:00:05 2026<stdout>:|               Density|       1.22498|             1|    kg/m^3|       1.22498|
+Wed Dec  2 14:00:05 2026<stdout>:|           Temperature|        288.15|             1|         K|        288.15|
+Wed Dec  2 14:00:05 2026<stdout>:|          Total Energy|        247596|             1|   m^2/s^2|        247596|
+Wed Dec  2 14:00:05 2026<stdout>:|            Velocity-X|       285.272|             1|       m/s|       285.272|
+Wed Dec  2 14:00:05 2026<stdout>:|            Velocity-Y|             0|             1|       m/s|             0|
+Wed Dec  2 14:00:05 2026<stdout>:|            Velocity-Z|         15.25|             1|       m/s|         15.25|
+Wed Dec  2 14:00:05 2026<stdout>:|    Velocity Magnitude|       285.679|             1|       m/s|       285.679|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:|           Mach Number|             -|             -|         -|        0.8395|
+Wed Dec  2 14:00:05 2026<stdout>:+------------------------------------------------------------------------------+
+Wed Dec  2 14:00:05 2026<stdout>:Initialize Jacobian structure (Euler). MG level: 0.
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:------------------- Numerics Preprocessing ( Zone 0 ) -------------------
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:----------------- Integration Preprocessing ( Zone 0 ) ------------------
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:------------------- Iteration Preprocessing ( Zone 0 ) ------------------
+Wed Dec  2 14:00:05 2026<stdout>:Euler/Navier-Stokes/RANS fluid iteration.
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:------------------------- Mesh Adaptation Cycle -------------------------
+Wed Dec  2 14:00:05 2026<stdout>:Cycle 0 of 2: 61330 points, at most 1 iterations, CFL 1, V multigrid cycle, restart solution.
+Wed Dec  2 14:00:05 2026<stdout>:Its metric makes the next mesh: complexity 50000, sizes 1e-06 to 100, norm 1, aspect ratio up to 1e+06.
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:------------------------------ Begin Solver -----------------------------
+Wed Dec  2 14:00:05 2026<stdout>:
+Wed Dec  2 14:00:05 2026<stdout>:Simulation Run using the Single-zone Driver
+Wed Dec  2 14:00:06 2026<stdout>:+---------------------------------------------------+
+Wed Dec  2 14:00:06 2026<stdout>:|  Inner_Iter|    rms[Rho]|          CL|          CD|
+Wed Dec  2 14:00:06 2026<stdout>:+---------------------------------------------------+
+Wed Dec  2 14:00:06 2026<stdout>:|           0|   -5.735442|    0.269535|    0.013536|
+Wed Dec  2 14:00:06 2026<stdout>:
+Wed Dec  2 14:00:06 2026<stdout>:----------------------------- Compute Metric ----------------------------
+Wed Dec  2 14:00:06 2026<stdout>:Quadratic Hessian fits (owned point-sensor pairs): 39541 first ring, 21789 grown stencil, 0 WLS fallbacks.
+Wed Dec  2 14:00:06 2026<stdout>:Quadratic Hessian thin-stencil cubic/quartic corrections: 0 point-sensor fits; unsupported quartics retain cubic/quadratic fits.
+Wed Dec  2 14:00:06 2026<stdout>:Quadratic Hessian relative weighted fit residual: mean 0.140334, maximum 0.96661; 39813 fits above 0.05; minimum QR pivot ratio 0.00290566. Second-ring MPI: 4501 requested owner neighborhoods, 66136 exported samples.
+Wed Dec  2 14:00:06 2026<stdout>:WARNING: Large quadratic fit residuals remain after stencil comparison; inspect sensor noise and nonsmooth flow features. No resolved curvature was discarded.
+Wed Dec  2 14:00:06 2026<stdout>:Hessian recovery: 0.422651 s (maximum rank time).
+Wed Dec  2 14:00:46 2026<stdout>:Sensor-only donor metric statistics:
+Wed Dec  2 14:00:46 2026<stdout>:Minimum density: 0.000569991.
+Wed Dec  2 14:00:46 2026<stdout>:Maximum density: 1.5676e+08.
+Wed Dec  2 14:00:46 2026<stdout>:Maximum cell AR: 15.314.
+Wed Dec  2 14:00:46 2026<stdout>:Mesh complexity after native constraints: 50000 (ADAP_COMPLEXITY= 50000).
+Wed Dec  2 14:00:46 2026<stdout>:Sensor metric complexity before gradation: 18587.9.
+Wed Dec  2 14:00:46 2026<stdout>:Sensor-only donor complexity after gradation: 50000.
+Wed Dec  2 14:00:46 2026<stdout>:Native geometric integration: 0 points, preparation 0.000778102 s.
+Wed Dec  2 14:00:46 2026<stdout>:Native metric work: 7 complexity trials, 800 total gradation sweeps, 14153877 owned-point visits; gradation 39.9022 s, halo 0.991884 s, sweep reductions 30.8735 s (maximum accumulated rank times).
+Wed Dec  2 14:00:46 2026<stdout>:Native gradation tensor updates: 9853577 of 14153877 owned-point visits.
+Wed Dec  2 14:00:46 2026<stdout>:Native sensor gradation: 118 sweeps, fixed point reached, maximum transported-metric ratio 1, directed edges above 1+1e-5: 0.
+Wed Dec  2 14:00:46 2026<stdout>:Native composed nodal audit: maximum transported-metric ratio 1, directed edges above 1+1e-5: 0. Sensor gradation is not a combined-field certificate.
+Wed Dec  2 14:00:46 2026<stdout>:Sharp wall points: 401, the isotropic corner metric (ADAP_ISO_CORNER) is applied in 2D only, the metric is not changed.
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=0 ranks=6 time_iter=0 total=40.253998518000003 other=1.4249000010124746e-05 cpu=37.793984999999999 cpu_other=1.2999999995599865e-05 process_peak_rss=117264384 sensor_frames=0.0087211279999999114 sensor_frames_cpu=0.0086920000000000001 geometry_rule=4.841599999982904e-05 geometry_rule_cpu=4.8000000000000001e-05 complexity_gradation_audit=40.239314716999999 complexity_gradation_audit_cpu=37.779809999999998 publication=0.0038543300000029035 publication_cpu=0.003725 halo=4.5017999994456659e-05 halo_cpu=4.4999999999999996e-05 original_family=0.0020006600000002095 original_family_cpu=0.0016519999999999998 nested_gradation=39.90124177300001 nested_gradation_halo=0.75166632500000929 nested_gradation_reduction=17.507031314000038 complexity=49999.999975564395 bracketed=1 original_family_bytes=2287680 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=1 ranks=6 time_iter=0 total=40.253936800999995 other=2.4592999999129006e-05 cpu=36.979483999999999 cpu_other=2.3999999996249244e-05 process_peak_rss=118001664 sensor_frames=0.0085652189999998463 sensor_frames_cpu=0.008565999999999999 geometry_rule=0.00020762300000010114 geometry_rule_cpu=0.00020699999999999999 complexity_gradation_audit=40.239313939999995 complexity_gradation_audit_cpu=36.965164000000001 publication=0.0037000840000018798 publication_cpu=0.0036979999999999999 halo=0.00018378200000057632 halo_cpu=0.000184 original_family=0.0019415599999987876 original_family_cpu=0.0016409999999999999 nested_gradation=39.901232737000008 nested_gradation_halo=0.902022538999951 nested_gradation_reduction=21.142572378000125 complexity=49999.999975564395 bracketed=1 original_family_bytes=2282240 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=2 ranks=6 time_iter=0 total=40.253736164000003 other=4.8196000001610173e-05 cpu=37.378996000000001 cpu_other=4.7999999992498488e-05 process_peak_rss=124252160 sensor_frames=0.0087404260000001344 sensor_frames_cpu=0.0087409999999999988 geometry_rule=3.205199999989361e-05 geometry_rule_cpu=3.1000000000000001e-05 complexity_gradation_audit=40.239314788000001 complexity_gradation_audit_cpu=37.364623000000002 publication=0.0036989869999999314 publication_cpu=0.0036969999999999998 halo=0.00011368499999520054 halo_cpu=0.00011399999999999999 original_family=0.0017880300000001625 original_family_cpu=0.0017419999999999998 nested_gradation=39.902217537000006 nested_gradation_halo=0.90849383300001563 nested_gradation_reduction=0.68237571799993191 complexity=49999.999975564395 bracketed=1 original_family_bytes=2274832 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=3 ranks=6 time_iter=0 total=40.253689620000003 other=4.1869000000360757e-05 cpu=37.630260999999997 cpu_other=4.2000000000541604e-05 process_peak_rss=143618048 sensor_frames=0.00839543900000006 sensor_frames_cpu=0.0082129999999999998 geometry_rule=0.00038388199999994654 geometry_rule_cpu=0.00038299999999999999 complexity_gradation_audit=40.239315354000006 complexity_gradation_audit_cpu=37.616107999999997 publication=0.0036979719999976624 publication_cpu=0.0036969999999999998 halo=0.00019223799999679159 halo_cpu=0.000192 original_family=0.0016628660000037598 original_family_cpu=0.0016259999999999998 nested_gradation=39.902209595000002 nested_gradation_halo=0.99188397900008596 nested_gradation_reduction=30.873487847999975 complexity=49999.999975564395 bracketed=1 original_family_bytes=2191360 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=4 ranks=6 time_iter=0 total=40.253687321000001 other=4.4274000003952096e-05 cpu=37.551296999999998 cpu_other=4.399999999549209e-05 process_peak_rss=143360000 sensor_frames=0.0087532519999999892 sensor_frames_cpu=0.0087539999999999996 geometry_rule=2.6210000000137512e-05 geometry_rule_cpu=2.5999999999999998e-05 complexity_gradation_audit=40.239314708999999 complexity_gradation_audit_cpu=37.537002999999999 publication=0.003699257000000955 publication_cpu=0.00362 halo=0.00013382000000206062 halo_cpu=0.000134 original_family=0.0017157989999958545 original_family_cpu=0.001715999Wed Dec  2 14:00:46 2026<stdout>:9999999999 nested_gradation=39.902050377999998 nested_gradation_halo=0.84526657700003227 nested_gradation_reduction=22.310564119999881 complexity=49999.999975564395 bracketed=1 original_family_bytes=2373632 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric_build rank=5 ranks=6 time_iter=0 total=40.253686835000003 other=4.4382000005782629e-05 cpu=38.146932999999997 cpu_other=4.600000000465343e-05 process_peak_rss=141185024 sensor_frames=0.0079971920000003749 sensor_frames_cpu=0.0077739999999999997 geometry_rule=0.00078223899999985136 geometry_rule_cpu=0.00078199999999999993 complexity_gradation_audit=40.239314675000003 complexity_gradation_audit_cpu=38.132922000000001 publication=0.0036989629999979456 publication_cpu=0.0035599999999999998 halo=0.00018808499999778405 halo_cpu=0.00018699999999999999 original_family=0.0016612989999984507 original_family_cpu=0.0016619999999999998 nested_gradation=39.902195984000009 nested_gradation_halo=0.91119981899994684 nested_gradation_reduction=28.342556150999975 complexity=49999.999975564395 bracketed=1 original_family_bytes=1957936 original_family_replay=0
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=0 ranks=6 time_iter=0 total=40.678165089000004 other=2.2530000052256582e-06 cpu=38.177360999999998 cpu_other=9.9999999747524271e-07 process_peak_rss=117264384 setup=4.6130000002087002e-06 setup_cpu=4.9999999999999996e-06 sensors=0.00012310599999976191 sensors_cpu=0.00012299999999999998 hessian=0.42144125800000021 hessian_cpu=0.38065099999999996 construction=40.256593858999999 construction_cpu=37.796580999999996
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=1 ranks=6 time_iter=0 total=40.678532056999998 other=1.0629999998457151e-05 cpu=37.403297999999999 cpu_other=3.9999999970063982e-06 process_peak_rss=118001664 setup=7.9479999999243489e-06 setup_cpu=6.9999999999999999e-06 sensors=0.00021022600000009106 sensors_cpu=0.00020999999999999998 hessian=0.42171631599999992 hessian_cpu=0.42106099999999996 construction=40.256586937000002 construction_cpu=36.982016000000002
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=2 ranks=6 time_iter=0 total=40.678958807999997 other=2.7889999998365056e-06 cpu=37.783521999999998 cpu_other=2.0000000020559128e-06 process_peak_rss=124252160 setup=4.3568000000160367e-05 setup_cpu=4.1e-05 sensors=0.00044673699999986383 sensors_cpu=0.00044699999999999997 hessian=0.42206220600000011 hessian_cpu=0.40136899999999998 construction=40.256403507999998 construction_cpu=37.381662999999996
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=3 ranks=6 time_iter=0 total=40.679572485999998 other=4.8100000000772525e-06 cpu=38.002907 cpu_other=2.9999999995311555e-06 process_peak_rss=143618048 setup=2.4221999999962662e-05 setup_cpu=1.9999999999999998e-05 sensors=0.0005952570000000712 sensors_cpu=0.00059599999999999996 hessian=0.42267439600000012 hessian_cpu=0.36946099999999998 construction=40.256273800999999 construction_cpu=37.632826999999999
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=4 ranks=6 time_iter=0 total=40.678939787000004 other=1.2490000003140267e-06 cpu=37.931954999999995 cpu_other=-7.1054273576010019e-15 process_peak_rss=143360000 setup=1.1105000000011245e-05 setup_cpu=9.0000000000000002e-06 sensors=0.00030659800000032433 sensors_cpu=0.00030699999999999998 hessian=0.42182089399999967 hessian_cpu=0.377475 construction=40.256799941000004 construction_cpu=37.554164
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_STAGE stage=metric rank=5 ranks=6 time_iter=0 total=40.679308809999995 other=4.1149999887579725e-06 cpu=38.561903000000001 cpu_other=3.0000000066365828e-06 process_peak_rss=141185024 setup=1.7433000000011134e-05 setup_cpu=1.5999999999999999e-05 sensors=0.00050882799999962813 sensors_cpu=0.00052399999999999994 hessian=0.42235066800000043 hessian_cpu=0.41183799999999998 construction=40.256427766000002 construction_cpu=38.149521999999997
+Wed Dec  2 14:00:46 2026<stdout>:Metric computed in 40.6805 s.
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=sensors calls=1 inclusive_call_seconds=0.00012236300000000001 exclusive_seconds=0.00012236300000000001
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=hessian calls=1 inclusive_call_seconds=0.42143641200000004 exclusive_seconds=0.42143641200000004
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=target_composition calls=1 inclusive_call_seconds=40.256592406000003 exclusive_seconds=40.256592406000003
+Wed Dec  2 14:00:46 2026<stdout>:NATIVE3D_TIMER_SUMMARY root=metric boundary=final rank=0 ranks=6 root_seconds=40.680541138000002 sumexclusive=40.680541138000002 unattributed=0.0023899569999983328 coverage=0.99994125060942796 fixedstorage=4120
+Wed Dec  2 14:00:46 2026<stdout>:
+Wed Dec  2 14:00:46 2026<stdout>:----------------------------- Solver Exit -------------------------------
+Wed Dec  2 14:00:46 2026<stdout>:
+Wed Dec  2 14:00:46 2026<stdout>:Maximum number of iterations reached (ITER = 1) before convergence.
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:|      Convergence Field     |     Value    |   Criterion  |  Converged |
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:|                    rms[Rho]|      -5.73544|         < -10|          No|
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:-------------------------------------------------------------------------
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:|        File Writing Summary       |              Filename             |
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:|SU2 binary restart                 |restart_flow_adap_00000.dat        |
+Wed Dec  2 14:00:46 2026<stdout>:|                                   |                     (1123.06 MB/s)|
+Wed Dec  2 14:00:46 2026<stdout>:+-----------------------------------------------------------------------+
+Wed Dec  2 14:00:46 2026<stdout>:Native3D configured working-storage ceiling: 12288 MiB per rank
+Wed Dec  2 14:01:27 2026<stdout>:Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600
+Wed Dec  2 14:01:32 2026<stdout>:NATIVE3D_PARTITION rank=0 parts=6 uniform_routing_weights=0 cells_before=50125 cells_after=48316 metric_before=5367693 metric_after=3598948 geometry_before=13014 geometry_after=124593 geometry_positive_cells=10145 geometry_unit_cells=9148 geometry_maximum_cells=0 geometry_weight_scale=1384.5502133449886 estimate_seconds=0.34851704800084349 original_operations=53466.966159341151 original_geometry_work=10717962.750058493 original_boundary_faces=10246 original_cross_chart_faces=10246 migration_seconds=0.23953303400000436 partition_seconds=0.23670286200000135 moved_cells=139925 edgecut=7535 arcs=1164482 native_bytes=799371060
+Wed Dec  2 14:01:32 2026<stdout>:NATIVE3D_REQUIREMENTS rank=0 hmin=9.9999999999999995e-07 hmax=100 ARmax=1000000 hgrad=1.3 complexity=50000 composition_present=0 mapped=1 entity_geometry=1 curved=1 tolerance=0.0001 policy_present=1 features=674 corners=2 sheets=4 angle=60 height_tolerance=0.10000000000000001 maximum_work=19414976 maximum_seconds=5354.3955474339991 memory_ceiling=12884901888 job_memory_limit=19999490048 wall_rows=
+Wed Dec  2 14:01:54 2026<stdout>:NATIVE3D_SEED_SHORT rank=0 cells=48316 measured=48316 edges=64998 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_0_1=430 e0_a=13227 e0_b=18991 e0_metric=0.055756646652443078 e0_a_xyz=0.82487041616827084,0.067125520655353502,-0.00055436974872310194 e0_b_xyz=0.82460609660994877,0.067200227631926401,-0.00058968468577736668 e1_a=4549 e1_b=8495 e1_metric=0.056612791078331412 e1_a_xyz=0.82684473769099776,0.074111522384485345,0.0005529178235968153 e1_b_xyz=0.82658113130840649,0.074186027789888725,0.0005881374766348803 e2_a=4550 e2_b=8496 e2_metric=0.057871110721358392 e2_a_xyz=0.82487041616827084,0.067125520655353502,0.00055436974872265818 e2_b_xyz=0.82460609660994877,0.067200227631926401,0.00058968468577736668 e3_a=13226 e3_b=18993 e3_metric=0.058982925790034808 e3_a_xyz=0.82307557842033707,0.060774609992506397,-0.00055568968065568649 e3_b_xyz=0.82281060835693787,0.060849500827087517,-0.00059109152860424227 e4_a=13228 e4_b=18990 e4_metric=0.059514627750830323 e4_a_xyz=0.82684473769099776,0.074111522384485345,-0.00055291782359725896 e4_b_xyz=0.82658113130840649,0.074186027789888725,-0.0005881374766348803
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_LENGTH rank=0 pass=collapse cells=46473 local_edges=62311 short_local_edges=37819 long_local_edges=3592 minimum_length=0.057871110721358392 maximum_length=5.031502461221546 size_hinge_incidence=1237.9039836908279 geometry_bad_cells=457 size_bad_cells=7865 q_measured_cells=0 j_measured_cells=0 construction_stall_handoffs=0 maximum_parallel_split_commits=0 split_accepted=0 collapse_accepted=480 atlas_work=15662380 admitted_peak_bytes=1721321740 elapsed=124.46596977
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=unattributed calls=1 inclusive_call_seconds=0.91151122700000009 exclusive_seconds=1.7100000004877103e-07
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=import calls=5626 inclusive_call_seconds=2.8579214810000027 exclusive_seconds=1.9072685790000128
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=mobility_policy calls=3 inclusive_call_seconds=52.147432682000002 exclusive_seconds=18.761159940000002
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=census calls=2 inclusive_call_seconds=40.089906216000003 exclusive_seconds=2.2085156300040545
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=geometry_bound calls=172823 inclusive_call_seconds=17.646510924996015 exclusive_seconds=17.646510924996015
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=geometry_preparation calls=1 inclusive_call_seconds=14.863914381000001 exclusive_seconds=14.863914381000001
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=preparation operation=communication calls=253 inclusive_call_seconds=7.1076273800000029 exclusive_seconds=5.059499938000001
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=unattributed calls=1628 inclusive_call_seconds=102.08818447500023 exclusive_seconds=1.1122390900000014
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=import calls=9022 inclusive_call_seconds=1.0675810829999961 exclusive_seconds=0.1945877960000004
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=census calls=1623 inclusive_call_seconds=4.0653288310000022 exclusive_seconds=0.3927360889999989
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=geometry_bound calls=23022 inclusive_call_seconds=30.446446661999374 exclusive_seconds=15.998993738000014
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=candidate calls=4869 inclusive_call_seconds=56.875522556999897 exclusive_seconds=2.3460317220000091
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=scheduling calls=8137 inclusive_call_seconds=4.0164020929999786 exclusive_seconds=0.2919267420000034
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=topology calls=4575 inclusive_call_seconds=19.745878924000074 exclusive_seconds=4.4162267040000129
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=communication calls=333799 inclusive_call_seconds=78.952244340004114 exclusive_seconds=74.619213348001836
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=metric_normalization calls=7507 inclusive_call_seconds=0.38640462700000155 exclusive_seconds=0.21424913399999937
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER root=remesh boundary=length_collapse_exit rank=0 phase=construction operation=clearance calls=1206 inclusive_call_seconds=19.086948792999998 exclusive_seconds=2.5019801120000009
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_TIMER_SUMMARY root=remesh boundary=length_collapse_exit rank=0 ranks=6 root_seconds=170.07277123100002 sumexclusive=170.07277123100249 unattributed=8.6499564530005504 coverage=0.9491396747969032 fixedstorage=4120
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_STORAGE rank=0 stage=length_collapse_exit authority_plus_memo_bytes=104366104 prepared_reserved_bytes=350902272 facet_live_bytes=103420880 scope_live_bytes=175182776 private_cells_bytes=20819904 selection_bytes=39112256 directory_bytes=58832784 metric_source_bytes=52960272 parameter_bytes=45877440 caller_reservation_bytes=592059732 native_peak_bytes=1721321740
+Wed Dec  2 14:03:36 2026<stdout>:NATIVE3D_STAGE rank=0 stage=length_collapse_exit job_peak_rss_lower=5276815360 phase=construction cells=46473 measured=46473 cache_consistent=1 census_complete=1 shape_complete=0 geometry_complete=1 q_measured=0 j_measured=0 q_bad=0 j_bad=0 size_bad=7865 geometry_bad=457 q_debt=0 j_debt=0 size_debt=1237.9039836908279 geometry_debt=4.195891091684763e-05 distinct_facets=13026 distinct_scope_keys=2099 prepared_facet_builds=13026 prepared_facet_mean_bytes=7939.5731613695689 associations=22915 working_faces=45826 face_pieces=0 trace_pieces=674 maximum_ratio_limbs=1 atlas_work=15662380 atlas_bytes=1721321740 global_work=7278 rounds=1627 batch_rounds=0 collapse_corrections=0 collapse_correction_cells=0 collapse_correction_work=0 collapse_correction_seconds=0 batch_candidates=0 batch_reserved=0 quality_progress=0 accepted=480 updated_cells=4524 update_seconds=18.378402186999956 surface_measurement_skipped=0 surface_required_handoffs=0 surface_demand_required=0 surface_demand_measured=0 surface_demand_complete=0 surface_geometry_complete=0 seed_cell_classes=38982,9334,0 updated_cell_classes=3087,1437,0 geometry_trials=1190 geometry_rejected=284 guidance_trials=906 guidance_rejected=262 guidance_faces=4168 guidance_early_rejected=262 guidance_seconds=14.842600631000005 collective_calls=114332 collective_seconds=5.7055565159986088 election_calls=227393 election_seconds=64.006059468005461 direct_calls=12481 direct_exceptions=0 direct_work=0 direct_seconds=0.72926285299999882 upper_calls=3957 union_exceptions=0 upper_refusals=1267 upper_work=14060163 upper_refinements=0 upper_deferred_bounds=0 classification_calls=3498 classification_work=5961921 magnitude_calls=459 magnitude_work=8098242 limit_calls=0 limit_work=0 upper_seconds=32.537649875000028 full_calls=0 full_work=0 full_seconds=0 facet_hits=280021 facet_misses=13026 facet_resolutions=1 scope_hits=876 scope_misses=2099 scope_attempts=2099 scope_builds=2099 scope_build_work=2086403 scope_build_seconds=6.8364556119999973 support_calls=2809 support_facets=439275 support_seconds=0.52735127299999918 facet_build_work=302504 facet_build_seconds=11.345137770999944 piece_selection_work=740723 piece_selection_seconds=0.2119048770000001 traversal_work=10634511 traversal_seconds=13.860003863999994 selected_pieces=396287 support_pieces=5304433 smooth_boundary_stars=0 smooth_boundary_reused=0 smooth_boundary_candidates=0 smooth_boundary_rejects=0,0,0,0 smooth_boundary_guidance=0 smooth_boundary_upper_queries=0 smooth_boundary_move_contexts=0 smooth_boundary_prepared_trials=0 smooth_boundary_guidance_reused_faces=0 smooth_boundary_guidance_faces=0 smooth_boundary_guidance_early_rejected=0 smooth_boundary_moves=0 smooth_boundary_debt_reduction=0 smooth_boundary_seconds=0 smooth_interior_stars=0 smooth_interior_reused=0 smooth_interior_candidates=0 smooth_interior_rejects=0,0,0,0 smooth_interior_guidance=0 smooth_interior_upper_queries=0 smooth_interior_moves=0 smooth_interior_debt_reduction=0 smooth_interior_seconds=0 retention_refusals=5 prepared_bytes=283850384 prepared_limit=350902272 facet_bytes=103420880 scope_bytes=175182776 facet_entries=13026 scope_entries=737 cache_evictions=1357 cache_evicted_bytes=163629424 memo_direct_hits=2756 memo_direct_misses=9725 memo_union_hits=982 memo_union_misses=2975 memo_stores=12700 memo_evictions=0 memo_evicted_bytes=0 memo_retention_refusals=0 memo_maintenance_work=0 memo_bytes=6682048 memo_limit=50128648 memo_direct_entries=9725 memo_union_entries=2975 length_splits=0 length_collapses=480 split_passes=0 collapse_passes=1 quality_stages=0 split_generation=0 split_lane=0 surface_rounds=0 interior_rounds=0 surface_seconds=0 interior_seconds=0 surface_conflicts=0 interior_conflicts=0 interior_boundary_discoveries=0 unique_long_surface=1690 unique_long_interior=41141 unique_edge_debt=11461.310007848166 maximum_edge=9.9991926984373656 edge_census_round=1627 edge_census_current=1 edge_histogram=332118,40098,2733 child_parent_max=0 child_ratio_measured=0 elapsed=124.47287167499999
+Wed Dec  2 14:03:37 2026<stdout>:NATIVE3D_PHASE_OWNERSHIP rank=0 quality=0 evaluate=1 migrate=1 predicted_imbalance=2.4708100704510696 predicted_gain=34075947.515524618 predicted_cost=293202 demand_sum=768840.43955388432 global_cells=293202 measured=328400 attempts=6742 uncertainty_factor=2
+Wed Dec  2 14:03:37 2026<stdout>:NATIVE3D_OWNERSHIP_MEMORY rank=0 boundary=before current_rss=901443584 process_peak_rss=900141056 max_exchange_work_bytes=1692849788 bytes_sent=125210184 pending_bytes=0 outgoing_bytes=0 record_bytes=0
+Wed Dec  2 14:03:44 2026<stdout>:NATIVE3D_OWNERSHIP_MEMORY rank=0 boundary=staged current_rss=1041489920 process_peak_rss=1285029888 max_exchange_work_bytes=2244161524 bytes_sent=321591488 pending_bytes=315608520 outgoing_bytes=35782800 record_bytes=27733680
+Wed Dec  2 14:03:44 2026<stdout>:NATIVE3D_STORAGE rank=0 stage=ownership_staged authority_plus_memo_bytes=104366104 prepared_reserved_bytes=350902272 facet_live_bytes=103420880 scope_live_bytes=175182776 private_cells_bytes=20819904 selection_bytes=39048120 directory_bytes=58647864 metric_source_bytes=52960272 parameter_bytes=45877440 caller_reservation_bytes=592059732 native_peak_bytes=2223952188
+Wed Dec  2 14:03:44 2026<stdout>:NATIVE3D_STAGE rank=0 stage=ownership_staged job_peak_rss_lower=7976771584 phase=construction cells=46473 measured=46473 cache_consistent=1 census_complete=1 shape_complete=0 geometry_complete=1 q_measured=0 j_measured=0 q_bad=0 j_bad=0 size_bad=7865 geometry_bad=457 q_debt=0 j_debt=0 size_debt=1237.9039836908279 geometry_debt=4.195891091684763e-05 distinct_facets=13026 distinct_scope_keys=2099 prepared_facet_builds=13026 prepared_facet_mean_bytes=7939.5731613695689 associations=22915 working_faces=45826 face_pieces=0 trace_pieces=674 maximum_ratio_limbs=1 atlas_work=15662380 atlas_bytes=1721321740 global_work=7278 rounds=1627 batch_rounds=0 collapse_corrections=0 collapse_correction_cells=0 collapse_correction_work=0 collapse_correction_seconds=0 batch_candidates=0 batch_reserved=0 quality_progress=0 accepted=480 updated_cells=4524 update_seconds=18.378402186999956 surface_measurement_skipped=0 surface_required_handoffs=0 surface_demand_required=0 surface_demand_measured=0 surface_demand_complete=0 surface_gWed Dec  2 14:03:44 2026<stdout>:eometry_complete=0 seed_cell_classes=38982,9334,0 updated_cell_classes=3087,1437,0 geometry_trials=1190 geometry_rejected=284 guidance_trials=906 guidance_rejected=262 guidance_faces=4168 guidance_early_rejected=262 guidance_seconds=14.842600631000005 collective_calls=114372 collective_seconds=6.9960622769985719 election_calls=227486 election_seconds=64.673957648005413 direct_calls=12481 direct_exceptions=0 direct_work=0 direct_seconds=0.72926285299999882 upper_calls=3957 union_exceptions=0 upper_refusals=1267 upper_work=14060163 upper_refinements=0 upper_deferred_bounds=0 classification_calls=3498 classification_work=5961921 magnitude_calls=459 magnitude_work=8098242 limit_calls=0 limit_work=0 upper_seconds=32.537649875000028 full_calls=0 full_work=0 full_seconds=0 facet_hits=280021 facet_misses=13026 facet_resolutions=1 scope_hits=876 scope_misses=2099 scope_attempts=2099 scope_builds=2099 scope_build_work=2086403 scope_build_seconds=6.8364556119999973 support_calls=2809 support_facets=439275 support_secondWed Dec  2 14:03:44 2026<stdout>:s=0.52735127299999918 facet_build_work=302504 facet_build_seconds=11.345137770999944 piece_selection_work=740723 piece_selection_seconds=0.2119048770000001 traversal_work=10634511 traversal_seconds=13.860003863999994 selected_pieces=396287 support_pieces=5304433 smooth_boundary_stars=0 smooth_boundary_reused=0 smooth_boundary_candidates=0 smooth_boundary_rejects=0,0,0,0 smooth_boundary_guidance=0 smooth_boundary_upper_queries=0 smooth_boundary_move_contexts=0 smooth_boundary_prepared_trials=0 smooth_boundary_guidance_reused_faces=0 smooth_boundary_guidance_faces=0 smooth_boundary_guidance_early_rejected=0 smooth_boundary_moves=0 smooth_boundary_debt_reduction=0 smooth_boundary_seconds=0 smooth_interior_stars=0 smooth_interior_reused=0 smooth_interior_candidates=0 smooth_interior_rejects=0,0,0,0 smooth_interior_guidance=0 smooth_interior_upper_queries=0 smooth_interior_moves=0 smooth_interior_debt_reduction=0 smooth_interior_seconds=0 retention_refusals=5 prepared_bytes=283850384 prepared_limit=350902272 facetWed Dec  2 14:03:44 2026<stdout>:_bytes=103420880 scope_bytes=175182776 facet_entries=13026 scope_entries=737 cache_evictions=1357 cache_evicted_bytes=163629424 memo_direct_hits=2756 memo_direct_misses=9725 memo_union_hits=982 memo_union_misses=2975 memo_stores=12700 memo_evictions=0 memo_evicted_bytes=0 memo_retention_refusals=0 memo_maintenance_work=0 memo_bytes=6682048 memo_limit=50128648 memo_direct_entries=9725 memo_union_entries=2975 length_splits=0 length_collapses=480 split_passes=0 collapse_passes=1 quality_stages=0 split_generation=0 split_lane=0 surface_rounds=0 interior_rounds=0 surface_seconds=0 interior_seconds=0 surface_conflicts=0 interior_conflicts=0 interior_boundary_discoveries=0 unique_long_surface=1690 unique_long_interior=41141 unique_edge_debt=11461.310007848166 maximum_edge=9.9991926984373656 edge_census_round=1627 edge_census_current=1 edge_histogram=332118,40098,2733 child_parent_max=0 child_ratio_measured=0 elapsed=131.659590025
+Wed Dec  2 14:03:44 2026<stdout>:NATIVE3D_PHASE_OWNERSHIP rank=0 quality=0 committed=1 moved_cells=131040 total_seconds=7.1868992659999833 partition_seconds=1.9676632509999763 directory_build_seconds=1.2636608229999999 work_before=682579 work_after=1237293 geometry_before=114919 geometry_after=78664 quality_debt_weight_before=0 quality_debt_weight_after=0 directory_peak_bytes=2223952188 cells=44445 transition_peak_bytes=2223952188
+Wed Dec  2 14:03:44 2026<stdout>:NATIVE3D_OWNERSHIP_MEMORY rank=0 boundary=committed current_rss=1041489920 process_peak_rss=1285029888 max_exchange_work_bytes=2244161524 bytes_sent=321591488 pending_bytes=315608520 outgoing_bytes=35782800 record_bytes=27733680

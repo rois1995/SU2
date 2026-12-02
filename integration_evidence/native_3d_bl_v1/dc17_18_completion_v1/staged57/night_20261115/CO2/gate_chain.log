@@ -1,0 +1,59 @@
+2026-12-02 13:45:31 PREFLIGHT (unit none)
+2026-12-02 13:45:32 DRY build_fp3.py 695 --check
+CO2 build695 inputs authenticated: base d551c6c9cf (d551c6c9cf; HEAD^ is 7a14ad8c94), baseline build694 (033642a66b), 2 changed files, 2455 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114; binary users now: 0.
+2026-12-02 13:45:33 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO1/runtime_20261202b/loaded_runtime_pins.json (193 pins, all hold now; change record 373f6f987b8e).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+CO2 scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order CO2_PLAN.md, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO2/controls/build695, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-02 13:45:37 DRY run_full.py 695 --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO1/runtime_20261202b/loaded_runtime_pins.json (193 pins, all hold now; change record 373f6f987b8e).
+CO2 S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+Schedule gate: CL9 run passes on 6 ranks x 2 events; ZR1 S1 (NO) fails on all 12 rank-events (passes [], shifts ['lower', 'higher']).
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; ZR2 (build 693, S reference in force): S1 [501.1, 145.9], S2 [507.5, 145.5]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+S reference in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/accepted_reference.json (6 files; runs ['S1', 'S2']; 26 comparator inputs pinned and unchanged).
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+Row gate self-test: ZR2 S2 rows equal ZR2 S1 rows under the strict comparator (full run and restart).
+2026-12-02 13:45:42 DRY check_prefix_identity.py --self-check
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+G2: ZR1 build692 and ZR2 build693 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: ZR1 build692 and ZR2 build693 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+2026-12-02 13:45:43 START su2-co2-build695: python3 -B build_fp3.py 695
+Running as unit: su2-co2-build695.service; invocation ID: 48904539cf504285addf00129daac1ff
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 1min 47.875s
+CPU time consumed: 1min 52.514s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-02 13:47:30 END su2-co2-build695 rc=0
+2026-12-02 13:47:30 START su2-co2-scoped695: python3 -B run_controls_runtime.py 695
+Running as unit: su2-co2-scoped695.service; invocation ID: c293c4edf492481da379fd5f4e618b4b
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 1h 1min 18.997s
+CPU time consumed: 2h 33min 50.951s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-02 14:48:49 END su2-co2-scoped695 rc=0
+2026-12-02 14:48:49 START su2-co2-prefix695: python3 -B check_prefix_identity.py 695
+Running as unit: su2-co2-prefix695.service; invocation ID: 0e3d74eafb8e47df804ea2b9807ce20e
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 652ms
+CPU time consumed: 608ms
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-02 14:48:50 END su2-co2-prefix695 rc=0
+2026-12-02 14:48:50 START su2-co2-g5s1-695: python3 -B run_full.py 695 S1
+Running as unit: su2-co2-g5s1-695.service; invocation ID: f7c29bffe3c2471aa1d51e877fce530a
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 17min 5.003s
+CPU time consumed: 1h 22min 43.600s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-02 15:05:55 END su2-co2-g5s1-695 rc=0
+2026-12-02 15:05:55 CHAIN DONE rc=0
