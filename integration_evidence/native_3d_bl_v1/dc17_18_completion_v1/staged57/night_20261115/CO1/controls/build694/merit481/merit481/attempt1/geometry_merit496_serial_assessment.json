@@ -1,0 +1,66 @@
+{
+  "schema": "geometry_merit481_serial_check_v1",
+  "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CO1/controls/build694/merit481/merit481/attempt1/cases/geometry_merit496_serial_20261202T105649_2850740",
+  "build": "build694",
+  "exit_code": 0,
+  "status": {
+    "state": "terminal",
+    "exit_code": 0,
+    "seconds": 117.64572429656982,
+    "pins_verified": true,
+    "changed": [],
+    "largest_sampled_individual_process_rss_bytes": 64655360,
+    "rss_note": "sampled process RSS; not a whole-job peak"
+  },
+  "terminal_handles": {
+    "actual_host_proc": true,
+    "all_owned_handles_terminal": true,
+    "sampled_identities": [
+      {
+        "pid": 2850871,
+        "start_ticks": 170131801
+      },
+      {
+        "pid": 2850872,
+        "start_ticks": 170131801
+      },
+      {
+        "pid": 2850873,
+        "start_ticks": 170131801
+      },
+      {
+        "pid": 2850874,
+        "start_ticks": 170131802
+      }
+    ],
+    "live_owned_handles": [],
+    "wrapper_excluded": {
+      "pid": 2850740,
+      "start_ticks": 170131396
+    },
+    "checked_unix": 1796209127.5329378
+  },
+  "focused_tags": [
+    "NativeGeometryBackend3D",
+    "NativeGuidanceReuse3D",
+    "NativeSurfaceMemo3D",
+    "NativeFirstLayer3D",
+    "NativeWallReconstruction3D",
+    "NativeJointGeometry3D",
+    "NativeHeightOptimization3D",
+    "NativeCurvedFirstChild3D",
+    "NativeBLDirectionInvalidation3D",
+    "NativeFirstRowSurfaceFeedback3D",
+    "NativeCurvedTransaction3D"
+  ],
+  "filter": "[NativeGeometryBackend3D],[NativeGuidanceReuse3D],[NativeSurfaceMemo3D],[NativeFirstLayer3D],[NativeWallReconstruction3D],[NativeJointGeometry3D],[NativeHeightOptimization3D],[NativeCurvedFirstChild3D],[NativeBLDirectionInvalidation3D],[NativeFirstRowSurfaceFeedback3D],[NativeCurvedTransaction3D]",
+  "ranks": 1,
+  "timeout_seconds": 600,
+  "available_memory_at_launch_bytes": 38335090688,
+  "build481_status_sha256": "a034ef6f2a4ab50a0aacbedc86cb454e7bfd23193c52208079dabbd0316c6697",
+  "build481_observed_handles_sha256": "e3a4d4874fbc5ce02a334811af7fe90d1c3be53b09ad62d3319d7e88a0c30a13",
+  "build481_source_pins_sha256": "723cbabb87589f3896500942043ba23f49edc783661acb843bf43fe511a204de",
+  "runtime_pins_sha256": "d2510388717cdd25b2fdbac04db4e790eec40f423464075c8d929668f6f99625",
+  "check_script_sha256": "10c9e28373fab13227ad190133531d58980970a39ae60979c0225750d14d37c7",
+  "scope": "Focused serial regressions only; no complete M6 capability, publication, mesh acceptance, or production qualification is claimed."
+}

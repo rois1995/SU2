@@ -1,0 +1,72 @@
+{
+  "state": "terminal",
+  "host": {
+    "hostname": "pc-rausa",
+    "boot_id": "c2e658c2-00e7-4daf-8942-349c59218707",
+    "procfs_pid1": true,
+    "loadavg": "1.89 2.41 5.29 1/5056 2854472",
+    "mem_available_kib": 37359892,
+    "mem_available_mib": 36484
+  },
+  "root": {
+    "pid": 2854389,
+    "state": "R",
+    "ppid": 2854249,
+    "start_ticks": 170144418,
+    "name": "nice"
+  },
+  "observed_processes": [],
+  "peak_sampled_tree_rss_bytes": 58101760,
+  "peak_hwm_by_pid_start_ticks": {
+    "2854389:170144418": 1523712,
+    "2854390:170144418": 2154496,
+    "2854392:170144419": 15290368,
+    "2854391:170144418": 39133184
+  },
+  "exit_code": 0,
+  "seconds": 3.291574457893148,
+  "actual_host_proc": true,
+  "identities": [
+    {
+      "pid": 2854389,
+      "state": "S",
+      "ppid": 2854249,
+      "start_ticks": 170144418,
+      "name": "time",
+      "VmHWM": 1523712,
+      "VmRSS": 1523712,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2854390,
+      "state": "S",
+      "ppid": 2854389,
+      "start_ticks": 170144418,
+      "name": "timeout",
+      "VmHWM": 2154496,
+      "VmRSS": 2154496,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2854392,
+      "state": "S",
+      "ppid": 2854391,
+      "start_ticks": 170144419,
+      "name": "orted",
+      "VmHWM": 15290368,
+      "VmRSS": 15290368,
+      "alive_at_terminal": false
+    },
+    {
+      "pid": 2854391,
+      "state": "R",
+      "ppid": 2854390,
+      "start_ticks": 170144418,
+      "name": "test_driver",
+      "VmHWM": 39133184,
+      "VmRSS": 39133184,
+      "alive_at_terminal": false
+    }
+  ],
+  "live_owned_descendants": []
+}
