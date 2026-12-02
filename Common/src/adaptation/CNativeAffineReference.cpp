@@ -37,24 +37,24 @@ void Finite(Point p){for(auto x:Values(p))if(!std::isfinite(x))throw std::invali
 using detail::Adjacent;
 // Each operation encloses the exact real result, including underflow. Compile without fast math/contraction.
 struct Range {long double lo=0,hi=0;};
-Range Add(Range a,Range b){
+[[gnu::always_inline]] inline Range Add(Range a,Range b){
   if(a.lo==0 && a.hi==0)return b;
   if(b.lo==0 && b.hi==0)return a;
   return {Adjacent(a.lo+b.lo,false),Adjacent(a.hi+b.hi,true)};
 }
-Range Multiply(Range a,long double b){
+[[gnu::always_inline]] inline Range Multiply(Range a,long double b){
   if(b==1)return a;
   if(b==-1)return {-a.hi,-a.lo};
   if((b==0 || (a.lo==0 && a.hi==0)) && std::isfinite(a.lo) && std::isfinite(a.hi) && std::isfinite(b))return {};
   return b>=0?Range{Adjacent(a.lo*b,false),Adjacent(a.hi*b,true)}:
       Range{Adjacent(a.hi*b,false),Adjacent(a.lo*b,true)};
 }
-Range Subtract(double a,double b){if(a==b && std::isfinite(a))return {};
+[[gnu::always_inline]] inline Range Subtract(double a,double b){if(a==b && std::isfinite(a))return {};
   const auto x=static_cast<long double>(a)-b;return {Adjacent(x,false),Adjacent(x,true)};}
 using Box=std::array<Range,3>;
 constexpr unsigned CubicIndex[10][3]={{3,0,0},{0,3,0},{0,0,3},{2,1,0},{1,2,0},{0,2,1},{0,1,2},{1,0,2},{2,0,1},{1,1,1}};
-Range Subtract(Range a,Range b){return Add(a,{-b.hi,-b.lo});}
-Range Multiply(Range a,Range b) {
+[[gnu::always_inline]] inline Range Subtract(Range a,Range b){return Add(a,{-b.hi,-b.lo});}
+[[gnu::always_inline]] inline Range Multiply(Range a,Range b) {
   if(a.lo==a.hi && std::isfinite(a.lo))return Multiply(b,a.lo);
   if(b.lo==b.hi && std::isfinite(b.lo))return Multiply(a,b.lo);
   const long double p[]={a.lo*b.lo,a.lo*b.hi,a.hi*b.lo,a.hi*b.hi};

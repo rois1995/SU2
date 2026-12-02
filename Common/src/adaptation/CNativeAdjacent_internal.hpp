@@ -9,7 +9,7 @@
 
 namespace SU2NativeGeometry::detail {
 
-inline long double Adjacent(long double value, bool upward) {
+[[gnu::always_inline]] inline long double Adjacent(long double value, bool upward) {
 #if defined(__x86_64__) && defined(__LDBL_MANT_DIG__) && __LDBL_MANT_DIG__ == 64 && \
     defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
   static_assert(std::numeric_limits<long double>::radix == 2 &&
