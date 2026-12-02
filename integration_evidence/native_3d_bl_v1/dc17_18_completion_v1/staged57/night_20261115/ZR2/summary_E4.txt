@@ -1,0 +1,12 @@
+E4 scratch (passes 3-5 patch-only, driver 75d1ae39989be905) vs Y5 (rev 20 schedule), back to back, CL4 event 1 YES:
+run_Y5 accepted True seconds 286.6 cells 374000 handover_off 25 q_bad_entry [11, 56, 17, 5, 34, 7] last_round 122
+   phase max: {'preparation': 53.4, 'metric': 3.4, 'construction': 187.9, 'quality': 25.7, 'final_proof': 8.5, 'transfer': 6.6}
+run_E4 accepted True seconds 314.0 cells 381420 handover_off 46 q_bad_entry [42, 83, 23, 7, 91, 48] last_round 608
+   phase max: {'preparation': 53.3, 'metric': 3.4, 'construction': 181.5, 'quality': 59.4, 'final_proof': 8.9, 'transfer': 6.6}
+Y5 length_collapse_exit=231,0 construction_entry=235,0 construction_entry=256,0 exit=275,0 final=286,0 
+E4 length_collapse_exit=223,0 construction_entry=228,0 exit=302,0 final=313,0 
+Y5 long/size: long_local_edges=0 size_bad_cells=0 long_local_edges=17 size_bad_cells=36 long_local_edges=12 size_bad_cells=29 long_local_edges=16 size_bad_cells=39 long_local_edges=83 size_bad_cells=207 long_local_edges=44 size_bad_cells=100 
+E4 long/size: long_local_edges=11 size_bad_cells=23 long_local_edges=27 size_bad_cells=57 long_local_edges=33 size_bad_cells=93 long_local_edges=78 size_bad_cells=209 long_local_edges=530 size_bad_cells=1497 long_local_edges=141 size_bad_cells=374 
+
+[exited with code 0]
+Conclusion: the two extra FULL passes are the useful part (long edges and bad cells at the earlier borders); making them patch-only costs +27 s, H 46, engine quality 59 s. The G5 slowdown must be cut in the optimizer cost and the rank imbalance instead.
