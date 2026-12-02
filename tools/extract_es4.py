@@ -7,7 +7,9 @@ from functools import lru_cache
 import math
 from pathlib import Path
 import re
+import subprocess
 import sys
+import time
 
 try:
     from statistics import fmean
@@ -56,6 +58,8 @@ def wall_metrics(run, cfg, case=None):
 
 def final(run, diagnostic=False):
     cfg = options(run / "config.cfg")
+    if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+        return ramp_endpoint(run, cfg)
     info = {"status": "pending", "target": float(cfg.get("CONV_RESIDUAL_MINVAL", "-14"))}
     status = run / "es4_status.csv"
     if not status.is_file():
@@ -135,7 +139,7 @@ def same_job(a, b):
 
 def export(root, out):
     out.mkdir(parents=True, exist_ok=True)
-    mms = {}
+    mms, pair_rows, staged_rows = {}, [], []
     fields = ("status", "iter", "rho", "cd", "cl", "seconds", "h", "err_rho", "err_rhoe",
               "cf_abs_percent", "wall_slip_rms", "wall_slip_max")
     columns = ["case", "mesh", "variant", "matched", "cd_percent", "cl_delta", "iteration_ratio",
@@ -149,9 +153,18 @@ def export(root, out):
             variant, mesh = run.name.split("__")
             variant = variant[:-4]
             case = run.parent.name
-            a, b = final(run.with_name(f"{variant}__{mesh}")), final(run)
+            base = run.with_name(f"{variant}__{mesh}")
+            a, b = final(base), final(run)
             is_mms = mesh.startswith("N")
-            matched = paired(a, b, is_mms)
+            staged = case == SA_CASE and (run / "s1" / "config.cfg").is_file()
+            if staged:
+                _, cfg = arm_config(run)
+                refs = ramp_references(run, cfg, variant, b, ("plain", "ablation"))
+                a = {**a, **refs["ablation"]}
+                matched = (a["status"] == b["status"] == "target" and
+                           arm_settled(base, a, case) and arm_settled(run, b, case))
+            else:
+                matched = case != SA_CASE and paired(a, b, is_mms)
             delta_cd = relative(a, b, "cd") if matched else ""
             delta_cl = float(b["cl"]) - float(a["cl"]) if matched and a.get("cl") and b.get("cl") else ""
             ratio_iter = b["iter"] / a["iter"] if matched else ""
@@ -159,11 +172,22 @@ def export(root, out):
             ratio_time = ""
             if timed and matched and same_job(a, b) and float(a["seconds"]) > 0:
                 ratio_time = (float(b["seconds"]) / b["iter"]) / (float(a["seconds"]) / a["iter"])
-            if not timed or not same_job(a, b):
+            if not staged and (not timed or not same_job(a, b)):
                 a.pop("seconds", None)
                 b.pop("seconds", None)
             gate = "pending"
-            if b["status"] in ("stall", "diverged") and a["status"] != b["status"]:
+            if staged:
+                if a["status"] == "target" and b["status"] == "failed":
+                    gate = "fail: arm not at target"
+                elif not matched or refs["plain"]["status"] == "missing":
+                    gate = "unresolved"
+                elif ratio_iter > 1.25:
+                    gate = "iteration limit exceeded"
+                else:
+                    gate = "reported"
+            elif case == SA_CASE:
+                gate = "unresolved"
+            elif b["status"] in ("stall", "diverged") and a["status"] != b["status"]:
                 gate = "new " + b["status"]
             elif matched:
                 gate = "pass"
@@ -181,9 +205,24 @@ def export(root, out):
                     gate = "MMS error tolerance exceeded"
             row = [case, mesh, variant, matched, "" if delta_cd == "" else 100 * delta_cd,
                    delta_cl, ratio_iter, ratio_time, gate]
-            writer.writerow(row + [res.get(field, "") for res in (a, b) for field in fields])
+            pair_rows.append(row + [res.get(field, "") for res in (a, b) for field in fields])
+            if staged:
+                staged_rows.append(dict(case=case, mesh=mesh, variant=variant, staged=True, gate=gate,
+                                        topology="original" if variant.endswith("_orig") else "simplex",
+                                        level=int(mesh.split("x", 1)[0]), pair_index=len(pair_rows) - 1,
+                                        sources={"arm": b, **refs}))
             if is_mms:
                 mms[case, int(mesh[1:])] = (matched, a, b)
+        if staged_rows:
+            labels = apply_closed_drag_gate(staged_rows)
+            for row in staged_rows:
+                pair_rows[row["pair_index"]][8] = row["gate"]
+            with (out / "t4_drag.csv").open("w", newline="") as drag:
+                report = csv.DictWriter(drag, ("case", "mesh", "topology", "variant", "gate", *drag_columns(labels)),
+                                        extrasaction="ignore")
+                report.writeheader()
+                report.writerows(row for row in staged_rows if "arm_drag_status" in row)
+        writer.writerows(pair_rows)
     with (out / "mms_orders.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(("family", "levels", "matched", "base_rho", "es4_rho", "base_rhoe", "es4_rhoe", "gate"))
@@ -344,6 +383,16 @@ RESIDUAL_COLUMNS = {
     "RMS_MOMENTUM-X": "rms[RhoU]", "RMS_MOMENTUM-Y": "rms[RhoV]", "RMS_MOMENTUM-Z": "rms[RhoW]",
     "RMS_NU_TILDE": "rms[nu]",
 }
+RAMP_STAGES = ("s1", "s2", "s3")
+SA_CASE = "T4_naca_a10"
+RAMP_SETTLE_SECONDS = 3600
+RAMP_STATUS = ("variant", "tag", "rc", "seconds", "ranks", "job", "binary_sha256",
+               "iterations", "outcome", "terminal_stage", "started_ns", "reason")
+COEFFICIENT_COLUMNS = {
+    "DRAG": "CD", "LIFT": "CL", "SIDEFORCE": "CSF", "EFFICIENCY": "CEff", "REFERENCE_FORCE": "RefForce",
+    "MOMENT_X": "CMx", "MOMENT_Y": "CMy", "MOMENT_Z": "CMz", "FORCE_X": "CFx", "FORCE_Y": "CFy", "FORCE_Z": "CFz",
+}
+BAD_RAMP_LOG = re.compile(r"\b(?:NaN|diverged|divergence detected)\b|Interrupt signal received", re.I)
 
 
 def arm_config(run):
@@ -391,7 +440,7 @@ def normalized(cfg, key):
     return tuple(re.findall(r"[^\s,()]+", cfg.get(key, defaults.get(key, ""))))
 
 
-def verify_arm_reference(arm, config, run, cfg, label, tag):
+def verify_arm_reference(arm, config, run, cfg, label, tag, staged=False):
     if arm_mesh(arm, config) != arm_mesh(run, cfg):
         raise ValueError("mesh identity differs")
     keys = config.keys() | cfg.keys()
@@ -407,13 +456,19 @@ def verify_arm_reference(arm, config, run, cfg, label, tag):
         raise ValueError("expected the CHORD_ROW operator")
     if label == "ablation":
         # The archived o85/c85 ES4-off configs were pinned to the first binary in the identity chain.
-        if tag != "85-c9" or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO":
+        if (not staged and tag != "85-c9") or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO":
             raise ValueError("expected the pinned ES4-off ablation configuration")
+    if label == "ablation" or (staged and label == "chord"):
         ignored = ES4_OPTIONS | {"MESH_FILENAME", "SOLUTION_FILENAME"}
+        if staged:
+            ignored.add("JST_ES4_CLOSURE_RECORDS")
         different = {key for key in keys - ignored if not key.startswith("HISTORY_")
                      and normalized(config, key) != normalized(cfg, key)}
         if different or arm_restart(arm, config) != arm_restart(run, cfg):
-            raise ValueError(f"ablation inputs differ outside ES4 and history settings: {', '.join(sorted(different))}")
+            raise ValueError(f"{label} inputs differ outside ES4 and history settings: {', '.join(sorted(different))}")
+    if staged and label == "plain" and (cfg.get("CONV_NUM_METHOD_FLOW") != "JST"
+            or cfg.get("EDGE_FORM_P1", "NO") != "NO" or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO"):
+        raise ValueError("expected the staged plain JST operator")
 
 
 def arm_metadata(run, campaign, mesh, variant):
@@ -438,6 +493,293 @@ def finite_number(value):
         return number if math.isfinite(number) else None
     except (ValueError, TypeError):
         return None
+
+
+def ramp_checkpoint(cfg):
+    ext = ".dat" if cfg.get("READ_BINARY_RESTART", "YES") == "YES" else ".csv"
+    name = cfg.get("RESTART_FILENAME", "restart")
+    if not name or Path(name).name != name or name in (".", ".."):
+        raise ValueError(f"invalid staged restart filename {name!r}")
+    return name if name.endswith(ext) else name + ext
+
+
+def ramp_settings(run):
+    """Validate the stage table before launching or comparing a staged run."""
+    root_tag, root = arm_config(run)
+    if run.parent.name != SA_CASE or root.get("KIND_TURB_MODEL") != "SA" or root.get("SOLVER") != "RANS":
+        raise ValueError(f"{run}: staged start requires the T4 SA case")
+    total = int(root["ITER"])
+    if total <= 800:
+        raise ValueError(f"{run}: chain ITER must exceed 800")
+    stages = []
+    variable = {"CFL_NUMBER", "CFL_ADAPT_PARAM", "ITER", "RESTART_SOL", "SOLUTION_FILENAME"}
+    shared = {"CFL_ADAPT", "RESTART_CFL", "TABULAR_FORMAT", "HISTORY_WRT_FREQ_INNER", "HISTORY_OUTPUT"}
+    for i, stage in enumerate(RAMP_STAGES):
+        tag, cfg = arm_config(run / stage)
+        expected = (10, 50, 200)[i], (50, 200, 1000)[i], (400, 400, total - 800)[i]
+        actual = float(cfg["CFL_NUMBER"]), int(cfg["ITER"])
+        params = tuple(map(float, normalized(cfg, "CFL_ADAPT_PARAM")))
+        if (tag != root_tag or actual != (expected[0], expected[2]) or params != (0.5, 1.1, 1, expected[1], 0.01)
+                or cfg.get("CFL_ADAPT") != "YES" or cfg.get("RESTART_CFL") != "NO"
+                or cfg.get("TABULAR_FORMAT") != "CSV" or cfg.get("HISTORY_WRT_FREQ_INNER") != "1"):
+            raise ValueError(f"{run / stage}: invalid staged CFL, history or ITER settings")
+        baseline = stages[0] if i else root
+        ignored = variable if i else variable | shared
+        if ({k: v for k, v in cfg.items() if k not in ignored}
+                != {k: v for k, v in baseline.items() if k not in ignored}):
+            raise ValueError(f"{run / stage}: settings differ outside the staged options")
+        restart = "RESTART" if cfg.get("READ_BINARY_RESTART", "YES") == "YES" else "RESTART_ASCII"
+        if (restart not in (normalized(cfg, "OUTPUT_FILES") or ("RESTART",))
+                or cfg.get("WRT_RESTART_OVERWRITE", "YES") != "YES"
+                or cfg.get("RESTART_FLOW", "NO") != "NO"
+                or cfg.get("RESTART_SOL") != ("YES" if i else "NO")
+                or (i and cfg.get("SOLUTION_FILENAME") != f"../{RAMP_STAGES[i-1]}/{ramp_checkpoint(stages[-1])}")):
+            raise ValueError(f"{run / stage}: invalid restart handoff settings")
+        stages.append(cfg)
+    return stages
+
+
+def ramp_history(run, cfg):
+    # Keep the actual last CSV record, even when it is malformed or incomplete.
+    name = cfg.get("CONV_FILENAME", "history")
+    path = run / (re.sub(r"\.(?:dat|csv)$", "", name) + ".csv")
+    with path.open(newline="") as stream:
+        reader = csv.reader(stream, skipinitialspace=True, strict=True)
+        header = [field.strip() for field in next(reader, [])]
+        last, iterations = {}, 0
+        try:
+            for row in reader:
+                if not row:
+                    continue
+                last = dict(zip(header, row)) if len(row) == len(header) else {}
+                if "Inner_Iter" in last:
+                    try:
+                        iterations = max(0, int(last["Inner_Iter"]) + 1)
+                    except ValueError:
+                        pass
+        except csv.Error:
+            last = {}
+    return last, iterations
+
+
+def ramp_column(field):
+    residual = field[4:] if field.startswith("REL_") else field
+    group, _, name = residual.partition("_")
+    if group in {"RMS", "MAX", "BGS"}:
+        rms = RESIDUAL_COLUMNS.get("RMS_" + name)
+        if rms:
+            return ("rel" if residual != field else "") + group.lower() + rms[3:]
+    return COEFFICIENT_COLUMNS.get(field, field)
+
+
+def ramp_result(run, cfg, rc):
+    """Use one terminal-history rule for stage transitions and reporting."""
+    result = {"iterations": 0, "outcome": "failed", "reason": "", "last": {}}
+    try:
+        last, count = ramp_history(run, cfg)
+        result.update(last=last, iterations=count)
+        iterations = int(last["Inner_Iter"]) + 1
+        cap = int(cfg["ITER"])
+        if rc:
+            raise ValueError(f"solver exit {rc}")
+        if BAD_RAMP_LOG.search((run / "run.log").read_text(errors="replace")):
+            raise ValueError("solver interrupted or diverged")
+        if not 0 < iterations <= cap:
+            raise ValueError("invalid terminal iteration")
+        fields = normalized(cfg, "CONV_FIELD") or ("RMS_DENSITY",)
+        meets = []
+        for field in fields:
+            column = ramp_column(field)
+            cauchy = f"Cauchy[{column}]"
+            value = finite_number(last.get(column))
+            if field in COEFFICIENT_COLUMNS or cauchy in last:
+                eps = float(cfg.get("CONV_CAUCHY_EPS", "1e-10"))
+                estimate = finite_number(last.get(cauchy))
+                if estimate is None:
+                    raise ValueError(f"invalid Cauchy history for {field}")
+                meets.append(estimate < eps
+                             and iterations - 1 >= int(cfg.get("CONV_CAUCHY_ELEMS", "100")))
+            else:
+                meets.append(value is not None and value <= float(cfg.get("CONV_RESIDUAL_MINVAL", "-14")))
+            if value is None:
+                raise ValueError(f"invalid convergence field {field}")
+        if any(finite_number(last.get(key)) is None for key in ("rms[Rho]", "CD", "CL")):
+            raise ValueError("invalid residual or force history")
+        if all(meets) and iterations - 1 >= max(1, int(cfg.get("CONV_STARTITER", "5"))):
+            result["outcome"] = "target"
+        elif iterations == cap:
+            result["outcome"] = "cap"
+        else:
+            raise ValueError("solver exited before cap without reaching target")
+    except (OSError, ValueError, KeyError, csv.Error) as error:
+        result["reason"] = f"solver exit {rc}" if rc else str(error)
+    return result
+
+
+def fresh_checkpoint(run, cfg, started_ns):
+    path = run / ramp_checkpoint(cfg)
+    try:
+        stat = path.stat()
+        if path.is_file() and not path.is_symlink() and stat.st_size and stat.st_mtime_ns > started_ns:
+            return path
+    except FileNotFoundError:
+        pass
+    raise ValueError(f"{path}: missing or stale checkpoint")
+
+
+def ramp_preflight(run):
+    stages = ramp_settings(run)
+    for name in (*RAMP_STAGES, "settle"):
+        directory = run / name
+        if directory.is_symlink() or set(path.name for path in directory.iterdir()) != {"config.cfg"}:
+            raise ValueError(f"{directory}: expected a fresh stage directory")
+        if not (directory / "config.cfg").is_file() or (directory / "config.cfg").is_symlink():
+            raise ValueError(f"{directory}: missing regular stage config")
+    for name in ("run.log", "es4_status.csv", "DONE", "ENDED"):
+        if (run / name).exists() or (run / name).is_symlink():
+            raise ValueError(f"{run}: existing ramp results")
+    tag, cfg = arm_config(run / "settle")
+    if tag != arm_config(run)[0] or any(cfg.get(key) != value for key, value in {
+            "ITER": "100", "CONV_STARTITER": "100", "RESTART_SOL": "YES",
+            "SOLUTION_FILENAME": f"../s3/{ramp_checkpoint(stages[-1])}"}.items()):
+        raise ValueError(f"{run / 'settle'}: invalid continuation config")
+    return stages
+
+
+def write_ramp_status(run, metadata):
+    with (run / "es4_status.csv").open("x", newline="") as stream:
+        writer = csv.DictWriter(stream, RAMP_STATUS, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerow(metadata)
+    (run / ("DONE" if metadata["outcome"] in {"target", "cap"} else "ENDED")).touch()
+
+
+def launch_ramp_solver(run, command, seconds):
+    with (run / "run.log").open("x") as log:
+        if seconds < 0.000001:
+            return 124
+        return subprocess.run(["timeout", "--kill-after=5", f"{seconds:.6f}", *command], cwd=run,
+                              stdout=log, stderr=subprocess.STDOUT).returncode
+
+
+def run_ramp(run, command, limit, metadata):
+    stages = ramp_preflight(run)
+    if stages[0].get("JST_ES4_CLOSURE_JACOBIAN") == "YES" and metadata["ranks"] != "1":
+        raise ValueError("JST_ES4_CLOSURE_JACOBIAN requires one rank")
+    deadline = time.monotonic() + limit
+    counts, elapsed = [], []
+    terminal = {}
+    for stage, cfg in zip(RAMP_STAGES, stages):
+        if terminal:
+            try:
+                previous = RAMP_STAGES.index(terminal["terminal_stage"])
+                fresh_checkpoint(run / RAMP_STAGES[previous], stages[previous], terminal["started_ns"])
+            except ValueError as error:
+                terminal.update(outcome="failed", reason=str(error))
+                break
+        directory = run / stage
+        started_ns, start = time.time_ns(), time.monotonic()
+        if terminal and start >= deadline:
+            terminal.update(outcome="failed", reason="chain wall-time budget exhausted")
+            break
+        rc = launch_ramp_solver(directory, command, deadline - start)
+        seconds = round(time.monotonic() - start, 6)
+        result = ramp_result(directory, cfg, rc)
+        if result["outcome"] in {"target", "cap"}:
+            try:
+                fresh_checkpoint(directory, cfg, started_ns)
+            except ValueError as error:
+                result.update(outcome="failed", reason=str(error))
+        if stage == RAMP_STAGES[-1] and result["outcome"] == "cap":
+            result.update(outcome="miss", reason="chain cap reached without target")
+        terminal = dict(metadata, **result, rc=rc, seconds=f"{seconds:.6f}",
+                        terminal_stage=stage, started_ns=started_ns)
+        write_ramp_status(directory, terminal)
+        counts.append(result["iterations"])
+        elapsed.append(seconds)
+        if result["outcome"] != "cap":
+            break
+    write_ramp_status(run, dict(terminal, seconds=f"{math.fsum(elapsed):.6f}", iterations=sum(counts)))
+    if terminal["outcome"] != "target":
+        print(f"{run / terminal['terminal_stage']}: {terminal['reason']}", file=sys.stderr)
+    return terminal["outcome"] == "target"
+
+
+def settle_ramp(run, command):
+    status, = table(run / "es4_status.csv")
+    stage = status["terminal_stage"]
+    if stage not in RAMP_STAGES or status["outcome"] != "target":
+        raise ValueError(f"{run}: no terminal target for settle")
+    directory = run / "settle"
+    _, cfg = arm_config(run / stage)
+    try:
+        checkpoint = fresh_checkpoint(run / stage, cfg, int(status["started_ns"]))
+        config = directory / "config.cfg"
+        text, count = re.subn(r"(?m)^[ \t]*SOLUTION_FILENAME[ \t]*=.*$",
+                              lambda _: f"SOLUTION_FILENAME= ../{stage}/{checkpoint.name}", config.read_text())
+        if count != 1:
+            raise ValueError(f"{config}: expected one SOLUTION_FILENAME")
+        config.write_text(text)
+        rc = launch_ramp_solver(directory, command, RAMP_SETTLE_SECONDS)
+        _, settle_cfg = arm_config(directory)
+        result = ramp_result(directory, settle_cfg, rc)
+        complete = result["outcome"] == "cap"
+        if not complete:
+            print(f"{directory}: {result['reason']}", file=sys.stderr)
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        complete = False
+    (directory / ("DONE" if complete else "ENDED")).touch()
+    return complete
+
+
+def ramp_endpoint(run, cfg):
+    info = {"status": "pending", "target": float(cfg.get("CONV_RESIDUAL_MINVAL", "-14"))}
+    path = run / "es4_status.csv"
+    if not path.is_file():
+        return info
+    try:
+        root, = table(path)
+        terminal = root["terminal_stage"]
+        end = RAMP_STAGES.index(terminal)
+        configs = ramp_settings(run)
+        counts, seconds = [], []
+        state = "failed"
+        for stage, stage_cfg in zip(RAMP_STAGES[:end + 1], configs):
+            directory = run / stage
+            metadata, = table(directory / "es4_status.csv")
+            for key in ("variant", "tag", "ranks", "job", "binary_sha256"):
+                if not root[key] or metadata[key] != root[key]:
+                    raise ValueError(f"{directory}: inconsistent runner metadata")
+            result = ramp_result(directory, stage_cfg, int(metadata["rc"]))
+            elapsed = float(metadata["seconds"])
+            counts.append(result["iterations"])
+            seconds.append(elapsed)
+            if not math.isfinite(elapsed) or elapsed < 0 or int(metadata["iterations"]) != counts[-1]:
+                raise ValueError(f"{directory}: inconsistent stage accounting")
+            if stage != terminal:
+                if result["outcome"] != "cap" or metadata["outcome"] != "cap" or not (directory / "DONE").is_file():
+                    raise ValueError(f"{directory}: chain advanced without a valid cap exit")
+            elif (root["outcome"] == metadata["outcome"] == result["outcome"] == "target"
+                  and (run / "DONE").is_file() and (directory / "DONE").is_file()):
+                state = "target"
+        tag, _ = arm_config(run)
+        if (root["tag"] != tag or root["variant"] != run.name.split("__", 1)[0]
+                or root["rc"] != metadata["rc"] or root["started_ns"] != metadata["started_ns"]
+                or sum(counts) != int(root["iterations"])
+                or not math.isclose(math.fsum(seconds), float(root["seconds"]), abs_tol=0.000001)):
+            raise ValueError(f"{run}: inconsistent aggregate status")
+        last = result["last"]
+        info.update(root, status=state, iter=sum(counts), iter_cap=int(cfg["ITER"]), tag=tag,
+                    done=state == "target", **{key: last.get(column, "") for key, column in (
+                        ("rho", "rms[Rho]"), ("cd", "CD"), ("cl", "CL"),
+                        ("final_avg_cfl", "Avg CFL"), ("final_max_cfl", "Max CFL"))})
+        info["conv_field"] = " ".join(normalized(stage_cfg, "CONV_FIELD") or ("RMS_DENSITY",))
+        info["conv_start"] = int(stage_cfg.get("CONV_STARTITER", "5"))
+        info["target"] = float(stage_cfg.get("CONV_RESIDUAL_MINVAL", "-14"))
+    except (OSError, ValueError, KeyError, IndexError, csv.Error) as error:
+        info.update(status="missing", reason=str(error))
+    return info
 
 
 def classify_arm(info, last, log):
@@ -497,6 +839,8 @@ def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
     info = {"path": str(run.resolve()), "status": "missing"}
     try:
         tag, cfg = arm_config(run)
+        if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+            return {**info, **ramp_endpoint(run, cfg)}
         if arm is not None:
             verify_arm_reference(arm, config, run, cfg, label, tag)
         metadata = arm_metadata(run, campaign, mesh, variant)
@@ -511,6 +855,71 @@ def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
         info["reason"] = str(error)
     return info
+
+
+def ramp_manifest_row(run, variant):
+    family = run.parents[1].name
+    phase = "P2" if family == "cases_es4" else family[len("cases_es4_"):]
+    manifest = run.parents[3] / "jobs" / f"es4_runs_{phase}.txt"
+    mesh = run.name.split("__", 1)[1]
+    key = [run.parent.name, mesh, variant]
+    rows = [row for row in map(str.split, manifest.read_text().splitlines()) if row[:3] == key]
+    if len(rows) != 1 or len(rows[0]) < 6:
+        raise ValueError(f"{manifest}: expected one staged row for {' '.join(key)}")
+    ranks, limit, *pins = rows[0][3:]
+    if phase != "P2":
+        tag, pins = pins[0], pins[1:]
+        if tag != arm_config(run)[0]:
+            raise ValueError(f"{manifest}: tag differs from {run}/config.cfg")
+    return ranks, limit, pins
+
+
+def ramp_references(run, cfg, variant, info, roles):
+    missing = {role: {"status": "missing"} for role in roles}
+    try:
+        ranks, limit, tokens = ramp_manifest_row(run, variant)
+        pins = dict(token.split("=", 1) for token in tokens)
+        if (set(pins) != set(roles) or len(tokens) != len(pins) or len(set(pins.values())) != len(pins)
+                or any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in pins.values())):
+            raise ValueError("invalid explicit T4 reference pins")
+        if info.get("ranks") != ranks:
+            raise ValueError("staged arm ranks differ from the manifest or are unavailable")
+        if run.parents[1].name == "cases_es4" and pins["ablation"] != variant:
+            raise ValueError("P2 ablation pin must name the ES4-off twin")
+        arm_table = ramp_settings(run)
+    except (OSError, ValueError, KeyError) as error:
+        return {role: dict(endpoint, reason=str(error)) for role, endpoint in missing.items()}
+
+    mesh = run.name.split("__", 1)[1]
+    for role, name in pins.items():
+        ref = run.with_name(f"{name}__{mesh}")
+        source = missing[role]
+        source["path"] = str(ref)
+        try:
+            tag, ref_cfg = arm_config(ref)
+            verify_arm_reference(run, cfg, ref, ref_cfg, role, tag, staged=True)
+            conv_defaults = {"RCM_NUM_SEEDS": "1", "CONV_STARTITER": "5",
+                             "CONV_CAUCHY_ELEMS": "100", "CONV_CAUCHY_EPS": "1e-10"}
+            if (tag != info["tag"]
+                    or any(float(cfg.get(k, d)) != float(ref_cfg.get(k, d)) for k, d in conv_defaults.items())
+                    or [(s["CFL_NUMBER"], s["CFL_ADAPT_PARAM"], s["ITER"]) for s in ramp_settings(ref)]
+                    != [(s["CFL_NUMBER"], s["CFL_ADAPT_PARAM"], s["ITER"]) for s in arm_table]):
+                raise ValueError("reference campaign settings differ")
+            ref_ranks, ref_limit, ref_pins = ramp_manifest_row(ref, name)
+            # The ablation in an ordinary P2 pair shares its manifest row with the ES4 twin.
+            if (ref_ranks, ref_limit) != (ranks, limit) or (ref_pins != ["reference"] and
+                    (run.parents[1].name != "cases_es4" or role != "ablation" or name != variant)):
+                raise ValueError("reference manifest allocation or role differs")
+            endpoint = ramp_endpoint(ref, ref_cfg)
+            if endpoint["status"] in {"pending", "missing"}:
+                raise ValueError(endpoint.get("reason", "staged reference results unavailable"))
+            if (endpoint["variant"] != name or endpoint["ranks"] != ranks
+                    or endpoint["binary_sha256"] != info["binary_sha256"] or not same_arm_target(info, endpoint)):
+                raise ValueError("reference runner metadata or convergence criteria differ")
+            source.update(endpoint)
+        except (OSError, ValueError, KeyError, IndexError, csv.Error) as error:
+            source["reason"] = str(error)
+    return missing
 
 
 def arm_references(arm, config, mesh, variant):
@@ -615,7 +1024,7 @@ T4_DRAG_MESHES = ("225x65", "449x129", "897x257")
 def drag_triplet(rows, source):
     if not all(mesh in rows for mesh in T4_DRAG_MESHES):
         return {"drag_status": "unresolved"}
-    endpoints = [rows[mesh]["sources"][source] for mesh in T4_DRAG_MESHES]
+    endpoints = [rows[mesh]["sources"].get(source, {"status": "missing"}) for mesh in T4_DRAG_MESHES]
     values = [finite_number(endpoint.get("cd")) for endpoint in endpoints]
     if any(endpoint["status"] != "target" for endpoint in endpoints) or None in values:
         return {"drag_status": "unresolved"}
@@ -631,8 +1040,14 @@ def drag_triplet(rows, source):
     return dict(drag_status="valid", drag_order=math.log2(ratio), drag_limit=limit, drag_error=abs(fine - limit))
 
 
+def drag_columns(labels):
+    return (tuple(f"{label}_drag_{metric}" for label in labels for metric in ("status", "order", "limit", "error"))
+            + tuple(f"{label}_drag_spread" for label in labels))
+
+
 def apply_closed_drag_gate(rows):
-    labels = ("arm", "ablation", "chord")
+    labels = tuple(label for label in ("arm", "ablation", "chord", "plain") if any(
+        label in row["sources"] and (label != "plain" or row["staged"]) for row in rows))
     for case in {row["case"] for row in rows if row["case"].startswith("T4_")}:
         groups = {topology: {row["mesh"]: row for row in rows
                             if row["case"] == case and row["topology"] == topology}
@@ -643,7 +1058,7 @@ def apply_closed_drag_gate(rows):
         fine = [group.get(T4_DRAG_MESHES[-1]) for group in groups.values()]
         if all(fine):
             for label in labels:
-                endpoints = [row["sources"][label] for row in fine]
+                endpoints = [row["sources"].get(label, {"status": "missing"}) for row in fine]
                 cds = [finite_number(endpoint.get("cd")) for endpoint in endpoints]
                 if None not in cds and all(endpoint["status"] == "target" for endpoint in endpoints):
                     spread[label] = abs(cds[0] - cds[1])
@@ -667,6 +1082,7 @@ def apply_closed_drag_gate(rows):
                     ("drag_error", arm["drag_error"], off["drag_error"]),
                     ("drag_spread", spread["arm"], spread["ablation"])) if actual > 1.10 * reference]
                 row["gate"] = "fail: " + ", ".join(failures) if failures else "pass"
+    return labels
 
 
 def arm_gate(row, finest):
@@ -702,24 +1118,58 @@ def arm_record(run):
     if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED":
         mesh = re.sub(r"^(\d+)-(\d+)$", r"\1x\2", mesh)
     arm = arm_row(run, "arm", mesh, variant)
-    references = dict(arm_references(run, config, mesh, variant))
-    plain = references["plain"]
+    staged = case == SA_CASE and (run / "s1" / "config.cfg").is_file()
+    if case == SA_CASE:
+        roles = ("plain", "ablation", "chord") if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" else ("plain", "ablation")
+        references = (ramp_references(run, config, variant, arm, roles) if staged else
+                      {role: {"status": "missing", "reason": "staged T4 reference required"} for role in roles})
+    else:
+        references = dict(arm_references(run, config, mesh, variant))
+    comparison = references["chord"] if staged and "chord" in references else references["plain"]
     ratio_fields = {"rho_ratio": "err_rho", "rhoe_ratio": "err_rhoe", "cf_ratio": "cf_abs_percent"}
-    metrics = {field: arm_ratio(arm, plain, metric) for field, metric in ratio_fields.items()}
-    drag = arm_ratio(arm, plain, "cd")
-    lift_a, lift_p = (finite_number(source.get("cl")) for source in (arm, plain))
+    metrics = {field: arm_ratio(arm, comparison, metric) for field, metric in ratio_fields.items()}
+    drag = arm_ratio(arm, comparison, "cd")
+    lift_a, lift_p = (finite_number(source.get("cl")) for source in (arm, comparison))
     metrics.update(
         cd_relative_error=None if drag is None else abs(drag - 1),
         cl_delta=None if lift_a is None or lift_p is None else lift_a - lift_p,
-        iteration_ratio=arm_ratio(arm, plain, "iter") if arm["status"] == plain["status"] == "target" else None,
+        iteration_ratio=arm_ratio(arm, comparison, "iter") if arm["status"] == comparison["status"] == "target" else None,
     )
     return dict(case=case, mesh=mesh, topology=topology, variant=variant,
                 es4_variant=config.get("JST_ES4_VARIANT", "NONE"), settled=arm_settled(run, arm, case),
-                sources={"arm": arm, **references}, **metrics)
+                staged=staged, sources={"arm": arm, **references}, **metrics)
+
+
+def staged_arm_gate(row, finest):
+    sources = row["sources"]
+    arm = sources["arm"]
+    closed = row["es4_variant"] == "CHORD_ROW_CLOSED"
+    references = [sources[label] for label in (("chord", "ablation") if closed else ("plain", "ablation"))]
+    if arm["status"] in {"missing", "pending"} or any(s["status"] == "missing" for s in references):
+        return "unresolved"
+    if arm["status"] != "target" and any(s["status"] == "target" for s in references):
+        return "fail: arm not at target"
+    if arm["status"] != "target" or any(s["status"] != "target" for s in references):
+        return "unresolved"
+    if not closed and finest and row["iteration_ratio"] > 1.10:
+        return "fail: iter"
+    return "reported"
 
 
 def export_campaign_arm(root, out):
-    rows = [arm_record(config.parent) for config in sorted(root.glob("*/*/config.cfg"))]
+    rows = []
+    for config in sorted(root.glob("*/*/config.cfg")):
+        run = config.parent
+        if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+            variant = run.name.split("__", 1)[0]
+            try:
+                _, _, pins = ramp_manifest_row(run, variant)
+            except ValueError:
+                # Only rows scheduled in this manifest can contribute to promotion.
+                continue
+            if pins == ["reference"]:
+                continue
+        rows.append(arm_record(run))
     if not rows:
         raise ValueError(f"{root}: no campaign arm configs")
     finest = {}
@@ -730,9 +1180,13 @@ def export_campaign_arm(root, out):
             finest[key] = max(finest.get(key, 0), level)
         row["key"], row["level"] = key, level
     for row in rows:
-        row["gate"] = arm_gate(row, row["level"] == finest.get(row["key"]))
+        finest_row = row["level"] == finest.get(row["key"])
+        row["gate"] = (staged_arm_gate(row, finest_row) if row["staged"] else
+                       "unresolved" if row["case"] == SA_CASE else arm_gate(row, finest_row))
     closed_viscous = [row for row in rows if row["es4_variant"] == "CHORD_ROW_CLOSED" and "chord" in row["sources"]]
-    apply_closed_drag_gate(closed_viscous)
+    staged_rows = [row for row in rows if row["staged"]]
+    drag_rows = [row for row in closed_viscous if not row["staged"]] + staged_rows
+    drag_labels = apply_closed_drag_gate(drag_rows)
     columns = ("case", "mesh", "topology", "variant", "es4_variant", "settled", "gate", "iteration_ratio", "rho_ratio",
                "rhoe_ratio", "cf_ratio", "cd_relative_error", "cl_delta")
     labels = ("arm", "plain", "ablation", "e0")
@@ -740,9 +1194,9 @@ def export_campaign_arm(root, out):
     if closed_viscous:
         labels += ("chord",)
         fields += ("wall_slip_rms",)
-        columns += tuple(f"{label}_drag_{metric}" for label in ("arm", "ablation", "chord")
-                         for metric in ("status", "order", "limit", "error"))
-        columns += ("arm_drag_spread", "ablation_drag_spread", "chord_drag_spread")
+    if staged_rows:
+        fields += ("seconds", "terminal_stage", "outcome")
+    columns += drag_columns(drag_labels)
     out.mkdir(parents=True, exist_ok=True)
     dest = out / "campaign_arm.csv"
     with dest.open("w", newline="") as stream:
@@ -776,10 +1230,13 @@ def export_campaign_arm(root, out):
 
 
 def main():
+    if sys.argv[1:2] == ["--ramp"]:
+        ramp_cli(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--arm", action="store_true", help="join a campaign arm to its archived references")
+    parser.add_argument("--arm", action="store_true", help="join a campaign arm to its references")
     args = parser.parse_args()
     if not args.cases.is_dir():
         sys.exit(f"Missing case tree {args.cases}")
@@ -796,6 +1253,30 @@ def main():
             parser.exit(1, f"diagnostic metrics require es4diag.py and numpy on PYTHONPATH: {error}\n")
     else:
         export(args.cases, args.output)
+
+
+def ramp_cli(args):
+    action, path, *parameters = args
+    run = Path(path).resolve()
+    try:
+        if action == "check":
+            ramp_preflight(run)
+            return
+        if action == "run":
+            binary, limit, variant, tag, ranks, job, sha = parameters
+            metadata = dict(variant=variant, tag=tag, ranks=ranks, job=job, binary_sha256=sha)
+        else:
+            binary, ranks = parameters
+        command = ["mpirun", "-n", ranks, "--bind-to", "none", str(Path(binary).resolve()), "config.cfg"]
+        if action == "run":
+            success = run_ramp(run, command, int(limit), metadata)
+        elif action == "settle":
+            success = settle_ramp(run, command)
+        else:
+            raise ValueError(f"unknown staged runner action {action}")
+        sys.exit(0 if success else 1)
+    except (OSError, ValueError, KeyError, IndexError, csv.Error) as error:
+        sys.exit(f"extract_es4.py: {error}")
 
 
 if __name__ == "__main__":

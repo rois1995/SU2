@@ -47,7 +47,7 @@ if ((${#arm_options[@]})); then
 fi
 
 check_arm_allocation() {
-  local cfg=$1 slots=$2 closed=
+  local cfg=$1 slots=$2 reference=${3:-} closed=
   if awk -F= '
       { sub(/%.*/, "") }
       $1 ~ /^[[:space:]]*JST_ES4_VARIANT[[:space:]]*$/ &&
@@ -56,7 +56,7 @@ check_arm_allocation() {
     closed=yes
   fi
   if { [[ $closed ]] && ((${#arm_options[@]} == 0)); } ||
-     { ((${#arm_options[@]})) && [[ ! $closed || $slots != "${arm_options[3]}" ]]; }; then
+     { ((${#arm_options[@]})) && [[ ( ! $closed && $reference != reference ) || $slots != "${arm_options[3]}" ]]; }; then
     echo "CHORD_ROW_CLOSED requires --variant CHORD_ROW_CLOSED --slots 1 or 10 and matching manifest slots: $cfg" >&2
     exit 1
   fi
@@ -68,7 +68,9 @@ if [[ $action == submit ]]; then
   sa_jobs=()
   while read -r case mesh variant slots limit extra; do
     if [[ $campaign_arm ]]; then
-      check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots"
+      reference=
+      if [[ $case == T4_naca_a10 && $extra == *" reference" ]]; then reference=reference; fi
+      check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots" "$reference"
     fi
     hold=()
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
@@ -115,15 +117,28 @@ names=("$variant" "${variant}_es4")
 if [[ $phase == bitwise_* && ! $labelled ]]; then
   names=("b0_$variant" "b1_$variant" "b2_$variant" "b3_$variant")
 fi
-if [[ $diagpairs || $labelled || $campaign_arm ]]; then
-  row=$(awk -v c="$case" -v m="$mesh" -v p="$variant" '
+staged=
+if [[ $case == T4_naca_a10 && ( $phase == P2 || $campaign_arm ) ]]; then
+  staged=yes
+  # The stage chain lives in the campaign extractor (qsub runs this script from the SGE spool directory).
+  ramp_helper="$study/jobs/extract_es4.py"
+  if [[ ! -f $ramp_helper ]]; then ramp_helper="$(dirname -- "$(realpath "$0")")/extract_es4.py"; fi
+  ramp_helper=$(realpath "$ramp_helper")
+fi
+manifest_row() {
+  awk -v c="$case" -v m="$mesh" -v p="$variant" '
     $1==c && $2==m && $3==p { print; ++matches }
     END { if (matches != 1) exit 1 }
-  ' "$manifest")
+  ' "$manifest"
+}
+if [[ $diagpairs || $labelled || $campaign_arm ]]; then
+  row=$(manifest_row)
   read -r _ _ _ slots expected_limit arms <<< "$row"
   if [[ $campaign_arm ]]; then
     names=("$variant")
+    arm_ref=
     arm_tag=$arms
+    if [[ $staged ]]; then read -r arm_tag arm_ref <<< "$arms"; fi
     if [[ ! $arm_tag =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ||
           ! $slots =~ ^[1-9][0-9]*$ || ! $expected_limit =~ ^[1-9][0-9]*$ ||
           ${NSLOTS:-} != "$slots" || $limit != "$expected_limit" ]]; then
@@ -156,6 +171,16 @@ if [[ $diagpairs || $labelled || $campaign_arm ]]; then
     done
   fi
 fi
+if [[ $staged && $phase == P2 ]]; then
+  row=$(manifest_row)
+  read -r _ _ _ slots expected_limit role <<< "$row"
+  if [[ ! $slots =~ ^[1-9][0-9]*$ || ! $expected_limit =~ ^[1-9][0-9]*$ ||
+        ${NSLOTS:-1} != "$slots" || $limit != "$expected_limit" ]]; then
+    echo "Invalid staged P2 manifest row or allocation for $variant" >&2
+    exit 1
+  fi
+  if [[ $role == reference ]]; then names=("$variant"); fi
+fi
 for name in "${names[@]}"; do
   dir="$base/${name}__${mesh}"
   if [[ $diagpairs ]]; then
@@ -169,7 +194,7 @@ for name in "${names[@]}"; do
     }
   fi
   if [[ $campaign_arm ]]; then
-    check_arm_allocation "$dir/config.cfg" "$slots"
+    check_arm_allocation "$dir/config.cfg" "$slots" "$arm_ref"
     tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/config.cfg")
     [[ $tag == "$arm_tag" && ! -e $dir/DONE && ! -e $dir/ENDED ]] || {
       echo "Unexpected campaign tag or existing results: $dir" >&2; exit 1;
@@ -186,6 +211,7 @@ for name in "${names[@]}"; do
     echo "Missing config or existing results in $dir" >&2
     exit 1
   }
+  if [[ $staged ]]; then python3 "$ramp_helper" --ramp check "$dir"; fi
 done
 
 failed=0
@@ -209,6 +235,12 @@ for name in "${names[@]}"; do
   ranks=${NSLOTS:-1}
   if [[ $phase == bitwise_*r1 ]]; then ranks=1; fi
   if [[ $phase == bitwise_*r2 ]]; then ranks=2; fi
+  if [[ $staged ]]; then
+    if ! python3 "$ramp_helper" --ramp run "$PWD" "$bin" "$limit" "$name" "$tag" "$ranks" "${JOB_ID:-manual}" "${sha%% *}"; then
+      failed=1
+    fi
+    continue
+  fi
   start=$(date +%s.%N)
   rc=0
   timeout "$limit" mpirun -n "$ranks" --bind-to none "$bin" config.cfg > run.log 2>&1 || rc=$?
@@ -218,7 +250,14 @@ for name in "${names[@]}"; do
     "$name" "$tag" "$rc" "$seconds" "$ranks" "${JOB_ID:-manual}" "${sha%% *}" > es4_status.csv
   if ((rc == 0)); then touch DONE; else touch ENDED; failed=1; fi
 done
-if [[ $diagpairs || $campaign_arm && ( $case == T2_* || $case == T4_* ) ]]; then
+if [[ $staged ]]; then
+  for name in "${names[@]}"; do
+    dir="$base/${name}__${mesh}"
+    [[ -f $dir/DONE ]] || continue
+    tag=$(sed -n '1s/.*binary tag p1v\/\([^ ]*\).*/\1/p' "$dir/config.cfg")
+    if ! python3 "$ramp_helper" --ramp settle "$dir" "$study/bin/$tag/bin/SU2_CFD" "$ranks"; then failed=1; fi
+  done
+elif [[ $diagpairs || $campaign_arm && ( $case == T2_* || $case == T4_* ) ]]; then
   # Continue only after every timed arm has run, keeping continuation work out of the timings.
   for name in "${names[@]}"; do
     dir="$base/${name}__${mesh}"
