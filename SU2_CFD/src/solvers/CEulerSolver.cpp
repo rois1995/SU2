@@ -56,19 +56,8 @@ namespace {
 bool IsJSTWeakWall(unsigned short kind) { return kind == HEAT_FLUX || kind == ISOTHERMAL; }
 }  // namespace
 
-const char* CEulerSolver::GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config,
-                                                           int ranks) {
+const char* CEulerSolver::GetEntropyFourthClosedSetupError(const CConfig& config, int ranks) {
   if (ranks > 1 && config.GetJST_ES4_Closure_Jacobian()) return "closure Jacobian requires one MPI rank";
-  if (config.GetJST_Weak_Wall_Diss()) {
-    int localWall = 0;
-    for (auto marker = 0u; marker < geometry.GetnMarker(); ++marker)
-      localWall |= IsJSTWeakWall(config.GetMarker_All_KindBC(marker)) && geometry.GetnVertex(marker) > 0;
-    int wall = localWall;
-    if (ranks > 1)
-      SU2_MPI::Allreduce(&localWall, &wall, 1, MPI_INT, MPI_MAX, SU2_MPI::GetComm());
-    if (wall)
-      return "CHORD_ROW_CLOSED with JST_WEAK_WALL_DISSIPATION= YES cannot run on a mesh with weak-wall nodes.";
-  }
   return nullptr;
 }
 
@@ -78,7 +67,7 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
   SU2_ZONE_SCOPED
 
   if (config->GetJST_Entropy_Fourth(iMesh) && config->GetJST_ES4_Variant() == ES4_VARIANT::CHORD_ROW_CLOSED) {
-    if (const auto* error = GetEntropyFourthClosedSetupError(*geometry, *config, size))
+    if (const auto* error = GetEntropyFourthClosedSetupError(*config, size))
       SU2_MPI::Error(error, CURRENT_FUNCTION);
   }
 
@@ -2756,6 +2745,14 @@ P1PairJST::Node CEulerSolver::JSTNode(const CGeometry& geometry, unsigned long p
   return N;
 }
 
+su2double CEulerSolver::EntropyFourthTrueEdgeRadius(const CGeometry& geometry, unsigned long edge,
+                                                    bool aligned, bool projected) const {
+  const auto i = geometry.edges->GetNode(edge, 0), k = geometry.edges->GetNode(edge, 1);
+  const auto* normal = aligned ? geometry.edges->GetFormNormal()[edge] : geometry.edges->GetNormal(edge);
+  return P1PairJST::TrueEdgeRadius(nDim, P1SplitJSTNodes[i], P1SplitJSTNodes[k], normal, projected,
+                                   geometry.nodes->GetCoord(i), geometry.nodes->GetCoord(k));
+}
+
 void CEulerSolver::SetEntropyFourthWeights(const CGeometry& geometry, const CConfig& config,
                                            const CVariable* turbMatched) {
   SU2_ZONE_SCOPED
@@ -2788,9 +2785,7 @@ void CEulerSolver::SetEntropyFourthWeights(const CGeometry& geometry, const CCon
     if (i >= nPointDomain && k >= nPointDomain) continue;
     const auto& Ni = P1SplitJSTNodes[i];
     const auto& Nk = P1SplitJSTNodes[k];
-    const auto* normal = aligned ? geometry.edges->GetFormNormal()[e] : geometry.edges->GetNormal(e);
-    const auto radius = P1PairJST::TrueEdgeRadius(nDim, Ni, Nk, normal, projected, geometry.nodes->GetCoord(i),
-                                                geometry.nodes->GetCoord(k));
+    const auto radius = EntropyFourthTrueEdgeRadius(geometry, e, aligned, projected);
     const auto chi = P1PairJST::FourthCoefficient(par, Ni, Nk, radius);
     a = JSTEntropyFourth::CouplingWeight(chi);
     /*--- Reuse end-1 storage until owner rows have consumed the pass-0 coefficients. ---*/
@@ -3097,7 +3092,7 @@ P1BoundaryClosure::EsState CEulerSolver::EntropyFourthState(unsigned long point)
   return state;
 }
 
-void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
+void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry, const CConfig& config) {
   ESFourthClosure.clear();
   const auto& boundary = nodes->ESFourthBoundary;
   const auto& edges = *geometry.edges;
@@ -3136,6 +3131,51 @@ void CEulerSolver::BuildEntropyFourthClosure(const CGeometry& geometry) {
     }
     if (k2 != nPoint) ESFourthClosure.push_back({b, k, k2, a});
   }
+  if (config.GetJST_Weak_Wall_Diss()) BuildEntropyFourthWallClosure(geometry, config);
+}
+
+void CEulerSolver::BuildEntropyFourthWallClosure(const CGeometry& geometry, const CConfig& config) {
+  const auto& edges = *geometry.edges;
+  const auto& points = *geometry.nodes;
+  const bool aligned = config.GetEdge_Form_P1() && config.GetEdge_Form_P1_Diss_Aligned();
+  const bool projected = aligned || config.GetEdge_Diss_Projected();
+  const P1PairJST::Params unmasked{Gamma, config.GetKappa_2nd_Flow(), config.GetKappa_4th_Flow(),
+                                  config.GetCent_Jac_Fix_Factor(), false};
+  vector<std::pair<unsigned long, unsigned long>> wallEdges;
+  for (auto k = 0ul; k < nPointDomain; ++k) {
+    // Like W2, leave masked couplings at boundary corners and tips out of the ghost row.
+    if (nodes->ESFourthBoundary(k) != 0.0 || nodes->JSTWallNode(k) != 0.0) continue;
+    wallEdges.clear();
+    for (const auto e : points.GetEdges(k)) {
+      const auto i = edges.GetNode(e, 0);
+      const auto s = (i == k) ? edges.GetNode(e, 1) : i;
+      if (nodes->JSTWallNode(s) != 0.0) wallEdges.emplace_back(s, e);
+    }
+    // A partition can reorder the one-ring, which would change the direction used to break target ties.
+    std::sort(wallEdges.begin(), wallEdges.end(), [&](const auto& left, const auto& right) {
+      return points.GetGlobalIndex(left.first) < points.GetGlobalIndex(right.first);
+    });
+    su2double g = 0.0, direction[3] = {};
+    for (const auto& wallEdge : wallEdges) {
+      const auto s = wallEdge.first, e = wallEdge.second;
+      su2double t[3];
+      if (!ESFourthDirection(geometry, k, s, t)) continue;
+      const auto& Ni = P1SplitJSTNodes[edges.GetNode(e, 0)];
+      const auto& Nk = P1SplitJSTNodes[edges.GetNode(e, 1)];
+      const auto radius = EntropyFourthTrueEdgeRadius(geometry, e, aligned, projected);
+      const auto a = JSTEntropyFourth::CouplingWeight(P1PairJST::FourthCoefficient(unmasked, Ni, Nk, radius));
+      g += a;
+      for (auto d = 0u; d < nDim; ++d) direction[d] += a * t[d];
+    }
+    if (!(g > 0.0) || !JSTEntropyFourth::IsFinite(g)) continue;
+    unsigned long target = 0;
+    if (!FindEntropyFourthGhostTarget(geometry, *nodes, k, direction, target)) continue;
+    for (const auto m : points.GetPoints(k)) {
+      if (points.GetGlobalIndex(m) != target) continue;
+      ESFourthClosure.push_back({k, m, nPoint, g});
+      break;
+    }
+  }
 }
 
 void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConfig* config) {
@@ -3145,16 +3185,19 @@ void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConf
   if (size > 1) buffer.SetValZero();
   BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
     for (const auto& record : ESFourthClosure) {
-      const auto b = record.b, k = record.k, k2 = record.k2;
-      JSTEntropyFourth::StateRow first, second;
-      for (auto v = 0u; v < nVar; ++v) {
-        first[v] = w(k, v) - w(b, v);
-        second[v] = w(k, v) - w(k2, v);
-      }
-      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
-      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+      const auto i = record.row, k = record.near, k2 = record.far;
+      JSTEntropyFourth::StateRow first;
+      for (auto v = 0u; v < nVar; ++v) first[v] = w(k, v) - w(i, v);
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[i], w[k], first);
       // On one rank, add directly to preserve the original summation order.
-      auto* row = size == 1 ? nodal[b] : buffer.GetBlock(b);
+      auto* row = size == 1 ? nodal[i] : buffer.GetBlock(i);
+      if (k2 == nPoint) {
+        for (auto v = 0u; v < nVar; ++v) row[v] += record.a * first[v];
+        continue;
+      }
+      JSTEntropyFourth::StateRow second;
+      for (auto v = 0u; v < nVar; ++v) second[v] = w(k, v) - w(k2, v);
+      JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
       for (auto v = 0u; v < nVar; ++v) row[v] += record.a * (first[v] + second[v]);
     }
   }
@@ -3187,7 +3230,7 @@ void CEulerSolver::AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& 
     Jacobian.SetBlock(row, col, static_cast<const MatrixScalar*>(updated));
   };
   // Lump the outer pair into the diagonals. Each record adds a Laplacian on its two true edges.
-  const auto b = record.b, k = record.k, k2 = record.k2;
+  const auto b = record.row, k = record.near, k2 = record.far;
   addIdentity(b, b, weight);
   addIdentity(k, k, 2.0 * weight);
   addIdentity(k2, k2, weight);
@@ -3206,13 +3249,22 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
   if (size > 1) buffer.SetValZero();
   BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
     auto& residual = size == 1 ? LinSysRes : buffer;
-    // Transpose the closure using the symmetry of the two midpoint chord actions.
+    // Transpose the closure using the symmetry of each midpoint chord action.
     for (const auto& record : ESFourthClosure) {
-      const auto b = record.b, k = record.k, k2 = record.k2;
-      JSTEntropyFourth::StateRow first, second;
+      const auto b = record.row, k = record.near, k2 = record.far;
+      JSTEntropyFourth::StateRow first;
       std::copy_n(Wq[b], nVar, first.begin());
-      std::copy_n(Wq[b], nVar, second.begin());
       JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
+      if (k2 == nPoint) {
+        for (auto v = 0u; v < nVar; ++v) {
+          const auto f = record.a * first[v];
+          residual(b, v) -= f;
+          residual(k, v) += f;
+        }
+        continue;
+      }
+      JSTEntropyFourth::StateRow second;
+      std::copy_n(Wq[b], nVar, second.begin());
       JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
       for (auto v = 0u; v < nVar; ++v) {
         const auto f1 = record.a * first[v], f2 = record.a * second[v];
@@ -3302,7 +3354,7 @@ void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* con
   }
 
   if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) {
-    SU2_OMP_SAFE_GLOBAL_ACCESS(BuildEntropyFourthClosure(*geometry);)
+    SU2_OMP_SAFE_GLOBAL_ACCESS(BuildEntropyFourthClosure(*geometry, *config);)
     AddEntropyFourthClosureNodal(geometry, config);
   }
   FinishEntropyFourthNodal(geometry, config, pairsOn);

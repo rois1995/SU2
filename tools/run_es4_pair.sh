@@ -40,8 +40,8 @@ fi
 if ((${#arm_options[@]})); then
   if [[ ! $campaign_arm ]] || ((${#arm_options[@]} != 4)) ||
      [[ ${arm_options[0]} != --variant || ${arm_options[1]} != CHORD_ROW_CLOSED ||
-        ${arm_options[2]} != --slots || ${arm_options[3]} != 1 ]]; then
-    echo "Expected --variant CHORD_ROW_CLOSED --slots 1 for a closed campaign arm" >&2
+        ${arm_options[2]} != --slots || ( ${arm_options[3]} != 1 && ${arm_options[3]} != 10 ) ]]; then
+    echo "Expected --variant CHORD_ROW_CLOSED --slots 1 or 10 for a closed campaign arm" >&2
     exit 1
   fi
 fi
@@ -56,8 +56,8 @@ check_arm_allocation() {
     closed=yes
   fi
   if { [[ $closed ]] && ((${#arm_options[@]} == 0)); } ||
-     { ((${#arm_options[@]})) && [[ ! $closed || $slots != 1 ]]; }; then
-    echo "CHORD_ROW_CLOSED requires --variant CHORD_ROW_CLOSED --slots 1 and a one-slot manifest: $cfg" >&2
+     { ((${#arm_options[@]})) && [[ ! $closed || $slots != "${arm_options[3]}" ]]; }; then
+    echo "CHORD_ROW_CLOSED requires --variant CHORD_ROW_CLOSED --slots 1 or 10 and matching manifest slots: $cfg" >&2
     exit 1
   fi
 }

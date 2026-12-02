@@ -12610,7 +12610,7 @@ std::vector<ClosureLine> ReferenceClosure(const Fixture& f, const std::vector<Co
   return lines;
 }
 
-// Form the dense B matrix in entropy variables from independently reconstructed weights and analytic Jacobians.
+// Form the dense closure matrix in entropy variables from reconstructed weights and analytic Jacobians.
 std::vector<Block> ClosureBlocks(const Fixture& f, const std::vector<ClosureLine>& lines, bool chord) {
   const auto n = f.state.size();
   std::vector<Block> B(n * n);
@@ -12634,7 +12634,7 @@ std::vector<Block> ClosureBlocks(const Fixture& f, const std::vector<ClosureLine
       }
     };
     add(b, ReferenceMidpoint(w[b], w[k]));
-    add(k2, ReferenceMidpoint(w[k], w[k2]));
+    if (k2 != n) add(k2, ReferenceMidpoint(w[k], w[k2]));
   }
   return B;
 }
@@ -13480,9 +13480,9 @@ TEST_CASE("CHORD_ROW_CLOSED matches dense closure on a mixed mesh", "[ES4][ES4So
   const auto n = full.geometry->GetnPoint();
   std::vector<unsigned> destinations(n);
   for (auto i = 0ul; i < lines.size(); ++i) {
-    CHECK(points.GetGlobalIndex(actual[i].b) == points.GetGlobalIndex(lines[i].b));
-    CHECK(points.GetGlobalIndex(actual[i].k) == points.GetGlobalIndex(lines[i].k));
-    CHECK(points.GetGlobalIndex(actual[i].k2) == points.GetGlobalIndex(lines[i].k2));
+    CHECK(points.GetGlobalIndex(actual[i].row) == points.GetGlobalIndex(lines[i].b));
+    CHECK(points.GetGlobalIndex(actual[i].near) == points.GetGlobalIndex(lines[i].k));
+    CHECK(points.GetGlobalIndex(actual[i].far) == points.GetGlobalIndex(lines[i].k2));
     CHECK(actual[i].a == Approx(lines[i].a).epsilon(1e-12));
     for (auto node : {lines[i].b, lines[i].k, lines[i].k2}) ++destinations[node];
   }
@@ -13530,16 +13530,17 @@ TEST_CASE("CHORD_ROW_CLOSED matches dense closure on a mixed mesh", "[ES4][ES4So
 TEST_CASE("J1C adds the closure Laplacian to the implicit flow matrix", "[ES4][ES4Solver]") {
   using namespace es4test;
   if (SU2_MPI::GetSize() != 1 || omp_get_max_threads() != 1) return;
-  const std::string mesh = "es4_j1c_mixed.su2";
-  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0);
+  const bool wall = GENERATE(false, true);
+  const std::string mesh = wall ? "es4_closed_mpi_wall.su2" : "es4_j1c_mixed.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0, wall);
   constexpr auto variant = ES4_VARIANT::CHORD_ROW_CLOSED;
   constexpr double fixFactor = 2.75;
   const auto options = MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\nCENTRAL_JACOBIAN_FIX_FACTOR= 2.75\n";
   const auto onOptions = options + "JST_ES4_CLOSURE_JACOBIAN= YES\n";
   const auto offOptions = options + "JST_ES4_CLOSURE_JACOBIAN= NO\n";
   const bool implicit = GENERATE(true, false);
-  Fixture off(mesh, offOptions, true, true, Field::Nonuniform, false, false, false, true, false, true, implicit);
-  Fixture on(mesh, onOptions, true, true, Field::Nonuniform, false, false, false, true, false, true, implicit);
+  Fixture off(mesh, offOptions, true, true, Field::Nonuniform, false, wall, false, true, false, !wall, implicit);
+  Fixture on(mesh, onOptions, true, true, Field::Nonuniform, false, wall, false, true, false, !wall, implicit);
   REQUIRE(on.config->GetJST_ES4_Closure_Jacobian());
   REQUIRE_FALSE(off.config->GetJST_ES4_Closure_Jacobian());
   off.Assemble();
@@ -13551,11 +13552,14 @@ TEST_CASE("J1C adds the closure Laplacian to the implicit flow matrix", "[ES4][E
     CHECK(std::memcmp(on.flow->LinSysRes.GetBlock(i), off.flow->LinSysRes.GetBlock(i), sizeof(Row)) == 0);
   if (!implicit) return;
 
-  Fixture baseline(mesh, options, true, true, Field::Nonuniform, false, false, false, true, false, true);
+  Fixture baseline(mesh, options, true, true, Field::Nonuniform, false, wall, false, true, false, !wall);
   REQUIRE_FALSE(baseline.config->GetJST_ES4_Closure_Jacobian());
   baseline.Assemble();
   const auto lines = ReferenceClosure(off, Graph(off, variant));
-  REQUIRE(lines.size() == on.flow->GetESFourthClosure().size());
+  const auto& records = on.flow->GetESFourthClosure();
+  const auto bCount = std::count_if(records.begin(), records.end(), [&](const auto& r) { return r.far != n; });
+  REQUIRE(lines.size() == static_cast<size_t>(bCount));
+  CHECK((records.size() > lines.size()) == wall);
   std::vector<unsigned> destinations(n);
   std::vector<su2double> expected(n * n);
   for (const auto& line : lines) {
@@ -13639,12 +13643,12 @@ TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID orde
   const auto edge = f.geometry->FindEdge(b, k);
   f.nodes->ESFourthEdgeWeight(edge) = 0.125;
   auto checkRecord = [&](unsigned long target) {
-    f.flow->BuildEntropyFourthClosure(*f.geometry);
+    f.flow->BuildEntropyFourthClosure(*f.geometry, *f.config);
     const auto& records = f.flow->GetESFourthClosure();
     REQUIRE(records.size() == 1);
-    CHECK(points.GetGlobalIndex(records[0].b) == points.GetGlobalIndex(b));
-    CHECK(points.GetGlobalIndex(records[0].k) == points.GetGlobalIndex(k));
-    CHECK(points.GetGlobalIndex(records[0].k2) == points.GetGlobalIndex(target));
+    CHECK(points.GetGlobalIndex(records[0].row) == points.GetGlobalIndex(b));
+    CHECK(points.GetGlobalIndex(records[0].near) == points.GetGlobalIndex(k));
+    CHECK(points.GetGlobalIndex(records[0].far) == points.GetGlobalIndex(target));
     CHECK(records[0].a == 0.125);
   };
   direction(low, -0.95);
@@ -13656,12 +13660,12 @@ TEST_CASE("CHORD_ROW_CLOSED selects weighted true-edge records in global-ID orde
   checkRecord(high);
   direction(high, -0.95);
   f.nodes->ESFourthEdgeWeight(edge) = 0.0;
-  f.flow->BuildEntropyFourthClosure(*f.geometry);
+  f.flow->BuildEntropyFourthClosure(*f.geometry, *f.config);
   CHECK(f.flow->GetESFourthClosure().empty());
   f.nodes->ESFourthEdgeWeight(edge) = 0.125;
   points.SetCoord(low, side);
   points.SetCoord(high, side);
-  f.flow->BuildEntropyFourthClosure(*f.geometry);
+  f.flow->BuildEntropyFourthClosure(*f.geometry, *f.config);
   CHECK(f.flow->GetESFourthClosure().empty());
 }
 
@@ -13681,17 +13685,33 @@ int ClosedPointPartition(unsigned long id) {
   return std::min(static_cast<int>(id * ranks / 64), ranks == 4 ? 2 : 1);
 }
 
-es4test::Fixture ClosedMPIFixture(const std::string& mesh, const std::string& options, const char* variant) {
+int WallClosurePointPartition(unsigned long id) {
+  const auto ranks = SU2_MPI::GetSize();
+  if (ranks == 1 || id == 25) return 0;
+  // The wall node 24 and the sensor-zero target 34 must both be halos for row 25.
+  if (id == 24) return 1;
+  if (id == 34) return ranks - 1;
+  return id * ranks / 64;
+}
+
+es4test::Fixture ClosedMPIFixture(const std::string& mesh, const std::string& options, const char* variant,
+                                bool wall, bool fourth = true, es4test::Field field = es4test::Field::Nonuniform) {
   return es4test::Fixture(mesh, options + "JST_ES4_VARIANT= " + variant + "\n",
-                        true, true, es4test::Field::Nonuniform, false, false, true, true, false, false, false,
-                        ClosedPointPartition);
+                        true, fourth, field, false, wall, true, true, false, false, false,
+                        wall ? WallClosurePointPartition : ClosedPointPartition);
+}
+
+ClosureTriple ClosureIds(const es4test::Fixture& f, unsigned long row, unsigned long near, unsigned long far) {
+  const auto& points = *f.geometry->nodes;
+  return {points.GetGlobalIndex(row), points.GetGlobalIndex(near),
+          far == f.geometry->GetnPoint() ? f.geometry->GetGlobal_nPointDomain() : points.GetGlobalIndex(far)};
 }
 
 std::vector<ClosureTriple> GatherClosureTriples(const es4test::Fixture& f) {
-  const auto& points = *f.geometry->nodes;
   std::vector<unsigned long> local;
   for (const auto& r : f.flow->GetESFourthClosure()) {
-    local.insert(local.end(), {points.GetGlobalIndex(r.b), points.GetGlobalIndex(r.k), points.GetGlobalIndex(r.k2)});
+    const auto ids = ClosureIds(f, r.row, r.near, r.far);
+    local.insert(local.end(), ids.begin(), ids.end());
   }
   const auto ranks = SU2_MPI::GetSize();
   const auto comm = SU2_MPI::GetComm();
@@ -13722,9 +13742,73 @@ ClosureRow ReadClosureRow(const es4test::Fixture& closed, const es4test::Fixture
 struct SerialClosure {
   std::vector<ClosureTriple> triples;
   std::vector<ClosureRow> rows;
+  std::map<ClosureTriple, su2double> weights;
 };
 
-SerialClosure GetSerialClosure(const std::string& mesh, const std::string& options) {
+void CheckWallClosureDense(const std::string& mesh, const std::string& options, const es4test::Fixture& closed) {
+  using namespace es4test;
+  constexpr auto variant = ES4_VARIANT::CHORD_ROW_CLOSED;
+  auto zero = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED", true, false);
+  auto ghost = ClosedMPIFixture(mesh, options, "WALL_LINEAR_GHOST", true);
+  zero.Assemble();
+  ghost.Assemble();
+  CHECK(zero.flow->GetESFourthClosure().empty());
+  const auto graph = Graph(closed, variant);
+  const auto directed = Graph(ghost, ES4_VARIANT::WALL_LINEAR_GHOST);
+  auto lines = ReferenceClosure(closed, graph);
+  const auto boundaryCount = lines.size();
+  REQUIRE(boundaryCount > 0);
+  const auto n = closed.geometry->GetnPoint();
+  const auto& points = *closed.geometry->nodes;
+  bool sensorZero = false;
+  for (const auto& edge : directed) {
+    if (edge.split) continue;
+    const auto base = std::sqrt(edge.chi);
+    auto add = [&](unsigned long row, unsigned long near, su2double weight, su2double actual) {
+      if (weight == base) return;
+      CHECK(actual == Approx(weight).margin(1e-14).epsilon(1e-12));
+      lines.push_back({row, near, n, base - weight});
+      sensorZero |= points.GetGlobalIndex(row) == 25 && points.GetGlobalIndex(near) == 34 &&
+                    base == 0.0 && weight < 0.0;
+    };
+    add(edge.i, edge.k, edge.a, ghost.nodes->ESFourthEdgeWeight(edge.index));
+    add(edge.k, edge.i, edge.b, ghost.nodes->ESFourthEdgeWeightK(edge.index));
+  }
+  CHECK(sensorZero);
+  REQUIRE(lines.size() > boundaryCount);
+  const auto& records = closed.flow->GetESFourthClosure();
+  REQUIRE(records.size() == lines.size());
+  for (const auto& line : lines) {
+    const auto record = std::find_if(records.begin(), records.end(), [&](const auto& r) {
+      return r.row == line.b && r.near == line.k && r.far == line.k2;
+    });
+    REQUIRE(record != records.end());
+    CHECK(record->a == Approx(line.a).epsilon(1e-12).margin(1e-14));
+  }
+  const auto closure = ClosureBlocks(closed, lines, true);
+  auto expected = Apply(closed, graph, variant, closure);
+  ExpectedTranspose(closed, graph, expected, variant, closure);
+  CheckIdentity(closed, zero, expected);
+
+  // W2 changes only the outgoing weights of the interior rows. Apply those rows with chords.
+  const auto directedChord = Apply(ghost, directed, ES4_VARIANT::CHORD_ROW);
+  for (auto line = boundaryCount; line < lines.size(); ++line) {
+    const auto row = lines[line].b;
+    for (auto v = 0u; v < 4; ++v)
+      CHECK(closed.nodes->ESFourthNodal(row, v) == Approx(directedChord.q[row][v]).epsilon(1e-12).margin(1e-14));
+  }
+
+  auto uniform = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED", true, true, Field::Uniform);
+  auto uniformZero = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED", true, false, Field::Uniform);
+  uniform.Assemble();
+  uniformZero.Assemble();
+  const auto& uniformRecords = uniform.flow->GetESFourthClosure();
+  CHECK(std::any_of(uniformRecords.begin(), uniformRecords.end(), [&](const auto& r) { return r.far == n; }));
+  for (auto i = 0ul; i < n; ++i) CHECK(FourthRow(uniform, uniformZero, i) == Row{});
+}
+
+SerialClosure GetSerialClosure(const std::string& mesh, const std::string& options, bool wall) {
+  const bool checkDense = wall && SU2_MPI::GetSize() == 1;
 #ifdef HAVE_MPI
   struct ScopedSerialComm {
     const SU2_MPI::Comm previous = SU2_MPI::GetComm();
@@ -13733,12 +13817,15 @@ SerialClosure GetSerialClosure(const std::string& mesh, const std::string& optio
     ~ScopedSerialComm() { if (change) SU2_MPI::SetComm(previous); }
   } serialComm;
 #endif
-  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED");
-  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW");
+  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED", wall);
+  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW", wall);
   closed.Assemble();
   chord.Assemble();
+  if (checkDense) CheckWallClosureDense(mesh, options, closed);
   const auto n = closed.geometry->GetnPointDomain();
-  SerialClosure result{GatherClosureTriples(closed), std::vector<ClosureRow>(n)};
+  SerialClosure result{GatherClosureTriples(closed), std::vector<ClosureRow>(n), {}};
+  for (const auto& r : closed.flow->GetESFourthClosure())
+    result.weights.emplace(ClosureIds(closed, r.row, r.near, r.far), r.a);
   for (auto i = 0ul; i < n; ++i)
     result.rows[closed.geometry->nodes->GetGlobalIndex(i)] = ReadClosureRow(closed, chord, i);
   return result;
@@ -13750,12 +13837,12 @@ void CheckClosurePartition(const es4test::Fixture& f) {
   const auto& points = *f.geometry->nodes;
   int local[4] = {0, 0, 0, records.empty() && f.geometry->GetnPoint() > nOwn}, global[4] = {};
   for (const auto& r : records) {
-    CHECK(r.k < nOwn);
-    if (points.GetGlobalIndex(r.b) == 24) {
-      local[0] |= r.b >= nOwn;
+    CHECK(r.near < nOwn);
+    if (points.GetGlobalIndex(r.row) == 24) {
+      local[0] |= r.row >= nOwn;
       local[2] = 1;
     }
-    local[1] |= points.GetGlobalIndex(r.k2) == 42 && r.k2 >= nOwn;
+    local[1] |= points.GetGlobalIndex(r.far) == 42 && r.far >= nOwn;
   }
   SU2_MPI::Allreduce(local, global, 4, MPI_INT, MPI_SUM, SU2_MPI::GetComm());
   const bool fourRanks = SU2_MPI::GetSize() == 4;
@@ -13764,17 +13851,40 @@ void CheckClosurePartition(const es4test::Fixture& f) {
   CHECK(global[2] >= 2);  // One owned boundary row receives the inner term from distinct ranks.
   if (fourRanks) CHECK(global[3] > 0);
 }
+
+void CheckWallClosurePartition(const es4test::Fixture& f) {
+  const auto n = f.geometry->GetnPoint(), nOwn = f.geometry->GetnPointDomain();
+  const auto& points = *f.geometry->nodes;
+  int local[3] = {}, global[3] = {};
+  for (const auto& r : f.flow->GetESFourthClosure()) {
+    if (r.far != n) {
+      local[0] = 1;
+      CHECK(r.near < nOwn);
+      continue;
+    }
+    CHECK(r.row < nOwn);
+    if (points.GetGlobalIndex(r.row) != 25) continue;
+    local[1] |= r.near >= nOwn && points.GetGlobalIndex(r.near) == 34;
+    for (const auto s : points.GetPoints(r.row))
+      local[2] |= s >= nOwn && points.GetGlobalIndex(s) == 24 && f.nodes->JSTWallNode(s) != 0.0;
+  }
+  SU2_MPI::Allreduce(local, global, 3, MPI_INT, MPI_SUM, SU2_MPI::GetComm());
+  CHECK(global[0] > 0);
+  CHECK(global[1] == 1);
+  CHECK(global[2] == 1);
+}
 }  // namespace
 
 TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP team", "[ES4][ES4Solver]") {
   const auto ranks = SU2_MPI::GetSize();
   if (ranks != 1 && ranks != 2 && ranks != 4) return;
-  const bool mixed = GENERATE(false, true);
-  const std::string mesh = mixed ? "es4_closed_mpi_mix.su2" : "es4_closed_mpi_tri.su2";
+  const auto meshKind = GENERATE(0, 1, 2);
+  const bool mixed = meshKind != 0, wall = meshKind == 2;
+  const std::string mesh = wall ? "es4_closed_mpi_wall.su2" : mixed ? "es4_closed_mpi_mix.su2" : "es4_closed_mpi_tri.su2";
   const auto& options = mixed ? MixedMeanOptions : MixedOptions;
-  CAPTURE(ranks, mixed);
+  CAPTURE(ranks, mixed, wall);
   if (mixed)
-    WriteMixedMesh(mesh, 2, 7, 0.0, 1.0);
+    WriteMixedMesh(mesh, 2, 7, wall ? 0.18 : 0.0, 1.0, wall);
   else
     WriteSimplexMesh(mesh, 2, 7, 0.0, 1.0, nullptr, false);
   SU2_MPI::Barrier(SU2_MPI::GetComm());
@@ -13784,12 +13894,12 @@ TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP t
     ~ScopedThreads() { omp_set_num_threads(previous); }
   } threads;
   omp_set_num_threads(1);
-  const auto serial = GetSerialClosure(mesh, options);
+  const auto serial = GetSerialClosure(mesh, options, wall);
   REQUIRE_FALSE(serial.triples.empty());
 
   omp_set_num_threads(2);
-  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED");
-  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW");
+  auto closed = ClosedMPIFixture(mesh, options, "CHORD_ROW_CLOSED", wall);
+  auto chord = ClosedMPIFixture(mesh, options, "CHORD_ROW", wall);
   SU2_OMP_PARALLEL_ON(2) { chord.Assemble(); }
   END_SU2_OMP_PARALLEL
   for (int pass = 0; pass < 2; ++pass) {
@@ -13804,7 +13914,17 @@ TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP t
     CAPTURE(pass);
     CHECK(teamSize == omp_get_max_threads());
     CHECK(GatherClosureTriples(closed) == serial.triples);
-    if (ranks > 1) CheckClosurePartition(closed);
+    if (ranks > 1) {
+      if (wall)
+        CheckWallClosurePartition(closed);
+      else
+        CheckClosurePartition(closed);
+    }
+    for (const auto& r : closed.flow->GetESFourthClosure()) {
+      const auto expected = serial.weights.find(ClosureIds(closed, r.row, r.near, r.far));
+      CHECK(expected != serial.weights.end());
+      if (expected != serial.weights.end()) CHECK(r.a == Approx(expected->second).epsilon(1e-12).margin(1e-14));
+    }
     for (auto i = 0ul; i < closed.geometry->GetnPointDomain(); ++i) {
       const auto id = closed.geometry->nodes->GetGlobalIndex(i);
       const auto actual = ReadClosureRow(closed, chord, i);
@@ -13818,7 +13938,7 @@ TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP t
   }
 }
 
-TEST_CASE("CHORD_ROW_CLOSED setup guards reject weak walls and the multi-rank closure Jacobian", "[ES4][ES4Solver]") {
+TEST_CASE("CHORD_ROW_CLOSED setup accepts weak walls and requires one rank for its Jacobian", "[ES4][ES4Solver]") {
   using namespace es4test;
   const std::string mesh = "es4_closed_guards.su2";
   WriteMixedMesh(mesh, 2, 4, 0.0, 1.0);
@@ -13829,14 +13949,12 @@ TEST_CASE("CHORD_ROW_CLOSED setup guards reject weak walls and the multi-rank cl
   MeshCase jacobian(mesh, opts + "JST_ES4_CLOSURE_JACOBIAN= YES\n", "NAVIER_STOKES", false, true, true);
   const auto guard = CEulerSolver::GetEntropyFourthClosedSetupError;
   const auto ranks = SU2_MPI::GetSize();
-  CHECK(guard(*custom.geometry, *custom.config, ranks) == nullptr);
-  CHECK(guard(*jacobian.geometry, *jacobian.config, 1) == nullptr);
-  const auto* rankError = guard(*jacobian.geometry, *jacobian.config, std::max(2, ranks));
+  CHECK(guard(*custom.config, ranks) == nullptr);
+  CHECK(guard(*wall.config, ranks) == nullptr);
+  CHECK(guard(*jacobian.config, 1) == nullptr);
+  const auto* rankError = guard(*jacobian.config, std::max(2, ranks));
   REQUIRE(rankError != nullptr);
   CHECK(std::string(rankError) == "closure Jacobian requires one MPI rank");
-  const auto* wallError = guard(*wall.geometry, *wall.config, ranks);
-  REQUIRE(wallError != nullptr);
-  CHECK(std::string(wallError).find("weak-wall nodes") != std::string::npos);
 }
 
 namespace {
@@ -14063,7 +14181,7 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
       CHECK(std::string(closure).find("JST_ES4_CLOSURE_JACOBIAN") != std::string::npos);
     }
   }
-  CHECK(error(V::CHORD_ROW_CLOSED, true, false, TURB_MODEL::SA, true) == nullptr);
+  CHECK(error(V::CHORD_ROW_CLOSED, true, true, TURB_MODEL::SA, true) == nullptr);
   const auto* wall = error(V::WALL_LINEAR_GHOST, true, false, TURB_MODEL::NONE);
   REQUIRE(wall != nullptr);
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);

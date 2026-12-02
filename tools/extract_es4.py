@@ -402,6 +402,9 @@ def verify_arm_reference(arm, config, run, cfg, label, tag):
     if label == "e0" and (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
                           or cfg.get("JST_ES4_VARIANT", "NONE") != "NONE"):
         raise ValueError("expected the original E0 operator")
+    if label == "chord" and (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
+                             or cfg.get("JST_ES4_VARIANT") != "CHORD_ROW"):
+        raise ValueError("expected the CHORD_ROW operator")
     if label == "ablation":
         # The archived o85/c85 ES4-off configs were pinned to the first binary in the identity chain.
         if tag != "85-c9" or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO":
@@ -514,17 +517,26 @@ def arm_references(arm, config, mesh, variant):
     case = arm.parent.name
     mms, orig = mesh.startswith("N"), variant.endswith("_orig")
     plain_campaign, plain_variant = ("o85" if mms else "j85"), ("jst_std_orig" if orig else "jst_std")
-    for label, campaign, scheme in (
-            ("plain", plain_campaign, plain_variant), ("ablation", "o85" if mms else "c85", variant),
-            ("e0", "es4", variant + "_es4")):
+    references = [("plain", plain_campaign, plain_variant), ("ablation", "o85" if mms else "c85", variant),
+                  ("e0", "es4", variant + "_es4")]
+    if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" and case.startswith(("T2_", "T4_")):
+        references.append(("chord", "es4_arm_chordp1" if case.startswith("T2_") else "es4_arm_chordp2", variant))
+    for label, campaign, scheme in references:
         family = arm.parents[2] / f"cases_{campaign}" / case
         paths = [family / f"{scheme}__{name}" for name in dict.fromkeys((mesh, mesh.replace("x", "-")))]
         found = [path for path in paths if (path / "config.cfg").is_file()]
+        if label == "chord" and not found:
+            for archive in sorted(arm.parents[2].glob("cases_es4_arm_*")):
+                for path in paths:
+                    candidate = archive / case / path.name
+                    cfg = candidate / "config.cfg"
+                    if cfg.is_file() and options(cfg).get("JST_ES4_VARIANT") == "CHORD_ROW":
+                        found.append(candidate)
         if len(found) != 1:
             reason = "ambiguous reference" if found else "reference config missing"
             yield label, {"path": str(paths[0].resolve()), "status": "missing", "reason": reason}
         else:
-            yield label, arm_row(found[0], campaign, mesh, scheme, arm, config, label)
+            yield label, arm_row(found[0], "arm" if label == "chord" else campaign, mesh, scheme, arm, config, label)
 
 
 def arm_settled(run, arm, case):
@@ -555,8 +567,31 @@ def arm_ratio(arm, plain, key):
     return None if a is None or p in (None, 0.0) else a / p
 
 
+def same_arm_target(arm, reference):
+    return (arm.get("target") is not None and arm["target"] == reference.get("target")
+            and set(arm.get("conv_field", "").split()) == set(reference.get("conv_field", "").split()))
+
+
 def closed_arm_gate(row):
     arm, plain, ablation = (row["sources"][name] for name in ("arm", "plain", "ablation"))
+    if row["case"] == "T2_lam_plate":
+        chord = row["sources"]["chord"]
+        if arm["status"] != "target" or chord["status"] != "target" or not same_arm_target(arm, chord):
+            return "unresolved"
+        cf, cf_chord = (finite_number(source.get("cf_abs_percent")) for source in (arm, chord))
+        iterations = arm_ratio(arm, chord, "iter")
+        if cf is None or cf_chord is None or iterations is None:
+            return "unresolved"
+        failures = [field for field, worse in (("cf", cf > cf_chord), ("iter", iterations > 1.25)) if worse]
+        return "fail: " + ", ".join(failures) if failures else "pass"
+    if row["case"].startswith("T4_"):
+        chord = row["sources"]["chord"]
+        if "missing" in (arm["status"], chord["status"]):
+            return "unresolved"
+        if chord["status"] == "target" and arm["status"] != "target":
+            return "fail: arm not at target"
+        return "reported"
+
     if plain["status"] == "target" and arm["status"] in {"failed", "stalled"}:
         return "fail: arm not at target"
     if row["mesh"] != "N512":
@@ -572,6 +607,66 @@ def closed_arm_gate(row):
         if actual > 1.10 * min(jst, p1):
             failures.append(field)
     return "fail: " + ", ".join(failures) if failures else "pass"
+
+
+T4_DRAG_MESHES = ("225x65", "449x129", "897x257")
+
+
+def drag_triplet(rows, source):
+    if not all(mesh in rows for mesh in T4_DRAG_MESHES):
+        return {"drag_status": "unresolved"}
+    endpoints = [rows[mesh]["sources"][source] for mesh in T4_DRAG_MESHES]
+    values = [finite_number(endpoint.get("cd")) for endpoint in endpoints]
+    if any(endpoint["status"] != "target" for endpoint in endpoints) or None in values:
+        return {"drag_status": "unresolved"}
+    coarse, middle, fine = values
+    dc, df = coarse - middle, middle - fine
+    floor = 1e-5
+    if max(abs(dc), abs(df)) <= floor:
+        return {"drag_status": "flat"}
+    if dc * df <= 0 or abs(df) <= floor or abs(dc) <= abs(df):
+        return {"drag_status": "unresolved"}
+    ratio = abs(dc / df)
+    limit = fine - df / (ratio - 1)
+    return dict(drag_status="valid", drag_order=math.log2(ratio), drag_limit=limit, drag_error=abs(fine - limit))
+
+
+def apply_closed_drag_gate(rows):
+    labels = ("arm", "ablation", "chord")
+    for case in {row["case"] for row in rows if row["case"].startswith("T4_")}:
+        groups = {topology: {row["mesh"]: row for row in rows
+                            if row["case"] == case and row["topology"] == topology}
+                  for topology in ("simplex", "original")}
+        reports = {topology: {label: drag_triplet(group, label) for label in labels}
+                   for topology, group in groups.items()}
+        spread = {}
+        fine = [group.get(T4_DRAG_MESHES[-1]) for group in groups.values()]
+        if all(fine):
+            for label in labels:
+                endpoints = [row["sources"][label] for row in fine]
+                cds = [finite_number(endpoint.get("cd")) for endpoint in endpoints]
+                if None not in cds and all(endpoint["status"] == "target" for endpoint in endpoints):
+                    spread[label] = abs(cds[0] - cds[1])
+
+        for topology, group in groups.items():
+            if not group:
+                continue
+            row = max(group.values(), key=lambda row: row["level"])
+            report = reports[topology]
+            for label, fields in report.items():
+                row.update({f"{label}_{key}": value for key, value in fields.items()})
+            row.update({f"{label}_drag_spread": value for label, value in spread.items()})
+            if row["gate"] != "reported":
+                continue
+            arm, off = (report[label] for label in ("arm", "ablation"))
+            if (arm["drag_status"] != "valid" or off["drag_status"] != "valid"
+                    or not {"arm", "ablation"} <= spread.keys()):
+                row["gate"] = "unresolved"
+            else:
+                failures = [field for field, actual, reference in (
+                    ("drag_error", arm["drag_error"], off["drag_error"]),
+                    ("drag_spread", spread["arm"], spread["ablation"])) if actual > 1.10 * reference]
+                row["gate"] = "fail: " + ", ".join(failures) if failures else "pass"
 
 
 def arm_gate(row, finest):
@@ -604,6 +699,8 @@ def arm_record(run):
     case = run.parent.name
     topology = ("original" if variant.endswith("_orig") else "simplex")
     _, config = arm_config(run)
+    if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED":
+        mesh = re.sub(r"^(\d+)-(\d+)$", r"\1x\2", mesh)
     arm = arm_row(run, "arm", mesh, variant)
     references = dict(arm_references(run, config, mesh, variant))
     plain = references["plain"]
@@ -632,17 +729,27 @@ def export_campaign_arm(root, out):
         if row["es4_variant"] != "CHORD_ROW_CLOSED" and row["sources"]["plain"]["status"] == "target":
             finest[key] = max(finest.get(key, 0), level)
         row["key"], row["level"] = key, level
+    for row in rows:
+        row["gate"] = arm_gate(row, row["level"] == finest.get(row["key"]))
+    closed_viscous = [row for row in rows if row["es4_variant"] == "CHORD_ROW_CLOSED" and "chord" in row["sources"]]
+    apply_closed_drag_gate(closed_viscous)
     columns = ("case", "mesh", "topology", "variant", "es4_variant", "settled", "gate", "iteration_ratio", "rho_ratio",
                "rhoe_ratio", "cf_ratio", "cd_relative_error", "cl_delta")
     labels = ("arm", "plain", "ablation", "e0")
+    fields = ARM_FIELDS
+    if closed_viscous:
+        labels += ("chord",)
+        fields += ("wall_slip_rms",)
+        columns += tuple(f"{label}_drag_{metric}" for label in ("arm", "ablation", "chord")
+                         for metric in ("status", "order", "limit", "error"))
+        columns += ("arm_drag_spread", "ablation_drag_spread", "chord_drag_spread")
     out.mkdir(parents=True, exist_ok=True)
     dest = out / "campaign_arm.csv"
     with dest.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, (*columns, *(f"{label}_{field}" for label in labels for field in ARM_FIELDS)),
+        writer = csv.DictWriter(stream, (*columns, *(f"{label}_{field}" for label in labels for field in fields)),
                                 extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            row["gate"] = arm_gate(row, row["level"] == finest.get(row["key"]))
             endpoints = {f"{label}_{field}": value for label, source in row["sources"].items()
                          for field, value in source.items()}
             writer.writerow({**row, **endpoints})
@@ -651,10 +758,15 @@ def export_campaign_arm(root, out):
     phase = "P2" if all(row["case"] == "T4_naca_a10" for row in rows) else "P1"
     cases = {(row["key"], row["level"]) for row in rows}
     if all(row["es4_variant"] == "CHORD_ROW_CLOSED" for row in rows):
-        expected = {((family, "simplex"), level)
-                    for family in ("tri_blcurved_aligned", "mix_blcurved_aligned")
-                    for level in (128, 256, 512)}
-        complete = cases == expected and len(rows) == len(expected)
+        closed_cases = {(row["key"], row["mesh"]) for row in rows}
+        mms = {((family, "simplex"), f"N{level}") for family in ("tri_blcurved_aligned", "mix_blcurved_aligned")
+               for level in (128, 256, 512)}
+        plate = {(("T2_lam_plate", topology), "65x65") for topology in ("simplex", "original")}
+        drag = {(("T4_naca_a10", topology), mesh) for topology in ("simplex", "original")
+                for mesh in T4_DRAG_MESHES}
+        p1, p2 = closed_cases - drag, closed_cases & drag
+        complete_p1 = p1 in (set(), mms, plate, mms | plate) or (len(p1) == 14 and (mms | plate) <= p1)
+        complete = len(closed_cases) == len(rows) and complete_p1 and (not p2 or p2 == drag)
     else:
         expected_count = 6 if phase == "P2" else 14
         complete = len(cases) == len(rows) == expected_count

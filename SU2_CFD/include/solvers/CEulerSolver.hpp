@@ -61,13 +61,16 @@ protected:
   vector<P1PairJST::Node> P1SplitJSTNodes;
   su2activevector ESFourthPairWeight;
   struct ESFourthClosureRecord {
-    unsigned long b, k, k2;
+    unsigned long row, near, far;  // W2c has no far node (nPoint).
     su2double a;
   };
   vector<ESFourthClosureRecord> ESFourthClosure;
   CSysVector<su2double> ESFourthClosureBuffer;
   static void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
   static void SumHaloToOwner(CGeometry* geometry, const CConfig* config, CSysVector<su2double>& data);
+  su2double EntropyFourthTrueEdgeRadius(const CGeometry& geometry, unsigned long edge,
+                                       bool aligned, bool projected) const;
+  void BuildEntropyFourthWallClosure(const CGeometry& geometry, const CConfig& config);
   void AddEntropyFourthClosureNodal(CGeometry* geometry, const CConfig* config);
   void ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config);
   void AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& record, passivedouble weight);
@@ -475,11 +478,11 @@ public:
   const su2activevector& GetESFourthPairWeight() const { return ESFourthPairWeight; }
   const vector<ESFourthClosureRecord>& GetESFourthClosure() const { return ESFourthClosure; }
 
-  /*! \brief Select the true-edge boundary closure records from the current ES4 edge weights. */
-  void BuildEntropyFourthClosure(const CGeometry& geometry);
+  /*! \brief Select true-edge boundary and weak-wall ghost records for the current state. */
+  void BuildEntropyFourthClosure(const CGeometry& geometry, const CConfig& config);
 
-  /*! \brief Collective setup validation for CHORD_ROW_CLOSED. */
-  static const char* GetEntropyFourthClosedSetupError(const CGeometry& geometry, const CConfig& config, int ranks);
+  /*! \brief Setup validation for CHORD_ROW_CLOSED. */
+  static const char* GetEntropyFourthClosedSetupError(const CConfig& config, int ranks);
 
   /*! \brief Pass 0 (WALL_LINEAR_GHOST): select m_k along the opposite true-edge line for an owned row. */
   static bool FindEntropyFourthGhostTarget(const CGeometry& geometry, const CEulerVariable& nodes,

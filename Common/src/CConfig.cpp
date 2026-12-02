@@ -1869,15 +1869,15 @@ void CConfig::SetConfig_Options() {
    * NONE uses standard ES4. REFERENCE_STATE_J uses q = J(u_ref) x with the volume mean state (laminar only).
    * LINEARIZED_STATE_MAP uses q = T_i (A U)_i and the legacy JST surrogate Jacobian (laminar only).
    * CHORD_ROW uses the entropy-midpoint chord row and the legacy JST surrogate Jacobian (laminar or SA).
-   * CHORD_ROW_CLOSED adds the true-edge boundary closure and uses the same Jacobian by default. When
-   * JST_WEAK_WALL_DISSIPATION is enabled, the mesh must have no weak-wall nodes.
+   * CHORD_ROW_CLOSED adds the true-edge boundary closure and, with JST_WEAK_WALL_DISSIPATION, a chord for the
+   * linear ghost in interior rows next to weak walls. It uses the same Jacobian by default.
    * DIAGONAL_MATCH uses q_i = rho_i J_i x_i with rho_i = C_i/(S_i^2 + Q_i).
    * TENSOR_WEIGHTS uses directed true-edge weights from a nodal tensor fit of chi.
    * WALL_LINEAR_GHOST uses w_g = 2 w_k - w_m in the first interior rows and needs JST_WEAK_WALL_DISSIPATION= YES.
    * LEGACY_JACOBIAN uses the ES4 residual with the legacy JST surrogate Jacobian. \ingroup Config \default NONE */
   addEnumOption("JST_ES4_VARIANT", JST_ES4_Variant, ES4_Variant_Map, ES4_VARIANT::NONE);
-  /*!\brief JST_ES4_CLOSURE_JACOBIAN: add the true-edge closure Jacobian surrogate in implicit CHORD_ROW_CLOSED.
-   * Requires one MPI rank. */
+  /*!\brief JST_ES4_CLOSURE_JACOBIAN: add the boundary closure Jacobian surrogate in implicit CHORD_ROW_CLOSED.
+   * Requires one MPI rank and applies to the two-chord boundary records only. */
   addBoolOption("JST_ES4_CLOSURE_JACOBIAN", JST_ES4_Closure_Jacobian, false);
   /*!\brief MMS_SOURCE_DUAL_QUADRATURE \n DESCRIPTION: Verification only. The manufactured source of node i is the integral of s over the dual cell V_i of the residual (moved dual of MOD_CENTROIDS, or median), by a 7-point degree-5 rule on the sub-triangles node / edge midpoint / element dual point, instead of s(x_i)|V_i|. The flux residual of a vertex scheme is the integral of div F over V_i, so the one-point rule puts an error of size grad(s).(xbar_i - x_i)|V_i| in each node, with xbar_i the centroid of V_i; on the moved dual xbar_i - x_i jumps with the element shape. Steady, 2D, fine grid, no grid motion. \ingroup Config \default false */
   addBoolOption("MMS_SOURCE_DUAL_QUADRATURE", MMS_Source_Dual_Quad, false);
