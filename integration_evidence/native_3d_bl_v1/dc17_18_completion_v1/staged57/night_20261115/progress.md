@@ -3106,3 +3106,4 @@ ZR2 design rev 1 written; Codex pass 1 started 02:14
 Scoped rerun 1 (02:29): exact-c492, merit481, native2d PASSED; saved-current stopped on an offloaded FP2_P3 reference file -> restored 16 FP2_P3 files (3.1 GB); rerun 2 next.
 Scoped rerun 2 (02:34): saved-current PASSED; G3 stopped at its old N14 fixture pin check (same libudev change) -> new wrapper run_controls_runtime_g3.py (accepts exactly the recorded change); rerun 3 started.
 ZR1 ACCEPTED (02:45) as opt-in: gate 4 complete (G5 S1/S2 identical to PC1; scoped 12/12 passed in rerun 3 with run_controls_runtime_g3.py). Next: ZR2 (default ON) implementation and chain.
+ZR2 code committed 43127b70e4 (02:47); config fixtures pass (5 assertions), reject case exits 1 with the message; gate chain (build693 -> reject -> scoped -> G5 S1/S2 -> CL10) starting.

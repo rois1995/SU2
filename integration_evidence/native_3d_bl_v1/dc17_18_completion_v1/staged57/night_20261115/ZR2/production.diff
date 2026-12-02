@@ -1,0 +1,136 @@
+diff --git a/Common/src/CConfig.cpp b/Common/src/CConfig.cpp
+index 4ff8ca7035..09ac47b616 100644
+--- a/Common/src/CConfig.cpp
++++ b/Common/src/CConfig.cpp
+@@ -3374,7 +3374,7 @@ void CConfig::SetConfig_Options() {
+   addBoolOption("ADAP_NATIVE_REPARTITION", Adap_Native_Repartition, false);
+   addBoolOption("ADAP_NATIVE_LOCAL_CORE", Adap_Native_Local_Core, false);
+   addBoolOption("ADAP_NATIVE_LOCAL_SURFACE", Adap_Native_Local_Surface, false);
+-  /*!\brief ADAP_NATIVE_LOCAL_PATCH \n DESCRIPTION: Run the patch optimizer in the native 3D local core (requires ADAP_NATIVE_LOCAL_SURFACE= YES). \n DEFAULT: NO \ingroup Config*/
++  /*!\brief ADAP_NATIVE_LOCAL_PATCH \n DESCRIPTION: Run the patch optimizer in the native 3D local core (requires ADAP_NATIVE_LOCAL_SURFACE= YES). \n DEFAULT: the value of ADAP_NATIVE_LOCAL_SURFACE \ingroup Config*/
+   addBoolOption("ADAP_NATIVE_LOCAL_PATCH", Adap_Native_Local_Patch, false);
+   addUnsignedLongOption("ADAP_NATIVE_RANKS", Adap_Native_Ranks, 0);
+   addUnsignedLongOption("ADAP_NATIVE_MEMORY_LIMIT", Adap_Native_MemoryLimit, 0);
+@@ -6519,6 +6519,9 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
+     SU2_MPI::Error("ADAP_NATIVE_LOCAL_CORE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
+   if (Adap_Native_Local_Surface && Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY)
+     SU2_MPI::Error("ADAP_NATIVE_LOCAL_SURFACE requires ADAP_REMESHER= NATIVE_CAVITY.", CURRENT_FUNCTION);
++  /*--- ZR2: an omitted ADAP_NATIVE_LOCAL_PATCH follows ADAP_NATIVE_LOCAL_SURFACE (the core patch repair is on by
++   default with the local surface); an explicit value is kept and checked below. ---*/
++  if (!OptionIsSet("ADAP_NATIVE_LOCAL_PATCH")) Adap_Native_Local_Patch = Adap_Native_Local_Surface;
+   if (Adap_Native_Local_Patch && !Adap_Native_Local_Surface)
+     SU2_MPI::Error("ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.", CURRENT_FUNCTION);
+ 
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 5d96a8da1e..a346f7324f 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1144,12 +1144,12 @@ struct RemeshRun {
+ 
+     constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+     core::MemoryBudget budget{kernel.memory_ceiling, kernel.caller_bytes, owned_row_bytes};
+-    // Patch repair (ZR1 2.2): only with ADAP_NATIVE_LOCAL_PATCH= YES, and then ordinary mode S only, agreed by every
+-    // rank. Without it, every mode keeps today's options and pass schedule.
+-    // Opt-in (ZR1 rev 14): the reduction runs only when the key asks for it, so the default adds no collective.
++    // Patch repair (ZR1 2.2, ZR2 2.2): with ADAP_NATIVE_LOCAL_PATCH (by default the value of ADAP_NATIVE_LOCAL_SURFACE)
++    // and ordinary mode S only, agreed by every rank. The configuration and the lab probe value (the same environment
++    // on every rank) are tested before the reduction, so a probe run or a run without the key adds no collective.
+     const bool patch_enabled =
+-        config.GetAdap_Native_Local_Patch() &&
+-        workers.reduce<int>(surface && core::FP3Probe() == core::CollapseProbe::None ? 1 : 0, CPassiveComm::Op::MIN) == 1;
++        config.GetAdap_Native_Local_Patch() && core::FP3Probe() == core::CollapseProbe::None &&
++        workers.reduce<int>(surface ? 1 : 0, CPassiveComm::Op::MIN) == 1;
+     // With more ranks and patches (ZR1 2.3): Lower/Higher shift pairs reach the cells at the earlier borders, and a
+     // last pass repairs patches after the last shift.
+     const unsigned passes = workers.size == 1 ? 1 : patch_enabled ? core::PatchPassCount : core::PassCount;
+diff --git a/UnitTests/Common/adaptation/CNativeLocalPatchConfig_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalPatchConfig_tests.cpp
+new file mode 100644
+index 0000000000..b171e16edb
+--- /dev/null
++++ b/UnitTests/Common/adaptation/CNativeLocalPatchConfig_tests.cpp
+@@ -0,0 +1,73 @@
++/*!
++ * \file CNativeLocalPatchConfig_tests.cpp
++ * \brief Default resolution of ADAP_NATIVE_LOCAL_PATCH (design ZR2 2.1, gate 4.2).
++ * \version 8.5.0 "Harrier"
++ *
++ * SU2 Project Website: https://su2code.github.io
++ *
++ * The SU2 Project is maintained by the SU2 Foundation
++ * (http://su2foundation.org)
++ *
++ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md)
++ *
++ * SU2 is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * SU2 is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with SU2. If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "catch.hpp"
++
++#include <memory>
++#include <sstream>
++#include <string>
++
++#include "../../../Common/include/CConfig.hpp"
++
++namespace {
++
++// A minimal native-remesher configuration; the local core options are appended per case.
++const std::string baseOptions =
++    "SOLVER= EULER\nMESH_FORMAT= BOX\nINIT_OPTION= TD_CONDITIONS\nMGLEVEL= 0\n"
++    "MARKER_FAR= (x_minus, x_plus, y_minus, y_plus, z_minus, z_plus)\n"
++    "ITER= 10\nCFL_NUMBER= 1\nCOMPUTE_METRIC= YES\nADAP_SENSOR= (MACH)\n"
++    "ADAP_REMESHER= NATIVE_CAVITY\nADAP_NATIVE_LOCAL_CORE= YES\n";
++
++// quiet hides the configuration printout; the rejection case keeps it, because SU2_MPI::Error prints its message to
++// std::cout before it aborts and the outside check reads that message.
++std::unique_ptr<CConfig> MakeConfig(const std::string& options, bool quiet = true) {
++  std::stringstream ss(baseOptions + options);
++  auto* origBuf = quiet ? std::cout.rdbuf(nullptr) : nullptr;
++  auto config = std::make_unique<CConfig>(ss, SU2_COMPONENT::SU2_CFD, false);
++  if (quiet) std::cout.rdbuf(origBuf);
++  return config;
++}
++
++}  // namespace
++
++TEST_CASE("ADAP_NATIVE_LOCAL_PATCH follows the surface option when omitted", "[NativeLocalPatchConfig]") {
++  CHECK(MakeConfig("ADAP_NATIVE_LOCAL_SURFACE= YES\n")->GetAdap_Native_Local_Patch());
++  CHECK_FALSE(MakeConfig("")->GetAdap_Native_Local_Patch());
++  CHECK_FALSE(MakeConfig("ADAP_NATIVE_LOCAL_SURFACE= NO\n")->GetAdap_Native_Local_Patch());
++}
++
++TEST_CASE("An explicit ADAP_NATIVE_LOCAL_PATCH value is kept", "[NativeLocalPatchConfig]") {
++  CHECK_FALSE(MakeConfig("ADAP_NATIVE_LOCAL_SURFACE= YES\nADAP_NATIVE_LOCAL_PATCH= NO\n")->GetAdap_Native_Local_Patch());
++  CHECK(MakeConfig("ADAP_NATIVE_LOCAL_SURFACE= YES\nADAP_NATIVE_LOCAL_PATCH= YES\n")->GetAdap_Native_Local_Patch());
++}
++
++// Aborts through SU2_MPI::Error, so it runs in its own one-rank process (N/ZR2/run_config_reject.py) and is checked
++// from outside: non-zero exit and the message "ADAP_NATIVE_LOCAL_PATCH requires ADAP_NATIVE_LOCAL_SURFACE= YES.".
++TEST_CASE("An explicit ADAP_NATIVE_LOCAL_PATCH= YES without the surface option is rejected",
++          "[.][NativeLocalPatchConfigReject]") {
++  MakeConfig("ADAP_NATIVE_LOCAL_PATCH= YES\n", false);
++  FAIL("the configuration was accepted");
++}
+diff --git a/UnitTests/meson.build b/UnitTests/meson.build
+index 6cfad88abc..d2b767e772 100644
+--- a/UnitTests/meson.build
++++ b/UnitTests/meson.build
+@@ -48,6 +48,7 @@ su2_cfd_tests = files(['SU2_CFD/adaptation/CAdapSensors_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DOperators_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DCaps_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DPatch_tests.cpp',
++                       'Common/adaptation/CNativeLocalPatchConfig_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DShift_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeBox_tests.cpp',
+                        'Common/adaptation/CNativeLocalCore3DResumeH_tests.cpp',
