@@ -205,7 +205,9 @@ def fixedstorage(case, total=EVENTS, parsed=None):
     """Gate: every NATIVE3D_TIMER_SUMMARY row of every rank of every event prints fixedstorage=4120.
     FAILED on any other or missing value; OPEN when a rank lacks the event or a summary row could not be read."""
     texts, streams = parsed or read_ranks(case)
-    counted = {rank: texts[rank].count('NATIVE3D_TIMER_SUMMARY') for rank in RANKS}
+    # Count on the stamp-free text: an mpirun stamp can cut the record name itself (R3 fix after CL9: the raw count
+    # missed such rows, so the parser 'saw' more rows than it counted).
+    counted = {rank: PREFIX.sub('', texts[rank]).count('NATIVE3D_TIMER_SUMMARY') for rank in RANKS}
     seen = {rank: sum(len(event['snapshots']) for event in complete) + len(trailing['snapshots'])
             for rank, (complete, trailing) in streams.items()}
     unread = {rank: counted[rank] - seen[rank] for rank in RANKS if counted[rank] != seen[rank]}
