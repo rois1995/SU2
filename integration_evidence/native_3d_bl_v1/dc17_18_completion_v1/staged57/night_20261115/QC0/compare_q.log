@@ -1,11 +1,3 @@
-Traceback (most recent call last):
-  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC0/compare_q.py", line 8, in <module>
-    out = Path(f'run_{q}/rank_output/1/rank.{r}/stdout').read_text(errors='replace')
-          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/pathlib.py", line 1029, in read_text
-    with self.open(mode='r', encoding=encoding, errors=errors) as f:
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/pathlib.py", line 1015, in open
-    return io.open(self, mode, buffering, encoding, errors, newline)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-FileNotFoundError: [Errno 2] No such file or directory: 'run_Q2/rank_output/1/rank.0/stdout'
+Q2: seconds 404.8 cells 372477 | core-end bad {'border': 287, 'surface': 45, 'interior': 0} | quality_entry q_bad 362 j_bad 313 | H 56 | engine quality phase 55.7 s | closure pass {}
+Q5: seconds 370.5 cells 372392 | core-end bad {'border': 14, 'surface': 246, 'interior': 1} | quality_entry q_bad 288 j_bad 233 | H 47 | engine quality phase 43.8 s | closure pass {'attempts': 179, 'accepted': 50, 'geometry': 0, 'no_gain': 67, 'capped': 0, 'opt_s_max': 18.9}
+Q6: seconds 414.3 cells 372499 | core-end bad {'border': 4, 'surface': 155, 'interior': 2} | quality_entry q_bad 185 j_bad 148 | H 42 | engine quality phase 44.3 s | closure pass {'attempts': 533, 'accepted': 137, 'geometry': 0, 'no_gain': 183, 'capped': 0, 'opt_s_max': 59.1}
