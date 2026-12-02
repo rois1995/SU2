@@ -1,0 +1,42 @@
+{
+  "base": "c0ec2501e7",
+  "binary_sha256": "8780035d960b8334e4befe2b399cbb84839e3cf5f515d50aa9a7c7aa717f93fd",
+  "build": 693,
+  "item": "ZR2",
+  "mode": "S",
+  "order": {
+    "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/inputs/ZR2_PLAN.md",
+    "sha256": "147d457148d4d45be4ec2c01de7c6c138c3998b1eb05c5379cc8241f2b28ad3b"
+  },
+  "previous_reference": "PC1/accepted_reference.json",
+  "previous_reference_scope": "stays the payload reference of mode S with an explicit ADAP_NATIVE_LOCAL_PATCH= NO (ZR2_PLAN.md 2.3)",
+  "rule": "ADAP_NATIVE_LOCAL_PATCH omitted (follows ADAP_NATIVE_LOCAL_SURFACE= YES); DEF1 legacy settings",
+  "source_commit": "42f521fd1b3ca17ea58f5d4a3c716b2339006a9f",
+  "test_binary_sha256": "f26d4118bdacab416e7b1f5fe7b512698a5504a5af8c7361971056d188109b3f",
+  "workflows": {
+    "S": {
+      "payload_hashes": {
+        "adapted_mesh_adap_00001.su2": "8378f70f83fca7626360ee3edf3761d6dbeee923dcb32e0e4d10e3b7cbbf72c9",
+        "adapted_mesh_adap_00001.su2.native_ref": "e6c55d8b3250849b3f34e0df67b17f87ff0733798f99254ae45de85934e4d785",
+        "adapted_mesh_adap_00002.su2": "dadbcb6c29caf09c18785516c12e7a0a6d17331f693c26f42bb32dd490fc7318",
+        "adapted_mesh_adap_00002.su2.native_ref": "b886feb69e538b7dd332696f70a51245aa0d332e89f02e586488079ec8f5d1e8",
+        "restart_flow_adap_00001.dat": "6fce99063293f91e3921102e704dc9d0eefe7833147c9d560d821ca427572f0e",
+        "restart_flow_adap_00002.dat": "8a9ddc98a3745f4ec40b420a3e69b51cc666bc502f8ee8124ab8719cea75d44c"
+      },
+      "run_receipts": {
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/G5/build693/S1/case_summary.json": "a2ac14f575f62971a26ea72dd666b439199cac3e9d0f3a25d5330d32e45e0b21",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/G5/build693/S2/case_summary.json": "7fc43a268f6d9cd62450c015b3dbd0e9774aa9d185e34a743ca3e3d27ef72d9c"
+      },
+      "runs": [
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/G5/build693/S1/case_summary.json",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR2/G5/build693/S2/case_summary.json"
+      ]
+    }
+  },
+  "status": "ACCEPTED",
+  "accepted_by_user": {
+    "date": "2026-12-02",
+    "decision": "option 1: keep the core patch repair on by default; the G5 time OPEN flag (+20 %/+17 %) is accepted; next item cuts the cost"
+  },
+  "scope": "reference of ordinary mode S (ADAP_NATIVE_LOCAL_PATCH omitted, follows ADAP_NATIVE_LOCAL_SURFACE= YES); PC1 stays the reference of mode S with an explicit ADAP_NATIVE_LOCAL_PATCH= NO"
+}
