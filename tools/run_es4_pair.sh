@@ -91,7 +91,7 @@ if [[ $action == submit ]]; then
     fi
     job=$(qsub -terse -S /bin/bash -cwd -q "$queues" -pe smp "$slots" \
       -N "es4_${case%%_*}_${mesh}" -o "$study/jobs/logs/es4_${phase}_${case}_${variant}_${mesh}.log" -j y \
-      ${hold[@]+"${hold[@]}"} "$script" run "$study" "$phase" "$case" "$mesh" "$variant" "$limit" "${arm_options[@]}")
+      ${hold[@]+"${hold[@]}"} "$script" run "$study" "$phase" "$case" "$mesh" "$variant" "$limit" ${arm_options[@]+"${arm_options[@]}"})
     if [[ $phase == P2 && $case == T4_naca_a10 ]]; then sa_jobs+=("$job"); fi
     printf '%s %s %s %s\n' "$job" "$case" "$mesh" "$variant" | tee -a "$study/jobs/es4_${phase}.jobs"
   done < "$manifest"
