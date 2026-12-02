@@ -1,0 +1,56 @@
+{
+  "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/controls/build692/G3/attempt1/cases/ZR1_G3_20261202T013507_1746352",
+  "case_exit_code": 0,
+  "actual_host_proc": true,
+  "host_preflight_sha256": "1ab761e4166116b7d0c26662b8151b21238ed3eaddc0d865d37241287122d713",
+  "elapsed_seconds": 607.9015591144562,
+  "filter": "[NativeActualSavedSurfaceStage3D]",
+  "ranks": 1,
+  "nice": 19,
+  "sampled_process_tree_peak_rss_bytes": 3408400384,
+  "sampled_process_tree_cap_bytes": 19999490048,
+  "sampled_process_tree_within_cap": true,
+  "identities": [
+    {
+      "pid": 1746703,
+      "state": "S",
+      "start_ticks": 166761622,
+      "name": "time",
+      "alive": false
+    },
+    {
+      "pid": 1746704,
+      "state": "S",
+      "start_ticks": 166761622,
+      "name": "timeout",
+      "alive": false
+    },
+    {
+      "pid": 1746705,
+      "state": "R",
+      "start_ticks": 166761622,
+      "name": "test_driver",
+      "alive": false
+    },
+    {
+      "pid": 1746706,
+      "state": "S",
+      "start_ticks": 166761622,
+      "name": "orted",
+      "alive": false
+    }
+  ],
+  "all_owned_handles_terminal": true,
+  "pins_sha256": "85b0b51c50d9acdc2abb4b3ac8b4dacf5f257d32a33c238424dbefb898ea133e",
+  "run_log_sha256": "61dffabe36fdc1d3e30efec5b13c2d9dc7821947673594b1b781357c9fad448a",
+  "status": {
+    "state": "terminal",
+    "exit_code": 0,
+    "seconds": 607.7307045459747,
+    "pins_verified": true,
+    "changed": [],
+    "largest_sampled_individual_process_rss_bytes": 3389411328,
+    "rss_note": "sampled process RSS; not a whole-job peak"
+  },
+  "passed": true
+}

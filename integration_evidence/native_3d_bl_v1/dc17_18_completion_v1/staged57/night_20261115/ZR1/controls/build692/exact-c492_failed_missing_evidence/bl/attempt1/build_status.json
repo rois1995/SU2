@@ -1,0 +1,65 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 692,
+  "exit_code": 0,
+  "base": "19d42df7ba",
+  "baseline_build": 691,
+  "source_commit": "e6c14a727a3b898b7e3761a3cb3cf186199cd162",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/CConfig.hpp",
+    "Common/include/adaptation/CNativeBoundaryParameters3D.hpp",
+    "Common/include/adaptation/CNativeEngine3D.hpp",
+    "Common/include/adaptation/CNativeLocalContact3D.hpp",
+    "Common/include/adaptation/CNativeLocalCore3D.hpp",
+    "Common/include/adaptation/CNativeLocalSurface3D.hpp",
+    "Common/include/adaptation/CNativeOptimize3D.hpp",
+    "Common/src/CConfig.cpp",
+    "Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+    "Common/src/adaptation/CNativeEngine3D.cpp",
+    "Common/src/adaptation/CNativePredicates3D.cpp",
+    "Common/src/adaptation/native_engine3d/MeshOptimizer.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "Common/src/adaptation/native_local/CNativeLocalContact3D.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DMesh.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp",
+    "Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp",
+    "Common/src/meson.build",
+    "UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp",
+    "UnitTests/Common/adaptation/native_local_fixture_access.hpp",
+    "UnitTests/meson.build"
+  ],
+  "source_pins_sha256": "d1d7a4e063668a3a52fb88c047a83d9c402174b4e44c6f7307e5544807fbfb65",
+  "production_diff_sha256": "f7f309afb9f07ef0a5555df1d025677fca44defd806c7b9f1dcea16869ffc2be",
+  "graph_before": {
+    "build.ninja": "e142a81ad8f2ae0646ea0ac29d32ab0ed23e2544c3c5da257747c283fc972b33",
+    "compile_commands.json": "41e36e98c2f40da328f1a8afa52e3ed8791fbcbc2e512bc19dac33e0522528d9"
+  },
+  "graph_after": {
+    "build.ninja": "d675b7a3894fc206882969ab761a270374cdcbdd0084a2567d4564e81c20df12",
+    "compile_commands.json": "e979c7cbb1d80c45cfcf476b8e6243014c366e308785d6bee730555a0f60d7ce"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "b2ed0ec246ddc54fa76ad6e7730c6103fdc0681c659086ce0f25323c0c62aeda",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "41d9d7136a35ae4d7c58b5a3c58833d6af3ee229b22acc25e722fdb1bd047cd8",
+  "warnings": [
+    "WARNING: CMake Toolchain: Failed to determine CMake compilers state",
+    "../../SU2_PY/meson.build:75: WARNING: Project targets '>=1.8.2' but uses feature deprecated since '0.60.0': install_subdir with empty directory. It worked by accident and is buggy. Use install_emptydir instead.",
+    "WARNING: Deprecated features used:",
+    "/usr/include/c++/13/bits/stl_algobase.h:437:30: warning: \u2018void* __builtin_memmove(void*, const void*, long unsigned int)\u2019 writing between 9 and 9223372036854775800 bytes into a region of size 0 overflows the destination [-Wstringop-overflow=]",
+    "/usr/include/c++/13/bits/stl_algobase.h:437:30: warning: argument 1 null where non-null expected [-Wnonnull]"
+  ],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 1438359,
+      "start_ticks": 165730113
+    },
+    "returncode": 0,
+    "elapsed_seconds": 1160.3828508853912,
+    "terminal": true
+  }
+}
