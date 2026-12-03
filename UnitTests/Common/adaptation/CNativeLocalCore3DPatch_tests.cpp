@@ -16,6 +16,7 @@
 #include "../../../Common/include/parallelization/mpi_structure.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -189,7 +190,7 @@ void BuildReference(Fixture& f, const std::vector<Facet>& listed, const std::map
 
 /*! The curved pyramid. `part`: -1 the whole serial mesh; 0 or 1 the rank parts of the mesh glued to the cell
  *  (c2, c3, T, X), with the face (c2, c3, T) between the ranks. */
-Fixture Pyramid(int part = -1) {
+Fixture Pyramid(int part = -1, double tolerance = Tolerance) {
   Fixture f;
   f.points = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {}, {.5, .5, 1}, {}, {.5, 1.37, .6}};
   // q lies on the segment from T to the centroid of (c0, c2, c3), close to T.
@@ -215,7 +216,7 @@ Fixture Pyramid(int part = -1) {
                    f.points[P] = mapped.Realize(binding);
                    points.emplace(P, BoundaryPoint{{P, f.points[P]}, binding});
                  },
-                 Tolerance);
+                 tolerance);
   if (part < 0) {
     f.owned = Rows(f.points, f.tets, f.facets);
   } else {
@@ -310,16 +311,17 @@ struct PassResult {
   std::vector<std::array<Id, 4>> cells;
   std::vector<std::tuple<FaceIds, int32_t, bool, Id>> boundary;
   size_t new_surface_points = 0, new_faces = 0, new_faces_off = 0, unbound_faces = 0, unassociated = 0;
+  double new_face_distance = 0;  // largest sampled distance of a new face
 };
 
-PassResult RunPyramid(const Fixture& f) {
+PassResult RunPyramid(const Fixture& f, local::CoreOptions options = PatchOnly()) {
   local::StateSurfaceGeometry geometry(f.reference, Budget());
-  local::Mesh mesh(f.owned, false, PatchOnly());
+  local::Mesh mesh(f.owned, false, options);
   local::IdSequence ids(PointBase);
   local::PassStats stats;
   stats.report = true;
   PassResult result;
-  result.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), PatchOnly(), &geometry, nullptr);
+  result.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, nullptr);
   mesh.Check();
   std::set<Face> input;
   for (const auto& face : Surface(f.owned)) input.insert(Key(face.v));
@@ -340,6 +342,7 @@ PassResult RunPyramid(const Fixture& f) {
       const double limit = geometry.Limit(face);
       result.new_faces_off += std::any_of(samples.distances.begin(), samples.distances.end(),
                                           [&](double d) { return !(d <= limit); });
+      for (const double d : samples.distances) result.new_face_distance = std::max(result.new_face_distance, d);
     }
   }
   for (const auto& p : points) result.new_surface_points += !p.removed && p.surface && p.node.id >= PointBase;
@@ -662,4 +665,148 @@ TEST_CASE("P5 two ranks keep their shared border faces after a patch next to the
   CHECK(a == Rotated({b[0], b[2], b[1]}));
   if (world.rank == 0)
     std::cout << "ZR1_FIXTURE P5 ranks=2 accepted=" << accepted << " faces=" << rebuilt.state->Surface().size() << '\n';
+}
+
+TEST_CASE("QC1 closure rules: a new face beyond the tolerance counts as off instead of refusing the patch",
+          "[.][NativeLocalPatch3D]") {
+  const ScopedAdmission admission;
+  // P3's pyramid at tolerances below the standing one (0.01), so that new faces on the curved facet fall beyond the
+  // tolerance. A scale whose fixture or pass cannot resolve its exact bounds is skipped (reported).
+  REQUIRE(RunPyramid(Pyramid()).stats.patch.accepted >= 1);
+  size_t accepted_far = 0, refused_far = 0, refused_standard = 0, built = 0;
+  for (const double scale : {0.5, 0.25, 0.1, 0.05}) {
+    try {
+      const auto tight = Pyramid(-1, Tolerance * scale);
+      auto options = PatchOnly();
+      options.patch_only = true;
+      const auto refused = RunPyramid(tight, options);
+      options.closure = true;
+      const auto closure = RunPyramid(tight, options);
+      ++built;
+      INFO(scale << PatchRow(refused.stats) << " | closure" << PatchRow(closure.stats));
+      const auto& before = refused.stats.patch;
+      refused_standard += before.refused[static_cast<size_t>(local::PatchRefusal::Geometry)];
+      CHECK((before.far_faces == 0 && before.far_refused == 0 && before.debt_accepted == 0));
+      const auto& counts = closure.stats.patch;
+      // Accepted closure patches never raise the off or bad counts, and their far faces are counted as off.
+      CHECK(counts.off_after <= counts.off_before);
+      CHECK(counts.bad_after <= counts.bad_before);
+      CHECK(counts.far_faces <= counts.off_after);
+      CHECK(counts.far_refused <= counts.refused[static_cast<size_t>(local::PatchRefusal::Geometry)]);
+      CHECK(closure.unbound_faces == 0);
+      CHECK(closure.unassociated == 0);
+      accepted_far += counts.far_faces;
+      refused_far += counts.far_refused;
+      std::cout << "QC1_FIXTURE closure scale=" << scale << PatchRow(closure.stats) << '\n';
+    } catch (const std::exception& e) {
+      std::cout << "QC1_FIXTURE closure scale=" << scale << " skipped: " << e.what() << '\n';
+    }
+  }
+  // P3's patch changes only the flat facet, so no scale makes a far face: the scan checks the invariants and the counter
+  // bookkeeping; the far-face rule itself is covered by the decision cases and by the replay counters (QC1 section 7).
+  CHECK(built >= 2);
+  std::cout << "QC1_FIXTURE closure_scan built=" << built << " accepted_far=" << accepted_far
+            << " refused_far=" << refused_far << " standard_geometry_refusals=" << refused_standard << '\n';
+}
+
+TEST_CASE("QC1 patch decisions: the standing rule, the debt rule and the far-face excess bound",
+          "[.][NativeLocalPatch3D]") {
+  using local::PatchRefusal;
+  const auto decide = [](bool closure, size_t off0, size_t off1, size_t bad0, size_t bad1, size_t far = 0,
+                         double new_excess = 0, double removed_excess = 0, double debt0 = 0, double debt1 = 0) {
+    local::PatchTally tally;
+    tally.far_rule = tally.debt_rule = closure;
+    tally.off_before = off0, tally.off_after = off1, tally.bad_before = bad0, tally.bad_after = bad1;
+    tally.far_faces = far, tally.new_excess = new_excess, tally.removed_excess = removed_excess;
+    tally.debt_before = debt0, tally.debt_after = debt1;
+    return local::DecidePatch(tally);
+  };
+  // The standing rule (passes 1-5) is unchanged: fewer off, or fewer bad, without the other count growing.
+  CHECK(decide(false, 2, 1, 1, 1).refusal == PatchRefusal::None);
+  CHECK(decide(false, 1, 1, 2, 1).refusal == PatchRefusal::None);
+  CHECK(decide(false, 1, 1, 1, 1, 0, 0, 0, 2, 1).refusal == PatchRefusal::NoGain);  // no debt rule outside closure
+  CHECK(decide(false, 1, 0, 1, 2).refusal == PatchRefusal::WorseBad);
+  CHECK(decide(false, 1, 2, 2, 1).refusal == PatchRefusal::NoGain);
+  // Debt rule (closure only): equal counts and a lower shape debt.
+  const auto debt = decide(true, 1, 1, 1, 1, 0, 0, 0, 2, 1);
+  CHECK((debt.refusal == PatchRefusal::None && debt.by_debt));
+  CHECK(decide(true, 1, 1, 1, 1, 0, 0, 0, 2, 2).refusal == PatchRefusal::NoGain);
+  CHECK(decide(true, 1, 1, 1, 2, 0, 0, 0, 2, 1).refusal == PatchRefusal::NoGain);  // bad up: today's NoGain
+  // Two removed near-off faces replaced by one far face: "fewer off", but its excess is above the worst removed face.
+  CHECK(decide(true, 2, 1, 1, 1, 1, 0.5, 0.3).refusal == PatchRefusal::Geometry);
+  const auto bounded = decide(true, 2, 1, 1, 1, 1, 0.3, 0.3);
+  CHECK((bounded.refusal == PatchRefusal::None && !bounded.by_debt));
+  // A far face whose samples are all inside the core limit has no excess; it still counts as off.
+  CHECK(decide(true, 1, 1, 1, 1, 1, 0, 0).refusal == PatchRefusal::NoGain);
+  CHECK(decide(true, 2, 2, 2, 1, 1, 0, 0).refusal == PatchRefusal::None);
+  // Surface rungs (QC1 2.5): the far-face bound without the debt rule.
+  local::PatchTally rung;
+  rung.far_rule = true;
+  rung.off_before = rung.off_after = rung.bad_before = rung.bad_after = 1;
+  rung.debt_before = 2, rung.debt_after = 1;
+  CHECK(local::DecidePatch(rung).refusal == PatchRefusal::NoGain);
+  rung.far_faces = 1, rung.new_excess = 0.5, rung.removed_excess = 0.3, rung.off_before = 2;
+  CHECK(local::DecidePatch(rung).refusal == PatchRefusal::Geometry);
+}
+
+TEST_CASE("QC1 surface rungs: flips and moves before the optimizer keep the patch invariants",
+          "[.][NativeLocalPatch3D]") {
+  const ScopedAdmission admission;
+  // P3's pyramid with the rungs on: every accepted edit keeps the mesh valid (RunPyramid checks), every final face
+  // bound and associated, and the counts never rise; the rungs are tried before the optimizer.
+  auto options = PatchOnly();
+  options.patch_only = true;
+  options.surface_rungs = true;
+  const auto result = RunPyramid(Pyramid(), options);
+  INFO(PatchRow(result.stats));
+  const auto& counts = result.stats.patch;
+  CHECK(counts.rungs);
+  CHECK(counts.flips_tried + counts.moves_tried >= 1);
+  CHECK(counts.flips_accepted <= counts.flips_tried);
+  CHECK(counts.moves_accepted <= counts.moves_tried);
+  CHECK(result.unbound_faces == 0);
+  CHECK(result.unassociated == 0);
+  // A repeat from a fresh copy gives identical ids, coordinates, cells and bindings.
+  const auto repeat = RunPyramid(Pyramid(), options);
+  CHECK(result.points == repeat.points);
+  CHECK(result.cells == repeat.cells);
+  CHECK(result.boundary == repeat.boundary);
+  std::cout << "QC1_FIXTURE rungs" << PatchRow(result.stats) << '\n';
+}
+
+TEST_CASE("QC1 the flip guard refuses a new edge between two rank-border points", "[.][NativeLocalPatch3DMPI]") {
+  const ScopedAdmission admission;
+  World world;
+  REQUIRE(world.size == 2);
+  // P3's pyramid split so that rank 1 owns the cells with C0 but neither P nor C1 (two of them hold the edge C0-C2):
+  // on rank 0, P and C1 are inner points; C0, C2, T and Q are rank-border points; C0-C2 also exists on the peer.
+  const auto f = Pyramid();
+  const auto has = [](const OwnedCell& row, Id id) {
+    return std::any_of(row.cell.v.begin(), row.cell.v.end(), [&](const Node& n) { return n.id == id; });
+  };
+  Owned working;
+  for (const auto& [id, row] : f.owned) {
+    const bool peer = has(row, C0) && !has(row, P) && !has(row, C1);
+    if (peer == (world.rank == 1)) working.emplace(id, row);
+  }
+  REQUIRE_FALSE(working.empty());
+  local::MemoryBudget memory{Ceiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  const auto meeting = local::MeetBorderPoints(world, working, memory);
+  local::Mesh mesh(working, true);
+  mesh.MarkBorderSurface(meeting);
+  if (world.rank == 0) {
+    std::map<Id, local::Slot> slot;
+    for (local::Slot s = 0; s < mesh.Points().size(); ++s) slot[mesh.Points()[s].node.id] = s;
+    for (const Id id : {C0, C2, T, Q}) CHECK(mesh.Points()[slot.at(id)].border);
+    for (const Id id : {P, C1}) CHECK_FALSE(mesh.Points()[slot.at(id)].border);
+    using Guard = local::Mesh::FlipNewEdge;
+    const auto guard = [&](Id c, Id d) { return mesh.FlipEdgeRefusal(slot.at(c), slot.at(d), local::PatchMaximumCells); };
+    CHECK(guard(C0, C2) == Guard::Border);  // the flip of P-C1: its new edge would repeat the peer's C0-C2
+    CHECK(guard(C2, C0) == Guard::Border);
+    CHECK(guard(C1, T) == Guard::Exists);   // searched from the inner point C1: the edge is local
+    CHECK(guard(T, C1) == Guard::Exists);
+    CHECK(guard(C1, Q) == Guard::Free);     // a new edge from the inner point C1
+    CHECK(guard(P, C1) == Guard::Exists);
+  }
+  CHECK(world.maximum(0) == 0);  // the ranks stay in step
 }

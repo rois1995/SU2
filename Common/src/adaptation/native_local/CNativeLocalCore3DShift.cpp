@@ -6,6 +6,9 @@
  */
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
 #include <algorithm>
+#include <unistd.h>
+#include <cstdlib>
+#include <new>
 #include <stdexcept>
 #include <tuple>
 
@@ -272,6 +275,106 @@ ShiftStats ShiftBorders(World& world, Owned& owned, const BorderMeeting& meeting
   });
   owned.swap(next);
   if (report) stats.cells_after = owned.size();
+  return stats;
+}
+
+namespace {
+[[noreturn]] void FocusAllocationFailure() {
+  static const char line[] = "NATIVE3D_LOCAL_FOCUS_ABORT reason=allocation_failure\n";
+  const auto written = ::write(2, line, sizeof(line) - 1);
+  (void)written;
+#ifdef HAVE_MPI
+  int initialized = 0;
+  MPI_Initialized(&initialized);
+  if (initialized) MPI_Abort(MPI_COMM_WORLD, 3);
+#endif
+  std::abort();
+}
+
+void FocusAllocationHandler() { FocusAllocationFailure(); }
+
+/*! A focus round has collectives between its allocations, so a rank-local allocation failure cannot be elected safely:
+ *  for the whole round operator new aborts every rank instead (as the patch step does). Ranks are single-threaded. */
+class FocusAllocationGuard {
+ public:
+  FocusAllocationGuard() : previous_(std::set_new_handler(&FocusAllocationHandler)) {}
+  ~FocusAllocationGuard() { std::set_new_handler(previous_); }
+  FocusAllocationGuard(const FocusAllocationGuard&) = delete;
+  FocusAllocationGuard& operator=(const FocusAllocationGuard&) = delete;
+
+ private:
+  std::new_handler previous_;
+};
+}  // namespace
+
+FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling) {
+  if (world.size == 1) return {};
+  using transfer_memory::Add;
+  using transfer_memory::Bytes;
+  using transfer_memory::Mul;
+  const FocusAllocationGuard guard;
+  FocusStats stats;
+  BorderMeeting focus;
+  {
+    const auto meeting = MeetBorderPoints(world, owned, budget, 0, report);
+    const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), meeting.Bytes());
+    const auto points = meeting.points.size();
+    // 1. Mark the border points of the bad owned cells (one bit per meeting point), then send each marked point to
+    //    its lower and upper partner ranks (each point at most once to each of two partners).
+    budget.Require(world,
+                   Add(base, Mul(transfer_memory::CeilDiv(points, 64), 8), Mul(world.size, sizeof(size_t)),
+                       Mul(2, Mul(points, sizeof(BorderPoint))), Mul(world.size, sizeof(std::vector<BorderPoint>))),
+                   "Native local focus pull marks exceed storage admission.");
+    std::vector<bool> pulled;
+    std::vector<std::vector<BorderPoint>> outgoing;
+    LocalStep(world, [&] {
+      pulled.assign(points, false);
+      for (const auto& entry : owned) {
+        if (!(NodalMargin(entry.second) < BadMargin)) continue;
+        if (report) ++stats.bad;
+        for (const auto& node : entry.second.cell.v)
+          if (const auto* point = meeting.Find(node.id)) pulled[point - meeting.points.data()] = true;
+      }
+      std::vector<size_t> sizes(world.size, 0);
+      for (size_t k = 0; k < points; ++k) {
+        if (!pulled[k]) continue;
+        const auto& point = meeting.points[k];
+        sizes[point.lower] += point.lower != world.rank;
+        sizes[point.upper] += point.upper != world.rank;
+      }
+      outgoing.resize(world.size);
+      for (int r = 0; r < world.size; ++r) outgoing[r].reserve(sizes[r]);
+      for (size_t k = 0; k < points; ++k) {
+        if (!pulled[k]) continue;
+        const auto& point = meeting.points[k];
+        if (point.lower != world.rank) outgoing[point.lower].push_back(point);
+        if (point.upper != world.rank) outgoing[point.upper].push_back(point);
+      }
+    });
+    // 2. The exchange admits its buckets, packed bytes and received rows itself; the marks are caller storage.
+    //    (exchange_ceiling is a test hook: a lower ceiling on one rank refuses the exchange on every rank.)
+    MemoryBudget exchange_budget = budget;
+    exchange_budget.ceiling = std::min(budget.ceiling, exchange_ceiling);
+    const auto received = Exchange(world, outgoing, exchange_budget, Add(base, Bytes(pulled)),
+                                   "Native local focus pull exchange exceeds storage admission.");
+    budget.maximum_bytes = std::max(budget.maximum_bytes, exchange_budget.maximum_bytes);
+    std::vector<std::vector<BorderPoint>>().swap(outgoing);
+    // 3. Mark the received points, then copy the marked points into the restricted meeting (the meeting's id order).
+    budget.Require(world, Add(base, Bytes(pulled), Bytes(received), Mul(points, sizeof(BorderPoint))),
+                   "Native local focus meeting exceeds storage admission.");
+    LocalStep(world, [&] {
+      for (const auto& point : received)
+        if (const auto* found = meeting.Find(point.id)) pulled[found - meeting.points.data()] = true;
+      size_t count = 0;
+      for (size_t k = 0; k < points; ++k) count += pulled[k];
+      focus.points.reserve(count);
+      for (size_t k = 0; k < points; ++k)
+        if (pulled[k]) focus.points.push_back(meeting.points[k]);
+    });
+  }  // The full meeting, the marks and the received rows are released before the migration.
+  if (report) stats.pull = focus.points.size();
+  // 4. A Lower shift on the restricted meeting (no rendezvous is needed): each owned cell goes to exactly one rank.
+  stats.shift = ShiftBorders(world, owned, focus, Direction::Lower, budget, nullptr, report);
   return stats;
 }
 }  // namespace SU2NativeLocal3D

@@ -493,8 +493,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   const bool patch = options.patch_repair && !options.patch_skip && surface;
   double quality_start = 0;
   if (options.patch_only) {
-    // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports.
+    // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
+    // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together.
     quality_start = ReportClock(stats);
+    if (options.closure) QualityWork(point_ids, cell_limit, stats);
     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
   } else {
     // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.

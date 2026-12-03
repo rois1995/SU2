@@ -47,6 +47,9 @@ constexpr double BadMargin = 1 + 1e-12;
 constexpr unsigned PassCount = 2;
 // ZR1 rev 19 (opt-in patch repair): two more border-shifted passes (Lower, Higher) and a patch-only last pass.
 constexpr unsigned PatchPassCount = PassCount + 3;
+// QC1 (closure of the rank-border leftovers): after the patch-only pass, two focus shifts pull the cells around the
+// border points of bad cells to the lower rank, then one closure pass runs the quality sweep and the patches.
+constexpr unsigned FocusShiftRounds = 2;
 // Flat boundary cells ("caps"): two physical faces that are nearly coplanar and face the same side. Their shape comes
 // only from the metric and their four boundary vertices cannot be smoothed, so the core removes those below
 // CapMargin at each pass end by splitting the interior chord at an optimised point (design CAP1).
@@ -61,6 +64,15 @@ constexpr size_t CapEvaluations = 160;
 constexpr size_t PatchSeedCells = 64;
 constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
 constexpr size_t PatchAttemptsPerPass = 80;
+constexpr size_t PatchClosureAttempts = 400;  // QC1 2.3a: the closure pass only
+// QC1 2.5 (surface rungs): steps of a surface-vertex move toward the centroid of its surface neighbours, and the fan
+// triangulations tried for one surface edge flip.
+constexpr long double SurfaceMoveSteps[] = {1.0L, 0.5L, 0.25L};
+constexpr unsigned SurfaceFlipFans = 4;
+// QC1 2.4: the refused-region memo of one core call holds at most one entry per attempt; the closure pass admits the
+// whole bound at this conservative size per entry (hash node and bucket).
+constexpr size_t PatchMemoEntryBytes = 64;
+constexpr size_t PatchMemoEntries = PatchAttemptsPerPass * (PatchPassCount - 1) + PatchClosureAttempts;
 constexpr size_t PatchOptimizerWork = 200;
 constexpr size_t PatchCacheEntries = 8 * SU2Native3D::MaximumReplacementCells;
 constexpr Id PatchTemporaryIds = Id(1) << 60;
@@ -93,6 +105,12 @@ struct CoreOptions {
   // Patch repair (ZR1). patch_skip: the pass runs without it (the border moves after the pass); patch_only: the
   // pass runs only the patch step, its check and its report. patch_memo: refused regions of one RunLocalCore call.
   bool patch_repair = false, patch_skip = false, patch_only = false;
+  // QC1 closure pass (with patch_only): the quality sweep runs before the patches, and the patches use the closure
+  // rules (attempt cap, debt acceptance, far faces with bounded sampled excess).
+  bool closure = false;
+  // QC1 2.5: before the optimizer, each patch seed tries surface edge flips, then surface-vertex moves (set with the
+  // closure, i.e. patch repair on more than one rank, in every pass that runs patches).
+  bool surface_rungs = false;
   std::unordered_set<uint64_t>* patch_memo = nullptr;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
@@ -235,8 +253,32 @@ struct PatchCounters {
   size_t off_before = 0, off_after = 0, bad_before = 0, bad_after = 0, cells = 0, coupled = 0;
   uint64_t atlas_work = 0;
   double optimizer_seconds = 0;
+  bool closure = false;                     // QC1: the counters below are printed for the closure pass only
+  size_t debt_accepted = 0, far_faces = 0;  // accepted patches by the debt rule; far faces in accepted patches
+  size_t far_refused = 0;                   // patches refused by the far-face excess bound (in `geometry` too)
+  bool rungs = false;                       // QC1 2.5: the rung counters below are printed when the rungs ran
+  size_t flips_tried = 0, flips_accepted = 0, moves_tried = 0, moves_accepted = 0;
+  size_t flips_border = 0, flips_existing = 0;  // flips refused before a fan: both new-edge ends on the border; edge exists
 };
 void PrintPatchFields(std::ostream&, const PatchCounters&);
+
+/*! The counts that decide one patch after its geometry trial (ZR1 2.6 step 17; QC1 2.3 in the closure pass). */
+struct PatchTally {
+  // far_rule: a new face beyond the whole-face bound counts as off, bounded by the removed faces' sampled excess
+  // (closure-pass patches and every surface rung); debt_rule: a lower shape debt is progress (closure-pass optimizer
+  // patches only). Without either rule the decision is the standing one (ZR1).
+  bool far_rule = false, debt_rule = false;
+  size_t off_before = 0, off_after = 0, bad_before = 0, bad_after = 0;
+  size_t far_faces = 0;                     // new faces beyond the whole-face bound (far_rule only)
+  double new_excess = 0, removed_excess = 0;  // largest sampled excess of the new / the removed faces
+  double debt_before = 0, debt_after = 0;     // shape debt of the region / of the fresh cells (debt_rule only)
+};
+struct PatchDecision {
+  PatchRefusal refusal = PatchRefusal::None;
+  bool by_debt = false;
+  PatchTally tally;
+};
+PatchDecision DecidePatch(const PatchTally& tally);
 
 /*! One undo step of a surface geometry trial (ZR1 2.7), written before its Accept changes the geometry. */
 struct SurfaceTrialStep {
@@ -331,6 +373,17 @@ BorderMeeting MeetBorderPoints(World& world, const Owned& owned, MemoryBudget& b
 ShiftStats ShiftBorders(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
                         MemoryBudget& budget, const BorderMeeting* previous = nullptr, bool report = true);
 
+/*! One focus shift (QC1 2.2): a Lower shift restricted to the border points of bad owned cells, together with the same
+ *  points that partner ranks pull. Collective; every rank makes the same calls, also with no bad cell. */
+struct FocusStats {
+  size_t bad = 0, pull = 0;
+  ShiftStats shift;
+};
+/*! exchange_ceiling: TEST ONLY (fixture), never set in production; a lower value on one rank refuses the focus
+ *  exchange on every rank. */
+FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+                        size_t exchange_ceiling = SIZE_MAX);
+
 /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
 class Mesh {
  public:
@@ -343,6 +396,11 @@ class Mesh {
   bool ClosedRing(Edge edge, Slot seed) const;
   void MarkWallNear();
   void MarkBorderSurface(const BorderMeeting& meeting);
+  /*! QC1 2.5: why a surface flip may not create the edge c-d: FlipNewEdge::Border when both ends are rank-border
+   *  points (the edge could exist on another rank); FlipNewEdge::Exists when the complete local star of a non-border
+   *  end (at most `bound` cells; a larger star counts as Exists) holds a cell with both; FlipNewEdge::Free otherwise. */
+  enum class FlipNewEdge { Free, Border, Exists };
+  FlipNewEdge FlipEdgeRefusal(Slot c, Slot d, size_t bound) const;
 
   double Length(Edge edge) const;
   MetricMeasures Shape(Vertices vertices) const;

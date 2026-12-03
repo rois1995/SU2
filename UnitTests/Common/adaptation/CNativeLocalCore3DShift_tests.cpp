@@ -493,3 +493,95 @@ TEST_CASE("Local tetrahedral slab passes and shifts keep exact mesh rows and rea
     std::cout << "FP1_FIXTURE refine ranks=" << world.size << " valid=" << result.valid << " rounds=" << result.stats.rounds
               << " accepted=" << result.stats.accepted << '\n';
 }
+
+namespace {
+/*! QC1 fixture: the box with one strongly stretched sensor point on the plane x = 4 (a rank border at 2 and 4 ranks),
+ *  so the cells around it are bad. The same point carries the same sensor in every cell (Audit checks it). */
+Owned FocusBox() {
+  auto rows = Box();
+  const auto stretched = GridPoint(4, 2, 2).id;
+  for (auto& entry : rows)
+    for (unsigned k = 0; k < 4; ++k)
+      if (entry.second.cell.v[k].id == stretched) entry.second.sensor[k] = {400, 0, 0, 1, 0, 1};
+  return rows;
+}
+
+/*! Expected owner of every cell after one focus shift, computed from the gathered rows (QC1 2.2). */
+std::map<Id, int> FocusOwners(const GlobalRows& rows, const MeshAudit& audit) {
+  const auto lower = [&](Id id) { return *audit.nodes.at(id).owners.begin(); };
+  const auto upper = [&](Id id) { return *audit.nodes.at(id).owners.rbegin(); };
+  const auto border = [&](Id id) { return audit.nodes.at(id).owners.size() > 1; };
+  // Points that some rank pulls (border points of its bad cells), and the ranks that pull each point.
+  std::map<Id, std::set<int>> pulled;
+  for (const auto& [id, owned] : rows)
+    if (local::NodalMargin(owned.row) < local::BadMargin)
+      for (const auto& node : owned.row.cell.v)
+        if (border(node.id)) pulled[node.id].insert(owned.rank);
+  std::map<Id, int> owners;
+  for (const auto& [id, owned] : rows) {
+    int destination = owned.rank;
+    for (const auto& node : owned.row.cell.v) {
+      const auto found = pulled.find(node.id);
+      if (found == pulled.end() || !audit.nodes.at(node.id).owners.count(owned.rank)) continue;
+      const bool known = found->second.count(owned.rank) || owned.rank == lower(node.id) || owned.rank == upper(node.id);
+      if (known) destination = std::min(destination, lower(node.id));
+    }
+    owners[id] = destination;
+  }
+  return owners;
+}
+}  // namespace
+
+TEST_CASE("QC1 focus shifts move the cells around the border points of bad cells to the lower rank",
+          "[.][NativeLocalFocusShift]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  auto rows = Slab(FocusBox(), world, double(BoxX) / world.size);
+  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  uint64_t moved_total = 0;
+  for (unsigned round = 0; round < local::FocusShiftRounds; ++round) {
+    const auto before = Gather(rows, world);
+    const auto audit = Audit(before, world.size);
+    const auto expected = FocusOwners(before, audit);
+    const auto focus = local::FocusBorders(world, rows, memory);
+    const auto after = Gather(rows, world);
+    // No cell is lost or duplicated (Gather requires unique ids), each row is unchanged, each owner as expected.
+    REQUIRE(after.size() == before.size());
+    size_t moved = 0;
+    for (const auto& [id, owned] : before) {
+      CAPTURE(round, id);
+      REQUIRE(after.count(id) == 1);
+      CHECK(Bytes(after.at(id).row) == Bytes(owned.row));
+      CHECK(after.at(id).rank == expected.at(id));
+      moved += after.at(id).rank != owned.rank;
+    }
+    CHECK(Audit(after, world.size).skin == audit.skin);
+    CHECK(world.reduce<uint64_t>(focus.shift.sent, CPassiveComm::Op::SUM) == moved);
+    if (round == 0) CHECK(world.reduce<uint64_t>(focus.bad, CPassiveComm::Op::SUM) > 0);
+    moved_total += moved;
+  }
+  CHECK(moved_total > 0);
+  if (!world.rank) std::cout << "QC1_FIXTURE focus ranks=" << world.size << " moved=" << moved_total << '\n';
+}
+
+TEST_CASE("QC1 a focus exchange refused on one rank fails on every rank and moves no cell",
+          "[.][NativeLocalFocusShift]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  auto rows = Slab(FocusBox(), world, double(BoxX) / world.size);
+  const auto before = Gather(rows, world);
+  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  // Only rank 1 refuses, at the focus exchange (after the meeting and the pull marks): the exchange admission is
+  // collective, so every rank leaves the same call with an error and no rank reaches the migration.
+  const size_t ceiling = world.rank == 1 ? size_t(1) : SIZE_MAX;
+  std::string message;
+  try {
+    local::FocusBorders(world, rows, memory, true, ceiling);
+  } catch (const CElectedFailure& failure) {
+    message = failure.message;
+  }
+  CHECK(message.find("focus pull exchange exceeds storage admission") != std::string::npos);
+  const auto after = Gather(rows, world);  // the ranks are still in step
+  REQUIRE(after.size() == before.size());
+  for (const auto& [id, owned] : before) CHECK(after.at(id).rank == owned.rank);
+}

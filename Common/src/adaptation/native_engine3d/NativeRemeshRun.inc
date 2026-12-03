@@ -1043,6 +1043,15 @@ struct RemeshRun {
     std::cout << " seconds=" << seconds << std::endl;
   }
 
+  // Print-only row of one QC1 focus shift (R11).
+  static void PrintLocalFocus(int rank, size_t stage, unsigned round, const SU2NativeLocal3D::FocusStats& focus,
+                              double seconds) {
+    std::cout << "NATIVE3D_LOCAL_FOCUS rank=" << rank << " stage=" << stage << " round=" << round
+              << " bad=" << focus.bad << " pull=" << focus.pull << " border_points=" << focus.shift.border_points
+              << " sent=" << focus.shift.sent << " received=" << focus.shift.received
+              << " cells_after=" << focus.shift.cells_after << " seconds=" << seconds << std::endl;
+  }
+
   static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
     const auto& original = preparation.pending->state.original;
     const auto* state = original ? original->Parameters() : nullptr;
@@ -1153,6 +1162,21 @@ struct RemeshRun {
     // With more ranks and patches (ZR1 2.3): Lower/Higher shift pairs reach the cells at the earlier borders, and a
     // last pass repairs patches after the last shift.
     const unsigned passes = workers.size == 1 ? 1 : patch_enabled ? core::PatchPassCount : core::PassCount;
+    // QC1: with patches and more ranks, focus shifts after the patch-only pass and one closure pass after them.
+    const bool closure = patch_enabled && workers.size > 1;
+    const unsigned last = closure ? passes + 1 : passes;
+    // From the focus shifts to the end of the closure pass the refused-region memo is charged at its bound as caller
+    // storage (QC1 2.4); the charge is removed again when this call ends.
+    const size_t memo_bound = transfer_memory::Mul(core::PatchMemoEntries, core::PatchMemoEntryBytes);
+    struct MemoCharge {
+      size_t& caller;
+      size_t bytes = 0;
+      void Add(size_t amount) {
+        caller = transfer_memory::Add(caller, amount);
+        bytes = amount;
+      }
+      ~MemoCharge() { caller -= bytes; }
+    } memo_charge{kernel.caller_bytes};
     std::optional<std::unordered_set<uint64_t>> patch_memo;  // refused regions of this call only (ZR1 2.8)
     if (patch_enabled) patch_memo.emplace();
     const bool report = control.timings;
@@ -1170,11 +1194,14 @@ struct RemeshRun {
     }
     options.patch_repair = patch_enabled;
     if (patch_enabled) options.patch_memo = &*patch_memo;
-    for (unsigned pass = 1; pass <= passes; ++pass) {
+    for (unsigned pass = 1; pass <= last; ++pass) {
       const double begin = report ? workers.seconds() : 0;
-      // Pass 1 skips the patches (the border moves after it); the last pass of three runs only the patches.
+      // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
+      // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
       options.patch_skip = patch_enabled && passes > 1 && pass == 1;
-      options.patch_only = patch_enabled && passes > core::PassCount && pass == passes;
+      options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;
+      options.closure = closure && pass == last;
+      options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
@@ -1340,6 +1367,18 @@ struct RemeshRun {
         if (lower) previous.rendezvous = std::move(meeting.rendezvous);
         // A Higher shift has used the saved rendezvous; with more pairs to come it is released (ZR1-31).
         if (!lower && patch_enabled) previous = core::BorderMeeting{};
+      }
+      if (closure && pass == passes) {
+        // QC1 2.2: pull the cells around the border points of bad cells to one rank before the closure pass.
+        meeting = core::BorderMeeting{};
+        memo_charge.Add(memo_bound);
+        budget.caller_bytes = transfer_memory::Add(budget.caller_bytes, memo_bound);
+        for (unsigned round = 0; round < core::FocusShiftRounds; ++round) {
+          const double focus_begin = report ? workers.seconds() : 0;
+          const auto focus = core::FocusBorders(workers, working, budget, report);
+          stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+          if (report) PrintLocalFocus(workers.rank, stage, round, focus, workers.seconds() - focus_begin);
+        }
       }
     }
     if (report) {

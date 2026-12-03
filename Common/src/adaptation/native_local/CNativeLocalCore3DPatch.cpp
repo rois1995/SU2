@@ -29,6 +29,8 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <functional>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <new>
@@ -123,6 +125,17 @@ bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face) {
   return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
 }
 
+/*! QC1 2.3c: the largest sampled distance above the core limit (0 when every sample is inside; a sample that is not
+ *  a number counts as infinite). The same samples decide OffSurface, so a face is off exactly when this is above 0. */
+double SampledExcess(SurfaceGeometry& geometry, const SurfaceFace& face) {
+  const auto samples = geometry.Samples(face);
+  const double allowed = geometry.Limit(face);
+  double excess = 0;
+  for (const double d : samples.distances)
+    if (!(d <= allowed)) excess = std::max(excess, std::isfinite(d) ? d - allowed : HUGE_VAL);
+  return excess;
+}
+
 SurfaceEdge EdgeOf(Id a, Id b) { return {std::min(a, b), std::max(a, b)}; }
 
 bool SameRatio(const ExactRatio& a, const ExactRatio& b) {
@@ -214,6 +227,7 @@ class PatchRepair {
     Ids ids;
     FacetBinding binding;
     bool off = false;
+    double excess = 0;  // QC1 2.3c (closure pass only): SampledExcess of an old face
     bool Same(const SkinFace& other) const {
       return ids == other.ids && binding.present == other.binding.present && binding.facet == other.binding.facet;
     }
@@ -233,6 +247,7 @@ class PatchRepair {
     std::vector<SkinFace> old_faces, final_faces;
     std::set<Id> old_skin;
     size_t off_before = 0, bad_before = 0, off_after = 0, bad_after = 0;
+    PatchDecision decision;
     SU2Native3D::OptimizeReport report;
     // Relabel and staging.
     std::map<Id, Id> real;  // temporary id -> real id
@@ -243,6 +258,8 @@ class PatchRepair {
     std::vector<std::pair<Face, FacetBinding>> physical;
     Mesh::Plan plan;
     bool skin_changed = false;
+    // QC1 2.5: an optimizer patch, or a surface rung (one surface edge flip or one surface-vertex move).
+    enum class Kind { Optimizer, Flip, Move } kind = Kind::Optimizer;
   };
 
   /*! Undoes a refused patch: the open geometry trial, the certificate pushes of the trial and the staged point rows
@@ -333,6 +350,21 @@ class PatchRepair {
   std::set<Id> Frozen(const Attempt& patch) const;
   PatchRefusal Optimize(Attempt& patch);
   PatchRefusal Propose(Attempt& patch, const SU2Native3D::PlanarReference& context);
+  PatchRefusal FinishProposal(Attempt& patch, const SU2Native3D::PlanarReference& context);
+  // The decision rules of one attempt (QC1 2.3c, 2.3b, 2.5).
+  bool FarRule(const Attempt& patch) const {
+    return mesh_.options_.closure || patch.kind != Attempt::Kind::Optimizer;
+  }
+  bool DebtRule(const Attempt& patch) const {
+    return mesh_.options_.closure && patch.kind == Attempt::Kind::Optimizer;
+  }
+  // Surface rungs (QC1 2.5, CNativeLocalCore3DPatchRungs.inc).
+  bool FlipRung(Slot seed);
+  bool MoveRung(Slot seed);
+  PatchRefusal RepairRung(Attempt& patch, const std::function<PatchRefusal(Attempt&)>& propose);
+  PatchRefusal ProposeFlip(Attempt& patch, Id a, Id b, Id c, Id d, unsigned fan);
+  PatchRefusal ProposeMove(Attempt& patch, Id vertex, long double step);
+  void StageSurfaceCells(Attempt& patch, Transaction& transaction);
   bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
   PatchRefusal Relabel(Attempt& patch);
   PatchRefusal Interface(Attempt& patch) const;
@@ -340,6 +372,7 @@ class PatchRepair {
   PatchRefusal Screen(Attempt& patch);
   bool RemovesFixedPoint(const Attempt& patch) const;
   bool AddsLongEdge(const Attempt& patch) const;
+  double Debt(const std::vector<Vertices>& cells) const;
   void FinalFaces(Attempt& patch) const;
   bool RemoteContact(const Attempt& patch);
   Cell CellOf(const Vertices& vertices) const;
@@ -396,15 +429,21 @@ void PatchRepair::Run() {
     contact_.emplace(ContactContext{*index_, remote_});
   }
   size_t attempts = 0;
+  if (report_) {
+    counts_.closure = mesh_.options_.closure;
+    counts_.rungs = mesh_.options_.surface_rungs;
+  }
   for (auto seed = seeds.begin(); seed != seeds.end(); ++seed) {
     if (!Holds(*seed)) continue;
     // Every attempt counts, including memo skips and oversized regions.
-    if (attempts == PatchAttemptsPerPass) {
+    if (attempts == (mesh_.options_.closure ? PatchClosureAttempts : PatchAttemptsPerPass)) {
       if (report_) counts_.capped += seeds.end() - seed;
       break;
     }
     ++attempts;
     if (report_) ++counts_.attempts;
+    // The cheap surface rungs first (QC1 2.5); a seed that a rung repaired gets no optimizer patch.
+    if (mesh_.options_.surface_rungs && (FlipRung(seed->cell) || MoveRung(seed->cell))) continue;
     Repair(seed->cell);
   }
 }
@@ -453,9 +492,13 @@ void PatchRepair::Count(PatchRefusal refusal, const Attempt& patch) {
   counts_.atlas_work += patch.report.atlas_work;
   if (refusal != PatchRefusal::None) {
     ++counts_.refused[static_cast<size_t>(refusal)];
+    // Only DecidePatch sets its refusal; an entity or trial refusal leaves the decision at None.
+    counts_.far_refused += refusal == PatchRefusal::Geometry && patch.decision.refusal == PatchRefusal::Geometry;
     return;
   }
   ++counts_.accepted;
+  counts_.debt_accepted += patch.decision.by_debt;
+  counts_.far_faces += patch.decision.tally.far_faces;
   counts_.off_before += patch.off_before;
   counts_.off_after += patch.off_after;
   counts_.bad_before += patch.bad_before;
@@ -578,6 +621,7 @@ PatchRefusal PatchRepair::Copy(Attempt& patch) {
       const auto face = Rotated(mesh_.SurfaceFaceAt({slot, k}));
       patch.input.surface.push_back(face);
       patch.old_faces.push_back({face.v, row.physical[k], OffSurface(geometry_, face)});
+      if (FarRule(patch)) patch.old_faces.back().excess = SampledExcess(geometry_, face);
       patch.off_before += patch.old_faces.back().off;
       patch.old_skin.insert(face.v.begin(), face.v.end());
     }
@@ -687,6 +731,13 @@ PatchRefusal PatchRepair::Propose(Attempt& patch, const SU2Native3D::PlanarRefer
     proposal.coverage.traces.insert_or_assign(row.first, std::move(row.second));
   for (auto& row : patch.report.coverage.faces)
     proposal.coverage.faces.insert_or_assign(row.first, std::move(row.second));
+  return FinishProposal(patch, context);
+}
+
+PatchRefusal PatchRepair::FinishProposal(Attempt& patch, const SU2Native3D::PlanarReference& context) {
+  // The proposal's physical coverage, export preflight, the final export and the unchanged-trace rule (shared by the
+  // optimizer patches and the surface rungs).
+  auto& proposal = patch.proposal;
   SU2Native3D::RetainPhysicalCoverage(proposal);
   if (!ExportFits(patch, context)) return PatchRefusal::TracesBig;
 
@@ -927,6 +978,12 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
     return PatchRefusal::SubError;
   // New faces must lie inside the whole-face bound and on their entity (ZR1 rev 14 step 16). A new face above the
   // core limit counts as off, so the patch must lower the off count (or keep it and lower the bad count) as a whole.
+  // In the closure pass (QC1 2.3c) a new face beyond the whole-face bound counts as off instead (a far face), and the
+  // decision bounds its sampled excess by the faces that the patch removes.
+  const bool far = FarRule(patch);
+  auto& tally = patch.decision.tally;
+  tally.far_rule = far;
+  tally.debt_rule = DebtRule(patch);
   bool inside = true;
   size_t new_off = 0;
   if (!CandidateCall([&] {
@@ -935,26 +992,69 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
                                        [&](const SkinFace& other) { return face.Same(other); });
           if (old) continue;
           const SurfaceFace query{face.ids, face.binding.facet};
-          if (!geometry_.WithinTolerance(query) || !geometry_.OnEntityFace(query)) {
+          const bool within = geometry_.WithinTolerance(query);
+          if ((!within && !far) || !geometry_.OnEntityFace(query)) {
             inside = false;
             return;
           }
-          new_off += OffSurface(geometry_, query);
+          tally.far_faces += !within;
+          new_off += !within || OffSurface(geometry_, query);
+          if (far) tally.new_excess = std::max(tally.new_excess, SampledExcess(geometry_, query));
         }
       }))
     return PatchRefusal::SubError;
   if (!inside) return PatchRefusal::Geometry;
   if (mesh_.options_.patch_test_refusal == 2) return PatchRefusal::NoGain;
   patch.off_after += new_off;
-  for (const auto& face : patch.old_faces)
-    if (face.off && std::any_of(patch.final_faces.begin(), patch.final_faces.end(),
-                                [&](const SkinFace& other) { return face.Same(other); }))
-      ++patch.off_after;
+  for (const auto& face : patch.old_faces) {
+    const bool kept = std::any_of(patch.final_faces.begin(), patch.final_faces.end(),
+                                  [&](const SkinFace& other) { return face.Same(other); });
+    if (kept)
+      patch.off_after += face.off;
+    else
+      tally.removed_excess = std::max(tally.removed_excess, face.excess);
+  }
   for (const auto& vertices : patch.fresh) patch.bad_after += mesh_.Margin(vertices) < BadMargin;
-  const bool fewer_off = patch.off_after < patch.off_before && patch.bad_after <= patch.bad_before;
-  const bool fewer_bad = patch.off_after <= patch.off_before && patch.bad_after < patch.bad_before;
-  if (fewer_off || fewer_bad) return PatchRefusal::None;
-  return patch.off_after >= patch.off_before ? PatchRefusal::NoGain : PatchRefusal::WorseBad;
+  tally.off_before = patch.off_before;
+  tally.off_after = patch.off_after;
+  tally.bad_before = patch.bad_before;
+  tally.bad_after = patch.bad_after;
+  if (tally.debt_rule) {
+    std::vector<Vertices> region;
+    for (auto cell : patch.region) region.push_back(mesh_.cells_[cell].vertices);
+    tally.debt_before = Debt(region);
+    tally.debt_after = Debt(patch.fresh);
+  }
+  patch.decision = DecidePatch(tally);
+  return patch.decision.refusal;
+}
+
+double PatchRepair::Debt(const std::vector<Vertices>& cells) const {
+  // QC1 2.3b: the shape debt of a cell set is the sum of max(0, 1 - margin) over its cells.
+  double debt = 0;
+  for (const auto& vertices : cells) debt += std::max(0.0, 1.0 - mesh_.Margin(vertices));
+  return debt;
+}
+
+PatchDecision DecidePatch(const PatchTally& tally) {
+  PatchDecision decision;
+  decision.tally = tally;
+  // QC1 2.3c: no far face may have more sampled excess than the worst face that the patch removes.
+  if (tally.far_rule && tally.far_faces > 0 && tally.new_excess > tally.removed_excess) {
+    decision.refusal = PatchRefusal::Geometry;
+    return decision;
+  }
+  const bool fewer_off = tally.off_after < tally.off_before && tally.bad_after <= tally.bad_before;
+  const bool fewer_bad = tally.off_after <= tally.off_before && tally.bad_after < tally.bad_before;
+  if (fewer_off || fewer_bad) return decision;
+  // QC1 2.3b: in the closure pass a lower shape debt with no more off or bad cells is progress too.
+  if (tally.debt_rule && tally.off_after <= tally.off_before && tally.bad_after <= tally.bad_before &&
+      tally.debt_after < tally.debt_before * (1 - 1e-6)) {
+    decision.by_debt = true;
+    return decision;
+  }
+  decision.refusal = tally.off_after >= tally.off_before ? PatchRefusal::NoGain : PatchRefusal::WorseBad;
+  return decision;
 }
 
 // ---- Stage C: commit (step 18) -------------------------------------------------------------------------------------
@@ -1024,5 +1124,14 @@ void PrintPatchFields(std::ostream& out, const PatchCounters& counts) {
       << " bad_before=" << counts.bad_before << " bad_after=" << counts.bad_after << " cells=" << counts.cells
       << " coupled=" << counts.coupled << " atlas_work=" << counts.atlas_work
       << " optimizer_seconds=" << counts.optimizer_seconds;
+  // QC1: only the closure pass prints its rule counters, so every other patch row keeps its fields.
+  if (counts.closure)
+    out << " debt_accepted=" << counts.debt_accepted << " far_faces=" << counts.far_faces
+        << " far_refused=" << counts.far_refused;
+  if (counts.rungs)
+    out << " flips_tried=" << counts.flips_tried << " flips_accepted=" << counts.flips_accepted
+        << " moves_tried=" << counts.moves_tried << " moves_accepted=" << counts.moves_accepted
+        << " flips_border=" << counts.flips_border << " flips_existing=" << counts.flips_existing;
 }
+#include "CNativeLocalCore3DPatchRungs.inc"
 }  // namespace SU2NativeLocal3D
