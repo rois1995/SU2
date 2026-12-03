@@ -89,6 +89,22 @@ def load_def1():
 prior = load_def1()
 E, p3, cut, workflow = prior.E, prior.p3, prior.cut, prior.workflow
 sha, path_pin = E.sha, E.path_pin
+
+
+def timer_report_padded_day(case, require_wall):
+    """(QC1 G5 S1, R5 correction) The FP1 timer report with the N8 stamp pattern accepting the padded day of month
+    (`Thu Dec  3`, two spaces for days 1-9). The inherited pattern allows one space only, so a stamp written inside
+    a summary row on days 1-9 was not removed (`fixedstorage=41<stamp>20`). Otherwise the FP1 text unchanged."""
+    source = workflow.replace_once(workflow.TIMER_REPORT.read_text(), 'if marker not in raw:',
+                                   'if marker + " " not in raw:')
+    source = workflow.replace_once(source, r'[A-Z][a-z]{2} \d{1,2} ', r'[A-Z][a-z]{2} +\d{1,2} ')
+    env = {'__name__': 'qc1_timer_report', '__file__': str(workflow.TIMER_REPORT)}
+    exec(compile(source, str(workflow.TIMER_REPORT), 'exec'), env)
+    return env['full_wall_timer_report'](case, require_wall=require_wall)
+
+
+assert workflow.timer_report.__code__.co_filename.endswith('FP1/run_workflow.py'), workflow.timer_report
+workflow.timer_report = timer_report_padded_day  # seal_run looks the name up in the FP1 module at call time
 legacy = sys.modules['legacy_config']
 inherited_core = E.bound_core
 ORIGINAL_DERIVED = prior.derived
