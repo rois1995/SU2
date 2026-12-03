@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+from decimal import Decimal
 from functools import lru_cache
 import math
 from pathlib import Path
@@ -16,6 +17,19 @@ try:
 except ImportError:  # Python 3.7
     def fmean(samples):
         return math.fsum(samples) / len(samples)
+
+
+MMS_WINDOW = 5000
+MMS_WINDOW_FIELDS = ("err_window_rel_rho", "err_window_rel_rhoe")
+MMS_ACCURACY_STATUSES = {"target", "error-converged"}
+ERROR_BLOCK = re.compile(r"Global\s+Error\s+Analysis")
+ERROR_NORM = re.compile(r"\bRMS\s+Error\s*\[\s*(RhoE?)\s*\](?:\s*:\s*([^\r\n|]*))?")
+ERROR_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+MMS_SCREEN_HEADER = re.compile(r"^[ \t]*\|([^\r\n]*\bInner_Iter\b[^\r\n]*)\|[ \t]*$", re.M)
+INTERRUPT_LOG = re.compile(r"Interrupt signal(?: \(\d+\))? received", re.I)
+# A NaN printed as an error norm is an invalid sample. SU2 reports divergence separately.
+MMS_DIVERGENCE = re.compile(
+    r"diverged|divergence detected|^(?![ \t]*(?:RMS[ \t]+Error|hEff)\b)[^\r\n]*\bNaN\b", re.I | re.M)
 
 
 def options(path):
@@ -56,6 +70,64 @@ def wall_metrics(run, cfg, case=None):
     return wall
 
 
+def mms_errors(block):
+    values = {}
+    for norm, value in ERROR_NORM.findall(block):
+        value = value.strip()
+        number = finite_number(value) if ERROR_NUMBER.fullmatch(value) else None
+        values[norm] = value if norm not in values and number is not None and number >= 0 else None
+    return values.get("Rho"), values.get("RhoE")
+
+
+def mms_window(blocks, rows, cap):
+    if cap < MMS_WINDOW or len(blocks) <= MMS_WINDOW:
+        return {}
+    expected = range(cap - MMS_WINDOW, cap)
+    if [row.get("Inner_Iter") for row in rows[-MMS_WINDOW:]] != [str(i) for i in expected]:
+        return {}
+
+    tail = blocks[-MMS_WINDOW:]
+    # SU2 prints each block before its convergence table row. Use the row index when logged.
+    header = next(filter(None, map(MMS_SCREEN_HEADER.search, blocks)), None)
+    columns = [name.strip() for name in header[1].split("|")] if header else []
+    if "Inner_Iter" in columns:
+        column = columns.index("Inner_Iter")
+        following = len(columns) - column - 1
+        screen_row = re.compile(
+            r"^[ \t]*\|(?:[^|\r\n]*\|){%d}[ \t]*([0-9]+)[ \t]*\|(?:[^|\r\n]*\|){%d}[ \t]*$"
+            % (column, following), re.M)
+        if len(blocks) > MMS_WINDOW + 1:
+            before_window = screen_row.findall(blocks[-MMS_WINDOW - 1])
+            if before_window[-1:] != [str(expected.start - 1)]:
+                return {}
+        if any(screen_row.findall(block) != [str(i)] for i, block in zip(expected, tail)):
+            return {}
+    elif len(blocks) != cap + 1 or len(rows) != cap:
+        # Without screen indices, only a complete one-block-per-iteration log can be aligned.
+        return {}
+    elif any(row.get("Inner_Iter") != str(i) for i, row in enumerate(rows)):
+        return {}
+
+    samples = [mms_errors(block) for block in tail]
+    if any(None in values for values in samples):
+        return {}
+    # Compare the printed decimal values so roundoff cannot move the inclusive cutoff.
+    deviations = []
+    for values in zip(*samples):
+        series = [Decimal(str(float(value))) for value in values]
+        final_error = series[-1]
+        if not final_error:
+            return {}
+        deviations.append(max(abs(value - final_error) for value in series) / final_error)
+    return dict(zip(MMS_WINDOW_FIELDS, deviations))
+
+
+def mms_cap_status(info, blocks, rows, cap):
+    window = mms_window(blocks, rows, cap)
+    info.update({key: float(value) for key, value in window.items()})
+    return "error-converged" if window and max(window.values()) <= Decimal("1e-4") else "stalled"
+
+
 def final(run, diagnostic=False):
     cfg = options(run / "config.cfg")
     if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
@@ -81,28 +153,34 @@ def final(run, diagnostic=False):
         tail = [float(row["rms[Rho]"]) for row in rows if int(row["Inner_Iter"]) >= info["iter"] - 2000]
         span = int(last["Inner_Iter"]) - int(rows[0]["Inner_Iter"])
         info["stall"] = span >= 1999 and max(tail) - min(tail) < 0.2 and info["rho"] > info["target"]
-    error_blocks = log.split("Global Error Analysis")[1:]
-    if error_blocks:
-        fields = ("Rho", "RhoE")
-        errors = [dict(re.findall(r"RMS Error\s*\[(\w+)\]:\s*([0-9.eE+-]+)", block)) for block in error_blocks]
-        h = re.search(r"hEff\s*:\s*([0-9.eE+-]+)", error_blocks[-1])
-        if h and all(key in errors[-1] for key in fields):
-            info.update(h=float(h[1]), err_rho=float(errors[-1]["Rho"]), err_rhoe=float(errors[-1]["RhoE"]))
+    mms = not diagnostic and run.name.split("__", 1)[-1].startswith("N")
+    blocks = ERROR_BLOCK.split(log)
+    if len(blocks) > 1:
+        errors = mms_errors(blocks[-1])
+        h = re.search(r"\bhEff\s*:\s*([^\s|]+)", blocks[-1])
+        if h and finite_number(h[1]) is not None:
+            info["h"] = float(h[1])
+        if None not in errors:
+            info.update(err_rho=float(errors[0]), err_rhoe=float(errors[1]))
         # MMS error settling requires more than a single error evaluation.
-        if len(errors) >= 2 and all(key in error for error in errors[-2:] for key in fields):
-            info["errors_settled"] = all(math.isclose(float(errors[-2][key]), float(errors[-1][key]), rel_tol=0.001)
-                                         for key in fields)
+        if len(blocks) > 2 and None not in errors:
+            previous = mms_errors(blocks[-2])
+            info["errors_settled"] = None not in previous and all(
+                math.isclose(float(a), float(b), rel_tol=0.001) for a, b in zip(previous, errors))
     cap = int(cfg.get("ITER", "999999"))
     if not diagnostic and run.parent.name.startswith(("T2_", "T4_")):
         info.update(wall_metrics(run, cfg))
     if rc == 124:
         state = "timeout"
-    elif re.search(r"diverged|divergence detected|\bNaN\b", log, re.IGNORECASE):
+    elif (MMS_DIVERGENCE.search(log) if mms else re.search(r"diverged|divergence detected|\bNaN\b", log, re.I)):
         state = "diverged"
-    elif rc or not rows or not math.isfinite(info["rho"]):
+    elif rc or INTERRUPT_LOG.search(log) or not rows or not math.isfinite(info["rho"]):
         state = "failed"
     elif info["rho"] <= info["target"]:
         state = "target"
+    elif mms and info["iter"] == cap:
+        info["iter_cap"] = cap
+        state = mms_cap_status(info, blocks, rows, cap)
     elif info["stall"]:
         state = "stall"
     elif info["iter"] >= cap:
@@ -122,8 +200,9 @@ def force_settled(rows, key):
 
 def paired(a, b, mms):
     field = "errors_settled" if mms else "forces_settled"
-    return (a["status"] == b["status"] == "target" and a["target"] == b["target"]
-            and a.get(field, False) and b.get(field, False))
+    eligible = MMS_ACCURACY_STATUSES if mms else {"target"}
+    return (a["status"] in eligible and b["status"] in eligible and a["target"] == b["target"]
+            and all(res["status"] == "error-converged" or res.get(field, False) for res in (a, b)))
 
 
 def relative(a, b, key):
@@ -137,11 +216,29 @@ def same_job(a, b):
     return all(a.get(key) and a.get(key) == b.get(key) for key in ("job", "ranks", "binary_sha256"))
 
 
+def reported_iteration(endpoint):
+    count = endpoint.get("iter", "")
+    if endpoint["status"] in {"stalled", "error-converged"} and count == endpoint.get("iter_cap"):
+        return f">= {count}"
+    return count
+
+
+def mms_order(coarse, fine, key):
+    c, f = coarse.get(key), fine.get(key)
+    hc, hf = coarse.get("h"), fine.get("h")
+    if any(value is None or value <= 0 for value in (c, f, hc, hf)):
+        return ""
+    error_ratio, mesh_ratio = c / f, hc / hf
+    if not error_ratio or mesh_ratio in (0, 1) or not all(map(math.isfinite, (error_ratio, mesh_ratio))):
+        return ""
+    return math.log(error_ratio) / math.log(mesh_ratio)
+
+
 def export(root, out):
     out.mkdir(parents=True, exist_ok=True)
     mms, pair_rows, staged_rows = {}, [], []
     fields = ("status", "iter", "rho", "cd", "cl", "seconds", "h", "err_rho", "err_rhoe",
-              "cf_abs_percent", "wall_slip_rms", "wall_slip_max")
+              "cf_abs_percent", "wall_slip_rms", "wall_slip_max", *MMS_WINDOW_FIELDS)
     columns = ["case", "mesh", "variant", "matched", "cd_percent", "cl_delta", "iteration_ratio",
                "sec_iter_ratio", "gate"]
     columns += [f"{label}_{field}" for label in ("base", "es4") for field in fields]
@@ -167,10 +264,11 @@ def export(root, out):
                 matched = case != SA_CASE and paired(a, b, is_mms)
             delta_cd = relative(a, b, "cd") if matched else ""
             delta_cl = float(b["cl"]) - float(a["cl"]) if matched and a.get("cl") and b.get("cl") else ""
-            ratio_iter = b["iter"] / a["iter"] if matched else ""
+            iteration_matched = matched and a["status"] == b["status"] == "target"
+            ratio_iter = b["iter"] / a["iter"] if iteration_matched else ""
             timed = case == "T2_lam_plate" or (case == "T4_naca_a10" and mesh == "449x129") or mesh == "N256"
             ratio_time = ""
-            if timed and matched and same_job(a, b) and float(a["seconds"]) > 0:
+            if timed and iteration_matched and same_job(a, b) and float(a["seconds"]) > 0:
                 ratio_time = (float(b["seconds"]) / b["iter"]) / (float(a["seconds"]) / a["iter"])
             if not staged and (not timed or not same_job(a, b)):
                 a.pop("seconds", None)
@@ -187,11 +285,14 @@ def export(root, out):
                     gate = "reported"
             elif case == SA_CASE:
                 gate = "unresolved"
-            elif b["status"] in ("stall", "diverged") and a["status"] != b["status"]:
+            elif b["status"] in ("stall", "stalled", "diverged") and a["status"] != b["status"]:
                 gate = "new " + b["status"]
+            elif is_mms and mesh == "N512" and all(res["status"] in MMS_ACCURACY_STATUSES for res in (a, b)) and any(
+                    key not in res for res in (a, b) for key in ("err_rho", "err_rhoe")):
+                gate = "unresolved"
             elif matched:
                 gate = "pass"
-                if ratio_iter > 1.25:
+                if ratio_iter != "" and ratio_iter > 1.25:
                     gate = "iteration limit exceeded"
                 elif case.startswith("T4_") and delta_cd != "" and abs(delta_cd) > 0.01:
                     gate = "drag tolerance exceeded"
@@ -200,12 +301,12 @@ def export(root, out):
                         gate = "Cf pending"
                     elif b["cf_abs_percent"] > a["cf_abs_percent"] + 1.0:
                         gate = "Cf tolerance exceeded"
-                elif is_mms and mesh == "N512" and any((relative(a, b, key) or 0.0) > 0.10
-                                                       for key in ("err_rho", "err_rhoe")):
+                elif is_mms and mesh == "N512" and any(b[key] > 1.10 * a[key] for key in ("err_rho", "err_rhoe")):
                     gate = "MMS error tolerance exceeded"
             row = [case, mesh, variant, matched, "" if delta_cd == "" else 100 * delta_cd,
                    delta_cl, ratio_iter, ratio_time, gate]
-            pair_rows.append(row + [res.get(field, "") for res in (a, b) for field in fields])
+            pair_rows.append(row + [reported_iteration(res) if field == "iter" else res.get(field, "")
+                                    for res in (a, b) for field in fields])
             if staged:
                 staged_rows.append(dict(case=case, mesh=mesh, variant=variant, staged=True, gate=gate,
                                         topology="original" if variant.endswith("_orig") else "simplex",
@@ -231,12 +332,14 @@ def export(root, out):
                 ca, fa = mms.get((case, coarse)), mms.get((case, fine))
                 if ca is None or fa is None:
                     continue
-                order = [math.log(c[key] / f[key]) / math.log(c["h"] / f["h"]) if c.get(key) and f.get(key) else ""
+                order = [mms_order(c, f, key)
                          for key in ("err_rho", "err_rhoe") for c, f in zip(ca[1:], fa[1:])]
                 matched = ca[0] and fa[0]
                 gate = "pending"
                 if matched and all(value != "" for value in order):
                     gate = "order tolerance exceeded" if max(order[0] - order[1], order[2] - order[3]) > 0.15 else "pass"
+                elif "" in order and all(res["status"] in MMS_ACCURACY_STATUSES for res in ca[1:] + fa[1:]):
+                    gate = "unresolved"
                 writer.writerow((case, f"{coarse}-{fine}", matched, *order, gate))
 
 
@@ -371,7 +474,8 @@ def export_diagnostic_pairs(root, out, suffix=""):
 
 
 ARM_FIELDS = ("path", "reason", "tag", "rc", "done", "status", "conv_field", "target", "conv_start", "iter_cap",
-              "iter", "rho", "cd", "cl", "err_rho", "err_rhoe", "cf_abs_percent", "final_avg_cfl", "final_max_cfl")
+              "iter", "rho", "cd", "cl", "err_rho", "err_rhoe", "cf_abs_percent", "final_avg_cfl", "final_max_cfl",
+              *MMS_WINDOW_FIELDS)
 PHYSICS = {"SOLVER", "KIND_TURB_MODEL", "MACH_NUMBER", "AOA", "SIDESLIP_ANGLE", "REYNOLDS_NUMBER",
            "REYNOLDS_LENGTH", "KIND_VERIFICATION_SOLUTION", "FLUID_MODEL", "GAMMA_VALUE", "GAS_CONSTANT",
            "SPECIFIC_HEAT_CP", "SA_OPTIONS"}
@@ -392,7 +496,7 @@ COEFFICIENT_COLUMNS = {
     "DRAG": "CD", "LIFT": "CL", "SIDEFORCE": "CSF", "EFFICIENCY": "CEff", "REFERENCE_FORCE": "RefForce",
     "MOMENT_X": "CMx", "MOMENT_Y": "CMy", "MOMENT_Z": "CMz", "FORCE_X": "CFx", "FORCE_Y": "CFy", "FORCE_Z": "CFz",
 }
-BAD_RAMP_LOG = re.compile(r"\b(?:NaN|diverged|divergence detected)\b|Interrupt signal received", re.I)
+BAD_RAMP_LOG = re.compile(r"\b(?:NaN|diverged|divergence detected)\b|Interrupt signal(?: \(\d+\))? received", re.I)
 
 
 def arm_config(run):
@@ -782,9 +886,11 @@ def ramp_endpoint(run, cfg):
     return info
 
 
-def classify_arm(info, last, log):
+def classify_arm(info, last, log, mms=False):
+    if mms and MMS_DIVERGENCE.search(log):
+        return "diverged"
     if (info["rc"] != "0" or not info["done"]
-            or re.search(r"\b(?:NaN|diverged)\b|Interrupt signal received", log, re.IGNORECASE)):
+            or INTERRUPT_LOG.search(log) or (not mms and re.search(r"\b(?:NaN|diverged)\b", log, re.I))):
         return "failed"
     fields = [RESIDUAL_COLUMNS.get(field, field) for field in info["conv_field"].split()]
     if not last or not last.get("rms[Rho]") or not fields:
@@ -792,7 +898,7 @@ def classify_arm(info, last, log):
     if finite_number(info["rho"]) is None:
         return "failed"
     iteration = info["iter"]
-    if iteration >= info["iter_cap"]:
+    if not mms and iteration >= info["iter_cap"]:
         return "stalled"
     if any(not last.get(field) for field in fields):
         return "missing"
@@ -801,10 +907,11 @@ def classify_arm(info, last, log):
         return "failed"
     if iteration - 1 >= max(1, info["conv_start"]) and all(value <= info["target"] for value in values):
         return "target"
-    return "failed"
+    return "stalled" if iteration >= info["iter_cap"] else "failed"
 
 
 def arm_endpoint(run, cfg, info):
+    mms = run.name.split("__", 1)[-1].startswith("N")
     fields = cfg.get("CONV_FIELD", "RMS_DENSITY")
     info.update(conv_field=" ".join(re.findall(r"[^\s,()]+", fields)),
                 target=float(cfg.get("CONV_RESIDUAL_MINVAL", "-14")),
@@ -818,16 +925,18 @@ def arm_endpoint(run, cfg, info):
                         final_max_cfl=last.get("Max CFL", ""))
         log_path = run / "run.log"
         log = log_path.read_text(errors="replace") if log_path.is_file() else ""
-        info["status"] = classify_arm(info, last, log)
+        info["status"] = classify_arm(info, last, log, mms)
         if info["status"] == "missing":
             info["reason"] = "missing convergence history evidence"
     except (OSError, ValueError, KeyError, AttributeError, csv.Error) as error:
         info.update(status="missing" if info["rc"] == "0" and info["done"] else "failed", reason=str(error))
         return
-    if "Global Error Analysis" in log:
-        error_block = log.rsplit("Global Error Analysis", 1)[1]
-        errors = dict(re.findall(r"RMS Error\s*\[(\w+)\]:\s*(\S+)", error_block))
-        info.update(err_rho=errors.get("Rho", ""), err_rhoe=errors.get("RhoE", ""))
+    blocks = ERROR_BLOCK.split(log)
+    if len(blocks) > 1:
+        rho, rhoe = mms_errors(blocks[-1])
+        info.update(err_rho=rho or "", err_rhoe=rhoe or "")
+    if mms and info["status"] == "stalled" and info["iter"] == info["iter_cap"]:
+        info["status"] = mms_cap_status(info, blocks, rows, info["iter_cap"])
     if run.parent.name == "T2_lam_plate":
         try:
             info.update(wall_metrics(run, cfg))
@@ -1001,21 +1110,26 @@ def closed_arm_gate(row):
             return "fail: arm not at target"
         return "reported"
 
-    if plain["status"] == "target" and arm["status"] in {"failed", "stalled"}:
+    if any(source["status"] == "diverged" for source in (plain, ablation)):
+        return "unresolved"
+    if plain["status"] in MMS_ACCURACY_STATUSES and arm["status"] in {"failed", "stalled", "diverged"}:
         return "fail: arm not at target"
     if row["mesh"] != "N512":
         return "reported"
-    if any(source["status"] != "target" for source in (arm, plain, ablation)):
+    if any(source["status"] not in MMS_ACCURACY_STATUSES for source in (arm, plain, ablation)):
         return "unresolved"
 
     failures = []
+    unresolved = False
     for field in ("err_rho", "err_rhoe"):
         actual, jst, p1 = (finite_number(source.get(field)) for source in (arm, plain, ablation))
         if any(value is None or value < 0 for value in (actual, jst, p1)):
-            return "unresolved"
-        if actual > 1.10 * min(jst, p1):
+            unresolved = True
+        elif actual > 1.10 * min(jst, p1):
             failures.append(field)
-    return "fail: " + ", ".join(failures) if failures else "pass"
+    if failures:
+        return "fail: " + ", ".join(failures)
+    return "unresolved" if unresolved else "pass"
 
 
 T4_DRAG_MESHES = ("225x65", "449x129", "897x257")
@@ -1089,18 +1203,24 @@ def arm_gate(row, finest):
     if row["es4_variant"] == "CHORD_ROW_CLOSED":
         return closed_arm_gate(row)
     arm, plain = row["sources"]["arm"], row["sources"]["plain"]
-    if plain["status"] == "missing":
+    mms = row["mesh"].startswith("N")
+    eligible = MMS_ACCURACY_STATUSES if mms else {"target"}
+    if plain["status"] in {"missing", "diverged"}:
         return "unresolved"
-    if plain["status"] != "target":
+    if plain["status"] not in eligible:
         return "unresolved" if arm["status"] == "missing" else "robustness"
-    if arm["status"] != "target":
+    if arm["status"] not in eligible:
         return "fail: arm not at target"
     if not finest:
         return "reported"
 
     tests = {"iter": (row["iteration_ratio"], 1.10)}
-    if row["mesh"].startswith("N"):
+    if mms:
         tests.update(rho=(row["rho_ratio"], 1.10), rhoe=(row["rhoe_ratio"], 1.10))
+        failures = [field for field, (value, limit) in tests.items() if value is not None and value > limit]
+        if failures:
+            return "fail: " + ", ".join(failures)
+        return "unresolved" if any(finite_number(value) is None for value, _ in tests.values()) else "pass"
     elif row["case"] == "T2_lam_plate":
         tests["cf"] = row["cf_ratio"], 1.10
     elif row["case"].startswith("T4_"):
@@ -1128,6 +1248,8 @@ def arm_record(run):
     comparison = references["chord"] if staged and "chord" in references else references["plain"]
     ratio_fields = {"rho_ratio": "err_rho", "rhoe_ratio": "err_rhoe", "cf_ratio": "cf_abs_percent"}
     metrics = {field: arm_ratio(arm, comparison, metric) for field, metric in ratio_fields.items()}
+    if "diverged" in (arm["status"], comparison["status"]):
+        metrics.update(rho_ratio=None, rhoe_ratio=None)
     drag = arm_ratio(arm, comparison, "cd")
     lift_a, lift_p = (finite_number(source.get("cl")) for source in (arm, comparison))
     metrics.update(
@@ -1176,7 +1298,8 @@ def export_campaign_arm(root, out):
     for row in rows:
         key = row["case"], row["topology"]
         level = int(re.search(r"\d+", row["mesh"])[0])
-        if row["es4_variant"] != "CHORD_ROW_CLOSED" and row["sources"]["plain"]["status"] == "target":
+        eligible = MMS_ACCURACY_STATUSES if row["mesh"].startswith("N") else {"target"}
+        if row["es4_variant"] != "CHORD_ROW_CLOSED" and row["sources"]["plain"]["status"] in eligible:
             finest[key] = max(finest.get(key, 0), level)
         row["key"], row["level"] = key, level
     for row in rows:
@@ -1204,8 +1327,10 @@ def export_campaign_arm(root, out):
                                 extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            endpoints = {f"{label}_{field}": value for label, source in row["sources"].items()
-                         for field, value in source.items()}
+            endpoints = {
+                f"{label}_{field}": reported_iteration(source) if field == "iter" and row["mesh"].startswith("N") else value
+                for label, source in row["sources"].items() for field, value in source.items()
+            }
             writer.writerow({**row, **endpoints})
     gates = [row["gate"] for row in rows]
     # A partial tree can show a failure, but needs every planned arm to support promotion.
