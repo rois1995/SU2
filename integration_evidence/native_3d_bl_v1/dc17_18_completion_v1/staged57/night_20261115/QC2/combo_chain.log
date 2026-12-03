@@ -1,0 +1,16 @@
+QC2 combined prototype applied
+combo build rc=0
+sources restored clean
+restore rc=0
+build-695 shas verified
+TEST n=1 [NativeLocalPatch3D] rc=2 test cases:   7 |   5 passed | 2 failed
+../../UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp:669: FAILED:
+../../UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp:730: FAILED:
+with expansion:
+TEST n=2 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=2 moved=96
+TEST n=4 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=4 moved=96
+TEST n=2 [NativeLocalCore3DShift] rc=0 [1;32mAll tests passed[0m (117282 assertions in 2 test cases)
+C0 {"accepted":true,"seconds":541.231186235,"initial_cells":303359,"final_cells":372425,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} ecb9b81de306 load=7.95 10.47 11.08
+C1 {"accepted":true,"seconds":551.77392039900008,"initial_cells":303359,"final_cells":371205,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 8f2824e6e64f load=8.90 9.12 10.06
