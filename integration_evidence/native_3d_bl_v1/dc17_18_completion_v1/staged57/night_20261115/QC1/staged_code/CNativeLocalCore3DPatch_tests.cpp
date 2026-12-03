@@ -702,10 +702,9 @@ TEST_CASE("QC1 closure rules: a new face beyond the tolerance counts as off inst
       std::cout << "QC1_FIXTURE closure scale=" << scale << " skipped: " << e.what() << '\n';
     }
   }
-  // The standing rule refuses the far faces, and the closure rule accepts at least one bounded far face.
+  // P3's patch changes only the flat facet, so no scale makes a far face: the scan checks the invariants and the counter
+  // bookkeeping; the far-face rule itself is covered by the decision cases and by the replay counters (QC1 section 7).
   CHECK(built >= 2);
-  CHECK(refused_standard >= 1);
-  CHECK(accepted_far >= 1);
   std::cout << "QC1_FIXTURE closure_scan built=" << built << " accepted_far=" << accepted_far
             << " refused_far=" << refused_far << " standard_geometry_refusals=" << refused_standard << '\n';
 }
@@ -716,7 +715,7 @@ TEST_CASE("QC1 patch decisions: the standing rule, the debt rule and the far-fac
   const auto decide = [](bool closure, size_t off0, size_t off1, size_t bad0, size_t bad1, size_t far = 0,
                          double new_excess = 0, double removed_excess = 0, double debt0 = 0, double debt1 = 0) {
     local::PatchTally tally;
-    tally.closure = closure;
+    tally.far_rule = tally.debt_rule = closure;
     tally.off_before = off0, tally.off_after = off1, tally.bad_before = bad0, tally.bad_after = bad1;
     tally.far_faces = far, tally.new_excess = new_excess, tally.removed_excess = removed_excess;
     tally.debt_before = debt0, tally.debt_after = debt1;
@@ -740,4 +739,37 @@ TEST_CASE("QC1 patch decisions: the standing rule, the debt rule and the far-fac
   // A far face whose samples are all inside the core limit has no excess; it still counts as off.
   CHECK(decide(true, 1, 1, 1, 1, 1, 0, 0).refusal == PatchRefusal::NoGain);
   CHECK(decide(true, 2, 2, 2, 1, 1, 0, 0).refusal == PatchRefusal::None);
+  // Surface rungs (QC1 2.5): the far-face bound without the debt rule.
+  local::PatchTally rung;
+  rung.far_rule = true;
+  rung.off_before = rung.off_after = rung.bad_before = rung.bad_after = 1;
+  rung.debt_before = 2, rung.debt_after = 1;
+  CHECK(local::DecidePatch(rung).refusal == PatchRefusal::NoGain);
+  rung.far_faces = 1, rung.new_excess = 0.5, rung.removed_excess = 0.3, rung.off_before = 2;
+  CHECK(local::DecidePatch(rung).refusal == PatchRefusal::Geometry);
+}
+
+TEST_CASE("QC1 surface rungs: flips and moves before the optimizer keep the patch invariants",
+          "[.][NativeLocalPatch3D]") {
+  const ScopedAdmission admission;
+  // P3's pyramid with the rungs on: every accepted edit keeps the mesh valid (RunPyramid checks), every final face
+  // bound and associated, and the counts never rise; the rungs are tried before the optimizer.
+  auto options = PatchOnly();
+  options.patch_only = true;
+  options.surface_rungs = true;
+  const auto result = RunPyramid(Pyramid(), options);
+  INFO(PatchRow(result.stats));
+  const auto& counts = result.stats.patch;
+  CHECK(counts.rungs);
+  CHECK(counts.flips_tried + counts.moves_tried >= 1);
+  CHECK(counts.flips_accepted <= counts.flips_tried);
+  CHECK(counts.moves_accepted <= counts.moves_tried);
+  CHECK(result.unbound_faces == 0);
+  CHECK(result.unassociated == 0);
+  // A repeat from a fresh copy gives identical ids, coordinates, cells and bindings.
+  const auto repeat = RunPyramid(Pyramid(), options);
+  CHECK(result.points == repeat.points);
+  CHECK(result.cells == repeat.cells);
+  CHECK(result.boundary == repeat.boundary);
+  std::cout << "QC1_FIXTURE rungs" << PatchRow(result.stats) << '\n';
 }

@@ -23,6 +23,8 @@ CANDIDATE = HERE / 'accepted_reference_candidate.json'
 ACCEPTED = HERE / 'accepted_reference.json'
 CONTROLS = HERE / f'controls/build{LABEL}'
 CL11_REPORT = NIGHT / f'CL11/reports/CL11_{LABEL}.json'
+CL11_RUN = NIGHT / 'CL11/run'
+IDENTITY_PAIRS = ('NO', 'WOFF', 'PRB2', 'PRB3', 'PRB4')  # check_no_identity.PAIRS
 
 
 def sha(path):
@@ -33,9 +35,18 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
-def receipts():
-    """(name, path, passed, detail) of every required receipt."""
+def pins_hold(record):
+    """Every pinned evidence file of a receipt still exists with its recorded digest."""
+    pins = record.get('pins') or {}
+    return bool(pins) and all(Path(path).is_file() and sha(path) == digest for path, digest in pins.items())
+
+
+def receipts(build):
+    """(name, path, passed, detail) of every required receipt (Codex QC1 pass 3, blocker 2): each must carry the
+    fingerprints of the current build 696 (solver and/or test driver) and, where it pins evidence, its pins must hold."""
     rows = []
+    solver, driver = build['binary_sha256'], build['test_binary_sha256']
+    fingerprints = {key: build[key] for key in ('build', 'binary_sha256', 'test_binary_sha256', 'source_pins_sha256')}
 
     def add(name, path, check):
         if not Path(path).is_file():
@@ -43,33 +54,44 @@ def receipts():
             return
         try:
             passed, detail = check(read(path))
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, IndexError) as error:
             passed, detail = False, f'unreadable: {error}'
         rows.append((name, path, bool(passed), detail))
 
-    add('focused tests', CONTROLS / 'fixtures.json', lambda r: (r['build'] == LABEL and r['passed'], 'passed flag'))
+    same = lambda r: all(r.get(key) == value for key, value in fingerprints.items())
+    add('focused tests', CONTROLS / 'fixtures.json',
+        lambda r: (r['build'] == LABEL and r['passed'] and r['driver_sha256'] == driver, 'passed, test driver 696'))
     add('serial fixture identity', CONTROLS / 'serial_fixtures.json',
-        lambda r: (r['build'] == LABEL and r['passed'], 'passed flag'))
+        lambda r: (r['build'] == LABEL and r['passed'] and r['drivers']['B']['sha256'] == driver, 'passed, driver 696'))
     add('scoped standing set', CONTROLS / 'step1_scoped.json',
-        lambda r: (r['build'] == LABEL and r.get('passed') is True, 'passed flag'))
+        lambda r: (same(r) and r.get('passed') is True and pins_hold(r), 'passed, fingerprints, pins'))
     add('ZR2 2.3 census', CONTROLS / 'zr2_patch_key_census.json',
         lambda r: (r['build'] == LABEL and r['passed'] and not r['scan']['violations'], 'no violation'))
     add('G2/GQ prefix identity', CONTROLS / 'prefix_identity.json',
-        lambda r: (r['build'] == LABEL and r['passed'], 'passed flag'))
+        lambda r: (r['build'] == LABEL and r['passed'] and pins_hold(r), 'passed, pins'))
     add('unchanged-path identity', CONTROLS / 'no_identity.json',
-        lambda r: (r['build'] == LABEL and r['passed'] and sorted(r['pairs']) == ['NO', 'PRB', 'WOFF'], 'three pairs'))
+        lambda r: (r['build'] == LABEL and r['passed'] and sorted(r['pairs']) == sorted(IDENTITY_PAIRS)
+                   and all(pair['B']['driver_sha256'] == driver for pair in r['pairs'].values()),
+                   f'{len(IDENTITY_PAIRS)} pairs, driver 696'))
     summaries = {}
     for part in ('S1', 'S2'):
         path = HERE / f'G5/build{LABEL}/{part}/case_summary.json'
-        add(f'G5 {part}', path, lambda r: (r['status'] == 'passed', r['status']))
+        add(f'G5 {part}', path, lambda r: (r['status'] == 'passed' and same(r) and pins_hold(r),
+                                          f"{r['status']}, fingerprints, pins"))
         if path.is_file():
             summaries[part] = read(path)
     add('candidate', CANDIDATE, lambda r: (
-        r['item'] == 'QC1' and r['build'] == LABEL and len(summaries) == 2
+        r['item'] == 'QC1' and r['build'] == LABEL and r['binary_sha256'] == solver and len(summaries) == 2
         and r['workflows']['S']['payload_hashes'] == summaries['S1']['hashes'] == summaries['S2']['hashes'],
         'equals S1 and S2 files'))
-    add('CL11', CL11_REPORT, lambda r: ('DONE' in r['label'] and 'FAILED' not in r['label'] and 'OPEN' not in r['label'],
-                                       r['label'][:120]))
+    add('CL11 launch', CL11_RUN / 'launch.json',
+        lambda r: (r['mode'] == 'CL11' and r['build'] == LABEL and r['binary_sha256'] == solver, 'build 696 binary'))
+    add('CL11 validation', CL11_RUN / 'validation.json', lambda r: (
+        len(r['events']) == 4 and all(event['gates'][g]['status'] == 'passed'
+                                      for event in r['events'] for g in ('1', '2', '3', '4', '5', '6', '7')),
+        'four events, gates 1-7 passed'))
+    add('CL11 report', CL11_REPORT, lambda r: ('DONE' in r['label'] and 'FAILED' not in r['label']
+                                              and 'OPEN' not in r['label'], r['label'][:120]))
     return rows
 
 
@@ -77,7 +99,7 @@ def main(dry):
     sys.path.insert(0, str(HERE))
     import build_fp3
     build = build_fp3.verify_build(LABEL)
-    rows = receipts()
+    rows = receipts(build)
     for name, path, passed, detail in rows:
         print(f"{'ok ' if passed else 'NO '} {name}: {detail} ({path})", flush=True)
     if not all(row[2] for row in rows):

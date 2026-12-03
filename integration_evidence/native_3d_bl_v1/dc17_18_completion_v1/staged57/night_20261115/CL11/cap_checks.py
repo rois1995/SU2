@@ -41,7 +41,7 @@ REMESH_PHASES = ('preparation', 'metric', 'construction', 'quality', 'final_proo
 OTHER_ROOTS = ('metric', 'replace', 'mesh_output')
 # One core run in stream order (QC1/run_full.py): patch row of pass k (P<k>), standard shift after passes 1-4 (L / H),
 # focus rounds after pass 5 (F<round>), closure pass 6.
-SCHEDULE = ['P1', 'L', 'P2', 'H', 'P3', 'L', 'P4', 'H', 'P5', 'F0', 'F1', 'P6']
+SCHEDULE = ['C', 'P1', 'L', 'P2', 'H', 'P3', 'L', 'P4', 'H', 'P5', 'F0', 'F1', 'P6']  # QC1/run_full.py SCHEDULE
 
 
 STAMP = re.compile(r'(?:[A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d \d{4})?<stdout>:')
@@ -304,7 +304,9 @@ def schedule_rows(records, rank):
     for kind, row in records:
         if row.get('rank') != own:
             continue
-        if kind == 'NATIVE3D_LOCAL_PATCH':
+        if kind == 'NATIVE3D_LOCAL_CORE' and row.get('pass') == '1':
+            tokens.append('C')
+        elif kind == 'NATIVE3D_LOCAL_PATCH':
             tokens.append(f"P{row.get('pass')}")
         elif kind == 'NATIVE3D_LOCAL_SHIFT':
             tokens.append({'lower': 'L', 'higher': 'H'}.get(row.get('direction'), f"?{row.get('direction')}"))
@@ -314,8 +316,8 @@ def schedule_rows(records, rank):
 
 
 def schedule_good(tokens):
-    """The QC1 sequence repeated r >= 1 times (r = core runs in the event), in order."""
-    repeats = len(tokens) // len(SCHEDULE)
+    """The QC1 sequence once per core run, in order: r = the number of core-start markers, r >= 1."""
+    repeats = tokens.count('C')
     return repeats, repeats >= 1 and tokens == SCHEDULE * repeats
 
 
@@ -459,7 +461,9 @@ def schedule_self_check():
     def core_run(rank, tokens):
         text = ''
         for token in tokens:
-            if token[0] == 'P':
+            if token == 'C':
+                text += stamped(f'NATIVE3D_LOCAL_CORE rank={rank} stage=0 pass=1 applicable=1')
+            elif token[0] == 'P':
                 text += stamped(f'NATIVE3D_LOCAL_PATCH rank={rank} pass={token[1:]} seeds_off=0')
             elif token in ('L', 'H'):
                 direction = 'lower' if token == 'L' else 'higher'
@@ -479,12 +483,12 @@ def schedule_self_check():
         parsed = (texts, {rank: rank_events(texts[rank], rank) for rank in RANKS})
         return schedule(None, len(per_event), parsed)
 
-    zr2_run = ['P1', 'L', 'P2', 'H', 'P3', 'L', 'P4', 'H', 'P5']
+    zr2_run = ['C', 'P1', 'L', 'P2', 'H', 'P3', 'L', 'P4', 'H', 'P5']
     good = verdicts([[SCHEDULE], [SCHEDULE, SCHEDULE]])
     assert good['passed'] and good['rows']['0']['2']['core_runs'] == 2, good['failures'][:2]
     assert schedule_good(SCHEDULE) == (1, True) and schedule_good([]) == (0, False)
     for bad in ([[zr2_run]], [[SCHEDULE[:10] + SCHEDULE[11:]]], [[['P1', 'H', *SCHEDULE[2:]]]], [[]],
-                [[SCHEDULE + ['P1']]]):
+                [[SCHEDULE + ['P1']]], [[SCHEDULE + SCHEDULE[1:]]]):
         found = verdicts(bad)
         assert not found['passed'] and len(found['failures']) == len(RANKS), bad
     short = verdicts([[SCHEDULE]])  # a second event that no rank reached fails as missing

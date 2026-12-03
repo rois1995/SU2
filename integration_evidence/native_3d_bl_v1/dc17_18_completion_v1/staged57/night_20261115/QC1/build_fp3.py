@@ -133,7 +133,7 @@ def staged_manifest():
     (reviews/staged_code_passN.sha256): {file name: digest}."""
     path = SOURCE_CHECK.with_name(SOURCE_CHECK.name.replace('codex_review_qc1_', 'staged_code_')).with_suffix('.sha256')
     rows = dict(reversed(line.split()) for line in path.read_text().splitlines() if line.strip())
-    assert len(rows) == 7, path
+    assert len(rows) == 8, path  # five production files, the rung include, two test files
     return path, rows
 
 

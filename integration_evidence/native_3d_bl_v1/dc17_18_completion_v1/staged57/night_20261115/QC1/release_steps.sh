@@ -17,6 +17,16 @@ REVIEW=reviews/codex_review_qc1_pass$N.md
 ORDER_SHA=$(sha256sum inputs/QC1_PLAN.md | cut -d' ' -f1)
 [ "$(cut -d' ' -f1 reviews/order_pass$N.sha256)" = "$ORDER_SHA" ] || { echo "plan changed after pass $N"; exit 2; }
 (cd staged_code && sha256sum -c --quiet "../reviews/staged_code_pass$N.sha256") || { echo "staged code changed after pass $N"; exit 2; }
+# Section 7(b): the scratch check passed on exactly the reviewed staged files (Codex QC1 pass 3, blocker 3).
+python3 - "$N" <<'PYEOF' || { echo "no passed scratch check for the reviewed staged files"; exit 2; }
+import json, sys
+from pathlib import Path
+record = json.loads(Path('scratch_result.json').read_text())
+reviewed = Path(f'reviews/staged_code_pass{sys.argv[1]}.sha256').read_bytes()
+assert record['passed'] and Path(record['manifest']).read_bytes() == reviewed, record
+PYEOF
+# The order digest file that build_fp3.verify_order reads (repository-relative name).
+(cd "$REPO" && sha256sum "${QC1#$REPO/}/inputs/QC1_PLAN.md") > inputs/QC1_PLAN.sha256
 cd "$REPO"
 git diff --quiet -- Common SU2_CFD UnitTests || { echo "production tree not clean"; exit 2; }
 declare -A TARGET=(
@@ -24,6 +34,7 @@ declare -A TARGET=(
   [CNativeLocalCore3DShift.cpp]=Common/src/adaptation/native_local
   [CNativeLocalCore3DPass.cpp]=Common/src/adaptation/native_local
   [CNativeLocalCore3DPatch.cpp]=Common/src/adaptation/native_local
+  [CNativeLocalCore3DPatchRungs.inc]=Common/src/adaptation/native_local
   [NativeRemeshRun.inc]=Common/src/adaptation/native_engine3d
   [CNativeLocalCore3DShift_tests.cpp]=UnitTests/Common/adaptation
   [CNativeLocalCore3DPatch_tests.cpp]=UnitTests/Common/adaptation
@@ -35,9 +46,10 @@ for name in "${!TARGET[@]}"; do
   cmp -s "$QC1/staged_code/$name" "$dest" || { echo "copy mismatch $dest"; exit 2; }
   FILES+=("$dest")
 done
-changed=$(git diff --name-only -- Common SU2_CFD UnitTests | sort)
+NEW=Common/src/adaptation/native_local/CNativeLocalCore3DPatchRungs.inc  # the one new file (untracked until the commit)
+changed=$( (git diff --name-only -- Common SU2_CFD UnitTests; git ls-files --others -- "$NEW") | sort)
 expected=$(printf '%s\n' "${FILES[@]}" | sort)
-[ "$changed" = "$expected" ] || { echo "unexpected changed set: $changed"; git checkout -- "${FILES[@]}"; exit 2; }
+[ "$changed" = "$expected" ] || { echo "unexpected changed set: $changed"; exit 2; }
 git diff --stat -- "${FILES[@]}"
 GIT="git -c diff.ignoreSubmodules=all -c status.submoduleSummary=false"
 $GIT add "${FILES[@]}"
@@ -65,7 +77,8 @@ files=$(find . -type f ! -name '*.md' ! -path './run_*/*' ! -path './controls/*'
         ! -path './build696/*' -size -1000k | sort)
 for need in ./build_fp3.py ./run_controls_runtime.py ./run_full.py ./zr2_config.py ./compare_rows_strict.py \
             ./clock_fields_learned.json ./check_prefix_identity.py ./runtime_pins.py ./gate_chain.sh ./run_fixtures.py \
-            ./check_serial_fixtures.py ./check_no_identity.py ./run_replay.py ./adopt_reference.py ./production.diff; do
+            ./check_serial_fixtures.py ./check_no_identity.py ./run_replay.py ./adopt_reference.py ./production.diff \
+            ./scratch_chain.sh ./scratch_result.json ./inputs/QC1_PLAN.sha256; do
   printf '%s\n' $files | grep -qx "$need" || { echo "release list misses $need"; exit 2; }
 done
 cd "$REPO"

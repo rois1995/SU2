@@ -5,7 +5,8 @@ Three pairs of the frozen G5 event-1 replay (run_replay.py --patch-no: the ZR2 G
 driver (CO2, archived copy) and once with the build-696 test driver (QC1 build tree):
   NO   ordinary S with the explicit NO (PC1 reference path);
   WOFF the witness-off control: SU2_NATIVE_CONFORMING_WITNESS=0 (ZR2 2.3 inserts NO);
-  PRB  a lab probe control: SU2_NATIVE_FP3_PROBE=2 (the probe also disables patches; ZR2 2.3 inserts NO).
+  PRB2, PRB3, PRB4  the lab probe controls SU2_NATIVE_FP3_PROBE=2, 3, 4 (each has its own historical S reference; a
+       probe also disables patches; ZR2 2.3 inserts NO).
 Gate for each pair:
 both accepted, the same output mesh bytes (frozen_geometry_accepted.su2 and its .native_ref when present), every rank
 row identical under CO1's strict comparator (compare_rows_strict.py), and no QC1 row in either run (no
@@ -31,7 +32,8 @@ CO2_RECEIPT = NIGHT / 'CO2/build695/build_status.json'
 OUTPUTS = ('frozen_geometry_accepted.su2', 'frozen_geometry_accepted.su2.native_ref')
 NO_LINE = 'ADAP_NATIVE_LOCAL_PATCH= NO'
 QC1_ROWS = re.compile(r'NATIVE3D_LOCAL_(?:PATCH|FOCUS) ')
-PAIRS = {'NO': (), 'WOFF': ('SU2_NATIVE_CONFORMING_WITNESS=0',), 'PRB': ('SU2_NATIVE_FP3_PROBE=2',)}
+PAIRS = {'NO': (), 'WOFF': ('SU2_NATIVE_CONFORMING_WITNESS=0',), 'PRB2': ('SU2_NATIVE_FP3_PROBE=2',),
+         'PRB3': ('SU2_NATIVE_FP3_PROBE=3',), 'PRB4': ('SU2_NATIVE_FP3_PROBE=4',)}
 
 
 def sha(path):
@@ -78,9 +80,14 @@ def check_case(case, driver_sha):
     assert sum(line.strip() == NO_LINE for line in lines) == 1 and lines[-1].strip() == NO_LINE, case
     result = json.loads((case / 'construction_result.json').read_text())
     assert result['accepted'], case
+    # (Codex QC1 pass 3, blocker 6) The output mesh must exist, and every input of the case keeps its sealed digest.
+    assert (case / OUTPUTS[0]).is_file(), case
+    for name, digest in launch['inputs'].items():
+        assert sha(case / name) == digest, (case, name)
     qc1 = [str(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))
            if QC1_ROWS.search(path.read_text(errors='replace'))]
-    return {'case': str(case), 'accepted': result['accepted'], 'seconds': result['seconds'],
+    return {'case': str(case), 'driver_sha256': launch['driver_sha256'], 'inputs': launch['inputs'],
+            'accepted': result['accepted'], 'seconds': result['seconds'],
             'final_cells': result['final_cells'], 'outputs': {name: sha(case / name) for name in OUTPUTS
                                                               if (case / name).is_file()},
             'patch_or_focus_rows': qc1, 'launch_sha256': sha(case / 'launch.json')}
@@ -91,7 +98,7 @@ def compare(name, first, second, compare_rows):
     rows = compare_rows.compare_streams(f'{name}, build 695 vs 696', compare_rows.rank_streams(first[0]),
                                         compare_rows.rank_streams(second[0]))
     record = {'A': a, 'B': b, 'rows': {key: rows.get(key) for key in ('identical', 'first_difference', 'differences')},
-              'same_outputs': bool(a['outputs']) and a['outputs'] == b['outputs'],
+              'same_outputs': OUTPUTS[0] in a['outputs'] and a['outputs'] == b['outputs'] and a['inputs'] == b['inputs'],
               'no_patch_rows': not a['patch_or_focus_rows'] and not b['patch_or_focus_rows']}
     record['passed'] = bool(record['rows']['identical'] and record['same_outputs'] and record['no_patch_rows'])
     return record
@@ -115,21 +122,23 @@ def main():
 
 
 def self_check():
-    """Dry: the comparator on two committed replays of one driver (QC0 Q5 and Q7: identical) and of two behaviours
-    (Q2 vs Q5: different), and the NO-line rule on a synthetic configuration."""
+    """Dry: the comparator on two committed replays of one driver (QC2 A/B runs FAB2B and FAB3B: identical rows and
+    mesh) and of two behaviours (FAB4A vs FAB2B: different), the QC1-row detector, and the case checks."""
     compare_rows = load('qc1_compare_rows_strict', HERE / 'compare_rows_strict.py')
-    q = NIGHT / 'QC0'
-    same = compare_rows.compare_streams('Q5 vs Q7', compare_rows.rank_streams(q / 'run_Q5'),
-                                        compare_rows.rank_streams(q / 'run_Q7'))
-    other = compare_rows.compare_streams('Q2 vs Q5', compare_rows.rank_streams(q / 'run_Q2'),
-                                         compare_rows.rank_streams(q / 'run_Q5'))
+    q = NIGHT / 'QC2'
+    same = compare_rows.compare_streams('FAB2B vs FAB3B', compare_rows.rank_streams(q / 'run_FAB2B'),
+                                        compare_rows.rank_streams(q / 'run_FAB3B'))
+    other = compare_rows.compare_streams('FAB4A vs FAB2B', compare_rows.rank_streams(q / 'run_FAB4A'),
+                                         compare_rows.rank_streams(q / 'run_FAB2B'))
     assert same['identical'] and not other['identical'], (same.get('first_difference'), other.get('first_difference'))
-    assert sha(q / 'run_Q5' / OUTPUTS[0]) == sha(q / 'run_Q7' / OUTPUTS[0]) != sha(q / 'run_Q2' / OUTPUTS[0])
-    assert QC1_ROWS.search((q / 'run_Q5/rank_output/1/rank.0/stdout').read_text(errors='replace'))
-    print('QC1 explicit-NO identity self-check: comparator identical on Q5/Q7, different on Q2/Q5; output meshes '
-          'agree; the QC1-row detector finds the patch rows of Q5.')
+    assert sha(q / 'run_FAB2B' / OUTPUTS[0]) == sha(q / 'run_FAB3B' / OUTPUTS[0]) != sha(q / 'run_FAB4A' / OUTPUTS[0])
+    assert QC1_ROWS.search((q / 'run_FAB2B/rank_output/1/rank.0/stdout').read_text(errors='replace'))
+    for case in ('run_FAB2B', 'run_FAB4A'):
+        launch = json.loads((q / case / 'launch.json').read_text())
+        assert all(sha(q / case / name) == digest for name, digest in launch['inputs'].items()), case
+    print('QC1 identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes '
+          f'agree; the QC1-row detector finds the patch rows; sealed inputs hold; {len(PAIRS)} pairs: {sorted(PAIRS)}.')
     return True
-
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)

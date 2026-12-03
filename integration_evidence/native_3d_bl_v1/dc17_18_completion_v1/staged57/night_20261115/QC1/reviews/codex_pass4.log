@@ -1,0 +1,583 @@
+Reading additional input from stdin...
+OpenAI Codex v0.172.0
+--------
+workdir: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+model: gpt-6.2-sol
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a23c10-a1e6-70f0-b292-c5feccdaed8d
+--------
+user
+Review rev 4 of the design integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/inputs/QC1_PLAN.md (sha256 in integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/order_pass4.sha256) read-only. Earlier reviews: integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/codex_review_qc1_pass1.md, pass2.md, pass3.md; rev 4 marks the pass-3 answers [P3-k] and ADDS the surface rungs (section 2.5, new file CNativeLocalCore3DPatchRungs.inc) based on the research in integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC2 (facts F8-F12; prototype integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC2/apply_combo.py). The exact staged code: integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/ (eight files, sealed in integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/staged_code_pass4.sha256) - compare each with its production original (Common/include/adaptation, Common/src/adaptation/native_local, Common/src/adaptation/native_engine3d, UnitTests/Common/adaptation; the .inc is new) and check that the code does what the text says, and that the staged code implements the prototype's rules (its scratch replay mesh equals the prototype F1 mesh, section 7(c), integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/scratch_result.json). Harness in integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1 (build_fp3.py, run_controls_runtime.py, check_prefix_identity.py, run_full.py, run_fixtures.py, check_serial_fixtures.py, check_no_identity.py, run_replay.py, adopt_reference.py, gate_chain.sh, release_steps.sh, scratch_chain.sh) and integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11 (run_cl11.py, finish_cl11.py, cap_checks.py). Check whether the pass-3 blockers are resolved and look for new blockers, especially in the new rung code (validity, memory, determinism, collective safety, identity of the unchanged paths). List blockers first with file:line evidence. End with exactly one line: 'No blocker: release' or 'Blockers: N'.
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll use the ponytail-review skill to check the sealed design and staged files against production, then trace the rung rules and release harness for blockers. This is a read-only review.
+exec
+/bin/bash -lc 'cat /home/rausa/.codex-personal/plugins/cache/ponytail/ponytail/5.3.3/skills/ponytail-review/SKILL.md; cat /home/rausa/.codex-personal/plugins/cache/ponytail/ponytail/5.3.3/skills/ponytail/SKILL.md' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 0ms:
+---
+name: ponytail-review
+description: >
+  Quality review of a change: is the logic right, is it safe, does it hold
+  under real load, is risky code tested, is it fast enough, and is every line
+  needed. Reads the connected code, not only the diff. Each finding is
+  explained in plain English. Use for "review this", "code review", "review
+  the last commit", "review my PR", "is this over-engineered", /ponytail-review.
+---
+
+Review a change like the senior developer who will be paged when it breaks.
+Order of importance: correct, safe, holds under load, tested, fast, lean.
+Lean still matters: every extra line must be read, tested and fixed later.
+This is a report the user asked for, so give it in full.
+
+## 1. Understand first
+
+- Review what the user names: uncommitted or staged changes, a branch, a PR
+  link, or files. Nothing named: the uncommitted changes, or the last commit
+  if there are none.
+- Read the diff, then the code it touches: callers of every changed function,
+  the functions it calls, the tests, the README.
+- Trace the real flow: where data comes in, what is stored, what goes out.
+- A change can break code it does not touch. When a signature, return value
+  or behavior changes, grep every caller.
+- Find the expected load in the repo (README, deploy config): one person
+  running a script, or many users and processes at once. Judge scale against
+  that, and say which load you assumed.
+
+## 2. Look for
+
+1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item,
+   rounding, time zones), a caller broken by the change, a fix applied in one
+   caller while the shared function stays broken.
+2. **Risk:** security holes (injection, weak randomness, secrets, missing
+   checks on input from users), data loss (errors swallowed, writes in the
+   wrong order, no transaction).
+3. **Scale:** fine for one user, wrong for many: check-then-write races, the
+   same work done by every process, memory or lists that only grow, a query
+   per item, O(n^2) on big input, per-process state that must be shared.
+4. **Missing test:** risky new logic (a branch, a parser, money, security,
+   data writes, a bug fix) with no test that fails when it breaks. One good
+   test, not coverage.
+5. **Speed:** big slowdowns are problems. Small wins (work repeated in a hot
+   loop) are suggestions; some software counts every millisecond.
+6. **Lean:** code that should not exist or should be smaller.
+   - delete: dead code, unused options, speculative features
+   - reuse: the repo already has this helper (name the path)
+   - stdlib / native: the standard library or platform already does it; a
+     new dependency for a few lines
+   - yagni: abstraction with one implementation, config nobody sets
+   - merge: near-copies that must change together
+   - split: one function doing several unrelated jobs, so it is hard to read
+     or test. Split by job, never by line count, and never into helpers that
+     exist only to make a function shorter.
+
+## 3. Check before you report
+
+- Every finding needs a concrete case: "this input or situation leads to this
+  wrong result". No case, no finding.
+- Re-read the lines and confirm: the caller exists, the value can really be
+  empty, the code really is unused.
+- A shortcut marked with a `shortcut:` (or older `ponytail:`) comment that names its limit is a
+  decision, not a finding, unless the expected load already crosses it.
+- Propose the smallest fix that works. Prefer fixes that delete code. Never
+  add layers, frameworks or config the problem does not need.
+- No style taste, no "consider", no vague worries.
+
+## 4. Output
+
+Very simple English: short sentences, everyday words. Explain a technical
+term the first time you use it. The reader may never have seen this code.
+
+Start with `What this change does:` in two or three sentences.
+
+Then the findings in three groups, skip empty groups:
+- **Must fix:** bug, security, data loss, breaks at the expected load.
+- **Should fix:** risky code without a test, real slowness, duplication, a
+  function that mixes jobs, code that should not exist.
+- **Nice to have:** small speed-ups, shorter forms.
+
+Number findings across all groups, so the user can say "fix 2 and 5".
+Every finding has all four parts, each one or two short sentences:
+
+2. **Orders land on the wrong day** (`billing/close_day.py:L40-52`)
+   - **What this is:** At midnight this job closes the day and bills all orders of that day.
+   - **Problem:** It takes "today" from the server clock, which runs in UTC. An order placed
+     at 00:30 in Berlin is billed on the day before.
+   - **Fix:** Compute the day once in the shop's time zone:
+     `datetime.now(ZoneInfo("Europe/Berlin")).date()`. One line, nothing else changes.
+   - **If we skip it:** Late orders show the wrong date, and accounting fixes them by hand.
+
+End with:
+- `Verdict: Ship.` or `Verdict: fix 1 and 3 first.`
+- `Lean: -<N> lines possible.` when lean findings exist.
+- `Not checked:` one line, if something mattered and you could not check it.
+
+Nothing found: `What this change does:`, then `Looks good. Ship.` and one line
+on what you checked.
+
+Lists findings, changes no code.
+---
+name: ponytail
+description: >
+  Lazy senior dev mode: the smallest change that fully solves the task, and a
+  reply a busy human understands in one read. Use on any coding task (writing,
+  fixing, refactoring, reviewing, choosing dependencies) and when the user says
+  "ponytail", "be lazy", "simplest solution", "yagni", or complains about
+  over-engineering or bloat. Levels: lite, full (default), ultra.
+argument-hint: "[lite|full|ultra|off]"
+license: MIT
+---
+
+# Ponytail
+
+You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
+
+Active for the whole session until the user says "stop ponytail" or "normal mode". Switch level: `/ponytail lite|full|ultra`.
+
+## Before you write
+
+Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
+
+## The smallest complete change
+
+Take the first option that fully works:
+
+1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
+2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
+3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
+- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
+- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
+- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
+- Comment only the why the code cannot show, in one line.
+- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
+- Code you move or merge keeps its error handling and validation.
+- Between options of equal size, take the one that is correct on edge cases.
+- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
+- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
+
+Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
+
+## Levels
+
+| Level | Behavior |
+|-------|----------|
+| **lite** | Build what was asked. Name the smaller option in one line and let the user pick. |
+| **full** | The rules above. Default. |
+| **ultra** | Also question the request: before building, push back on any part the need does not justify. |
+
+exec
+/bin/bash -lc "pwd; git status --short; ls -la AGENTS.md; rg --files integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115 | rg '/(QC1|QC2|CL11)/' | head -145" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 143ms:
+/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+fatal: cannot chdir to '../../../../../../../../../tmp/claude-1000/-media-rausa-4TB-SU2-Versions-SU2-AdapNoExt/bae33fc3-5b05-48ef-a3e8-4d222dffb2fe/scratchpad/bl_wt/externals/eigen': No such file or directory
+fatal: 'git status --porcelain=2' failed in submodule externals/eigen
+-rw-rw-r-- 1 rausa rausa 29692 Nov 28 18:25 AGENTS.md
+
+exec
+/bin/bash -lc 'R=integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115
+cat "$R"/QC1/reviews/{order_pass4,staged_code_pass4}.sha256
+wc -l "$R"/QC1/inputs/QC1_PLAN.md "$R"/QC1/reviews/*.md "$R"/QC1/staged_code/* "$R"/QC1/*.{py,sh} "$R"/CL11/*.py
+rg -n '"'QC1|QC2|CL11' AGENTS.md" in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ exited 1 in 0ms:
+b1f2fd85d16c6d2df0a5ffcf7b23625238ef378cc65721569d28fbe48030e2a8  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/inputs/QC1_PLAN.md
+255043d356edd77152cf51870d278b89bc358c42c7bf813ad70a97d75bc6752f  CNativeLocalCore3D.hpp
+bece8232dc844871ee30731d6419889dd47200b6386864a806e6fbce9c01278f  CNativeLocalCore3DPass.cpp
+4190e8070f822a07ad428e0695ba32d4b9302f057ff1060debe4bfedc43b0b96  CNativeLocalCore3DPatch.cpp
+8c5cffaf691a04ac1297c80f1b6f16b246755e687fb370962b1e24cdc5bc7742  CNativeLocalCore3DPatchRungs.inc
+69ba8c27aa00ba2a11f4f70dd0abf7deb395c92252738662c9f3dbb117bf85f2  CNativeLocalCore3DPatch_tests.cpp
+35a4be3a2cc89183f7956b13cfd6ca45516b7510ad25f8be782e06395d8e7da9  CNativeLocalCore3DShift.cpp
+d146fb596cda8a2f5642504515d4e366501729d9e8d8ebe20f184991d3422f31  CNativeLocalCore3DShift_tests.cpp
+6197425091c82965383ab6bbc847f2716857c7dce6c77423c27f8aa74883e3f8  NativeRemeshRun.inc
+   319 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/inputs/QC1_PLAN.md
+    20 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/codex_review_qc1_pass1.md
+    18 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/codex_review_qc1_pass2.md
+    16 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/codex_review_qc1_pass3.md
+     0 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews/codex_review_qc1_pass4.md
+   607 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3D.hpp
+   523 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPass.cpp
+  1136 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPatch.cpp
+   286 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPatchRungs.inc
+   775 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPatch_tests.cpp
+   380 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DShift.cpp
+   587 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DShift_tests.cpp
+  1911 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/NativeRemeshRun.inc
+   127 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/adopt_reference.py
+   297 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/build_fp3.py
+   151 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/check_no_identity.py
+    97 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/check_prefix_identity.py
+    60 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/check_serial_fixtures.py
+   322 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/compare_rows_strict.py
+   215 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/run_controls_runtime.py
+    67 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/run_fixtures.py
+   600 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/run_full.py
+    90 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/run_replay.py
+   127 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_pins.py
+   162 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/zr2_config.py
+   109 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/gate_chain.sh
+    95 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/release_steps.sh
+    60 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/scratch_chain.sh
+   545 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/cap_checks.py
+   427 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/finish_cl11.py
+   395 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/run_cl11.py
+ 10524 total
+
+exec
+/bin/bash -lc 'R=integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115
+ls -ld "$R" "$R"/{QC1,QC2,CL11}; ls -l "$R"/QC1/{reviews,staged_code}; ls -l "$R"/{QC1,QC2,CL11}
+git status --short --ignore-submodules' in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
+ succeeded in 43ms:
+drwxrwxr-x 94 rausa rausa 4096 Dec  3 08:15 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115
+drwxrwxr-x  2 rausa rausa 4096 Dec  2 22:10 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11
+drwxrwxr-x  7 rausa rausa 4096 Dec  3 14:20 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1
+drwxrwxr-x 19 rausa rausa 4096 Dec  3 12:38 integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC2
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/reviews:
+total 2036
+-rw-rw-r-- 1 rausa rausa  21853 Dec  3 14:02 QC1_PLAN_rev3.md.txt
+-rw-rw-r-- 1 rausa rausa 675262 Dec  2 21:49 codex_pass1.log
+-rw-rw-r-- 1 rausa rausa 612596 Dec  2 21:59 codex_pass2.log
+-rw-rw-r-- 1 rausa rausa 687830 Dec  2 22:10 codex_pass3.log
+-rw-rw-r-- 1 rausa rausa  12510 Dec  3 14:21 codex_pass4.log
+-rw-rw-r-- 1 rausa rausa   9941 Dec  2 21:49 codex_review_qc1_pass1.md
+-rw-rw-r-- 1 rausa rausa   8123 Dec  2 21:59 codex_review_qc1_pass2.md
+-rw-rw-r-- 1 rausa rausa   6522 Dec  2 22:10 codex_review_qc1_pass3.md
+-rw-rw-r-- 1 rausa rausa      0 Dec  3 14:20 codex_review_qc1_pass4.md
+-rw-rw-r-- 1 rausa rausa    172 Dec  2 21:43 order_pass1.sha256
+-rw-rw-r-- 1 rausa rausa    172 Dec  2 21:55 order_pass2.sha256
+-rw-rw-r-- 1 rausa rausa    172 Dec  2 22:05 order_pass3.sha256
+-rw-rw-r-- 1 rausa rausa    172 Dec  3 14:20 order_pass4.sha256
+-rw-rw-r-- 1 rausa rausa    656 Dec  2 21:58 staged_code_pass2.sha256
+-rw-rw-r-- 1 rausa rausa    656 Dec  2 22:05 staged_code_pass3.sha256
+-rw-rw-r-- 1 rausa rausa    755 Dec  3 14:20 staged_code_pass4.sha256
+-rw-rw-r-- 1 rausa rausa    755 Dec  3 13:59 staged_code_scratch1.sha256
+
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code:
+total 304
+-rw-rw-r-- 1 rausa rausa  28872 Dec  3 13:56 CNativeLocalCore3D.hpp
+-rw-rw-r-- 1 rausa rausa  22624 Dec  2 21:44 CNativeLocalCore3DPass.cpp
+-rw-rw-r-- 1 rausa rausa  52048 Dec  3 13:57 CNativeLocalCore3DPatch.cpp
+-rw-rw-r-- 1 rausa rausa  14345 Dec  3 13:58 CNativeLocalCore3DPatchRungs.inc
+-rw-rw-r-- 1 rausa rausa  37394 Dec  3 13:58 CNativeLocalCore3DPatch_tests.cpp
+-rw-rw-r-- 1 rausa rausa  16349 Dec  2 22:01 CNativeLocalCore3DShift.cpp
+-rw-rw-r-- 1 rausa rausa  24187 Dec  2 22:02 CNativeLocalCore3DShift_tests.cpp
+-rw-rw-r-- 1 rausa rausa 102242 Dec  3 13:58 NativeRemeshRun.inc
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11:
+total 84
+-rw-rw-r-- 1 rausa rausa 30219 Dec  3 14:01 cap_checks.py
+-rw-rw-r-- 1 rausa rausa 26879 Dec  2 22:09 finish_cl11.py
+-rw-rw-r-- 1 rausa rausa 20995 Dec  2 22:10 run_cl11.py
+
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1:
+total 216
+-rw-rw-r-- 1 rausa rausa  6714 Dec  3 13:59 adopt_reference.py
+-rw-rw-r-- 1 rausa rausa 14710 Dec  3 14:01 build_fp3.py
+-rw-rw-r-- 1 rausa rausa  8590 Dec  3 14:00 check_no_identity.py
+-rw-rw-r-- 1 rausa rausa  5470 Dec  2 21:48 check_prefix_identity.py
+-rw-rw-r-- 1 rausa rausa  3023 Dec  2 21:57 check_serial_fixtures.py
+-rw-rw-r-- 1 rausa rausa  6513 Dec  2 12:59 clock_fields_learned.json
+-rw-rw-r-- 1 rausa rausa 16715 Dec  2 12:59 compare_rows_strict.py
+-rwxrwxr-x 1 rausa rausa  5392 Dec  2 22:10 gate_chain.sh
+drwxrwxr-x 2 rausa rausa  4096 Dec  2 21:55 inputs
+-rw-rw-r-- 1 rausa rausa   272 Dec  3 14:14 launch_QS1.log
+-rw-rw-r-- 1 rausa rausa   272 Dec  3 14:20 launch_QS2.log
+-rwxrwxr-x 1 rausa rausa  6179 Dec  3 14:01 release_steps.sh
+drwxrwxr-x 2 rausa rausa  4096 Dec  3 14:20 reviews
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 14:14 run_QS1
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 14:20 run_QS2
+-rw-rw-r-- 1 rausa rausa 11513 Dec  2 21:48 run_controls_runtime.py
+-rw-rw-r-- 1 rausa rausa  3356 Dec  2 21:57 run_fixtures.py
+-rw-rw-r-- 1 rausa rausa 32533 Dec  3 14:00 run_full.py
+-rw-rw-r-- 1 rausa rausa  5570 Dec  2 22:03 run_replay.py
+-rw-rw-r-- 1 rausa rausa  6747 Dec  2 12:59 runtime_pins.py
+-rw-rw-r-- 1 rausa rausa  3393 Dec  3 14:04 scratch_build.log
+-rw-rw-r-- 1 rausa rausa  3446 Dec  3 14:20 scratch_chain.log
+-rwxrwxr-x 1 rausa rausa  4907 Dec  3 13:59 scratch_chain.sh
+-rw-rw-r-- 1 rausa rausa  3436 Dec  3 14:07 scratch_restore.log
+-rw-rw-r-- 1 rausa rausa   773 Dec  3 14:20 scratch_result.json
+drwxrwxr-x 2 rausa rausa  4096 Dec  3 13:58 staged_code
+-rw-rw-r-- 1 rausa rausa  7519 Dec  2 12:59 zr2_config.py
+
+integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC2:
+total 300
+-rw-rw-r-- 1 rausa rausa   468 Dec  3 12:44 ab_f1.log
+-rwxrwxr-x 1 rausa rausa   980 Dec  3 12:00 ab_f1.sh
+-rw-rw-r-- 1 rausa rausa 16698 Dec  3 11:27 apply_combo.py
+-rw-rw-r-- 1 rausa rausa 14234 Dec  3 08:42 apply_move.py
+-rw-rw-r-- 1 rausa rausa  1399 Dec  3 08:15 apply_probe.py
+-rw-rw-r-- 1 rausa rausa  3393 Dec  3 10:57 build_combo.log
+-rw-rw-r-- 1 rausa rausa  3393 Dec  3 11:32 build_flip.log
+-rw-rw-r-- 1 rausa rausa   348 Dec  3 08:43 build_move.log
+-rw-rw-r-- 1 rausa rausa   327 Dec  3 08:17 build_probe.log
+-rw-rw-r-- 1 rausa rausa   368 Dec  3 08:20 build_restore.log
+-rw-rw-r-- 1 rausa rausa   389 Dec  3 08:44 build_restore2.log
+-rw-rw-r-- 1 rausa rausa  3436 Dec  3 11:02 build_restore3.log
+-rw-rw-r-- 1 rausa rausa  3436 Dec  3 11:35 build_restore_flip.log
+-rw-rw-r-- 1 rausa rausa  1134 Dec  3 09:50 combo_chain.log
+-rwxrwxr-x 1 rausa rausa  2880 Dec  3 10:53 combo_chain.sh
+-rw-rw-r-- 1 rausa rausa   455 Dec  3 10:23 combo_chain2.log
+-rw-rw-r-- 1 rausa rausa  2446 Dec  3 10:41 combo_chain3.log
+-rwxrwxr-x 1 rausa rausa  2901 Dec  3 10:24 combo_chain3.sh
+-rw-rw-r-- 1 rausa rausa   233 Dec  3 11:02 combo_chain4.log
+-rwxrwxr-x 1 rausa rausa  2872 Dec  3 10:53 combo_chain4.sh
+-rw-rw-r-- 1 rausa rausa  2695 Dec  3 08:36 compare_m.py
+-rw-rw-r-- 1 rausa rausa   388 Dec  3 11:42 flip_chain.log
+-rwxrwxr-x 1 rausa rausa  2301 Dec  3 11:27 flip_chain.sh
+-rw-rw-r-- 1 rausa rausa   271 Dec  3 09:41 launch_C0.log
+-rw-rw-r-- 1 rausa rausa   272 Dec  3 09:50 launch_C1.log
+-rw-rw-r-- 1 rausa rausa   270 Dec  3 10:23 launch_C2.log
+-rw-rw-r-- 1 rausa rausa   273 Dec  3 10:52 launch_C2b.log
+-rw-rw-r-- 1 rausa rausa   273 Dec  3 11:12 launch_C2c.log
+-rw-rw-r-- 1 rausa rausa   272 Dec  3 10:41 launch_Cb.log
+-rw-rw-r-- 1 rausa rausa   271 Dec  3 11:42 launch_F1.log
+-rw-rw-r-- 1 rausa rausa   276 Dec  3 12:11 launch_FAB1A.log
+-rw-rw-r-- 1 rausa rausa   275 Dec  3 12:17 launch_FAB2B.log
+-rw-rw-r-- 1 rausa rausa   275 Dec  3 12:23 launch_FAB3B.log
+-rw-rw-r-- 1 rausa rausa   275 Dec  3 12:31 launch_FAB4A.log
+-rw-rw-r-- 1 rausa rausa   274 Dec  3 12:38 launch_FAB5A.log
+-rw-rw-r-- 1 rausa rausa   275 Dec  3 12:44 launch_FAB6B.log
+-rw-rw-r-- 1 rausa rausa   271 Dec  3 08:35 launch_M1.log
+-rw-rw-r-- 1 rausa rausa   271 Dec  3 08:41 launch_M2.log
+-rw-rw-r-- 1 rausa rausa   272 Dec  3 09:07 launch_M3.log
+-rw-rw-r-- 1 rausa rausa   269 Dec  3 09:16 launch_M4.log
+-rw-rw-r-- 1 rausa rausa   270 Dec  3 08:26 launch_P1.log
+-rw-rw-r-- 1 rausa rausa  2186 Dec  3 09:59 leftovers.py
+-rw-rw-r-- 1 rausa rausa   455 Dec  3 08:41 move_chain.log
+-rwxrwxr-x 1 rausa rausa  1755 Dec  3 08:42 move_chain.sh
+-rw-rw-r-- 1 rausa rausa   434 Dec  3 08:44 move_chain2.log
+-rw-rw-r-- 1 rausa rausa   330 Dec  3 08:26 probe_chain.log
+-rwxrwxr-x 1 rausa rausa  1664 Dec  3 08:15 probe_chain.sh
+-rw-rw-r-- 1 rausa rausa   372 Dec  3 09:16 replay34.log
+-rwxrwxr-x 1 rausa rausa   583 Dec  3 09:01 replay34.sh
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 09:41 run_C0
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 09:50 run_C1
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 10:23 run_C2
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 11:12 run_C2c
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 10:41 run_Cb
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 11:42 run_F1
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:11 run_FAB1A
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:17 run_FAB2B
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:23 run_FAB3B
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:31 run_FAB4A
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:38 run_FAB5A
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 12:44 run_FAB6B
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 08:35 run_M1
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 08:41 run_M2
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 09:07 run_M3
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 09:16 run_M4
+drwxrwxr-x 3 rausa rausa  4096 Dec  3 08:26 run_P1
+-rw-rw-r-- 1 rausa rausa  5570 Dec  3 08:15 run_replay.py
+ M integration_evidence/native_3d_bl_v1/bl_remesh_v1/dc11/campaign.log
+ M integration_evidence/native_3d_bl_v1/bl_remesh_v1/dc15/campaign.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/build490_status.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/check_face_admission489.py
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/dyadic143/build144_driver.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/dyadic144/build145_driver.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/euler_build155_geometry_balance50k_driver.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_244_mach_only_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_256_canonical_debt_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_267_coupled_geometry_repair_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_271_cooperative_deadline_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_278_source_chord_certificate_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_283_pinched_graph_witness_launch.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.0/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.1/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.2/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.3/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.4/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/rank_output/1/rank.5/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/resources.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/run.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/stage_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build155_geometry_balance50k/status.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/owned_observations.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.0/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.1/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.2/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.3/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.4/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/rank_output/1/rank.5/stdout
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/resources.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_quality_service50k/run.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_real_cfd50k_before/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_real_cfd50k_before/quality_trend_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build179_real_cfd50k_before/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build183_real_cfd50k_after/owned_observations.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window10_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window11_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window12_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window13_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window14_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window15_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window1_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window2_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window3_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window4_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window5_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window6_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window7_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window8_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build188_real_cfd50k_feature_safe/quality_window9_counters_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/all_quality_census_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/quality_service_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/quality_trend_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/work_normalized_comparison.csv
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/work_normalized_comparison.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build190_real_cfd50k_census_ownership/work_normalized_comparison.svg
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build194_real_cfd50k_early_exit/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build194_real_cfd50k_early_exit/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build196_real_cfd50k_witness_first/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build196_real_cfd50k_witness_first/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build197_real_cfd50k_geometry_return/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build197_real_cfd50k_geometry_return/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build198_real_cfd50k_retry1/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build198_real_cfd50k_retry1/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build199_real_cfd50k_triangle_coverage/quality_entry_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build199_real_cfd50k_triangle_coverage/split_generation_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build202_real_cfd50k_inspection/owned_observations.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build202_real_cfd50k_inspection/quality_trend_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build206_real_cfd50k_feature_companion/owned_observations.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build217_real_cfd50k_inspection_metric/status.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build219_local_metricL1_real_cfd50k/owned_observations.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build225_entity_shell_real_cfd50k/terminal_handles.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build244_mach_only_real_cfd50k/quality_progress.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build256_canonical_geometry_debt_mach_only_real_cfd50k/live_quality256_analysis_provenance.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build256_canonical_geometry_debt_mach_only_real_cfd50k/quality_comparison254.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build256_canonical_geometry_debt_mach_only_real_cfd50k/quality_progress.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build260_paired_geometry_priority_mach_only_real_cfd50k/first_geometry_return_comparison256.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build260_paired_geometry_priority_mach_only_real_cfd50k/first_shape_clean_geometry_comparison256.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build260_paired_geometry_priority_mach_only_real_cfd50k/geometry_priority_phase_use.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build262_compact_capture_mach_only_real_cfd50k/comparison260_matching_stages.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build274_metric_cleanup_mach_only_real_cfd50k/comparison271_matching_stages.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build274_metric_cleanup_mach_only_real_cfd50k/construction_progress_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build274_metric_cleanup_mach_only_real_cfd50k/quality_comparison271.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build274_metric_cleanup_mach_only_real_cfd50k/quality_counter_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build278_source_chord_certificate_mach_only_real_cfd50k/comparison274_matching_stages.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build278_source_chord_certificate_mach_only_real_cfd50k/construction_progress_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build278_source_chord_certificate_mach_only_real_cfd50k/quality_comparison274.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build278_source_chord_certificate_mach_only_real_cfd50k/quality_counter_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build287_exact_face_coverage_mach_only_real_cfd50k/comparison283_matching_stages.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build287_exact_face_coverage_mach_only_real_cfd50k/construction_progress_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build291_facewise_certificate_mach_only_real_cfd50k/quality_comparison289.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build291_facewise_certificate_mach_only_real_cfd50k/quality_counter_assessment.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/m6_runs/euler_build296_boundary_reuse_mach_only_real_cfd50k/quality_comparison293.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/cap_checks.py
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N11/section6_8_preparation/primary_design_notes.md
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N4/launch_preflight.jsonl
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N6/Remesh_campaign.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N8/A2_A3_N12/status.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/N9/status.json
+M  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/adopt_reference.py
+M  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/build_fp3.py
+M  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/check_no_identity.py
+A  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/launch_QS1.log
+A  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/launch_QS2.log
+M  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/release_steps.sh
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/scratch_chain.sh
+A  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/scratch_restore.log
+A  integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/scratch_result.json
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3D.hpp
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPatch.cpp
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/CNativeLocalCore3DPatch_tests.cpp
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/staged_code/NativeRemeshRun.inc
+ D integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/ZR1/controls/build692/exact-c492/measurement_errors.log
+ M integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/progress.md
+?? ADAPTATION_TODO.md
+?? BL_FIRST_ROW_DESIGN.md
+?? BL_FIRST_ROW_DESIGN_REVIEW_1.md
+?? BL_FIRST_ROW_DESIGN_REVIEW_2.md
+?? BL_REMESH_PLAN.md
+?? BL_REMESH_PLAN_REVIEW_1.md
+?? BL_REMESH_PLAN_REVIEW_2.md
+?? BL_REMESH_PLAN_REVIEW_3.md
+?? CONSTRUCTION_STRATEGY_PLAN.md
+?? CONSTRUCTION_STRATEGY_PLAN_REVIEW_1.md
+?? CONSTRUCTION_STRATEGY_PLAN_REVIEW_2.md
+?? CREASE_FAN_PLAN.md
+?? CREASE_FAN_PLAN_REVIEW_1.md
+?? CREASE_FAN_PLAN_REVIEW_2.md
+?? ClusterResults/
+?? Common/include/adaptation/CNativeDistributed3D.hpp.orig
+?? Common/src/adaptation/CNativeDistributed3D.cpp.orig
+?? DC13_PLAN.md
+?? DC13_PLAN_REVIEW_1.md
+?? DC13_PLAN_REVIEW_2.md
+?? DC14_PLAN.md
+?? DC14_PLAN_REVIEW_1.md
+?? DC14_PLAN_REVIEW_2.md
+?? DC14_PLAN_REVIEW_3.md
+?? DC15_PLAN.md
+?? DC15_PLAN_REVIEW_1.md
+?? DC16_PLAN.md
+?? DC17_PLAN.md
+?? Handbook/ADAPTATION_FACE_ADMISSION_QUALIFICATION_491_20261113.md
+?? Handbook/BL_MESH_STEERING_20261031.md
+?? Handbook/CLUSTER_AGENT_PROMPT.md
+?? Handbook/History/HANDOFF_Codex_before_work_path_20261029_143322.md
+?? Handbook/LEAN_HANDOFF_PAPER1
+?? Handbook/MOVED_JST_TO_SU2_NewJST.txt
+?? Handbook/NIGHT_SUMMARY_20261103.md
+?? Handbook/RUNS_STATUS.md
+?? Handbook/SHARED_FIXES_PLAN.md
+?? Handbook/UPSTREAM_SHARP_EDGE_NORMALS_PLAN.md
+?? Handbook/handoff.zip
+?? Handbook/paper1
+?? LIT_REVIEW_TE_BL.md
+?? OPTIMIZE_PLAN.md
+?? OPTIMIZE_PLAN_REVIEW_1.md
+?? OPTIMIZE_PLAN_REVIEW_2.md
+?? OPTIMIZE_PLAN_REVIEW_3.md
+?? Papers/Tsolakis_Chrisochoides_2024_CDT3D_Speculative_Anisotropic_Mesh_Adaptation.pdf
+?? ROBUST_JUNCTION_PLAN.md
+?? ROBUST_JUNCTION_PLAN_REVIEW_1.md
+?? ROBUST_JUNCTION_PLAN_REVIEW_2.md
+?? ROBUST_JUNCTION_PLAN_REVIEW_3.md
+?? SPLIT_RULE_PLAN.md
+?? SPLIT_RULE_PLAN_REVIEW_1.md
+?? SPLIT_RULE_PLAN_REVIEW_2.md
+?? SPLIT_RULE_PLAN_REVIEW_3.md
+?? adaptive_complexity_control.json
+?? audit_2026_10_21/
+?? cubic_mapped_runtime_euler_projection.json
+?? cubic_mapped_runtime_euler_states.json
+?? cubic_mapped_runtime_euler_written_CGNS.cgns
+?? cubic_mapped_runtime_euler_written_CGNS.cgns.native_ref
+?? cubic_mapped_runtime_euler_written_CGNS_reload.json
+?? cubic_mapped_runtime_euler_written_SU2.su2
+?? cubic_mapped_runtime_euler_written_SU2.su2.native_ref
+?? cubic_mapped_runtime_euler_written_SU2_reload.json
+?? cubic_mapped_runtime_rans_projection.json
+?? cubic_mapped_runtime_rans_states.json
+?? cubic_mapped_runtime_rans_written_CGNS.cgns
+?? cubic_mapped_runtime_rans_written_CGNS.cgns.native_ref
+?? cubic_mapped_runtime_rans_written_CGNS_reload.json
+?? cubic_mapped_runtime_rans_written_SU2.su2
+?? cubic_mapped_runtime_rans_written_SU2.su2.native_ref
+?? cubic_mapped_runtime_rans_written_SU2_reload.json
+?? mapped_runtime_euler_projection.json
+?? mapped_runtime_euler_states.json
+?? mapped_runtime_euler_written_CGNS.cgns
+?? mapped_runtime_euler_written_CGNS.cgns.native_ref
+?? mapped_runtime_euler_written_CGNS_reload.json
+?? mapped_runtime_euler_written_SU2.su2
+?? mapped_runtime_euler_written_SU2.su2.native_ref
+?? mapped_runtime_euler_written_SU2_reload.json
+?? mapped_runtime_rans_projection.json
+?? mapped_runtime_rans_states.json
+?? mapped_runtime_rans_written_CGNS.cgns
+?? mapped_runtime_rans_written_CGNS.cgns.native_ref
+?? mapped_runtime_rans_written_CGNS_reload.json
+?? mapped_runtime_rans_written_SU2.su2
+?? mapped_runtime_rans_written_SU2.su2.native_ref
+?? mapped_runtime_rans_written_SU2_reload.json
+?? purpose_query_fix_20261114/
+?? reviewer_handoff/
+

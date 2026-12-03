@@ -1201,6 +1201,7 @@ struct RemeshRun {
       options.patch_skip = patch_enabled && passes > 1 && pass == 1;
       options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;
       options.closure = closure && pass == last;
+      options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());

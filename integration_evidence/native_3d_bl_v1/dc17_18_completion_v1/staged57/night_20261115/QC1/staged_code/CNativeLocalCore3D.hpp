@@ -65,6 +65,10 @@ constexpr size_t PatchSeedCells = 64;
 constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
 constexpr size_t PatchAttemptsPerPass = 80;
 constexpr size_t PatchClosureAttempts = 400;  // QC1 2.3a: the closure pass only
+// QC1 2.5 (surface rungs): steps of a surface-vertex move toward the centroid of its surface neighbours, and the fan
+// triangulations tried for one surface edge flip.
+constexpr long double SurfaceMoveSteps[] = {1.0L, 0.5L, 0.25L};
+constexpr unsigned SurfaceFlipFans = 4;
 // QC1 2.4: the refused-region memo of one core call holds at most one entry per attempt; the closure pass admits the
 // whole bound at this conservative size per entry (hash node and bucket).
 constexpr size_t PatchMemoEntryBytes = 64;
@@ -104,6 +108,9 @@ struct CoreOptions {
   // QC1 closure pass (with patch_only): the quality sweep runs before the patches, and the patches use the closure
   // rules (attempt cap, debt acceptance, far faces with bounded sampled excess).
   bool closure = false;
+  // QC1 2.5: before the optimizer, each patch seed tries surface edge flips, then surface-vertex moves (set with the
+  // closure, i.e. patch repair on more than one rank, in every pass that runs patches).
+  bool surface_rungs = false;
   std::unordered_set<uint64_t>* patch_memo = nullptr;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
@@ -249,16 +256,21 @@ struct PatchCounters {
   bool closure = false;                     // QC1: the counters below are printed for the closure pass only
   size_t debt_accepted = 0, far_faces = 0;  // accepted patches by the debt rule; far faces in accepted patches
   size_t far_refused = 0;                   // patches refused by the far-face excess bound (in `geometry` too)
+  bool rungs = false;                       // QC1 2.5: the rung counters below are printed when the rungs ran
+  size_t flips_tried = 0, flips_accepted = 0, moves_tried = 0, moves_accepted = 0;
 };
 void PrintPatchFields(std::ostream&, const PatchCounters&);
 
 /*! The counts that decide one patch after its geometry trial (ZR1 2.6 step 17; QC1 2.3 in the closure pass). */
 struct PatchTally {
-  bool closure = false;
+  // far_rule: a new face beyond the whole-face bound counts as off, bounded by the removed faces' sampled excess
+  // (closure-pass patches and every surface rung); debt_rule: a lower shape debt is progress (closure-pass optimizer
+  // patches only). Without either rule the decision is the standing one (ZR1).
+  bool far_rule = false, debt_rule = false;
   size_t off_before = 0, off_after = 0, bad_before = 0, bad_after = 0;
-  size_t far_faces = 0;                     // new faces beyond the whole-face bound (closure pass only)
+  size_t far_faces = 0;                     // new faces beyond the whole-face bound (far_rule only)
   double new_excess = 0, removed_excess = 0;  // largest sampled excess of the new / the removed faces
-  double debt_before = 0, debt_after = 0;     // shape debt of the region / of the fresh cells (closure pass only)
+  double debt_before = 0, debt_after = 0;     // shape debt of the region / of the fresh cells (debt_rule only)
 };
 struct PatchDecision {
   PatchRefusal refusal = PatchRefusal::None;

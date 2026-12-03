@@ -1,0 +1,250 @@
+# QC1 — core closure of the rank-border leftovers (focus shifts + one closure pass)
+
+Rev 3, 2026-12-02. Rev 2 answered Codex pass 1 (`N/QC1/reviews/codex_review_qc1_pass1.md`, marked [P1-k]); rev 3
+answers pass 2 (`codex_review_qc1_pass2.md`, blockers 1-7, marked [P2-k]). Author: Claude (solo implementer mode, user order 2026-11-29; user choice
+2026-12-02 "1" = main goal: core closure so that the engine's quality step can go; then "1" = take the measured win
+first as a real item, research a cheaper surface-adjacent repair next). Base: CO2 accepted (`fa1837c349`; production
+tree = `7a14ad8c94`, build 695). N = `integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115`.
+
+Item class: **changes the mesh** of ordinary mode S (core patch repair on, more than one rank). It is accepted only
+under the user's rule for such an item: all standing gates pass and two runs with the same binary give the same files;
+these files become the new ordinary S reference. Every other path stays identical (section 3), with executed identity
+checks (section 5).
+
+The exact staged code is in `N/QC1/staged_code/` (the five production files and the two test files); section 2 is its
+description. It is built and measured as a scratch driver before release (section 7). When a review pass starts, the
+seven staged files are sealed in `reviews/staged_code_passN.sha256`; the release installs exactly them and the build
+check verifies each installed file against that manifest [P2-7].
+
+## 1. Why (measured facts)
+
+| # | Fact | Source |
+|---|---|---|
+| F1 | The engine's quality step on G5 event 1 costs 98 s for about 360 bad cells (moves 2631 tries / 410 commits, optimizer 852 / 488, topology 3892 / 29; windows 141 s of work vs 275 s of waiting, summed over ranks). | `N/progress.md` QC0 16:20 |
+| F2 | After the last core pass (pass 5) the bad cells are 287 at a rank border (119/12/8/22/17/109 per rank), 45 at the surface, 0 interior. The core cannot move a border point; one standard shift moves one cell layer, so a bad cell keeps touching the new border. | QC0 probe, `N/QC0/run_Q2` stderr `QC0_PROBE_BAD` |
+| F3 | All 301 patch refusals of kind "geometry" in passes 2-5 fail the full-tolerance face test (`WithinTolerance`); none fails the entity test. | QC0 probe |
+| F4 | The engine's replacement test (`BoundaryReplacementReady` -> `CheckReplacement`) checks entity, orientation and coverage, not distance; where guidance applies `GeometricChange` separately screens geometry excess; remaining distance is geometry debt for later engine steps; the final proof checks the unchanged geometry gate (1e-4). | engine source, QC0 notes, Codex P1-3 |
+| F5 | Scratch prototype (`N/QC0/apply_qc.py`, frozen G5 event-1 replay `N/QC0/run_replay.py`, build-695 base, all accepted): none 404.8 s, bad cells at the engine quality entry 362, H 56, engine quality phase 55.7 s; V3 370.5 s, 288, 47, 43.8 s; border bad cells after the closure 287 -> 14. V4 (closure repeated up to 4 times): 414.3 s, 185, 42, 44.3 s (not taken). | `N/QC0/compare_q.log` |
+| F6 | V3 closure pass: rank 0 110 attempts / 39 accepted / 47 no gain / 16 memo skips, optimizer 18.9 s; ranks 1-5: 31/20/6/5/7 attempts. Focus shifts: two rounds, about 0.5 s each per rank; most bad cells sit at ranks 0 and 5 and move to rank 0. | `N/QC0/run_Q5` rows |
+| F7 | V3 repeat (`run_Q7`, same driver and inputs): byte-identical mesh, the same counts (border bad 14, q-bad 288, H 47, closure 179 / 50 / 67); time 403.0 s vs 370.5 s, so one replay pair does not settle the time; section 7 has the clean A/B. | `N/QC0/run_Q7` |
+
+Rev 2 changes rule 2.3c against V3 (a bound on the geometry excess, [P1-3]) and the memory admission; V3 therefore is
+not the measured design any more. Section 7 measures the staged code itself before release.
+
+## 2. The change
+
+### 2.1 Schedule
+
+In `RunLocalCore` (`Common/src/adaptation/native_engine3d/NativeRemeshRun.inc`), only when `patch_enabled` and
+`workers.size > 1` (so `passes == core::PatchPassCount == 5`): `closure = true`.
+
+- Passes 1-5 run exactly as today.
+- After pass 5, at the end of its loop body (after its `surface->Exchange`, where the standard shifts of passes 1-4
+  run): the pass's `meeting` is released, then `FocusShiftRounds = 2` **focus shifts** (2.2).
+- Then **pass 6, the closure pass** (2.3), through the same loop body as pass 5 (memory admission, contact gather,
+  `RunPass`, write-back, contact verification, surface exchange, rows), with `patch_only = true` and `closure = true`.
+
+Code: `const unsigned last = closure ? passes + 1 : passes;` loop `pass = 1..last`;
+`options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;`
+`options.closure = closure && pass == last;` the standard shift block keeps its `!options.patch_only` guard; a new
+block `if (closure && pass == passes) { meeting = {}; for each round: FocusBorders(...); print row }` follows it.
+
+### 2.2 Focus shift (`FocusBorders` in `CNativeLocalCore3DShift.cpp`, declared in the header)
+
+One round, with every allocation stage admitted before it is made [P1-1]:
+
+1. `meeting = MeetBorderPoints(world, owned, budget, 0, report)` (the standard meeting, with its own admission).
+   `base = caller + owned rows + meeting`.
+2. `Require(base + marks (one bit per meeting point, 64-bit words) + size x size_t + 2 x points x BorderPoint + size x
+   vector header)`, then in one `LocalStep`: a mark per meeting point (`std::vector<bool>` of the meeting size) is set
+   for each vertex of each owned cell with `NodalMargin(row) < BadMargin` that is a meeting point; the buckets are
+   sized by a counting pass and reserved exactly, then each marked point is appended to `outgoing[lower]` if
+   `lower != rank` and to `outgoing[upper]` if `upper != rank`. So no list grows beyond its admitted size: the marks
+   have the meeting size whatever the valence, and each point goes at most once to each of two partners [P2-1].
+3. The file's `Exchange` helper with baseline `base + marks` (the helper's `World::exchange` itself charges the bucket
+   capacities, packed bytes, received rows and transport; so the buckets are not in the baseline). The buckets are
+   released after it.
+4. `Require(base + marks + received + points x BorderPoint)`, then in one `LocalStep`: the received points are marked;
+   a counting pass sizes `focus` exactly; `focus` = the marked meeting points (id order; `rendezvous` empty).
+5. The full meeting, the marks and the received rows go out of scope (released). Then
+   `ShiftBorders(world, owned, focus, Lower, budget, nullptr, report)`, whose own admission charges caller + owned +
+   `focus` exactly (nothing else of the round is live).
+
+Collectives [P1-2, P2-2]: every rank makes the same sequence (the meeting's collectives, the admission elections, one
+exchange, the shift's), also with no bad cell. All admissions are elected (`MemoryBudget::Require` -> `Elect`) before
+the allocation they cover, and all local work runs in `LocalStep` (exceptions elected), as in `MeetBorderPoints` and
+`ShiftBorders`. An allocation failure cannot be elected safely where collectives sit between allocations (the packed
+buffer of `World::exchange`, the transport's buffers), so for the whole focus round a `FocusAllocationGuard` installs a
+`new_handler` that writes `NATIVE3D_LOCAL_FOCUS_ABORT reason=allocation_failure` and calls `MPI_Abort` (all ranks end),
+the same pattern as the patch step's `AllocationGuard` (ZR1). A refusal by admission stays an elected, collective
+failure. Test hook (TEST ONLY, never set in production, like `patch_test_refusal`): `FocusBorders(...,
+exchange_ceiling)` lowers the ceiling of the focus exchange alone; the fixture sets it on rank 1 only, so the refusal
+happens at the exchange stage, after the meeting and the marks: every rank must leave the same call with the elected
+message, no cell moved, ranks still in step.
+
+Correctness: `ShiftBorders` sends each owned cell to exactly one rank (`Destination` = the minimum `lower` over the
+cell's focus points, a sharing rank of that point, or the own rank) and rejects duplicate ids, so no cell is lost or
+duplicated for any subset of border points; the subset decides only which cells move. A point shared by three or more
+ranks is sent only to its lower and upper rank: a middle rank that pulls the point itself moves its own cells; a middle
+rank that does not pull it keeps them (effectiveness only) [P1 other]. No surface exchange is needed between or after
+the rounds: no pass runs between them, pass 5 already exchanged its points, and pass 6 rebuilds its meeting and contact
+data from the new owners.
+
+Print-only (R11): `bad` and `pull` are counted only when `report` is set; one row per rank and round under
+`control.timings`,
+`NATIVE3D_LOCAL_FOCUS rank=<r> stage=<s> round=<0|1> bad=<n> pull=<n> border_points=<n> sent=<n> received=<n>
+cells_after=<n> seconds=<t>`. No decision reads it. No new timer operation (the work runs inside the existing
+construction phase / topology scope; the exchange's communication timer is the existing one).
+
+### 2.3 Closure pass rules (only when `options.closure`)
+
+`Mesh::RunPass`, patch-only branch: with `closure`, `QualityWork` runs before `PatchWork`; otherwise unchanged.
+In `PatchRepair` (`CNativeLocalCore3DPatch.cpp`), with `closure` only:
+
+- (a) Attempt cap `PatchClosureAttempts = 400` instead of `PatchAttemptsPerPass = 80`.
+- (b) Debt acceptance: a patch with `off_after <= off_before`, `bad_after <= bad_before` and
+  `debt_after < debt_before * (1 - 1e-6)` is accepted (`debt` = sum of `max(0, 1 - Margin)` over the region's cells
+  before and over the fresh cells after).
+- (c) A new face that fails `WithinTolerance` but passes `OnEntityFace` (a **far face**) is not refused at once: it
+  counts toward the patch's `off_after` (the acceptance tally), even when its samples are all inside the core limit
+  (its sampled excess is then 0 and sampled `OffSurface` would say "on") [P2-3]. A face off its entity is refused as today. Bound [P1-3]: the decision refuses the patch (`geometry`)
+  when it has a far face and the largest **sampled excess** of its new faces is above the largest sampled excess of the
+  old faces it removes. Sampled excess of a face = `max(0, d - Limit(face))` over the same samples that decide
+  `OffSurface` (a sample that is not a number counts as infinite), so old and new faces are measured by the same
+  quantity, and a face is off exactly when its sampled excess is above 0. So no new face is farther from the geometry
+  (by samples) than the farthest face it replaces, and a patch whose old faces are all on the surface (excess 0) can
+  only make far faces whose samples are inside the core limit.
+
+The decision is one function, `PatchDecision DecidePatch(const PatchTally&)` (header), applied in this order:
+(1) the far-face bound (closure only) -> `geometry`; (2) the standing rule: "fewer off" or "fewer bad" -> accept;
+(3) the debt rule (closure only) -> accept, marked `by_debt`; (4) otherwise `no_gain` or `worse_bad` as today.
+Outside the closure pass the tally has no far face and no debt values, so (1) and (3) never apply and the result is
+today's rule. Codex's case (two removed old faces that are off by samples, one new far face) is decided by (1) first:
+refused unless the new face's sampled excess is at most the larger old one.
+
+Everything else is unchanged in the closure pass: seeds, the per-call, per-rank refusal memo (a region refused in
+passes 2-5 on this rank is still skipped; a region that migrated to another rank can be tried there [P1 other]), region
+bounds, optimizer work, interface, fixed points, long edges, `Prepare`, exact positivity, local and remote contact, the
+trial transaction, commit, `Check()`; the patch-only branch still has no cap repair (as pass 5 today).
+
+Print-only: in the closure pass only (`PatchCounters::closure`), the `NATIVE3D_LOCAL_PATCH` row gets three more fields
+`debt_accepted=<n> far_faces=<n> far_refused=<n>` (accepted by the debt rule; far faces in accepted patches; patches
+refused by the excess bound, which are also in `geometry=`); every other patch row (passes 1-5, serial runs, fixtures)
+keeps its fields [P1 other].
+
+### 2.4 Memory [P1-1]
+
+- Focus shifts: as 2.2 (each stage admitted before allocation; the round scratch released before the migration).
+- Refused-region memo: one `unordered_set` per core call, at most one entry per attempt. Until now (ZR1 2.8) its bound
+  of 400 entries was not charged. On the new path the whole bound `PatchMemoEntries = 80 x 4 + 400 = 720` entries x
+  `PatchMemoEntryBytes = 64` bytes (about 46 kB) is caller storage from the first focus round to the end of the
+  closure pass [P2-1]: it is added to `kernel.caller_bytes` and to `budget.caller_bytes` before the focus rounds, so
+  every later admission of the call (focus rounds, the pass-6 contact gather, pass admission, contact verification,
+  surface exchange) includes it; a scope object removes it from `kernel.caller_bytes` when `RunLocalCore` ends.
+  Passes 1-5 keep today's admission exactly (identity of the unchanged paths).
+- The closure pass otherwise uses pass 5's admission code (`PatchReserveBytes`, contact admission). The job limit
+  (19073 MiB) and the per-rank ceiling do not change.
+
+## 3. What stays identical
+
+The closure runs only with `patch_enabled && workers.size > 1`. These paths do not reach it: serial runs (one pass);
+OFF and CORE; every lab probe value (`FP3Probe() != None` disables patches); S with `ADAP_NATIVE_LOCAL_PATCH= NO` (PC1
+reference); configurations without the surface option; the historical S controls that ZR2 2.3 derives with an
+inserted `ADAP_NATIVE_LOCAL_PATCH= NO` (the witness-off control `SU2_NATIVE_CONFORMING_WITNESS=0`, the lab probe values
+of `SU2_NATIVE_FP3_PROBE`). `closure` defaults to `false`; with it false, `DecidePatch` gives today's decision and the
+patch rows print today's fields. Section 5.3 executes identity checks of these paths [P1-4, P2-4]: each against the
+build-695 run of the same configuration (builds 693-695 are row- and file-identical, CO1/CO2), whose references are
+PC1 (explicit NO), the FP2-P3 / FP3 lab entries (witness-off, probes) as AGENTS 2a lists them.
+
+## 4. References
+
+New ordinary S reference = the six files of two G5 runs with build 696 (S1 = S2), written to
+`N/QC1/accepted_reference.json`. ZR2 (`N/ZR2/accepted_reference.json`) becomes history for ordinary S (builds 693-695
+reproduce it). PC1 stays the reference of S with an explicit `ADAP_NATIVE_LOCAL_PATCH= NO`; OFF, CORE, G1-G4, the
+scoped set, the probe references and the ZR2 G2 / GQ prefix captures do not change.
+
+## 5. Gates
+
+Harness: `N/QC1/` = CO2's scripts relabelled for build 696 (`build_fp3.py`, `run_controls_runtime.py`,
+`check_prefix_identity.py`, `gate_chain.sh`, `release_steps.sh`; byte copies of `compare_rows_strict.py`,
+`clock_fields_learned.json`, `runtime_pins.py`, `zr2_config.py`), and `run_full.py` = CO2's with the two-run rule of
+ZR2 instead of the identity-to-ZR2 gates (5.5).
+
+1. **Build 696** (one owned heavy job, nice 19, at most 3 workers); source check: the released Codex review of this
+   revision and its order record, as CO1/CO2.
+2. **Focused tests** (test driver 696): the existing `[NativeLocalCore3DShift]`, `[NativeLocalPatch3D]`,
+   `[NativeLocalPatch3DMPI]` fixtures pass; new:
+   - `[NativeLocalFocusShift]` at 2 and 4 ranks: (i) two rounds on a box with one stretched sensor point on a rank
+     border; after each round every cell's owner equals the owner computed independently from the gathered rows
+     (2.2 rule), no id is lost or duplicated, every row is byte-unchanged, the physical skin is unchanged, the summed
+     `sent` equals the moved count, and some cell moved; (ii) a refusal at the focus exchange on rank 1 only (test hook
+     `exchange_ceiling`): every rank leaves the call with the elected focus-exchange message, no cell moves, the
+     ranks stay in step [P2-2].
+   - `[NativeLocalPatch3D]` decision cases of `DecidePatch`: today's rule unchanged outside closure (no debt rule there);
+     the debt rule; Codex's two-faces-for-one case refused by the excess bound, accepted when the excess is bounded; a
+     far face with zero excess still counts as off.
+   - `[NativeLocalPatch3D]` closure on the curved pyramid (P3's case) at five tolerances (0.9, 0.7, 0.5, 0.3, 0.1 x the
+     largest sampled distance of P3's new faces): without closure no closure counter moves and the standing rule
+     refuses at least one patch with `geometry` over the scan; with closure the accepted counts never raise off or bad,
+     `far_faces <= off_after`, `far_refused <= geometry`, every new face is bound and associated, and over the scan at
+     least one bounded far face is accepted (so the production trial reaches `DecidePatch` with a far face) [P2-3].
+3. **Identity of the unchanged paths** [P1-4]:
+   - G1 at 1 / 2 / 4 ranks identical to the reference; the scoped standing set (G2, GQ, first-collapse, exact-c492,
+     merit481, native2d, saved-current, G3, G4, shared safeguards) with the standing comparators and ZR2's 2.3
+     derivation for historical controls (`zr2_config.py`, census with no violation);
+   - G2 / GQ strict prefix identity against ZR2 build 693 (`check_prefix_identity.py`, CO1's strict comparator);
+   - the surface-enabled multi-rank paths without the closure (`check_no_identity.py`, receipt
+     `controls/build696/no_identity.json`): three pairs of the frozen G5 event-1 replay with the line
+     `ADAP_NATIVE_LOCAL_PATCH= NO` added (as ZR2 2.3 derives every historical S control), build-695 driver vs build-696
+     driver: NO (ordinary S, explicit NO), WOFF (`SU2_NATIVE_CONFORMING_WITNESS=0`), PRB (`SU2_NATIVE_FP3_PROBE=2`);
+     each: both accepted, the same output mesh bytes, every rank row identical under the strict comparator
+     (`compare_rows_strict.py`), no patch or focus row;
+   - serial patch-enabled path (`check_serial_fixtures.py`, receipt `serial_fixtures.json`): the serial fixtures P1-P4
+     and P6 with the build-695 and the build-696 test drivers pass and print the same `ZR1_FIXTURE` rows, the one clock
+     field `optimizer_seconds` masked (the new closure tests are not selected).
+4. **G5 S1 and S2** (same binary, DEF1, patch key absent), each with the FULL standing G5 checks (5400 s per event,
+   memory sum and job peak, physical validator, transfer, continued CFD, 95 % timer coverage, join agreement, proof
+   faces) and its isolated restart, plus [P1-5]:
+   - S2 files = S1 files; they are written as a CANDIDATE (`accepted_reference_candidate.json`) [P2-6]. The
+     candidate becomes `accepted_reference.json` only through `adopt_reference.py`, which requires every receipt of
+     gates 5.1-5.5 of build 696 to have passed (focused tests, serial identity, scoped set and its census, prefix
+     identity, the three replay identity pairs, G5 S1 and S2, CL11);
+   - event-2 `proof_reused > 0` and per-event `NATIVE3D_PHASE_DEFER` rows (FP4 / PC1 standing checks, kept from
+     ZR2 / CO2);
+   - `fixedstorage=4120` [P2-5]: exactly one stdout stream for each rank 0-5 in the full run and in the isolated
+     restart (else the gate fails), and every `NATIVE3D_TIMER_SUMMARY` record in them (stamp-free text, each record cut
+     at the next `NATIVE3D_` tag) has exactly one `fixedstorage` field, equal to 4120;
+   - the schedule as ONE ordered sequence per rank and event: `P1 L P2 H P3 L P4 H P5 F0 F1 P6` repeated once per core
+     run (P = patch row of a pass, L / H = standard shift, F = focus round).
+5. **CL11** (capability; `N/CL11/run_cl11.py`, `finish_cl11.py`, `cap_checks.py` from CL10's): the sealed CL4 inputs
+   and configuration with the patch key absent, build 696, four events. Gates: the CL validator gates 1-6 of every
+   event (certification and 5400 s, physical validator, transfer, continued CFD, timers / 95 % coverage / JoinWait /
+   owned proof faces, memory with job peak = sum of process peaks) and gate 7 (`fixedstorage=4120` on every summary
+   row). CL10's gate 8 (payload identity with CL9) is not a gate in CL11 (QC1 changes the mesh); the payload hashes
+   are compared with CL10 as a report, beside time, H, q-bad at the quality entry, the QC1 sequence per rank, the
+   engine quality phase and memory [P2-6].
+6. **Time** (report): clean A/B replays of G5 event 1, build-695 driver (A) vs build-696 driver (B), order
+   A B B A A B, quiet host; plus bad cells at the engine quality entry, H, engine quality phase, closure counters.
+   A time miss alone is OPEN for the user, not a revert.
+
+Failure rule (R5): a failed result gate -> one diagnosis (60 min); a transcription error is corrected once and the
+check repeated once; otherwise the item is reverted in one commit.
+
+## 6. Not in this item
+
+Removing the engine quality step; a cheaper repair of surface-adjacent bad cells; balancing the closure work between
+ranks (most bad cells move to rank 0, F6); resetting the refusal memo for the closure rules; BL.
+
+## 7. Measurements before release
+
+(a) Clean A/B of the V3 prototype (`N/QC0/ab_qc.sh`, A = build-695 driver, B = V3 driver, A B B A A B): (filled).
+(b) The staged code (`N/QC1/staged_code`) built as a scratch driver (`N/QC1/scratch_chain.sh`; the tree restored and
+the build-695 binaries re-verified after it), the focused tests run on it, and two frozen G5 event-1 replays: accepted,
+identical meshes, bad cells at the engine quality entry, H, closure counters (`debt_accepted`, `far_faces`,
+`far_refused`), time: (filled).
+
+## 8. Next (research, not part of QC1)
+
+The remaining bad cells are surface-adjacent. The engine's cheap move rung (kind 0) and its debt windows fix most of
+them; the core's closure optimizer costs about 0.1-0.3 s per attempt at about 25 % success. A cheaper surface-adjacent
+repair is the condition to drop the engine quality step.
