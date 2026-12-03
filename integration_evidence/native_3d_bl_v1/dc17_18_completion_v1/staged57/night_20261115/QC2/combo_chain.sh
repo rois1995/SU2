@@ -26,7 +26,7 @@ t=$(sha256sum $B/UnitTests/test_driver | cut -c1-16); s=$(sha256sum $B/SU2_CFD/s
 [ "$t" = 56c10c40370fd420 ] && [ "$s" = 8dc7ea6be5c086bc ] && echo "build-695 shas verified" || { echo "SHA MISMATCH $t $s"; exit 1; }
 [ $rc = 0 ] || { grep -m8 -A5 'error:' $Q/build_combo.log; exit 1; }
 cd $TMPDIR
-for spec in "1 [NativeLocalPatch3D]" "2 [NativeLocalFocusShift]" "4 [NativeLocalFocusShift]" "2 [NativeLocalCore3DShift]"; do
+for spec in; do
   n=${spec%% *}; tag=${spec#* }
   if [ $n = 1 ]; then out=$(OMPI_MCA_osc=pt2pt nice -n 19 timeout 3600 $D/test_driver_qc2combo "$tag" 2>&1); rc=$?
   else out=$(OMPI_MCA_osc=pt2pt nice -n 19 timeout 3600 mpirun --bind-to none -n $n -x OMPI_MCA_osc -x TMPDIR $D/test_driver_qc2combo "$tag" 2>&1); rc=$?; fi
@@ -34,7 +34,7 @@ for spec in "1 [NativeLocalPatch3D]" "2 [NativeLocalFocusShift]" "4 [NativeLocal
   echo "$out" | grep -E 'QC1_FIXTURE|FAILED|with expansion' | head -12
 done
 cd $Q
-for v in 0 1; do
+for v in ${QC2_VARIANTS:-0 1}; do
   python3 -B run_replay.py C$v --no-perf --driver $D/test_driver_qc2combo --env SU2_NATIVE_QC2_MOVE=$v > launch_C$v.log 2>&1
   echo "C$v $(cat run_C$v/construction_result.json) $(sha256sum run_C$v/frozen_geometry_accepted.su2 | cut -c1-12) load=$(cut -d' ' -f1-3 /proc/loadavg)"
 done

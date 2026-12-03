@@ -670,50 +670,44 @@ TEST_CASE("P5 two ranks keep their shared border faces after a patch next to the
 TEST_CASE("QC1 closure rules: a new face beyond the tolerance counts as off instead of refusing the patch",
           "[.][NativeLocalPatch3D]") {
   const ScopedAdmission admission;
-  // P3's accepted patch makes new faces; tolerances below their largest sampled distance put them beyond the tolerance.
-  const auto standard = RunPyramid(Pyramid());
-  REQUIRE(standard.stats.patch.accepted >= 1);
-  REQUIRE(standard.new_face_distance > 0);
+  // P3's pyramid at tolerances below the standing one (0.01), so that new faces on the curved facet fall beyond the
+  // tolerance. A scale whose fixture or pass cannot resolve its exact bounds is skipped (reported).
+  REQUIRE(RunPyramid(Pyramid()).stats.patch.accepted >= 1);
   size_t accepted_far = 0, refused_far = 0, refused_standard = 0, built = 0;
-  for (const double scale : {0.9, 0.7, 0.5, 0.3, 0.1}) {
-    // A very tight tolerance can exhaust the reference's exact parameter resolution; such a scale is skipped.
-    std::optional<Fixture> fixture;
+  for (const double scale : {0.5, 0.25, 0.1, 0.05}) {
     try {
-      fixture.emplace(Pyramid(-1, standard.new_face_distance * scale));
+      const auto tight = Pyramid(-1, Tolerance * scale);
+      auto options = PatchOnly();
+      options.patch_only = true;
+      const auto refused = RunPyramid(tight, options);
+      options.closure = true;
+      const auto closure = RunPyramid(tight, options);
+      ++built;
+      INFO(scale << PatchRow(refused.stats) << " | closure" << PatchRow(closure.stats));
+      const auto& before = refused.stats.patch;
+      refused_standard += before.refused[static_cast<size_t>(local::PatchRefusal::Geometry)];
+      CHECK((before.far_faces == 0 && before.far_refused == 0 && before.debt_accepted == 0));
+      const auto& counts = closure.stats.patch;
+      // Accepted closure patches never raise the off or bad counts, and their far faces are counted as off.
+      CHECK(counts.off_after <= counts.off_before);
+      CHECK(counts.bad_after <= counts.bad_before);
+      CHECK(counts.far_faces <= counts.off_after);
+      CHECK(counts.far_refused <= counts.refused[static_cast<size_t>(local::PatchRefusal::Geometry)]);
+      CHECK(closure.unbound_faces == 0);
+      CHECK(closure.unassociated == 0);
+      accepted_far += counts.far_faces;
+      refused_far += counts.far_refused;
+      std::cout << "QC1_FIXTURE closure scale=" << scale << PatchRow(closure.stats) << '\n';
     } catch (const std::exception& e) {
       std::cout << "QC1_FIXTURE closure scale=" << scale << " skipped: " << e.what() << '\n';
-      continue;
     }
-    ++built;
-    const auto& tight = *fixture;
-    auto options = PatchOnly();
-    options.patch_only = true;
-    const auto refused = RunPyramid(tight, options);
-    INFO(scale << PatchRow(refused.stats));
-    const auto& before = refused.stats.patch;
-    refused_standard += before.refused[static_cast<size_t>(local::PatchRefusal::Geometry)];
-    CHECK((before.far_faces == 0 && before.far_refused == 0 && before.debt_accepted == 0));
-    options.closure = true;
-    const auto closure = RunPyramid(tight, options);
-    INFO(PatchRow(closure.stats));
-    const auto& counts = closure.stats.patch;
-    // Accepted closure patches never raise the off or bad counts, and their far faces are counted as off.
-    CHECK(counts.off_after <= counts.off_before);
-    CHECK(counts.bad_after <= counts.bad_before);
-    CHECK(counts.far_faces <= counts.off_after);
-    CHECK(counts.far_refused <= counts.refused[static_cast<size_t>(local::PatchRefusal::Geometry)]);
-    CHECK(closure.unbound_faces == 0);
-    CHECK(closure.unassociated == 0);
-    accepted_far += counts.far_faces;
-    refused_far += counts.far_refused;
-    std::cout << "QC1_FIXTURE closure scale=" << scale << PatchRow(closure.stats) << '\n';
   }
   // The standing rule refuses the far faces, and the closure rule accepts at least one bounded far face.
   CHECK(built >= 2);
   CHECK(refused_standard >= 1);
   CHECK(accepted_far >= 1);
-  std::cout << "QC1_FIXTURE closure_scan accepted_far=" << accepted_far << " refused_far=" << refused_far
-            << " standard_geometry_refusals=" << refused_standard << '\n';
+  std::cout << "QC1_FIXTURE closure_scan built=" << built << " accepted_far=" << accepted_far
+            << " refused_far=" << refused_far << " standard_geometry_refusals=" << refused_standard << '\n';
 }
 
 TEST_CASE("QC1 patch decisions: the standing rule, the debt rule and the far-face excess bound",

@@ -1,0 +1,8 @@
+QC2 combined prototype applied
+combo build rc=0
+sources restored clean
+restore rc=0
+build-695 shas verified
+TEST n=1 [NativeLocalPatch3D] rc=1 test cases:   7 |   6 passed | 1 failed
+../../UnitTests/Common/adaptation/CNativeLocalCore3DPatch_tests.cpp:670: FAILED:
+C2 {"accepted":true,"seconds":415.577972682,"initial_cells":303359,"final_cells":371383,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} f6a3b30c0b85 load=9.28 9.52 9.02
