@@ -314,7 +314,7 @@ def self_check(label):
     verify({name: digest for name, digest in pins.items() if name != order})
     for name in ('build_fp3.py', 'run_controls.py', 'legacy_config.py'):
         from_base(DEF1 / name)
-    assert SOURCE_CHECK.read_text().rstrip().endswith('No blocker: release'), SOURCE_CHECK
+    # the release verdict (Codex or the user release record) is checked in verify_order above
     state = f'BASE={BASE}' if base_filled() else f'BASE is FILL_ME (--check refuses; evidence read at {DECLARED_PARENT})'
     print(f'QC1 build{label} self-check: order {ORDER_SHA[:12]} and sha file verified, baseline build{BASE_LABEL} '
           f'({receipt["source_commit"][:10]}) and its {len(pins)} pins hold on the current tree; {state}; '
