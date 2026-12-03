@@ -23,6 +23,7 @@ last CFD cycle) are checked as `trailing`.
 from argparse import ArgumentParser
 import glob
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -158,6 +159,17 @@ def named(case, caps):
 
 def rank_log(case, rank):
     return Path(case) / 'rank_output' / '1' / f'rank.{rank}' / 'stdout'
+
+
+def log_file(path):
+    """The file read for a rank log: the log itself, else its committed gzip copy."""
+    path = Path(path)
+    return path if path.is_file() else path.with_name(path.name + '.gz')
+
+
+def file_sha(path):
+    path = Path(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
 def read_log(path):
@@ -413,10 +425,18 @@ def handover(case, total=EVENTS, parsed=None):
 
 
 def zr1_rows(case, total=EVENTS):
+    # (Codex QC1 pass 15, blocker 3) the recorded digests are those of the bytes parsed: equal before and after
+    before = {rank: file_sha(log_file(rank_log(case, rank))) for rank in RANKS}
     parsed = read_ranks(case)
+    after = {rank: file_sha(log_file(rank_log(case, rank))) for rank in RANKS}
+    assert before == after, f'a rank log of {case} changed while it was read'
     return {'fixedstorage': fixedstorage(case, total, parsed), 'handover': handover(case, total, parsed),
             'schedule': schedule(case, total, parsed),
-            'logs': {str(rank): {'path': str(rank_log(case, rank)), 'bytes': len(parsed[0][rank])} for rank in RANKS}}
+            # (Codex QC1 pass 14, blocker 2) the digest of each log file read and whether it ends on a complete line,
+            # so adoption can re-verify the six logs behind gate 7
+            'logs': {str(rank): {'path': str(log_file(rank_log(case, rank))), 'bytes': len(parsed[0][rank]),
+                                 'sha256': file_sha(log_file(rank_log(case, rank))),
+                                 'complete': parsed[0][rank].endswith('\n')} for rank in RANKS}}
 
 
 def self_check():

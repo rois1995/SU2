@@ -373,7 +373,15 @@ def finish(repeat):
         if not (isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds <= EVENT_LIMIT_SECONDS):
             event['gates']['1'] = {'status': 'FAILED', 'reason': f'native seconds {seconds!r} missing or above '
                                    f'{EVENT_LIMIT_SECONDS} s', 'values': {'native_seconds': seconds}}
-            result.setdefault('failures', []).append(f"event {event['event']}: native seconds {seconds!r}")
+            result.setdefault('failures', []).append(
+                {'event': event['event'], 'gate': 1, 'reason': f'native seconds {seconds!r} missing or above the limit'})
+    # (Codex QC1 pass 15, blocker 1) A resumed finish never re-validates changed logs: every log digest of an earlier
+    # report of this case must still hold before the report is regenerated.
+    earlier = case.parent / 'reports' / f'{MODE}_{launch["build"]}.json'
+    if earlier.is_file():
+        for rank, row in json.loads(earlier.read_text()).get('zr1', {}).get('logs', {}).items():
+            assert row.get('sha256') and cap_checks.file_sha(row['path']) == row['sha256'], \
+                f'rank {rank} log changed since the earlier report {earlier}; keep both and relaunch'
     zr1 = cap_checks.zr1_rows(case)
     add_storage_gate(result, zr1['fixedstorage'])
     cl10_data, cl10_rows, cl10 = read_cl10()

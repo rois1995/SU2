@@ -28,14 +28,19 @@ ZR1 = NIGHT / 'ZR1'
 # FILL ME: the parent commit of the QC1 production commit (the commit whose diff is production.diff).
 # Every non-dry path refuses while this is FILL_ME.
 FILL_ME = 'FILL_ME'
-BASE = FILL_ME
+BASE = 'ec7e71ed3a'
 # ---------------------------------------------------------------------------------------------------------------
+# (Codex QC1 pass 11, blocker 1) The fixed release, filled by release_steps.sh: the production commit (parent BASE, the
+# eight reviewed files), the digest of the reviewed staged-file manifest and the digest of the release verdict.
+PRODUCTION_COMMIT = '501cc105300e544d503b15b95b3f7ab2a5c198f9'
+MANIFEST_SHA = 'ddebddd22a3bcfa33db4c5007958d99a6214b7875fb2608b21328dc7176df79e'
+VERDICT_SHA = 'c110af7d1208d5b0454fd4f6da2692cf35ec7ee1f4d0a9737cc9b94e06544f4a'
 DECLARED_PARENT = '54dde9ace1'  # dry self-checks only: committed evidence is read here while BASE is FILL_ME
 
 ROOTS = ('Common', 'SU2_CFD', 'UnitTests', 'TestCases', 'config_template.cfg')
 ORDER = HERE / 'inputs/QC1_PLAN.md'
-ORDER_SHA = 'FILL_ORDER_SHA'  # QC1_PLAN.md, the released revision
-SOURCE_CHECK = HERE / 'reviews/FILL_RELEASE.md'  # "No blocker: release"
+ORDER_SHA = '5d716c8a1a1e677fbc62d18a320a1e44c1ebecc86400d1741c12ec131973b46d'  # QC1_PLAN.md, the released revision
+SOURCE_CHECK = HERE / 'reviews/codex_review_qc1_pass15.md'  # "No blocker: release"
 PATCH = HERE / 'production.diff'
 PC1 = NIGHT / 'PC1'
 ZR2 = NIGHT / 'ZR2'
@@ -117,7 +122,15 @@ def verify_order():
     assert digest == ORDER_SHA and (cut.REPO / name).resolve() == ORDER, name
     assert SOURCE_CHECK.is_file() and SOURCE_CHECK.name != 'FILL_RELEASE.md', SOURCE_CHECK
     lines = SOURCE_CHECK.read_text().rstrip().splitlines()
-    assert lines and lines[-1].strip() == 'No blocker: release', f'{SOURCE_CHECK} does not end with the release verdict'
+    if not (lines and lines[-1].strip() == 'No blocker: release'):
+        # (user decision 2026-12-03, stop rule) a user release record names this review's digest
+        decision = user_release_record()
+        text = decision.read_text() if decision.is_file() else ''
+        assert text.rstrip().splitlines()[-1:] == ['Release by user decision'] and \
+            f'codex_review: {SOURCE_CHECK.name} sha256 {cut.sha(SOURCE_CHECK)}' in text.splitlines(), \
+            f'{SOURCE_CHECK} does not end with the release verdict and has no user release record'
+        if base_filled():
+            assert decision.read_bytes() == git('show', f'HEAD:{decision.relative_to(cut.REPO)}'), decision
     released = release_record()
     assert released.read_text().split()[0] == ORDER_SHA, f'{released} must name the reviewed order digest {ORDER_SHA}'
     staged_manifest()  # the reviewed staged files are sealed with the release pass (Codex QC1 pass 2, blocker 7)
@@ -126,6 +139,10 @@ def verify_order():
     assert verdict.read_text().split()[0] == cut.sha(SOURCE_CHECK), f'{SOURCE_CHECK} differs from {verdict}'
     if base_filled():  # after the release: the digest is the committed one (Codex QC1 pass 10, blocker 7)
         assert verdict.read_bytes() == git('show', f'HEAD:{verdict.relative_to(cut.REPO)}'), verdict
+
+
+def user_release_record():
+    return SOURCE_CHECK.with_name(SOURCE_CHECK.name.replace('codex_review_qc1_', 'user_release_')).with_suffix('.txt')
 
 
 def verdict_record():
@@ -149,6 +166,12 @@ def staged_manifest():
 
 def verify_production():
     require_base()
+    # The working tree is exactly the fixed production commit (whose parent is BASE), the manifest and the verdict are
+    # the released ones; a later commit or a local edit of a production file, the manifest or the verdict is refused.
+    assert FILL_ME not in (PRODUCTION_COMMIT, MANIFEST_SHA, VERDICT_SHA), 'release constants not filled'
+    assert git('rev-parse', f'{PRODUCTION_COMMIT}^').decode().strip() == git('rev-parse', BASE).decode().strip()
+    assert not git('diff', '--name-only', PRODUCTION_COMMIT, '--', *ROOTS), 'production tree differs from the release'
+    assert cut.sha(staged_manifest()[0]) == MANIFEST_SHA and cut.sha(SOURCE_CHECK) == VERDICT_SHA
     assert not git('status', '--porcelain', '-uno', '--', *ROOTS)
     assert git('diff', '--no-ext-diff', BASE, '--', *ROOTS) == PATCH.read_bytes()
     assert (cut.REPO / 'AGENTS.md').read_bytes() == git('show', f'{BASE}:AGENTS.md')

@@ -1,0 +1,13 @@
+QC1 release by user decision
+date: 2026-12-03
+rule: the production code is accepted by Codex since pass 6; script-only findings after that are fixed once and logged
+      as OPEN, script only; no further review round (user answer "2" to the stop-rule question, 2026-12-03).
+codex_review: codex_review_qc1_pass15.md sha256 c110af7d1208d5b0454fd4f6da2692cf35ec7ee1f4d0a9737cc9b94e06544f4a
+order: QC1_PLAN.md rev 15 sha256 5d716c8a1a1e677fbc62d18a320a1e44c1ebecc86400d1741c12ec131973b46d
+staged_code: staged_code_pass15.sha256 = staged_code_scratch5.sha256 (unchanged since rev 6)
+findings of pass 15 (all three fixed in the harness, not reviewed by Codex: OPEN, script only):
+P15-1 fixed: CL11 finish refuses to regenerate a report when a rank log differs from the digest of the earlier report.
+P15-2 fixed: the G5 fixedstorage check (full run and isolated restart) fails a rank log without a complete last line.
+P15-3 fixed: replay evidence digests come from the same bytes that were validated; CL11 log digests are taken before
+      and after the parse and must be equal.
+Release by user decision

@@ -26,7 +26,10 @@ CONTROLS = HERE / f'controls/build{LABEL}'
 CL11_REPORT = NIGHT / f'CL11/reports/CL11_{LABEL}.json'
 CL11_RUN = NIGHT / 'CL11/run'
 IDENTITY_PAIRS = ('NO', 'WOFF', 'PRB2', 'PRB3', 'PRB4')  # check_no_identity.PAIRS
-GATES = ('1', '2', '3', '4', '5', '6', '7')  # the CL validator gates 1-6 and gate 7 (fixedstorage)
+GATES = ('1', '2', '3', '4', '5', '6', '7')
+PAYLOADS = tuple(f'{stem}_{event:05d}{suffix}' for event in (1, 2, 3, 4)
+                 for stem, suffix in (('adapted_mesh_adap', '.su2'), ('adapted_mesh_adap', '.su2.native_ref'),
+                                      ('restart_flow_adap', '.dat')))  # the CL payload files (run_cl11.PAYLOADS)  # the CL validator gates 1-6 and gate 7 (fixedstorage)
 
 
 def sha(path):
@@ -53,7 +56,10 @@ def replay_case_holds(case):
             and bool(case['outputs']) and all(sha(folder / name) == digest for name, digest in case['outputs'].items())
             and len(case['streams']) == 6 and all(sha(path) == digest for path, digest in case['streams'].items())
             and all('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final' in Path(path).read_text(errors='replace')
-                    for path in case['streams']))
+                    for path in case['streams'])
+            # (Codex QC1 pass 14, blocker 3) the acceptance record and the six stderr streams (witness marker)
+            and len(case.get('evidence', {})) == 7
+            and all(Path(path).is_file() and sha(path) == digest for path, digest in case['evidence'].items()))
 
 
 def payloads_hold(summary):
@@ -102,16 +108,26 @@ def receipts(build):
     summaries = {}
     for part in ('S1', 'S2'):
         path = HERE / f'G5/build{LABEL}/{part}/case_summary.json'
-        add(f'G5 {part}', path, lambda r: (r['status'] == 'passed' and same(r) and pins_hold(r) and payloads_hold(r),
-                                          f"{r['status']}, fingerprints, pins, payload files"))
+        add(f'G5 {part}', path, lambda r, part=part: (
+            r['status'] == 'passed' and r['part'] == part and same(r) and pins_hold(r) and payloads_hold(r),
+            f"{r['status']}, part {part}, fingerprints, pins, payload files"))
         if path.is_file():
             summaries[part] = read(path)
     add('candidate', CANDIDATE, lambda r: (
         r['item'] == 'QC1' and r['build'] == LABEL and r['binary_sha256'] == solver and len(summaries) == 2
-        and r['workflows']['S']['payload_hashes'] == summaries['S1']['hashes'] == summaries['S2']['hashes'],
-        'equals S1 and S2 files'))
-    add('CL11 launch', CL11_RUN / 'launch.json',
-        lambda r: (r['mode'] == 'CL11' and r['build'] == LABEL and r['binary_sha256'] == solver, 'build 696 binary'))
+        and r['workflows']['S']['payload_hashes'] == summaries['S1']['hashes'] == summaries['S2']['hashes']
+        # (Codex QC1 pass 12, blocker 2) two distinct runs, each receipt the one the candidate recorded
+        and summaries['S1']['run']['path'] != summaries['S2']['run']['path']
+        and all(r['workflows']['S']['run_receipts'].get(str(HERE / f'G5/build{LABEL}/{part}/case_summary.json'))
+                == sha(HERE / f'G5/build{LABEL}/{part}/case_summary.json') for part in ('S1', 'S2')),
+        'equals S1 and S2 files; two distinct runs; receipt digests'))
+    # (Codex QC1 pass 13, blocker 2) The launch's pinned configuration and inputs still hold in the case folder.
+    add('CL11 launch', CL11_RUN / 'launch.json', lambda r: (
+        r['mode'] == 'CL11' and r['build'] == LABEL and r['binary_sha256'] == solver
+        and (CL11_RUN / 'run.cfg').is_file() and sha(CL11_RUN / 'run.cfg') == r['config_sha256']
+        and bool(r['original_inputs']) and all((CL11_RUN / name).is_file() and sha(CL11_RUN / name) == row['sha256']
+                                               for name, row in r['original_inputs'].items()),
+        'build 696 binary, pinned run.cfg and inputs'))
     add('CL11 validation', CL11_RUN / 'validation.json', lambda r: (
         [int(event['event']) for event in r['events']] == [1, 2, 3, 4]
         and all(event['gates'][g]['status'] == 'passed' for event in r['events'] for g in GATES)
@@ -124,6 +140,20 @@ def receipts(build):
         and r['launch'] == read(CL11_RUN / 'launch.json') and r['terminal'] == read(CL11_RUN / 'terminal.json')
         and r['validation_sha256'] == sha(CL11_RUN / 'validation.json') and r['binding'] == read(CL11_RUN / 'binding.json'),
         r['label'][:120]))
+    # (Codex QC1 pass 11, blocker 4) The CL11 payload files of every event still have the digests the report recorded.
+    add('CL11 logs', CL11_REPORT, lambda r: (  # (Codex QC1 pass 14, blocker 2) the six logs behind gate 7
+        sorted(r['zr1']['logs']) == ['0', '1', '2', '3', '4', '5']
+        and all(row['complete'] and row['sha256'] and Path(row['path']).is_file() and sha(row['path']) == row['sha256']
+                for row in r['zr1']['logs'].values()),
+        'six complete rank logs rehashed'))
+    add('CL11 payloads', CL11_REPORT, lambda r: (
+        sorted(r['payload_comparison_cl10']['events']) == ['1', '2', '3', '4']
+        # (Codex QC1 pass 12, blocker 4) exactly the twelve payload names (three per event)
+        and sorted(name for event in r['payload_comparison_cl10']['events'].values() for name in event['files'])
+        == sorted(PAYLOADS)
+        and all(row['actual'] and (CL11_RUN / name).is_file() and sha(CL11_RUN / name) == row['actual']
+                for event in r['payload_comparison_cl10']['events'].values() for name, row in event['files'].items()),
+        'payload files of events 1-4 rehashed'))
     # (Codex QC1 pass 5, blocker 1) The terminal record belongs to this launch.
     add('CL11 binding', CL11_RUN / 'binding.json', lambda r: (
         r['launch_sha256'] == sha(CL11_RUN / 'launch.json') and r['terminal_sha256'] == sha(CL11_RUN / 'terminal.json')

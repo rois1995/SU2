@@ -64,13 +64,16 @@ def load(name, path):
 def drivers():
     """A = the archived build-695 test driver (its sha is the CO2 build-695 receipt's); B = the build-696 test driver as
     the QC1 build module authenticates it."""
-    co2 = json.loads(CO2_RECEIPT.read_text())
-    assert co2['passed'] and co2['build'] == 695 and sha(A_DRIVER) == co2['test_binary_sha256'], A_DRIVER
     sys.path.insert(0, str(HERE))
     import build_fp3
+    # (Codex QC1 pass 11, blocker 2) The build-695 control digest comes from the baseline receipt that build_fp3
+    # authenticates against the committed evidence, never from a working-copy file.
+    co2, _ = build_fp3.baseline()
+    assert co2['passed'] and co2['build'] == 695 and sha(A_DRIVER) == co2['test_binary_sha256'], A_DRIVER
     receipt = build_fp3.verify_build(LABEL)
     b_driver = Path(receipt['test_binary'])
     assert sha(b_driver) == receipt['test_binary_sha256'], b_driver
+    assert co2['test_binary_sha256'] != receipt['test_binary_sha256'], 'the control and the candidate are one driver'
     return {'A': (A_DRIVER, co2['test_binary_sha256']), 'B': (b_driver, receipt['test_binary_sha256'])}
 
 
@@ -127,7 +130,9 @@ def check_case(case, driver_sha, compare_rows):
     assert launch['driver_sha256'] == driver_sha and launch.get('returncode') == 0, case
     lines = (case / 'run.cfg').read_text().splitlines()
     assert sum(line.strip() == NO_LINE for line in lines) == 1 and lines[-1].strip() == NO_LINE, case
-    result = json.loads((case / 'construction_result.json').read_text())
+    # (Codex QC1 pass 15, blocker 3) each evidence digest is computed from the same bytes that are validated
+    evidence = {str(case / 'construction_result.json'): (case / 'construction_result.json').read_bytes()}
+    result = json.loads(evidence[str(case / 'construction_result.json')])
     assert result['accepted'], case
     # (Codex QC1 pass 3, blocker 6) The output mesh must exist, and every input of the case keeps its sealed digest.
     assert (case / OUTPUTS[0]).is_file(), case
@@ -142,7 +147,8 @@ def check_case(case, driver_sha, compare_rows):
     witness_off = launch.get('extra_env', {}).get('SU2_NATIVE_CONFORMING_WITNESS') == '0'
     errors = sorted(case.glob('rank_output/*/rank.*/stderr'))
     assert len(errors) == 6, case
-    marked = [WITNESS_OFF in path.read_text(errors='replace') for path in errors]
+    evidence.update({str(path): path.read_bytes() for path in errors})
+    marked = [WITNESS_OFF in evidence[str(path)].decode(errors='replace') for path in errors]
     assert all(marked) if witness_off else not any(marked), (case, marked)
     # (Codex QC1 pass 6, blocker 3) Each of the six rank streams holds its rank's final remesh summary, so an empty or
     # cut stream cannot compare as identical.
@@ -155,7 +161,9 @@ def check_case(case, driver_sha, compare_rows):
                                                               if (case / name).is_file()},
             'patch_or_focus_rows': qc1, 'launch_sha256': sha(case / 'launch.json'),
             # (Codex QC1 pass 5, blocker 2) the six rank streams the comparison read, for adoption to re-verify
-            'streams': {str(path): sha(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))}}
+            'streams': {str(path): sha(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))},
+            # (Codex QC1 pass 14, blocker 3) the acceptance record and the six stderr streams the witness check read
+            'evidence': {path: hashlib.sha256(data).hexdigest() for path, data in evidence.items()}}
 
 
 def compare(name, first, second, compare_rows):
