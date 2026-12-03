@@ -773,3 +773,40 @@ TEST_CASE("QC1 surface rungs: flips and moves before the optimizer keep the patc
   CHECK(result.boundary == repeat.boundary);
   std::cout << "QC1_FIXTURE rungs" << PatchRow(result.stats) << '\n';
 }
+
+TEST_CASE("QC1 the flip guard refuses a new edge between two rank-border points", "[.][NativeLocalPatch3DMPI]") {
+  const ScopedAdmission admission;
+  World world;
+  REQUIRE(world.size == 2);
+  // P3's pyramid split so that rank 1 owns the cells with C0 but neither P nor C1 (two of them hold the edge C0-C2):
+  // on rank 0, P and C1 are inner points; C0, C2, T and Q are rank-border points; C0-C2 also exists on the peer.
+  const auto f = Pyramid();
+  const auto has = [](const OwnedCell& row, Id id) {
+    return std::any_of(row.cell.v.begin(), row.cell.v.end(), [&](const Node& n) { return n.id == id; });
+  };
+  Owned working;
+  for (const auto& [id, row] : f.owned) {
+    const bool peer = has(row, C0) && !has(row, P) && !has(row, C1);
+    if (peer == (world.rank == 1)) working.emplace(id, row);
+  }
+  REQUIRE_FALSE(working.empty());
+  local::MemoryBudget memory{Ceiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  const auto meeting = local::MeetBorderPoints(world, working, memory);
+  local::Mesh mesh(working, true);
+  mesh.MarkBorderSurface(meeting);
+  if (world.rank == 0) {
+    std::map<Id, local::Slot> slot;
+    for (local::Slot s = 0; s < mesh.Points().size(); ++s) slot[mesh.Points()[s].node.id] = s;
+    for (const Id id : {C0, C2, T, Q}) CHECK(mesh.Points()[slot.at(id)].border);
+    for (const Id id : {P, C1}) CHECK_FALSE(mesh.Points()[slot.at(id)].border);
+    using Guard = local::Mesh::FlipNewEdge;
+    const auto guard = [&](Id c, Id d) { return mesh.FlipEdgeRefusal(slot.at(c), slot.at(d), local::PatchMaximumCells); };
+    CHECK(guard(C0, C2) == Guard::Border);  // the flip of P-C1: its new edge would repeat the peer's C0-C2
+    CHECK(guard(C2, C0) == Guard::Border);
+    CHECK(guard(C1, T) == Guard::Exists);   // searched from the inner point C1: the edge is local
+    CHECK(guard(T, C1) == Guard::Exists);
+    CHECK(guard(C1, Q) == Guard::Free);     // a new edge from the inner point C1
+    CHECK(guard(P, C1) == Guard::Exists);
+  }
+  CHECK(world.maximum(0) == 0);  // the ranks stay in step
+}

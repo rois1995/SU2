@@ -13,6 +13,7 @@ Usage: adopt_reference.py 696 [--dry]
 from argparse import ArgumentParser
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -25,6 +26,7 @@ CONTROLS = HERE / f'controls/build{LABEL}'
 CL11_REPORT = NIGHT / f'CL11/reports/CL11_{LABEL}.json'
 CL11_RUN = NIGHT / 'CL11/run'
 IDENTITY_PAIRS = ('NO', 'WOFF', 'PRB2', 'PRB3', 'PRB4')  # check_no_identity.PAIRS
+GATES = ('1', '2', '3', '4', '5', '6', '7')  # the CL validator gates 1-6 and gate 7 (fixedstorage)
 
 
 def sha(path):
@@ -39,6 +41,29 @@ def pins_hold(record):
     """Every pinned evidence file of a receipt still exists with its recorded digest."""
     pins = record.get('pins') or {}
     return bool(pins) and all(Path(path).is_file() and sha(path) == digest for path, digest in pins.items())
+
+
+def replay_case_holds(case):
+    """(Codex QC1 pass 5, blocker 2) A saved replay case of the identity check is unchanged: its launch record, its
+    five sealed inputs, its output mesh and its six rank streams."""
+    from check_no_identity import SEALED_INPUTS
+    folder = Path(case['case'])
+    return (sha(folder / 'launch.json') == case['launch_sha256'] and case['inputs'] == SEALED_INPUTS
+            and all(sha(folder / name) == digest for name, digest in SEALED_INPUTS.items())
+            and bool(case['outputs']) and all(sha(folder / name) == digest for name, digest in case['outputs'].items())
+            and len(case['streams']) == 6 and all(sha(path) == digest for path, digest in case['streams'].items())
+            and all('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final' in Path(path).read_text(errors='replace')
+                    for path in case['streams']))
+
+
+def payloads_hold(summary):
+    """(Codex QC1 pass 7, blocker 2) The six payload files of a G5 run still have their recorded digests."""
+    receipt = Path(summary['run']['path'])
+    if sha(receipt) != summary['run']['sha256']:
+        return False
+    case = Path(json.loads(receipt.read_bytes())['case'])
+    return len(summary['hashes']) == 6 and all((case / name).is_file() and sha(case / name) == digest
+                                               for name, digest in summary['hashes'].items())
 
 
 def receipts(build):
@@ -71,13 +96,14 @@ def receipts(build):
         lambda r: (r['build'] == LABEL and r['passed'] and pins_hold(r), 'passed, pins'))
     add('unchanged-path identity', CONTROLS / 'no_identity.json',
         lambda r: (r['build'] == LABEL and r['passed'] and sorted(r['pairs']) == sorted(IDENTITY_PAIRS)
-                   and all(pair['B']['driver_sha256'] == driver for pair in r['pairs'].values()),
-                   f'{len(IDENTITY_PAIRS)} pairs, driver 696'))
+                   and all(pair['B']['driver_sha256'] == driver for pair in r['pairs'].values())
+                   and all(replay_case_holds(pair[side]) for pair in r['pairs'].values() for side in ('A', 'B')),
+                   f'{len(IDENTITY_PAIRS)} pairs, driver 696, saved cases unchanged'))
     summaries = {}
     for part in ('S1', 'S2'):
         path = HERE / f'G5/build{LABEL}/{part}/case_summary.json'
-        add(f'G5 {part}', path, lambda r: (r['status'] == 'passed' and same(r) and pins_hold(r),
-                                          f"{r['status']}, fingerprints, pins"))
+        add(f'G5 {part}', path, lambda r: (r['status'] == 'passed' and same(r) and pins_hold(r) and payloads_hold(r),
+                                          f"{r['status']}, fingerprints, pins, payload files"))
         if path.is_file():
             summaries[part] = read(path)
     add('candidate', CANDIDATE, lambda r: (
@@ -87,11 +113,22 @@ def receipts(build):
     add('CL11 launch', CL11_RUN / 'launch.json',
         lambda r: (r['mode'] == 'CL11' and r['build'] == LABEL and r['binary_sha256'] == solver, 'build 696 binary'))
     add('CL11 validation', CL11_RUN / 'validation.json', lambda r: (
-        len(r['events']) == 4 and all(event['gates'][g]['status'] == 'passed'
-                                      for event in r['events'] for g in ('1', '2', '3', '4', '5', '6', '7')),
-        'four events, gates 1-7 passed'))
-    add('CL11 report', CL11_REPORT, lambda r: ('DONE' in r['label'] and 'FAILED' not in r['label']
-                                              and 'OPEN' not in r['label'], r['label'][:120]))
+        [int(event['event']) for event in r['events']] == [1, 2, 3, 4]
+        and all(event['gates'][g]['status'] == 'passed' for event in r['events'] for g in GATES)
+        and all(isinstance(event.get('native_seconds'), (int, float)) and 0 < event['native_seconds'] <= 5400
+                for event in r['events']),
+        'events 1-4 each, gates 1-7 passed'))
+    # (Codex QC1 pass 4, blocker 4) The report embeds this launch and terminal and the validation it was made from.
+    add('CL11 report', CL11_REPORT, lambda r: (
+        'DONE' in r['label'] and 'FAILED' not in r['label'] and 'OPEN' not in r['label']
+        and r['launch'] == read(CL11_RUN / 'launch.json') and r['terminal'] == read(CL11_RUN / 'terminal.json')
+        and r['validation_sha256'] == sha(CL11_RUN / 'validation.json') and r['binding'] == read(CL11_RUN / 'binding.json'),
+        r['label'][:120]))
+    # (Codex QC1 pass 5, blocker 1) The terminal record belongs to this launch.
+    add('CL11 binding', CL11_RUN / 'binding.json', lambda r: (
+        r['launch_sha256'] == sha(CL11_RUN / 'launch.json') and r['terminal_sha256'] == sha(CL11_RUN / 'terminal.json')
+        and r['mode'] == 'CL11' and r['build'] == LABEL and r['natural_end'] and r['returncode'] == 0
+        and r['inputs_verified_after'], 'launch and terminal bound, post-run checks'))
     return rows
 
 
@@ -105,15 +142,24 @@ def main(dry):
     if not all(row[2] for row in rows):
         print('QC1 reference NOT adopted: a required receipt is missing or not passed.', flush=True)
         return False
-    assert not ACCEPTED.exists(), ACCEPTED
     record = read(CANDIDATE)
     assert record['binary_sha256'] == build['binary_sha256'] and record['source_commit'] == build['source_commit']
     record.update(status='ACCEPTED', adopted_from={'path': str(CANDIDATE), 'sha256': sha(CANDIDATE)},
                   receipts={str(path): sha(path) for _, path, _, _ in rows})
+    text = json.dumps(record, indent=2, sort_keys=True) + '\n'
+    # (Codex QC1 pass 8, blocker 3) A resumed adoption accepts an existing record only when it is exactly this one.
+    if ACCEPTED.exists():
+        if ACCEPTED.read_text() != text:
+            print(f'QC1 reference NOT adopted: {ACCEPTED} exists and differs from the record of these receipts.', flush=True)
+            return False
+        print(f'QC1 reference already adopted (identical record): {ACCEPTED}', flush=True)
+        return True
     if dry:
         print(f'QC1 reference would be adopted ({len(rows)} receipts passed); --dry writes nothing.', flush=True)
         return True
-    ACCEPTED.write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
+    temporary = ACCEPTED.with_name(ACCEPTED.name + '.tmp')  # published atomically: a temporary file, then a rename
+    temporary.write_text(text)
+    os.replace(temporary, ACCEPTED)
     print(f'QC1 reference ADOPTED: {ACCEPTED}', flush=True)
     return True
 

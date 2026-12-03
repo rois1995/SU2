@@ -71,6 +71,29 @@ void PatchRepair::StageSurfaceCells(Attempt& patch, Transaction& transaction) {
 
 // ---- Surface edge flip ---------------------------------------------------------------------------------------------
 
+Mesh::FlipNewEdge Mesh::FlipEdgeRefusal(Slot c, Slot d, size_t bound) const {
+  // A non-border point lies on no rank-interface face, so every cell that contains it is on this rank (a point in cells
+  // of two ranks lies on an interface face of its manifold star), and its star is face-connected (the link of a vertex
+  // of a valid tetrahedral mesh is a sphere or a disk): searching it is complete. With both ends on the rank border the
+  // edge could exist on another rank only.
+  if (points_[c].border && points_[d].border) return FlipNewEdge::Border;
+  const Slot from = points_[c].border ? d : c, to = points_[c].border ? c : d;
+  const auto start = points_[from].incident;
+  if (start == NoSlot) return FlipNewEdge::Exists;
+  std::vector<Slot> star{start};
+  for (size_t i = 0; i < star.size(); ++i) {
+    if (star.size() > bound) return FlipNewEdge::Exists;  // too large to search within the patch bound
+    const auto& cell = cells_[star[i]];
+    if (std::find(cell.vertices.begin(), cell.vertices.end(), to) != cell.vertices.end()) return FlipNewEdge::Exists;
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto n = cell.neighbors[k];
+      if (cell.vertices[k] == from || n < 0) continue;
+      if (std::find(star.begin(), star.end(), static_cast<Slot>(n)) == star.end()) star.push_back(static_cast<Slot>(n));
+    }
+  }
+  return FlipNewEdge::Free;
+}
+
 bool PatchRepair::FlipRung(Slot seed) {
   // Only a seed cell with exactly one physical face: its surface edges, metric length descending (the long edge of a
   // badly shaped surface triangle first). Both ends must be free surface points (not border, not unresolved) and the
@@ -113,14 +136,15 @@ bool PatchRepair::FlipRung(Slot seed) {
             if (p != a && p != b) ends.push_back(p);
       }
     if (shell.empty() || ends.size() != 2 || ends[0] == ends[1]) continue;
-    // The new edge c-d must not exist yet anywhere in the mesh (it would be repeated).
-    std::vector<Slot> around_c;
-    if (!CollectStars({ends[0]}, SIZE_MAX, around_c)) continue;
-    const bool exists = std::any_of(around_c.begin(), around_c.end(), [&](Slot cell) {
-      const auto& v = mesh_.cells_[cell].vertices;
-      return std::find(v.begin(), v.end(), ends[1]) != v.end();
-    });
-    if (exists) continue;
+    // The fan of an n-cell shell has 2 (n - 1) cells; it must fit the replacement bound before anything is built.
+    if (2 * (shell.size() - 1) > PatchMaximumCells) continue;
+    // The new edge c-d must not exist yet (Mesh::FlipEdgeRefusal).
+    const auto guard = mesh_.FlipEdgeRefusal(ends[0], ends[1], PatchMaximumCells);
+    if (guard != Mesh::FlipNewEdge::Free) {
+      if (report_) ++(guard == Mesh::FlipNewEdge::Border ? counts_.flips_border : counts_.flips_existing);
+      continue;
+    }
+    std::vector<Slot>().swap(star);
     const Id ia = mesh_.points_[a].node.id, ib = mesh_.points_[b].node.id;
     const Id ic = mesh_.points_[ends[0]].node.id, id = mesh_.points_[ends[1]].node.id;
     for (unsigned fan = 0; fan < SurfaceFlipFans; ++fan) {

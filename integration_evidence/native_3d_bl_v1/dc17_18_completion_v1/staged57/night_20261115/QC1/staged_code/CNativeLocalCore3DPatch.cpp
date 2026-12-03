@@ -1130,7 +1130,8 @@ void PrintPatchFields(std::ostream& out, const PatchCounters& counts) {
         << " far_refused=" << counts.far_refused;
   if (counts.rungs)
     out << " flips_tried=" << counts.flips_tried << " flips_accepted=" << counts.flips_accepted
-        << " moves_tried=" << counts.moves_tried << " moves_accepted=" << counts.moves_accepted;
+        << " moves_tried=" << counts.moves_tried << " moves_accepted=" << counts.moves_accepted
+        << " flips_border=" << counts.flips_border << " flips_existing=" << counts.flips_existing;
 }
 #include "CNativeLocalCore3DPatchRungs.inc"
 }  // namespace SU2NativeLocal3D

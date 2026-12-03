@@ -22,6 +22,7 @@ last CFD cycle) are checked as `trailing`.
 
 from argparse import ArgumentParser
 import glob
+import gzip
 import json
 from pathlib import Path
 import re
@@ -159,6 +160,16 @@ def rank_log(case, rank):
     return Path(case) / 'rank_output' / '1' / f'rank.{rank}' / 'stdout'
 
 
+def read_log(path):
+    """A rank log, or its committed gzip copy (`stdout.gz`, the CL10 logs exceed the commit size rule) when the log
+    itself is absent from this checkout; '' when neither exists."""
+    path = Path(path)
+    if path.is_file():
+        return path.read_text(errors='replace')
+    packed = path.with_name(path.name + '.gz')
+    return gzip.decompress(packed.read_bytes()).decode(errors='replace') if packed.is_file() else ''
+
+
 def native_records(text):
     """(kind, fields) of every NATIVE3D_* record on the complete lines of one rank log.
     mpirun stamps each write; a stamp inside a line marks a cut write, so removing every stamp rebuilds the row."""
@@ -196,8 +207,7 @@ def rank_events(text, rank):
 
 
 def read_ranks(case):
-    texts = {rank: rank_log(case, rank).read_text(errors='replace') if rank_log(case, rank).is_file() else ''
-             for rank in RANKS}
+    texts = {rank: read_log(rank_log(case, rank)) for rank in RANKS}
     return texts, {rank: rank_events(text, rank) for rank, text in texts.items()}
 
 
@@ -212,6 +222,21 @@ def storage_rows(snapshots, rank):
             for item in snapshots if item['summary'].get('fixedstorage') != FIXED_STORAGE]
 
 
+SUMMARY_RECORD = re.compile(r'NATIVE3D_TIMER_SUMMARY\b(.*?)(?=NATIVE3D_[A-Z0-9_]+\b|$)')
+
+
+def raw_storage_records(text):
+    """(Codex QC1 pass 4, blocker 7) Summary records whose raw stamp-free text does not hold exactly one
+    `fixedstorage=4120` field (the parsed dictionary keeps only the last duplicate, so it cannot see a second value)."""
+    bad = []
+    for line in PREFIX.sub('', text).splitlines():
+        for match in SUMMARY_RECORD.finditer(line):
+            values = re.findall(r'(?:^|\s)fixedstorage=(\S+)', match.group(1))
+            if values != [FIXED_STORAGE]:
+                bad.append({'record': match.group(1)[:160], 'values': values})
+    return bad
+
+
 def fixedstorage(case, total=EVENTS, parsed=None):
     """Gate: every NATIVE3D_TIMER_SUMMARY row of every rank of every event prints fixedstorage=4120.
     FAILED on any other or missing value; OPEN when a rank lacks the event or a summary row could not be read."""
@@ -222,7 +247,9 @@ def fixedstorage(case, total=EVENTS, parsed=None):
     seen = {rank: sum(len(event['snapshots']) for event in complete) + len(trailing['snapshots'])
             for rank, (complete, trailing) in streams.items()}
     unread = {rank: counted[rank] - seen[rank] for rank in RANKS if counted[rank] != seen[rank]}
-    result = {'events': {}, 'unread_summary_rows': unread}
+    raw = {rank: raw_storage_records(texts[rank]) for rank in RANKS}
+    raw_bad = {str(rank): rows[:3] for rank, rows in raw.items() if rows}
+    result = {'events': {}, 'unread_summary_rows': unread, 'raw_wrong_records': raw_bad}
     for event in range(1, total + 1):
         present = {rank: complete[event - 1]['snapshots'] for rank, (complete, _) in streams.items()
                    if len(complete) >= event}
@@ -239,6 +266,9 @@ def fixedstorage(case, total=EVENTS, parsed=None):
         elif set(present) != set(RANKS):
             result['events'][event] = gate('OPEN', f'ranks without event {event}: '
                                            f'{sorted(set(RANKS) - set(present))}', values)
+        elif raw_bad:
+            result['events'][event] = gate('FAILED', f'summary records without exactly one fixedstorage={FIXED_STORAGE}: '
+                                           f'{raw_bad}', values)
         elif unread:
             result['events'][event] = gate('OPEN', f'summary rows not read (incomplete line): {unread}', values)
         else:
@@ -435,6 +465,12 @@ def self_check():
     states = fixedstorage(None, 2, parsed)['events']
     assert states[1]['status'] == 'FAILED' and states[2]['status'] == 'OPEN'  # rank 5 has no events
     assert handover(None, 2, parsed)[2]['H'] is None
+    # (Codex QC1 pass 4, blocker 7) A duplicate field cannot hide a wrong value.
+    texts = {rank: text.replace('rank=0', f'rank={rank}') for rank in RANKS}
+    texts[2] = texts[2].replace('root=metric boundary=final rank=2 root_seconds=1 fixedstorage=4120',
+                                'root=metric boundary=final rank=2 root_seconds=1 fixedstorage=9000 fixedstorage=4120', 1)
+    parsed = (texts, {rank: rank_events(texts[rank], rank) for rank in RANKS})
+    assert fixedstorage(None, 2, parsed)['events'][1]['status'] == 'FAILED'
 
     cl8 = HERE.parent / 'CL8'
     rows_cl8 = zr1_rows(cl8 / 'run')

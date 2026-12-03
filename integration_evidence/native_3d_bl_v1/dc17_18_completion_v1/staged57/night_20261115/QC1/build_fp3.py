@@ -121,6 +121,16 @@ def verify_order():
     released = release_record()
     assert released.read_text().split()[0] == ORDER_SHA, f'{released} must name the reviewed order digest {ORDER_SHA}'
     staged_manifest()  # the reviewed staged files are sealed with the release pass (Codex QC1 pass 2, blocker 7)
+    # (Codex QC1 pass 9, blocker 5) The verdict file itself is bound by its committed digest.
+    verdict = verdict_record()
+    assert verdict.read_text().split()[0] == cut.sha(SOURCE_CHECK), f'{SOURCE_CHECK} differs from {verdict}'
+    if base_filled():  # after the release: the digest is the committed one (Codex QC1 pass 10, blocker 7)
+        assert verdict.read_bytes() == git('show', f'HEAD:{verdict.relative_to(cut.REPO)}'), verdict
+
+
+def verdict_record():
+    """The committed digest of the released verdict (reviews/verdict_passN.sha256, written by release_steps.sh)."""
+    return SOURCE_CHECK.with_name(SOURCE_CHECK.name.replace('codex_review_qc1_', 'verdict_')).with_suffix('.sha256')
 
 
 def release_record():
@@ -168,7 +178,8 @@ def source_pins(changed):
     order = cut.REPO / 'AGENTS.md'
     changed = {str(cut.REPO / name) for name in changed} | {str(order)}
     verify({name: digest for name, digest in pins.items() if name not in changed})
-    evidence = [ORDER, ORDER.with_suffix('.sha256'), SOURCE_CHECK, release_record(), staged_manifest()[0], PATCH,
+    evidence = [ORDER, ORDER.with_suffix('.sha256'), SOURCE_CHECK, release_record(), verdict_record(),
+                staged_manifest()[0], PATCH,
                 HERE / 'build_fp3.py',
                 *(from_base(DEF1 / name) for name in ('build_fp3.py', 'run_controls.py', 'legacy_config.py'))]
     pins.update({str(path): cut.sha(path) for path in [*map(Path, changed), *evidence]})
@@ -205,6 +216,9 @@ def build(label):
     pins = source_pins(changed)
     previous, _ = baseline()
     before = graph()
+    # (Codex QC1 pass 10, blocker 2) QC1 adds no build-graph input (the new rung file is an include): the graph must be
+    # build 695's, before and after the build.
+    assert before == previous['graph_after'], f'build graph differs from build {BASE_LABEL}: {before}'
     out = HERE / f'build{label}'
     out.mkdir()
     manifest = out / 'source_pins.json'
@@ -217,7 +231,7 @@ def build(label):
     binary_sha = cut.sha(solver) if solver.is_file() else None
     test_sha = cut.sha(driver) if driver.is_file() else None
     warnings = inherited['warnings'](out / 'build_outer.log')
-    passed = (wait['returncode'] == 0 and binary_sha and test_sha
+    passed = (wait['returncode'] == 0 and binary_sha and test_sha and graph() == previous['graph_after']
               and binary_sha != previous['binary_sha256'] and test_sha != previous['test_binary_sha256'])
     receipt = {
         'state': 'terminal', 'passed': bool(passed), 'build': label, 'exit_code': wait['returncode'],

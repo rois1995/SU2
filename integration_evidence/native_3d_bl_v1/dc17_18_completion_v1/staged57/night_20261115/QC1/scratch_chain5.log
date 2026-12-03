@@ -1,0 +1,20 @@
+scratch build rc=0
+sources restored clean
+build-695 shas verified
+TEST n=1 [NativeLocalPatch3D] rc=0 All tests passed (718 assertions in 8 test cases)
+QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00392137 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00366912 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00366966 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00419518 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0
+QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00383045 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0
+TEST n=2 [NativeLocalPatch3DMPI] rc=0 [1;32mAll tests passed[0m (129 assertions in 2 test cases)
+TEST n=2 [NativeLocalCore3DShift] rc=0 [1;32mAll tests passed[0m (117282 assertions in 2 test cases)
+TEST n=4 [NativeLocalCore3DShift] rc=0 [1;32mAll tests passed[0m (116310 assertions in 2 test cases)
+TEST n=2 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=2 moved=96
+TEST n=4 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=4 moved=96
+15:38:15 QS1 {"accepted":true,"seconds":436.52032132900001,"initial_cells":303359,"final_cells":371163,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 9288a3129ba1 load=11.18
+15:44:50 QS2 {"accepted":true,"seconds":385.536749203,"initial_cells":303359,"final_cells":371163,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 9288a3129ba1 load=12.75
+SCRATCH PASSED 9288a3129ba1

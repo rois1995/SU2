@@ -4,7 +4,8 @@
 # exits non-zero (and writes scratch_result.json with passed=false) on a failed build, restore, checksum, test, replay,
 # or on two different meshes. On success it binds the result to the sealed staged-file manifest given as $1.
 set -u
-MANIFEST=${1:?usage: scratch_chain.sh reviews/staged_code_passN.sha256}
+MANIFEST=${1:?usage: scratch_chain.sh reviews/staged_code_passN.sha256 EXPECTED_MESH_SHA256}
+EXPECTED=${2:?the expected replay mesh sha256 (QC1_PLAN.md section 7)}
 REPO=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
 QC1=$REPO/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1
 NINJA=$REPO/integration_evidence/build-integrated-v2/tools/ninja
@@ -44,16 +45,19 @@ for label in QS1 QS2; do
   rm -rf -- "./run_${label:?}"
   python3 -B run_replay.py $label --no-perf --driver $D/test_driver_qc1s > launch_$label.log 2>&1 || fail "replay $label launch"
   python3 -c "import json,sys; d=json.load(open('run_$label/construction_result.json')); sys.exit(0 if d['accepted'] else 1)" || fail "replay $label not accepted"
+  [ -s run_$label/frozen_geometry_accepted.su2 ] || fail "replay $label wrote no mesh"
   echo "$(date '+%T') $label $(cat run_$label/construction_result.json) $(sha256sum run_$label/frozen_geometry_accepted.su2 | cut -c1-12) load=$(cut -d' ' -f1 /proc/loadavg)"
 done
 m1=$(sha256sum run_QS1/frozen_geometry_accepted.su2 | cut -d' ' -f1); m2=$(sha256sum run_QS2/frozen_geometry_accepted.su2 | cut -d' ' -f1)
-[ "$m1" = "$m2" ] || fail "QS1 and QS2 meshes differ"
-python3 - "$MANIFEST" "$DRV" "$m1" <<'PYEOF'
+[ -n "$m1" ] && [ "$m1" = "$m2" ] || fail "QS1 and QS2 meshes differ or are missing"
+[ "$m1" = "$EXPECTED" ] || fail "replay mesh $m1 is not the expected $EXPECTED"
+python3 - "$MANIFEST" "$DRV" "$m1" "$EXPECTED" <<'PYEOF'
 import hashlib, json, sys
 from pathlib import Path
-manifest, driver, mesh = sys.argv[1:]
+manifest, driver, mesh, expected = sys.argv[1:]
+assert mesh == expected
 record = {'passed': True, 'manifest': manifest, 'manifest_sha256': hashlib.sha256(Path(manifest).read_bytes()).hexdigest(),
-          'scratch_test_driver_sha256': driver, 'replay_mesh_sha256': mesh,
+          'scratch_test_driver_sha256': driver, 'replay_mesh_sha256': mesh, 'expected_mesh_sha256': expected,
           'replays': {label: json.loads(Path(f'run_{label}/construction_result.json').read_text()) for label in ('QS1', 'QS2')}}
 Path('scratch_result.json').write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
 print('SCRATCH PASSED', mesh[:12])

@@ -15,6 +15,9 @@ Exit: 0 when the label is DONE and gate 7 passed, 75 when OPEN, 1 otherwise.
 """
 
 from argparse import ArgumentParser
+import gzip
+import math
+import hashlib
 import importlib.util
 import json
 import os
@@ -151,18 +154,34 @@ def make_report(case, launch, result, terminal, measured, comparisons, q, zr1, p
     }
 
 
+EVENT_LIMIT_SECONDS = 5400.0
+
+
+def present(path):
+    """A file of this checkout, or its committed gzip copy (CL10 report and logs exceed the commit size rule)."""
+    path = Path(path)
+    return path if path.is_file() else path.with_name(path.name + '.gz')
+
+
+def read_json(path):
+    path = present(path)
+    return json.loads(gzip.decompress(path.read_bytes()) if path.suffix == '.gz' else path.read_bytes())
+
+
 def read_run(case, report_path, published=True):
-    """A comparison run: its report (published files re-hashed) and its ZR1 rows read from its rank logs (pinned)."""
-    data = inherited.load(report_path)
+    """A comparison run: its report (published files re-hashed where present) and its ZR1 rows read from its rank logs
+    (pinned). A report or log absent from the checkout is read from its committed gzip copy (report only)."""
+    data = read_json(report_path)
     if published:
         for cycle in data['outputs']:
             for row in cycle['files']:
                 file = Path(row['path'])
-                if row['status'] == 'present' and (file.suffix == '.su2' or file.name.startswith('flow_adap_')):
+                if row['status'] == 'present' and (file.suffix == '.su2' or file.name.startswith('flow_adap_')) \
+                        and file.is_file():
                     inherited.checked(file, row['sha256'])
-    data['receipt'] = inherited.pin(report_path)
+    data['receipt'] = inherited.pin(present(report_path))
     rows = cap_checks.zr1_rows(case)
-    rows['log_pins'] = {str(rank): inherited.pin(cap_checks.rank_log(case, rank)) for rank in cap_checks.RANKS}
+    rows['log_pins'] = {str(rank): inherited.pin(present(cap_checks.rank_log(case, rank))) for rank in cap_checks.RANKS}
     return data, rows
 
 
@@ -310,6 +329,17 @@ def finish(repeat):
     case = HERE / ('repeat_same/run' if repeat else 'run')
     assert os.nice(0) == 19
     launch, terminal = (inherited.load(case / name) for name in ('launch.json', 'terminal.json'))
+    # The final CL11 receipt binds this terminal record to this launch (run_cl11.write_binding). Without it the launch
+    # was interrupted after the run: OPEN, never recovered here (Codex QC1 pass 8, blocker 1).
+    if not (case / 'binding.json').exists():
+        print('CL11 OPEN: the run has no final receipt (binding.json); the launch was interrupted. Repeat it with '
+              '`cd CL11 && nice -n 19 python3 -B run_cl11.py relaunch` (keeps the interrupted attempt).', flush=True)
+        return 75
+    binding = inherited.load(case / 'binding.json')
+    assert binding['launch_sha256'] == inherited.sha(case / 'launch.json'), binding
+    assert binding['terminal_sha256'] == inherited.sha(case / 'terminal.json'), binding
+    assert binding['mode'] == MODE and binding['build'] == launch['build'], binding
+    assert binding['natural_end'] and binding['returncode'] == 0 and binding['inputs_verified_after'], binding
     assert launch['mode'] == MODE and terminal['all_owned_handles_terminal'] and not terminal['live_handles']
     # Binary: the build-696 receipt pinned at launch and the post-run hash in the terminal receipt.
     inherited.checked(BUILD_STATUS, launch['build_status']['sha256'])
@@ -326,12 +356,24 @@ def finish(repeat):
         for name, path in rows.items():
             assert inherited.pin(path) == launch['comparisons'][mode][name]
     for name, pin in (*launch['cl8'].items(), *launch['cl10'].items()):
-        assert inherited.pin(Path(pin['path'])) == pin, name
+        if Path(pin['path']) == CL10_REPORT and not CL10_REPORT.is_file():  # its committed gzip copy
+            raw = gzip.decompress(present(CL10_REPORT).read_bytes())
+            assert hashlib.sha256(raw).hexdigest() == pin['sha256'], name
+        else:
+            assert inherited.pin(Path(pin['path'])) == pin, name
     source_config = paths['CL3']['config']
     assert inherited.pin(source_config) == launch['template']
     assert (case / 'run.cfg').read_text() == derive(source_config.read_text())
     complete = terminal['cause'] == 'natural' and terminal['returncode'] == 0
     result = annotate_native(validate(case, terminal_peaks=rank_peaks(case, terminal), complete=complete), case)
+    # (Codex QC1 pass 10, blocker 5) The 5400 s gate needs evidence: every event must report a finite native time
+    # within the limit; a missing or malformed time fails gate 1 of that event.
+    for event in result['events']:
+        seconds = event.get('native_seconds')
+        if not (isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds <= EVENT_LIMIT_SECONDS):
+            event['gates']['1'] = {'status': 'FAILED', 'reason': f'native seconds {seconds!r} missing or above '
+                                   f'{EVENT_LIMIT_SECONDS} s', 'values': {'native_seconds': seconds}}
+            result.setdefault('failures', []).append(f"event {event['event']}: native seconds {seconds!r}")
     zr1 = cap_checks.zr1_rows(case)
     add_storage_gate(result, zr1['fixedstorage'])
     cl10_data, cl10_rows, cl10 = read_cl10()
@@ -351,6 +393,9 @@ def finish(repeat):
     data = make_report(case, launch, result, terminal, measured, comparisons,
                        {'points': cap.tolist(), 'event2_q': exact_q}, zr1, payloads)
     data['cl10_zr1_rows'], data['cl8_zr1_rows'] = cl10_rows, cl8_rows
+    # (Codex QC1 pass 4, blocker 4) The report binds the validation receipt it was made from (adopt_reference.py).
+    data['validation_sha256'] = inherited.sha(case / 'validation.json')
+    data['binding'] = binding
     stem = case.parent / 'reports' / f'{MODE}_{launch["build"]}'
     stem.parent.mkdir(exist_ok=True)
     path = stem.with_suffix('.md')

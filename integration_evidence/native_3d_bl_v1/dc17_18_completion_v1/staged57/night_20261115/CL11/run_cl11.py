@@ -13,8 +13,11 @@ Without a passed build-696 receipt, a released order and a filled QC1 BASE the l
 
 from argparse import ArgumentParser
 import difflib
+import gzip
 import hashlib
 import importlib.util
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -181,15 +184,26 @@ def cl10_reference():
     assert terminal['inputs_verified_after'][str(config)]
     if CL10_BUILD_STATUS.is_file():
         assert inherited.load(CL10_BUILD_STATUS)['binary_sha256'] == CL10_BINARY_SHA
-    report = inherited.load(CL10_REPORT)
-    assert report['label'].startswith('CL10: loop run DONE'), report['label']
-    hashes = {}
-    for cycle in report['outputs']:
-        for row in cycle['files']:
-            name = Path(row['path']).name
-            if name in PAYLOADS:
-                assert row['status'] == 'present' and Path(row['path']).parent == case, row
-                hashes[name] = row['sha256']
+    # The CL10 report is git-ignored and too large to commit: its digest, label and payload hashes are sealed in the
+    # committed cl10_report_sealed.json (Codex QC1 pass 9, blocker 4); the report, when present, must match it.
+    committed(HERE / 'cl10_report_sealed.json')
+    sealed = inherited.load(HERE / 'cl10_report_sealed.json')
+    assert sealed['label'].startswith('CL10: loop run DONE'), sealed['label']
+    hashes = {name: digest for name, digest in sealed['payload_hashes'].items() if name in PAYLOADS}
+    packed = CL10_REPORT.with_name(CL10_REPORT.name + '.gz')  # the committed gzip copy of the report
+    if CL10_REPORT.is_file() or packed.is_file():
+        raw = CL10_REPORT.read_bytes() if CL10_REPORT.is_file() else gzip.decompress(packed.read_bytes())
+        assert hashlib.sha256(raw).hexdigest() == sealed['report_sha256'], CL10_REPORT
+        report = json.loads(raw)
+        assert report['label'].startswith('CL10: loop run DONE'), report['label']
+        from_report = {}
+        for cycle in report['outputs']:
+            for row in cycle['files']:
+                name = Path(row['path']).name
+                if name in PAYLOADS:
+                    assert row['status'] == 'present' and Path(row['path']).parent == case, row
+                    from_report[name] = row['sha256']
+        assert from_report == hashes, 'the CL10 report differs from its sealed record'
     assert sorted(hashes) == sorted(PAYLOADS), sorted(set(PAYLOADS) - set(hashes))
     shock = inherited.load(committed_paths['shock'])
     seen = {Path(item['path']).name: item['sha256'] for pair in shock['input_pairs'] for item in pair}
@@ -198,7 +212,8 @@ def cl10_reference():
     on_disk = {name: inherited.sha(case / name) for name in PAYLOADS if (case / name).is_file()}
     assert all(on_disk[name] == hashes[name] for name in on_disk), on_disk
     paths = {**committed_paths, 'config': config}
-    return {'paths': paths, 'report': inherited.pin(CL10_REPORT), 'hashes': hashes,
+    report_pin = {'path': str(CL10_REPORT), 'sha256': sealed['report_sha256']}
+    return {'paths': paths, 'report': report_pin, 'hashes': hashes,
             'cross_checked_with_shock_receipt': crossed, 'verified_on_disk': sorted(on_disk), 'launch': launch}
 
 
@@ -375,9 +390,44 @@ def self_check():
             print(f'Note: {case} already has a launch receipt; a second launch there is refused.')
 
 
+
+def preserve_interrupted(case):
+    """(Codex QC1 pass 9, blocker 1) The repeat path of an interrupted CL11 launch: allowed only when the attempt has a
+    terminal record but no final receipt (binding.json) and every owned process handle is terminal; the attempt is kept
+    under its own name and the run is launched afresh in `case`."""
+    from datetime import datetime, timezone
+    assert (case / 'terminal.json').is_file() and not (case / 'binding.json').exists(), 'not an interrupted attempt'
+    terminal = json.loads((case / 'terminal.json').read_text())
+    assert terminal.get('all_owned_handles_terminal') and not terminal.get('live_handles'), 'live handles remain'
+    kept = case.parent / f"run_interrupted_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    assert not kept.exists(), kept
+    case.rename(kept)
+    print(f'CL11 interrupted attempt kept as {kept}; launching afresh.', flush=True)
+    return kept
+
+
+def write_binding(case):
+    """(Codex QC1 passes 5, 7, 8) The final CL11 receipt, published atomically by the launch process once the run it
+    awaited has ended: the digests of this launch record and of the final terminal record, and the post-run checks the
+    terminal record holds (natural end, return code 0, every pinned input verified after the run). Finish and adoption
+    require it; a run without it (an interrupted launch) is OPEN and is not recovered automatically."""
+    binding = case / 'binding.json'
+    assert not binding.exists(), binding
+    terminal = json.loads((case / 'terminal.json').read_text())
+    verified = terminal.get('inputs_verified_after') or {}
+    record = {'launch_sha256': inherited.sha(case / 'launch.json'), 'terminal_sha256': inherited.sha(case / 'terminal.json'),
+              'mode': MODE, 'build': BUILD, 'natural_end': terminal.get('cause') == 'natural',
+              'returncode': terminal.get('returncode'),
+              'inputs_verified_after': bool(verified) and all(value is True for value in verified.values())}
+    temporary = case / 'binding.json.tmp'
+    temporary.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
+    os.replace(temporary, binding)
+    return record
+
+
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('prepare', 'self-check', 'launch', 'rank'))
+    parser.add_argument('action', choices=('prepare', 'self-check', 'launch', 'relaunch', 'rank'))
     parser.add_argument('rank_args', nargs='*')
     parser.add_argument('--repeat', action='store_true', help='same-binary repeat into repeat_same/run')
     cli = parser.parse_args()
@@ -387,9 +437,14 @@ if __name__ == '__main__':
     if cli.action == 'self-check':
         self_check()
     else:
-        if cli.action == 'launch' and (units := active_units()):
+        if cli.action in ('launch', 'relaunch') and (units := active_units()):
             raise SystemExit(f'Refused: a ZR1/ZR2/QC0/QC1 gate unit is active ({units}); '
                              'one owned heavy job at a time.')
         case = HERE / ('repeat_same/run' if cli.repeat else 'run')
+        if cli.action == 'relaunch':
+            preserve_interrupted(case)
         with patch.object(inherited, 'plan', plan):
-            getattr(inherited, cli.action)(case, MODE, BUILD_STATUS, None)
+            getattr(inherited, 'launch' if cli.action == 'relaunch' else cli.action)(case, MODE, BUILD_STATUS, None)
+        if cli.action in ('launch', 'relaunch') and (case / 'terminal.json').is_file():
+            write_binding(case)
+

@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 NIGHT = HERE.parent
@@ -32,6 +33,18 @@ CO2_RECEIPT = NIGHT / 'CO2/build695/build_status.json'
 OUTPUTS = ('frozen_geometry_accepted.su2', 'frozen_geometry_accepted.su2.native_ref')
 NO_LINE = 'ADAP_NATIVE_LOCAL_PATCH= NO'
 QC1_ROWS = re.compile(r'NATIVE3D_LOCAL_(?:PATCH|FOCUS) ')
+WITNESS_OFF = 'NATIVE_SURFACE_CONFORMING_WITNESS enabled=0'
+RECORD = re.compile(r'NATIVE3D_TIMER_SUMMARY\b(.*?)(?=NATIVE3D_[A-Z0-9_]+\b|$)')
+STAMP = re.compile(r'(?:\w{3} \w{3} +\d{1,2} \d\d:\d\d:\d\d \d{4})?(?:\[\d+,\d+\])?<(?:stdout|stderr)>:')
+# (Codex QC1 pass 4, blocker 6) The sealed baseline of the five replay inputs: FP0 case B and the ZR2 G5 run.cfg with
+# the explicit-NO line appended (run_replay.py --patch-no). Every case must hold exactly these digests.
+SEALED_INPUTS = {
+    'm6.su2': '8c839170eb5e359f7de6a41434aa6a9c2d620053f37de6d9360bd04d2a63088b',
+    'm6.su2.native_ref': '2e99fb7870e2c718f110da8509e4c0f7e746ce138e7f27ab57aa0dedbb6c42de',
+    'baseline_euler_seed.dat': '1eaee788bd62bd92a92ec539577dcbcfc0f8042dcbcec23adb04e825bb01a880',
+    'sensor.bin': '55fbb8deeb5ea2b91b5233e1573ca8c94269c17524c7f1d8715c566730964ccb',
+    'run.cfg': '19426a36b9eb0a64ff2369001296b63a77c77060bfd019aad8467fcca61c0750',
+}
 PAIRS = {'NO': (), 'WOFF': ('SU2_NATIVE_CONFORMING_WITNESS=0',), 'PRB2': ('SU2_NATIVE_FP3_PROBE=2',),
          'PRB3': ('SU2_NATIVE_FP3_PROBE=3',), 'PRB4': ('SU2_NATIVE_FP3_PROBE=4',)}
 
@@ -73,7 +86,43 @@ def replay(label, driver, extra_env):
     return case
 
 
-def check_case(case, driver_sha):
+def final_summary_ok(compare_rows, path, rank):
+    """(Codex QC1 passes 8 and 9, blocker 2) The comparator's rows of the stream (`row_parts`, `parse_stream`): its rank
+    closes an event with its final remesh summary, and that row's raw text holds every field exactly once, with
+    rank = the stream's rank, ranks = 6, fixedstorage = 4120 and the timing fields present; the file ends with a
+    complete line."""
+    if not Path(path).read_bytes().endswith(b'\n'):
+        return False
+    # (Codex QC1 pass 10, blocker 3) EVERY summary row the comparator reads holds exactly one fixedstorage=4120.
+    with Path(path).open(errors='replace') as stream:
+        for raw in stream:
+            for part in compare_rows.row_parts(raw):
+                if part.startswith('NATIVE3D_TIMER_SUMMARY') and re.findall(r'(?:^|\s)fixedstorage=(\S+)', part) != ['4120']:
+                    return False
+    closing = []
+    with Path(path).open(errors='replace') as stream:
+        for raw in stream:
+            for part in compare_rows.row_parts(raw):
+                if not part.startswith('NATIVE3D_TIMER_SUMMARY '):
+                    continue
+                pairs = re.findall(r'(\w+)=(\S+)', part)
+                fields = dict(pairs)
+                if fields.get('root') == 'remesh' and fields.get('boundary') == 'final' and fields.get('rank') == str(rank):
+                    closing.append(pairs)
+    if not closing:
+        return False
+    pairs = closing[-1]
+    keys = [key for key, _ in pairs]
+    fields = dict(pairs)
+    events = [row for row in compare_rows.parse_stream(path, rank) if row['tag'] == 'NATIVE3D_TIMER_SUMMARY'
+              and row['fields'].get('rank') == str(rank) and row['fields'].get('root') == 'remesh'
+              and row['fields'].get('boundary') == 'final']
+    return (len(keys) == len(set(keys)) and len(events) == len(closing) and fields.get('ranks') == '6'
+            and fields.get('fixedstorage') == '4120'
+            and all(key in fields for key in ('root_seconds', 'sumexclusive', 'unattributed', 'coverage')))
+
+
+def check_case(case, driver_sha, compare_rows):
     launch = json.loads((case / 'launch.json').read_text())
     assert launch['driver_sha256'] == driver_sha and launch.get('returncode') == 0, case
     lines = (case / 'run.cfg').read_text().splitlines()
@@ -82,21 +131,40 @@ def check_case(case, driver_sha):
     assert result['accepted'], case
     # (Codex QC1 pass 3, blocker 6) The output mesh must exist, and every input of the case keeps its sealed digest.
     assert (case / OUTPUTS[0]).is_file(), case
-    for name, digest in launch['inputs'].items():
+    assert launch['inputs'] == SEALED_INPUTS, (case, launch['inputs'])
+    for name, digest in SEALED_INPUTS.items():
         assert sha(case / name) == digest, (case, name)
-    qc1 = [str(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))
-           if QC1_ROWS.search(path.read_text(errors='replace'))]
+    streams = sorted(case.glob('rank_output/*/rank.*/stdout'))
+    qc1 = [str(path) for path in streams if QC1_ROWS.search(path.read_text(errors='replace'))]
+    # (Codex QC1 pass 10, blocker 4) The witness setting each rank actually used: the witness-off marker on stderr on
+    # every rank exactly when the pair sets SU2_NATIVE_CONFORMING_WITNESS=0; no inherited native variable.
+    assert launch.get('manager_native_env') == [], case
+    witness_off = launch.get('extra_env', {}).get('SU2_NATIVE_CONFORMING_WITNESS') == '0'
+    errors = sorted(case.glob('rank_output/*/rank.*/stderr'))
+    assert len(errors) == 6, case
+    marked = [WITNESS_OFF in path.read_text(errors='replace') for path in errors]
+    assert all(marked) if witness_off else not any(marked), (case, marked)
+    # (Codex QC1 pass 6, blocker 3) Each of the six rank streams holds its rank's final remesh summary, so an empty or
+    # cut stream cannot compare as identical.
+    assert len(streams) == 6, (case, len(streams))
+    for path in streams:
+        assert final_summary_ok(compare_rows, path, int(path.parent.name.split('.')[1])), path
     return {'case': str(case), 'driver_sha256': launch['driver_sha256'], 'inputs': launch['inputs'],
             'accepted': result['accepted'], 'seconds': result['seconds'],
             'final_cells': result['final_cells'], 'outputs': {name: sha(case / name) for name in OUTPUTS
                                                               if (case / name).is_file()},
-            'patch_or_focus_rows': qc1, 'launch_sha256': sha(case / 'launch.json')}
+            'patch_or_focus_rows': qc1, 'launch_sha256': sha(case / 'launch.json'),
+            # (Codex QC1 pass 5, blocker 2) the six rank streams the comparison read, for adoption to re-verify
+            'streams': {str(path): sha(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))}}
 
 
 def compare(name, first, second, compare_rows):
-    a, b = check_case(*first), check_case(*second)
-    rows = compare_rows.compare_streams(f'{name}, build 695 vs 696', compare_rows.rank_streams(first[0]),
-                                        compare_rows.rank_streams(second[0]))
+    a, b = check_case(*first, compare_rows), check_case(*second, compare_rows)
+    streams_a, streams_b = compare_rows.rank_streams(first[0]), compare_rows.rank_streams(second[0])
+    # The comparator reads exactly the streams that were checked and pinned.
+    assert sorted(map(str, streams_a.values())) == sorted(a['streams']), first[0]
+    assert sorted(map(str, streams_b.values())) == sorted(b['streams']), second[0]
+    rows = compare_rows.compare_streams(f'{name}, build 695 vs 696', streams_a, streams_b)
     record = {'A': a, 'B': b, 'rows': {key: rows.get(key) for key in ('identical', 'first_difference', 'differences')},
               'same_outputs': OUTPUTS[0] in a['outputs'] and a['outputs'] == b['outputs'] and a['inputs'] == b['inputs'],
               'no_patch_rows': not a['patch_or_focus_rows'] and not b['patch_or_focus_rows']}
@@ -125,17 +193,52 @@ def self_check():
     """Dry: the comparator on two committed replays of one driver (QC2 A/B runs FAB2B and FAB3B: identical rows and
     mesh) and of two behaviours (FAB4A vs FAB2B: different), the QC1-row detector, and the case checks."""
     compare_rows = load('qc1_compare_rows_strict', HERE / 'compare_rows_strict.py')
-    q = NIGHT / 'QC2'
+    q = NIGHT / 'QC2'  # (self_check)
     same = compare_rows.compare_streams('FAB2B vs FAB3B', compare_rows.rank_streams(q / 'run_FAB2B'),
                                         compare_rows.rank_streams(q / 'run_FAB3B'))
     other = compare_rows.compare_streams('FAB4A vs FAB2B', compare_rows.rank_streams(q / 'run_FAB4A'),
                                          compare_rows.rank_streams(q / 'run_FAB2B'))
     assert same['identical'] and not other['identical'], (same.get('first_difference'), other.get('first_difference'))
-    assert sha(q / 'run_FAB2B' / OUTPUTS[0]) == sha(q / 'run_FAB3B' / OUTPUTS[0]) != sha(q / 'run_FAB4A' / OUTPUTS[0])
+    # The replay meshes are not committed (17 MB): their digests are sealed in identity_selfcheck.json and re-derived
+    # when the meshes exist (Codex QC1 pass 9, blocker 4).
+    meshes = json.loads((HERE / 'identity_selfcheck.json').read_text())['meshes']
+    for case, digest in meshes.items():
+        if (q / case / OUTPUTS[0]).is_file():
+            assert sha(q / case / OUTPUTS[0]) == digest, case
+    assert meshes['run_FAB2B'] == meshes['run_FAB3B'] != meshes['run_FAB4A']
     assert QC1_ROWS.search((q / 'run_FAB2B/rank_output/1/rank.0/stdout').read_text(errors='replace'))
-    for case in ('run_FAB2B', 'run_FAB4A'):
+    for case in ('run_FAB2B', 'run_FAB4A'):  # every stream holds its rank's final remesh summary
+        for path in sorted((q / case).glob('rank_output/*/rank.*/stdout')):
+            assert final_summary_ok(compare_rows, path, int(path.parent.name.split('.')[1])), path
+    good = ('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=1 sumexclusive=1 '
+            'unattributed=0 coverage=1 fixedstorage=4120')
+    with tempfile.TemporaryDirectory(prefix='qc1-final-') as temp:
+        sample = Path(temp) / 'stdout'
+        sample.write_text(good + '\n')
+        assert final_summary_ok(compare_rows, sample, 3)
+        for bad in (good.replace('rank=3', 'rank=3 rank=99'),         # the comparator reads rank 99
+                    good.replace('fixedstorage=4120', 'fixedstorage=9000 fixedstorage=4120'),  # a duplicate field
+                    good.replace('ranks=6', 'ranks=1'),                 # a wrong rank count
+                    good.replace('root=remesh', 'root=remesh root=x'),  # the comparator reads root x
+                    good.replace(' coverage=1', ''),                    # an incomplete record
+                    good.replace('4120', '9000')):
+            sample.write_text(bad + '\n')
+            assert not final_summary_ok(compare_rows, sample, 3), bad
+        earlier = ('NATIVE3D_TIMER_SUMMARY root=remesh boundary=construction_entry rank=3 fixedstorage=9000 '
+                   'fixedstorage=4120\n')
+        sample.write_text(earlier + good + '\n')  # an earlier summary with a hidden wrong value
+        assert not final_summary_ok(compare_rows, sample, 3)
+        sample.write_text(good)  # an unterminated last line
+        assert not final_summary_ok(compare_rows, sample, 3)
+    for case in ('run_FAB2B', 'run_FAB4A'):  # default configuration: the four data inputs equal the sealed ones
         launch = json.loads((q / case / 'launch.json').read_text())
-        assert all(sha(q / case / name) == digest for name, digest in launch['inputs'].items()), case
+        assert all(launch['inputs'][name] == digest for name, digest in SEALED_INPUTS.items() if name != 'run.cfg'), case
+    source = NIGHT / 'FP0/cases/B'
+    if source.is_dir():  # the frozen case inputs (large, not committed) re-derive the sealed digests where present
+        assert all(sha(source / name) == digest for name, digest in SEALED_INPUTS.items() if name != 'run.cfg')
+    config = NIGHT / 'ZR2/G5/build693/S1/trial1/full693_run1/run.cfg'
+    derived = config.read_bytes() + f'\n{NO_LINE}\n'.encode()
+    assert hashlib.sha256(derived).hexdigest() == SEALED_INPUTS['run.cfg']
     print('QC1 identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes '
           f'agree; the QC1-row detector finds the patch rows; sealed inputs hold; {len(PAIRS)} pairs: {sorted(PAIRS)}.')
     return True

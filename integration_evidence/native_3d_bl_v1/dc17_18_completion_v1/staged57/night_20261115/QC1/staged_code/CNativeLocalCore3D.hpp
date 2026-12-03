@@ -258,6 +258,7 @@ struct PatchCounters {
   size_t far_refused = 0;                   // patches refused by the far-face excess bound (in `geometry` too)
   bool rungs = false;                       // QC1 2.5: the rung counters below are printed when the rungs ran
   size_t flips_tried = 0, flips_accepted = 0, moves_tried = 0, moves_accepted = 0;
+  size_t flips_border = 0, flips_existing = 0;  // flips refused before a fan: both new-edge ends on the border; edge exists
 };
 void PrintPatchFields(std::ostream&, const PatchCounters&);
 
@@ -395,6 +396,11 @@ class Mesh {
   bool ClosedRing(Edge edge, Slot seed) const;
   void MarkWallNear();
   void MarkBorderSurface(const BorderMeeting& meeting);
+  /*! QC1 2.5: why a surface flip may not create the edge c-d: FlipNewEdge::Border when both ends are rank-border
+   *  points (the edge could exist on another rank); FlipNewEdge::Exists when the complete local star of a non-border
+   *  end (at most `bound` cells; a larger star counts as Exists) holds a cell with both; FlipNewEdge::Free otherwise. */
+  enum class FlipNewEdge { Free, Border, Exists };
+  FlipNewEdge FlipEdgeRefusal(Slot c, Slot d, size_t bound) const;
 
   double Length(Edge edge) const;
   MetricMeasures Shape(Vertices vertices) const;
