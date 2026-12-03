@@ -106,6 +106,7 @@ CLOCK_FIELDS = frozenset({
     'NATIVE3D_DETAIL.migration',
     'NATIVE3D_DETAIL.nested_change_notifications',
     'NATIVE3D_DETAIL.nested_collapse_geometry',
+    'NATIVE3D_DETAIL.nested_collapse_orientation',  # QC1 PRB2 (R5 correction): collapse_orientation_seconds, a timer
     'NATIVE3D_DETAIL.nested_directory',
     'NATIVE3D_DETAIL.nested_directory_election',
     'NATIVE3D_DETAIL.nested_edge',
