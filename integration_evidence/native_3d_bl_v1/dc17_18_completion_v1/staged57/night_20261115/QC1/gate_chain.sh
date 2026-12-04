@@ -61,7 +61,7 @@ for need in "$QC1/build_fp3.py" "$QC1/run_controls_runtime.py" "$QC1/run_full.py
             "$QC1/runtime_pins.py" "$QC1/run_fixtures.py" "$QC1/check_serial_fixtures.py" "$QC1/check_no_identity.py" \
             "$QC1/run_replay.py" "$QC1/adopt_reference.py" \
             "$QC1/../CL11/run_cl11.py" "$QC1/../CL11/finish_cl11.py" "$QC1/../CL11/cap_checks.py" \
-            "$QC1/../CO1/runtime_20261202b/loaded_runtime_pins.json" "$QC1/../CO1/runtime_20261202b/change_record.json" \
+            "$QC1/runtime_20261204/loaded_runtime_pins.json" "$QC1/runtime_20261204/change_record.json" \
             "$QC1/../ZR1/run_controls_runtime_g3.py"; do
   if ! git -C "$REPO" ls-files --error-unmatch "$need" >/dev/null 2>&1 || ! git -C "$REPO" diff --quiet HEAD -- "$need"; then
     log "REFUSED: $need must be committed at HEAD"

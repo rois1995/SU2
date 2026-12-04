@@ -1,4 +1,11 @@
-"""CO1: bind the inherited run controllers to the runtime-library manifest in force since 2026-12-02 06:15.
+"""QC1: bind the inherited run controllers to the runtime-library manifest in force since 2026-12-04 06:32.
+
+QC1 (2026-12-04): the unattended upgrade of 2026-12-04 06:32 replaced libuuid1 (2.39.3-9ubuntu6.6 -> 6.7). NEW and
+RECORD now name the cumulative manifest QC1/runtime_20261204 (the four CO1 changes plus libuuid); the CO1 files stay
+sealed evidence. The checks that ran before the upgrade are kept as controls/build696_pre_libuuid and run again.
+The text below is CO1's.
+
+CO1: bind the inherited run controllers to the runtime-library manifest in force since 2026-12-02 06:15.
 
 This file is ZR1/runtime_pins.py with the manifest and record of CO1/runtime_20261202b (cumulative: libudev1 of
 2026-11-30 plus libevent and libicu of the unattended upgrade of 2026-12-02 06:15) in place of ZR1/runtime_20261202.
@@ -23,12 +30,12 @@ from pathlib import Path
 SELF = Path(__file__).resolve()
 R = SELF.parents[2]  # staged57
 OLD = 'runtime_20261113_474/loaded_runtime_pins.json'
-NEW = 'night_20261115/CO1/runtime_20261202b/loaded_runtime_pins.json'
-RECORD_NAME = 'night_20261115/CO1/runtime_20261202b/change_record.json'
+NEW = 'night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json'
+RECORD_NAME = 'night_20261115/QC1/runtime_20261204/change_record.json'
 OLD_PATH, NEW_PATH, RECORD = R / OLD, R / NEW, R / RECORD_NAME
 OLD_SHA = 'e2daaed3b3b33a648db277ce13f2172d51eb919f5f36e1c95456fe42af6357d7'
-NEW_SHA = 'd2510388717cdd25b2fdbac04db4e790eec40f423464075c8d929668f6f99625'
-RECORD_SHA = '373f6f987b8e8c624aac1bc83351dae0b800faf262f8924adbef5039dffb15e7'
+NEW_SHA = '0643330b06c401c87c685076f0379a0a03464e0c2e39b52f0c89d963d31ec755'
+RECORD_SHA = '69eccb8d226ac7fbce2c2e0912e0031891bad55a14d596a48f4c0d2708c3f426'
 # Pinned in every ZR1 receipt that uses the new manifest.
 PINNED = (SELF, NEW_PATH, RECORD)
 
