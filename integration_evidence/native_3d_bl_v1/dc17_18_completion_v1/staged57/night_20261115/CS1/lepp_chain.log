@@ -1,0 +1,19 @@
+QC3 probe applied
+CS1 LEPP prototype applied
+probe build rc=0
+sources restored clean
+restore rc=0
+restored test_driver 4dcdaa16efcab547 SU2_CFD e542615cdf2cc230
+build-696 shas verified
+LC1 rc=0 {"accepted":true,"seconds":816.10947057599992,"initial_cells":303359,"final_cells":544416,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 70b51a9535dd
+run_LC1: 816.1 s cells 544416 | entry q_bad 7959 j_bad 7752 | H 47 | engine quality r0 218.4 s | ladder {'0': {'trials': 17252, 'commits': 3078, 'q_removed': 2339, 'seconds': 54.4}, '1': {'trials': 5592, 'commits': 3601, 'q_removed': 5511, 'seconds': 164.5}, '2': {'trials': 17080, 'commits': 35, 'q_removed': 110, 'seconds': 2.0}} | core patch {'attempts': 2050, 'accepted': 70, 'opt_s_sum': 216.1} | moves {}
+run_LC1: engine-bad cells 8700 (by rank {0: 2265, 1: 1752, 2: 1514, 3: 769, 4: 529, 5: 1871})
+  leading-edge strip (x - tan30 y < 0.01): 0.91; surface vertices >0: 0.03; target changed by the geometric size at the nearest point: 1.00
+  surface vertex count: {0: 8440, 1: 260}
+  distance to the wing (m)    0.000447 0.00317 0.00421 0.00576 0.00766 0.0096 0.021
+LF1 rc=0 {"accepted":true,"seconds":402.00480949400003,"initial_cells":303359,"final_cells":370550,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 0cbba1bb7d02
+run_LF1: 402.0 s cells 370550 | entry q_bad 73 j_bad 68 | H 8 | engine quality r0 26.0 s | ladder {'0': {'trials': 489, 'commits': 104, 'q_removed': 21, 'seconds': 8.3}, '1': {'trials': 116, 'commits': 94, 'q_removed': 47, 'seconds': 15.5}, '2': {'trials': 166, 'commits': 3, 'q_removed': 5, 'seconds': 0.2}} | core patch {'attempts': 883, 'accepted': 96, 'opt_s_sum': 99.7} | moves {}
+run_LF1: engine-bad cells 77 (by rank {0: 4, 1: 9, 2: 4, 3: 18, 4: 5, 5: 37})
+  leading-edge strip (x - tan30 y < 0.01): 0.78; surface vertices >0: 0.82; target changed by the geometric size at the nearest point: 0.00
+  surface vertex count: {0: 14, 1: 63}
+  distance to the wing (m)    0.000912 0.0018 0.00241 0.00318 0.00432 0.00651 0.00909
