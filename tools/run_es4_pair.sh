@@ -75,14 +75,12 @@ if [[ $action == submit ]]; then
   ramp_helper=
   while read -r case mesh variant slots limit _ role; do
     if [[ $campaign_arm ]]; then
-      reference=
       dir="$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}"
       if [[ $case == T4_naca_a10 || $case == T4_naca_a10_sst ]]; then
-        if [[ $role == reference ]]; then reference=reference; fi
         ramp_helper=${ramp_helper:-$(ramp_helper_path)}
         python3 "$ramp_helper" --ramp check "$dir"
       fi
-      check_arm_allocation "$dir/config.cfg" "$slots" "$reference"
+      check_arm_allocation "$dir/config.cfg" "$slots" "$role"
     fi
     hold=()
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
@@ -148,9 +146,7 @@ if [[ $diagpairs || $labelled || $campaign_arm ]]; then
   read -r _ _ _ slots expected_limit arms <<< "$row"
   if [[ $campaign_arm ]]; then
     names=("$variant")
-    arm_ref=
-    arm_tag=$arms
-    if [[ $staged ]]; then read -r arm_tag arm_ref <<< "$arms"; fi
+    read -r arm_tag arm_ref <<< "$arms"
     if [[ ! $arm_tag =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ||
           ! $slots =~ ^[1-9][0-9]*$ || ! $expected_limit =~ ^[1-9][0-9]*$ ||
           ${NSLOTS:-} != "$slots" || $limit != "$expected_limit" ]]; then
