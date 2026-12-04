@@ -648,14 +648,18 @@ def ramp_history(run, cfg):
     name = cfg.get("CONV_FILENAME", "history")
     path = run / (re.sub(r"\.(?:dat|csv)$", "", name) + ".csv")
     with path.open(newline="") as stream:
+        # SU2 pads the header outside the closing quotes.
+        header = [field.strip().strip('"').strip() for field in stream.readline().split(",")]
         reader = csv.reader(stream, skipinitialspace=True, strict=True)
-        header = [field.strip() for field in next(reader, [])]
         last, iterations = {}, 0
         try:
             for row in reader:
                 if not row:
                     continue
-                last = dict(zip(header, row)) if len(row) == len(header) else {}
+                last = {}
+                if len(row) == len(header):
+                    fields = header[:-1] if header[-1] == "" and not row[-1].strip() else header
+                    last = dict(zip(fields, row))
                 if "Inner_Iter" in last:
                     try:
                         iterations = max(0, int(last["Inner_Iter"]) + 1)
