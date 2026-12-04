@@ -1,4 +1,4 @@
-"""QC1 frozen G5 event-1 replay (CO2/run_replay.py with the QC1 unit name and the option --patch-no, which appends
+"""QC3 copy (option --sensor replaces sensor.bin). QC1 frozen G5 event-1 replay (CO2/run_replay.py with the QC1 unit name and the option --patch-no, which appends
 ADAP_NATIVE_LOCAL_PATCH= NO to the ZR2 G5 run.cfg for the identity check of the explicit-NO path, QC1_PLAN.md 5.3).
 Inputs: FP0 case B and the ZR2 G5 run.cfg; 6 ranks, nice 19, one systemd user unit. Read-only for production code.
 """
@@ -33,13 +33,13 @@ def host():
             'unix': time.time(), 'monotonic': time.monotonic()}
 
 
-def launch(label, rank, driver, perf_on, lift, patch=False, patch_no=False, extra_env=()):
+def launch(label, rank, driver, perf_on, lift, patch=False, patch_no=False, extra_env=(), sensor=None):
     case = HERE / f'run_{label}'
     case.mkdir()
     driver_sha = sha(driver)
     pins = {}
     for name in INPUTS:
-        shutil.copy(CONFIG if name == 'run.cfg' else SOURCE / name, case / name)
+        shutil.copy(CONFIG if name == 'run.cfg' else Path(sensor) if (sensor and name == 'sensor.bin') else SOURCE / name, case / name)
         if (patch or patch_no) and name == 'run.cfg':
             with open(case / name, 'a') as cfg:
                 cfg.write(f"\nADAP_NATIVE_LOCAL_PATCH= {'NO' if patch_no else 'YES'}\n")
@@ -88,11 +88,12 @@ if __name__ == '__main__':
     parser.add_argument('--lift', action='store_true')
     parser.add_argument('--patch', action='store_true', help='append ADAP_NATIVE_LOCAL_PATCH= YES to run.cfg (ZR1 opt-in)')
     parser.add_argument('--patch-no', action='store_true', help='append ADAP_NATIVE_LOCAL_PATCH= NO to run.cfg')
+    parser.add_argument('--sensor', help='QC3: replace the frozen sensor.bin of case B (metric prototype)')
     parser.add_argument('--env', action='append', default=[], help='SU2_NATIVE_KEY=VALUE for every rank (repeatable)')
     args = parser.parse_args()
     assert not (args.patch and args.patch_no)
     if Path(args.driver) == DRIVER and not args.no_perf:
         assert sha(DRIVER) == DRIVER_SHA
-    launch(args.label, args.rank, Path(args.driver), not args.no_perf, args.lift, args.patch, args.patch_no, args.env)
+    launch(args.label, args.rank, Path(args.driver), not args.no_perf, args.lift, args.patch, args.patch_no, args.env, args.sensor)
     # (Codex QC1 pass 4, blocker 3) The child's exit code is this script's exit code.
     raise SystemExit(json.loads((HERE / f'run_{args.label}' / 'launch.json').read_text())['returncode'])
