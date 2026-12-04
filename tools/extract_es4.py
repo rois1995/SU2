@@ -130,7 +130,7 @@ def mms_cap_status(info, blocks, rows, cap):
 
 def final(run, diagnostic=False):
     cfg = options(run / "config.cfg")
-    if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+    if is_staged_t4(run):
         return ramp_endpoint(run, cfg)
     info = {"status": "pending", "target": float(cfg.get("CONV_RESIDUAL_MINVAL", "-14"))}
     status = run / "es4_status.csv"
@@ -485,10 +485,12 @@ RESTART_SWITCHES = ("RESTART_SOL", "RESTART_FLOW")
 RESIDUAL_COLUMNS = {
     "RMS_DENSITY": "rms[Rho]", "RMS_ENERGY": "rms[RhoE]",
     "RMS_MOMENTUM-X": "rms[RhoU]", "RMS_MOMENTUM-Y": "rms[RhoV]", "RMS_MOMENTUM-Z": "rms[RhoW]",
-    "RMS_NU_TILDE": "rms[nu]",
+    "RMS_NU_TILDE": "rms[nu]", "RMS_TKE": "rms[k]", "RMS_DISSIPATION": "rms[w]",
 }
 RAMP_STAGES = ("s1", "s2", "s3")
 SA_CASE = "T4_naca_a10"
+SST_CASE = "T4_naca_a10_sst"
+T4_MODELS = {SA_CASE: "SA", SST_CASE: "SST"}
 RAMP_SETTLE_SECONDS = 3600
 RAMP_STATUS = ("variant", "tag", "rc", "seconds", "ranks", "job", "binary_sha256",
                "iterations", "outcome", "terminal_stage", "started_ns", "reason")
@@ -497,6 +499,10 @@ COEFFICIENT_COLUMNS = {
     "MOMENT_X": "CMx", "MOMENT_Y": "CMy", "MOMENT_Z": "CMz", "FORCE_X": "CFx", "FORCE_Y": "CFy", "FORCE_Z": "CFz",
 }
 BAD_RAMP_LOG = re.compile(r"\b(?:NaN|diverged|divergence detected)\b|Interrupt signal(?: \(\d+\))? received", re.I)
+
+
+def is_staged_t4(run):
+    return run.parent.name in T4_MODELS and (run / "s1" / "config.cfg").is_file()
 
 
 def arm_config(run):
@@ -552,9 +558,11 @@ def verify_arm_reference(arm, config, run, cfg, label, tag, staged=False):
     different = {key for key in physics if normalized(config, key) != normalized(cfg, key)}
     if different:
         raise ValueError(f"physics differs in {', '.join(sorted(different))}")
-    if label == "e0" and (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
-                          or cfg.get("JST_ES4_VARIANT", "NONE") != "NONE"):
-        raise ValueError("expected the original E0 operator")
+    if label == "e0":
+        e0_variant = "LEGACY_JACOBIAN" if staged else "NONE"
+        if (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
+                or cfg.get("JST_ES4_VARIANT", "NONE") != e0_variant):
+            raise ValueError(f"expected ES4-on E0 with JST_ES4_VARIANT= {e0_variant}")
     if label == "chord" and (cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE") != "YES"
                              or cfg.get("JST_ES4_VARIANT") != "CHORD_ROW"):
         raise ValueError("expected the CHORD_ROW operator")
@@ -562,7 +570,7 @@ def verify_arm_reference(arm, config, run, cfg, label, tag, staged=False):
         # The archived o85/c85 ES4-off configs were pinned to the first binary in the identity chain.
         if (not staged and tag != "85-c9") or cfg.get("JST_ENTROPY_FOURTH_DIFFERENCE", "NO") != "NO":
             raise ValueError("expected the pinned ES4-off ablation configuration")
-    if label == "ablation" or (staged and label == "chord"):
+    if label == "ablation" or (staged and label in {"chord", "e0"}):
         ignored = ES4_OPTIONS | {"MESH_FILENAME", "SOLUTION_FILENAME"}
         if staged:
             ignored.add("JST_ES4_CLOSURE_RECORDS")
@@ -610,8 +618,9 @@ def ramp_checkpoint(cfg):
 def ramp_settings(run):
     """Validate the stage table before launching or comparing a staged run."""
     root_tag, root = arm_config(run)
-    if run.parent.name != SA_CASE or root.get("KIND_TURB_MODEL") != "SA" or root.get("SOLVER") != "RANS":
-        raise ValueError(f"{run}: staged start requires the T4 SA case")
+    expected_model = T4_MODELS.get(run.parent.name)
+    if expected_model is None or root.get("KIND_TURB_MODEL") != expected_model or root.get("SOLVER") != "RANS":
+        raise ValueError(f"{run}: staged start requires matching T4 SA or SST RANS")
     total = int(root["ITER"])
     if total <= 800:
         raise ValueError(f"{run}: chain ITER must exceed 800")
@@ -707,7 +716,8 @@ def ramp_result(run, cfg, rc):
                 meets.append(value is not None and value <= float(cfg.get("CONV_RESIDUAL_MINVAL", "-14")))
             if value is None:
                 raise ValueError(f"invalid convergence field {field}")
-        if any(finite_number(last.get(key)) is None for key in ("rms[Rho]", "CD", "CL")):
+        turbulence = ("rms[k]", "rms[w]") if cfg.get("KIND_TURB_MODEL") == "SST" else ()
+        if any(finite_number(last.get(key)) is None for key in ("rms[Rho]", "CD", "CL", *turbulence)):
             raise ValueError("invalid residual or force history")
         if all(meets) and iterations - 1 >= max(1, int(cfg.get("CONV_STARTITER", "5"))):
             result["outcome"] = "target"
@@ -878,6 +888,8 @@ def ramp_endpoint(run, cfg):
                     done=state == "target", **{key: last.get(column, "") for key, column in (
                         ("rho", "rms[Rho]"), ("cd", "CD"), ("cl", "CL"),
                         ("final_avg_cfl", "Avg CFL"), ("final_max_cfl", "Max CFL"))})
+        if cfg.get("KIND_TURB_MODEL") == "SST":
+            info.update(tke=last.get("rms[k]", ""), omega=last.get("rms[w]", ""))
         info["conv_field"] = " ".join(normalized(stage_cfg, "CONV_FIELD") or ("RMS_DENSITY",))
         info["conv_start"] = int(stage_cfg.get("CONV_STARTITER", "5"))
         info["target"] = float(stage_cfg.get("CONV_RESIDUAL_MINVAL", "-14"))
@@ -948,7 +960,7 @@ def arm_row(run, campaign, mesh, variant, arm=None, config=None, label=None):
     info = {"path": str(run.resolve()), "status": "missing"}
     try:
         tag, cfg = arm_config(run)
-        if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+        if is_staged_t4(run):
             return {**info, **ramp_endpoint(run, cfg)}
         if arm is not None:
             verify_arm_reference(arm, config, run, cfg, label, tag)
@@ -1160,7 +1172,7 @@ def drag_columns(labels):
 
 
 def apply_closed_drag_gate(rows):
-    labels = tuple(label for label in ("arm", "ablation", "chord", "plain") if any(
+    labels = tuple(label for label in ("arm", "ablation", "chord", "plain", "e0") if any(
         label in row["sources"] and (label != "plain" or row["staged"]) for row in rows))
     for case in {row["case"] for row in rows if row["case"].startswith("T4_")}:
         groups = {topology: {row["mesh"]: row for row in rows
@@ -1185,7 +1197,7 @@ def apply_closed_drag_gate(rows):
             for label, fields in report.items():
                 row.update({f"{label}_{key}": value for key, value in fields.items()})
             row.update({f"{label}_drag_spread": value for label, value in spread.items()})
-            if row["gate"] != "reported":
+            if row["gate"] != "reported" or case == SST_CASE:
                 continue
             arm, off = (report[label] for label in ("arm", "ablation"))
             if (arm["drag_status"] != "valid" or off["drag_status"] != "valid"
@@ -1238,14 +1250,18 @@ def arm_record(run):
     if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED":
         mesh = re.sub(r"^(\d+)-(\d+)$", r"\1x\2", mesh)
     arm = arm_row(run, "arm", mesh, variant)
-    staged = case == SA_CASE and (run / "s1" / "config.cfg").is_file()
-    if case == SA_CASE:
-        roles = ("plain", "ablation", "chord") if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED" else ("plain", "ablation")
+    staged = is_staged_t4(run)
+    if case in T4_MODELS:
+        # 3c R6': compare SST convergence and forces with the pinned E0/J1 arm.
+        roles = ("e0" if case == SST_CASE else "plain", "ablation")
+        if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED":
+            roles += ("chord",)
         references = (ramp_references(run, config, variant, arm, roles) if staged else
                       {role: {"status": "missing", "reason": "staged T4 reference required"} for role in roles})
     else:
         references = dict(arm_references(run, config, mesh, variant))
-    comparison = references["chord"] if staged and "chord" in references else references["plain"]
+    comparison = (references["e0"] if case == SST_CASE else
+                  references["chord"] if staged and "chord" in references else references["plain"])
     ratio_fields = {"rho_ratio": "err_rho", "rhoe_ratio": "err_rhoe", "cf_ratio": "cf_abs_percent"}
     metrics = {field: arm_ratio(arm, comparison, metric) for field, metric in ratio_fields.items()}
     if "diverged" in (arm["status"], comparison["status"]):
@@ -1266,14 +1282,16 @@ def staged_arm_gate(row, finest):
     sources = row["sources"]
     arm = sources["arm"]
     closed = row["es4_variant"] == "CHORD_ROW_CLOSED"
-    references = [sources[label] for label in (("chord", "ablation") if closed else ("plain", "ablation"))]
+    sst = row["case"] == SST_CASE
+    labels = ("e0",) if sst else ("chord", "ablation") if closed else ("plain", "ablation")
+    references = [sources[label] for label in labels]
     if arm["status"] in {"missing", "pending"} or any(s["status"] == "missing" for s in references):
         return "unresolved"
     if arm["status"] != "target" and any(s["status"] == "target" for s in references):
         return "fail: arm not at target"
     if arm["status"] != "target" or any(s["status"] != "target" for s in references):
         return "unresolved"
-    if not closed and finest and row["iteration_ratio"] > 1.10:
+    if not sst and not closed and finest and row["iteration_ratio"] > 1.10:
         return "fail: iter"
     return "reported"
 
@@ -1282,11 +1300,11 @@ def export_campaign_arm(root, out):
     rows = []
     for config in sorted(root.glob("*/*/config.cfg")):
         run = config.parent
-        if run.parent.name == SA_CASE and (run / "s1" / "config.cfg").is_file():
+        if is_staged_t4(run):
             variant = run.name.split("__", 1)[0]
             try:
                 _, _, pins = ramp_manifest_row(run, variant)
-            except ValueError:
+            except (OSError, ValueError):
                 # Only rows scheduled in this manifest can contribute to promotion.
                 continue
             if pins == ["reference"]:
@@ -1299,13 +1317,14 @@ def export_campaign_arm(root, out):
         key = row["case"], row["topology"]
         level = int(re.search(r"\d+", row["mesh"])[0])
         eligible = MMS_ACCURACY_STATUSES if row["mesh"].startswith("N") else {"target"}
-        if row["es4_variant"] != "CHORD_ROW_CLOSED" and row["sources"]["plain"]["status"] in eligible:
+        if (row["case"] != SST_CASE and row["es4_variant"] != "CHORD_ROW_CLOSED"
+                and row["sources"]["plain"]["status"] in eligible):
             finest[key] = max(finest.get(key, 0), level)
         row["key"], row["level"] = key, level
     for row in rows:
         finest_row = row["level"] == finest.get(row["key"])
         row["gate"] = (staged_arm_gate(row, finest_row) if row["staged"] else
-                       "unresolved" if row["case"] == SA_CASE else arm_gate(row, finest_row))
+                       "unresolved" if row["case"] in T4_MODELS else arm_gate(row, finest_row))
     closed_viscous = [row for row in rows if row["es4_variant"] == "CHORD_ROW_CLOSED" and "chord" in row["sources"]]
     staged_rows = [row for row in rows if row["staged"]]
     drag_rows = [row for row in closed_viscous if not row["staged"]] + staged_rows
@@ -1319,6 +1338,8 @@ def export_campaign_arm(root, out):
         fields += ("wall_slip_rms",)
     if staged_rows:
         fields += ("seconds", "terminal_stage", "outcome")
+    if any(row["case"] == SST_CASE for row in rows):
+        fields += ("tke", "omega")
     columns += drag_columns(drag_labels)
     out.mkdir(parents=True, exist_ok=True)
     dest = out / "campaign_arm.csv"
@@ -1334,20 +1355,21 @@ def export_campaign_arm(root, out):
             writer.writerow({**row, **endpoints})
     gates = [row["gate"] for row in rows]
     # A partial tree can show a failure, but needs every planned arm to support promotion.
-    phase = "P2" if all(row["case"] == "T4_naca_a10" for row in rows) else "P1"
+    phase = "P2" if all(row["case"] in T4_MODELS for row in rows) else "P1"
+    t4_cases = {row["case"] for row in rows if row["case"] in T4_MODELS}
     cases = {(row["key"], row["level"]) for row in rows}
     if all(row["es4_variant"] == "CHORD_ROW_CLOSED" for row in rows):
         closed_cases = {(row["key"], row["mesh"]) for row in rows}
         mms = {((family, "simplex"), f"N{level}") for family in ("tri_blcurved_aligned", "mix_blcurved_aligned")
                for level in (128, 256, 512)}
         plate = {(("T2_lam_plate", topology), "65x65") for topology in ("simplex", "original")}
-        drag = {(("T4_naca_a10", topology), mesh) for topology in ("simplex", "original")
+        drag = {((case, topology), mesh) for case in t4_cases for topology in ("simplex", "original")
                 for mesh in T4_DRAG_MESHES}
         p1, p2 = closed_cases - drag, closed_cases & drag
         complete_p1 = p1 in (set(), mms, plate, mms | plate) or (len(p1) == 14 and (mms | plate) <= p1)
         complete = len(closed_cases) == len(rows) and complete_p1 and (not p2 or p2 == drag)
     else:
-        expected_count = 6 if phase == "P2" else 14
+        expected_count = 6 * len(t4_cases) if phase == "P2" else 14
         complete = len(cases) == len(rows) == expected_count
     verdict = ("fail" if any(gate.startswith("fail") for gate in gates) else
                "unresolved" if not complete or "unresolved" in gates or "pass" not in gates else "pass")

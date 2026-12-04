@@ -13873,6 +13873,65 @@ void CheckWallClosurePartition(const es4test::Fixture& f) {
   CHECK(global[1] == 1);
   CHECK(global[2] == 1);
 }
+
+void SetClosureSSTState(es4test::Fixture& f, bool zeroK) {
+  using namespace es4test;
+  auto* turb = f.solvers.get()[TURB_SOL]->GetNodes();
+  for (auto i = 0ul; i < f.geometry->GetnPoint(); ++i) {
+    const auto id = f.geometry->nodes->GetGlobalIndex(i);
+    const auto k = zeroK || f.geometry->nodes->GetCoord(i)[1] == 0.0 ? 0.0 : 0.01 * (1 + id % 7);
+    Row U;
+    P1BoundaryClosure::EsConservative(2, GasGamma, f.state[i], U.data());
+    U[3] += f.state[i].rho * k;
+    turb->SetSolution(i, 0, k);
+    f.nodes->SetSolution(i, U.data());
+    REQUIRE(static_cast<CNSVariable*>(f.nodes)->SetPrimVar(i, 0.0, k, f.flow->GetFluidModel()));
+  }
+}
+
+std::vector<su2double> ReferenceClosureK(const es4test::Fixture& f, const es4test::Expected& input) {
+  using namespace es4test;
+  const auto n = f.geometry->GetnPoint(), nOwn = f.geometry->GetnPointDomain();
+  const auto& points = *f.geometry->nodes;
+  const auto* turb = f.solvers.get()[TURB_SOL]->GetNodes();
+  std::vector<su2double> local(2 * f.geometry->GetGlobal_nPointDomain());
+  int coverage[4] = {}, global[4] = {};
+  for (const auto& r : f.flow->GetESFourthClosure()) {
+    const auto Wq = ReferenceMultiply(ReferenceEntropyHessian(f.state[r.row]), input.q[r.row]);
+    auto add = [&](unsigned long i, unsigned long j, su2double sign) {
+      const auto H = ReferenceMidpoint(input.rowInput[i], input.rowInput[j]);
+      const auto mass = sign * r.a * ReferenceMultiply(H, Wq)[0];
+      const auto up = mass >= 0.0 ? i : j;
+      const auto flux = mass * turb->GetSolution(up, 0);
+      auto* left = local.data() + 2 * points.GetGlobalIndex(i);
+      auto* right = local.data() + 2 * points.GetGlobalIndex(j);
+      left[0] += flux;
+      right[0] -= flux;
+      local[2 * points.GetGlobalIndex(up) + 1] += std::abs(mass) / f.state[up].rho;
+      coverage[0] |= mass > 1e-14;
+      coverage[1] |= mass < -1e-14;
+      coverage[r.far == n ? 3 : 2] |= (i >= nOwn || j >= nOwn) && std::abs(flux) > 1e-14;
+    };
+    add(r.row, r.near, -1.0);
+    if (r.far != n) add(r.near, r.far, 1.0);
+  }
+  SU2_MPI::Allreduce(coverage, global, 4, MPI_INT, MPI_SUM, SU2_MPI::GetComm());
+  CHECK(global[0] > 0);
+  CHECK(global[1] > 0);
+  if (SU2_MPI::GetSize() > 1) {
+    CHECK(global[2] > 0);
+    CHECK(global[3] > 0);
+  }
+  return GlobalPointData(f, local, 2);
+}
+
+es4test::Fixture ClosedSSTFixture(const std::string& mesh) {
+  using namespace es4test;
+  const auto options = MixedMeanOptions + "JST_ES4_VARIANT= CHORD_ROW_CLOSED\nBC_ENTROPY_P1= YES\n"
+                                          "WALL_ROUGHNESS= ( bottom, 0.0 )\n";
+  return Fixture(mesh, options, true, true, Field::Nonuniform, true, true, true, true, false, false, false,
+                 WallClosurePointPartition);
+}
 }  // namespace
 
 TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP team", "[ES4][ES4Solver]") {
@@ -13936,6 +13995,99 @@ TEST_CASE("CHORD_ROW_CLOSED agrees with serial on MPI partitions and an OpenMP t
       }
     }
   }
+}
+
+TEST_CASE("CHORD_ROW_CLOSED matches the SST closure lift on owned rows", "[ES4][ES4Solver]") {
+  using namespace es4test;
+  const auto ranks = SU2_MPI::GetSize();
+  if (ranks != 1 && ranks != 2 && ranks != 4) return;
+  const std::string mesh = "es4_closed_mpi_sst.su2";
+  WriteMixedMesh(mesh, 2, 7, 0.18, 1.0, true);
+  SU2_MPI::Barrier(SU2_MPI::GetComm());
+
+  struct ScopedThreads {
+    const int previous = omp_get_max_threads();
+    ~ScopedThreads() { omp_set_num_threads(previous); }
+  } threads;
+  omp_set_num_threads(2);
+  auto matched = ClosedSSTFixture(mesh);
+  auto hat = ClosedSSTFixture(mesh);
+  SetClosureSSTState(matched, false);
+  SetClosureSSTState(hat, true);
+  SU2_OMP_PARALLEL_ON(2) {
+    hat.Assemble();
+    matched.Assemble();
+    matched.Assemble();  // A second scatter must start with empty closure buffers.
+  }
+  END_SU2_OMP_PARALLEL
+
+  auto& geometry = *matched.geometry;
+  const auto n = geometry.GetnPoint(), nOwn = geometry.GetnPointDomain();
+  auto& turb = *matched.solvers.get()[TURB_SOL];
+  const auto k = [&](unsigned long i) { return turb.GetNodes()->GetSolution(i, 0); };
+  const auto fluxK = [&](unsigned long i, unsigned long j, su2double m) { return (m >= 0.0 ? k(i) : k(j)) * m; };
+  Expected input(n);
+  for (auto i = 0ul; i < n; ++i) {
+    P1BoundaryClosure::EsEntropyVariables(2, GasGamma, matched.state[i], input.rowInput[i].data());
+    std::copy_n(matched.nodes->ESFourthNodal[i], 4, input.q[i].begin());
+  }
+  // 3c R5: assemble the closure transpose by global ID, then add the independently computed split lift.
+  auto expected = ReferenceClosureK(matched, input);
+  for (const auto& pair : Graph(matched, ES4_VARIANT::CHORD_ROW_CLOSED)) {
+    if (!pair.split) continue;
+    const auto i = pair.i, j = pair.k;
+    const auto& left = matched.state[i];
+    const auto& right = matched.state[j];
+    const auto* normal = geometry.edges->GetSplitNormal()[pair.index];
+    auto mass = ReferenceCouplingFlux(matched, input, pair, ES4_VARIANT::CHORD_ROW_CLOSED)[0];
+    for (auto d = 0u; d < 2; ++d)
+      mass += 0.5 * (left.rho * left.vel[d] + right.rho * right.vel[d]) * normal[d];
+    if (matched.nodes->JSTWallNode(i) == matched.nodes->JSTWallNode(j)) mass += pair.eps2Lambda * (left.rho - right.rho);
+    const auto lift = fluxK(i, j, mass);
+    expected[2 * i] += lift;
+    expected[2 * j] -= lift;
+    const auto up = mass >= 0.0 ? i : j;
+    expected[2 * up + 1] += std::abs(mass) / matched.state[up].rho;
+  }
+
+  std::vector<su2double> edgeK(n);
+  const auto edgeFlux = matched.TrueEdgeFluxes();
+  for (auto e = 0ul; e < geometry.GetnEdge(); ++e) {
+    const auto i = geometry.edges->GetNode(e, 0), j = geometry.edges->GetNode(e, 1);
+    const auto lift = fluxK(i, j, edgeFlux[e][0]);
+    edgeK[i] += lift;
+    edgeK[j] -= lift;
+  }
+  for (auto i = 0ul; i < nOwn; ++i) {
+    CAPTURE(geometry.nodes->GetGlobalIndex(i));
+    CHECK(matched.flow->GetP1KNodalRes()(i) == Approx(expected[2 * i]).margin(1e-13));
+    CHECK(matched.flow->GetP1KNodalJac()(i) == Approx(expected[2 * i + 1]).margin(1e-13));
+    turb.LinSysRes(i, 0) = edgeK[i] + matched.flow->GetP1KNodalRes()(i);
+  }
+  for (auto marker = 0u; marker < geometry.GetnMarker(); ++marker) {
+    if (matched.config->GetMarker_All_TagBound(marker) != "bottom") continue;
+    for (auto v = 0ul; v < geometry.nVertex[marker]; ++v)
+      geometry.vertex[marker][v]->SetNearestNeighborDistance(0.1);
+    turb.BC_HeatFlux_Wall(&geometry, matched.solvers.get(), nullptr, nullptr, matched.config.get(), marker);
+  }
+
+  double wallRate = 0.0;
+  for (auto i = 0ul; i < nOwn; ++i) {
+    CAPTURE(geometry.nodes->GetGlobalIndex(i));
+    const auto delta = FourthRow(matched, hat, i);
+    CHECK(delta[3] == Approx(edgeK[i] + expected[2 * i]).margin(1e-13));
+    const auto effectiveK = turb.LinSysRes(i, 0);
+    if (geometry.nodes->GetCoord(i)[1] == 0.0) {
+      // 3c R1': smooth stationary boundary faces have zero k lift. C4 uses the total lift and the strong k row.
+      CHECK(effectiveK == 0.0);
+      const auto rate = -input.rowInput[i][3] * (delta[3] - effectiveK);
+      CHECK(rate <= 1e-13);
+      wallRate += rate;
+    } else {
+      CHECK(delta[3] == Approx(effectiveK).margin(1e-13));
+    }
+  }
+  CHECK(GlobalSum(wallRate) < -1e-13);
 }
 
 TEST_CASE("CHORD_ROW_CLOSED setup accepts weak walls and requires one rank for its Jacobian", "[ES4][ES4Solver]") {
@@ -14159,8 +14311,11 @@ TEST_CASE("CHORD_ROW fourth difference agrees between SA and laminar flow", "[ES
 
 TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solver]") {
   using V = ES4_VARIANT;
-  auto error = [](V variant, bool entropyFourth, bool weakWall, TURB_MODEL turbulence, bool closureJacobian = false) {
-    return CConfig::GetJST_ES4_VariantError(variant, entropyFourth, weakWall, turbulence, closureJacobian);
+  auto error = [](V variant, bool entropyFourth, bool weakWall, TURB_MODEL turbulence, bool closureJacobian = false,
+                  bool matchedSst = false, bool entropyBoundary = false, bool standardFarfield = false,
+                  bool roughWall = false, bool newtonKrylov = false) {
+    return CConfig::GetJST_ES4_VariantError(variant, entropyFourth, weakWall, turbulence, closureJacobian,
+                                           matchedSst, entropyBoundary, standardFarfield, roughWall, newtonKrylov);
   };
   CHECK(error(V::NONE, false, false, TURB_MODEL::NONE) == nullptr);
   const auto* withoutVariant = error(V::NONE, false, false, TURB_MODEL::NONE, true);
@@ -14187,9 +14342,19 @@ TEST_CASE("ES4 config rejects incompatible diagnostic variants", "[ES4][ES4Solve
   CHECK(std::string(wall).find("JST_WEAK_WALL_DISSIPATION") != std::string::npos);
   for (const auto variant : {V::CHORD_ROW, V::CHORD_ROW_CLOSED}) {
     CHECK(error(variant, true, false, TURB_MODEL::SA) == nullptr);
-    const auto* chordSst = error(variant, true, false, TURB_MODEL::SST);
-    REQUIRE(chordSst != nullptr);
-    CHECK(std::string(chordSst).find("CHORD_ROW") != std::string::npos);
+    constexpr auto SST = TURB_MODEL::SST;
+    CHECK(error(variant, true, false, SST, false, true, true) == nullptr);
+    auto rejects = [](const char* message, const char* option) {
+      REQUIRE(message != nullptr);
+      CHECK(std::string(message).find(option) != std::string::npos);
+    };
+    // 3c R3': each incompatible option is tested with the other SST prerequisites satisfied.
+    rejects(error(variant, true, false, SST, false, false, true), "matched P1");
+    rejects(error(variant, true, false, SST, false, true, false), "BC_ENTROPY_P1= YES");
+    rejects(error(variant, true, false, SST, false, true, true, true), "BC_ENTROPY_P1_STANDARD_FARFIELD");
+    rejects(error(variant, true, false, SST, false, true, true, false, true), "WALL_ROUGHNESS");
+    rejects(error(variant, true, false, SST, false, true, true, false, false, true), "NEWTON_KRYLOV");
+    rejects(error(variant, true, false, SST, true, true, true), "JST_ES4_CLOSURE_JACOBIAN");
   }
   for (const auto variant : {V::REFERENCE_STATE_J, V::LINEARIZED_STATE_MAP}) {
     for (const auto model : {TURB_MODEL::SST, TURB_MODEL::SA}) {

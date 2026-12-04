@@ -10194,7 +10194,9 @@ public:
   ES4_VARIANT GetJST_ES4_Variant() const { return JST_ES4_Variant; }
   /*! \brief Return the ES4 variant error text or nullptr. Shared by config validation and the unit test. */
   static const char* GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall,
-                                             TURB_MODEL turbulence, bool closureJacobian);
+                                            TURB_MODEL turbulence, bool closureJacobian, bool matchedSst,
+                                            bool entropyBoundary, bool standardFarfield, bool roughWall,
+                                            bool newtonKrylov);
   bool GetJST_ES4_Closure_Jacobian() const { return JST_ES4_Closure_Jacobian; }
   bool GetJST_Entropy_Fourth() const { return JST_Entropy_Fourth; }
   bool GetJST_Entropy_Fourth(unsigned iMesh) const { return iMesh == MESH_0 && GetJST_Entropy_Fourth(); }

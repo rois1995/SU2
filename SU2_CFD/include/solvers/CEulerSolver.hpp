@@ -66,13 +66,14 @@ protected:
   };
   vector<ESFourthClosureRecord> ESFourthClosure;
   CSysVector<su2double> ESFourthClosureBuffer;
+  CSysVector<su2double> ESFourthClosureKBuffer;
   static void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
   static void SumHaloToOwner(CGeometry* geometry, const CConfig* config, CSysVector<su2double>& data);
   su2double EntropyFourthTrueEdgeRadius(const CGeometry& geometry, unsigned long edge,
                                        bool aligned, bool projected) const;
   void BuildEntropyFourthWallClosure(const CGeometry& geometry, const CConfig& config);
   void AddEntropyFourthClosureNodal(CGeometry* geometry, const CConfig* config);
-  void ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config);
+  void ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config, const CVariable* turbMatched);
   void AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& record, passivedouble weight);
   ES4_VARIANT ESFourthVariant = ES4_VARIANT::NONE; /*!< \brief ES4 diagnostic variant on the fine grid. */
   bool ESFourthReported = false; /*!< \brief Whether the variant's initial-state counts or percentiles were reported. */

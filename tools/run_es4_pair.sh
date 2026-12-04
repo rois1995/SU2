@@ -69,7 +69,9 @@ if [[ $action == submit ]]; then
   while read -r case mesh variant slots limit extra; do
     if [[ $campaign_arm ]]; then
       reference=
-      if [[ $case == T4_naca_a10 && $extra == *" reference" ]]; then reference=reference; fi
+      if [[ ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) && $extra == *" reference" ]]; then
+        reference=reference
+      fi
       check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots" "$reference"
     fi
     hold=()
@@ -118,7 +120,9 @@ if [[ $phase == bitwise_* && ! $labelled ]]; then
   names=("b0_$variant" "b1_$variant" "b2_$variant" "b3_$variant")
 fi
 staged=
-if [[ $case == T4_naca_a10 && ( $phase == P2 || $campaign_arm ) ]]; then
+# 3c R6: SST campaign arms use the staged chain. The original P2 pairs keep their schedule.
+if [[ ( $case == T4_naca_a10 && $phase == P2 ) ||
+      ( $campaign_arm && ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) ) ]]; then
   staged=yes
   # The stage chain lives in the campaign extractor (qsub runs this script from the SGE spool directory).
   ramp_helper="$study/jobs/extract_es4.py"

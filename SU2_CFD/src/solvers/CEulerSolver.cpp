@@ -368,8 +368,10 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
     if (ghost) nodes->ESFourthNodeData.resize(nPoint, 4);
     if (ESFourthVariant != ES4_VARIANT::LINEARIZED_STATE_MAP) nodes->ESFourthW.resize(nPoint, nVar);
     if (IsES4ChordRow(ESFourthVariant)) nodes->ESFourthWq.resize(nPoint, nVar);
-    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED && size > 1)
+    if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED && size > 1) {
       ESFourthClosureBuffer.Initialize(nPoint, nPointDomain, nVar);
+      if (config->GetTke_Matched_P1()) ESFourthClosureKBuffer.Initialize(nPoint, nPointDomain, 2);
+    }
   }
 
   if (iMesh == MESH_0) {
@@ -2005,7 +2007,8 @@ void CEulerSolver::Centered_Residual(CGeometry *geometry, CSolver **solver_conta
   }
   EdgeFluxResidual(geometry, solver_container, config);
   if ((iMesh == MESH_0) && (config->GetSplit_Edge_Flux() || config->GetEdge_Form_P1_Mixed())) SplitEdgeResidual(geometry, config, turbMatched);
-  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED) ScatterEntropyFourthClosure(geometry, config);
+  if ((iMesh == MESH_0) && ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED)
+    ScatterEntropyFourthClosure(geometry, config, turbMatched);
   if ((iMesh == MESH_0) && config->GetGCL_Exact_P1()) SweptBoundaryResidual(geometry, config, turbMatched);
 }
 
@@ -3240,15 +3243,39 @@ void CEulerSolver::AddEntropyFourthClosureJacobian(const ESFourthClosureRecord& 
   addIdentity(k2, k, -weight);
 }
 
-void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config) {
+void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfig* config,
+                                               const CVariable* turbMatched) {
   const bool addJacobian = config->GetJST_ES4_Closure_Jacobian() && config->GetKind_TimeIntScheme() == EULER_IMPLICIT;
   const auto fixFactor = SU2_TYPE::GetValue(config->GetCent_Jac_Fix_Factor());
   const auto& w = nodes->ESFourthW;
   const auto& Wq = nodes->ESFourthWq;
   auto& buffer = ESFourthClosureBuffer;
-  if (size > 1) buffer.SetValZero();
+  auto& kBuffer = ESFourthClosureKBuffer;
+  if (size > 1) {
+    buffer.SetValZero();
+    if (turbMatched) kBuffer.SetValZero();
+  }
   BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
     auto& residual = size == 1 ? LinSysRes : buffer;
+    // 3c R2/R4: lift each oriented closure mass into both equations, including halo endpoints.
+    auto lift = [&](unsigned long i, unsigned long j, const su2double& mass) {
+      const auto kFlux = P1SSTMatched::PairKine(mass, turbMatched->GetSolution(i, 0), turbMatched->GetSolution(j, 0));
+      su2double diag_i, diag_j;
+      P1SSTMatched::PairKineDiag(mass, nodes->GetDensity(i), nodes->GetDensity(j), diag_i, diag_j);
+      residual(i, nVar - 1) += kFlux;
+      residual(j, nVar - 1) -= kFlux;
+      if (size == 1) {
+        P1KNodalRes[i] += kFlux;
+        P1KNodalRes[j] -= kFlux;
+        P1KNodalJac[i] += diag_i;
+        P1KNodalJac[j] += diag_j;
+      } else {
+        kBuffer(i, 0) += kFlux;
+        kBuffer(j, 0) -= kFlux;
+        kBuffer(i, 1) += diag_i;
+        kBuffer(j, 1) += diag_j;
+      }
+    };
     // Transpose the closure using the symmetry of each midpoint chord action.
     for (const auto& record : ESFourthClosure) {
       const auto b = record.row, k = record.near, k2 = record.far;
@@ -3261,6 +3288,7 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
           residual(b, v) -= f;
           residual(k, v) += f;
         }
+        if (turbMatched) lift(b, k, -(record.a * first[0]));
         continue;
       }
       JSTEntropyFourth::StateRow second;
@@ -3272,6 +3300,10 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
         residual(k, v) += f1 + f2;
         residual(k2, v) -= f2;
       }
+      if (turbMatched) {
+        lift(b, k, -(record.a * first[0]));
+        lift(k, k2, record.a * second[0]);
+      }
       if (addJacobian) {
         const auto a = SU2_TYPE::GetValue(record.a);
         AddEntropyFourthClosureJacobian(record, 2.0 * (a * a) * fixFactor);
@@ -3282,8 +3314,15 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
 
   if (size == 1) return;
   SumHaloToOwner(geometry, config, buffer);
+  if (turbMatched) SumHaloToOwner(geometry, config, kBuffer);
   SU2_OMP_FOR_STAT(omp_chunk_size)
-  for (auto i = 0ul; i < nPointDomain; ++i) LinSysRes.AddBlock(i, buffer.GetBlock(i));
+  for (auto i = 0ul; i < nPointDomain; ++i) {
+    LinSysRes.AddBlock(i, buffer.GetBlock(i));
+    if (turbMatched) {
+      P1KNodalRes[i] += kBuffer(i, 0);
+      P1KNodalJac[i] += kBuffer(i, 1);
+    }
+  }
   END_SU2_OMP_FOR
 }
 

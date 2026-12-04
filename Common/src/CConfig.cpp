@@ -6374,7 +6374,9 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
 }
 
 const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFourth, bool weakWall,
-                                             TURB_MODEL turbulence, bool closureJacobian) {
+                                            TURB_MODEL turbulence, bool closureJacobian, bool matchedSst,
+                                            bool entropyBoundary, bool standardFarfield, bool roughWall,
+                                            bool newtonKrylov) {
   if (closureJacobian && variant != ES4_VARIANT::CHORD_ROW_CLOSED)
     return "JST_ES4_CLOSURE_JACOBIAN: needs JST_ES4_VARIANT= CHORD_ROW_CLOSED.";
   if (variant == ES4_VARIANT::NONE) return nullptr;
@@ -6385,10 +6387,20 @@ const char* CConfig::GetJST_ES4_VariantError(ES4_VARIANT variant, bool entropyFo
     return "JST_ES4_VARIANT: REFERENCE_STATE_J requires laminar flow.";
   if (variant == ES4_VARIANT::LINEARIZED_STATE_MAP && turbulence != TURB_MODEL::NONE)
     return "JST_ES4_VARIANT: LINEARIZED_STATE_MAP requires laminar flow.";
-  // The chord row uses flow conservative variables without a turbulent-energy component.
-  if (IsES4ChordRow(variant) && turbulence != TURB_MODEL::NONE && turbulence != TURB_MODEL::SA)
-    return variant == ES4_VARIANT::CHORD_ROW_CLOSED ? "JST_ES4_VARIANT: CHORD_ROW_CLOSED requires laminar flow or SA."
-                                                   : "JST_ES4_VARIANT: CHORD_ROW requires laminar flow or SA.";
+  if (IsES4ChordRow(variant)) {
+    // 3c R3': keep the matched boundary lift and the smooth-wall k = 0 condition.
+    if (turbulence == TURB_MODEL::SST) {
+      if (!matchedSst) return "JST_ES4_VARIANT: CHORD_ROW and CHORD_ROW_CLOSED with SST require the matched P1 form.";
+      if (!entropyBoundary) return "JST_ES4_VARIANT: chord rows with SST need BC_ENTROPY_P1= YES.";
+      if (standardFarfield) return "JST_ES4_VARIANT: chord rows with SST need BC_ENTROPY_P1_STANDARD_FARFIELD= NO.";
+      if (roughWall) return "JST_ES4_VARIANT: chord rows with SST require smooth walls (no positive WALL_ROUGHNESS).";
+      if (newtonKrylov) return "JST_ES4_VARIANT: chord rows with SST need NEWTON_KRYLOV= NO.";
+      if (closureJacobian) return "JST_ES4_CLOSURE_JACOBIAN: unavailable with SST.";
+    } else if (turbulence != TURB_MODEL::NONE && turbulence != TURB_MODEL::SA) {
+      return variant == ES4_VARIANT::CHORD_ROW_CLOSED ? "JST_ES4_VARIANT: CHORD_ROW_CLOSED requires laminar flow or SA."
+                                                     : "JST_ES4_VARIANT: CHORD_ROW requires laminar flow or SA.";
+    }
+  }
   return nullptr;
 }
 
@@ -6822,8 +6834,13 @@ void CConfig::CheckP1FluxOptions() const {
           SU2_MPI::Error(name + "not available for the custom marker " + Marker_PyCustom[iMarker] + ".", CURRENT_FUNCTION);
     }
   }
-  if (const auto* error = GetJST_ES4_VariantError(JST_ES4_Variant, JST_Entropy_Fourth, JST_Weak_Wall_Diss,
-                                                  Kind_Turb_Model, JST_ES4_Closure_Jacobian))
+  bool roughWall = false;
+  if (IsES4ChordRow(JST_ES4_Variant) && Kind_Turb_Model == TURB_MODEL::SST) {
+    for (auto i = 0u; i < nRough_Wall; ++i) roughWall |= Roughness_Height[i] > 0.0;
+  }
+  if (const auto* error = GetJST_ES4_VariantError(
+          JST_ES4_Variant, JST_Entropy_Fourth, JST_Weak_Wall_Diss, Kind_Turb_Model, JST_ES4_Closure_Jacobian,
+          GetTke_Matched_P1(), BC_Entropy_P1, BC_Entropy_P1_Standard_FarField, roughWall, GetNewtonKrylov()))
     SU2_MPI::Error(error, CURRENT_FUNCTION);
   if (JST_Entropy_Fourth) {
     const string name = "JST_ENTROPY_FOURTH_DIFFERENCE: ";
