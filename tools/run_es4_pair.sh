@@ -66,10 +66,10 @@ if [[ $action == submit ]]; then
   script=$(realpath "$0")
   mkdir -p "$study/jobs/logs"
   sa_jobs=()
-  while read -r case mesh variant slots limit extra; do
+  while read -r case mesh variant slots limit _ role; do
     if [[ $campaign_arm ]]; then
       reference=
-      if [[ ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) && $extra == *" reference" ]]; then
+      if [[ ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) && $role == reference ]]; then
         reference=reference
       fi
       check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots" "$reference"

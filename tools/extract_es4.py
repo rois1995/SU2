@@ -1252,8 +1252,9 @@ def arm_record(run):
     arm = arm_row(run, "arm", mesh, variant)
     staged = is_staged_t4(run)
     if case in T4_MODELS:
-        # 3c R6': compare SST convergence and forces with the pinned E0/J1 arm.
-        roles = ("e0" if case == SST_CASE else "plain", "ablation")
+        roles = ("plain", "ablation")
+        if case == SST_CASE:
+            roles += ("e0",)
         if config.get("JST_ES4_VARIANT") == "CHORD_ROW_CLOSED":
             roles += ("chord",)
         references = (ramp_references(run, config, variant, arm, roles) if staged else
@@ -1360,13 +1361,13 @@ def export_campaign_arm(root, out):
     cases = {(row["key"], row["level"]) for row in rows}
     if all(row["es4_variant"] == "CHORD_ROW_CLOSED" for row in rows):
         closed_cases = {(row["key"], row["mesh"]) for row in rows}
-        mms = {((family, "simplex"), f"N{level}") for family in ("tri_blcurved_aligned", "mix_blcurved_aligned")
-               for level in (128, 256, 512)}
+        families = ("tri_blskew_counter", "tri_blcurved_aligned", "mix_blskew_counter", "mix_blcurved_aligned")
+        mms = {((family, "simplex"), f"N{level}") for family in families for level in (128, 256, 512)}
         plate = {(("T2_lam_plate", topology), "65x65") for topology in ("simplex", "original")}
         drag = {((case, topology), mesh) for case in t4_cases for topology in ("simplex", "original")
                 for mesh in T4_DRAG_MESHES}
         p1, p2 = closed_cases - drag, closed_cases & drag
-        complete_p1 = p1 in (set(), mms, plate, mms | plate) or (len(p1) == 14 and (mms | plate) <= p1)
+        complete_p1 = p1 in (set(), mms, plate, mms | plate)
         complete = len(closed_cases) == len(rows) and complete_p1 and (not p2 or p2 == drag)
     else:
         expected_count = 6 * len(t4_cases) if phase == "P2" else 14
