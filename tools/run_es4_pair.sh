@@ -62,17 +62,27 @@ check_arm_allocation() {
   fi
 }
 
+ramp_helper_path() {
+  local helper="$study/jobs/extract_es4.py"
+  if [[ ! -f $helper ]]; then helper="$(dirname -- "$(realpath "$0")")/extract_es4.py"; fi
+  realpath "$helper"
+}
+
 if [[ $action == submit ]]; then
   script=$(realpath "$0")
   mkdir -p "$study/jobs/logs"
   sa_jobs=()
+  ramp_helper=
   while read -r case mesh variant slots limit _ role; do
     if [[ $campaign_arm ]]; then
       reference=
-      if [[ ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) && $role == reference ]]; then
-        reference=reference
+      dir="$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}"
+      if [[ $case == T4_naca_a10 || $case == T4_naca_a10_sst ]]; then
+        if [[ $role == reference ]]; then reference=reference; fi
+        ramp_helper=${ramp_helper:-$(ramp_helper_path)}
+        python3 "$ramp_helper" --ramp check "$dir"
       fi
-      check_arm_allocation "$study/SimplexBL_Solver/$cases/$case/${variant}__${mesh}/config.cfg" "$slots" "$reference"
+      check_arm_allocation "$dir/config.cfg" "$slots" "$reference"
     fi
     hold=()
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
@@ -125,9 +135,7 @@ if [[ ( $case == T4_naca_a10 && $phase == P2 ) ||
       ( $campaign_arm && ( $case == T4_naca_a10 || $case == T4_naca_a10_sst ) ) ]]; then
   staged=yes
   # The stage chain lives in the campaign extractor (qsub runs this script from the SGE spool directory).
-  ramp_helper="$study/jobs/extract_es4.py"
-  if [[ ! -f $ramp_helper ]]; then ramp_helper="$(dirname -- "$(realpath "$0")")/extract_es4.py"; fi
-  ramp_helper=$(realpath "$ramp_helper")
+  ramp_helper=$(ramp_helper_path)
 fi
 manifest_row() {
   awk -v c="$case" -v m="$mesh" -v p="$variant" '
