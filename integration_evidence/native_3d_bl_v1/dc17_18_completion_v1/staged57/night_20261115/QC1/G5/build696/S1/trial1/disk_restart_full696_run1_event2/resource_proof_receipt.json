@@ -1,0 +1,29 @@
+{
+  "sampled_hwm_sum_bytes": 896667648,
+  "sampled_hwm_is_lower_bound": true,
+  "sampled_cpu_coverage": {
+    "passed": true,
+    "window_count": 13,
+    "gate_scope": "owned CFD session; user processes are observations only",
+    "window_min_seconds": 3.2790340192150325,
+    "window_max_seconds": 17.57799017499201,
+    "covered_seconds": 61.061883280053735,
+    "observed_seconds": 62.266588986851275,
+    "coverage_fraction": 0.9806524538054922,
+    "max_busy_processes": 2,
+    "busy_process_limit": 6,
+    "process_scope": "all /proc processes keyed by PID/start_ticks",
+    "window_method": "sample CPU ticks opportunistically; emit when accumulated interval reaches 3s; no added wait"
+  },
+  "gnu_time": {
+    "parsed": true,
+    "maxrss_kib": 158616,
+    "maxrss_bytes": 162422784,
+    "rank_count": 6,
+    "upper_bound_bytes": 974536704,
+    "time_exit_status": 0,
+    "method": "6 times largest GNU time descendant MaxRSS; kbytes converted by 1024"
+  },
+  "limit_bytes": 19999490048,
+  "classification": "passed_conservative_upper_bound"
+}
