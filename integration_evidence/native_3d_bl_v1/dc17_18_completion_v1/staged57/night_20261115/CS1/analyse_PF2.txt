@@ -1,0 +1,5 @@
+run_PF2: rows {'CS1_COLLAPSE': 15201, 'CS1_SPLITREF': 4268, 'CS1_LONG': 6056}
+  collapses round 0 (sampled 1/4): 3804; an endpoint made in this call 0.00; anisotropy p10/50/90 1.45 2.26 3.8; |cos(edge, long dir)| p10/50/90 0.237 0.792 0.978; share along long dir (|cos| > 0.8) 0.49
+  collapses round >= 1 (sampled 1/4): 11397; an endpoint made in this call 0.98; anisotropy p10/50/90 1.44 2.07 3.69; |cos(edge, long dir)| p10/50/90 0.195 0.787 0.981; share along long dir (|cos| > 0.8) 0.48
+  split refusals (sampled 1/4): 4268; by a spoke 1.00; worst/old p10/50/90 1.02 1.13 1.46; anisotropy 1.42 2 2.84; |cos(edge, long dir)| 0.107 0.505 0.888; |cos(spoke, long dir)| (spoke cases) 0.0847 0.403 0.824
+  long edges at the last pass end: 87; closed ring 0.00, surface 0.00, border 1.00, oversize 0.00, blocked 0.00; length 1.82 1.97 2.3; anisotropy 1.85 2.42 3.16; |cos(edge, long dir)| 0.0518 0.42 0.698

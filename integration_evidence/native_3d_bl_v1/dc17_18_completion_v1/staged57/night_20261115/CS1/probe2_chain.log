@@ -1,0 +1,20 @@
+CS1 probe 2 applied
+probe build rc=0
+sources restored clean
+restore rc=0
+restored test_driver 4dcdaa16efcab547 SU2_CFD e542615cdf2cc230
+build-696 shas verified
+PC2 rc=0 {"accepted":true,"seconds":614.51430377500003,"initial_cells":303359,"final_cells":545980,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 76074204a03d
+run_PC2: 614.5 s cells 545980 | entry q_bad 7948 j_bad 7763 | H 47 | engine quality r0 184.7 s | ladder {'0': {'trials': 15954, 'commits': 3155, 'q_removed': 2157, 'seconds': 50.2}, '1': {'trials': 5430, 'commits': 3409, 'q_removed': 5694, 'seconds': 127.4}, '2': {'trials': 15225, 'commits': 33, 'q_removed': 105, 'seconds': 1.3}} | core patch {'attempts': 1997, 'accepted': 69, 'opt_s_sum': 149.6} | moves {}
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC3/where_bad.py", line 35, in <module>
+    c = a[:, 1:4]
+        ~^^^^^^^^
+IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed
+PF2 rc=0 {"accepted":true,"seconds":401.25619039100002,"initial_cells":303359,"final_cells":371163,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 9288a3129ba1
+run_PF2: 401.3 s cells 371163 | entry q_bad 74 j_bad 70 | H 8 | engine quality r0 23.6 s | ladder {'0': {'trials': 440, 'commits': 100, 'q_removed': 23, 'seconds': 9.5}, '1': {'trials': 99, 'commits': 82, 'q_removed': 49, 'seconds': 15.6}, '2': {'trials': 149, 'commits': 1, 'q_removed': 2, 'seconds': 0.0}} | core patch {'attempts': 866, 'accepted': 101, 'opt_s_sum': 106.5} | moves {}
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC3/where_bad.py", line 35, in <module>
+    c = a[:, 1:4]
+        ~^^^^^^^^
+IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed
