@@ -9,7 +9,8 @@ Steps:
  2. Geometric tensor, the production BL wall cap rule (CBoundaryLayerMetric, BLM:2394-2404): along each principal direction
     eigenvalue (1.8 / chord)^2, chord = 2 sqrt(e (2R - e)), e = min(ADAP_HAUSD, R); so an edge of metric length 1.8 has
     chord height ADAP_HAUSD. Normal direction: variant 'aniso' keeps 1/hmax^2 (no normal demand); variant 'iso' uses the
-    largest tangential eigenvalue (isotropic size).
+    largest tangential eigenvalue (isotropic size); variant 'cyl' (user proposal) keeps
+    the two tangential sizes and uses the smaller one also away from the wall.
  3. M' = M intersected with G (simultaneous reduction, as CSolver::IntersectMetrics) where G is finer in some direction.
  4. Alauzet metric-space gradation (as gradeNativeMetric: transport M_j / (1 + log(hgrad) |dx|_Mj)^2, intersect, synchronous
     sweeps) with ADAP_HGRAD of the case (1.3), until no tensor changes.
@@ -206,6 +207,11 @@ def main(variant, out_path):
     n = in_vn[pts_g]
     if variant == 'iso':
         G = lam.max(1)[:, None, None] * np.eye(3)[None]
+    elif variant == 'cyl':
+        # User proposal 2026-12-04: the size away from the wall is the smaller of the two tangential sizes.
+        G = (lam[:, 0, None, None] * dirs[:, 0, :, None] * dirs[:, 0, None, :]
+             + lam[:, 1, None, None] * dirs[:, 1, :, None] * dirs[:, 1, None, :]
+             + lam.max(1)[:, None, None] * n[:, :, None] * n[:, None, :])
     else:
         G = (lam[:, 0, None, None] * dirs[:, 0, :, None] * dirs[:, 0, None, :]
              + lam[:, 1, None, None] * dirs[:, 1, :, None] * dirs[:, 1, None, :]
@@ -232,5 +238,5 @@ def main(variant, out_path):
 
 
 if __name__ == '__main__':
-    assert sys.argv[1] in ('aniso', 'iso')
+    assert sys.argv[1] in ('aniso', 'iso', 'cyl')
     main(sys.argv[1], sys.argv[2])
