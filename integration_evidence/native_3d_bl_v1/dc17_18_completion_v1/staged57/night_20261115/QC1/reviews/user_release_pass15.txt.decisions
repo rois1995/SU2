@@ -1,0 +1,4 @@
+2026-12-04 user decision (answer "2"): the G5 far-face coverage check (far_faces >= 1, far_refused >= 1) becomes a
+report. Reason: the G5 event-1 input reaches no far face (two S1 runs agree, 0/0); the far-face rule is exercised by
+the same reviewed code in the scratch replays (scratch_counters.json: far_faces 5, far_refused 1). All other gates
+unchanged. Failed runs kept: G5/build696/S1_failed1_stamp_regex, G5/build696/S1_failed2_far_coverage.

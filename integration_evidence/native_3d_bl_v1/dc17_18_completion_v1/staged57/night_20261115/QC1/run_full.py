@@ -506,8 +506,10 @@ def run(label, part):
                                                'streams': len(counted), 'failures': bad[:3]})
         far = closure_counters(case)
         summary['closure_counters'] = far
-        if far['far_faces'] < 1 or far['far_refused'] < 1:
-            raise E.FailedCheck('result', {'field': 'far-face rule not exercised (closure pass)', **far})
+        # User decision 2026-12-04 (answer "2"): the far-face counts of G5 are a REPORT. The G5 event-1 input reaches
+        # no far face (two S1 runs: 0 / 0); the rule is exercised by the same reviewed code in the scratch replays,
+        # sealed in scratch_counters.json (QS1/QS2: far_faces 5, far_refused 1).
+        far['kind'] = 'report only (user decision 2026-12-04); coverage evidence: scratch_counters.json'
         plan = schedule(case)
         summary['schedule'] = plan
         evidence.update({row['path']: row['sha256'] for row in plan['logs'].values()})
