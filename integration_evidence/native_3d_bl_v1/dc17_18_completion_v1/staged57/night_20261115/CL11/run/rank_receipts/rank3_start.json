@@ -1,0 +1,33 @@
+{
+  "rank": 3,
+  "world_size": 6,
+  "settings": {
+    "OMPI_MCA_osc": "pt2pt",
+    "OMPI_MCA_orte_tmpdir_base": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/run/mpi_tmp",
+    "SU2_NATIVE_GEOMETRY_WORK_TRACE": "0",
+    "SU2_NATIVE_FP3_PROBE": "0",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "TMPDIR": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp"
+  },
+  "nice": 19,
+  "child": {
+    "pid": 227141,
+    "state": "R",
+    "ppid": 227073,
+    "pgid": 227073,
+    "start_ticks": 187149569,
+    "comm": "SU2_CFD"
+  },
+  "wrapper": {
+    "pid": 227073,
+    "state": "R",
+    "ppid": 227067,
+    "pgid": 227073,
+    "start_ticks": 187149540,
+    "comm": "python3"
+  },
+  "started_utc": "2026-12-04T10:13:09.537511+00:00",
+  "exec": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD"
+}

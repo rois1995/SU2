@@ -400,3 +400,28 @@ Memory swap peak: 0B
 2026-12-04 11:12:55 END su2-qc1-g5s2-696 rc=0
 2026-12-04 11:12:55 START su2-qc1-cl11-696: python3 -B run_cl11.py launch
 Running as unit: su2-qc1-cl11-696.service; invocation ID: 484da723253e402886828828a9a2f0bc
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 1h 44min 55.052s
+CPU time consumed: 8h 19min 49.816s
+Memory peak: 256.0K
+Memory swap peak: 0B
+2026-12-04 12:57:50 END su2-qc1-cl11-696 rc=0
+2026-12-04 12:58:33 finish_cl11 rc=0: Report only: payloads equal to CL10: False; QC1 schedule on every rank and event: True.
+ok  focused tests: passed, test driver 696 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/fixtures.json)
+ok  serial fixture identity: passed, driver 696 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/serial_fixtures.json)
+ok  scoped standing set: passed, fingerprints, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/step1_scoped.json)
+ok  ZR2 2.3 census: no violation (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/zr2_patch_key_census.json)
+ok  G2/GQ prefix identity: passed, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/prefix_identity.json)
+ok  unchanged-path identity: 5 pairs, driver 696, saved cases unchanged (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/no_identity.json)
+ok  G5 S1: passed, part S1, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/G5/build696/S1/case_summary.json)
+ok  G5 S2: passed, part S2, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/G5/build696/S2/case_summary.json)
+ok  candidate: equals S1 and S2 files; two distinct runs; receipt digests (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/accepted_reference_candidate.json)
+ok  CL11 launch: build 696 binary, pinned run.cfg and inputs (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/run/launch.json)
+ok  CL11 validation: events 1-4 each, gates 1-7 passed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/run/validation.json)
+ok  CL11 report: CL11: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/reports/CL11_696.json)
+ok  CL11 logs: six complete rank logs rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/reports/CL11_696.json)
+ok  CL11 payloads: payload files of events 1-4 rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/reports/CL11_696.json)
+ok  CL11 binding: launch and terminal bound, post-run checks (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL11/run/binding.json)
+QC1 reference ADOPTED: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/accepted_reference.json
+2026-12-04 12:59:12 CHAIN DONE rc=0
