@@ -1,0 +1,17 @@
+8.44 7.70 6.23 5/4798 1021605
+rc=0
+{"accepted":true,"seconds":545.76623686199991,"initial_cells":303359,"final_cells":409992,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0}
+793bbc70871f
+run_PR15: 545.8 s cells 409992 | entry q_bad 57 j_bad 50 | H 17 | engine quality r0 77.4 s | ladder {'0': {'trials': 777, 'commits': 112, 'q_removed': 27, 'seconds': 9.0}, '1': {'trials': 249, 'commits': 104, 'q_removed': 40, 'seconds': 42.0}, '2': {'trials': 2401, 'commits': 6, 'q_removed': 9, 'seconds': 0.6}} | core patch {'attempts': 954, 'accepted': 106, 'opt_s_sum': 133.3} | moves {}
+run_PR15: engine-bad cells 58 (by rank {0: 14, 1: 5, 2: 2, 3: 5, 4: 11, 5: 21})
+  leading-edge strip (x - tan30 y < 0.01): 0.66; surface vertices >0: 0.76; target changed by the geometric size at the nearest point: 1.00
+  surface vertex count: {0: 14, 1: 44}
+  distance to the wing (m)    0.00184 0.00299 0.00417 0.00563 0.007 0.00849 0.00979
+  span y (m)                  0.00176 0.046 0.182 0.322 0.828 1.21 1.21
+  x - tan30 y (m)             -0.00158 -0.000618 0.000981 0.00336 0.0102 0.134 0.473
+  target anisotropy           1 1 1 1.39 1.72 1.82 2.95
+  shortest metric edge        0.0123 0.0141 0.0351 0.118 0.193 0.331 0.39
+  q / J                       0.0142 0.0337 0.0693 0.105 0.171 0.191 0.217 | 0.000903 0.00451 0.0124 0.0269 0.0436 0.0507 0.197
+  changed target (58): anisotropy p50 1.4, wing distance p50 0.00574, strip 0.66, surface 0.76
+
+[exited with code 0]
