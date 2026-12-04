@@ -1,0 +1,19 @@
+QC3 probe applied
+CS1 split prototype applied
+probe build rc=0
+sources restored clean
+restore rc=0
+restored test_driver 4dcdaa16efcab547 SU2_CFD e542615cdf2cc230
+build-696 shas verified
+SF1 rc=0 {"accepted":true,"seconds":462.85510055600002,"initial_cells":303359,"final_cells":370204,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 01fa0b0a060a
+run_SF1: 462.9 s cells 370204 | entry q_bad 63 j_bad 58 | H 5 | engine quality r0 28.1 s | ladder {'0': {'trials': 450, 'commits': 95, 'q_removed': 22, 'seconds': 7.8}, '1': {'trials': 121, 'commits': 94, 'q_removed': 33, 'seconds': 16.1}, '2': {'trials': 193, 'commits': 4, 'q_removed': 8, 'seconds': 0.2}} | core patch {'attempts': 861, 'accepted': 93, 'opt_s_sum': 109.0} | moves {}
+run_SF1: engine-bad cells 66 (by rank {0: 3, 1: 7, 2: 8, 3: 33, 4: 6, 5: 9})
+  leading-edge strip (x - tan30 y < 0.01): 0.76; surface vertices >0: 0.82; target changed by the geometric size at the nearest point: 0.00
+  surface vertex count: {0: 12, 1: 54}
+  distance to the wing (m)    0.000456 0.00164 0.00227 0.00327 0.00466 0.00691 0.00917
+SC1 rc=0 {"accepted":true,"seconds":1143.594978395,"initial_cells":303359,"final_cells":539544,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 9e576bccec3a
+run_SC1: 1143.6 s cells 539544 | entry q_bad 7274 j_bad 7071 | H 49 | engine quality r0 694.0 s | ladder {'0': {'trials': 16025, 'commits': 2941, 'q_removed': 2002, 'seconds': 70.5}, '1': {'trials': 5566, 'commits': 3465, 'q_removed': 5151, 'seconds': 186.8}, '2': {'trials': 17266, 'commits': 40, 'q_removed': 120, 'seconds': 3.5}} | core patch {'attempts': 1975, 'accepted': 63, 'opt_s_sum': 144.4} | moves {}
+run_SC1: engine-bad cells 7929 (by rank {0: 2015, 1: 2210, 2: 606, 3: 1267, 4: 583, 5: 1248})
+  leading-edge strip (x - tan30 y < 0.01): 0.91; surface vertices >0: 0.03; target changed by the geometric size at the nearest point: 1.00
+  surface vertex count: {0: 7669, 1: 260}
+  distance to the wing (m)    0.00107 0.00309 0.00415 0.00578 0.00769 0.00967 0.0206
