@@ -3203,3 +3203,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   bad_union). Rev 10 answers [P9-1..2]. Codex pass 10 running.
 - 2026-12-05 Codex pass 10: Blockers 2 (B-only split rule; worst-case rule for disagreeing repeats). Rev 11 answers
   [P10-1..2]. Codex pass 11 running.
+- 2026-12-05 Codex pass 11: Blocker 1 (combined variant also needs the hand-over long-edge rule). Rev 12 answers
+  [P11-1]. Codex pass 12 running.
