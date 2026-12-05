@@ -33,6 +33,17 @@ run_AB_today_2: valid=True mesh=c1250903c50b U=48 S=3 S_pre=3 E=0 core_debt=36 c
     partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
     ladder: seeds=66 zero_debt=0 ineligible=858 oversize=2 dropped_full=0 entries_left=222 deferred_dropped=0 cand[move,opt,topo,fine]=[239, 328, 90, 1] acc=[37, 19, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[43, 152, 54, 0, 0, 0, 0, 353] cap_hit=1 seconds_max=1.77
   AB/today: pair_ok=True worst U=48 S=3 E=0
+run_ABp_today_1: valid=True mesh=8bfd06a962b2 U=48 S=3 S_pre=3 E=0 core_debt=36 core_long=0 q_bad=46 j_bad=46 geometry_bad=6 quality_s=15.6 native_s=302.6
+    attribution={'core_bad_survivor': 32, 'engine_made': 16} owner_changed=25 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=66 zero_debt=0 ineligible=897 oversize=2 dropped_full=0 entries_left=222 deferred_dropped=0 cand[move,opt,topo,fine]=[264, 357, 0, 0] acc=[40, 21, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[46, 109, 62, 0, 0, 0, 0, 343] cap_hit=1 seconds_max=2.11
+run_ABp_today_2: valid=True mesh=8bfd06a962b2 U=48 S=3 S_pre=3 E=0 core_debt=36 core_long=0 q_bad=46 j_bad=46 geometry_bad=6 quality_s=14.6 native_s=311.1
+    attribution={'core_bad_survivor': 32, 'engine_made': 16} owner_changed=25 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=66 zero_debt=0 ineligible=897 oversize=2 dropped_full=0 entries_left=222 deferred_dropped=0 cand[move,opt,topo,fine]=[264, 357, 0, 0] acc=[40, 21, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[46, 109, 62, 0, 0, 0, 0, 343] cap_hit=1 seconds_max=2.11
+  ABp/today: pair_ok=True worst U=48 S=3 E=0
 
 ==== sensor cyl ====
 run_0_cyl_1: valid=True mesh=76074204a03d U=8702 S=3659 S_pre=3644 E=1401 core_debt=1156 core_long=1401 q_bad=7948 j_bad=7763 geometry_bad=20 quality_s=129.4 native_s=429.0
@@ -64,9 +75,20 @@ run_AB_cyl_2: valid=True mesh=f7cd20cb9f01 U=8691 S=3570 S_pre=3559 E=1306 core_
     partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
     ladder: seeds=1156 zero_debt=0 ineligible=2134 oversize=31 dropped_full=0 entries_left=4968 deferred_dropped=0 cand[move,opt,topo,fine]=[250, 471, 498, 0] acc=[3, 6, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[18, 132, 16, 0, 0, 0, 341, 703] cap_hit=1 seconds_max=2.51
   AB/cyl: pair_ok=True worst U=8691 S=3570 E=1306
+run_ABp_cyl_1: valid=True mesh=dc713bcfd1dc U=8714 S=3556 S_pre=3556 E=1304 core_debt=1140 core_long=1304 q_bad=7982 j_bad=7765 geometry_bad=23 quality_s=143.8 native_s=447.9
+    attribution={'core_bad_survivor': 116, 'engine_made': 8598} owner_changed=78 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=1156 zero_debt=0 ineligible=2175 oversize=32 dropped_full=0 entries_left=4932 deferred_dropped=0 cand[move,opt,topo,fine]=[343, 720, 0, 0] acc=[4, 9, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[18, 6, 19, 0, 0, 0, 406, 601] cap_hit=1 seconds_max=3.77
+run_ABp_cyl_2: valid=True mesh=dc713bcfd1dc U=8714 S=3556 S_pre=3556 E=1304 core_debt=1140 core_long=1304 q_bad=7982 j_bad=7765 geometry_bad=23 quality_s=139.0 native_s=458.4
+    attribution={'core_bad_survivor': 116, 'engine_made': 8598} owner_changed=78 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=1156 zero_debt=0 ineligible=2175 oversize=32 dropped_full=0 entries_left=4932 deferred_dropped=0 cand[move,opt,topo,fine]=[343, 720, 0, 0] acc=[4, 9, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[18, 6, 19, 0, 0, 0, 406, 601] cap_hit=1 seconds_max=4.10
+  ABp/cyl: pair_ok=True worst U=8714 S=3556 E=1304
 
 ==== 5.3 go rule (worst case of repeats) ====
 A only: pairs=True base=True strict S,E today=True -> PASS
-A+B: topology+fine commits over all AB runs = 0, cap hit = True; exact variant = AB (ABp pairs still needed)
-AB: base=True strict S,E today=True U today <= half QC1=False B adds value over A=False -> fail
+A+B: topology+fine commits over all AB runs = 0, cap hit = True; exact variant = ABp
+ABp: base=False strict S,E today=True U today <= half QC1=False B adds value over A=False -> fail
 DECISION (5.3 step 2): stage A only (its own item, same gates).

@@ -3212,3 +3212,14 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
 - 2026-12-05 20:35 PORT1 prototype (helper): scratch files N/PORT1/apply_port1.py, CNativeLocalCore3DLadder.inc,
   port1_chain.sh, port1_run.sh, run_replay.py (QC3 copy), analyse.py. Probe compiled once (dry build); full chain
   (apply -> build -> save test_driver_port1 -> restore -> rebuild -> build-696 shas) running.
+- 2026-12-05 21:00 PORT1 prototype: chain OK (probe test_driver_port1 5265e1b578c724c2; restored, build-696 shas
+  verified). Smoke AB/today valid (U 48, S 3, E 0). Variant 0 = QC1 mesh 9288a3129ba1 (same as QC3 P1), U 78, S 34,
+  E 31, attribution 62 core-bad survivors + 16 engine-made. Matrix (0/A/AB x today/cyl x2) running.
+- 2026-12-05 22:35 PORT1 prototype: matrix done, 16 valid runs (0/A/AB/ABp x today/cyl x2), every pair same mesh
+  sha and U. Worst U/S/E: QC1 today 78/34/31, cyl 8702/3659/1401; A today 78/3/0, cyl 8690/3547/1308; AB today
+  48/3/0, cyl 8691/3570/1306; ABp today 48/3/0, cyl 8714/3556/1304. Topology+fine rungs: 0 commits, 400 cap hit
+  -> ABp is the exact A+B variant; it fails (today U 48 > 39, cyl U 8714 > 8702). A passes base + strict S,E.
+  5.3 DECISION step 2: stage A only (own item, same gates). B-only pair not needed (step 3 only if A fails).
+  Observations: AB/cyl engine stage-0 quality ran 317 windows vs 41 (A), native 669 s vs ~450 s (ABp/cyl not);
+  A/cyl Part A split 122 of 917 long edges (735 refused, 534 blocked); 16 today engine-made bad cells in all
+  variants. Production sources clean; build-696 shas re-verified. Evidence N/PORT1/results.txt.
