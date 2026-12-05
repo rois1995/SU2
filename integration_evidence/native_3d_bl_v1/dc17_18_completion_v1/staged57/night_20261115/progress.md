@@ -3201,3 +3201,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   reduction; standalone A must not raise bad_union). Rev 9 answers [P8-1..3]. Codex pass 9 running.
 - 2026-12-05 Codex pass 9: Blockers 2 (split count = terminal length_splits of the engine call; B must beat A-only on
   bad_union). Rev 10 answers [P9-1..2]. Codex pass 10 running.
+- 2026-12-05 Codex pass 10: Blockers 2 (B-only split rule; worst-case rule for disagreeing repeats). Rev 11 answers
+  [P10-1..2]. Codex pass 11 running.
