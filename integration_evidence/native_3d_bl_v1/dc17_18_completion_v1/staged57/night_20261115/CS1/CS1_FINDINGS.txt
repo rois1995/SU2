@@ -1,0 +1,25 @@
+CS1 findings (2026-12-04, closed by the user's choice 1; no production change)
+
+Question: why does the new core leave long edges, and why does the old engine get bad cells, on the stretched
+curvature target (cyl) while today's target is almost clean?
+
+Measured:
+1. Length measure: the core and the engine measure metric edge length the same way (no disagreement).
+2. Split point: metric-midpoint split instead of the physical midpoint. Today's target: bad cells to the engine
+   74 -> 63, H 8 -> 5. Cyl target: no change (7,948 bad cells, rank-0 long edges at hand-over 2,127). Not the cause.
+3. Probe (print-only, meshes identical to the references):
+   - after the first split round, 99 % of the collapses remove a point made in the same call (split/collapse churn);
+     collapses never make a long edge;
+   - every split refusal comes from the spoke rule (each new edge must be shorter than the old edge);
+   - cyl: 2,305 long edges at the last pass end, 66 % interior closed rings; today's target: 87, all at the rank border.
+4. Longest-edge-path splitting (LEPP): no gain on either target. Only 948 of 16,034 paths found a longer neighbour.
+
+Cause (supported by 3 and 4): the spoke rule together with the AVERAGED endpoint tensor at the new point. Where the
+target size changes fast (near the wall, stretched target), the averaged tensor makes some new spokes measure longer
+than the old edge, so the split is refused and the edge stays long. The old engine then splits these edges with its
+own rules and makes the bad cells it later has to repair.
+
+Not tested (candidate for a design): give the new point its real target tensor (sampled from the background metric /
+the donor cells) instead of the average of the two ends, and judge the spoke rule with that tensor. Needs a design
+and a Codex direction review before a prototype.
+Commits: 3ec2e2393c, b7f6add23b, 082fad89d5. Build 696 restored and verified.
