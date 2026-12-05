@@ -3199,3 +3199,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   Part A needs its own staging rule). Rev 8 answers [P7-1..3]. Codex pass 8 running.
 - 2026-12-05 Codex pass 8: Blockers 3 (released fine retry vs epoch; combined variant must keep a strict split
   reduction; standalone A must not raise bad_union). Rev 9 answers [P8-1..3]. Codex pass 9 running.
+- 2026-12-05 Codex pass 9: Blockers 2 (split count = terminal length_splits of the engine call; B must beat A-only on
+  bad_union). Rev 10 answers [P9-1..2]. Codex pass 10 running.
