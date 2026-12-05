@@ -3191,3 +3191,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   [P3-1..5]. Codex pass 4 running.
 - 2026-12-05 Codex pass 4: Blockers 2 (ladder on the same PatchRepair instance to keep the contact index; fine-retry
   trigger at queue drain). Pass-3 items resolved. Rev 5 answers [P4-1..2]. Codex pass 5 running.
+- 2026-12-05 Codex pass 5: Blockers 2 (waiting capacity retry blocks the fine sweep; go rule must apply to the pruned
+  ladder if rungs are dropped). Rev 6 answers [P5-1..2]. Codex pass 6 running.
