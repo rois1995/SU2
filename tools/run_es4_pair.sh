@@ -97,7 +97,7 @@ if [[ $action == submit ]]; then
       check_arm_allocation "$dir/config.cfg" "$slots" "$role"
     fi
     hold=()
-    if [[ $p3 ]]; then hold=(-h u); fi
+    if [[ $p3 ]]; then hold=(-h); fi
     if [[ $phase == P2 && $case == T4_naca_a10_sst ]]; then
       ((${#sa_jobs[@]} > 0)) || { echo "SA jobs must precede SST in the manifest" >&2; exit 1; }
       hold=(-hold_jid "$(IFS=,; echo "${sa_jobs[*]}")")
