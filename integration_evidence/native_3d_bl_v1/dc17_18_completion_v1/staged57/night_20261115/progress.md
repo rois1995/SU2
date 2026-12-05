@@ -3189,3 +3189,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
 - 2026-12-05 Codex pass 3: Blockers 5 (core id snapshot for attribution, queue overflow/fine rule, surface mobility
   predicate, staging path + one tensor for new points, global long-edge count). Pass-2 items resolved. Rev 4 answers
   [P3-1..5]. Codex pass 4 running.
+- 2026-12-05 Codex pass 4: Blockers 2 (ladder on the same PatchRepair instance to keep the contact index; fine-retry
+  trigger at queue drain). Pass-3 items resolved. Rev 5 answers [P4-1..2]. Codex pass 5 running.
