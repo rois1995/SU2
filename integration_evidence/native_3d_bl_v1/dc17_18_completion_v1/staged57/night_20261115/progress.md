@@ -3186,3 +3186,6 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   Plan rev 2 answers all [P1-1..8] (rev 1 copy kept on disk, not in git). Codex pass 2 running.
 - 2026-12-05 Codex pass 2: Blockers 4 (queue generation via recycled stamps, queue memory bound, which quality_entry
   census, attribution classes). Pass-1 items resolved. Plan rev 3 answers [P2-1..4]. Codex pass 3 running.
+- 2026-12-05 Codex pass 3: Blockers 5 (core id snapshot for attribution, queue overflow/fine rule, surface mobility
+  predicate, staging path + one tensor for new points, global long-edge count). Pass-2 items resolved. Rev 4 answers
+  [P3-1..5]. Codex pass 4 running.
