@@ -3193,3 +3193,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   trigger at queue drain). Pass-3 items resolved. Rev 5 answers [P4-1..2]. Codex pass 5 running.
 - 2026-12-05 Codex pass 5: Blockers 2 (waiting capacity retry blocks the fine sweep; go rule must apply to the pruned
   ladder if rungs are dropped). Rev 6 answers [P5-1..2]. Codex pass 6 running.
+- 2026-12-05 Codex pass 6: Blockers 2 (capacity refusal defers only the rung; star bound before demand recompute).
+  Rev 7 answers [P6-1..2]. Codex pass 7 running.
