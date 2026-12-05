@@ -3197,3 +3197,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   Rev 7 answers [P6-1..2]. Codex pass 7 running.
 - 2026-12-05 Codex pass 7: Blockers 3 (deferred-rung release after any commit; stuck-cell test counts absent keys;
   Part A needs its own staging rule). Rev 8 answers [P7-1..3]. Codex pass 8 running.
+- 2026-12-05 Codex pass 8: Blockers 3 (released fine retry vs epoch; combined variant must keep a strict split
+  reduction; standalone A must not raise bad_union). Rev 9 answers [P8-1..3]. Codex pass 9 running.
