@@ -33,6 +33,7 @@
 #include "common.hpp"
 #include "../../../numerics/flow/p1_sst_matched.hpp"
 #include "../../../numerics/flow/jst_entropy_fourth.hpp"
+#include "../../../numerics/flow/entropy_budget_terms.hpp"
 #include "../../../variables/CEulerVariable.hpp"
 #include "../../../../../Common/include/geometry/CGeometry.hpp"
 
@@ -71,6 +72,7 @@ protected:
   const bool esBlend;
   const bool sweptFlux;
   const bool gridEntropy;  /*!< \brief GRID_ENTROPY_P1, ALE terms of the entropy methods (P1_ALE.md, section 10). */
+  const bool entropyBudget;
   const bool weakWallDiss; /*!< \brief JST_WEAK_WALL_DISSIPATION, eps4 = 0 on edges that leave a weak no-slip wall. */
   const su2double stretchParam = 0.3;
   const CVariable* const tkeVars; /*!< \brief SST turbulence variables (k is part of the total energy), else nullptr. */
@@ -98,6 +100,7 @@ protected:
     esBlend(edgeForm && config.GetEdge_Form_ES_Blend()),
     sweptFlux((edgeForm || projDiss) && config.GetGCL_Exact_P1()),
     gridEntropy((edgeForm || projDiss) && config.GetDynamic_Grid() && config.GetGrid_Entropy_P1()),
+    entropyBudget(iMesh == MESH_0 && config.GetEntropy_Budget_Diagnostic()),
     weakWallDiss(iMesh == MESH_0 && config.GetJST_Weak_Wall_Diss()),
     tkeVars(config.GetKind_Turb_Model() == TURB_MODEL::SST ? findTurbVars(args...) : nullptr),
     matchedK(iMesh == MESH_0 && config.GetTke_Matched_P1() && (tkeVars != nullptr)),
@@ -451,8 +454,13 @@ public:
 
     const auto derived = static_cast<const Derived*>(this);
 
+    // ENTROPY_BUDGET_DIAGNOSTIC: copy F_c and the JST operands used in the residual.
+    using Tap = EntropyBudgetTerms::EdgeTap;
+    auto* taps = entropyBudget ? &solution.EntropyBudgetEdge : nullptr;
+    if (taps) storeEdgeRow(iEdge, updateMask, Tap::Central, flux, *taps);
+    Double fourthMass = 0.0;
     derived->finalizeFlux(flux, jac_i, jac_j, implicit, rArea, projVel, avgV, V,
-                          diffU, iPoint, jPoint, geometry, solution, rUnitNormal, iEdge);
+                          diffU, iPoint, jPoint, geometry, solution, rUnitNormal, taps, iEdge, updateMask, fourthMass);
 
     /*--- Matched k: mdot k_up with the final mass flux (stored below for the SST k convection), and the Jacobian
      * L(k_up) Jhat T(k) of the hat Jacobian (D1), before the viscous terms whose Jacobian is already w.r.t. U. ---*/
@@ -465,7 +473,14 @@ public:
       } else {
         kUp = P1SSTMatched::KUpwind(flux(0), kM_i, kM_j);
       }
-      flux(nVar-1) += kUp * flux(0);
+      const Double kFlux = kUp * flux(0);
+      flux(nVar-1) += kFlux;
+      if (taps) {
+        VectorDbl<2> kine;
+        kine(0) = kFlux;
+        kine(1) = kUp * fourthMass;
+        storeEdgeRow(iEdge, updateMask, Tap::TotalK(nVar), kine, *taps);
+      }
       if (implicit) {
         P1SSTMatched::TransformJacobian(nVar, jac_i, kUp, kM_i);
         P1SSTMatched::TransformJacobian(nVar, jac_j, kUp, kM_j);
@@ -474,8 +489,11 @@ public:
 
     /*--- Add the contributions from the base class (static decorator). ---*/
 
+    VectorDbl<nVar> viscousOperand;
+    auto* viscousTap = Base::nPrimVar != 0 && taps && !edgeForm ? &viscousOperand : nullptr;
     Base::viscousTerms(iEdge, iPoint, jPoint, avgV, V, solution_, geometry,
-                       config, area, unitNormal, implicit, flux, jac_i, jac_j);
+                       config, area, unitNormal, implicit, flux, jac_i, jac_j, viscousTap);
+    if (viscousTap) storeEdgeRow(iEdge, updateMask, Tap::Viscous(nVar), viscousOperand, *taps);
 
     /*--- Stop preaccumulation. ---*/
 
@@ -540,7 +558,10 @@ private:
                                      const CEulerVariable& solution, const CPair<PrimVarType>& V,
                                      const VectorDbl<nVar>& diffU, const Double& lambda, const Double& eps2,
                                      const Double& eps2Jac, bool implicit, VectorDbl<nVar>& flux,
-                                     MatrixDbl<nVar>& jac_i, MatrixDbl<nVar>& jac_j) const {
+                                     MatrixDbl<nVar>& jac_i, MatrixDbl<nVar>& jac_j, su2activematrix* tap,
+                                     const Double& updateMask, Double& fourthMass) const {
+    VectorDbl<nVar> fourth;
+    if (tap) for (auto v = 0u; v < nVar; ++v) fourth(v) = 0.0;
     for (size_t v = 0; v < nVar; ++v) flux(v) += (eps2 * diffU(v)) * lambda;
     Double dissip_i = fixFactor * eps2Jac * lambda;
     Double dissip_j = -fixFactor * eps2Jac * lambda;
@@ -572,6 +593,7 @@ private:
           const auto contribution = JSTEntropyFourth::ChordCouplingFlux(
               nDim, gamma, a[lane], s_ij[lane], s_ji[lane], w_i.data(), w_j.data(), Wq_i.data(), Wq_j.data());
           for (auto v = 0u; v < nVar; ++v) flux(v)[lane] += contribution[v];
+          if (tap) for (auto v = 0u; v < nVar; ++v) fourth(v)[lane] = contribution[v];
         }
       } else if (directed) {
         JSTEntropyFourth::AddDirectedCouplingFlux(nVar, a, a_j, s_ij, s_ji, gatherVariables<nVar>(iPoint, nodal),
@@ -594,6 +616,10 @@ private:
         dissip_i = fixFactor * (eps2Jac * lambda + d_i);
         dissip_j = -fixFactor * (eps2Jac * lambda + d_j);
       }
+    }
+    if (tap) {
+      storeEdgeRow(iEdge, updateMask, EntropyBudgetTerms::EdgeTap::Fourth(nVar), fourth, *tap);
+      fourthMass = fourth(0);
     }
     if (implicit) {
       scalarDissipationJacobian(V.i, gamma, dissip_i, jac_i, Base::getTke(iPoint));
@@ -633,7 +659,11 @@ public:
                                 const CGeometry& geometry,
                                 const CEulerVariable& solution,
                                 const VectorDbl<nDim>&,
-                                const Int& iEdge, Ts&...) const {
+                                su2activematrix* tap,
+                                const Int& iEdge,
+                                const Double& updateMask,
+                                Double& fourthMass,
+                                Ts&...) const {
 
     Double lambda = abs(projVel) + avgV.speedSound()*area;
     lambda = correctedSpectralRadius(iPoint, jPoint, lambda, stretchParam, solution);
@@ -669,10 +699,18 @@ public:
 
     /*--- Update flux and Jacobians with dissipation terms. ---*/
 
+    if (tap) {
+      VectorDbl<3> operands;
+      operands(0) = eps2;
+      operands(1) = entropyFourth ? Double(0.0) : eps4;
+      operands(2) = lambda;
+      storeEdgeRow(iEdge, updateMask, 0, operands, *tap);
+    }
+
     if (entropyFourth) {
       const bool legacyJacobian = JSTEntropyFourth::UsesLegacyJacobian(es4Variant);
       AddEntropyFourth(iEdge, iPoint, jPoint, solution, V, diffU, lambda, eps2, eps2Jac,
-                       implicit && !legacyJacobian, flux, jac_i, jac_j);
+                       implicit && !legacyJacobian, flux, jac_i, jac_j, tap, updateMask, fourthMass);
       if (implicit && legacyJacobian) AddLegacyJacobian(iPoint, jPoint, V, lambda, eps2Jac, eps4, ni, nj, jac_i, jac_j);
       return;
     }
@@ -689,7 +727,6 @@ public:
     for (size_t iVar = 0; iVar < nVar; ++iVar) {
       flux(iVar) += (eps2*diffU(iVar) - eps4*(lapl_i(iVar)-lapl_j(iVar))) * lambda;
     }
-
     if (implicit) AddLegacyJacobian(iPoint, jPoint, V, lambda, eps2Jac, eps4, ni, nj, jac_i, jac_j);
   }
 };

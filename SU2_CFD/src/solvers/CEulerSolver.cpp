@@ -27,6 +27,7 @@
 
 #include <cstring>
 #include "../../include/solvers/CEulerSolver.hpp"
+#include "../../include/solvers/CEntropyBudget.hpp"
 #include "../../include/variables/CNSVariable.hpp"
 #include "../../../Common/include/toolboxes/geometry_toolbox.hpp"
 #include "../../../Common/include/toolboxes/printing_toolbox.hpp"
@@ -375,6 +376,18 @@ CEulerSolver::CEulerSolver(CGeometry *geometry, CConfig *config,
   }
 
   if (iMesh == MESH_0) {
+    if (config->GetEntropy_Budget_Diagnostic()) {
+      EntropyBudget = std::make_unique<CEntropyBudget>(*geometry, *config, *nodes, LinSysRes);
+      const bool edgeViscous = navier_stokes && !config->GetVisc_P1_Entropy();
+      using Tap = EntropyBudgetTerms::EdgeTap;
+      auto width = edgeViscous ? Tap::Fourth(nVar) : Tap::Viscous(nVar);
+      if (config->GetJST_Entropy_Fourth()) width = Tap::TotalK(nVar);
+      if (config->GetTke_Matched_P1()) width = Tap::FourthK(nVar) + 1;
+      nodes->EntropyBudgetEdge.resize(geometry->GetnEdge(), width) = su2double(0.0);
+      if (ESFourthVariant == ES4_VARIANT::CHORD_ROW_CLOSED)
+        ESFourthClosureBudgetBuffer.Initialize(nPoint, nPointDomain,
+                                               CEntropyBudget::CLOSURE_PARTS * nVar + 1);
+    }
     nodes->NonPhysicalEdgeCounter.resize(geometry->GetnEdge()) = 0;
     if (config->GetEdge_Form_P1() && config->GetEdge_Form_ES_Blend()) {
       nodes->EdgeBlendLambda.resize(geometry->GetnEdge()) = su2double(0.0);
@@ -2145,7 +2158,7 @@ void CEulerSolver::PrepareP1SplitPairs(const CGeometry& geometry, bool meanDiss,
 void CEulerSolver::AddEntropyFourthPair(unsigned long pair, unsigned long i, unsigned long k, su2double* flux,
                                        bool implicit, const P1PairJST::Params& par, const su2double* normal, su2double share,
                                        const su2double* shareFactor, su2double (*jac_i)[P1PairJST::MAX_NVAR],
-                                       su2double (*jac_k)[P1PairJST::MAX_NVAR]) const {
+                                       su2double (*jac_k)[P1PairJST::MAX_NVAR], su2double* fourth) const {
   const su2double a = ESFourthPairWeight(pair);
   const bool legacyJacobian = JSTEntropyFourth::UsesLegacyJacobian(ESFourthVariant);
   if (a == 0.0 && (!implicit || !legacyJacobian)) return;
@@ -2159,6 +2172,7 @@ void CEulerSolver::AddEntropyFourthPair(unsigned long pair, unsigned long i, uns
       const auto& Wq = nodes->ESFourthWq;
       const auto chord = JSTEntropyFourth::ChordCouplingFlux(nDim, Gamma, a, s_ik, s_ki, w[i], w[k], Wq[i], Wq[k]);
       for (auto v = 0u; v < nVar; ++v) flux[v] += chord[v];
+      if (fourth) std::copy_n(chord.data(), nVar, fourth);
     } else {
       JSTEntropyFourth::AddCouplingFlux(nVar, a, s_ik, s_ki, nodal[i], nodal[k], flux);
     }
@@ -2203,13 +2217,19 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
     if (turbMatched && (iVar == nDim + 1)) U -= nodes->GetDensity(iPoint) * tke(iPoint);
     return U;
   };
-  auto addPairKine = [&](unsigned long iPoint, unsigned long kPoint, su2double* flux) {
-    const su2double kFlux = P1SSTMatched::PairKine(flux[0], tke(iPoint), tke(kPoint));
+  auto addPairKine = [&](unsigned long iPoint, unsigned long kPoint, su2double* flux,
+                         su2double fourthMass = 0.0, su2double* lift = nullptr) {
+    su2double faceK;
+    const su2double kFlux = P1SSTMatched::PairKine(flux[0], tke(iPoint), tke(kPoint), lift ? &faceK : nullptr);
     su2double diag_i = 0.0, diag_k = 0.0;
     P1SSTMatched::PairKineDiag(flux[0], nodes->GetDensity(iPoint), nodes->GetDensity(kPoint), diag_i, diag_k);
     flux[nDim + 1] += kFlux;
     if (geometry->nodes->GetDomain(iPoint)) { P1KNodalRes[iPoint] += kFlux; P1KNodalJac[iPoint] += diag_i; }
     if (geometry->nodes->GetDomain(kPoint)) { P1KNodalRes[kPoint] -= kFlux; P1KNodalJac[kPoint] += diag_k; }
+    if (lift) {
+      lift[0] = kFlux;
+      lift[1] = faceK * fourthMass;
+    }
   };
 
   /*--- Convective flux of a point through an area vector, added with a factor. ---*/
@@ -2281,6 +2301,7 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
     auto jstNode = [&](unsigned long iPoint) {
       return JSTNode(*geometry, iPoint, meanDiss, jst.weakWall, turbMatched, !entropyFourth);
     };
+    auto* budget = GetEntropyBudget();
     BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
       if (useCache) {
         PrepareP1SplitPairs(*geometry, meanDiss, alignedDiss);
@@ -2299,6 +2320,9 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
           addFlux(iPoint, splitNormal[iSplit], 0.5, flux);
           addFlux(kPoint, splitNormal[iSplit], 0.5, flux);
         }
+        // ENTROPY_BUDGET_DIAGNOSTIC: copy F_c before adding the pair dissipation.
+        su2double central[MAXNVAR], chi[2] = {}, fourth[MAXNVAR] = {}, lift[2] = {};
+        if (budget) std::copy_n(flux, nVar, central);
         su2double dissJac_i[P1PairJST::MAX_NVAR][P1PairJST::MAX_NVAR] = {};
         su2double dissJac_k[P1PairJST::MAX_NVAR][P1PairJST::MAX_NVAR] = {};
         if (pairDiss) {
@@ -2313,19 +2337,22 @@ void CEulerSolver::SplitEdgeResidual(const CGeometry *geometry, const CConfig *c
             const auto& Ni = P1SplitJSTNodes[iPoint];
             const auto& Nk = P1SplitJSTNodes[kPoint];
             P1PairJST::AddPairDissipation(nDim, jst, Ni, Nk, dissNormal, flux, implicit, dissJac_i, dissJac_k,
-                                         share, cachedPair ? &cachedPair->shareFactor : nullptr, false);
+                                         share, cachedPair ? &cachedPair->shareFactor : nullptr, false,
+                                         budget ? chi : nullptr);
             AddEntropyFourthPair(iSplit, iPoint, kPoint, flux, implicit, jst, dissNormal, share,
-                                 cachedPair ? &cachedPair->shareFactor : nullptr, dissJac_i, dissJac_k);
+                                 cachedPair ? &cachedPair->shareFactor : nullptr, dissJac_i, dissJac_k,
+                                 budget ? fourth : nullptr);
           } else if (cachedPair) {
             P1PairJST::AddPairDissipation(nDim, jst, P1SplitJSTNodes[iPoint], P1SplitJSTNodes[kPoint], dissNormal,
-                                         flux, implicit, dissJac_i, dissJac_k, share, &cachedPair->shareFactor);
+                                         flux, implicit, dissJac_i, dissJac_k, share, &cachedPair->shareFactor, true, budget ? chi : nullptr);
           } else {
             P1PairJST::AddPairDissipation(nDim, jst, jstNode(iPoint), jstNode(kPoint), dissNormal, flux, implicit,
-                                         dissJac_i, dissJac_k, share);
+                                         dissJac_i, dissJac_k, share, nullptr, true, budget ? chi : nullptr);
           }
         }
         const su2double massFlux = flux[0];
-        if (turbMatched) addPairKine(iPoint, kPoint, flux);
+        if (turbMatched) addPairKine(iPoint, kPoint, flux, fourth[0], budget ? lift : nullptr);
+        if (budget) budget->TapPair(iSplit, central, chi, fourth, lift[0], lift[1]);
         if (geometry->nodes->GetDomain(iPoint)) LinSysRes.AddBlock(iPoint, flux);
         if (geometry->nodes->GetDomain(kPoint)) LinSysRes.SubtractBlock(kPoint, flux);
 
@@ -3185,6 +3212,7 @@ void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConf
   const auto& w = nodes->ESFourthW;
   auto& nodal = nodes->ESFourthNodal;
   auto& buffer = ESFourthClosureBuffer;
+  auto* budget = GetEntropyBudget();
   if (size > 1) buffer.SetValZero();
   BEGIN_SU2_OMP_SAFE_GLOBAL_ACCESS {
     for (const auto& record : ESFourthClosure) {
@@ -3195,13 +3223,21 @@ void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConf
       // On one rank, add directly to preserve the original summation order.
       auto* row = size == 1 ? nodal[i] : buffer.GetBlock(i);
       if (k2 == nPoint) {
-        for (auto v = 0u; v < nVar; ++v) row[v] += record.a * first[v];
+        for (auto v = 0u; v < nVar; ++v) {
+          const su2double increment = record.a * first[v];
+          row[v] += increment;
+          if (budget && size == 1) budget->TapClosureInner(i, v, increment);
+        }
         continue;
       }
       JSTEntropyFourth::StateRow second;
       for (auto v = 0u; v < nVar; ++v) second[v] = w(k, v) - w(k2, v);
       JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
-      for (auto v = 0u; v < nVar; ++v) row[v] += record.a * (first[v] + second[v]);
+      for (auto v = 0u; v < nVar; ++v) {
+        const su2double increment = record.a * (first[v] + second[v]);
+        row[v] += increment;
+        if (budget && size == 1) budget->TapClosureInner(i, v, increment);
+      }
     }
   }
   END_SU2_OMP_SAFE_GLOBAL_ACCESS
@@ -3211,7 +3247,10 @@ void CEulerSolver::AddEntropyFourthClosureNodal(CGeometry* geometry, const CConf
   SumHaloToOwner(geometry, config, buffer);
   SU2_OMP_FOR_STAT(omp_chunk_size)
   for (auto i = 0ul; i < nPointDomain; ++i)
-    for (auto v = 0u; v < nVar; ++v) nodal(i, v) += buffer(i, v);
+    for (auto v = 0u; v < nVar; ++v) {
+      nodal(i, v) += buffer(i, v);
+      if (budget) budget->TapClosureInner(i, v, buffer(i, v));
+    }
   END_SU2_OMP_FOR
 }
 
@@ -3251,6 +3290,11 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
   const auto& Wq = nodes->ESFourthWq;
   auto& buffer = ESFourthClosureBuffer;
   auto& kBuffer = ESFourthClosureKBuffer;
+  auto* budget = GetEntropyBudget();
+  auto& tap = ESFourthClosureBudgetBuffer;
+  using Budget = CEntropyBudget;
+  const auto kColumn = Budget::CLOSURE_PARTS * nVar;
+  if (budget) tap.SetValZero();
   if (size > 1) {
     buffer.SetValZero();
     if (turbMatched) kBuffer.SetValZero();
@@ -3269,6 +3313,10 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
         P1KNodalRes[j] -= kFlux;
         P1KNodalJac[i] += diag_i;
         P1KNodalJac[j] += diag_j;
+        if (budget) {
+          tap(i, kColumn) += kFlux;
+          tap(j, kColumn) -= kFlux;
+        }
       } else {
         kBuffer(i, 0) += kFlux;
         kBuffer(j, 0) -= kFlux;
@@ -3283,23 +3331,39 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
       std::copy_n(Wq[b], nVar, first.begin());
       JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[b], w[k], first);
       if (k2 == nPoint) {
+        double production = 0.0;
         for (auto v = 0u; v < nVar; ++v) {
           const auto f = record.a * first[v];
           residual(b, v) -= f;
           residual(k, v) += f;
+          if (budget) {
+            tap(b, Budget::W2C * nVar + v) -= f;
+            tap(k, Budget::W2C * nVar + v) += f;
+            production += SU2_TYPE::GetValue(w(b, v) * f - w(k, v) * f);
+          }
         }
+        if (budget) budget->TapClosureRecord(Budget::W2C, production);
         if (turbMatched) lift(b, k, -(record.a * first[0]));
         continue;
       }
       JSTEntropyFourth::StateRow second;
       std::copy_n(Wq[b], nVar, second.begin());
       JSTEntropyFourth::ApplyMidpointChord(nDim, Gamma, w[k], w[k2], second);
+      double production = 0.0;
       for (auto v = 0u; v < nVar; ++v) {
         const auto f1 = record.a * first[v], f2 = record.a * second[v];
+        const su2double middle = f1 + f2;
         residual(b, v) -= f1;
-        residual(k, v) += f1 + f2;
+        residual(k, v) += middle;
         residual(k2, v) -= f2;
+        if (budget) {
+          tap(b, v) -= f1;
+          tap(k, v) += middle;
+          tap(k2, v) -= f2;
+          production += SU2_TYPE::GetValue(w(b, v) * f1 - w(k, v) * middle + w(k2, v) * f2);
+        }
       }
+      if (budget) budget->TapClosureRecord(Budget::B, production);
       if (turbMatched) {
         lift(b, k, -(record.a * first[0]));
         lift(k, k2, record.a * second[0]);
@@ -3312,18 +3376,29 @@ void CEulerSolver::ScatterEntropyFourthClosure(CGeometry* geometry, const CConfi
   }
   END_SU2_OMP_SAFE_GLOBAL_ACCESS
 
-  if (size == 1) return;
-  SumHaloToOwner(geometry, config, buffer);
-  if (turbMatched) SumHaloToOwner(geometry, config, kBuffer);
-  SU2_OMP_FOR_STAT(omp_chunk_size)
-  for (auto i = 0ul; i < nPointDomain; ++i) {
-    LinSysRes.AddBlock(i, buffer.GetBlock(i));
-    if (turbMatched) {
-      P1KNodalRes[i] += kBuffer(i, 0);
-      P1KNodalJac[i] += kBuffer(i, 1);
+  if (size > 1) {
+    SumHaloToOwner(geometry, config, buffer);
+    if (turbMatched) SumHaloToOwner(geometry, config, kBuffer);
+    SU2_OMP_FOR_STAT(omp_chunk_size)
+    for (auto i = 0ul; i < nPointDomain; ++i) {
+      LinSysRes.AddBlock(i, buffer.GetBlock(i));
+      if (turbMatched) {
+        P1KNodalRes[i] += kBuffer(i, 0);
+        P1KNodalJac[i] += kBuffer(i, 1);
+      }
     }
+    END_SU2_OMP_FOR
   }
-  END_SU2_OMP_FOR
+  if (!budget) return;
+  // Keep the diagnostic reverse sum after the solver's flow and k buffers.
+  if (size > 1) SumHaloToOwner(geometry, config, tap);
+  SU2_OMP_SAFE_GLOBAL_ACCESS(
+    for (auto i = 0ul; i < nPointDomain; ++i) {
+      budget->TapClosureOuter(i, Budget::B, tap.GetBlock(i));
+      budget->TapClosureOuter(i, Budget::W2C, tap.GetBlock(i) + nVar);
+      if (turbMatched) budget->TapClosureK(i, size == 1 ? tap(i, kColumn) : kBuffer(i, 0));
+    }
+  )
 }
 
 void CEulerSolver::SetEntropyFourthNodal(CGeometry* geometry, const CConfig* config) {
@@ -3403,6 +3478,7 @@ void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* 
   const bool match = ESFourthVariant == ES4_VARIANT::DIAGONAL_MATCH;
   const bool reference = ESFourthVariant == ES4_VARIANT::REFERENCE_STATE_J;
   const bool chord = IsES4ChordRow(ESFourthVariant);
+  auto* budget = chord ? GetEntropyBudget() : nullptr;
   const bool conservativeRow = chord || ESFourthVariant == ES4_VARIANT::LINEARIZED_STATE_MAP;
   if (reference) {
     SU2_OMP_SAFE_GLOBAL_ACCESS(ESFourthReference = EntropyFourthReferenceState(*geometry);)
@@ -3411,6 +3487,7 @@ void CEulerSolver::FinishEntropyFourthNodal(CGeometry* geometry, const CConfig* 
   /*--- Apply the chosen state map to the owner rows before publishing q to the halos. ---*/
   SU2_OMP_FOR_STAT(omp_chunk_size)
   for (auto i = 0ul; i < nPointDomain; ++i) {
+    if (budget) budget->TapES4Row(i, nodal[i]);
     if (conservativeRow) {
       JSTEntropyFourth::ApplyConservativeStateMap(nDim, Gamma, P1SplitJSTNodes[i].vel, nodal[i]);
     } else {
@@ -7429,6 +7506,7 @@ void CEulerSolver::Evaluate_ObjFunc(const CConfig *config, CSolver**) {
 void CEulerSolver::BC_Far_Field(CGeometry *geometry, CSolver **solver_container, CNumerics *conv_numerics,
                                 CNumerics *visc_numerics, CConfig *config, unsigned short val_marker) {
   SU2_ZONE_SCOPED
+  auto* budget = GetEntropyBudget();
 
   unsigned short iDim;
   unsigned long iVertex, iPoint, Point_Normal;
@@ -7857,6 +7935,8 @@ void CEulerSolver::BC_Far_Field(CGeometry *geometry, CSolver **solver_container,
 
         auto residual = visc_numerics->ComputeResidual(config);
         LinSysRes.SubtractBlock(iPoint, residual);
+        // ENTROPY_BUDGET_DIAGNOSTIC: copy the physical far-field viscous flux.
+        if (budget) budget->TapFarViscous(val_marker, iVertex, residual.residual);
 
         /*--- Viscous Jacobian contribution for implicit integration ---*/
 

@@ -235,16 +235,23 @@ template <class Matrix>
 inline void AddPairDissipation(unsigned short nDim, const Params& par, const Node& Ni, const Node& Nk,
                                const su2double* normal, su2double* flux, bool implicit, Matrix& jac_i, Matrix& jac_k,
                                su2double share = 1.0, const su2double* shareFactor = nullptr,
-                               bool laplacianFourth = true) {
+                               bool laplacianFourth = true, su2double* chiOut = nullptr) {
   const unsigned short nVar = nDim + 2;
   /*--- Only an edge projection can vanish (n_ik perpendicular to e_ik): no term, and the stretching factor
    * (Lambda/lambda)^0.3 is not defined at lambda = 0. EDGE_FORM_P1_MIXED_DISS_MEAN scales the corrected radius by
    * pi^0.3 (ShareFactor); the nodal data of Ni and Nk are already the pi-weighted ones. ---*/
   const su2double radius = SpectralRadius(nDim, Ni, Nk, normal);
-  if (radius == 0.0) return;
+    if (radius == 0.0) {
+    if (chiOut) chiOut[0] = chiOut[1] = 0.0;
+    return;
+  }
   const su2double lambda = SharedRadius(radius, Ni, Nk, share, shareFactor);
   const Coefficients eps = DissipationCoefficients(par, Ni, Nk);
 
+  if (chiOut) {
+    chiOut[0] = eps.eps2 * lambda;
+    chiOut[1] = laplacianFourth ? eps.eps4 * lambda : su2double(0.0);
+  }
   if (!laplacianFourth) {
     for (auto v = 0u; v < nVar; ++v) flux[v] += (eps.eps2 * (Ni.diss[v] - Nk.diss[v])) * lambda;
     if (implicit) {

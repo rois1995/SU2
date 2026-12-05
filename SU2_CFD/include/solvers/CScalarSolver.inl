@@ -30,6 +30,7 @@
 #include "../../../Common/include/parallelization/omp_structure.hpp"
 #include "../../../Common/include/toolboxes/geometry_toolbox.hpp"
 #include "../../include/solvers/CScalarSolver.hpp"
+#include "CEntropyBudget.hpp"
 #include "../../include/variables/CFlowVariable.hpp"
 
 template <class VariableType>
@@ -687,6 +688,10 @@ void CScalarSolver<VariableType>::ImplicitEuler_Iteration(CGeometry* geometry, C
   SU2_ZONE_SCOPED
 
   PrepareImplicitIteration(geometry, solver_container, config);
+  using Budget = CEntropyBudget;
+  const bool hash = config->GetTke_Matched_P1() && this == solver_container[TURB_SOL] &&
+                    Budget::HashEnabled(*config, geometry->GetMGLevel());
+  if (hash) { SU2_OMP_SAFE_GLOBAL_ACCESS(Budget::PrintHash(Budget::HashPhase::ImplicitRhs, *config, *this, true);) }
 
   /*--- Solve or smooth the linear system. ---*/
 
@@ -706,6 +711,7 @@ void CScalarSolver<VariableType>::ImplicitEuler_Iteration(CGeometry* geometry, C
   END_SU2_OMP_SAFE_GLOBAL_ACCESS
 
   CompleteImplicitIteration(geometry, solver_container, config);
+  if (hash) { SU2_OMP_SAFE_GLOBAL_ACCESS(Budget::PrintHash(Budget::HashPhase::Solution, *config, *this, true);) }
 }
 
 template <class VariableType>

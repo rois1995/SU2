@@ -67,6 +67,7 @@ protected:
   vector<ESFourthClosureRecord> ESFourthClosure;
   CSysVector<su2double> ESFourthClosureBuffer;
   CSysVector<su2double> ESFourthClosureKBuffer;
+  CSysVector<su2double> ESFourthClosureBudgetBuffer;
   static void CommPointData(CGeometry* geometry, const CConfig* config, su2double* data, unsigned short count);
   static void SumHaloToOwner(CGeometry* geometry, const CConfig* config, CSysVector<su2double>& data);
   su2double EntropyFourthTrueEdgeRadius(const CGeometry& geometry, unsigned long edge,
@@ -110,7 +111,8 @@ protected:
   void AddEntropyFourthPair(unsigned long pair, unsigned long i, unsigned long k, su2double* flux, bool implicit,
                             const P1PairJST::Params& par, const su2double* normal, su2double share,
                             const su2double* shareFactor, su2double (*jac_i)[P1PairJST::MAX_NVAR],
-                            su2double (*jac_k)[P1PairJST::MAX_NVAR]) const;
+                            su2double (*jac_k)[P1PairJST::MAX_NVAR], su2double* fourth = nullptr) const;
+  std::unique_ptr<CEntropyBudget> EntropyBudget;
 
   /*! \brief Cache the four block refs, pi^0.3 and projected normal in split-pair order (bitwise target). */
   void PrepareP1SplitPairs(const CGeometry& geometry, bool meanDiss, bool alignedDiss);
@@ -612,6 +614,8 @@ public:
    * \brief Destructor of the class.
    */
   ~CEulerSolver(void) override;
+
+  CEntropyBudget* GetEntropyBudget() override { return EntropyBudget.get(); }
 
   /*!
    * \brief Compute the pressure at the infinity.

@@ -93,8 +93,10 @@ inline su2double FaceKine(const su2double& m, const su2double& kNode, const su2d
  *        the k flux k_up m of the mass flux m from i to k, added to the energy row of the pair and, as the same number,
  *        to the SST k row (+ at i, - at k).
  */
-inline su2double PairKine(const su2double& m, const su2double& k_i, const su2double& k_k) {
-  return KUpwind(m, k_i, k_k) * m;
+inline su2double PairKine(const su2double& m, const su2double& k_i, const su2double& k_k, su2double* faceK = nullptr) {
+  const auto kUp = KUpwind(m, k_i, k_k);
+  if (faceK) *faceK = kUp;
+  return kUp * m;
 }
 
 /*!

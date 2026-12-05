@@ -124,6 +124,7 @@ class CEulerVariable : public CFlowVariable {
   su2activematrix ESFourthW;            /*!< \brief Endpoint entropy variables, including halos. */
   su2activematrix ESFourthWq;           /*!< \brief CHORD_ROW applies W to the exchanged q at each endpoint. */
   su2activematrix ESFourthNodal;        /*!< \brief Owner q_i, S_i and optional diagonal factor. */
+  mutable su2activematrix EntropyBudgetEdge; /*!< \brief Masked JST operands, central and optional viscous flux. */
 
   /*!
    * \brief EDGE_FORM_P1_MIXED_DISS_MEAN: neighbour weight of each node on the pair graph (true edges and split pairs
