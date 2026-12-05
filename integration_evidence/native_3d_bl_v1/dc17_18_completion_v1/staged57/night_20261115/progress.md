@@ -3195,3 +3195,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   ladder if rungs are dropped). Rev 6 answers [P5-1..2]. Codex pass 6 running.
 - 2026-12-05 Codex pass 6: Blockers 2 (capacity refusal defers only the rung; star bound before demand recompute).
   Rev 7 answers [P6-1..2]. Codex pass 7 running.
+- 2026-12-05 Codex pass 7: Blockers 3 (deferred-rung release after any commit; stuck-cell test counts absent keys;
+  Part A needs its own staging rule). Rev 8 answers [P7-1..3]. Codex pass 8 running.
