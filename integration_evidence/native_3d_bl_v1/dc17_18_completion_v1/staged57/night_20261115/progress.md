@@ -3181,3 +3181,6 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
 - Order: prototype on frozen replays (today + cyl) first; go only if engine-bad at hand-over falls >= 50 % today and
   does not rise on cyl.
 - Next: Codex direction review pass 1 running -> N/PORT1/reviews/codex_review_port1_pass1.md.
+- 2026-12-05 Codex pass 1: Blockers 8 (focus gathering best effort, split edge set, ladder decision/geometry, operators
+  must be private proposals, queue determinism, memory charge, explicit enablement, prototype metric/attribution).
+  Plan rev 2 answers all [P1-1..8] (rev 1 copy kept on disk, not in git). Codex pass 2 running.
