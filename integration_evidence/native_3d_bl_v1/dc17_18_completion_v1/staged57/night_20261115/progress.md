@@ -3207,3 +3207,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   [P11-1]. Codex pass 12 running.
 - 2026-12-05 Codex pass 12: Blocker 1 (B-only lacked the hand-over long-edge rule). Rev 13 rewrites 5.3 as one
   rule for all variants (U, S, E base rule + extras). Codex pass 13 running.
+- 2026-12-05 Codex pass 13: No blocker: release (plan rev 13, sha in reviews/plan_pass13.sha256). Prototype started
+  (helper agent): scratch patch, one probe binary (SU2_NATIVE_PORT1=0/A/AB/B/ABp/Bp), matrix 0/A/AB x today/cyl x2.
