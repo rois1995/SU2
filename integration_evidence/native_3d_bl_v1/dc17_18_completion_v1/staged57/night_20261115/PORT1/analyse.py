@@ -10,6 +10,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 RANKS = 6
+PREFIX = re.compile(r'\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4}<std(?:out|err)>:')
 SENSORS = ('today', 'cyl')
 VARIANTS = ('0', 'A', 'AB', 'ABp', 'B', 'Bp')
 
@@ -22,7 +23,15 @@ def fields(line):
 
 def rank_lines(case, rank):
     path = case / 'rank_output' / '1' / f'rank.{rank}' / 'stdout'
-    return path.read_text(errors='replace').splitlines() if path.exists() else []
+    if not path.exists():
+        return []
+    # mpirun --timestamp-output can insert its prefix inside a row that was written in two chunks: drop those.
+    lines = []
+    for line in path.read_text(errors='replace').splitlines():
+        head = PREFIX.match(line)
+        start = head.end() if head else 0
+        lines.append(line[:start] + PREFIX.sub('', line[start:]))
+    return lines
 
 
 def read_pairs(paths):

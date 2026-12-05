@@ -1,0 +1,72 @@
+PORT1 prototype results (analyse.py). U = summed bad_union at the first stage-0 quality_entry census;
+S = summed terminal length_splits of the stage-0 engine invocation (S_pre = up to the census);
+E = deduplicated engine-measure long edges at the pre-split hand-over; core_long = core-measure long edges
+at the pass-6 exit (not comparable with E). Attribution: core_bad_survivor / core_good_flagged / engine_made.
+
+==== sensor today ====
+run_0_today_1: valid=True mesh=9288a3129ba1 U=78 S=34 S_pre=34 E=31 core_debt=66 core_long=31 q_bad=74 j_bad=70 geometry_bad=6 quality_s=20.2 native_s=313.6
+    attribution={'core_bad_survivor': 62, 'engine_made': 16} owner_changed=42 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1178 long_marked=0
+run_0_today_2: valid=True mesh=9288a3129ba1 U=78 S=34 S_pre=34 E=31 core_debt=66 core_long=31 q_bad=74 j_bad=70 geometry_bad=6 quality_s=20.3 native_s=314.2
+    attribution={'core_bad_survivor': 62, 'engine_made': 16} owner_changed=42 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1178 long_marked=0
+  0/today: pair_ok=True worst U=78 S=34 E=31
+run_A_today_1: valid=True mesh=3ef2a8ae6d40 U=78 S=3 S_pre=3 E=0 core_debt=66 core_long=0 q_bad=74 j_bad=70 geometry_bad=6 quality_s=17.0 native_s=315.3
+    attribution={'core_bad_survivor': 62, 'engine_made': 16} owner_changed=58 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=0 zero_debt=0 ineligible=0 oversize=0 dropped_full=0 entries_left=0 deferred_dropped=0 cand[move,opt,topo,fine]=[0, 0, 0, 0] acc=[0, 0, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[0, 0, 0, 0, 0, 0, 0, 0] cap_hit=0 seconds_max=0.00
+run_A_today_2: valid=True mesh=3ef2a8ae6d40 U=78 S=3 S_pre=3 E=0 core_debt=66 core_long=0 q_bad=74 j_bad=70 geometry_bad=6 quality_s=16.9 native_s=313.1
+    attribution={'core_bad_survivor': 62, 'engine_made': 16} owner_changed=58 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=0 zero_debt=0 ineligible=0 oversize=0 dropped_full=0 entries_left=0 deferred_dropped=0 cand[move,opt,topo,fine]=[0, 0, 0, 0] acc=[0, 0, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[0, 0, 0, 0, 0, 0, 0, 0] cap_hit=0 seconds_max=0.00
+  A/today: pair_ok=True worst U=78 S=3 E=0
+run_AB_today_1: valid=True mesh=c1250903c50b U=48 S=3 S_pre=3 E=0 core_debt=36 core_long=0 q_bad=46 j_bad=46 geometry_bad=6 quality_s=15.1 native_s=312.9
+    attribution={'core_bad_survivor': 32, 'engine_made': 16} owner_changed=26 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=66 zero_debt=0 ineligible=858 oversize=2 dropped_full=0 entries_left=222 deferred_dropped=0 cand[move,opt,topo,fine]=[239, 328, 90, 1] acc=[37, 19, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[43, 152, 54, 0, 0, 0, 0, 353] cap_hit=1 seconds_max=1.77
+run_AB_today_2: valid=True mesh=c1250903c50b U=48 S=3 S_pre=3 E=0 core_debt=36 core_long=0 q_bad=46 j_bad=46 geometry_bad=6 quality_s=15.0 native_s=310.9
+    attribution={'core_bad_survivor': 32, 'engine_made': 16} owner_changed=26 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=1840 long_marked=90
+    partA: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 other=0
+    ladder: seeds=66 zero_debt=0 ineligible=858 oversize=2 dropped_full=0 entries_left=222 deferred_dropped=0 cand[move,opt,topo,fine]=[239, 328, 90, 1] acc=[37, 19, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[43, 152, 54, 0, 0, 0, 0, 353] cap_hit=1 seconds_max=1.77
+  AB/today: pair_ok=True worst U=48 S=3 E=0
+
+==== sensor cyl ====
+run_0_cyl_1: valid=True mesh=76074204a03d U=8702 S=3659 S_pre=3644 E=1401 core_debt=1156 core_long=1401 q_bad=7948 j_bad=7763 geometry_bad=20 quality_s=129.4 native_s=429.0
+    attribution={'core_bad_survivor': 122, 'engine_made': 8580} owner_changed=92 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=4950 long_marked=0
+run_0_cyl_2: valid=True mesh=76074204a03d U=8702 S=3659 S_pre=3644 E=1401 core_debt=1156 core_long=1401 q_bad=7948 j_bad=7763 geometry_bad=20 quality_s=134.0 native_s=434.1
+    attribution={'core_bad_survivor': 122, 'engine_made': 8580} owner_changed=92 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=4950 long_marked=0
+  0/cyl: pair_ok=True worst U=8702 S=3659 E=1401
+run_A_cyl_1: valid=True mesh=a885a3a89b2b U=8690 S=3547 S_pre=3537 E=1308 core_debt=1156 core_long=1308 q_bad=7965 j_bad=7748 geometry_bad=17 quality_s=136.3 native_s=441.3
+    attribution={'core_bad_survivor': 121, 'engine_made': 8569} owner_changed=105 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=0 zero_debt=0 ineligible=0 oversize=0 dropped_full=0 entries_left=0 deferred_dropped=0 cand[move,opt,topo,fine]=[0, 0, 0, 0] acc=[0, 0, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[0, 0, 0, 0, 0, 0, 0, 0] cap_hit=0 seconds_max=0.00
+run_A_cyl_2: valid=True mesh=a885a3a89b2b U=8690 S=3547 S_pre=3537 E=1308 core_debt=1156 core_long=1308 q_bad=7965 j_bad=7748 geometry_bad=17 quality_s=135.4 native_s=457.7
+    attribution={'core_bad_survivor': 121, 'engine_made': 8569} owner_changed=105 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=0 zero_debt=0 ineligible=0 oversize=0 dropped_full=0 entries_left=0 deferred_dropped=0 cand[move,opt,topo,fine]=[0, 0, 0, 0] acc=[0, 0, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[0, 0, 0, 0, 0, 0, 0, 0] cap_hit=0 seconds_max=0.00
+  A/cyl: pair_ok=True worst U=8690 S=3547 E=1308
+run_AB_cyl_1: valid=True mesh=f7cd20cb9f01 U=8691 S=3570 S_pre=3559 E=1306 core_debt=1148 core_long=1306 q_bad=7970 j_bad=7731 geometry_bad=27 quality_s=374.8 native_s=671.2
+    attribution={'core_bad_survivor': 119, 'engine_made': 8572} owner_changed=88 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=1156 zero_debt=0 ineligible=2134 oversize=31 dropped_full=0 entries_left=4968 deferred_dropped=0 cand[move,opt,topo,fine]=[250, 471, 498, 0] acc=[3, 6, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[18, 132, 16, 0, 0, 0, 341, 703] cap_hit=1 seconds_max=2.52
+run_AB_cyl_2: valid=True mesh=f7cd20cb9f01 U=8691 S=3570 S_pre=3559 E=1306 core_debt=1148 core_long=1306 q_bad=7970 j_bad=7731 geometry_bad=27 quality_s=373.9 native_s=667.2
+    attribution={'core_bad_survivor': 119, 'engine_made': 8572} owner_changed=88 engine_made_with_snapshot_centroid=0
+    focus_sent(all rounds)=7113 long_marked=953
+    partA: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 other=0
+    ladder: seeds=1156 zero_debt=0 ineligible=2134 oversize=31 dropped_full=0 entries_left=4968 deferred_dropped=0 cand[move,opt,topo,fine]=[250, 471, 498, 0] acc=[3, 6, 0, 0] ref[geometry,shape,count,size,measure,capacity,screen,proposal]=[18, 132, 16, 0, 0, 0, 341, 703] cap_hit=1 seconds_max=2.51
+  AB/cyl: pair_ok=True worst U=8691 S=3570 E=1306
+
+==== 5.3 go rule (worst case of repeats) ====
+A only: pairs=True base=True strict S,E today=True -> PASS
+A+B: topology+fine commits over all AB runs = 0, cap hit = True; exact variant = AB (ABp pairs still needed)
+AB: base=True strict S,E today=True U today <= half QC1=False B adds value over A=False -> fail
+DECISION (5.3 step 2): stage A only (its own item, same gates).
