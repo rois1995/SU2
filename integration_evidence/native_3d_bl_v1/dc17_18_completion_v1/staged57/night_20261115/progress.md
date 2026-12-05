@@ -3205,3 +3205,5 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   [P10-1..2]. Codex pass 11 running.
 - 2026-12-05 Codex pass 11: Blocker 1 (combined variant also needs the hand-over long-edge rule). Rev 12 answers
   [P11-1]. Codex pass 12 running.
+- 2026-12-05 Codex pass 12: Blocker 1 (B-only lacked the hand-over long-edge rule). Rev 13 rewrites 5.3 as one
+  rule for all variants (U, S, E base rule + extras). Codex pass 13 running.
