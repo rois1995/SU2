@@ -87,6 +87,9 @@ struct ContactContext;
 enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
 CollapseProbe FP3Probe();
 double NodalMargin(const OwnedCell& row);
+/*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
+ *  that Mesh::Length gives the same edge inside a pass). */
+double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b);
 
 struct CoreOptions {
   bool memory = true;
@@ -111,6 +114,9 @@ struct CoreOptions {
   // QC1 2.5: before the optimizer, each patch seed tries surface edge flips, then surface-vertex moves (set with the
   // closure, i.e. patch repair on more than one rank, in every pass that runs patches).
   bool surface_rungs = false;
+  // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
+  // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
+  bool port1_split = false;
   std::unordered_set<uint64_t>* patch_memo = nullptr;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
@@ -287,6 +293,16 @@ struct SurfaceTrialStep {
   size_t pending_points = 0, pending_traces = 0, pending_erased = 0, local_splits = 0;
 };
 
+/*! PORT1A print-only counters of the closure-pass splits (row NATIVE3D_LOCAL_PORT1, R11). No decision reads them. */
+struct Port1SplitCounters {
+  // The split sweeps: split evaluations, accepted splits, and the refusals of Split by reason (spoke = an added edge
+  // not shorter than the split edge, positivity = an invalid cell, other = topology, memory, numeric or shape).
+  size_t split_tried = 0, split_done = 0, spoke = 0, positivity = 0, split_other = 0;
+  // The long edges left to the engine after the sweeps, by the first reason that keeps them out of the sweeps: the
+  // edge is physical, its ring is still distributed over ranks, its ring is blocked, or its split was refused.
+  size_t left_physical = 0, left_border = 0, left_blocked = 0, left_refused = 0;
+};
+
 struct PassStats : SweepCounters {
   SurfaceCounters surface;
   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
@@ -302,6 +318,7 @@ struct PassStats : SweepCounters {
   size_t four_surface_cells = 0;
   CapCounters caps;
   PatchCounters patch;
+  Port1SplitCounters port1;
   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
   bool limit = false;
@@ -377,12 +394,15 @@ ShiftStats ShiftBorders(World& world, Owned& owned, const BorderMeeting& meeting
  *  points that partner ranks pull. Collective; every rank makes the same calls, also with no bad cell. */
 struct FocusStats {
   size_t bad = 0, pull = 0;
+  size_t long_marked = 0;  // PORT1A (print-only): meeting points marked only as ends of long edges
   ShiftStats shift;
 };
 /*! exchange_ceiling: TEST ONLY (fixture), never set in production; a lower value on one rank refuses the focus
- *  exchange on every rank. */
+ *  exchange on every rank.
+ *  pull_long (PORT1A, PORT1 plan 2.1 step 1): the round also marks the border points that end a long edge of an owned
+ *  cell, so the cells around long border edges move to one rank when no other mark competes (best effort). */
 FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
-                        size_t exchange_ceiling = SIZE_MAX);
+                        size_t exchange_ceiling = SIZE_MAX, bool pull_long = false);
 
 /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
 class Mesh {
@@ -546,6 +566,8 @@ class Mesh {
   void MarkChanged(CellRow& row, uint32_t stamp);
   int32_t SaveBindings(const std::array<FacetBinding, 4>& binding);
   size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
+  void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   std::vector<PhysicalFace> PhysicalFaces() const;
   SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
   std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;

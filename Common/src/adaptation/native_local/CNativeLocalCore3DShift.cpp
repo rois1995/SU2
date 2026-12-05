@@ -305,9 +305,28 @@ class FocusAllocationGuard {
  private:
   std::new_handler previous_;
 };
+
+/*! PORT1A (PORT1 plan 2.1 step 1): marks each meeting point that ends an edge of this owned row longer than LongEdge
+ *  (the core length from the row's two nodal tensors). Returns the number of points that were not marked before. */
+size_t MarkLongEdgeEnds(const OwnedCell& row, const BorderMeeting& meeting, std::vector<bool>& pulled) {
+  size_t marked = 0;
+  for (unsigned a = 0; a < 4; ++a)
+    for (unsigned b = a + 1; b < 4; ++b) {
+      if (!(NodalEdgeLength(row, a, b) > LongEdge)) continue;
+      for (const unsigned end : {a, b}) {
+        const auto* point = meeting.Find(row.cell.v[end].id);
+        if (!point) continue;
+        const size_t index = point - meeting.points.data();
+        marked += !pulled[index];
+        pulled[index] = true;
+      }
+    }
+  return marked;
+}
 }  // namespace
 
-FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling) {
+FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
+                        bool pull_long) {
   if (world.size == 1) return {};
   using transfer_memory::Add;
   using transfer_memory::Bytes;
@@ -319,8 +338,9 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
     const auto meeting = MeetBorderPoints(world, owned, budget, 0, report);
     const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), meeting.Bytes());
     const auto points = meeting.points.size();
-    // 1. Mark the border points of the bad owned cells (one bit per meeting point), then send each marked point to
-    //    its lower and upper partner ranks (each point at most once to each of two partners).
+    // 1. Mark the border points of the bad owned cells (one bit per meeting point), with pull_long also the border
+    //    points that end a long edge of an owned cell (PORT1A), then send each marked point to its lower and upper
+    //    partner ranks (each point at most once to each of two partners). The marks use the admitted bitmap.
     budget.Require(world,
                    Add(base, Mul(transfer_memory::CeilDiv(points, 64), 8), Mul(world.size, sizeof(size_t)),
                        Mul(2, Mul(points, sizeof(BorderPoint))), Mul(world.size, sizeof(std::vector<BorderPoint>))),
@@ -335,6 +355,12 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
         for (const auto& node : entry.second.cell.v)
           if (const auto* point = meeting.Find(node.id)) pulled[point - meeting.points.data()] = true;
       }
+      // After the bad-cell marks, so the print-only count holds the points that only a long edge marks.
+      if (pull_long)
+        for (const auto& entry : owned) {
+          const auto marked = MarkLongEdgeEnds(entry.second, meeting, pulled);
+          if (report) stats.long_marked += marked;
+        }
       std::vector<size_t> sizes(world.size, 0);
       for (size_t k = 0; k < points; ++k) {
         if (!pulled[k]) continue;

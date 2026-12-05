@@ -264,6 +264,36 @@ size_t Mesh::SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& st
   return total;
 }
 
+void Mesh::Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
+  // PORT1A (PORT1 plan 2.1 step 2): the existing split sweeps take every local long edge whose ring is closed and not
+  // blocked (interior long edges too). Physical long edges and distributed rings stay engine work.
+  const SweepCounters before = stats;
+  const auto done = SplitSweeps(point_ids, cell_limit, stats);
+  if (!stats.report) return;
+  // Print-only (R11): the sweep counters of this step and the long edges left, by the first reason that keeps each
+  // out of the sweeps. With report off the counters stay zero and no edge is measured.
+  auto& row = stats.port1;
+  row.split_done = done;
+  row.split_tried = stats.evaluated_split - before.evaluated_split;
+  row.spoke = stats.refused_size - before.refused_size;
+  row.positivity = stats.refused_valid - before.refused_valid;
+  row.split_other = (stats.refused_topology - before.refused_topology) +
+                    (stats.refused_memory - before.refused_memory) +
+                    (stats.refused_numeric - before.refused_numeric) + (stats.refused_shape - before.refused_shape);
+  for (const auto& use : Edges()) {
+    if (Length(use.edge) <= LongEdge) continue;
+    const auto ring = EdgeRing(use.edge, use.cell);
+    if (ring.surface)
+      ++row.left_physical;
+    else if (ring.border)
+      ++row.left_border;
+    else if (Blocked(ring.cells))
+      ++row.left_blocked;
+    else
+      ++row.left_refused;
+  }
+}
+
 void Mesh::LengthWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
   for (unsigned round = 0; round < LengthRoundLimit; ++round) {
     stats.Increment(stats.rounds);
@@ -494,8 +524,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   double quality_start = 0;
   if (options.patch_only) {
     // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
-    // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together.
+    // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together;
+    // with port1_split (PORT1A) the split sweeps run before it: splits -> quality sweep -> patches.
     quality_start = ReportClock(stats);
+    if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
     if (options.closure) QualityWork(point_ids, cell_limit, stats);
     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
   } else {

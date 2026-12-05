@@ -1047,9 +1047,21 @@ struct RemeshRun {
   static void PrintLocalFocus(int rank, size_t stage, unsigned round, const SU2NativeLocal3D::FocusStats& focus,
                               double seconds) {
     std::cout << "NATIVE3D_LOCAL_FOCUS rank=" << rank << " stage=" << stage << " round=" << round
-              << " bad=" << focus.bad << " pull=" << focus.pull << " border_points=" << focus.shift.border_points
+              << " bad=" << focus.bad << " pull=" << focus.pull << " long_marked=" << focus.long_marked
+              << " border_points=" << focus.shift.border_points
               << " sent=" << focus.shift.sent << " received=" << focus.shift.received
               << " cells_after=" << focus.shift.cells_after << " seconds=" << seconds << std::endl;
+  }
+
+  // Print-only row of the PORT1A closure-pass splits (R11): the split sweeps and the long edges left to the engine.
+  static void PrintLocalPort1(int rank, size_t stage, unsigned pass, const SU2NativeLocal3D::Port1SplitCounters& row) {
+    std::ostringstream out;
+    out << "NATIVE3D_LOCAL_PORT1 rank=" << rank << " stage=" << stage << " pass=" << pass
+        << " split_tried=" << row.split_tried << " split_done=" << row.split_done
+        << " left_physical=" << row.left_physical << " left_border=" << row.left_border
+        << " left_blocked=" << row.left_blocked << " left_refused=" << row.left_refused << " spoke=" << row.spoke
+        << " positivity=" << row.positivity << " split_other=" << row.split_other << '\n';
+    std::cout << out.str() << std::flush;
   }
 
   static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
@@ -1202,6 +1214,8 @@ struct RemeshRun {
       options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;
       options.closure = closure && pass == last;
       options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
+      // PORT1A (PORT1 plan 2.0): the closure pass splits the closed local rings of long edges before its quality sweep.
+      options.port1_split = options.closure;
       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
@@ -1323,6 +1337,7 @@ struct RemeshRun {
       if (report && !local.Failed()) {
         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
         if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
+        if (options.port1_split) PrintLocalPort1(workers.rank, stage, pass, counts.port1);
         if (surface) {
           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
           const auto scratch = counts.surface.query_scratch_max;
@@ -1369,13 +1384,14 @@ struct RemeshRun {
         if (!lower && patch_enabled) previous = core::BorderMeeting{};
       }
       if (closure && pass == passes) {
-        // QC1 2.2: pull the cells around the border points of bad cells to one rank before the closure pass.
+        // QC1 2.2: pull the cells around the border points of bad cells to one rank before the closure pass. PORT1A
+        // (PORT1 plan 2.1 step 1): each round also pulls the border points that end a long edge (pull_long).
         meeting = core::BorderMeeting{};
         memo_charge.Add(memo_bound);
         budget.caller_bytes = transfer_memory::Add(budget.caller_bytes, memo_bound);
         for (unsigned round = 0; round < core::FocusShiftRounds; ++round) {
           const double focus_begin = report ? workers.seconds() : 0;
-          const auto focus = core::FocusBorders(workers, working, budget, report);
+          const auto focus = core::FocusBorders(workers, working, budget, report, SIZE_MAX, /*pull_long=*/true);
           stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
           if (report) PrintLocalFocus(workers.rank, stage, round, focus, workers.seconds() - focus_begin);
         }

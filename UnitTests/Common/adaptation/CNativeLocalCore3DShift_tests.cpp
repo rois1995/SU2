@@ -506,17 +506,26 @@ Owned FocusBox() {
   return rows;
 }
 
-/*! Expected owner of every cell after one focus shift, computed from the gathered rows (QC1 2.2). */
-std::map<Id, int> FocusOwners(const GlobalRows& rows, const MeshAudit& audit) {
+/*! Expected owner of every cell after one focus shift, computed from the gathered rows (QC1 2.2). With pull_long
+ *  (PORT1A) each rank also pulls the border points that end a long edge of one of its cells. */
+std::map<Id, int> FocusOwners(const GlobalRows& rows, const MeshAudit& audit, bool pull_long = false) {
   const auto lower = [&](Id id) { return *audit.nodes.at(id).owners.begin(); };
   const auto upper = [&](Id id) { return *audit.nodes.at(id).owners.rbegin(); };
   const auto border = [&](Id id) { return audit.nodes.at(id).owners.size() > 1; };
   // Points that some rank pulls (border points of its bad cells), and the ranks that pull each point.
   std::map<Id, std::set<int>> pulled;
-  for (const auto& [id, owned] : rows)
+  for (const auto& [id, owned] : rows) {
     if (local::NodalMargin(owned.row) < local::BadMargin)
       for (const auto& node : owned.row.cell.v)
         if (border(node.id)) pulled[node.id].insert(owned.rank);
+    if (!pull_long) continue;
+    for (unsigned a = 0; a < 4; ++a)
+      for (unsigned b = a + 1; b < 4; ++b) {
+        if (!(local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)) continue;
+        for (const unsigned end : {a, b})
+          if (border(owned.row.cell.v[end].id)) pulled[owned.row.cell.v[end].id].insert(owned.rank);
+      }
+  }
   std::map<Id, int> owners;
   for (const auto& [id, owned] : rows) {
     int destination = owned.rank;
@@ -584,4 +593,224 @@ TEST_CASE("QC1 a focus exchange refused on one rank fails on every rank and move
   const auto after = Gather(rows, world);  // the ranks are still in step
   REQUIRE(after.size() == before.size());
   for (const auto& [id, owned] : before) CHECK(after.at(id).rank == owned.rank);
+}
+
+namespace {
+/*! PORT1A fixture: the box with every sensor scaled by 1.3, so that the body diagonal of each unit cube (metric length
+ *  about 1.98) is the only edge above LongEdge (face diagonals about 1.62). Each diagonal has the six cells of its cube
+ *  as its ring, so the ring is closed exactly when the whole cube is on one rank. */
+Owned LongDiagonalBox() {
+  auto rows = Box();
+  for (auto& entry : rows)
+    for (auto& m : entry.second.sensor) {
+      m.xx *= 1.3, m.xy *= 1.3, m.xz *= 1.3;
+      m.yy *= 1.3, m.yz *= 1.3, m.zz *= 1.3;
+    }
+  return rows;
+}
+
+using IdEdge = std::array<Id, 2>;
+
+IdEdge Diagonal(int x, int y, int z) { return {GridPoint(x, y, z).id, GridPoint(x + 1, y + 1, z + 1).id}; }
+
+/*! The competing cell: the cube [5,6]x[2,3]x[1,2] cell {(5,2,1), (6,3,2), (6,2,1), (6,3,1)}. Given to rank 0, it
+ *  makes the point (5,2,1) a rank-0 border point (lower rank 0) that two ring cells of the cube [4,5]x[1,2]x[1,2] share,
+ *  while the other four ring cells meet rank 1 only at the plane x = 4 (lower rank 1 at four ranks). */
+Id CompetingCell(const Owned& rows) {
+  std::set<Id> wanted{GridPoint(5, 2, 1).id, GridPoint(6, 3, 2).id, GridPoint(6, 2, 1).id, GridPoint(6, 3, 1).id};
+  for (const auto& [id, row] : rows) {
+    std::set<Id> vertices;
+    for (const auto& node : row.cell.v) vertices.insert(node.id);
+    if (vertices == wanted) return id;
+  }
+  FAIL("the competing cell is missing");
+  return 0;
+}
+
+/*! The slab partition of LongDiagonalBox, with the competing cell on rank 0 when `competing` is set. */
+Owned Port1Partition(World& world, bool competing) {
+  const auto box = LongDiagonalBox();
+  auto rows = Slab(box, world, double(BoxX) / world.size);
+  if (!competing) return rows;
+  const auto cell = CompetingCell(box);
+  rows.erase(cell);
+  if (world.rank == 0) rows.emplace(cell, box.at(cell));
+  return rows;
+}
+
+bool HasEdge(const GlobalRows& rows, IdEdge edge) {
+  return std::any_of(rows.begin(), rows.end(), [&](const auto& entry) {
+    const auto& v = entry.second.row.cell.v;
+    const auto has = [&](Id id) { return std::any_of(v.begin(), v.end(), [id](const Node& p) { return p.id == id; }); };
+    return has(edge[0]) && has(edge[1]);
+  });
+}
+
+/*! The ranks that own the cells holding both ends of `edge` (the ring of the edge). */
+std::set<int> RingRanks(const GlobalRows& rows, IdEdge edge) {
+  std::set<int> ranks;
+  for (const auto& [id, owned] : rows) {
+    const auto& v = owned.row.cell.v;
+    const auto has = [&](Id point) { return std::any_of(v.begin(), v.end(), [point](const Node& p) { return p.id == point; }); };
+    if (has(edge[0]) && has(edge[1])) ranks.insert(owned.rank);
+  }
+  return ranks;
+}
+
+/*! The long body diagonals of the gathered rows (both ends sorted), each with the ranks of its ring. */
+std::map<IdEdge, std::set<int>> LongDiagonals(const GlobalRows& rows) {
+  std::map<IdEdge, std::set<int>> diagonals;
+  for (const auto& [id, owned] : rows)
+    for (unsigned a = 0; a < 4; ++a)
+      for (unsigned b = a + 1; b < 4; ++b) {
+        if (!(local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)) continue;
+        IdEdge key{owned.row.cell.v[a].id, owned.row.cell.v[b].id};
+        std::sort(key.begin(), key.end());
+        diagonals[key].insert(owned.rank);
+      }
+  return diagonals;
+}
+
+/*! One closure-pass split step on each rank: RunPass with patch_only and port1_split only (no quality sweep, no
+ *  patch), so the result shows Port1Splits alone. Writes the pass back to the rows. */
+local::Port1SplitCounters Port1Pass(Owned& rows, World& world) {
+  local::IdSequence point_ids(PointBase + 4096, world.rank, world.size);
+  local::IdSequence cell_ids(CellBase + (Id(1) << 40), world.rank, world.size);
+  local::Mesh mesh(rows, true);
+  local::CoreOptions options;
+  options.patch_only = true;
+  options.port1_split = true;
+  const auto stats = mesh.RunPass(point_ids, SIZE_MAX, true, options);
+  mesh.WriteBack(rows, cell_ids);
+  return stats.port1;
+}
+
+uint64_t Sum(World& world, size_t value) { return world.reduce<uint64_t>(value, CPassiveComm::Op::SUM); }
+
+/*! Checks one Port1Pass: every long diagonal whose ring was on one rank is split, every other stays, the counters
+ *  agree, and the result is a conforming mesh with the same skin. Returns the number of diagonals that stayed. */
+size_t CheckPort1Pass(const GlobalRows& before, Owned& rows, World& world) {
+  const auto audit = Audit(before, world.size);
+  const auto diagonals = LongDiagonals(before);
+  const auto counters = Port1Pass(rows, world);
+  const auto after = Gather(rows, world);
+  CHECK(Audit(after, world.size).skin == audit.skin);
+  size_t closed = 0, open = 0, holders = 0;
+  for (const auto& [edge, ranks] : diagonals) {
+    CAPTURE(edge, ranks.size());
+    if (ranks.size() == 1) {
+      ++closed;
+      CHECK_FALSE(HasEdge(after, edge));  // a closed interior ring is split
+    } else {
+      ++open;
+      holders += ranks.size();
+      CHECK(HasEdge(after, edge));  // an incomplete ring is never split
+    }
+  }
+  CHECK(Sum(world, counters.split_done) == closed);
+  CHECK(Sum(world, counters.split_tried) == closed);
+  CHECK(Sum(world, counters.left_border) == holders);  // each rank that holds part of an open ring counts it
+  CHECK(Sum(world, counters.left_physical + counters.left_blocked + counters.left_refused) == 0);
+  CHECK(Sum(world, counters.spoke + counters.positivity + counters.split_other) == 0);
+  CHECK(LongDiagonals(after).size() == open);
+  return open;
+}
+}  // namespace
+
+TEST_CASE("PORT1A focus with pull_long also pulls the ends of long border edges; without it the round is QC1's",
+          "[.][NativeLocalPort1Split]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  uint64_t moved_long = 0, marked_long = 0;
+  for (const bool pull_long : {false, true}) {
+    auto rows = Port1Partition(world, false);
+    for (unsigned round = 0; round < local::FocusShiftRounds; ++round) {
+      const auto before = Gather(rows, world);
+      const auto audit = Audit(before, world.size);
+      const auto expected = FocusOwners(before, audit, pull_long);
+      // This rank's border points that only its long edges mark (not a border point of one of its bad cells).
+      std::set<Id> by_bad, by_long;
+      for (const auto& [id, owned] : before) {
+        if (owned.rank != world.rank) continue;
+        const auto border = [&](Id point) { return audit.nodes.at(point).owners.size() > 1; };
+        if (local::NodalMargin(owned.row) < local::BadMargin)
+          for (const auto& node : owned.row.cell.v)
+            if (border(node.id)) by_bad.insert(node.id);
+        for (unsigned a = 0; a < 4; ++a)
+          for (unsigned b = a + 1; b < 4; ++b)
+            if (local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)
+              for (const unsigned end : {a, b})
+                if (border(owned.row.cell.v[end].id)) by_long.insert(owned.row.cell.v[end].id);
+      }
+      size_t only_long = 0;
+      for (const auto point : by_long) only_long += !by_bad.count(point);
+      const auto focus = local::FocusBorders(world, rows, memory, true, SIZE_MAX, pull_long);
+      const auto after = Gather(rows, world);
+      // Conservation: no cell is lost or duplicated (Gather requires unique ids), each row is unchanged, and each cell
+      // has exactly the one destination of the rule.
+      REQUIRE(after.size() == before.size());
+      size_t moved = 0;
+      for (const auto& [id, owned] : before) {
+        CAPTURE(pull_long, round, id);
+        REQUIRE(after.count(id) == 1);
+        CHECK(Bytes(after.at(id).row) == Bytes(owned.row));
+        CHECK(after.at(id).rank == expected.at(id));
+        moved += after.at(id).rank != owned.rank;
+      }
+      CHECK(Audit(after, world.size).skin == audit.skin);
+      CHECK(Sum(world, focus.shift.sent) == moved);
+      CHECK(focus.long_marked == (pull_long ? only_long : 0));
+      if (pull_long) {
+        moved_long += moved;
+        marked_long += Sum(world, focus.long_marked);
+      } else {
+        CHECK(moved == 0);  // the scaled box has no bad cell: QC1's round moves nothing
+      }
+    }
+  }
+  CHECK(moved_long > 0);
+  CHECK(marked_long > 0);
+  if (!world.rank)
+    std::cout << "PORT1A_FIXTURE focus ranks=" << world.size << " moved=" << moved_long << " long_marked=" << marked_long
+              << '\n';
+}
+
+TEST_CASE("PORT1A pass-6 splits split closed interior rings and never a ring that stays split over ranks",
+          "[.][NativeLocalPort1Split]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  const auto competing = Diagonal(4, 1, 1);  // the cube [4,5]x[1,2]x[1,2]
+  uint64_t splits = 0;
+  {
+    // 1. Without focus: the competing cell leaves the ring of its own cube split between rank 0 and its slab rank.
+    auto rows = Port1Partition(world, true);
+    const auto before = Gather(rows, world);
+    REQUIRE(RingRanks(before, Diagonal(5, 2, 1)).size() == 2);
+    CHECK(CheckPort1Pass(before, rows, world) == 1);
+    splits += LongDiagonals(before).size() - 1;
+  }
+  {
+    // 2. One focus round with pull_long, then the splits. At four ranks the marks compete: the two ring cells of the
+    //    cube [4,5]x[1,2]x[1,2] that hold (5,2,1) go to rank 0, the four others to rank 1, so the ring stays split
+    //    and must not be split. At two ranks every mark has lower rank 0: the ring is gathered and split.
+    auto rows = Port1Partition(world, true);
+    const auto before = Gather(rows, world);
+    const auto expected = FocusOwners(before, Audit(before, world.size), true);
+    local::FocusBorders(world, rows, memory, true, SIZE_MAX, true);
+    const auto shifted = Gather(rows, world);
+    REQUIRE(shifted.size() == before.size());
+    for (const auto& [id, owned] : shifted) CHECK(owned.rank == expected.at(id));
+    const auto ranks = RingRanks(shifted, competing);
+    CAPTURE(ranks.size());
+    if (world.size == 4)
+      REQUIRE(ranks == std::set<int>{0, 1});
+    else
+      REQUIRE(ranks == std::set<int>{0});
+    CheckPort1Pass(shifted, rows, world);
+    const auto after = Gather(rows, world);
+    CHECK(HasEdge(after, competing) == (world.size == 4));
+  }
+  if (!world.rank) std::cout << "PORT1A_FIXTURE splits ranks=" << world.size << " closed_rings=" << splits << '\n';
 }

@@ -206,6 +206,10 @@ double NodalMargin(const OwnedCell& row) {
   return ShapeMargin(NodalShape(tet, tensors));
 }
 
+double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b) {
+  return MetricLength(row.cell.v[a].p, row.cell.v[b].p, row.sensor[a], row.sensor[b]);
+}
+
 CollapseProbe FP3Probe() {
   static const auto probe = [] {
     const auto* value = std::getenv("SU2_NATIVE_FP3_PROBE");
