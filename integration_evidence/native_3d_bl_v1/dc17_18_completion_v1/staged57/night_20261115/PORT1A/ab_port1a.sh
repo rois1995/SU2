@@ -20,6 +20,9 @@ n=0
 for kind in A B B A A B; do
   n=$((n+1)); label=PAB${n}${kind}; before=$(cut -d' ' -f1-3 /proc/loadavg)
   if [ $kind = A ]; then drv=$A_DRV; else drv=$B_DRV; fi
-  python3 -B run_replay.py $label --no-perf --driver $drv > launch_$label.log 2>&1
+  python3 -B run_replay.py $label --no-perf --driver $drv > launch_$label.log 2>&1 \
+    || { echo "$(date '+%T') $label replay failed rc=$?: A/B sequence incomplete, OPEN"; exit 3; }
+  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if d['accepted'] else 1)" run_$label/construction_result.json \
+    || { echo "$(date '+%T') $label not accepted: A/B sequence incomplete, OPEN"; exit 3; }
   echo "$(date '+%T') $label $(python3 -c "import json;d=json.load(open('run_$label/construction_result.json'));print(d['accepted'],round(d['seconds'],1),d['final_cells'])") $(sha256sum run_$label/frozen_geometry_accepted.su2 | cut -c1-12) load_before=$before load_end=$(cut -d' ' -f1-3 /proc/loadavg)"
 done

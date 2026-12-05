@@ -385,7 +385,10 @@ def port1_counters(case):
                     continue
                 if kind == 'NATIVE3D_LOCAL_PORT1':
                     totals['port1_rows'] += 1
-                    totals['port1_passes'].append(row.get('pass'))
+                    if row.get('pass') is None:
+                        totals['missing_fields'] += 1
+                    else:
+                        totals['port1_passes'].append(row.get('pass'))
                     for key in PORT1_FIELDS:
                         value = row.get(key)
                         if value is None or not value.isdigit():

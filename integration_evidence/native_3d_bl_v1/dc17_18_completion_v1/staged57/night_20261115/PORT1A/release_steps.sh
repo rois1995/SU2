@@ -33,6 +33,16 @@ ORDER_SHA=$(sha256sum inputs/PORT1A_PLAN.md | cut -d' ' -f1)
 declare -A REVIEWED
 while read -r digest name; do REVIEWED[$name]=$digest; done < "reviews/staged_code_pass$N.sha256"
 [ "${#REVIEWED[@]}" = 6 ] || { echo "the reviewed manifest must hold six files"; exit 2; }
+# (Codex PORT1A pass 1, finding 1) The reviewed manifest must hold exactly the six file digests of the reviewed plan
+# (section 2.6 table of inputs/PORT1A_PLAN.md), so a later manifest cannot ride on this review.
+python3 - "reviews/staged_code_pass$N.sha256" <<'PYEOF' || { echo "the manifest differs from the reviewed plan's file digests"; exit 2; }
+import re, sys
+from pathlib import Path
+plan = Path('inputs/PORT1A_PLAN.md').read_text()
+table = dict(re.findall(r'^\| `([A-Za-z0-9_.]+)` \| `[^`]+` \| `([0-9a-f]{64})` \|$', plan, re.M))
+manifest = {name: digest for digest, name in (line.split() for line in Path(sys.argv[1]).read_text().splitlines() if line.strip())}
+assert len(table) == 6 and manifest == table, (table, manifest)
+PYEOF
 # Section 7(b): the scratch check passed on exactly the reviewed staged files (Codex QC1 pass 3, blocker 3).
 python3 - "$N" <<'PYEOF' || { echo "no passed scratch check for the reviewed staged files"; exit 2; }
 import hashlib, json, re, sys
@@ -54,6 +64,11 @@ PYEOF
 sha256sum "$REVIEW" > "reviews/verdict_pass$N.sha256"
 cd "$REPO"
 git diff --quiet -- Common SU2_CFD UnitTests || { echo "production tree not clean"; exit 2; }
+# (Codex PORT1A pass 1, finding 2) The release base must carry the production tree and AGENTS.md of the build-696
+# source commit, checked before the first copy (an intervening production commit refuses the release).
+SRC696=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['source_commit'])" "$P1A/../QC1/build696/build_status.json")
+[ -z "$(git diff --name-only "$SRC696" HEAD -- Common SU2_CFD UnitTests TestCases config_template.cfg AGENTS.md)" ] \
+  || { echo "HEAD production tree differs from the build-696 source commit $SRC696"; exit 2; }
 # (Codex QC1 pass 10, blocker 1) Nothing may be staged before the release: each commit holds only its own paths.
 git diff --cached --quiet || { echo "the index holds staged changes; release refused"; exit 2; }
 # The PORT1A baseline: build_fp3.from_base reads the QC1 build-696 receipts at BASE (= HEAD now), so they must be

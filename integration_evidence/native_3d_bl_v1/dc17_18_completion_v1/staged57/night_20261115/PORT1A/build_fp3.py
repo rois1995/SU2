@@ -30,13 +30,13 @@ ZR1 = NIGHT / 'ZR1'
 # FILL ME: the parent commit of the PORT1A production commit (the commit whose diff is production.diff).
 # Every non-dry path refuses while this is FILL_ME.
 FILL_ME = 'FILL_ME'
-BASE = FILL_ME
+BASE = 'c45f7efc2a'
 # ---------------------------------------------------------------------------------------------------------------
 # (Codex QC1 pass 11, blocker 1) The fixed release, filled by release_steps.sh: the production commit (parent BASE, the
 # six reviewed files), the digest of the reviewed staged-file manifest and the digest of the release verdict.
-PRODUCTION_COMMIT = FILL_ME
-MANIFEST_SHA = FILL_ME
-VERDICT_SHA = FILL_ME
+PRODUCTION_COMMIT = 'ef1bfee22614e25afc7128fe32c478fdb6befded'
+MANIFEST_SHA = '1e3d4d5cf81fc75bdbc9f43de4914f965085af84442af727363937b2614762fe'
+VERDICT_SHA = 'cc78a4b6b08e8a6b886297ae9799e6c171560461adbb34a12e97e7dfbdc3802f'
 # Dry self-checks only: committed evidence is read here while BASE is FILL_ME. QC1 left QC1/build696 git-ignored: its
 # build_status.json and source_pins.json must be committed (git add -f) before any dry check or the release can
 # authenticate the baseline; they are read at the current HEAD (baseline() also requires that no production file and
@@ -45,8 +45,8 @@ DECLARED_PARENT = 'HEAD'
 
 ROOTS = ('Common', 'SU2_CFD', 'UnitTests', 'TestCases', 'config_template.cfg')
 ORDER = HERE / 'inputs/PORT1A_PLAN.md'
-ORDER_SHA = 'FILL_ORDER_SHA'  # PORT1A_PLAN.md, the released revision
-SOURCE_CHECK = HERE / 'reviews/FILL_RELEASE.md'  # "No blocker: release" (or the user release record)
+ORDER_SHA = '81f47cde0cc2089cbdeefebe10361aac259a3de94267fc2600cc032621a89dd9'  # PORT1A_PLAN.md, the released revision
+SOURCE_CHECK = HERE / 'reviews/codex_review_port1a_pass1.md'  # "No blocker: release" (or the user release record)
 PATCH = HERE / 'production.diff'
 PC1 = NIGHT / 'PC1'
 ZR2 = NIGHT / 'ZR2'

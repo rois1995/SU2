@@ -1,0 +1,14 @@
+PORT1A release by user decision
+date: 2026-12-05
+rule: the user's stop rule (answer "2", 2026-12-03): after Codex accepts the production code, script-only findings are
+      fixed once and logged as OPEN, script only; no further review round. Codex pass 1 found no production-code
+      blocker; its two blockers are SCRIPT. User order 2026-12-05 evening: stage PORT1 Part A and keep working alone.
+codex_review: codex_review_port1a_pass1.md sha256 cc78a4b6b08e8a6b886297ae9799e6c171560461adbb34a12e97e7dfbdc3802f
+order: PORT1A_PLAN.md rev 1 sha256 81f47cde0cc2089cbdeefebe10361aac259a3de94267fc2600cc032621a89dd9
+staged_code: staged_code_pass1.sha256 = staged_code_scratch1.sha256 (same six digests)
+findings of pass 1 (fixed in the harness, not reviewed by Codex: OPEN, script only):
+P1-1 fixed: release_steps.sh requires the manifest to equal the six digests of the plan's section 2.6 table.
+P1-2 fixed: release_steps.sh refuses unless HEAD's production tree and AGENTS.md equal the build-696 source commit.
+P1-4 fixed (note): run_full.py counts a PORT1 row without pass as a missing field.
+P1-5 fixed (note): ab_port1a.sh stops with OPEN on a failed or not accepted replay.
+Release by user decision

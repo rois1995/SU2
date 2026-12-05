@@ -1,7 +1,8 @@
-diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
---- a/Common/include/adaptation/CNativeLocalCore3D.hpp	2026-12-05 23:01:13.847740880 +0100
-+++ b/Common/include/adaptation/CNativeLocalCore3D.hpp	2026-12-05 23:01:13.851740876 +0100
-@@ -87,6 +87,9 @@
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 5adbaf7fba..68b814d535 100644
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -87,6 +87,9 @@ struct ContactContext;
  enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
  CollapseProbe FP3Probe();
  double NodalMargin(const OwnedCell& row);
@@ -11,7 +12,7 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
  
  struct CoreOptions {
    bool memory = true;
-@@ -111,6 +114,9 @@
+@@ -111,6 +114,9 @@ struct CoreOptions {
    // QC1 2.5: before the optimizer, each patch seed tries surface edge flips, then surface-vertex moves (set with the
    // closure, i.e. patch repair on more than one rank, in every pass that runs patches).
    bool surface_rungs = false;
@@ -21,7 +22,7 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
    std::unordered_set<uint64_t>* patch_memo = nullptr;
    // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
    unsigned patch_test_refusal = 0;
-@@ -287,6 +293,16 @@
+@@ -287,6 +293,16 @@ struct SurfaceTrialStep {
    size_t pending_points = 0, pending_traces = 0, pending_erased = 0, local_splits = 0;
  };
  
@@ -38,7 +39,7 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
  struct PassStats : SweepCounters {
    SurfaceCounters surface;
    size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
-@@ -302,6 +318,7 @@
+@@ -302,6 +318,7 @@ struct PassStats : SweepCounters {
    size_t four_surface_cells = 0;
    CapCounters caps;
    PatchCounters patch;
@@ -46,7 +47,7 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
    size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
    unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
    bool limit = false;
-@@ -377,12 +394,15 @@
+@@ -377,12 +394,15 @@ ShiftStats ShiftBorders(World& world, Owned& owned, const BorderMeeting& meeting
   *  points that partner ranks pull. Collective; every rank makes the same calls, also with no bad cell. */
  struct FocusStats {
    size_t bad = 0, pull = 0;
@@ -64,7 +65,7 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
  
  /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
  class Mesh {
-@@ -546,6 +566,8 @@
+@@ -546,6 +566,8 @@ class Mesh {
    void MarkChanged(CellRow& row, uint32_t stamp);
    int32_t SaveBindings(const std::array<FacetBinding, 4>& binding);
    size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
@@ -73,10 +74,11 @@ diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/ad
    std::vector<PhysicalFace> PhysicalFaces() const;
    SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
    std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;
-diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
---- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-05 23:01:13.884740839 +0100
-+++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-05 23:01:13.887740836 +0100
-@@ -1047,11 +1047,23 @@
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 3ee1ea0753..18fd2738b9 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1047,11 +1047,23 @@ struct RemeshRun {
    static void PrintLocalFocus(int rank, size_t stage, unsigned round, const SU2NativeLocal3D::FocusStats& focus,
                                double seconds) {
      std::cout << "NATIVE3D_LOCAL_FOCUS rank=" << rank << " stage=" << stage << " round=" << round
@@ -101,7 +103,7 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
    static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
      const auto& original = preparation.pending->state.original;
      const auto* state = original ? original->Parameters() : nullptr;
-@@ -1202,6 +1214,8 @@
+@@ -1202,6 +1214,8 @@ struct RemeshRun {
        options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;
        options.closure = closure && pass == last;
        options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
@@ -110,7 +112,7 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
        // The patch window is admitted at its peak together with the pass (ZR1 2.4).
        const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
        if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
-@@ -1323,6 +1337,7 @@
+@@ -1323,6 +1337,7 @@ struct RemeshRun {
        if (report && !local.Failed()) {
          PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
          if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
@@ -118,7 +120,7 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
          if (surface) {
            PrintLocalSurfacePass(workers.rank, pass, counts.surface);
            const auto scratch = counts.surface.query_scratch_max;
-@@ -1369,13 +1384,14 @@
+@@ -1369,13 +1384,14 @@ struct RemeshRun {
          if (!lower && patch_enabled) previous = core::BorderMeeting{};
        }
        if (closure && pass == passes) {
@@ -135,10 +137,11 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
            stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
            if (report) PrintLocalFocus(workers.rank, stage, round, focus, workers.seconds() - focus_begin);
          }
-diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
---- a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp	2026-12-05 23:01:13.861740865 +0100
-+++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp	2026-12-05 23:01:13.863740862 +0100
-@@ -206,6 +206,10 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+index e3a966a567..831b41e8af 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+@@ -206,6 +206,10 @@ double NodalMargin(const OwnedCell& row) {
    return ShapeMargin(NodalShape(tet, tensors));
  }
  
@@ -149,10 +152,11 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/
  CollapseProbe FP3Probe() {
    static const auto probe = [] {
      const auto* value = std::getenv("SU2_NATIVE_FP3_PROBE");
-diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
---- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp	2026-12-05 23:01:13.877740847 +0100
-+++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp	2026-12-05 23:01:13.879740845 +0100
-@@ -264,6 +264,36 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 22e3cfe569..4c49d4b70f 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -264,6 +264,36 @@ size_t Mesh::SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& st
    return total;
  }
  
@@ -189,7 +193,7 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Comm
  void Mesh::LengthWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
    for (unsigned round = 0; round < LengthRoundLimit; ++round) {
      stats.Increment(stats.rounds);
-@@ -494,8 +524,10 @@
+@@ -494,8 +524,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
    double quality_start = 0;
    if (options.patch_only) {
      // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
@@ -201,10 +205,11 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Comm
      if (options.closure) QualityWork(point_ids, cell_limit, stats);
      if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
    } else {
-diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp
---- a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp	2026-12-05 23:01:13.870740855 +0100
-+++ b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp	2026-12-05 23:01:13.872740853 +0100
-@@ -305,9 +305,28 @@
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp
+index b8f9462b81..a19fb43c1a 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp
+@@ -305,9 +305,28 @@ class FocusAllocationGuard {
   private:
    std::new_handler previous_;
  };
@@ -234,7 +239,7 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Com
    if (world.size == 1) return {};
    using transfer_memory::Add;
    using transfer_memory::Bytes;
-@@ -319,8 +338,9 @@
+@@ -319,8 +338,9 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
      const auto meeting = MeetBorderPoints(world, owned, budget, 0, report);
      const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), meeting.Bytes());
      const auto points = meeting.points.size();
@@ -246,7 +251,7 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Com
      budget.Require(world,
                     Add(base, Mul(transfer_memory::CeilDiv(points, 64), 8), Mul(world.size, sizeof(size_t)),
                         Mul(2, Mul(points, sizeof(BorderPoint))), Mul(world.size, sizeof(std::vector<BorderPoint>))),
-@@ -335,6 +355,12 @@
+@@ -335,6 +355,12 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
          for (const auto& node : entry.second.cell.v)
            if (const auto* point = meeting.Find(node.id)) pulled[point - meeting.points.data()] = true;
        }
@@ -259,10 +264,11 @@ diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Com
        std::vector<size_t> sizes(world.size, 0);
        for (size_t k = 0; k < points; ++k) {
          if (!pulled[k]) continue;
-diff -ruN a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp
---- a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp	2026-12-05 23:01:13.892740831 +0100
-+++ b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp	2026-12-05 23:01:13.894740829 +0100
-@@ -506,17 +506,26 @@
+diff --git a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp
+index ccf139dd16..3ced9003c7 100644
+--- a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp
+@@ -506,17 +506,26 @@ Owned FocusBox() {
    return rows;
  }
  
@@ -292,7 +298,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp b/Unit
    std::map<Id, int> owners;
    for (const auto& [id, owned] : rows) {
      int destination = owned.rank;
-@@ -585,3 +594,223 @@
+@@ -585,3 +594,223 @@ TEST_CASE("QC1 a focus exchange refused on one rank fails on every rank and move
    REQUIRE(after.size() == before.size());
    for (const auto& [id, owned] : before) CHECK(after.at(id).rank == owned.rank);
  }
