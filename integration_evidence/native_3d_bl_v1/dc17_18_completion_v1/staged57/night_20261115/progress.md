@@ -3223,3 +3223,13 @@ USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the
   Observations: AB/cyl engine stage-0 quality ran 317 windows vs 41 (A), native 669 s vs ~450 s (ABp/cyl not);
   A/cyl Part A split 122 of 917 long edges (735 refused, 534 blocked); 16 today engine-made bad cells in all
   variants. Production sources clean; build-696 shas re-verified. Evidence N/PORT1/results.txt.
+- 2026-12-05 23:25 PORT1A (PORT1 Part A only, user decision "stage A only", gates as QC1) staged for the Codex design
+  review, no production commit: N/PORT1A/staged_code (6 files: hpp, Measures, Shift, Pass, NativeRemeshRun.inc,
+  Shift_tests; manifest reviews/staged_code_scratch1.sha256), production.diff, PORT1A_PLAN.md rev 1 (local, not in git).
+  Change: CoreOptions::port1_split (= closure), FocusBorders(..., pull_long) (true only in the QC1 focus rounds),
+  MarkLongEdgeEnds + NodalEdgeLength, Mesh::Port1Splits (SplitSweeps, then print-only left counts) before QualityWork in
+  pass 6, row NATIVE3D_LOCAL_PORT1 + focus field long_marked. No new admission (reasoning in plan 2.5).
+  Scratch (scratch_chain1.log): build ok, tree restored, build-696 shas 4dcdaa16efcab547 / e542615cdf2cc230 verified;
+  tests passed ([NativeLocalPort1Split] 2/4 ranks + QC1 tags); PS1/PS2 accepted, mesh 3ef2a8ae6d40 = PORT1 variant A;
+  PORT1 rows split 31/31, long_marked 90 (prototype values). Harness = QC1's relabelled (build 697, su2-p1a-*, CL12);
+  QC1/build696 receipts committed now (the baseline check reads them). Next: Codex design review of plan + staged code.

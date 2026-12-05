@@ -1,0 +1,28 @@
+23:01:07 start load=1.34 1.84 2.32 MemAvailable: 50327656 kB
+23:04:08 scratch build rc=0
+sources restored clean
+23:07:14 build-696 shas verified
+scratch test_driver 2149bb9bdd9ccb79ea981ac727636a5a1f0030af2470a287e5b45060f8ca7bc0
+23:07:14 TEST n=2 [NativeLocalPort1Split] rc=0 [1;32mAll tests passed[0m (149205 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=2 moved=192 long_marked=64
+PORT1A_FIXTURE splits ranks=2 closed_rings=127
+23:07:15 TEST n=4 [NativeLocalPort1Split] rc=0 [1;32mAll tests passed[0m (148971 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=4 moved=576 long_marked=192
+PORT1A_FIXTURE splits ranks=4 closed_rings=127
+23:07:20 TEST n=1 [NativeLocalPatch3D] rc=0 All tests passed (718 assertions in 8 test cases)
+QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00355775 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00368193 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00350058 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00392604 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0
+QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00405099 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0
+23:07:21 TEST n=2 [NativeLocalPatch3DMPI] rc=0 [1;32mAll tests passed[0m (129 assertions in 2 test cases)
+23:07:21 TEST n=2 [NativeLocalCore3DShift] rc=0 [1;32mAll tests passed[0m (117282 assertions in 2 test cases)
+23:07:22 TEST n=4 [NativeLocalCore3DShift] rc=0 [1;32mAll tests passed[0m (116310 assertions in 2 test cases)
+23:07:22 TEST n=2 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=2 moved=96
+23:07:23 TEST n=4 [NativeLocalFocusShift] rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=4 moved=96
+23:13:01 PS1 {"accepted":true,"seconds":330.69314522899998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.92
+23:19:13 PS2 {"accepted":true,"seconds":364.67311929200002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=16.12
+SCRATCH PASSED 3ef2a8ae6d40

@@ -1,0 +1,518 @@
+diff -ruN a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp	2026-12-05 23:01:13.847740880 +0100
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp	2026-12-05 23:01:13.851740876 +0100
+@@ -87,6 +87,9 @@
+ enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
+ CollapseProbe FP3Probe();
+ double NodalMargin(const OwnedCell& row);
++/*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
++ *  that Mesh::Length gives the same edge inside a pass). */
++double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b);
+ 
+ struct CoreOptions {
+   bool memory = true;
+@@ -111,6 +114,9 @@
+   // QC1 2.5: before the optimizer, each patch seed tries surface edge flips, then surface-vertex moves (set with the
+   // closure, i.e. patch repair on more than one rank, in every pass that runs patches).
+   bool surface_rungs = false;
++  // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
++  // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
++  bool port1_split = false;
+   std::unordered_set<uint64_t>* patch_memo = nullptr;
+   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
+   unsigned patch_test_refusal = 0;
+@@ -287,6 +293,16 @@
+   size_t pending_points = 0, pending_traces = 0, pending_erased = 0, local_splits = 0;
+ };
+ 
++/*! PORT1A print-only counters of the closure-pass splits (row NATIVE3D_LOCAL_PORT1, R11). No decision reads them. */
++struct Port1SplitCounters {
++  // The split sweeps: split evaluations, accepted splits, and the refusals of Split by reason (spoke = an added edge
++  // not shorter than the split edge, positivity = an invalid cell, other = topology, memory, numeric or shape).
++  size_t split_tried = 0, split_done = 0, spoke = 0, positivity = 0, split_other = 0;
++  // The long edges left to the engine after the sweeps, by the first reason that keeps them out of the sweeps: the
++  // edge is physical, its ring is still distributed over ranks, its ring is blocked, or its split was refused.
++  size_t left_physical = 0, left_border = 0, left_blocked = 0, left_refused = 0;
++};
++
+ struct PassStats : SweepCounters {
+   SurfaceCounters surface;
+   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
+@@ -302,6 +318,7 @@
+   size_t four_surface_cells = 0;
+   CapCounters caps;
+   PatchCounters patch;
++  Port1SplitCounters port1;
+   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
+   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
+   bool limit = false;
+@@ -377,12 +394,15 @@
+  *  points that partner ranks pull. Collective; every rank makes the same calls, also with no bad cell. */
+ struct FocusStats {
+   size_t bad = 0, pull = 0;
++  size_t long_marked = 0;  // PORT1A (print-only): meeting points marked only as ends of long edges
+   ShiftStats shift;
+ };
+ /*! exchange_ceiling: TEST ONLY (fixture), never set in production; a lower value on one rank refuses the focus
+- *  exchange on every rank. */
++ *  exchange on every rank.
++ *  pull_long (PORT1A, PORT1 plan 2.1 step 1): the round also marks the border points that end a long edge of an owned
++ *  cell, so the cells around long border edges move to one rank when no other mark competes (best effort). */
+ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+-                        size_t exchange_ceiling = SIZE_MAX);
++                        size_t exchange_ceiling = SIZE_MAX, bool pull_long = false);
+ 
+ /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
+ class Mesh {
+@@ -546,6 +566,8 @@
+   void MarkChanged(CellRow& row, uint32_t stamp);
+   int32_t SaveBindings(const std::array<FacetBinding, 4>& binding);
+   size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
++  void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+   std::vector<PhysicalFace> PhysicalFaces() const;
+   SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
+   std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;
+diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-05 23:01:13.884740839 +0100
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-05 23:01:13.887740836 +0100
+@@ -1047,11 +1047,23 @@
+   static void PrintLocalFocus(int rank, size_t stage, unsigned round, const SU2NativeLocal3D::FocusStats& focus,
+                               double seconds) {
+     std::cout << "NATIVE3D_LOCAL_FOCUS rank=" << rank << " stage=" << stage << " round=" << round
+-              << " bad=" << focus.bad << " pull=" << focus.pull << " border_points=" << focus.shift.border_points
++              << " bad=" << focus.bad << " pull=" << focus.pull << " long_marked=" << focus.long_marked
++              << " border_points=" << focus.shift.border_points
+               << " sent=" << focus.shift.sent << " received=" << focus.shift.received
+               << " cells_after=" << focus.shift.cells_after << " seconds=" << seconds << std::endl;
+   }
+ 
++  // Print-only row of the PORT1A closure-pass splits (R11): the split sweeps and the long edges left to the engine.
++  static void PrintLocalPort1(int rank, size_t stage, unsigned pass, const SU2NativeLocal3D::Port1SplitCounters& row) {
++    std::ostringstream out;
++    out << "NATIVE3D_LOCAL_PORT1 rank=" << rank << " stage=" << stage << " pass=" << pass
++        << " split_tried=" << row.split_tried << " split_done=" << row.split_done
++        << " left_physical=" << row.left_physical << " left_border=" << row.left_border
++        << " left_blocked=" << row.left_blocked << " left_refused=" << row.left_refused << " spoke=" << row.spoke
++        << " positivity=" << row.positivity << " split_other=" << row.split_other << '\n';
++    std::cout << out.str() << std::flush;
++  }
++
+   static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
+     const auto& original = preparation.pending->state.original;
+     const auto* state = original ? original->Parameters() : nullptr;
+@@ -1202,6 +1214,8 @@
+       options.patch_only = patch_enabled && passes > core::PassCount && pass >= passes;
+       options.closure = closure && pass == last;
+       options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
++      // PORT1A (PORT1 plan 2.0): the closure pass splits the closed local rings of long edges before its quality sweep.
++      options.port1_split = options.closure;
+       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
+       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
+       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
+@@ -1323,6 +1337,7 @@
+       if (report && !local.Failed()) {
+         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
+         if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
++        if (options.port1_split) PrintLocalPort1(workers.rank, stage, pass, counts.port1);
+         if (surface) {
+           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
+           const auto scratch = counts.surface.query_scratch_max;
+@@ -1369,13 +1384,14 @@
+         if (!lower && patch_enabled) previous = core::BorderMeeting{};
+       }
+       if (closure && pass == passes) {
+-        // QC1 2.2: pull the cells around the border points of bad cells to one rank before the closure pass.
++        // QC1 2.2: pull the cells around the border points of bad cells to one rank before the closure pass. PORT1A
++        // (PORT1 plan 2.1 step 1): each round also pulls the border points that end a long edge (pull_long).
+         meeting = core::BorderMeeting{};
+         memo_charge.Add(memo_bound);
+         budget.caller_bytes = transfer_memory::Add(budget.caller_bytes, memo_bound);
+         for (unsigned round = 0; round < core::FocusShiftRounds; ++round) {
+           const double focus_begin = report ? workers.seconds() : 0;
+-          const auto focus = core::FocusBorders(workers, working, budget, report);
++          const auto focus = core::FocusBorders(workers, working, budget, report, SIZE_MAX, /*pull_long=*/true);
+           stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+           if (report) PrintLocalFocus(workers.rank, stage, round, focus, workers.seconds() - focus_begin);
+         }
+diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp	2026-12-05 23:01:13.861740865 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DMeasures.cpp	2026-12-05 23:01:13.863740862 +0100
+@@ -206,6 +206,10 @@
+   return ShapeMargin(NodalShape(tet, tensors));
+ }
+ 
++double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b) {
++  return MetricLength(row.cell.v[a].p, row.cell.v[b].p, row.sensor[a], row.sensor[b]);
++}
++
+ CollapseProbe FP3Probe() {
+   static const auto probe = [] {
+     const auto* value = std::getenv("SU2_NATIVE_FP3_PROBE");
+diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp	2026-12-05 23:01:13.877740847 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp	2026-12-05 23:01:13.879740845 +0100
+@@ -264,6 +264,36 @@
+   return total;
+ }
+ 
++void Mesh::Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  // PORT1A (PORT1 plan 2.1 step 2): the existing split sweeps take every local long edge whose ring is closed and not
++  // blocked (interior long edges too). Physical long edges and distributed rings stay engine work.
++  const SweepCounters before = stats;
++  const auto done = SplitSweeps(point_ids, cell_limit, stats);
++  if (!stats.report) return;
++  // Print-only (R11): the sweep counters of this step and the long edges left, by the first reason that keeps each
++  // out of the sweeps. With report off the counters stay zero and no edge is measured.
++  auto& row = stats.port1;
++  row.split_done = done;
++  row.split_tried = stats.evaluated_split - before.evaluated_split;
++  row.spoke = stats.refused_size - before.refused_size;
++  row.positivity = stats.refused_valid - before.refused_valid;
++  row.split_other = (stats.refused_topology - before.refused_topology) +
++                    (stats.refused_memory - before.refused_memory) +
++                    (stats.refused_numeric - before.refused_numeric) + (stats.refused_shape - before.refused_shape);
++  for (const auto& use : Edges()) {
++    if (Length(use.edge) <= LongEdge) continue;
++    const auto ring = EdgeRing(use.edge, use.cell);
++    if (ring.surface)
++      ++row.left_physical;
++    else if (ring.border)
++      ++row.left_border;
++    else if (Blocked(ring.cells))
++      ++row.left_blocked;
++    else
++      ++row.left_refused;
++  }
++}
++
+ void Mesh::LengthWork(IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
+   for (unsigned round = 0; round < LengthRoundLimit; ++round) {
+     stats.Increment(stats.rounds);
+@@ -494,8 +524,10 @@
+   double quality_start = 0;
+   if (options.patch_only) {
+     // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
+-    // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together.
++    // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together;
++    // with port1_split (PORT1A) the split sweeps run before it: splits -> quality sweep -> patches.
+     quality_start = ReportClock(stats);
++    if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
+     if (options.closure) QualityWork(point_ids, cell_limit, stats);
+     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
+   } else {
+diff -ruN a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp	2026-12-05 23:01:13.870740855 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DShift.cpp	2026-12-05 23:01:13.872740853 +0100
+@@ -305,9 +305,28 @@
+  private:
+   std::new_handler previous_;
+ };
++
++/*! PORT1A (PORT1 plan 2.1 step 1): marks each meeting point that ends an edge of this owned row longer than LongEdge
++ *  (the core length from the row's two nodal tensors). Returns the number of points that were not marked before. */
++size_t MarkLongEdgeEnds(const OwnedCell& row, const BorderMeeting& meeting, std::vector<bool>& pulled) {
++  size_t marked = 0;
++  for (unsigned a = 0; a < 4; ++a)
++    for (unsigned b = a + 1; b < 4; ++b) {
++      if (!(NodalEdgeLength(row, a, b) > LongEdge)) continue;
++      for (const unsigned end : {a, b}) {
++        const auto* point = meeting.Find(row.cell.v[end].id);
++        if (!point) continue;
++        const size_t index = point - meeting.points.data();
++        marked += !pulled[index];
++        pulled[index] = true;
++      }
++    }
++  return marked;
++}
+ }  // namespace
+ 
+-FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling) {
++FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
++                        bool pull_long) {
+   if (world.size == 1) return {};
+   using transfer_memory::Add;
+   using transfer_memory::Bytes;
+@@ -319,8 +338,9 @@
+     const auto meeting = MeetBorderPoints(world, owned, budget, 0, report);
+     const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), meeting.Bytes());
+     const auto points = meeting.points.size();
+-    // 1. Mark the border points of the bad owned cells (one bit per meeting point), then send each marked point to
+-    //    its lower and upper partner ranks (each point at most once to each of two partners).
++    // 1. Mark the border points of the bad owned cells (one bit per meeting point), with pull_long also the border
++    //    points that end a long edge of an owned cell (PORT1A), then send each marked point to its lower and upper
++    //    partner ranks (each point at most once to each of two partners). The marks use the admitted bitmap.
+     budget.Require(world,
+                    Add(base, Mul(transfer_memory::CeilDiv(points, 64), 8), Mul(world.size, sizeof(size_t)),
+                        Mul(2, Mul(points, sizeof(BorderPoint))), Mul(world.size, sizeof(std::vector<BorderPoint>))),
+@@ -335,6 +355,12 @@
+         for (const auto& node : entry.second.cell.v)
+           if (const auto* point = meeting.Find(node.id)) pulled[point - meeting.points.data()] = true;
+       }
++      // After the bad-cell marks, so the print-only count holds the points that only a long edge marks.
++      if (pull_long)
++        for (const auto& entry : owned) {
++          const auto marked = MarkLongEdgeEnds(entry.second, meeting, pulled);
++          if (report) stats.long_marked += marked;
++        }
+       std::vector<size_t> sizes(world.size, 0);
+       for (size_t k = 0; k < points; ++k) {
+         if (!pulled[k]) continue;
+diff -ruN a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp
+--- a/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp	2026-12-05 23:01:13.892740831 +0100
++++ b/UnitTests/Common/adaptation/CNativeLocalCore3DShift_tests.cpp	2026-12-05 23:01:13.894740829 +0100
+@@ -506,17 +506,26 @@
+   return rows;
+ }
+ 
+-/*! Expected owner of every cell after one focus shift, computed from the gathered rows (QC1 2.2). */
+-std::map<Id, int> FocusOwners(const GlobalRows& rows, const MeshAudit& audit) {
++/*! Expected owner of every cell after one focus shift, computed from the gathered rows (QC1 2.2). With pull_long
++ *  (PORT1A) each rank also pulls the border points that end a long edge of one of its cells. */
++std::map<Id, int> FocusOwners(const GlobalRows& rows, const MeshAudit& audit, bool pull_long = false) {
+   const auto lower = [&](Id id) { return *audit.nodes.at(id).owners.begin(); };
+   const auto upper = [&](Id id) { return *audit.nodes.at(id).owners.rbegin(); };
+   const auto border = [&](Id id) { return audit.nodes.at(id).owners.size() > 1; };
+   // Points that some rank pulls (border points of its bad cells), and the ranks that pull each point.
+   std::map<Id, std::set<int>> pulled;
+-  for (const auto& [id, owned] : rows)
++  for (const auto& [id, owned] : rows) {
+     if (local::NodalMargin(owned.row) < local::BadMargin)
+       for (const auto& node : owned.row.cell.v)
+         if (border(node.id)) pulled[node.id].insert(owned.rank);
++    if (!pull_long) continue;
++    for (unsigned a = 0; a < 4; ++a)
++      for (unsigned b = a + 1; b < 4; ++b) {
++        if (!(local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)) continue;
++        for (const unsigned end : {a, b})
++          if (border(owned.row.cell.v[end].id)) pulled[owned.row.cell.v[end].id].insert(owned.rank);
++      }
++  }
+   std::map<Id, int> owners;
+   for (const auto& [id, owned] : rows) {
+     int destination = owned.rank;
+@@ -585,3 +594,223 @@
+   REQUIRE(after.size() == before.size());
+   for (const auto& [id, owned] : before) CHECK(after.at(id).rank == owned.rank);
+ }
++
++namespace {
++/*! PORT1A fixture: the box with every sensor scaled by 1.3, so that the body diagonal of each unit cube (metric length
++ *  about 1.98) is the only edge above LongEdge (face diagonals about 1.62). Each diagonal has the six cells of its cube
++ *  as its ring, so the ring is closed exactly when the whole cube is on one rank. */
++Owned LongDiagonalBox() {
++  auto rows = Box();
++  for (auto& entry : rows)
++    for (auto& m : entry.second.sensor) {
++      m.xx *= 1.3, m.xy *= 1.3, m.xz *= 1.3;
++      m.yy *= 1.3, m.yz *= 1.3, m.zz *= 1.3;
++    }
++  return rows;
++}
++
++using IdEdge = std::array<Id, 2>;
++
++IdEdge Diagonal(int x, int y, int z) { return {GridPoint(x, y, z).id, GridPoint(x + 1, y + 1, z + 1).id}; }
++
++/*! The competing cell: the cube [5,6]x[2,3]x[1,2] cell {(5,2,1), (6,3,2), (6,2,1), (6,3,1)}. Given to rank 0, it
++ *  makes the point (5,2,1) a rank-0 border point (lower rank 0) that two ring cells of the cube [4,5]x[1,2]x[1,2] share,
++ *  while the other four ring cells meet rank 1 only at the plane x = 4 (lower rank 1 at four ranks). */
++Id CompetingCell(const Owned& rows) {
++  std::set<Id> wanted{GridPoint(5, 2, 1).id, GridPoint(6, 3, 2).id, GridPoint(6, 2, 1).id, GridPoint(6, 3, 1).id};
++  for (const auto& [id, row] : rows) {
++    std::set<Id> vertices;
++    for (const auto& node : row.cell.v) vertices.insert(node.id);
++    if (vertices == wanted) return id;
++  }
++  FAIL("the competing cell is missing");
++  return 0;
++}
++
++/*! The slab partition of LongDiagonalBox, with the competing cell on rank 0 when `competing` is set. */
++Owned Port1Partition(World& world, bool competing) {
++  const auto box = LongDiagonalBox();
++  auto rows = Slab(box, world, double(BoxX) / world.size);
++  if (!competing) return rows;
++  const auto cell = CompetingCell(box);
++  rows.erase(cell);
++  if (world.rank == 0) rows.emplace(cell, box.at(cell));
++  return rows;
++}
++
++bool HasEdge(const GlobalRows& rows, IdEdge edge) {
++  return std::any_of(rows.begin(), rows.end(), [&](const auto& entry) {
++    const auto& v = entry.second.row.cell.v;
++    const auto has = [&](Id id) { return std::any_of(v.begin(), v.end(), [id](const Node& p) { return p.id == id; }); };
++    return has(edge[0]) && has(edge[1]);
++  });
++}
++
++/*! The ranks that own the cells holding both ends of `edge` (the ring of the edge). */
++std::set<int> RingRanks(const GlobalRows& rows, IdEdge edge) {
++  std::set<int> ranks;
++  for (const auto& [id, owned] : rows) {
++    const auto& v = owned.row.cell.v;
++    const auto has = [&](Id point) { return std::any_of(v.begin(), v.end(), [point](const Node& p) { return p.id == point; }); };
++    if (has(edge[0]) && has(edge[1])) ranks.insert(owned.rank);
++  }
++  return ranks;
++}
++
++/*! The long body diagonals of the gathered rows (both ends sorted), each with the ranks of its ring. */
++std::map<IdEdge, std::set<int>> LongDiagonals(const GlobalRows& rows) {
++  std::map<IdEdge, std::set<int>> diagonals;
++  for (const auto& [id, owned] : rows)
++    for (unsigned a = 0; a < 4; ++a)
++      for (unsigned b = a + 1; b < 4; ++b) {
++        if (!(local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)) continue;
++        IdEdge key{owned.row.cell.v[a].id, owned.row.cell.v[b].id};
++        std::sort(key.begin(), key.end());
++        diagonals[key].insert(owned.rank);
++      }
++  return diagonals;
++}
++
++/*! One closure-pass split step on each rank: RunPass with patch_only and port1_split only (no quality sweep, no
++ *  patch), so the result shows Port1Splits alone. Writes the pass back to the rows. */
++local::Port1SplitCounters Port1Pass(Owned& rows, World& world) {
++  local::IdSequence point_ids(PointBase + 4096, world.rank, world.size);
++  local::IdSequence cell_ids(CellBase + (Id(1) << 40), world.rank, world.size);
++  local::Mesh mesh(rows, true);
++  local::CoreOptions options;
++  options.patch_only = true;
++  options.port1_split = true;
++  const auto stats = mesh.RunPass(point_ids, SIZE_MAX, true, options);
++  mesh.WriteBack(rows, cell_ids);
++  return stats.port1;
++}
++
++uint64_t Sum(World& world, size_t value) { return world.reduce<uint64_t>(value, CPassiveComm::Op::SUM); }
++
++/*! Checks one Port1Pass: every long diagonal whose ring was on one rank is split, every other stays, the counters
++ *  agree, and the result is a conforming mesh with the same skin. Returns the number of diagonals that stayed. */
++size_t CheckPort1Pass(const GlobalRows& before, Owned& rows, World& world) {
++  const auto audit = Audit(before, world.size);
++  const auto diagonals = LongDiagonals(before);
++  const auto counters = Port1Pass(rows, world);
++  const auto after = Gather(rows, world);
++  CHECK(Audit(after, world.size).skin == audit.skin);
++  size_t closed = 0, open = 0, holders = 0;
++  for (const auto& [edge, ranks] : diagonals) {
++    CAPTURE(edge, ranks.size());
++    if (ranks.size() == 1) {
++      ++closed;
++      CHECK_FALSE(HasEdge(after, edge));  // a closed interior ring is split
++    } else {
++      ++open;
++      holders += ranks.size();
++      CHECK(HasEdge(after, edge));  // an incomplete ring is never split
++    }
++  }
++  CHECK(Sum(world, counters.split_done) == closed);
++  CHECK(Sum(world, counters.split_tried) == closed);
++  CHECK(Sum(world, counters.left_border) == holders);  // each rank that holds part of an open ring counts it
++  CHECK(Sum(world, counters.left_physical + counters.left_blocked + counters.left_refused) == 0);
++  CHECK(Sum(world, counters.spoke + counters.positivity + counters.split_other) == 0);
++  CHECK(LongDiagonals(after).size() == open);
++  return open;
++}
++}  // namespace
++
++TEST_CASE("PORT1A focus with pull_long also pulls the ends of long border edges; without it the round is QC1's",
++          "[.][NativeLocalPort1Split]") {
++  World world;
++  REQUIRE((world.size == 2 || world.size == 4));
++  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
++  uint64_t moved_long = 0, marked_long = 0;
++  for (const bool pull_long : {false, true}) {
++    auto rows = Port1Partition(world, false);
++    for (unsigned round = 0; round < local::FocusShiftRounds; ++round) {
++      const auto before = Gather(rows, world);
++      const auto audit = Audit(before, world.size);
++      const auto expected = FocusOwners(before, audit, pull_long);
++      // This rank's border points that only its long edges mark (not a border point of one of its bad cells).
++      std::set<Id> by_bad, by_long;
++      for (const auto& [id, owned] : before) {
++        if (owned.rank != world.rank) continue;
++        const auto border = [&](Id point) { return audit.nodes.at(point).owners.size() > 1; };
++        if (local::NodalMargin(owned.row) < local::BadMargin)
++          for (const auto& node : owned.row.cell.v)
++            if (border(node.id)) by_bad.insert(node.id);
++        for (unsigned a = 0; a < 4; ++a)
++          for (unsigned b = a + 1; b < 4; ++b)
++            if (local::NodalEdgeLength(owned.row, a, b) > local::LongEdge)
++              for (const unsigned end : {a, b})
++                if (border(owned.row.cell.v[end].id)) by_long.insert(owned.row.cell.v[end].id);
++      }
++      size_t only_long = 0;
++      for (const auto point : by_long) only_long += !by_bad.count(point);
++      const auto focus = local::FocusBorders(world, rows, memory, true, SIZE_MAX, pull_long);
++      const auto after = Gather(rows, world);
++      // Conservation: no cell is lost or duplicated (Gather requires unique ids), each row is unchanged, and each cell
++      // has exactly the one destination of the rule.
++      REQUIRE(after.size() == before.size());
++      size_t moved = 0;
++      for (const auto& [id, owned] : before) {
++        CAPTURE(pull_long, round, id);
++        REQUIRE(after.count(id) == 1);
++        CHECK(Bytes(after.at(id).row) == Bytes(owned.row));
++        CHECK(after.at(id).rank == expected.at(id));
++        moved += after.at(id).rank != owned.rank;
++      }
++      CHECK(Audit(after, world.size).skin == audit.skin);
++      CHECK(Sum(world, focus.shift.sent) == moved);
++      CHECK(focus.long_marked == (pull_long ? only_long : 0));
++      if (pull_long) {
++        moved_long += moved;
++        marked_long += Sum(world, focus.long_marked);
++      } else {
++        CHECK(moved == 0);  // the scaled box has no bad cell: QC1's round moves nothing
++      }
++    }
++  }
++  CHECK(moved_long > 0);
++  CHECK(marked_long > 0);
++  if (!world.rank)
++    std::cout << "PORT1A_FIXTURE focus ranks=" << world.size << " moved=" << moved_long << " long_marked=" << marked_long
++              << '\n';
++}
++
++TEST_CASE("PORT1A pass-6 splits split closed interior rings and never a ring that stays split over ranks",
++          "[.][NativeLocalPort1Split]") {
++  World world;
++  REQUIRE((world.size == 2 || world.size == 4));
++  local::MemoryBudget memory{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
++  const auto competing = Diagonal(4, 1, 1);  // the cube [4,5]x[1,2]x[1,2]
++  uint64_t splits = 0;
++  {
++    // 1. Without focus: the competing cell leaves the ring of its own cube split between rank 0 and its slab rank.
++    auto rows = Port1Partition(world, true);
++    const auto before = Gather(rows, world);
++    REQUIRE(RingRanks(before, Diagonal(5, 2, 1)).size() == 2);
++    CHECK(CheckPort1Pass(before, rows, world) == 1);
++    splits += LongDiagonals(before).size() - 1;
++  }
++  {
++    // 2. One focus round with pull_long, then the splits. At four ranks the marks compete: the two ring cells of the
++    //    cube [4,5]x[1,2]x[1,2] that hold (5,2,1) go to rank 0, the four others to rank 1, so the ring stays split
++    //    and must not be split. At two ranks every mark has lower rank 0: the ring is gathered and split.
++    auto rows = Port1Partition(world, true);
++    const auto before = Gather(rows, world);
++    const auto expected = FocusOwners(before, Audit(before, world.size), true);
++    local::FocusBorders(world, rows, memory, true, SIZE_MAX, true);
++    const auto shifted = Gather(rows, world);
++    REQUIRE(shifted.size() == before.size());
++    for (const auto& [id, owned] : shifted) CHECK(owned.rank == expected.at(id));
++    const auto ranks = RingRanks(shifted, competing);
++    CAPTURE(ranks.size());
++    if (world.size == 4)
++      REQUIRE(ranks == std::set<int>{0, 1});
++    else
++      REQUIRE(ranks == std::set<int>{0});
++    CheckPort1Pass(shifted, rows, world);
++    const auto after = Gather(rows, world);
++    CHECK(HasEdge(after, competing) == (world.size == 4));
++  }
++  if (!world.rank) std::cout << "PORT1A_FIXTURE splits ranks=" << world.size << " closed_rings=" << splits << '\n';
++}
