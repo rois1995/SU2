@@ -5,6 +5,7 @@ import argparse
 import csv
 from decimal import Decimal
 from functools import lru_cache
+import hashlib
 import math
 from pathlib import Path
 import re
@@ -501,6 +502,117 @@ COEFFICIENT_COLUMNS = {
     "MOMENT_X": "CMx", "MOMENT_Y": "CMy", "MOMENT_Z": "CMz", "FORCE_X": "CFx", "FORCE_Y": "CFy", "FORCE_Z": "CFz",
 }
 BAD_RAMP_LOG = re.compile(r"\b(?:NaN|diverged|divergence detected)\b|Interrupt signal(?: \(\d+\))? received", re.I)
+P3_PHASE = "arm_finalp3"
+P3_ROOT = f"cases_es4_{P3_PHASE}"
+P3_RETRY_ROOT = f"{P3_ROOT}_retry"
+P3_TAG = "99-es4-sst"
+P3_SHA = "91e85bdc2496bc7421bf064b1de4d9b7d14ace941f1817172194bc7a6887dde0"
+RAE_LEVELS = ("Coarse", "Medium", "Fine", "VeryFine")
+# Case -> effective turbulence model, ranks and ordered mesh levels.
+P3_CASES = {
+    "T3_turb_plate_sa": ("SA", 10, ("137x97", "545x385")),
+    "T3_turb_plate_sst": ("SST", 10, ("137x97", "545x385")),
+    "T4_naca_a0": ("SA", 10, ("225x65", "449x129", "897x257")),
+    "T5_rae2822": ("SA", 10, RAE_LEVELS),
+    "T5E_rae2822": ("NONE", 10, RAE_LEVELS),
+    "T6_m6": ("SA", 20, ("hybrid259k",)),
+    "T6E_m6": ("NONE", 20, ("hybrid259k",)),
+}
+P3_ROLES = ("arm", *ARM_REFERENCES)
+P3_DIVERGENCE = re.compile(
+    r"\b(?:SU2 has diverged|the solver has diverged|divergence detected|NaN detected|"
+    r"non[- ]?finite (?:flow |conservative )?state)\b|\bES4 CHORD_ROW[^\n]*\bmidpoint\b", re.I)
+P3_NONFINITE = re.compile(r"[+-]?(?:s?nan|inf(?:inity)?)", re.I)
+
+
+def p3_triplets():
+    for case, (_, slots, meshes) in P3_CASES.items():
+        for mesh in meshes:
+            for suffix in ("", "_orig"):
+                arm = f"jst_p1l{suffix}"
+                yield (case, mesh, arm), (arm, f"jst_std{suffix}", f"{arm}_off"), slots
+
+
+def p3_model(cfg):
+    # CConfig clears KIND_TURB_MODEL for Euler, including the inherited SA setting in these sources.
+    return "NONE" if cfg.get("SOLVER") == "EULER" else cfg.get("KIND_TURB_MODEL", "NONE")
+
+
+def p3_checkpoint(cfg):
+    restart = "RESTART" if cfg.get("READ_BINARY_RESTART", "YES") == "YES" else "RESTART_ASCII"
+    if (int(cfg["ITER"]) <= 800 or restart not in (normalized(cfg, "OUTPUT_FILES") or ("RESTART",))
+            or cfg.get("WRT_RESTART_OVERWRITE", "YES") != "YES"):
+        raise ValueError(f"P3 staged start needs ITER > 800 and an unnumbered {restart} checkpoint")
+    ramp_checkpoint(cfg)
+
+
+def p3_config_checks(case, cfg, role):
+    model, _, _ = P3_CASES[case]
+    required = {
+        "SOLVER": "EULER" if model == "NONE" else "RANS", "RCM_NUM_SEEDS": "10",
+        "CONV_NUM_METHOD_FLOW": "JST", "CFL_ADAPT": "YES", "TABULAR_FORMAT": "CSV",
+        "HISTORY_WRT_FREQ_INNER": "1",
+        "JST_ENTROPY_FOURTH_DIFFERENCE": "YES" if role == "arm" else "NO",
+        "JST_ES4_VARIANT": "CHORD_ROW_CLOSED" if role == "arm" else "NONE",
+    }
+    defaults = {"JST_ES4_CLOSURE_JACOBIAN": "NO", "RESTART_SOL": "NO", "RESTART_FLOW": "NO",
+                "RESTART_CFL": "NO", "TIME_DOMAIN": "NO", "MGLEVEL": "0"}
+    for key, value in {**required, **defaults}.items():
+        if cfg.get(key, defaults.get(key)) != value:
+            raise ValueError(f"{case} {role}: expected {key}= {value}")
+    if "JST_ES4_CLOSURE_RECORDS" in cfg:
+        raise ValueError(f"{case} {role}: P3 uses the default ES4 closure records")
+    if p3_model(cfg) != model:
+        raise ValueError(f"{case} {role}: expected effective turbulence model {model}")
+    params = tuple(map(float, normalized(cfg, "CFL_ADAPT_PARAM")))
+    if len(params) != 5 or params[3] != 1000 or not all(math.isfinite(x) for x in params):
+        raise ValueError(f"{case} {role}: expected five CFL_ADAPT_PARAM values with maximum 1000")
+    p3_checkpoint(cfg)
+    options = ("EDGE_FORM_P1", "EDGE_DISS_PROJECTED", "BC_ENTROPY_P1", "SPLIT_EDGE_FLUX")
+    edge, projected, entropy_bc, split = (cfg.get(key, "NO") == "YES" for key in options)
+    if role == "plain" and (edge or projected or entropy_bc or split):
+        raise ValueError(f"{case}: expected plain JST without P1 operators")
+    if role != "arm":
+        return
+    if not (edge or projected):
+        raise ValueError(f"{case}: ES4 needs EDGE_FORM_P1 or EDGE_DISS_PROJECTED")
+    if (cfg.get("EDGE_FORM_P1_MIXED_DISS") == "YES"
+            and cfg.get("EDGE_FORM_P1_MIXED_DISS_MEAN") != "YES"):
+        raise ValueError(f"{case}: ES4 split-pair dissipation needs EDGE_FORM_P1_MIXED_DISS_MEAN")
+    if (cfg.get("GRID_MOVEMENT", "NONE") != "NONE" or normalized(cfg, "MARKER_PERIODIC") not in ((), ("NONE",))
+            or cfg.get("FLUID_MODEL", "STANDARD_AIR") not in {"STANDARD_AIR", "IDEAL_GAS"}):
+        raise ValueError(f"{case}: ES4 needs a stationary, nonperiodic mesh and STANDARD_AIR or IDEAL_GAS")
+    if edge and (cfg.get("MOD_CENTROIDS") != "YES" or cfg.get("FLUX_CORRECTION", "NO") != "NO"):
+        raise ValueError(f"{case}: EDGE_FORM_P1 needs MOD_CENTROIDS and no FLUX_CORRECTION")
+    if model == "SST":
+        # GetTke_Matched_P1 uses the four P1 switches above. ES4 also needs the entropy boundary.
+        if not (edge or projected or entropy_bc or split) or not entropy_bc:
+            raise ValueError(f"{case}: SST closure needs matched P1 k and BC_ENTROPY_P1")
+        for key in ("BC_ENTROPY_P1_STANDARD_FARFIELD", "NEWTON_KRYLOV"):
+            if cfg.get(key, "NO") != "NO":
+                raise ValueError(f"{case}: SST closure needs {key}= NO")
+        roughness = normalized(cfg, "WALL_ROUGHNESS")
+        if roughness not in ((), ("NONE",)) and (
+                len(roughness) % 2 or any(not math.isfinite(float(x)) or float(x) > 0 for x in roughness[1::2])):
+            raise ValueError(f"{case}: SST closure needs smooth walls (WALL_ROUGHNESS)")
+        if cfg.get("CONV_NUM_METHOD_TURB") == "BOUNDED_SCALAR":
+            raise ValueError(f"{case}: matched SST k replaces BOUNDED_SCALAR")
+
+
+def p3_compare_configs(case, configs):
+    for role, cfg in zip(P3_ROLES, configs):
+        p3_config_checks(case, cfg, role)
+    arm, plain, off = configs
+    for cfg in (plain, off):
+        keys = arm.keys() | cfg.keys()
+        common = {key for key in keys if key == "ITER" or key in PHYSICS
+                  or key.startswith(("CFL_", "CONV_FIELD", "CONV_START", "CONV_RESIDUAL",
+                                     "CONV_CAUCHY", "CONV_WINDOW_", *PHYSICS_PREFIXES))}
+        different = sorted(key for key in common if normalized(arm, key) != normalized(cfg, key))
+        if different or cfg["MESH_FILENAME"] != arm["MESH_FILENAME"]:
+            raise ValueError(f"{case}: triplet settings differ (mesh or {', '.join(different)})")
+    if any(normalized(arm, key) != normalized(off, key) for key in (arm.keys() | off.keys()) - ES4_OPTIONS):
+        raise ValueError(f"{case}: ablation differs outside the ES4 options")
 
 
 def is_staged_t4(run):
@@ -609,9 +721,15 @@ def ramp_checkpoint(cfg):
 def ramp_settings(run):
     """Validate the stage table before launching or comparing a staged run."""
     root_tag, root = arm_config(run)
-    expected_model = T4_MODELS.get(run.parent.name)
-    if expected_model is None or root.get("KIND_TURB_MODEL") != expected_model or root.get("SOLVER") != "RANS":
-        raise ValueError(f"{run}: staged start requires matching T4 SA or SST RANS")
+    if run.parents[1].name == P3_RETRY_ROOT:
+        expected_model, _, _ = P3_CASES[run.parent.name]
+        if p3_model(root) != expected_model or root.get("SOLVER") != ("EULER" if expected_model == "NONE" else "RANS"):
+            raise ValueError(f"{run}: staged P3 start has the wrong solver or turbulence model")
+        p3_checkpoint(root)
+    else:
+        expected_model = T4_MODELS.get(run.parent.name)
+        if expected_model is None or root.get("KIND_TURB_MODEL") != expected_model or root.get("SOLVER") != "RANS":
+            raise ValueError(f"{run}: staged start requires matching T4 SA or SST RANS")
     total = int(root["ITER"])
     if total <= 800:
         raise ValueError(f"{run}: chain ITER must exceed 800")
@@ -682,6 +800,8 @@ def ramp_column(field):
 
 def ramp_result(run, cfg, rc):
     """Use one terminal-history rule for stage transitions and reporting."""
+    if run.parents[2].name == P3_RETRY_ROOT:
+        return p3_result(run, cfg, rc)
     result = {"iterations": 0, "outcome": "failed", "reason": "", "last": {}}
     try:
         last, count = ramp_history(run, cfg)
@@ -725,6 +845,51 @@ def ramp_result(run, cfg, rc):
     return result
 
 
+def p3_result(run, cfg, rc):
+    log_path = run / "run.log"
+    log = log_path.read_text(errors="replace") if log_path.is_file() else ""
+    try:
+        last, iterations = ramp_history(run, cfg)
+    except FileNotFoundError:
+        last, iterations = {}, 0
+    result = dict(last=last, iterations=iterations)
+    fields = normalized(cfg, "CONV_FIELD") or ("RMS_DENSITY",)
+    columns = [ramp_column(field) for field in fields]
+    required = ("rms[Rho]", "CD", "CL", *columns)
+    if p3_model(cfg) == "SST":
+        required += ("rms[k]", "rms[w]")
+    numbers = {key: finite_number(last.get(key)) for key in required}
+    if rc == 124 or (rc == 137 and "timeout: sending signal TERM to command" in log):
+        outcome, reason = "timeout", "wall-time limit reached"
+    elif P3_DIVERGENCE.search(log) or any(P3_NONFINITE.fullmatch(value.strip()) for key, value in last.items()
+                                         if key in required or key.startswith(("rms[", "max[", "bgs["))):
+        outcome, reason = "diverged", "numerical divergence in solver log or terminal history"
+    elif rc or INTERRUPT_LOG.search(log):
+        outcome, reason = "failed", f"solver exit {rc}" if rc else "solver interrupted"
+    elif (not log_path.is_file() or finite_number(last.get("Inner_Iter")) != iterations - 1
+          or not 0 < iterations <= int(cfg["ITER"])
+          or any(value is None for value in numbers.values())):
+        outcome, reason = "missing", "missing or invalid terminal history or run log"
+    else:
+        meets = []
+        for field, column in zip(fields, columns):
+            if field in COEFFICIENT_COLUMNS:
+                estimate = finite_number(last.get(f"Cauchy[{column}]"))
+                if estimate is None:
+                    return dict(result, outcome="missing", reason=f"missing Cauchy history for {field}")
+                meets.append(estimate < float(cfg.get("CONV_CAUCHY_EPS", "1e-10"))
+                             and iterations - 1 >= int(cfg.get("CONV_CAUCHY_ELEMS", "100")))
+            else:
+                meets.append(numbers[column] <= float(cfg.get("CONV_RESIDUAL_MINVAL", "-14")))
+        if all(meets) and iterations - 1 >= max(1, int(cfg.get("CONV_STARTITER", "5"))):
+            outcome, reason = "target", ""
+        elif iterations == int(cfg["ITER"]):
+            outcome, reason = "cap", "iteration cap reached without target"
+        else:
+            outcome, reason = "failed", "solver exited before cap without reaching target"
+    return dict(result, outcome=outcome, reason=reason)
+
+
 def fresh_checkpoint(run, cfg, started_ns):
     path = run / ramp_checkpoint(cfg)
     try:
@@ -752,6 +917,13 @@ def ramp_preflight(run):
             "ITER": "100", "CONV_STARTITER": "100", "RESTART_SOL": "YES",
             "SOLUTION_FILENAME": f"../s3/{ramp_checkpoint(stages[-1])}"}.items()):
         raise ValueError(f"{run / 'settle'}: invalid continuation config")
+    if run.parents[1].name == P3_RETRY_ROOT:
+        _, root = arm_config(run)
+        variable = {"ITER", "CONV_STARTITER", "RESTART_SOL", "SOLUTION_FILENAME"}
+        expected = {**root, **{key: stages[0][key] for key in ("RESTART_CFL", "HISTORY_OUTPUT")}}
+        if {key: value for key, value in cfg.items() if key not in variable} != {
+                key: value for key, value in expected.items() if key not in variable}:
+            raise ValueError(f"{run / 'settle'}: settings differ outside the staged continuation options")
     return stages
 
 
@@ -767,7 +939,8 @@ def launch_ramp_solver(run, command, seconds):
     with (run / "run.log").open("x") as log:
         if seconds < 0.000001:
             return 124
-        return subprocess.run(["timeout", "--kill-after=5", f"{seconds:.6f}", *command], cwd=run,
+        timeout = ["env", "LC_ALL=C", "timeout", "--verbose"] if run.parents[2].name == P3_RETRY_ROOT else ["timeout"]
+        return subprocess.run([*timeout, "--kill-after=5", f"{seconds:.6f}", *command], cwd=run,
                               stdout=log, stderr=subprocess.STDOUT).returncode
 
 
@@ -788,7 +961,7 @@ def run_ramp(run, command, limit, metadata):
                 break
         directory = run / stage
         started_ns, start = time.time_ns(), time.monotonic()
-        if terminal and start >= deadline:
+        if terminal and start >= deadline and run.parents[1].name != P3_RETRY_ROOT:
             terminal.update(outcome="failed", reason="chain wall-time budget exhausted")
             break
         rc = launch_ramp_solver(directory, command, deadline - start)
@@ -852,6 +1025,7 @@ def ramp_endpoint(run, cfg):
         terminal = root["terminal_stage"]
         end = RAMP_STAGES.index(terminal)
         configs = ramp_settings(run)
+        p3 = run.parents[1].name == P3_RETRY_ROOT
         counts, seconds = [], []
         state = "failed"
         for stage, stage_cfg in zip(RAMP_STAGES[:end + 1], configs):
@@ -872,6 +1046,16 @@ def ramp_endpoint(run, cfg):
             elif (root["outcome"] == metadata["outcome"] == result["outcome"] == "target"
                   and (run / "DONE").is_file() and (directory / "DONE").is_file()):
                 state = "target"
+            elif p3:
+                recorded = metadata["outcome"]
+                if root["outcome"] != recorded or not (run / "ENDED").is_file() or not (directory / "ENDED").is_file():
+                    raise ValueError(f"{directory}: inconsistent terminal stage outcome")
+                if recorded == "miss" and result["outcome"] == "cap" and stage == RAMP_STAGES[-1]:
+                    state = "cap"
+                elif recorded == result["outcome"] and recorded in {"diverged", "timeout", "missing", "failed"}:
+                    state = recorded
+                elif recorded != "failed" or result["outcome"] not in {"target", "cap"}:
+                    raise ValueError(f"{directory}: inconsistent terminal history")
         tag, _ = arm_config(run)
         if (root["tag"] != tag or root["variant"] != run.name.split("__", 1)[0]
                 or root["rc"] != metadata["rc"] or root["started_ns"] != metadata["started_ns"]
@@ -1006,6 +1190,220 @@ def arm_reference_pins(tokens, arm_name):
             or any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in pins.values())):
         raise ValueError("expected distinct plain and ablation reference pins")
     return pins
+
+
+def p3_manifest(root):
+    staged = root.name == P3_RETRY_ROOT
+    archive = root / "manifest.txt"
+    contents = archive.read_text()
+    live = arm_manifest_path(root)
+    if live.is_file() and live.read_text() != contents:
+        raise ValueError(f"{live}: differs from archived P3 manifest")
+    rows = {}
+    for line in contents.splitlines():
+        case, mesh, name, slots, limit, tag, sha, mode, *pins = line.split()
+        key = case, mesh, name
+        if (key in rows or tag != P3_TAG or sha != P3_SHA or mode != ("staged" if staged else "adaptive")
+                or not re.fullmatch(r"[1-9][0-9]*", limit)):
+            raise ValueError(f"{archive}: invalid or duplicate row {line}")
+        rows[key] = slots, limit, pins
+
+    triplets = {}
+    for key, names, expected_slots in p3_triplets():
+        case, mesh, arm = key
+        keys = [(case, mesh, name) for name in names]
+        if staged and not any(member in rows for member in keys):
+            continue
+        if any(member not in rows for member in keys):
+            raise ValueError(f"{archive}: incomplete triplet {key}")
+        specs = {}
+        for role, member in zip(P3_ROLES, keys):
+            slots, limit, pins = rows.pop(member)
+            if slots != str(expected_slots):
+                raise ValueError(f"{archive}: wrong allocation for {member}")
+            if role == "arm":
+                if arm_reference_pins(pins, arm) != dict(zip(ARM_REFERENCES, names[1:])):
+                    raise ValueError(f"{archive}: pins cross triplets for {key}")
+            elif pins != ["reference"]:
+                raise ValueError(f"{archive}: invalid reference row for {member}")
+            specs[role] = (member[2], slots, limit)
+        triplets[key] = specs
+    if rows or not triplets:
+        raise ValueError(f"{archive}: unexpected P3 manifest rows")
+    return triplets
+
+
+def p3_configs(root, key, specs, fresh=()):
+    case, mesh, _ = key
+    staged = root.name == P3_RETRY_ROOT
+    runs, configs = {}, {}
+    for role, (name, _, _) in specs.items():
+        run = root / case / f"{name}__{mesh}"
+        tag, cfg = arm_config(run)
+        if tag != P3_TAG or not Path(cfg["MESH_FILENAME"]).is_absolute():
+            raise ValueError(f"{run}: expected pinned tag and relocated mesh path")
+        if name in fresh:
+            arm_mesh(run, cfg)
+            if staged:
+                ramp_preflight(run)
+            elif any((run / name).exists() for name in ("s1", "s2", "s3", "settle")):
+                raise ValueError(f"{run}: adaptive run has stage or settle directories")
+            if any((run / name).exists() for name in ("es4_status.csv", "run.log", "DONE", "ENDED", "p3_job_finished")):
+                raise ValueError(f"{run}: existing P3 results")
+        runs[role], configs[role] = run, cfg
+    p3_compare_configs(case, tuple(configs.values()))
+    return runs, configs
+
+
+def p3_endpoint(run, cfg, spec):
+    name, slots, _ = spec
+    staged = run.parents[1].name == P3_RETRY_ROOT
+    status_path = run / "es4_status.csv"
+    receipt = run / "p3_job_finished"
+    info = {"path": str(run), "status": "pending", "attempt": "staged" if staged else "adaptive",
+            "iter_cap": int(cfg["ITER"]), "conv_start": int(cfg.get("CONV_STARTITER", "5")),
+            "conv_field": " ".join(normalized(cfg, "CONV_FIELD") or ("RMS_DENSITY",)),
+            "target": float(cfg.get("CONV_RESIDUAL_MINVAL", "-14"))}
+    try:
+        terminal = (run / "DONE").is_file() or (run / "ENDED").is_file()
+        if not status_path.is_file() or not terminal:
+            if receipt.is_file():
+                job, failed = receipt.read_text().split()
+                if not job.isdigit() or not failed.isdigit():
+                    raise ValueError("invalid scheduler receipt")
+                info.update(job=job, status="scheduler" if int(failed) else "missing",
+                            reason=f"job ended without a complete runner record (SGE failed={failed})")
+            elif terminal:
+                info.update(status="missing", reason="terminal marker without a runner record")
+            return info
+        metadata, = table(status_path)
+        expected = {"variant": name, "tag": P3_TAG, "ranks": slots, "binary_sha256": P3_SHA}
+        if any(metadata.get(key) != value for key, value in expected.items()):
+            raise ValueError("runner record has the wrong variant, tag, ranks or SHA-256")
+        if not metadata["job"] or int(metadata["rc"]) < 0 or finite_number(metadata["seconds"]) is None or float(metadata["seconds"]) < 0:
+            raise ValueError("invalid runner metadata")
+        info.update(metadata)
+        if staged:
+            result = ramp_endpoint(run, cfg)
+            if result["status"] in {"missing", "pending"} and result.get("outcome") != "missing":
+                raise ValueError(result.get("reason", "missing staged status"))
+            info.update(result)
+            info["settle"] = ("complete" if (run / "settle" / "DONE").is_file() else
+                              "failed" if (run / "settle" / "ENDED").is_file() else "")
+        else:
+            marker = run / ("DONE" if metadata["rc"] == "0" else "ENDED")
+            if not marker.is_file():
+                raise ValueError("runner return code disagrees with the terminal marker")
+            result = p3_result(run, cfg, int(metadata["rc"]))
+            last = result["last"]
+            info.update(status=result["outcome"], outcome=result["outcome"], reason=result["reason"],
+                        done=marker.name == "DONE", iter=result["iterations"])
+            info.update({key: last.get(column, "") for key, column in (
+                ("rho", "rms[Rho]"), ("cd", "CD"), ("cl", "CL"), ("tke", "rms[k]"), ("omega", "rms[w]"),
+                ("final_avg_cfl", "Avg CFL"), ("final_max_cfl", "Max CFL"))})
+    except (OSError, ValueError, KeyError, csv.Error) as error:
+        info.update(status="invalid", reason=str(error))
+    return info
+
+
+def p3_attempt(root, key, specs):
+    runs, configs = p3_configs(root, key, specs)
+    return {role: p3_endpoint(runs[role], configs[role], spec) for role, spec in specs.items()}
+
+
+def p3_check_retry(key, specs, configs, adaptive, adaptive_specs):
+    if specs != adaptive_specs.get(key):
+        raise ValueError(f"{key}: staged retry must use the adaptive triplet allocations and limits")
+    runs, originals = p3_configs(adaptive, key, specs)
+    if configs != originals or not any(
+            p3_endpoint(runs[role], originals[role], spec)["status"] == "diverged" for role, spec in specs.items()):
+        raise ValueError(f"{key}: staged retry needs unchanged root configs and confirmed adaptive divergence")
+
+
+def p3_check_execution(root, *selection):
+    triplets = p3_manifest(root)
+    staged = root.name == P3_RETRY_ROOT
+    adaptive = root.with_name(P3_ROOT)
+    originals = p3_manifest(adaptive) if staged else {}
+    binary = root.parents[1] / "bin" / P3_TAG / "bin" / "SU2_CFD"
+    with binary.open("rb") as stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if digest.hexdigest() != P3_SHA or not binary.stat().st_mode & 0o111:
+        raise ValueError(f"{binary}: expected executable with SHA-256 {P3_SHA}")
+    submitted = set()
+    if not selection:
+        job_log = arm_manifest_path(root).with_name(f"es4_{root.name[len('cases_es4_'):]}.jobs")
+        if job_log.is_file():
+            submitted = {tuple(line.split()[1:]) for line in job_log.read_text().splitlines()}
+    matched = False
+    for key, specs in triplets.items():
+        case, mesh, _ = key
+        if selection and (list(key[:2]) != list(selection[:2])
+                          or all(selection[2] != spec[0] for spec in specs.values())):
+            continue
+        fresh = selection[2:] if selection else [spec[0] for spec in specs.values() if (case, mesh, spec[0]) not in submitted]
+        _, configs = p3_configs(root, key, specs, fresh)
+        if staged:
+            p3_check_retry(key, specs, configs, adaptive, originals)
+        matched = True
+    if not matched:
+        raise ValueError(f"{root}: requested run is outside the P3 manifest")
+    print(P3_SHA)
+
+
+def export_p3(root, out):
+    root = root.resolve()
+    adaptive = p3_manifest(root)
+    retry_root = root.with_name(P3_RETRY_ROOT)
+    retries = p3_manifest(retry_root) if (retry_root / "manifest.txt").is_file() else {}
+    rows, gates = [], []
+    for key, specs in adaptive.items():
+        case, mesh, name = key
+        _, _, levels = P3_CASES[case]
+        topology = "original" if name.endswith("_orig") else "simplex"
+        attempts = [("adaptive", p3_attempt(root, key, specs))]
+        if key in retries:
+            runs, configs = p3_configs(retry_root, key, retries[key])
+            p3_check_retry(key, retries[key], configs, root, adaptive)
+            attempts.append(("staged", {role: p3_endpoint(runs[role], configs[role], spec)
+                                         for role, spec in retries[key].items()}))
+        for attempt, sources in attempts:
+            states = {source["status"] for source in sources.values()}
+            if states == {"target"}:
+                settle = {source.get("settle") for source in sources.values()}
+                gate = ("complete" if attempt == "adaptive" or settle == {"complete"}
+                        else "incomplete" if "failed" in settle else "unresolved")
+            elif "diverged" in states and attempt == "adaptive":
+                gate = "retried" if key in retries else "retry-required"
+            elif states & {"pending", "missing", "invalid"}:
+                gate = "unresolved"
+            else:
+                gate = "incomplete"
+            row = dict(case=case, mesh=mesh, mesh_level=levels.index(mesh) + 1, topology=topology,
+                       attempt=attempt, gate=gate)
+            for role in ARM_REFERENCES:
+                if sources["arm"]["status"] == sources[role]["status"] == "target":
+                    row.update({f"{role}_{metric}": value
+                                for metric, value in arm_comparison(sources["arm"], sources[role]).items()})
+            row.update({f"{role}_{field}": value for role, source in sources.items() for field, value in source.items()})
+            row.update({f"{role}_outcome": source.get("outcome", source["status"])
+                        for role, source in sources.items()})
+            rows.append(row)
+        gates.append(rows[-1]["gate"])
+    fields = (*ARM_FIELDS, "variant", "attempt", "outcome", "seconds", "ranks", "job", "binary_sha256",
+              "tke", "omega", "terminal_stage", "settle")
+    columns = ("case", "mesh", "mesh_level", "topology", "attempt", "gate",
+               *(f"{role}_{metric}" for role in ARM_REFERENCES for metric in ("iteration_ratio", "cd_relative_error", "cl_delta")),
+               *(f"{role}_{field}" for role in P3_ROLES for field in fields))
+    out.mkdir(parents=True, exist_ok=True)
+    dest = out / "campaign_arm.csv"
+    with dest.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, columns, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"{dest}: {len(adaptive)} P3 triplets, {len(retries)} staged, {gates.count('complete')} complete")
 
 
 def ramp_references(run, cfg, variant, info):
@@ -1456,6 +1854,16 @@ def main():
     if sys.argv[1:2] == ["--ramp"]:
         ramp_cli(sys.argv[2:])
         return
+    if sys.argv[1:2] == ["--p3-check"]:
+        try:
+            root, *selection = sys.argv[2:]
+            path = Path(root).resolve()
+            if path.name not in {P3_ROOT, P3_RETRY_ROOT} or len(selection) not in (0, 3):
+                raise ValueError("--p3-check requires the P3 case root and optionally CASE MESH VARIANT")
+            p3_check_execution(path, *selection)
+        except (OSError, ValueError, KeyError) as error:
+            sys.exit(f"extract_es4.py: {error}")
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", type=Path)
     parser.add_argument("output", type=Path)
@@ -1466,7 +1874,12 @@ def main():
     diagnostic = re.fullmatch(r"cases_es4_diagpairs(_[a-z0-9]+)?", args.cases.name)
     if args.arm:
         try:
-            export_campaign_arm(args.cases, args.output)
+            if args.cases.name == P3_ROOT:
+                export_p3(args.cases, args.output)
+            elif args.cases.name == P3_RETRY_ROOT:
+                raise ValueError(f"extract the adaptive {P3_ROOT} root to include both attempts")
+            else:
+                export_campaign_arm(args.cases, args.output)
         except (OSError, ValueError, KeyError, csv.Error) as error:
             parser.exit(1, f"extract_es4.py: {error}\n")
     elif diagnostic:
@@ -1486,6 +1899,10 @@ def ramp_cli(args):
             if run.parents[1].name.startswith("cases_es4_arm_"):
                 name = run.name.split("__", 1)[0]
                 _, _, pins = arm_manifest_row(run, name)
+                if run.parents[1].name == P3_RETRY_ROOT:
+                    if pins[:2] != [P3_SHA, "staged"]:
+                        raise ValueError(f"{run}: expected the pinned P3 staged run specification")
+                    pins = pins[2:]
                 if pins != ["reference"]:
                     arm_reference_pins(pins, name)
             ramp_preflight(run)
