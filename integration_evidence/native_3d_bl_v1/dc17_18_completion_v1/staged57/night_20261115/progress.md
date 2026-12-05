@@ -3172,3 +3172,12 @@ USER 2026-12-04 ~20:45: choice 1 = scratch prototype of longest-edge-path splitt
 CS1 LEPP prototype LC1 (cyl target; mesh 70b51a95): no gain. q 7,959 / j 7,752 at quality entry (PC1 7,948 / 7,763), rank 0 size_bad at hand-over 2,117 (2,127). CS1_LEPP rank 0: 16,034 paths, only 948 path splits (depth 1: 895). Most paths stop at once: the rim edge (e0,R)/(e1,R) is NOT longer than the refused edge. So the long spoke does not come from a longer neighbour (the median identity holds only for one tensor); it comes from the tensor variation inside the ring (the new point carries the average of the endpoint tensors). LEPP hypothesis rejected. LF1 (today's target) running.
 CS1 LEPP LF1 (today's target; mesh 0cbba1bb): q 73 / j 68, H 8 (baseline 74 / 70, 8): no gain. LEPP closed as REJECTED on both targets. Build 696 restored and shas verified by the chain. Reported to the user.
 CS1 closed (user choice 1, 2026-12-05): findings in CS1/CS1_FINDINGS.txt. Open question from the user: port the old engine repair into the core as-is, to deprecate the old engine.
+USER 2026-12-05: choice 1 then fix = port the old engine quality repair into the core first (deprecation), then the new-point tensor fix (CS1 cause).
+
+## PORT1 (2026-12-05) — user "1": port jobs 3+4 (border long-edge splits + rank-local quality ladder) into the core
+- Plan rev 1 (direction): N/PORT1/PORT1_PLAN.md (sha in N/PORT1/reviews/plan_pass1.sha256). Closure pass only:
+  A) focus also pulls long border edges, closure pass splits first; B) LadderWork (engine rungs move/opt/topology/fine,
+  engine debt-sum + excess acceptance on core measures, border features left to the engine, clock-free caps).
+- Order: prototype on frozen replays (today + cyl) first; go only if engine-bad at hand-over falls >= 50 % today and
+  does not rise on cyl.
+- Next: Codex direction review pass 1 running -> N/PORT1/reviews/codex_review_port1_pass1.md.

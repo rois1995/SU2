@@ -1,0 +1,310 @@
+PORT1 survey: old native 3D engine quality repair vs the new local core
+=====================================================================
+Date 2026-12-05. Read-only source survey of the worktree (branch codex/native-3d-bl, HEAD c6ea47d6e0).
+No build, no run. Evidence numbers quoted from QC1/run_QAB2B (build 696 = QC1 adopted, today's target).
+Paths: E = Common/src/adaptation/native_engine3d, L = Common/src/adaptation/native_local,
+       H = Common/include/adaptation/CNativeLocalCore3D.hpp, R = E/NativeRemeshRun.inc,
+       CE = Common/src/adaptation/CNativeEngine3D.cpp, B3 = Common/src/adaptation/CNativeBoundary3D.cpp,
+       M3 = Common/src/adaptation/CNativeMetric3D.cpp.
+
+-----------------------------------------------------------------------------------------------
+1. Where the engine quality phase starts and ends; what else the engine does after the core
+-----------------------------------------------------------------------------------------------
+Call chain after the core:
+  R:782 AdaptWorker -> R:836 RunLocalCore (core passes 1..6, focus shifts R:1381-1392, closure pass)
+  -> R:862 SnapshotSource -> R:875 ApplyMetric -> R:1560 AdaptMetric(...)
+  -> CE:901 AdaptMetric = Adapt(..., MetricChange::Refine, bidirectional=true) -> CE:752 Adapt
+  -> CE:792 EngineRun{...}.Run() (E/EngineAdapt.cpp:24) -> InitializeFrontier/Observers/WorkingMesh/Region
+  -> SeedAndRun (EngineAdapt.cpp:238) -> RunRounds (EngineAdapt.cpp:312) loop of RunRound (:358)
+  -> each round: SelectRound (:431) -> RoundHead::Decide (EngineControl.cpp:1700-1725, 22 ordered decisions)
+     -> ReserveHistoryAndAdvance (:479) -> AcquireRound (:522) -> PreparePrivateRound (:575) -> RunSlots (:625).
+  The engine is ONE state machine with phase in {Construction, Improvement} (EnginePhase) and the flag `repairing`.
+  There is no separate "quality phase" function: the quality phase is the set of rounds with
+  phase == Improvement && repairing == true.
+
+Start of the quality phase:
+  EngineControl::EnterPhase(Improvement) EngineControl.cpp:672 (sets phase, repairing=true :710, ++quality_stages,
+  admits selection bytes) -> CompletePhaseEntry :607 (Selection::ChangePhase with PC1 deferred repairs :621,
+  census Measure of every unmeasured cell :634, CheckDeferredRepairs :587, PhaseOwnership(quality=true) :664,
+  ObserveProgress "quality_entry"). Callers: EndLengthGeneration EngineControl.cpp:1331 (:1410 when construction
+  has no productive size demand), CloseRefinement :1469 (unidirectional only), EndMetricCleanup :1089,
+  RollbackCheckpoint (coarsening only).
+  Today's run (bidirectional): enters from EndLengthGeneration after the split generation.
+End of the quality phase:
+  AcceptCompleteMesh EngineControl.cpp:1564 (complete census, unmeasured_shape==0, quality_invalid==0,
+  construction_invalid==0 on all ranks -> result.valid=true -> FinishRound), or RunRounds round limit :335-339,
+  or StopWithoutCandidate :1672 / CheckStagnationWindow :1616 (OperatorStagnation), or a hand-back to construction:
+  ReturnToConstruction :1227 (quality_stall FP3-E hand-off; geometry/coarsening demand), StartMetricCleanup :1504
+  (one optional short-edge collapse pass), StartSizeRepair :1112, StartGeometryRepair :1139.
+  Then EngineControl::Finish :427 -> ProveEntitySurface :16 (ProveOwnedSurface = final surface proof),
+  ProvePreparedSurface :50, ProveFinalHeights :87, final counts/rows.
+
+Engine work after the core on today's target (QC1/run_QAB2B, 6 ranks), in order:
+  a) Length COLLAPSE generation (bidirectional, closed queue after step C, FP3-A/SC1): seed census of all cells,
+     collapse_accepted=0 on all ranks. Not quality. (stage length_collapse_exit)
+  b) PhaseOwnership(quality=false) migration, cells policy (FP3-D): owned_ratio 2.71 > 2 -> 219,528 cells moved
+     (rank 0 28,704 -> 60,730 cells), ~8.2 s. Not quality; needed because the core's border/focus shifts leave
+     rank 3 with 167,357 cells. EngineControl.cpp:1417, EngineOwnership.cpp:25.
+  c) Length SPLIT generation (surface lane then interior lane): size_bad at hand-over 0/20/55/36/22/16 per rank
+     (149 long edges, all at former core rank borders, cf. CS1 PF2 "87 long edges, all at the rank border");
+     split_accepted 0/6/8/2/11/7 = 34 splits. Not quality, but QC3 found 16 of the 78 engine-bad cells are made
+     AFTER the core (ranks 3/5), i.e. by these splits/migration.
+  d) QUALITY phase (Improvement): quality_entry q_bad 9/9/7/42/4/3 = 74, j_bad 70, geometry_bad 6 (rank 3);
+     rounds 13 -> 39; exit all zero; rank-3 commits_total 73. Timer phase=quality rank 0: join_wait 9.8 s,
+     communication 6.4 s, census 3.0 s, geometry_bound 1.0 s, rest < 1 s (~21 s); rank 3 geometry_bound 7.9 s,
+     communication 6.7 s, census 2.3 s, join_wait 1.2 s. Ladder totals (QC1 ab_qc1_phases.txt, B runs):
+     kind 0 440 trials / 100 commits, kind 1 99 / 82, kind 2 149 / 1. Pre-QC1 (A runs): 2220/377, 722/432, 2900/35.
+     No fine repair (NATIVE3D_FINE_* rows: 0), no size/geometry repair stage, no metric cleanup on any rank.
+  e) Finish: final surface proof (rank 0 final_proof: communication 36.3 s + certification 4.7 s), heights proof,
+     final census acceptance (RunRounds valid condition EngineAdapt.cpp:335).
+  After AdaptMetric (outside the engine): ProposeCorrection / ApplyCorrection R:1583-1780 (normalization
+  correction), packing R:1781.
+
+  => QUALITY repair = (d) only. (a) census+closed collapse pass, (b) ownership balance, (c) border long-edge splits,
+     (e) final proof + final census are NOT quality and would still need the engine (or their own port).
+     Note: acceptance itself is tied to the Improvement phase (AcceptCompleteMesh requires phase==Improvement),
+     so even with zero bad cells the engine must enter Improvement, run the quality_entry census and accept.
+     "Removing the quality phase" therefore realistically means: the core hands over zero q/J-bad cells
+     (under the engine measure) AND the engine split pass (c) makes none; the engine phase then degenerates to
+     census + accept (the ladder code is never reached).
+
+-----------------------------------------------------------------------------------------------
+2. The ladder
+-----------------------------------------------------------------------------------------------
+Selection / ordering (E/EngineSelectionQueues.cpp):
+  - A cell needs repair when !row.quality_valid (Selection::RepairNeeded :493; quality_only mode) -> AddRepairs :582
+    seeds 14 FEATURES per bad cell: 4 vertices {1,v}, 6 edges {2,a,b}, 4 faces {3,...} (RepairKeys :713).
+  - Each feature has RepairDemand {users, epoch, blocked, refusals, fine} (EngineSelection.hpp:121-129).
+    Severity = sum over user cells of RepairWeight :110 (q debt + j debt, +1 if unmeasured; + height/size/geometry
+    terms only in those stages).
+  - Best :162 = oldest epoch in repair_queue (fair). RepairBatch :195 = the oldest feature plus the most severe
+    features whose local stars are vertex-disjoint (CollectRepairStar :791, <= MaximumCavityCells=64 cells,
+    <= MaximumDirectoryScan=4096), up to `limit` slots.
+  - Slots per rank: RoundAcquisition::SetRepairSlots E/EngineQueues.cpp:361: batch * (local debt / total debt
+    * ranks), clamped to [1, batch]; RoundBatch = repair_batch (MaximumRepairBatch 64).
+  - After a trial: Service :604 sets epoch=current, blocked=!accepted (rejected features leave the queue);
+    TouchRepairSupport :366 reopens features whose complete star changed (any committed cell containing the
+    whole feature). RequestFineMoves :342 (RoundHead::RequestFineRepair EngineControl.cpp:1582, 8.5s): when no
+    candidate is left, vertex features of stuck cells (all repairs blocked) get one fine-placement retry.
+Old patch per feature: the complete star of the feature (all cells containing all feature vertices), imported
+  across ranks: CandidateTrial::ApplyPrimaryOperator E/EngineTrial.cpp:1786 `old = GeometryPatch(imported,&geometry)`
+  (no primary operator in repair mode). Vertex stars > 64 cells are "coordinate_only" (moves only, cells keep ids).
+Ladder (RepairLadders::Run E/EngineTrial.cpp:990; FallbackLadder :1217; ProposeFallback :1271; ProposeMove :1312):
+  trial 0,1,2  kind 0 MOVE (vertex features only): point = p + step*(c - p), step 1, 1/2, 1/4;
+               c = plain centroid of the vertex's SURFACE-face neighbours if it lies on a physical face of the star,
+               else of all star nodes. With a composition: c = MetricMeanPoint of midpoint-sampled tensors
+               (MoveCentre :1034, SampleMoveMidpoints :1086 imports donor samples) then ConstrainMovePoint (B3:666).
+               Operator MoveVertex B3:3240/3377: mobile surface -> BindMovedPoint (CNativeBoundaryParameters3D.cpp
+               :1989, entity projection) or curved atlas (PrepareCurvedAtlas/ProposeAtlasBinding), fixed surface ->
+               ProjectMovePoint; checks positive orientation of every star cell, facet containment / no fold,
+               RebuildFeatureTraces or RemapAtlasSurface, Finish (prescribed interface).
+  trial 3      kind 1 OPTIMIZER first (FallbackLadder :1231 `if (trial == 3) OptimizeRepair(false)`), OptimizeRepair
+               :1135: imports donor cells of the star, FrozenField target, TrialChecks::OptimizePatch :443 ->
+               OptimizedRepairPatch CE:603 -> OptimizeMetricMesh (E/MeshOptimizer.cpp:3136; smoothing, collapses,
+               edge removal, face swap, shell/neighbourhood insertion, boundary flips/collapses via coupled step),
+               work <= repair budget (<=160 per slot), deadline = remaining event time; ValidatePrescribedInterface.
+  trial 3..18  kind 2 TOPOLOGY, apex = (trial-3)-th node of the star in id order (<=16 apexes):
+               vertex feature -> CollapseVertex(old, vertex, apex) B3:3072 (ContractionAllowed, no fold of
+               physical faces, facet containment, positive cells); edge/face feature -> Reconnect(old, apex) B3:3429
+               (Cone of the star boundary from the apex).
+  The ladder stops at the first certified candidate (approved). Fine repair (WantsFineRepair :960, RunFineRepair
+  :970): interior vertex, star <= 64, only OptimizeRepair(fine_placement=true). Geometry repair stage only:
+  GeometryRepairSplits :1360 (SplitSurfaceStrip + RecloseGeometrySplit). Size repair stage: an extra optimizer.
+Acceptance of every rung (TrialChecks, E/EngineTrial.cpp):
+  GuardedGeometry :231: operator success && HeightCheck (no-op without wall heights) && BoundaryReplacementReady
+    (EngineAdapt.cpp:803: ExportParameters, unchanged-face certificate shortcut, else
+    Parameters()->CheckReplacement(old, fresh, ...) = complete parameter/coverage replacement check).
+  ValidatePrivate :745: measures the fresh cells with MeasurePrivate :545 (donor imports in batches of 16 ->
+    FrozenField from the CFD donor source + composition -> MeasureMetricCells: edges + q/J), then
+    ValidateMeasuredTrial :806 -> ValidateMetricChange(Repair) M3:461 under ShapeAdmission::ValidityOnly:
+      accept iff size_progress (changed-edge excess sum(max(0,L-1.8)^2) falls) OR debt_progress
+      (sum over the cells of NormalizedShapeHingeDebt = (1-q/0.2)_+^2 + (1-J/0.05)_+^2 falls by > 1e-12 rel.,
+      complete measurement of all old and fresh cells), cell counts <= MaximumReplacementCells=128;
+    then EngineTrial::MetricTrial :41 (bidirectional repair): reject unless (quality_progress or final shape
+      q>=0.2 && J>=0.05 of all fresh cells) AND added_excess <= removed_excess;
+    then (merit_first) GeometricChange :281 with RepairKind :255: guidance excess of the fresh surface faces
+      (GuidanceOf, D9) vs old; in Improvement a GeometryRepair kind may raise it, Repair kind may not.
+  Batch level (RepairBatchCommit, E/EngineCommit.cpp:140): ClearanceBatch (distributed contact/clearance of all
+    approved proposals), final ReserveBatch (lost reservations -> rejected[6]), routing, publish, census update.
+  Rejection codes in NATIVE3D_QUALITY_LADDER rejected[0..7]: 0 geometry, 1 height, 2 shape, 3 progress,
+    4 measurement, 5 clearance, 6 final reservation lost, 7 other (TrialChecks::NoteLadder :187).
+Budgets / limits:
+  - event deadline options.maximum_seconds (checked per slot EvaluatePrivateTrial, per round CheckScheduledDeadline
+    :1487, in OptimizePatch remaining time); global work stats.work_limit (maximum_work 19,414,976 today);
+    private optimizer allowance min(160, (work_limit-global_work)/eligible) per slot (PreparePrivateRound
+    EngineAdapt.cpp:612), reserved/returned at the join; 19 ladder trials per slot; star <= 64 cells
+    (coordinate-only beyond); replacement <= 128 cells; batch <= 64 slots; stagnation window
+    (WindowRounds CNativeEngine3D.hpp:159) -> OperatorStagnation stop; maximum_rounds; quality_stall (FP3-E)
+    hand-off at most once per invocation; fine retry once per feature support.
+MPI coordination:
+  - Features are owned by the rank that owns the bad cell; the star may span ranks: RoundAcquisition
+    (EngineQueues.cpp:246 AcquireBatch: SetRepairSlots -> SelectBatch -> Coalesce -> PlanChoices -> AdmitBatchWork
+    -> AcquireBatchDependencies EngineExchange.cpp:167 -> ReserveBatch) reserves complete stars in the replicated
+    Directory with priorities and IMPORTS remote cells (border cells are repaired, border vertices can move).
+  - Private trials: private_repair=true (EvaluatePrivateTrial EngineAdapt.cpp:895, flag set :916), TrialComm without
+    collectives; per-slot ids from token = token_base + rank*batch + slot (offset = token*128 cells,
+    node_offset = token*node_stride) -> deterministic ids independent of timing.
+  - Join: RepairBatchCommit::JoinPrivateWork (Allreduce of work, timer JoinWait) = the join_wait time;
+    then Vote, ClearanceBatch, final ReserveBatch, AssembleRoutes (removals to the old owners, new cells to the
+    owner of their parent), ExchangeRoutes, Publish (parameter edits are replicated to all ranks), census update.
+  - Windows: CheckStagnationWindow EngineControl.cpp:1616: ObserveProgress census (collective), PhaseOwnership
+    (quality=true, may migrate cells), quality_stall observation. Many Allreduce/elect votes per round.
+
+-----------------------------------------------------------------------------------------------
+3. Data dependencies of each operator and the core equivalent
+-----------------------------------------------------------------------------------------------
+Engine side (all hang off EngineContext): Session-level Selection census (CellState per cell: q/J values, debt,
+quality_valid, edges; repair queues), Directory (replicated ownership/reservation of cells, versions),
+CavityMetricSource `source` (distributed donor sampling: ImportSamples/ImportCells/SampleMidpoints),
+FrozenField + composition (target from CFD donor cells, not nodal tensors), PlanarReference geometry with private
+BoundaryParameterState (parameters, coverage faces/traces, AtlasReservation), maximum_node/maximum_cell id
+ranges, stats/work ledgers, wall heights (none today), certificates (geometry_certificates::active).
+  kind 0 move: star Patch (cells + physical surface + parameters + coverage), donor midpoint samples only with a
+    composition (none today), MoveVertex -> PrivateParameters(old) -> BindMovedPoint / ProjectMovePoint,
+    RebuildFeatureTraces; acceptance needs FrozenField measure of the star, guidance, CheckReplacement.
+  kind 1 optimizer: donor cells of the star (ImportCells) -> FrozenField -> RegionMetric; MeshOptimizer with
+    PrivateParameters context and AtlasReservation; acceptance as above.
+  kind 2 topology: star Patch + PrivateParameters (ContractionAllowed, ContainsFace); acceptance as above.
+Core side (H, L):
+  - Core Mesh (L/CNativeLocalCore3DMesh.cpp:76) = rank-local cells with NODAL tensors on points (PointRow.tensor,
+    from OwnedCell.sensor); measure = Mesh::Shape/Margin (L/CNativeLocalCore3DMeasures.cpp:155-197): q, J of the
+    MEAN of the 4 vertex tensors; margin = min(q/0.2, J/0.05); BadMargin 1+1e-12. New point tensors: Midpoint
+    average (splits) or SampleMovedTensorFloat (moves) or EvaluateCavitySensor on the patch donors (optimizer).
+    QC3 probe: no measure disagreement on the 78 engine-bad cells (62 core leftovers, 16 made after the core).
+  - Rank borders: Border faces, border points are NOT Free and are frozen (Mesh::Check frozen_ list,
+    PatchRepair::Frozen L/CNativeLocalCore3DPatch.cpp:651). No collectives inside a pass. Cross-rank work only
+    between passes: MeetBorderPoints/ShiftBorders (L/CNativeLocalCore3DShift.cpp:173/234), FocusBorders :310
+    (QC1: pulls the border points of NodalMargin-bad cells to one rank, 2 rounds, R:1381-1392), surface Exchange.
+  - QualityWork/QualitySweep (L/CNativeLocalCore3DPass.cpp:289-384, QualitySweepLimit 20): every bad cell in
+    margin order: best of RemoveEdgePlan (ring 3..7, L/CNativeLocalCore3DChanges.cpp:482) and SwapFacePlan (2-3,
+    :554) by worst margin (must beat Worst(old)), else MovePoint on its vertices (:617: Free points only, centroid
+    of star neighbours, steps 1/.5/.25, accept iff Worst(star) rises, no new edge > LongEdge, exact positivity).
+  - RepairRounds :386 (surface runs only): CollapseNear (wall-near free points, any keep vertex, worst margin must
+    rise, :441), SplitInside (:392), then QualityWork; <= 10 rounds.
+  - PatchWork (L/CNativeLocalCore3DPatch.cpp:410-449): seeds = cells with an off-surface physical face (class A)
+    or bad cells with a free surface vertex (class B, BadSurfaceCell :475); per seed: surface rungs first
+    (FlipRung/MoveRung, L/CNativeLocalCore3DPatchRungs.inc:97/247, only when surface_rungs, i.e. >1 rank), then
+    Repair :512: Region = stars of the 4 seed vertices (<= PatchSeedCells 64) else surface-vertex stars (<=128),
+    Copy -> Optimize :667 (OptimizeMetricMesh, work PatchOptimizerWork 200, no clock, frozen border/unresolved/
+    non-sheet vertices, PatchParameters private context on the core SurfaceGeometry) -> Propose/FinishProposal
+    (trace-unchanged rule: the core cannot publish trace changes) -> Relabel -> Interface -> StageCells -> Screen
+    :907 (no fixed point removed, memory, no NEW edge > LongEdge, Prepare, exact positivity, local + remote contact)
+    -> Trial :969 (geometry Accept of new surface points in a journaled trial; new faces WithinTolerance and
+    OnEntityFace; far rule) -> DecidePatch :1039 (fewer off faces or fewer bad cells; closure: lower debt
+    sum(max(0,1-margin)) by 1e-6 with no more off/bad) -> Install :1062. Caps PatchAttemptsPerPass 80,
+    PatchClosureAttempts 400, memo of refused regions per RunLocalCore call.
+  - MoveRung ProposeMove :276 = the engine's kind-0 SURFACE move: centroid of surface neighbours, steps 1/.5/.25,
+    SU2Native3D::MoveVertex on the patch's private context (so BindMovedPoint is already used by the core).
+  - Geometry projection in the core: SurfaceGeometry (Common/include/adaptation/CNativeLocalSurface3D.hpp:49-80):
+    Find/FindTrace/PatchParameters/Accept/WithinTolerance/OnEntityFace/Dimension/FrozenSeamPoint, journaled trials.
+
+-----------------------------------------------------------------------------------------------
+4. Gap table
+-----------------------------------------------------------------------------------------------
+Engine repair operator / rule          | Core equivalent                         | Status  | Port needs
+---------------------------------------+-----------------------------------------+---------+--------------------------
+Feature seeding (14 features per bad   | QualitySweep: per bad cell; PatchWork:  | partial | per-cell feature list
+ cell; vertex/edge/face stars)         | per seed cell (surface-touching only)   |         | (v/e/f) and star builder
+                                       |                                         |         | (Mesh::Star exists;
+                                       |                                         |         | edge ring EdgeRing exists;
+                                       |                                         |         | face star = 2 cells)
+Ordering: oldest epoch + severity,     | margin order, sweep stamps, failed_at   | partial | epoch/blocked/reopen-on-
+ blocked/reopen on support change      | memo, refused-region memo               |         | support-change bookkeeping
+                                       |                                         |         | (rank-local, deterministic)
+kind 0 move, interior vertex           | MovePoint (Free only)                   | exists  | acceptance rule differs:
+                                       |                                         | (rule   | engine = star hinge-debt sum
+                                       |                                         | differs)| falls + no added excess;
+                                       |                                         |         | core = worst margin rises
+kind 0 move, surface vertex            | MoveRung (MoveVertex + BindMovedPoint)  | exists  | only in rung mode (>1 rank),
+ (BindMovedPoint)                      |                                         | (scope) | only for patch seeds; decision
+                                       |                                         |         | DecidePatch (counts, far
+                                       |                                         |         | rule, no debt rule)
+kind 0 move, rank-border vertex        | none (border frozen); FocusBorders pulls| missing | more focus rounds or a
+                                       | bad-cell border points to one rank      | (by     | per-ladder focus; faithful
+                                       |                                         | design) | engine protocol not portable
+kind 0 composed move (MetricMeanPoint, | none                                    | missing | only with composition/wall
+ ConstrainMovePoint)                   |                                         | (unused | heights (BL); not used today
+                                       |                                         | today)  |
+kind 1 optimizer on the feature star   | PatchRepair::Optimize (same             | partial | seeds for INTERIOR bad cells
+ (OptimizeMetricMesh, <=160 work)      | OptimizeMetricMesh, 200 work, region =  |         | (not seeds today), feature-star
+                                       | 4 vertex stars)                         |         | regions, engine acceptance rule
+kind 1 fine placement (8.5s)           | none (option exists in OptimizeOptions) | missing | once-per-support retry flag,
+                                       |                                         |         | fine_placement=true call
+kind 2 CollapseVertex(v -> apex),      | Collapse (short edges, Free only),      | partial | generic quality collapse of a
+ incl. surface v (ContractionAllowed)  | CollapseNear (wall-near Free only)      |         | bad-cell vertex onto any star
+                                       |                                         |         | node; surface v needs trace
+                                       |                                         |         | changes (core refuses: Traces)
+kind 2 Reconnect(star, apex) cone      | RemoveEdgePlan (ring 3..7), SwapFacePlan| partial | cone retriangulation of an
+                                       | (2-3); optimizer topology               |         | edge/face star (B3:3429 can be
+                                       |                                         |         | called on a core Patch copy)
+Acceptance ValidateMetricChange(Repair)| DecidePatch / Worst / ImprovedVolume-   | missing | PatchMetric from core measures
+ + MetricTrial (debt sum, excess)      | Margin                                  | (rule)  | (edges + q/J) and a call of
+                                       |                                         |         | the shared M3:461 function
+Geometry guidance (GeometricChange)    | WithinTolerance + OnEntityFace + far    | partial | either keep the core rule
+ + CheckReplacement                    | rule + trace-unchanged rule             |         | (stricter on traces) or port
+                                       |                                         |         | guidance excess comparison
+Clearance (distributed contact)        | LocalContactIndex + RemoteSurface       | exists  | -
+                                       | prefilter + pass-end VerifyPassContact  |         |
+Batch commit / routing / publish       | rank-local Commit; WriteBack; surface   | n/a     | not needed if repair stays
+                                       | Exchange/InstallLocalSurface            |         | rank-local
+Size repair stage, geometry repair     | none                                    | missing | not exercised today (size_bad
+ stage (SplitSurfaceStrip+reclose),    |                                         | (unused | 0, no geometry stage); keep
+ metric cleanup, quality-stall hand-off|                                         | today)  | engine or port later
+Final census + accept + final proof    | core Check() (validity only)            | missing | not quality: stays in engine
+Ownership balance migration (b)        | ShiftBorders/FocusBorders (no balance)  | missing | not quality
+Border long-edge splits (c)            | core leaves border long edges           | missing | not quality, but makes 16/78
+                                       |                                         |         | engine-bad cells today
+
+-----------------------------------------------------------------------------------------------
+5. Size estimate and risks
+-----------------------------------------------------------------------------------------------
+Faithful port of the ENGINE protocol (features, directory reservation, private trials, join, clearance, routing,
+census, windows): the code involved is most of EngineAdapt.cpp (1146), EngineControl.cpp (1725), EngineCommit.cpp
+(1493), EngineExchange.cpp (784), EngineQueues.cpp (463), EngineSelection*.cpp (1465), EngineTrial.cpp (2037),
+EngineOwnership.cpp (526) ~ 9.6k lines; not a sensible target (it is the engine).
+Rank-local port of the LADDER (operators + acceptance) into the core, reusing the shared free functions
+(MoveVertex, CollapseVertex, Reconnect, OptimizeMetricMesh, ValidateMetricChange, NormalizedShapeHingeDebt) and the
+existing PatchRepair transaction pipeline (Copy/Relabel/Interface/Stage/Screen/Trial/Install, RepairRung pattern):
+  - new L/CNativeLocalCore3DLadder.inc (or .cpp): feature seeds + ordering + epoch/blocked bookkeeping ~150,
+    star collection per feature ~60, move rung for interior + surface vertices ~80 (reuse MovePoint/ProposeMove),
+    optimizer rung on the feature star incl. fine retry ~80 (reuse Optimize), topology rung (16 apexes,
+    CollapseVertex/Reconnect via patch copy) ~120, acceptance (PatchMetric from core measures +
+    ValidateMetricChange(Repair) + excess rule) ~100, counters + print row ~80   => ~650-750 lines;
+  - H: CoreOptions flag, counters, constants ~40; L/CNativeLocalCore3DPass.cpp RunPass hook ~20;
+    R: RunLocalCore option + print ~30; maybe more FocusBorders rounds ~10;
+  - fixtures/tests (serial ladder fixture, two-rank border fixture, acceptance-rule unit test) ~400-600.
+  Total ~1,100-1,400 lines in 4-6 files (production ~750-850).
+Risky parts:
+  R1 Measure: the core margin (mean nodal tensor) is not the engine census measure (donor FrozenField +
+     composition). Final acceptance stays with the engine census; a core repair accepted by its own measure can
+     leave a near-threshold cell that the engine still calls bad (QC3: no disagreement on today's 78 cells; not
+     known for other targets). The hinge-debt rule needs complete q/J of all old and fresh cells in one measure.
+  R2 Geometry: surface moves are already done with the engine MoveVertex/BindMovedPoint in the core; but surface
+     CollapseVertex/Reconnect and many optimizer outputs change edge traces, which the core refuses (FinishProposal
+     trace-unchanged rule, PatchRefusal::Traces); the engine instead accepts them via CheckReplacement and
+     publishes coverage. The core's geometry admission (WithinTolerance whole-face + far rule) differs from the
+     engine guidance-excess rule -> different accept sets.
+  R3 Rank borders: the engine repairs border cells (imports stars, moves border vertices); the core freezes border
+     points and relies on FocusBorders (2 rounds) before the closure pass. Bad cells whose star still touches a
+     border after the focus cannot be repaired rank-locally. And 16 of 78 bad cells are created after the core by
+     the engine's border long-edge splits (step c), which the core does not do (CS1: border long edges remain).
+     So the port only removes the engine ladder if (c) moves into the core too, or the ladder runs after (c).
+  R4 MPI determinism / reference: core passes are deterministic for a fixed rank count (IdSequence rank-strided
+     ids, no clock); any new focus round or ladder changes the mesh -> mesh-changing item (two runs agree, new
+     reference). The engine ids (token offsets) will not be reproduced; identical files to QC1 are impossible.
+  R5 Budgets: the engine is bounded by the event deadline and the global work ledger (+160 per slot); the core has
+     no clock in decisions and fixed caps (80/400 attempts, 200 optimizer work, 20 quality sweeps). The ladder
+     needs its own fixed cap (e.g. per-pass attempts, 19 trials per feature) so it terminates without a clock; its
+     scratch must be charged in the pass admission (PatchReserveBytes-style) under the 19073 MiB job limit.
+  R6 Acceptance semantics: the engine accepts a debt-sum decrease even when the worst cell gets worse
+     (ValidityOnly); the core rules (Worst rises / DecidePatch counts) refuse such steps. Mixing rules can cycle
+     unless each accepted edit strictly lowers one bounded quantity (the hinge-debt sum does).
+  R7 Time: today the whole engine quality phase is ~21 s on rank 0, of which ~16 s is join_wait + communication
+     (waiting for rank 3 with 42 of 74 bad cells); actual ladder compute is < 2 s (rank 0) / ~10 s (rank 3).
+     A rank-local port removes the waits but the engine still pays quality_entry census + final proof
+     (~41 s) + ownership migration + split generation; the saving is bounded by ~20 s per event on today's target.
+Open doubts:
+  - geometry_bad 6 on rank 3 at quality_entry closed inside the quality phase without a geometry-repair stage;
+    which rung closed them was not traced (ladder rows per census would show it).
+  - Timer phase=quality ~21 s vs quality_entry->exit elapsed 63.6 s on rank 0 (window rows show window_seconds
+    48.3 s); the difference was not attributed here.
