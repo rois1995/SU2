@@ -186,8 +186,13 @@ def check_rank_bound(row, rank):
     if row['flipped'] == 0 and row['refusals'].get('height', 0):
         raise Refused(f'rank {rank}: height={row["refusals"]["height"]} on a rank without a flip (a first flip passes '
                       f'the bound)')
-    if row['flipped'] == 0 and row['long_before'] == 0 and row['tried']:
-        raise Refused(f'rank {rank}: tried={row["tried"]} without a flip and without a long edge at the pass start')
+    # (Codex SURF1A pass 10) Every trial and every refusal needs a candidate: a sweep counts only when its candidate
+    # list is not empty (`sweeps`), and the first candidates are long edges of the pass start (`long_before`), which
+    # every later (chained) candidate needs a flip of. So `long_before` = 0 or `sweeps` = 0 means no trial, whatever
+    # `flipped` says.
+    if (row['long_before'] == 0 or row['sweeps'] == 0) and (row['tried'] or row['flipped'] or row['refused']):
+        raise Refused(f'rank {rank}: tried={row["tried"]} flipped={row["flipped"]} refused={row["refused"]} with '
+                      f'long_before={row["long_before"]} sweeps={row["sweeps"]}')
 
 
 def parse_port1(line, rank):
@@ -437,12 +442,13 @@ def self_check(inc):
     expected, other = 'a' * 64, 'b' * 64
 
     def surf1(rank, refusals='-', flipped=4, tried=None, refused=None, seconds='0.25', pass_=CLOSURE_PASS, extra='',
-              exchange=1, sent=2, rows=10, contacts=0, long_before=7, bound='0.0006', wedge='0.0006', drift='0.0004'):
+              exchange=1, sent=2, rows=10, contacts=0, long_before=7, bound='0.0006', wedge='0.0006', drift='0.0004',
+              sweeps=2):
         """Defaults: every rank flips 4 and sends 2 exchange rows, so each receives 10 (consistent)."""
         if refused is None:  # a well-formed list: `refused` is its sum
             refused = 0 if refusals == '-' else sum(int(item.split(':')[1]) for item in refusals.split(','))
         tried = flipped + refused if tried is None else tried
-        return (f'{stamp}{ROW} rank={rank} stage=0 pass={pass_} sweeps=2 tried={tried} flipped={flipped} '
+        return (f'{stamp}{ROW} rank={rank} stage=0 pass={pass_} sweeps={sweeps} tried={tried} flipped={flipped} '
                 f'refused={refused} unresolved_before=9 unresolved_after=3 long_before={long_before} long_after=3 '
                 f'cells_before=100 cells_after=100 exchange={exchange} exchange_sent={sent} exchange_rows={rows} '
                 f'exchange_contacts={contacts} bound={bound} wedge={wedge} drift_max={drift} orientation_fans=0 '
@@ -634,6 +640,12 @@ def self_check(inc):
         'rev 10: bound below a wedge': run(lambda rank: [surf1(rank, wedge='0.0008' if rank == 1 else '0.0006')]),
         'rev 10: bound below G': run(lambda rank: [surf1(rank, bound='0.00005', wedge='0.00005', drift='0.00004')]),
         'rev 10: bound above max(G, wedge)': run(lambda rank: [surf1(rank, bound='0.0009')]),
+        # Codex pass 10: rank 0 keeps its flips and its refusals are relabelled `height`, with long_before = 0, or with
+        # sweeps = 0; two matching non-reference meshes
+        'Codex pass 10: flips and height with long_before 0': run(lambda rank: [
+            surf1(rank, 'height:3', long_before=0) if rank == 0 else surf1(rank)], mesh_1=other, mesh_2=other),
+        'Codex pass 10: flips and height with sweeps 0': run(lambda rank: [
+            surf1(rank, 'height:3', sweeps=0) if rank == 0 else surf1(rank)], mesh_1=other, mesh_2=other),
     }
     # Rev 10: a bound of G (every wedge below G) and quiet ranks without long edges are well formed.
     at_g = run(lambda rank: [surf1(rank, bound='0.0001', wedge='0.00005', drift='0.00009')])

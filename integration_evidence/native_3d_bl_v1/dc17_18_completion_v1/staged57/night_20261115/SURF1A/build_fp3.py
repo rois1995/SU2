@@ -34,13 +34,13 @@ ZR1 = NIGHT / 'ZR1'
 # FILL ME: the parent commit of the SURF1A production commit (the commit whose diff is production.diff).
 # Every non-dry path refuses while this is FILL_ME.
 FILL_ME = 'FILL_ME'
-BASE = FILL_ME
+BASE = '7bb877d086'
 # ---------------------------------------------------------------------------------------------------------------
 # (Codex QC1 pass 11, blocker 1) The fixed release, filled by release_steps.sh: the production commit (parent BASE, the
 # reviewed files), the digest of the reviewed staged-file manifest and the digest of the release verdict.
-PRODUCTION_COMMIT = FILL_ME
-MANIFEST_SHA = FILL_ME
-VERDICT_SHA = FILL_ME
+PRODUCTION_COMMIT = '3c73ce84352c0ccd1938650e273d0726c639f4f6'
+MANIFEST_SHA = 'e56be5b472d77af4e514acd8d7687d8b167919770f393ea8a0f291089fff614f'
+VERDICT_SHA = '7e708c67181fc93ba7a984185f688cff2c66459946a23fe1fbb2ef0d9e516d8c'
 # Dry self-checks only: committed evidence is read here while BASE is FILL_ME. The PORT1A build-697 receipts
 # (PORT1A/build697/build_status.json and source_pins.json) are committed; they are read at the current HEAD (baseline()
 # also requires that no production file and not AGENTS.md changed between the build-697 source commit 9f080d5b94 and
@@ -49,8 +49,8 @@ DECLARED_PARENT = 'HEAD'
 
 ROOTS = ('Common', 'SU2_CFD', 'UnitTests', 'TestCases', 'config_template.cfg')
 ORDER = HERE / 'inputs/SURF1A_PLAN.md'
-ORDER_SHA = 'FILL_ORDER_SHA'  # SURF1A_PLAN.md, the released revision (filled by release_steps.sh)
-SOURCE_CHECK = HERE / 'reviews/FILL_RELEASE.md'  # "No blocker: release" (or the user release record)
+ORDER_SHA = '78c05c20fd9a053cacdb7cba2cade1d35268c63a6b8c78f5b09e3c9d6ba267fe'  # SURF1A_PLAN.md, the released revision (filled by release_steps.sh)
+SOURCE_CHECK = HERE / 'reviews/codex_review_surf1a_pass10.md'  # "No blocker: release" (or the user release record)
 PATCH = HERE / 'production.diff'
 PC1 = NIGHT / 'PC1'
 ZR2 = NIGHT / 'ZR2'

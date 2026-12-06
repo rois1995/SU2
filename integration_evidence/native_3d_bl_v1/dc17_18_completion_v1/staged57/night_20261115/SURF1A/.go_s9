@@ -1,0 +1,3 @@
+#!/bin/bash
+cd "$(dirname "$0")"
+exec ./scratch_chain.sh reviews/staged_code_scratch9.sha256 >> scratch_chain9.log 2>&1 < /dev/null

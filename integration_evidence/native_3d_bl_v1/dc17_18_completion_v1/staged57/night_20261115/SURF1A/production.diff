@@ -1,6 +1,8 @@
+diff --git a/Common/include/adaptation/CNativeLocalContact3D.hpp b/Common/include/adaptation/CNativeLocalContact3D.hpp
+index 63409a35b3..1cfc1e31e3 100644
 --- a/Common/include/adaptation/CNativeLocalContact3D.hpp
 +++ b/Common/include/adaptation/CNativeLocalContact3D.hpp
-@@ -61,11 +61,21 @@
+@@ -61,11 +61,21 @@ class RemoteSurface {
    // ZR1 step 14b: exact disjointness of a fresh cell from every remote physical-face owner whose grown cell box
    // meets it (only for a set gathered with full_cells; the pass-end verifier stays the authority).
    bool Disjoint(const SU2Native3D::Cell&);
@@ -22,7 +24,7 @@
    std::unique_ptr<Data> data_;
    size_t peak_bytes_ = 0;
    double seconds_gather_ = 0;
-@@ -80,6 +90,8 @@
+@@ -80,6 +90,8 @@ struct ContactPassAdmission {
    size_t cell_limit, peak_bytes, contact_bytes;
  };
  ContactPassAdmission AdmittedContactPass(size_t ceiling, size_t fixed, size_t bytes_per_cell);
@@ -31,7 +33,7 @@
  double SurfaceContactMargin(double tolerance);
  
  struct PassContactCheck {
-@@ -90,6 +102,34 @@
+@@ -90,6 +102,34 @@ struct PassContactCheck {
  // full_cells (ZR1): also keep the grown full-cell box of each row and index those, for RemoteSurface::Disjoint.
  RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report,
                                    bool full_cells = false);
@@ -66,6 +68,8 @@
  PassContactCheck VerifyPassContact(World&, const Owned&, MemoryBudget&, size_t caller, bool report);
  void PrintRemoteSurfaceFields(std::ostream&, const RemoteSurface&);
  void PrintPassContactFields(std::ostream&, const PassContactCheck&);
+diff --git a/Common/include/adaptation/CNativeLocalCore3D.hpp b/Common/include/adaptation/CNativeLocalCore3D.hpp
+index 68b814d535..8ffa0ea2e3 100644
 --- a/Common/include/adaptation/CNativeLocalCore3D.hpp
 +++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
 @@ -14,6 +14,7 @@
@@ -76,7 +80,7 @@
  #include <optional>
  #include <set>
  #include <string>
-@@ -82,6 +83,7 @@
+@@ -82,6 +83,7 @@ Face OrientedFace(Vertices vertices, unsigned face);
  class SurfaceGeometry;
  class StateSurfaceGeometry;
  class RemoteSurface;
@@ -84,7 +88,7 @@
  struct ContactContext;
  
  enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
-@@ -90,6 +92,41 @@
+@@ -90,6 +92,41 @@ double NodalMargin(const OwnedCell& row);
  /*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
   *  that Mesh::Length gives the same edge inside a pass). */
  double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b);
@@ -126,7 +130,7 @@
  
  struct CoreOptions {
    bool memory = true;
-@@ -117,6 +154,9 @@
+@@ -117,6 +154,9 @@ struct CoreOptions {
    // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
    // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
    bool port1_split = false;
@@ -136,7 +140,7 @@
    std::unordered_set<uint64_t>* patch_memo = nullptr;
    // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
    unsigned patch_test_refusal = 0;
-@@ -303,6 +343,34 @@
+@@ -303,6 +343,34 @@ struct Port1SplitCounters {
    size_t left_physical = 0, left_border = 0, left_blocked = 0, left_refused = 0;
  };
  
@@ -171,7 +175,7 @@
  struct PassStats : SweepCounters {
    SurfaceCounters surface;
    size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
-@@ -319,6 +387,7 @@
+@@ -319,6 +387,7 @@ struct PassStats : SweepCounters {
    CapCounters caps;
    PatchCounters patch;
    Port1SplitCounters port1;
@@ -179,7 +183,7 @@
    size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
    unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
    bool limit = false;
-@@ -449,8 +518,12 @@
+@@ -449,8 +518,12 @@ class Mesh {
    static double TrialLength(const PointRow& a, const PointRow& b);
    PassStats RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options = {},
                      SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
@@ -193,7 +197,7 @@
  
    static size_t ArrayBytes(size_t cells);
    static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
-@@ -462,6 +535,7 @@
+@@ -462,6 +535,7 @@ class Mesh {
   private:
    friend struct SurfaceFixtureAccess;
    friend class PatchRepair;
@@ -201,7 +205,7 @@
    struct PhysicalFace {
      Slot cell;
      unsigned face;
-@@ -554,6 +628,14 @@
+@@ -554,6 +628,14 @@ class Mesh {
                 const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
    void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                   RemoteSurface* remote);
@@ -216,7 +220,7 @@
    Plan CollapsePlan(Slot remove, Slot keep) const;
    void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
    static double SmallestAltitude(Point a, Point b, Point c);
-@@ -568,6 +650,15 @@
+@@ -568,6 +650,15 @@ class Mesh {
    size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
    // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
    void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
@@ -232,7 +236,7 @@
    std::vector<PhysicalFace> PhysicalFaces() const;
    SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
    std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;
-@@ -588,8 +679,11 @@
+@@ -588,8 +679,11 @@ class Mesh {
                          const std::array<SU2Native3D::SurfaceFace, 2>& old_faces, bool feature,
                          std::string& row) const noexcept;
    enum class LengthChoice { Split, Wait, Locked };
@@ -245,9 +249,11 @@
    void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
    void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
    void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
+diff --git a/Common/include/adaptation/CNativeMarkerTolerance3D.hpp b/Common/include/adaptation/CNativeMarkerTolerance3D.hpp
+index 11b12abdbd..71b4bafc01 100644
 --- a/Common/include/adaptation/CNativeMarkerTolerance3D.hpp
 +++ b/Common/include/adaptation/CNativeMarkerTolerance3D.hpp
-@@ -73,6 +73,12 @@
+@@ -73,6 +73,12 @@ class MarkerTolerance3D {
      return bytes;
    }
    double Strict() const { return strict; }
@@ -260,9 +266,123 @@
    double Marker(int marker) const { return rows.at(marker).value; }
    int Class(int marker) const { return rows.at(marker).index_class; }
  
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.cpp b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+index 4222dd4871..494f85a7b4 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -909,6 +909,7 @@ class RoundHead {
+   RoundDecision CloseRefinement();
+   RoundDecision CheckScheduledDeadline();
+   RoundDecision StartMetricCleanup();
++  RoundDecision RequestFineRepairBeforeCleanup();
+   RoundDecision AcceptCompleteMesh();
+   RoundDecision RequestFineRepair();
+   RoundDecision CheckStagnationWindow();
+@@ -1500,7 +1501,8 @@ RoundDecision RoundHead::CheckScheduledDeadline() {
+   return RoundDecision::Proceed;
+ }
+ 
+-// Admits the single optional short-edge pass after quality stalls.
++// Admits the single optional short-edge pass after quality stalls. When only q-bad shape cells remain, their fine
++// vertex moves are tried first (RequestFineRepairBeforeCleanup).
+ RoundDecision RoundHead::StartMetricCleanup() {
+   auto& world = context.world;
+   auto& bidirectional = context.bidirectional;
+@@ -1525,11 +1527,23 @@ RoundDecision RoundHead::StartMetricCleanup() {
+   if (bidirectional && !metric_cleanup && !metric_cleanup_tried && phase == Phase::Improvement && !any &&
+       !clean_quality) {
+     const auto progress = selection.Progress(working.size());
+-    if (!world.maximum(!progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
+-                       progress.height_bad_cells || progress.height_unresolved_cells)) {
++    const bool blocked = !progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
++                         progress.height_bad_cells || progress.height_unresolved_cells;
++    // One reduction carries two facts. MAX >= 2: some rank is incomplete or has geometry, size or height debt (no
++    // cleanup). MAX == 1: no rank is blocked, some rank has J debt. MAX == 0: only q-bad shape cells remain.
++    const int remaining_debt = world.maximum(2 * int(blocked) + int(progress.j_bad_cells != 0));
++    if (remaining_debt < 2) {
+       bool short_edges = false;
+       for (const auto& edge : selection.census.edges) short_edges |= edge.second.measure.length < CoarseningMetricEdge;
+       if (world.maximum(short_edges)) {
++        if (remaining_debt == 0) {
++          const auto fine = RequestFineRepairBeforeCleanup();
++          if (fine != RoundDecision::Proceed) return fine;
++          if (any) {  // a reopened fine move runs first; the cleanup and the quality migration wait
++            round_state.fine_first_pending = true;
++            return RoundDecision::Proceed;
++          }
++        }
+         if (!context.exchange.Admit(context, transfer_memory::Mul(transfer_memory::Mul(12, working.size()),
+                                                                   sizeof(Edge) + 4 * sizeof(void*))))
+           return FinishRound();
+@@ -1560,6 +1574,21 @@ RoundDecision RoundHead::StartMetricCleanup() {
+   return RoundDecision::Proceed;
+ }
+ 
++// Tries the fine vertex moves of stuck q-bad cells in the round that would start the optional cleanup. The cleanup
++// sets `metric_cleanup` and clears `repairing`, and RequestFineRepair does nothing in that state, so without this call
++// the fine move of a stuck cell waits for the whole cleanup. A move is tried once (Requested -> Done after a failed
++// trial), so the cleanup starts in the first such round in which no rank reopens one. Until the reopened moves are
++// serviced (`fine_first_pending`), no quality ownership migration runs: the migration row keeps the repair bits and
++// epochs but not the fine state, so a migration would turn Requested and Done back into None.
++RoundDecision RoundHead::RequestFineRepairBeforeCleanup() {
++  const auto decision = RequestFineRepair();
++  if (context.options.timings)
++    std::cout << "NATIVE3D_ORD1 rank=" << context.world.rank << " round=" << context.control.result->stats.rounds
++              << " reopened_any=" << int(*round_state.any) << " finished=" << int(decision != RoundDecision::Proceed)
++              << '\n';
++  return decision;
++}
++
+ // Finalizes an improvement state whose existing census gates pass.
+ RoundDecision RoundHead::AcceptCompleteMesh() {
+   auto& world = context.world;
+@@ -1644,9 +1673,15 @@ RoundDecision RoundHead::CheckStagnationWindow() {
+     if (!mesh_progress) ++stats.stagnant_windows;
+     if (!mesh_progress && search_progress) ++stats.search_windows;
+     if (!EngineControl::ObserveProgress(context, working, atlas_budget, "window")) return FinishRound();
+-    if (!metric_cleanup && phase == Phase::Improvement &&
+-        !context.ownership.PhaseOwnership(context, true, atlas_budget))
+-      return FinishRound();
++    if (!metric_cleanup && phase == Phase::Improvement) {
++      if (round_state.fine_first_pending) {
++        // ORD1: the reopened fine moves are tried before ownership can move (see RequestFineRepairBeforeCleanup).
++        if (options.timings)
++          std::cout << "NATIVE3D_ORD1_DEFER rank=" << world.rank << " round=" << stats.rounds << '\n';
++      } else if (!context.ownership.PhaseOwnership(context, true, atlas_budget)) {
++        return FinishRound();
++      }
++    }
+     auto& stall = context.setup.control_prefix.quality_stall;
+     if (quality_stall::Active(stall ? &*stall : nullptr, selection.collapse_closed, phase == Phase::Improvement,
+                               repairing, metric_cleanup))
+@@ -1698,6 +1733,8 @@ RoundDecision RoundHead::CheckRoundLimit() {
+ // Applies the remaining head decisions in the same order as their collective guards.
+ template <class Pick>
+ RoundDecision RoundHead::Decide(Pick& pick) {
++  // ORD1: a round without a candidate on any rank (`any` is a reduction) ends the wait of the reopened fine moves.
++  if (!*round_state.any) round_state.fine_first_pending = false;
+   if (const auto decision = SeedIdleSurfaceRank(pick); decision != RoundDecision::Proceed) return decision;
+   if (const auto decision = CheckSelectionDeadline(); decision != RoundDecision::Proceed) return decision;
+   if (const auto decision = StartRequiredSurfacePass(); decision != RoundDecision::Proceed) return decision;
+diff --git a/Common/src/adaptation/native_engine3d/EngineRound.hpp b/Common/src/adaptation/native_engine3d/EngineRound.hpp
+index eafe997024..e958d4151c 100644
+--- a/Common/src/adaptation/native_engine3d/EngineRound.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineRound.hpp
+@@ -26,6 +26,9 @@ struct RoundState {
+   std::optional<size_t> pass_deferred_candidates;
+   size_t lost_own = 0;
+   size_t lost_other = 0;
++  // SURF1A ORD1: set in the round that reopened fine moves before the metric cleanup, cleared by the next round without
++  // a candidate. While set, the quality ownership migration waits (it would drop the Requested / Done fine states).
++  bool fine_first_pending = false;
+   std::optional<std::array<RepairReceipt, MaximumRoundBatch>> refused_receipts;
+   std::optional<size_t> refused_receipt_count;
+   std::optional<std::vector<RepairProposal>> repair_proposals;
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 18fd2738b9..85c81fe997 100644
 --- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
 +++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
-@@ -1064,6 +1064,15 @@
+@@ -1064,6 +1064,15 @@ struct RemeshRun {
      std::cout << out.str() << std::flush;
    }
  
@@ -278,7 +398,7 @@
    static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
      const auto& original = preparation.pending->state.original;
      const auto* state = original ? original->Parameters() : nullptr;
-@@ -1216,6 +1225,8 @@
+@@ -1216,6 +1225,8 @@ struct RemeshRun {
        options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
        // PORT1A (PORT1 plan 2.0): the closure pass splits the closed local rings of long edges before its quality sweep.
        options.port1_split = options.closure;
@@ -287,7 +407,7 @@
        // The patch window is admitted at its peak together with the pass (ZR1 2.4).
        const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
        if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
-@@ -1263,6 +1274,12 @@
+@@ -1263,6 +1274,12 @@ struct RemeshRun {
          counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
        size_t near_printed = 0, near_left_out = 0;
        CLocalFailure local;
@@ -300,7 +420,7 @@
        try {
          const auto build_start = report ? workers.seconds() : 0.0;
          core::Mesh pass_mesh(working, workers.size > 1);
-@@ -1296,8 +1313,54 @@
+@@ -1296,8 +1313,54 @@ struct RemeshRun {
            }
            surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working),
                                                        contact_bytes, screen_bytes));
@@ -356,7 +476,7 @@
            if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
              pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
            remote.reset();
-@@ -1333,11 +1396,13 @@
+@@ -1333,11 +1396,13 @@ struct RemeshRun {
        } catch (const std::exception& e) {
          local.Set(2, 0, e.what());
        }
@@ -370,9 +490,11 @@
          if (surface) {
            PrintLocalSurfacePass(workers.rank, pass, counts.surface);
            const auto scratch = counts.surface.query_scratch_max;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp b/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
+index 6df3eb6849..7b1835bdcf 100644
 --- a/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
 +++ b/Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
-@@ -151,11 +151,15 @@
+@@ -151,11 +151,15 @@ std::vector<Row> ShareRows(World& world, std::vector<Row> local, MemoryBudget& b
  }
  }  // namespace
  
@@ -389,7 +511,7 @@
    size_t lo = 0, hi = INT32_MAX;
    while (lo < hi) {
      const size_t mid = lo + (hi - lo + 1) / 2;
-@@ -318,6 +322,25 @@
+@@ -318,6 +322,25 @@ bool RemoteSurface::Near(const ContactBox& box) {
                       [&](size_t hit) { return Meets(box, data_->boxes[hit]); });
  }
  
@@ -415,7 +537,7 @@
  bool RemoteSurface::Disjoint(const Cell& cell) {
    if (!data_) return true;
    const auto n = data_->rows.size();
-@@ -329,6 +352,44 @@
+@@ -329,6 +352,44 @@ bool RemoteSurface::Disjoint(const Cell& cell) {
    return true;
  }
  
@@ -460,7 +582,7 @@
  RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margin, MemoryBudget& budget,
                                     size_t caller, bool report, bool full_cells) {
    RemoteSurface result;
-@@ -354,33 +415,89 @@
+@@ -354,33 +415,89 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
    Admit(world, budget, Add(caller, rows_boxes, TreePeak(n)), result.peak_bytes_);
    ContactStep(world, [&] {
      result.data_ = std::make_unique<RemoteSurface::Data>();
@@ -572,9 +694,11 @@
  PassContactCheck VerifyPassContact(World& world, const Owned& owned, MemoryBudget& budget, size_t caller,
                                     bool report) {
    // What this check proves: Check gives positive cells and matched inner faces on every rank.
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 4c49d4b70f..97f7197bb1 100644
 --- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
 +++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
-@@ -511,7 +511,7 @@
+@@ -511,7 +511,7 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
  }
  
  PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
@@ -583,7 +707,7 @@
    options_ = options;
    if (stats.report) {
      stats.cells_in = live_cells_;
-@@ -525,8 +525,11 @@
+@@ -525,8 +525,11 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
    if (options.patch_only) {
      // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
      // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together;
@@ -596,9 +720,11 @@
      if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
      if (options.closure) QualityWork(point_ids, cell_limit, stats);
      if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+index 5cdc6d7c3a..264025c111 100644
 --- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
 +++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
-@@ -374,8 +374,6 @@
+@@ -374,8 +374,6 @@ class PatchRepair {
    bool AddsLongEdge(const Attempt& patch) const;
    double Debt(const std::vector<Vertices>& cells) const;
    void FinalFaces(Attempt& patch) const;
@@ -607,7 +733,7 @@
    // Stage B and C.
    PatchRefusal Trial(Attempt& patch, Transaction& transaction);
    void Install(Attempt& patch, Transaction& transaction);
-@@ -418,6 +416,14 @@
+@@ -418,6 +416,14 @@ void Mesh::PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t ce
    }
  }
  
@@ -622,7 +748,7 @@
  // ---- Seeds (ZR1 2.5) -----------------------------------------------------------------------------------------------
  
  void PatchRepair::Run() {
-@@ -911,11 +917,10 @@
+@@ -911,11 +917,10 @@ PatchRefusal PatchRepair::Screen(Attempt& patch) {
    patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
    if (!patch.plan.Accepted()) return PatchRefusal::Prepare;
    if (!mesh_.ExactlyPositive(patch.plan)) return PatchRefusal::Exact;
@@ -637,7 +763,7 @@
    return PatchRefusal::None;
  }
  
-@@ -948,20 +953,35 @@
+@@ -948,20 +953,35 @@ bool PatchRepair::AddsLongEdge(const Attempt& patch) const {
    return false;
  }
  
@@ -684,6 +810,8 @@
  }
  
  // ---- Stage B: the geometry trial (steps 15 to 17) ------------------------------------------------------------------
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 699a4ab5ea..8a871fa7ce 100644
 --- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
 +++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
 @@ -10,14 +10,17 @@
@@ -704,7 +832,7 @@
  
  namespace SU2NativeLocal3D {
  namespace {
-@@ -523,7 +526,8 @@
+@@ -523,7 +526,8 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
  }
  
  Mesh::LengthChoice Mesh::ChooseLengthEdge(Edge edge, const Ring& ring, const SurfaceEdgeSet& refused,
@@ -714,7 +842,7 @@
    // Rule 1 cuts each physical face on its longest edge. Cutting beside a locked longest edge instead leaves
    // 2/3 of its length and drives new points to the 1/3 and 2/3 positions (D1 separations down to 1.2e-9).
    if (ring.border) return LengthChoice::Split;
-@@ -546,9 +550,15 @@
+@@ -546,9 +550,15 @@ Mesh::LengthChoice Mesh::ChooseLengthEdge(Edge edge, const Ring& ring, const Sur
      }
      if (longest_ids == ids) continue;
      waiting = true;
@@ -732,7 +860,7 @@
    }
    if (locked) return LengthChoice::Locked;
    return waiting ? LengthChoice::Wait : LengthChoice::Split;
-@@ -1131,4 +1141,7 @@
+@@ -1131,4 +1141,7 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t
      if (stats.surface_sink) stats.surface_sink(stats.surface);
    }
  }
@@ -740,6 +868,9 @@
 +// SURF1A: the surface flip sweep of the closure pass (uses the local helpers of this file).
 +#include "CNativeLocalCore3DSurfaceFlips.inc"
  }  // namespace SU2NativeLocal3D
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
+new file mode 100644
+index 0000000000..0a65d2b3bf
 --- /dev/null
 +++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
 @@ -0,0 +1,784 @@
@@ -1527,6 +1658,236 @@
 +  }
 +  return std::min(cell_limit, result.cell_limit);
 +}
+diff --git a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+index 3bcaaee03c..c1734ef47c 100644
+--- a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+@@ -5219,6 +5219,223 @@ TEST_CASE("Stalled shape gets one aligned cleanup pass without forgiving fixed f
+   }
+ }
+ 
++namespace {
++// Redirects this rank's std::cout into a string for the print-only rows of one engine run; restores it on exit.
++struct CoutCapture {
++  std::ostringstream text;
++  std::streambuf* saved;
++  CoutCapture() : saved(std::cout.rdbuf(text.rdbuf())) {}
++  ~CoutCapture() { std::cout.rdbuf(saved); }
++};
++
++// The unsigned value of `key=` in one printed row (the row must carry it).
++uint64_t RowField(const std::string& line, const std::string& key) {
++  const auto at = line.find(' ' + key + '=');
++  REQUIRE(at != std::string::npos);
++  return std::stoull(line.substr(at + key.size() + 2));
++}
++}  // namespace
++
++// SURF1A rev 9 (ORD1): a stalled q-bad cell gets its fine vertex moves before the optional metric cleanup. The cap
++// (apex .03 above the centroid of a unit equilateral base) is q-bad but J-good: the cleanup round first reopens the
++// fine moves of the stuck cell's vertices (NATIVE3D_ORD1 reopened_any=1, a NATIVE3D_FINE_REQUEST row), they fail
++// (every vertex is a corner of the planar facets), and the cleanup starts in the first round that reopens nothing.
++// The sliver of [NativeMetricCleanupPhase3D] has J debt: the cleanup keeps the HEAD order (no ORD1 row, no fine
++// request before it).
++TEST_CASE("A stalled q-bad cell tries its fine vertex moves before the metric cleanup", "[NativeFineBeforeCleanup3D]") {
++  World world;
++  const bool cap = GENERATE(true, false);
++  const double height = .03;
++  const std::array<Node, 4> nodes =
++      cap ? std::array<Node, 4>{{{0, {0, 0, 0}}, {1, {1, 0, 0}}, {2, {.5, std::sqrt(3.) / 2, 0}},
++                                 {3, {.5, std::sqrt(3.) / 6, height}}}}
++          : std::array<Node, 4>{{{0, {0, 0, 0}}, {1, {1, 0, 0}}, {2, {0, 1, 0}}, {3, {0, 0, .01}}}};
++  const auto shape = Measure({nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p}, Tensor{});
++  REQUIRE(shape.mean_ratio > 0);
++  REQUIRE(shape.mean_ratio < MinimumMeanRatio);
++  REQUIRE((shape.minimum_scaled_jacobian >= MinimumScaledJacobian) == cap);
++  Fixture fixture;
++  fixture.patch.cells.push_back({0, nodes});
++  for (const auto& face : Incidence(fixture.patch.cells).Boundary()) {
++    const Id facet = fixture.facets.size();
++    fixture.facets.push_back({facet, int(facet) + 10, {nodes[face[0]], nodes[face[1]], nodes[face[2]]}});
++    fixture.patch.surface.push_back({face, facet});
++  }
++  const PlanarReference geometry(fixture.facets);
++  const auto input = WithUniformSensor(Partition(Rows(fixture.patch), world), Tensor{});
++  const auto saved = Bytes(input);
++  unsigned entries = 0;
++  uint64_t entry_round = 0;
++  EngineOptions options;
++  options.maximum_rounds = 512;
++  options.maximum_work = 32768;
++  options.timings = true;
++  options.stage_observer = [&](const StageProgressView& view) {
++    if (std::string(view.stage) != "metric_cleanup_entry") return;
++    ++entries;
++    entry_round = view.round;
++  };
++  std::string printed;
++  uint64_t global_work = 0;
++  {
++    CoutCapture capture;
++    const auto result = AdaptMetric(world, input, Uniform(input, Tensor{}), geometry, {}, options);
++    printed = capture.text.str();
++    global_work = result.stats.global_work;
++  }
++  CHECK(Bytes(input) == saved);
++  CHECK(global_work <= options.maximum_work);
++  REQUIRE(entries == 1);  // the stuck cell survives the fine moves on both shapes; the cleanup starts once
++
++  // Rows of this rank: NATIVE3D_ORD1 (round, reopened_any) and the rounds of NATIVE3D_FINE_REQUEST.
++  std::vector<std::pair<uint64_t, uint64_t>> ord1;
++  std::vector<uint64_t> requests;
++  std::istringstream lines(printed);
++  for (std::string line; std::getline(lines, line);) {
++    if (line.rfind("NATIVE3D_ORD1 ", 0) == 0) ord1.push_back({RowField(line, "round"), RowField(line, "reopened_any")});
++    if (line.rfind("NATIVE3D_FINE_REQUEST ", 0) == 0) requests.push_back(RowField(line, "round"));
++  }
++  const bool early_request =
++      std::any_of(requests.begin(), requests.end(), [&](uint64_t round) { return round < entry_round; });
++  if (cap) {
++    // Every rank takes the branch (the guards are reductions): first a reopening round, last the cleanup round.
++    REQUIRE(ord1.size() >= 2);
++    CHECK(ord1.front().second == 1);
++    CHECK(ord1.front().first < entry_round);
++    CHECK(ord1.back().second == 0);
++    CHECK(ord1.back().first == entry_round);
++    for (size_t k = 0; k + 1 < ord1.size(); ++k) CHECK(ord1[k].second == 1);
++    CHECK(world.maximum(early_request));
++  } else {
++    CHECK(ord1.empty());
++    CHECK_FALSE(world.maximum(early_request));
++  }
++}
++
++// SURF1A rev 10 (ORD1, Codex pass 9): the quality ownership migration waits for the fine moves that ORD1 reopened. A
++// migration rebuilds the repair queue from the migration row, which carries the repair bits and epochs but not the fine
++// state, so a migration between the fine request and its trial would turn Requested and Done back into None. Two
++// disjoint caps (one per rank with two ranks), a window in every round (stagnation_window 1) and DiagnosticAlways
++// ownership: without the wait, a quality ownership evaluation would run in the reopening round and in every round of
++// the trials. Expected on each rank: NATIVE3D_ORD1_DEFER from the reopening round up to the round before the cleanup
++// entry, and no quality NATIVE3D_PHASE_OWNERSHIP row between the first reopening ORD1 row and the cleanup ORD1 row.
++// Rev 10b (R3, scratch 10): the ownership partition needs dual-graph arcs on every rank (a graph of isolated cells
++// stops ParMETIS: "adjncy is NULL", then "Native 3D weighted graph partitioning failed" before the cleanup). Each rank
++// therefore also owns a pair of regular unit tetrahedra that share a face (q = J = 1, every edge 1 in the unit
++// metric), far from the caps: it adds one arc per cell and no debt; the caps keep the neighbourhood of 4.8.
++TEST_CASE("A quality ownership migration waits for the fine moves reopened before the metric cleanup",
++          "[NativeFineBeforeCleanup3D]") {
++  World world;
++  Fixture fixture;
++  Owned input;
++  // Adds the cells of `patch` (positive orientation) with one planar facet per boundary face, owned by `owner`.
++  auto add = [&](Patch patch, int owner) {
++    std::map<Id, Node> nodes;
++    for (auto& cell : patch.cells) {
++      if (Orientation(cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p) < 0) std::swap(cell.v[0], cell.v[1]);
++      for (const auto& node : cell.v) nodes[node.id] = node;
++    }
++    for (const auto& face : Incidence(patch.cells).Boundary()) {
++      const Id facet = fixture.facets.size();
++      fixture.facets.push_back({facet, int(facet) + 10, {nodes.at(face[0]), nodes.at(face[1]), nodes.at(face[2])}});
++      patch.surface.push_back({face, facet});
++    }
++    if (owner == world.rank)
++      for (const auto& row : Rows(patch)) input.emplace(row.cell.id, row);
++    fixture.patch.cells.insert(fixture.patch.cells.end(), patch.cells.begin(), patch.cells.end());
++    fixture.patch.surface.insert(fixture.patch.surface.end(), patch.surface.begin(), patch.surface.end());
++  };
++  const double h = std::sqrt(2. / 3.);  // the height of the regular unit tetrahedron
++  for (Id piece = 0; piece < 2; ++piece) {
++    const int owner = world.size > 1 ? int(piece) : 0;
++    const double shift = 3. * double(piece);
++    const Id first = 4 * piece;
++    const std::array<Node, 4> nodes{{{first, {shift, 0, 0}},
++                                     {first + 1, {shift + 1, 0, 0}},
++                                     {first + 2, {shift + .5, std::sqrt(3.) / 2, 0}},
++                                     {first + 3, {shift + .5, std::sqrt(3.) / 6, .03}}}};
++    const auto shape = Measure({nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p}, Tensor{});
++    REQUIRE(shape.mean_ratio < MinimumMeanRatio);  // q-bad
++    REQUIRE(shape.minimum_scaled_jacobian >= MinimumScaledJacobian);  // J-good: ORD1 applies
++    Patch cap;
++    cap.cells.push_back({piece, nodes});
++    add(std::move(cap), owner);
++    // The good pair: a unit equilateral base 5 away in y and its two apexes h above and below.
++    const Id base = 100 + 10 * piece;
++    const Node a{base, {shift, 5, 0}}, b{base + 1, {shift + 1, 5, 0}}, c{base + 2, {shift + .5, 5 + std::sqrt(3.) / 2, 0}};
++    const Node up{base + 3, {shift + .5, 5 + std::sqrt(3.) / 6, h}}, down{base + 4, {shift + .5, 5 + std::sqrt(3.) / 6, -h}};
++    Patch pair;
++    pair.cells.push_back({10 + 2 * piece, {a, b, c, up}});
++    pair.cells.push_back({11 + 2 * piece, {b, a, c, down}});  // positive orientation, as the cap and the upper cell
++    for (const auto& cell : pair.cells) {
++      const auto good = Measure({cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p}, Tensor{});
++      REQUIRE(good.mean_ratio >= MinimumMeanRatio);
++      REQUIRE(good.minimum_scaled_jacobian >= MinimumScaledJacobian);
++    }
++    add(std::move(pair), owner);
++  }
++  const PlanarReference geometry(fixture.facets);
++  input = WithUniformSensor(std::move(input), Tensor{});
++  const auto saved = Bytes(input);
++  unsigned entries = 0;
++  uint64_t entry_round = 0;
++  EngineOptions options;
++  options.maximum_rounds = 512;
++  options.maximum_work = 32768;
++  options.timings = true;
++  options.stagnation_window = 1;
++  options.phase_ownership = PhaseOwnership::DiagnosticAlways;
++  options.stage_observer = [&](const StageProgressView& view) {
++    if (std::string(view.stage) != "metric_cleanup_entry") return;
++    ++entries;
++    entry_round = view.round;
++  };
++  std::string printed;
++  uint64_t global_work = 0;
++  {
++    CoutCapture capture;
++    const auto result = AdaptMetric(world, input, Uniform(input, Tensor{}), geometry, {}, options);
++    printed = capture.text.str();
++    global_work = result.stats.global_work;
++  }
++  CHECK(Bytes(input) == saved);
++  CHECK(global_work <= options.maximum_work);
++  REQUIRE(entries == 1);
++
++  // This rank's rows in print order: ORD1 (line, round, reopened_any), DEFER rounds, quality ownership row lines.
++  struct Ord1Row {
++    size_t line;
++    uint64_t round, reopened;
++  };
++  std::vector<Ord1Row> ord1;
++  std::vector<uint64_t> deferred;
++  std::vector<size_t> ownership;
++  std::istringstream lines(printed);
++  size_t at = 0;
++  for (std::string line; std::getline(lines, line); ++at) {
++    if (line.rfind("NATIVE3D_ORD1 ", 0) == 0)
++      ord1.push_back({at, RowField(line, "round"), RowField(line, "reopened_any")});
++    if (line.rfind("NATIVE3D_ORD1_DEFER ", 0) == 0) deferred.push_back(RowField(line, "round"));
++    if (line.rfind("NATIVE3D_PHASE_OWNERSHIP ", 0) == 0 && line.find(" quality=1 ") != std::string::npos)
++      ownership.push_back(at);
++  }
++  REQUIRE(ord1.size() >= 2);
++  const auto& reopening = ord1.front();
++  const auto& cleanup = ord1.back();
++  CHECK(reopening.reopened == 1);
++  CHECK(cleanup.reopened == 0);
++  CHECK(cleanup.round == entry_round);
++  // The wait: no quality ownership evaluation between the reopening and the cleanup start.
++  for (const size_t line : ownership) CHECK((line < reopening.line || line > cleanup.line));
++  // Every window of the wait was deferred, starting with the reopening round itself.
++  REQUIRE_FALSE(deferred.empty());
++  CHECK(deferred.front() == reopening.round);
++  for (const uint64_t round : deferred) CHECK((round >= reopening.round && round < entry_round));
++  // With two ranks the exchange is live in this fixture: quality ownership rows are printed before the wait.
++  const bool live = std::any_of(ownership.begin(), ownership.end(), [&](size_t line) { return line < reopening.line; });
++  if (world.size > 1) CHECK(world.maximum(live));
++}
++
+ TEST_CASE("Metric size closes in construction or residual repair", "[NativeBidirectionalLength3D]") {
+   World world;const auto fixture=Box();const PlanarReference geometry(fixture.facets);
+   const auto input=Partition(Rows(fixture.patch),world);const auto saved=Bytes(input);
+diff --git a/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp b/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
+index f12559c2de..eedb0e321d 100644
 --- a/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
 +++ b/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
 @@ -16,6 +16,7 @@
@@ -1537,7 +1898,7 @@
  #include <set>
  #include <sstream>
  #include <stdexcept>
-@@ -1683,3 +1684,558 @@
+@@ -1683,3 +1684,558 @@ TEST_CASE("A curved marker seam can only be subdivided on its reference edge", "
    CHECK((markers == std::set<int>{0,1}));
    CHECK(checked == surface.size());
  }
@@ -2096,9 +2457,11 @@
 +              << " probe_before=" << before << " probe_after=" << remote.Disjoint(probe) << FlipRow(row) << '\n';
 +  }
 +}
+diff --git a/UnitTests/Common/adaptation/native_local_fixture_access.hpp b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
+index 9d04d79e67..fdea7b5b82 100644
 --- a/UnitTests/Common/adaptation/native_local_fixture_access.hpp
 +++ b/UnitTests/Common/adaptation/native_local_fixture_access.hpp
-@@ -136,5 +136,12 @@
+@@ -136,5 +136,12 @@ struct SurfaceFixtureAccess {
      return mesh.Prepare(old, fresh, {}, &physical).refusal;
    }
    static std::vector<Slot> StarOf(const Mesh& mesh, Slot point) { return mesh.Star(point); }
@@ -2111,337 +2474,3 @@
 +  }
  };
  }  // namespace SU2NativeLocal3D
---- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
-+++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
-@@ -909,6 +909,7 @@
-   RoundDecision CloseRefinement();
-   RoundDecision CheckScheduledDeadline();
-   RoundDecision StartMetricCleanup();
-+  RoundDecision RequestFineRepairBeforeCleanup();
-   RoundDecision AcceptCompleteMesh();
-   RoundDecision RequestFineRepair();
-   RoundDecision CheckStagnationWindow();
-@@ -1500,7 +1501,8 @@
-   return RoundDecision::Proceed;
- }
- 
--// Admits the single optional short-edge pass after quality stalls.
-+// Admits the single optional short-edge pass after quality stalls. When only q-bad shape cells remain, their fine
-+// vertex moves are tried first (RequestFineRepairBeforeCleanup).
- RoundDecision RoundHead::StartMetricCleanup() {
-   auto& world = context.world;
-   auto& bidirectional = context.bidirectional;
-@@ -1525,11 +1527,23 @@
-   if (bidirectional && !metric_cleanup && !metric_cleanup_tried && phase == Phase::Improvement && !any &&
-       !clean_quality) {
-     const auto progress = selection.Progress(working.size());
--    if (!world.maximum(!progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
--                       progress.height_bad_cells || progress.height_unresolved_cells)) {
-+    const bool blocked = !progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
-+                         progress.height_bad_cells || progress.height_unresolved_cells;
-+    // One reduction carries two facts. MAX >= 2: some rank is incomplete or has geometry, size or height debt (no
-+    // cleanup). MAX == 1: no rank is blocked, some rank has J debt. MAX == 0: only q-bad shape cells remain.
-+    const int remaining_debt = world.maximum(2 * int(blocked) + int(progress.j_bad_cells != 0));
-+    if (remaining_debt < 2) {
-       bool short_edges = false;
-       for (const auto& edge : selection.census.edges) short_edges |= edge.second.measure.length < CoarseningMetricEdge;
-       if (world.maximum(short_edges)) {
-+        if (remaining_debt == 0) {
-+          const auto fine = RequestFineRepairBeforeCleanup();
-+          if (fine != RoundDecision::Proceed) return fine;
-+          if (any) {  // a reopened fine move runs first; the cleanup and the quality migration wait
-+            round_state.fine_first_pending = true;
-+            return RoundDecision::Proceed;
-+          }
-+        }
-         if (!context.exchange.Admit(context, transfer_memory::Mul(transfer_memory::Mul(12, working.size()),
-                                                                   sizeof(Edge) + 4 * sizeof(void*))))
-           return FinishRound();
-@@ -1560,6 +1574,21 @@
-   return RoundDecision::Proceed;
- }
- 
-+// Tries the fine vertex moves of stuck q-bad cells in the round that would start the optional cleanup. The cleanup
-+// sets `metric_cleanup` and clears `repairing`, and RequestFineRepair does nothing in that state, so without this call
-+// the fine move of a stuck cell waits for the whole cleanup. A move is tried once (Requested -> Done after a failed
-+// trial), so the cleanup starts in the first such round in which no rank reopens one. Until the reopened moves are
-+// serviced (`fine_first_pending`), no quality ownership migration runs: the migration row keeps the repair bits and
-+// epochs but not the fine state, so a migration would turn Requested and Done back into None.
-+RoundDecision RoundHead::RequestFineRepairBeforeCleanup() {
-+  const auto decision = RequestFineRepair();
-+  if (context.options.timings)
-+    std::cout << "NATIVE3D_ORD1 rank=" << context.world.rank << " round=" << context.control.result->stats.rounds
-+              << " reopened_any=" << int(*round_state.any) << " finished=" << int(decision != RoundDecision::Proceed)
-+              << '\n';
-+  return decision;
-+}
-+
- // Finalizes an improvement state whose existing census gates pass.
- RoundDecision RoundHead::AcceptCompleteMesh() {
-   auto& world = context.world;
-@@ -1644,9 +1673,15 @@
-     if (!mesh_progress) ++stats.stagnant_windows;
-     if (!mesh_progress && search_progress) ++stats.search_windows;
-     if (!EngineControl::ObserveProgress(context, working, atlas_budget, "window")) return FinishRound();
--    if (!metric_cleanup && phase == Phase::Improvement &&
--        !context.ownership.PhaseOwnership(context, true, atlas_budget))
--      return FinishRound();
-+    if (!metric_cleanup && phase == Phase::Improvement) {
-+      if (round_state.fine_first_pending) {
-+        // ORD1: the reopened fine moves are tried before ownership can move (see RequestFineRepairBeforeCleanup).
-+        if (options.timings)
-+          std::cout << "NATIVE3D_ORD1_DEFER rank=" << world.rank << " round=" << stats.rounds << '\n';
-+      } else if (!context.ownership.PhaseOwnership(context, true, atlas_budget)) {
-+        return FinishRound();
-+      }
-+    }
-     auto& stall = context.setup.control_prefix.quality_stall;
-     if (quality_stall::Active(stall ? &*stall : nullptr, selection.collapse_closed, phase == Phase::Improvement,
-                               repairing, metric_cleanup))
-@@ -1698,6 +1733,8 @@
- // Applies the remaining head decisions in the same order as their collective guards.
- template <class Pick>
- RoundDecision RoundHead::Decide(Pick& pick) {
-+  // ORD1: a round without a candidate on any rank (`any` is a reduction) ends the wait of the reopened fine moves.
-+  if (!*round_state.any) round_state.fine_first_pending = false;
-   if (const auto decision = SeedIdleSurfaceRank(pick); decision != RoundDecision::Proceed) return decision;
-   if (const auto decision = CheckSelectionDeadline(); decision != RoundDecision::Proceed) return decision;
-   if (const auto decision = StartRequiredSurfacePass(); decision != RoundDecision::Proceed) return decision;
---- a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
-+++ b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
-@@ -5219,6 +5219,223 @@
-   }
- }
- 
-+namespace {
-+// Redirects this rank's std::cout into a string for the print-only rows of one engine run; restores it on exit.
-+struct CoutCapture {
-+  std::ostringstream text;
-+  std::streambuf* saved;
-+  CoutCapture() : saved(std::cout.rdbuf(text.rdbuf())) {}
-+  ~CoutCapture() { std::cout.rdbuf(saved); }
-+};
-+
-+// The unsigned value of `key=` in one printed row (the row must carry it).
-+uint64_t RowField(const std::string& line, const std::string& key) {
-+  const auto at = line.find(' ' + key + '=');
-+  REQUIRE(at != std::string::npos);
-+  return std::stoull(line.substr(at + key.size() + 2));
-+}
-+}  // namespace
-+
-+// SURF1A rev 9 (ORD1): a stalled q-bad cell gets its fine vertex moves before the optional metric cleanup. The cap
-+// (apex .03 above the centroid of a unit equilateral base) is q-bad but J-good: the cleanup round first reopens the
-+// fine moves of the stuck cell's vertices (NATIVE3D_ORD1 reopened_any=1, a NATIVE3D_FINE_REQUEST row), they fail
-+// (every vertex is a corner of the planar facets), and the cleanup starts in the first round that reopens nothing.
-+// The sliver of [NativeMetricCleanupPhase3D] has J debt: the cleanup keeps the HEAD order (no ORD1 row, no fine
-+// request before it).
-+TEST_CASE("A stalled q-bad cell tries its fine vertex moves before the metric cleanup", "[NativeFineBeforeCleanup3D]") {
-+  World world;
-+  const bool cap = GENERATE(true, false);
-+  const double height = .03;
-+  const std::array<Node, 4> nodes =
-+      cap ? std::array<Node, 4>{{{0, {0, 0, 0}}, {1, {1, 0, 0}}, {2, {.5, std::sqrt(3.) / 2, 0}},
-+                                 {3, {.5, std::sqrt(3.) / 6, height}}}}
-+          : std::array<Node, 4>{{{0, {0, 0, 0}}, {1, {1, 0, 0}}, {2, {0, 1, 0}}, {3, {0, 0, .01}}}};
-+  const auto shape = Measure({nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p}, Tensor{});
-+  REQUIRE(shape.mean_ratio > 0);
-+  REQUIRE(shape.mean_ratio < MinimumMeanRatio);
-+  REQUIRE((shape.minimum_scaled_jacobian >= MinimumScaledJacobian) == cap);
-+  Fixture fixture;
-+  fixture.patch.cells.push_back({0, nodes});
-+  for (const auto& face : Incidence(fixture.patch.cells).Boundary()) {
-+    const Id facet = fixture.facets.size();
-+    fixture.facets.push_back({facet, int(facet) + 10, {nodes[face[0]], nodes[face[1]], nodes[face[2]]}});
-+    fixture.patch.surface.push_back({face, facet});
-+  }
-+  const PlanarReference geometry(fixture.facets);
-+  const auto input = WithUniformSensor(Partition(Rows(fixture.patch), world), Tensor{});
-+  const auto saved = Bytes(input);
-+  unsigned entries = 0;
-+  uint64_t entry_round = 0;
-+  EngineOptions options;
-+  options.maximum_rounds = 512;
-+  options.maximum_work = 32768;
-+  options.timings = true;
-+  options.stage_observer = [&](const StageProgressView& view) {
-+    if (std::string(view.stage) != "metric_cleanup_entry") return;
-+    ++entries;
-+    entry_round = view.round;
-+  };
-+  std::string printed;
-+  uint64_t global_work = 0;
-+  {
-+    CoutCapture capture;
-+    const auto result = AdaptMetric(world, input, Uniform(input, Tensor{}), geometry, {}, options);
-+    printed = capture.text.str();
-+    global_work = result.stats.global_work;
-+  }
-+  CHECK(Bytes(input) == saved);
-+  CHECK(global_work <= options.maximum_work);
-+  REQUIRE(entries == 1);  // the stuck cell survives the fine moves on both shapes; the cleanup starts once
-+
-+  // Rows of this rank: NATIVE3D_ORD1 (round, reopened_any) and the rounds of NATIVE3D_FINE_REQUEST.
-+  std::vector<std::pair<uint64_t, uint64_t>> ord1;
-+  std::vector<uint64_t> requests;
-+  std::istringstream lines(printed);
-+  for (std::string line; std::getline(lines, line);) {
-+    if (line.rfind("NATIVE3D_ORD1 ", 0) == 0) ord1.push_back({RowField(line, "round"), RowField(line, "reopened_any")});
-+    if (line.rfind("NATIVE3D_FINE_REQUEST ", 0) == 0) requests.push_back(RowField(line, "round"));
-+  }
-+  const bool early_request =
-+      std::any_of(requests.begin(), requests.end(), [&](uint64_t round) { return round < entry_round; });
-+  if (cap) {
-+    // Every rank takes the branch (the guards are reductions): first a reopening round, last the cleanup round.
-+    REQUIRE(ord1.size() >= 2);
-+    CHECK(ord1.front().second == 1);
-+    CHECK(ord1.front().first < entry_round);
-+    CHECK(ord1.back().second == 0);
-+    CHECK(ord1.back().first == entry_round);
-+    for (size_t k = 0; k + 1 < ord1.size(); ++k) CHECK(ord1[k].second == 1);
-+    CHECK(world.maximum(early_request));
-+  } else {
-+    CHECK(ord1.empty());
-+    CHECK_FALSE(world.maximum(early_request));
-+  }
-+}
-+
-+// SURF1A rev 10 (ORD1, Codex pass 9): the quality ownership migration waits for the fine moves that ORD1 reopened. A
-+// migration rebuilds the repair queue from the migration row, which carries the repair bits and epochs but not the fine
-+// state, so a migration between the fine request and its trial would turn Requested and Done back into None. Two
-+// disjoint caps (one per rank with two ranks), a window in every round (stagnation_window 1) and DiagnosticAlways
-+// ownership: without the wait, a quality ownership evaluation would run in the reopening round and in every round of
-+// the trials. Expected on each rank: NATIVE3D_ORD1_DEFER from the reopening round up to the round before the cleanup
-+// entry, and no quality NATIVE3D_PHASE_OWNERSHIP row between the first reopening ORD1 row and the cleanup ORD1 row.
-+// Rev 10b (R3, scratch 10): the ownership partition needs dual-graph arcs on every rank (a graph of isolated cells
-+// stops ParMETIS: "adjncy is NULL", then "Native 3D weighted graph partitioning failed" before the cleanup). Each rank
-+// therefore also owns a pair of regular unit tetrahedra that share a face (q = J = 1, every edge 1 in the unit
-+// metric), far from the caps: it adds one arc per cell and no debt; the caps keep the neighbourhood of 4.8.
-+TEST_CASE("A quality ownership migration waits for the fine moves reopened before the metric cleanup",
-+          "[NativeFineBeforeCleanup3D]") {
-+  World world;
-+  Fixture fixture;
-+  Owned input;
-+  // Adds the cells of `patch` (positive orientation) with one planar facet per boundary face, owned by `owner`.
-+  auto add = [&](Patch patch, int owner) {
-+    std::map<Id, Node> nodes;
-+    for (auto& cell : patch.cells) {
-+      if (Orientation(cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p) < 0) std::swap(cell.v[0], cell.v[1]);
-+      for (const auto& node : cell.v) nodes[node.id] = node;
-+    }
-+    for (const auto& face : Incidence(patch.cells).Boundary()) {
-+      const Id facet = fixture.facets.size();
-+      fixture.facets.push_back({facet, int(facet) + 10, {nodes.at(face[0]), nodes.at(face[1]), nodes.at(face[2])}});
-+      patch.surface.push_back({face, facet});
-+    }
-+    if (owner == world.rank)
-+      for (const auto& row : Rows(patch)) input.emplace(row.cell.id, row);
-+    fixture.patch.cells.insert(fixture.patch.cells.end(), patch.cells.begin(), patch.cells.end());
-+    fixture.patch.surface.insert(fixture.patch.surface.end(), patch.surface.begin(), patch.surface.end());
-+  };
-+  const double h = std::sqrt(2. / 3.);  // the height of the regular unit tetrahedron
-+  for (Id piece = 0; piece < 2; ++piece) {
-+    const int owner = world.size > 1 ? int(piece) : 0;
-+    const double shift = 3. * double(piece);
-+    const Id first = 4 * piece;
-+    const std::array<Node, 4> nodes{{{first, {shift, 0, 0}},
-+                                     {first + 1, {shift + 1, 0, 0}},
-+                                     {first + 2, {shift + .5, std::sqrt(3.) / 2, 0}},
-+                                     {first + 3, {shift + .5, std::sqrt(3.) / 6, .03}}}};
-+    const auto shape = Measure({nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p}, Tensor{});
-+    REQUIRE(shape.mean_ratio < MinimumMeanRatio);  // q-bad
-+    REQUIRE(shape.minimum_scaled_jacobian >= MinimumScaledJacobian);  // J-good: ORD1 applies
-+    Patch cap;
-+    cap.cells.push_back({piece, nodes});
-+    add(std::move(cap), owner);
-+    // The good pair: a unit equilateral base 5 away in y and its two apexes h above and below.
-+    const Id base = 100 + 10 * piece;
-+    const Node a{base, {shift, 5, 0}}, b{base + 1, {shift + 1, 5, 0}}, c{base + 2, {shift + .5, 5 + std::sqrt(3.) / 2, 0}};
-+    const Node up{base + 3, {shift + .5, 5 + std::sqrt(3.) / 6, h}}, down{base + 4, {shift + .5, 5 + std::sqrt(3.) / 6, -h}};
-+    Patch pair;
-+    pair.cells.push_back({10 + 2 * piece, {a, b, c, up}});
-+    pair.cells.push_back({11 + 2 * piece, {b, a, c, down}});  // positive orientation, as the cap and the upper cell
-+    for (const auto& cell : pair.cells) {
-+      const auto good = Measure({cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p}, Tensor{});
-+      REQUIRE(good.mean_ratio >= MinimumMeanRatio);
-+      REQUIRE(good.minimum_scaled_jacobian >= MinimumScaledJacobian);
-+    }
-+    add(std::move(pair), owner);
-+  }
-+  const PlanarReference geometry(fixture.facets);
-+  input = WithUniformSensor(std::move(input), Tensor{});
-+  const auto saved = Bytes(input);
-+  unsigned entries = 0;
-+  uint64_t entry_round = 0;
-+  EngineOptions options;
-+  options.maximum_rounds = 512;
-+  options.maximum_work = 32768;
-+  options.timings = true;
-+  options.stagnation_window = 1;
-+  options.phase_ownership = PhaseOwnership::DiagnosticAlways;
-+  options.stage_observer = [&](const StageProgressView& view) {
-+    if (std::string(view.stage) != "metric_cleanup_entry") return;
-+    ++entries;
-+    entry_round = view.round;
-+  };
-+  std::string printed;
-+  uint64_t global_work = 0;
-+  {
-+    CoutCapture capture;
-+    const auto result = AdaptMetric(world, input, Uniform(input, Tensor{}), geometry, {}, options);
-+    printed = capture.text.str();
-+    global_work = result.stats.global_work;
-+  }
-+  CHECK(Bytes(input) == saved);
-+  CHECK(global_work <= options.maximum_work);
-+  REQUIRE(entries == 1);
-+
-+  // This rank's rows in print order: ORD1 (line, round, reopened_any), DEFER rounds, quality ownership row lines.
-+  struct Ord1Row {
-+    size_t line;
-+    uint64_t round, reopened;
-+  };
-+  std::vector<Ord1Row> ord1;
-+  std::vector<uint64_t> deferred;
-+  std::vector<size_t> ownership;
-+  std::istringstream lines(printed);
-+  size_t at = 0;
-+  for (std::string line; std::getline(lines, line); ++at) {
-+    if (line.rfind("NATIVE3D_ORD1 ", 0) == 0)
-+      ord1.push_back({at, RowField(line, "round"), RowField(line, "reopened_any")});
-+    if (line.rfind("NATIVE3D_ORD1_DEFER ", 0) == 0) deferred.push_back(RowField(line, "round"));
-+    if (line.rfind("NATIVE3D_PHASE_OWNERSHIP ", 0) == 0 && line.find(" quality=1 ") != std::string::npos)
-+      ownership.push_back(at);
-+  }
-+  REQUIRE(ord1.size() >= 2);
-+  const auto& reopening = ord1.front();
-+  const auto& cleanup = ord1.back();
-+  CHECK(reopening.reopened == 1);
-+  CHECK(cleanup.reopened == 0);
-+  CHECK(cleanup.round == entry_round);
-+  // The wait: no quality ownership evaluation between the reopening and the cleanup start.
-+  for (const size_t line : ownership) CHECK((line < reopening.line || line > cleanup.line));
-+  // Every window of the wait was deferred, starting with the reopening round itself.
-+  REQUIRE_FALSE(deferred.empty());
-+  CHECK(deferred.front() == reopening.round);
-+  for (const uint64_t round : deferred) CHECK((round >= reopening.round && round < entry_round));
-+  // With two ranks the exchange is live in this fixture: quality ownership rows are printed before the wait.
-+  const bool live = std::any_of(ownership.begin(), ownership.end(), [&](size_t line) { return line < reopening.line; });
-+  if (world.size > 1) CHECK(world.maximum(live));
-+}
-+
- TEST_CASE("Metric size closes in construction or residual repair", "[NativeBidirectionalLength3D]") {
-   World world;const auto fixture=Box();const PlanarReference geometry(fixture.facets);
-   const auto input=Partition(Rows(fixture.patch),world);const auto saved=Bytes(input);
---- a/Common/src/adaptation/native_engine3d/EngineRound.hpp
-+++ b/Common/src/adaptation/native_engine3d/EngineRound.hpp
-@@ -26,6 +26,9 @@
-   std::optional<size_t> pass_deferred_candidates;
-   size_t lost_own = 0;
-   size_t lost_other = 0;
-+  // SURF1A ORD1: set in the round that reopened fine moves before the metric cleanup, cleared by the next round without
-+  // a candidate. While set, the quality ownership migration waits (it would drop the Requested / Done fine states).
-+  bool fine_first_pending = false;
-   std::optional<std::array<RepairReceipt, MaximumRoundBatch>> refused_receipts;
-   std::optional<size_t> refused_receipt_count;
-   std::optional<std::vector<RepairProposal>> repair_proposals;

@@ -1,0 +1,16 @@
+SURF1A release by user decision
+date: 2026-12-06
+rule: the user's stop rule (answer "2", 2026-12-03): after Codex accepts the production code, script-only findings are
+      fixed once and logged as OPEN, script only; no further review round. Codex pass 10 accepts the production code
+      (rev 10b); its one blocker is SCRIPT. The user chose release (answer "1", 2026-12-06).
+codex_review: codex_review_surf1a_pass10.md sha256 7e708c67181fc93ba7a984185f688cff2c66459946a23fe1fbb2ef0d9e516d8c
+order: SURF1A_PLAN.md rev 10c sha256 78c05c20fd9a053cacdb7cba2cade1d35268c63a6b8c78f5b09e3c9d6ba267fe
+order_sha256: 78c05c20fd9a053cacdb7cba2cade1d35268c63a6b8c78f5b09e3c9d6ba267fe
+staged_manifest_sha256: e56be5b472d77af4e514acd8d7687d8b167919770f393ea8a0f291089fff614f
+staged_code: staged_code_pass10.sha256 = staged_code_pass10b.sha256 = staged_code_scratch10b.sha256 (fourteen digests);
+      scratch 10b passed: today 3ef2a8ae6d40, cyl a667a6c1e267 twice
+order record: order_pass10.sha256 = order_pass10c.sha256 (cyl_rule.py bcec2635…); rev-10 records kept as *_pass10_rev10.sha256
+findings of pass 10 (fixed in the harness, not reviewed by Codex: OPEN, script only (fixed once)):
+P10-1 fixed: cyl_rule.py refuses any trial, flip or refusal on a rank whose long_before or sweeps is 0; Codex's two
+      cases are negative self-check cases; self-check, lab and decide on scratch-10b SC1/SC2 pass.
+Release by user decision
