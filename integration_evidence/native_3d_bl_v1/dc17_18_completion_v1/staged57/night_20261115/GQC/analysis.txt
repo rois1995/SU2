@@ -1,0 +1,81 @@
+==== today: mesh=3ef2a8ae6d40 (reference 3ef2a8ae6d40, equal) accepted=True cells=371184 seconds=311.277926206
+  core face history: 33090 rows, 33089 face keys
+  P1: hand-over (stage 0, seed census) bad faces 9 in 8 cells; engine geometry_bad at length_collapse_exit 8 cells {0: 6, 1: 0, 2: 0, 3: 2, 4: 0, 5: 0}; core NATIVE3D_LOCAL_PATCH far_faces (all stages) 5; faces first bad later 8 (seed=0 or later stages; first 5 cells: ['1314319', '1314320', '1314322', '1320463', '1333789'])
+  rank       cell                             face   err/lim           class  note
+     0     529469                 4191,107236,8321     5.319    far_accepted  patch_move pass 6 rank 0: core bound/limit at the commit 6.949 pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     0     529469                  72141,4191,8321     5.402  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=2,0,0 cert=-1/-1 reader=1
+     0     529553               4195,107362,107368     2.541    far_accepted  patch_optimizer pass 6 rank 0: core bound/limit at the commit 2.541 pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     530579               107236,4191,104014     2.089    far_accepted  patch_move pass 6 rank 0: core bound/limit at the commit 2.089 pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     0     531035               4195,104002,107362     2.541    far_accepted  patch_optimizer pass 6 rank 0: core bound/limit at the commit 2.541 pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     531491                 88173,4191,72141      2.73    far_accepted  patch_move pass 3 rank 5: core bound/limit at the commit 2.73 pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     0     531905                4195,107368,72249     1.268    far_accepted  patch_optimizer pass 6 rank 0: core bound/limit at the commit 1.268 pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     3    1313060             352057,352063,351349     1.891    far_accepted  patch_optimizer pass 6 rank 3: core bound/limit at the commit 1.891 pos=111 dims=2,2,2 cert=-1/-1 reader=1
+     3    1313096             352063,352057,351769     1.891    far_accepted  patch_optimizer pass 6 rank 3: core bound/limit at the commit 1.891 pos=111 dims=2,2,2 cert=-1/-1 reader=1
+  P1 classes by face: {'far_accepted': 8, 'made_unchecked': 1}; by cell: {'far_accepted+made_unchecked': 1, 'far_accepted': 7}
+  P2: stage-0 core-bad cells 66 (all stages 66); P2_SUM rows 6, errors 0; border cells (stage 0) 57491; engine q/J-bad at the first stage-0 quality census 78
+    all core-bad: n=66 distance 0..4,>4 = [3, 24, 21, 11, 1, 6]; touches border 3/66 (5%); physical face 56/66 (85%); surface point 65/66 (98%); a feature star with a border point 60/66 (91%) (mean 4.9 of 14); a feature with its own border point 3/66 (5%); oversized stars 3
+    survivors (in the engine census): n=62 distance 0..4,>4 = [3, 22, 19, 11, 1, 6]; touches border 3/62 (5%); physical face 52/62 (84%); surface point 61/62 (98%); a feature star with a border point 56/62 (90%) (mean 4.8 of 14); a feature with its own border point 3/62 (5%); oversized stars 3
+    not in the engine census: n=4 distance 0..4,>4 = [0, 2, 2, 0, 0, 0]; touches border 0/4 (0%); physical face 4/4 (100%); surface point 4/4 (100%); a feature star with a border point 4/4 (100%) (mean 6.5 of 14); a feature with its own border point 0/4 (0%); oversized stars 0
+    engine q/J-bad cells that are not stage-0 core-bad cells: 16
+==== cyl: mesh=a885a3a89b2b (reference a885a3a89b2b, equal) accepted=True cells=545931 seconds=424.435950164
+  core face history: 35436 rows, 35436 face keys
+  P1: hand-over (stage 0, seed census) bad faces 47 in 47 cells; engine geometry_bad at length_collapse_exit 47 cells {0: 23, 1: 16, 2: 8, 3: 0, 4: 0, 5: 0}; core NATIVE3D_LOCAL_PATCH far_faces (all stages) 1; faces first bad later 147 (seed=0 or later stages; first 5 cells: ['1820834', '1820836', '1820841', '1820844', '1823864'])
+  rank       cell                             face   err/lim           class  note
+     0     383560                  68769,7988,4227     4.286  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=2,0,0 cert=-1/-1 reader=1
+     0     387046                18395,68919,18394     3.001  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     0     407417                18371,69190,18372     3.348  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     0     410087                 18299,4250,69202     3.774  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     0     447322                18395,68751,68919     1.679  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     450257                  4227,7988,69118     4.341  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     0     451984                18372,69063,18371     2.967  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     0     452298                 66689,4250,18299     3.818  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=2,0,0 cert=-1/-1 reader=1
+     0     452878                18372,69003,69063     1.649  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     452915                 4227,69118,68992     2.196  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     452956                 68511,68769,4227     2.269  made_unchecked  split pass 1 rank 5: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     456966                66605,66689,18299     1.466  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     464231                 69202,4250,69172     1.881  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     0     470885                69190,69124,18372     2.046  made_unchecked  split pass 1 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     642029               18395,18394,172522     3.405  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     0     665465                68907,171568,4215     1.423  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     718025               4203,171832,171538     1.534  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     718037               171538,171838,4203     1.534  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     718127               171568,171892,4215     1.423  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     718163              171910,171580,18418     1.036  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     718241               4233,171604,171958     1.269  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     0     718259               171970,171604,4233     1.269  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     0     718877              172480,18418,171580     1.036  made_unchecked  split pass 2 rank 0: no whole-face check in its operation pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     1     453858                24151,66743,66719     1.235  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     1     615882               24151,143675,66743     1.478  made_unchecked  split pass 2 rank 1: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     1     652440                18120,18126,66731     3.407  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     1     652452                 18126,69450,4271     3.579  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     1     652458                66731,18126,66707     1.977  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     1     652536                18126,66653,66545     1.486  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     1     652554                69426,69384,18126     1.876  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     1     652566                18126,69438,69450     1.405  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     1     652614                18120,69426,18126     3.344  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=0,2,0 cert=-1/-1 reader=1
+     1     652674                 18126,4271,66653     3.337  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     1     653310                66749,66737,24407     2.178  made_unchecked  split pass 1 rank 1: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     1     653358               24164,66749,143639     1.541  made_unchecked  split pass 2 rank 1: no whole-face check in its operation pos=111 dims=0,2,1 cert=-1/-1 reader=1
+     1     653400               68396,24164,143639     1.432  made_unchecked  split pass 2 rank 1: no whole-face check in its operation pos=111 dims=2,0,1 cert=-1/-1 reader=1
+     1     653490               143639,66749,24407      2.38  made_unchecked  split pass 2 rank 1: no whole-face check in its operation pos=111 dims=1,2,0 cert=-1/-1 reader=1
+     1     653586               68396,143639,24407     2.178  made_unchecked  split pass 2 rank 1: no whole-face check in its operation pos=111 dims=2,1,0 cert=-1/-1 reader=1
+     1     653634                68384,68396,24407     2.178  made_unchecked  split pass 1 rank 4: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     2     435885                 68378,4298,24057     6.181  made_unchecked  split pass 1 rank 4: no whole-face check in its operation pos=111 dims=2,0,0 cert=-1/-1 reader=1
+     2     458023                 24057,4298,69462      6.72  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=0,0,2 cert=-1/-1 reader=1
+     2     696097                69432,4298,173886     2.772    far_accepted  patch_optimizer pass 6 rank 2: core bound/limit at the commit 3.157 pos=111 dims=2,0,2 cert=-1/-1 reader=1
+     2     696241                68402,68408,24057     1.628  made_unchecked  split pass 1 rank 4: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     2     696247                68408,68378,24057     3.429  made_unchecked  split pass 1 rank 4: no whole-face check in its operation pos=111 dims=2,2,0 cert=-1/-1 reader=1
+     2     696283               24258,68372,164814         2  made_unchecked  split pass 3 rank 2: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     2     696589                24258,68354,68372         2  made_unchecked  split pass 1 rank 4: no whole-face check in its operation pos=111 dims=0,2,2 cert=-1/-1 reader=1
+     2     696667                 69462,4298,69432     4.443  made_unchecked  split pass 1 rank 2: no whole-face check in its operation pos=111 dims=2,0,2 cert=-1/-1 reader=1
+  P1 classes by face: {'made_unchecked': 46, 'far_accepted': 1}; by cell: {'made_unchecked': 46, 'far_accepted': 1}
+  P2: stage-0 core-bad cells 1156 (all stages 1156); P2_SUM rows 6, errors 0; border cells (stage 0) 75497; engine q/J-bad at the first stage-0 quality census 8690
+    all core-bad: n=1156 distance 0..4,>4 = [133, 217, 175, 147, 151, 333]; touches border 133/1156 (12%); physical face 375/1156 (32%); surface point 1042/1156 (90%); a feature star with a border point 969/1156 (84%) (mean 4.5 of 14); a feature with its own border point 133/1156 (12%); oversized stars 615
+    survivors (in the engine census): n=121 distance 0..4,>4 = [6, 40, 29, 16, 11, 19]; touches border 6/121 (5%); physical face 60/121 (50%); surface point 103/121 (85%); a feature star with a border point 95/121 (79%) (mean 4.8 of 14); a feature with its own border point 6/121 (5%); oversized stars 3
+    not in the engine census: n=1035 distance 0..4,>4 = [127, 177, 146, 131, 140, 314]; touches border 127/1035 (12%); physical face 315/1035 (30%); surface point 939/1035 (91%); a feature star with a border point 874/1035 (84%) (mean 4.4 of 14); a feature with its own border point 127/1035 (12%); oversized stars 612
+    engine q/J-bad cells that are not stage-0 core-bad cells: 8569
+==== GQC decision note (rule: a cause counts as the lever when it covers >= 50 % of the hand-over bad faces or of the stage-0 core-bad cells)
+  today: geometry: NOT a query mismatch: the core keeps faces it knows to be out (far rule) or never checks (9/9 (100%)); border: 60/66 (91%) of the stage-0 core-bad cells have a feature star with a border point -> border IS a lever
+  cyl: geometry: NOT a query mismatch: the core keeps faces it knows to be out (far rule) or never checks (47/47 (100%)); border: 969/1156 (84%) of the stage-0 core-bad cells have a feature star with a border point -> border IS a lever
+GQC lever (today, the GQC target): the BORDER (GQC part b: the star-closure pull); geometry: see the classes; the geometry debt is the core's own acceptance (far rule / unchecked operations): part a must check those faces with the census query before the hand-over, not only align the queries
+cyl (report): query=False own=True border=True
