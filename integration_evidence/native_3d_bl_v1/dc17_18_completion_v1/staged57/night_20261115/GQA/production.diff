@@ -1,0 +1,374 @@
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -117,6 +117,15 @@
+   // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
+   // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
+   bool port1_split = false;
++  // GQA 2.2: a surface split must not add a face beyond the whole-face bound (the patch's query). A child beyond it
++  // is allowed only when its parent face is beyond it too, and then only one child of that parent. The worker sets
++  // it with QC1's `closure` branch (patch repair on more than one rank), in every pass.
++  bool split_bound = false;
++  // GQA 2.3: a patch under the far rule must not add faces beyond the whole-face bound: its far faces are at most
++  // the removed faces that were beyond the bound. Set like `split_bound`.
++  bool far_bound = false;
++  // GQA 2.4 (print-only, R11): the row NATIVE3D_LOCAL_GQA (the stall census and the counters of 2.2 and 2.3).
++  bool gqa_rows = false;
+   std::unordered_set<uint64_t>* patch_memo = nullptr;
+   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
+   unsigned patch_test_refusal = 0;
+@@ -216,6 +225,16 @@
+   std::optional<size_t> short_after_l{0}, short_after_d{0}, short_after_c{0};
+   double seconds_c_contact = 0, seconds_c_contact_build = 0;
+   std::string c_changes;
++  // GQA (print-only, row NATIVE3D_LOCAL_GQA; no decision reads them). 2.2: whole-face queries of split children and
++  // of their parents, splits refused by the rule, and their seconds.
++  size_t g_child_queries = 0, g_parent_queries = 0, g_refused = 0, g_out_kept = 0;
++  double g_seconds = 0;
++  // 2.4 stall census: the faces still above the sampled limit at the end of the distance step, by the cause that
++  // keeps their chosen edge (the split refusal code, or the step's own reason), the refused-by-Near faces whose own
++  // smallest altitude is below twice the resolution (a flat face), and the largest sample / limit ratio left.
++  size_t g_left = 0, g_left_border = 0, g_left_near = 0, g_left_near_flat = 0, g_left_validity = 0;
++  size_t g_left_entity = 0, g_left_bound = 0, g_left_other = 0, g_left_short = 0, g_left_limit = 0, g_left_locked = 0;
++  double g_left_ratio_max = 0;
+ };
+ 
+ void PrintSurfaceFields(std::ostream&, const SurfaceCounters&);
+@@ -265,6 +284,8 @@
+   bool rungs = false;                       // QC1 2.5: the rung counters below are printed when the rungs ran
+   size_t flips_tried = 0, flips_accepted = 0, moves_tried = 0, moves_accepted = 0;
+   size_t flips_border = 0, flips_existing = 0;  // flips refused before a fan: both new-edge ends on the border; edge exists
++  // GQA 2.3 (row NATIVE3D_LOCAL_GQA): whole-face queries of old faces, and patches refused by the count rule.
++  size_t g_old_queries = 0, g_far_refused = 0;
+ };
+ void PrintPatchFields(std::ostream&, const PatchCounters&);
+ 
+@@ -278,10 +299,14 @@
+   size_t far_faces = 0;                     // new faces beyond the whole-face bound (far_rule only)
+   double new_excess = 0, removed_excess = 0;  // largest sampled excess of the new / the removed faces
+   double debt_before = 0, debt_after = 0;     // shape debt of the region / of the fresh cells (debt_rule only)
++  // GQA 2.3 (far_rule and CoreOptions::far_bound): the removed old faces beyond the whole-face bound.
++  bool far_bound = false;
++  size_t removed_out = 0;
+ };
+ struct PatchDecision {
+   PatchRefusal refusal = PatchRefusal::None;
+   bool by_debt = false;
++  bool by_far_bound = false;  // GQA 2.3: refused (Geometry) by the count rule
+   PatchTally tally;
+ };
+ PatchDecision DecidePatch(const PatchTally& tally);
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -63,6 +63,10 @@
+   virtual void Remove(Id) = 0;
+   virtual bool OnEntityFace(const SurfaceFace&) const = 0;
+   virtual bool WithinTolerance(const SurfaceFace&) = 0;
++  /*! GQA 2.2: the same whole-face query for a face with a proposed point `middle` that the geometry does not hold yet
++   *  (a split child before its commit). A geometry without a whole-face bound has nothing to test here: the final
++   *  census stays the gate for it. */
++  virtual bool ChildWithinTolerance(const SurfaceFace&, const BoundaryPoint& /*middle*/) { return true; }
+ 
+   // Patch repair (ZR1 2.7). A geometry without patch support returns no parameter context, so every patch is
+   // refused before its trial; its scope is a no-op and it never sees a trial.
+@@ -120,6 +124,7 @@
+   void Remove(Id) override;
+   bool OnEntityFace(const SurfaceFace&) const override;
+   bool WithinTolerance(const SurfaceFace&) override;
++  bool ChildWithinTolerance(const SurfaceFace&, const BoundaryPoint& middle) override;
+   const BoundaryPoint* Find(Id) const override;
+   const SU2NativeGeometry::EdgeTrace* FindTrace(const SurfaceEdge&) const override;
+   std::unique_ptr<SurfacePatchScope> OpenPatchScope(size_t live) override;
+@@ -144,6 +149,7 @@
+  private:
+   struct Impl;
+   class PatchScope;
++  bool Within(const SurfaceFace&, const BoundaryPoint* middle);
+   std::unique_ptr<Impl> impl_;
+ };
+ 
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -494,6 +494,7 @@
+     ++counts_.refused[static_cast<size_t>(refusal)];
+     // Only DecidePatch sets its refusal; an entity or trial refusal leaves the decision at None.
+     counts_.far_refused += refusal == PatchRefusal::Geometry && patch.decision.refusal == PatchRefusal::Geometry;
++    counts_.g_far_refused += refusal == PatchRefusal::Geometry && patch.decision.by_far_bound;
+     return;
+   }
+   ++counts_.accepted;
+@@ -983,6 +984,7 @@
+   const bool far = FarRule(patch);
+   auto& tally = patch.decision.tally;
+   tally.far_rule = far;
++  tally.far_bound = far && mesh_.options_.far_bound;
+   tally.debt_rule = DebtRule(patch);
+   bool inside = true;
+   size_t new_off = 0;
+@@ -1006,14 +1008,26 @@
+   if (!inside) return PatchRefusal::Geometry;
+   if (mesh_.options_.patch_test_refusal == 2) return PatchRefusal::NoGain;
+   patch.off_after += new_off;
++  std::vector<const SkinFace*> removed;
+   for (const auto& face : patch.old_faces) {
+     const bool kept = std::any_of(patch.final_faces.begin(), patch.final_faces.end(),
+                                   [&](const SkinFace& other) { return face.Same(other); });
+-    if (kept)
++    if (kept) {
+       patch.off_after += face.off;
+-    else
++    } else {
+       tally.removed_excess = std::max(tally.removed_excess, face.excess);
++      removed.push_back(&face);
++    }
+   }
++  // GQA 2.3: only a patch with far faces needs the whole-face status of the faces it removes. They are still held
++  // by the geometry (the trial refuses Remove), and the trial's certificate pushes are undone with a refusal.
++  if (tally.far_bound && tally.far_faces > 0 && !CandidateCall([&] {
++        for (const auto* face : removed) {
++          if (report_) ++counts_.g_old_queries;
++          tally.removed_out += !geometry_.WithinTolerance(SurfaceFace{face->ids, face->binding.facet});
++        }
++      }))
++    return PatchRefusal::SubError;
+   for (const auto& vertices : patch.fresh) patch.bad_after += mesh_.Margin(vertices) < BadMargin;
+   tally.off_before = patch.off_before;
+   tally.off_after = patch.off_after;
+@@ -1044,6 +1058,12 @@
+     decision.refusal = PatchRefusal::Geometry;
+     return decision;
+   }
++  // GQA 2.3: nor may it add faces beyond the whole-face bound: each far face replaces a removed face beyond it.
++  if (tally.far_bound && tally.far_faces > tally.removed_out) {
++    decision.refusal = PatchRefusal::Geometry;
++    decision.by_far_bound = true;
++    return decision;
++  }
+   const bool fewer_off = tally.off_after < tally.off_before && tally.bad_after <= tally.bad_before;
+   const bool fewer_bad = tally.off_after <= tally.off_before && tally.bad_after < tally.bad_before;
+   if (fewer_off || fewer_bad) return decision;
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -170,6 +170,81 @@
+   SurfaceRemaining reason = SurfaceRemaining::Limit;
+   bool path_only = true;
+ };
++
++/*! GQA 2.4 (print-only): why a refused edge was refused. `bound` marks a refusal by the rule of 2.2 (returned with the
++ *  Entity code). Kept in maps of its own, so SampleRow and DistanceMark (and SurfaceArrayBytes) do not change. */
++struct StallCause {
++  SurfaceRefusal refusal = SurfaceRefusal::None;
++  bool bound = false;
++};
++
++/*! GQA 2.2: true when splitting the edge shared by `old_faces` at `point` adds no face beyond the whole-face bound
++ *  (the patch's query; each face uses the TOL1 limit of its marker). A child beyond the bound is allowed only when
++ *  its parent face is beyond it too, and then only one child of that parent: the split makes that face smaller and
++ *  the count of such faces does not grow. The certificate pushes of a refused split are undone (as for a refused
++ *  collapse). */
++bool SplitKeepsBound(const std::array<SurfaceFace, 2>& old_faces, const std::array<Node, 2>& ends,
++                     const BoundaryPoint& point, SurfaceGeometry& geometry, SurfaceCounters& stats, bool report) {
++  auto* certificates = SU2Native3D::geometry_certificates::active;
++  const auto certificate_start = certificates ? certificates->core.size() : 0;
++  const double start = ReportClock(report);
++  bool keeps = true;
++  size_t kept_out = 0;
++  for (const auto& face : old_faces) {
++    unsigned out = 0;
++    for (const auto& end : ends) {
++      auto child = face;
++      child.v = Replace(child.v, end.id, point.node.id);
++      if (report) ++stats.g_child_queries;
++      out += !geometry.ChildWithinTolerance(child, point);
++    }
++    if (out == 0) continue;
++    if (out == 1) {
++      if (report) ++stats.g_parent_queries;
++      if (!geometry.WithinTolerance(face)) {
++        ++kept_out;
++        continue;
++      }
++    }
++    keeps = false;
++    break;
++  }
++  if (!keeps && certificates) certificates->core.resize(certificate_start);
++  if (report) {
++    stats.g_seconds += ReportClock(report) - start;
++    stats.g_refused += !keeps;
++    if (keeps) stats.g_out_kept += kept_out;
++  }
++  return keeps;
++}
++
++/*! GQA 2.4 (print-only): adds one face left above the sampled limit to the stall census. `cause` is the cause of its
++ *  chosen edge when `reason` is Refused; `flat` is the face's smallest altitude in units of the resolution. */
++void CountStall(SurfaceCounters& s, SurfaceRemaining reason, const StallCause& cause, double flat, double ratio) {
++  ++s.g_left;
++  s.g_left_ratio_max = std::max(s.g_left_ratio_max, ratio);
++  switch (reason) {
++    case SurfaceRemaining::Border: ++s.g_left_border; return;
++    case SurfaceRemaining::Short: ++s.g_left_short; return;
++    case SurfaceRemaining::Limit: ++s.g_left_limit; return;
++    case SurfaceRemaining::NeighborLocked: ++s.g_left_locked; return;
++    case SurfaceRemaining::Refused: break;
++  }
++  if (cause.bound) {
++    ++s.g_left_bound;
++    return;
++  }
++  switch (cause.refusal) {
++    case SurfaceRefusal::Border: ++s.g_left_border; break;
++    case SurfaceRefusal::Near:
++      ++s.g_left_near;
++      s.g_left_near_flat += flat < 2;
++      break;
++    case SurfaceRefusal::Validity: ++s.g_left_validity; break;
++    case SurfaceRefusal::Entity: ++s.g_left_entity; break;
++    default: ++s.g_left_other; break;
++  }
++}
+ }  // namespace
+ 
+ double Mesh::SmallestAltitude(Point a, Point b, Point c) {
+@@ -502,6 +577,12 @@
+         }
+       }
+     if (report) stats.seconds_entity += ReportClock(report) - entity_start;
++    // GQA 2.2: a split must not add a face beyond the whole-face bound. The refusal uses the Entity code (a model
++    // geometry refusal; the callers only tell Border from the rest) and is counted as g_refused, not refused_entity.
++    if (options_.split_bound && !SplitKeepsBound(old_faces, ends, point, geometry, stats, report)) {
++      restore();
++      return SurfaceRefusal::Entity;
++    }
+   } catch (...) {
+     restore();
+     throw;
+@@ -777,6 +858,11 @@
+   SurfaceEdgeSet refused, border;
+   SurfaceChords chords;
+   std::map<SurfaceFaceKey, SampleRow> samples;
++  // GQA 2.4 (print-only, gqa_rows with report): the cause of each refused edge and the edge each face above the
++  // limit chose last, for the stall census. Not modelled: both hold at most one entry per distance candidate.
++  const bool census = stats.report && options_.gqa_rows;
++  std::map<SurfaceEdge, StallCause> stalls;
++  std::map<SurfaceFaceKey, SurfaceEdge> chosen_edges;
+   const auto sample = [&](const SurfaceFace& face, const SurfaceFaceKey& key) -> SampleRow& {
+     auto [it, inserted] = samples.try_emplace(key);
+     if (inserted) {
+@@ -879,6 +965,7 @@
+       const auto choice = ChooseDistanceEdge(parent, geometry, limit, chords, refused, border, errors, faces.size(),
+                                              stats);
+       const auto ids = Ids(points_, choice.edge);
++      if (census) chosen_edges[face.v] = ids;
+       report_path(choice.steps);
+       if (choice.reason) {
+         row.reason = *choice.reason;
+@@ -922,6 +1009,7 @@
+         continue;
+       }
+       std::string near_row;
++      const size_t bound_before = stats.surface.g_refused;
+       const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
+                                        stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
+                                        options_.distance_error_cut ? HandoverMetricEdge : 0);
+@@ -939,6 +1027,7 @@
+       } else {
+         refused.insert(candidate.ids);
+         marks.at(candidate.ids).reason = SurfaceRemaining::Refused;
++        if (census) stalls[candidate.ids] = {result, stats.surface.g_refused > bound_before};
+       }
+       if (!near_row.empty()) {
+         try {
+@@ -957,6 +1046,18 @@
+       const auto& row = sample(face, face.v);
+       if (!above(face, row.measured.distances)) continue;
+       ++stats.surface.left_distance;
++      if (census) {
++        // The cause of the face's chosen edge, the face's own flatness in units of the resolution (rule 2) and its
++        // worst sample in units of its limit.
++        StallCause cause;
++        const auto edge = chosen_edges.find(face.v);
++        if (edge != chosen_edges.end() && stalls.count(edge->second)) cause = stalls.at(edge->second);
++        const auto corner = OrientedFace(cells_[parent.cell].vertices, parent.face);
++        const auto flat = SmallestAltitude(points_[corner[0]].node.p, points_[corner[1]].node.p,
++                                           points_[corner[2]].node.p) / limit;
++        const auto worst = *std::max_element(row.measured.distances.begin(), row.measured.distances.end());
++        CountStall(stats.surface, row.reason, cause, flat, worst / geometry.Limit(face));
++      }
+       switch (row.reason) {
+         case SurfaceRemaining::Limit: ++stats.surface.left_limit; break;
+         case SurfaceRemaining::Refused: ++stats.surface.left_refused; break;
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -936,7 +936,15 @@
+   return impl_->state.ContainsEntityFace(face.facet, impl_->Corners(face));
+ }
+ 
+-bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
++bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) { return Within(face, nullptr); }
++
++bool StateSurfaceGeometry::ChildWithinTolerance(const SurfaceFace& face, const BoundaryPoint& middle) {
++  return Within(face, &middle);
++}
++
++/*! The whole-face query of the census inputs (one code path for held faces and for split children): `middle`, when
++ *  given, replaces the face corner with its id. */
++bool StateSurfaceGeometry::Within(const SurfaceFace& face, const BoundaryPoint* middle) {
+   Scope timing(Operation::GeometryBound);
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+@@ -944,7 +952,7 @@
+   // Support selection depends on the first vertex. Match the rebuilt census inputs.
+   // Admission can change its traversal, so the rebuilt proof remains the gate.
+   const auto facet = state.Geometry().Canonical(face.facet);
+-  const auto corners = impl_->Corners({FaceOrder(face.v), facet});
++  const auto corners = impl_->Corners({FaceOrder(face.v), facet}, middle);
+   std::array<SurfaceBinding, 3> bindings;
+   std::array<Point, 3> points;
+   for (size_t k = 0; k < corners.size(); ++k) {
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1064,6 +1064,23 @@
+     std::cout << out.str() << std::flush;
+   }
+ 
++  // Print-only row of GQA (R11): the stall census of the distance step (2.4), the split rule (2.2) and the far-face
++  // count rule (2.3). Without a surface step its surface fields stay 0.
++  static void PrintLocalGqa(int rank, size_t stage, unsigned pass, const SU2NativeLocal3D::SurfaceCounters& s,
++                            const SU2NativeLocal3D::PatchCounters& patch) {
++    std::ostringstream out;
++    out << "NATIVE3D_LOCAL_GQA rank=" << rank << " stage=" << stage << " pass=" << pass << " left=" << s.g_left
++        << " left_border=" << s.g_left_border << " left_near=" << s.g_left_near
++        << " left_near_flat=" << s.g_left_near_flat << " left_validity=" << s.g_left_validity
++        << " left_entity=" << s.g_left_entity << " left_bound=" << s.g_left_bound << " left_other=" << s.g_left_other
++        << " left_short=" << s.g_left_short << " left_limit=" << s.g_left_limit << " left_locked=" << s.g_left_locked
++        << " left_ratio_max=" << s.g_left_ratio_max << " split_child_queries=" << s.g_child_queries
++        << " split_parent_queries=" << s.g_parent_queries << " split_refused=" << s.g_refused
++        << " split_out_kept=" << s.g_out_kept << " split_seconds=" << s.g_seconds
++        << " patch_old_queries=" << patch.g_old_queries << " patch_far_refused=" << patch.g_far_refused << '\n';
++    std::cout << out.str() << std::flush;
++  }
++
+   static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
+     const auto& original = preparation.pending->state.original;
+     const auto* state = original ? original->Parameters() : nullptr;
+@@ -1216,6 +1233,11 @@
+       options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
+       // PORT1A (PORT1 plan 2.0): the closure pass splits the closed local rings of long edges before its quality sweep.
+       options.port1_split = options.closure;
++      // GQA 2.1: in every pass of the closure branch, splits and far-rule patches add no face beyond the whole-face
++      // bound, and the print-only row NATIVE3D_LOCAL_GQA reports the stall census.
++      options.split_bound = closure;
++      options.far_bound = closure;
++      options.gqa_rows = closure;
+       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
+       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
+       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
+@@ -1338,6 +1360,7 @@
+         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
+         if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
+         if (options.port1_split) PrintLocalPort1(workers.rank, stage, pass, counts.port1);
++        if (options.gqa_rows) PrintLocalGqa(workers.rank, stage, pass, counts.surface, counts.patch);
+         if (surface) {
+           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
+           const auto scratch = counts.surface.query_scratch_max;
