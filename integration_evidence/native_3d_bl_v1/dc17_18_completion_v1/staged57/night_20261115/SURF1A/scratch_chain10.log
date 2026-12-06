@@ -1,0 +1,45 @@
+manifest reviews/staged_code_scratch10.sha256 pinned: sha256 866bf6ea047fc29e6caff929259328646e3ae22999961bb4311a0d9e51972865
+19:10:14 PREFLIGHT load=0.55 0.53 2.24 MemAvailable: 52830092 kB
+the five replay inputs of both sensors match the D1 fixture digests
+lab baseline verified: run_OC1 counts {'oversize': 0, 'contact': 0, 'height': 0, 'remote_gap': 8, 'orientation': 0}, mesh a667a6c1e267
+expected meshes: today 3ef2a8ae6d40 cyl a667a6c1e267
+19:10:18 start load=0.59 0.54 2.23 MemAvailable: 52695308 kB
+19:10:18 the 14 copied sources match the pinned manifest
+19:13:34 scratch build rc=0
+sources restored clean
+19:17:08 build-697 shas verified
+scratch test_driver 44a207c5e35af2c79d35954097d08ff3181462e994be132f61b0685832eea118
+19:17:08 TEST n=1 [NativeLocalSurf1] rc=0 All tests passed (364 assertions in 6 test cases)
+SURF1A_FIXTURE accept sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.5326e-05 refusals=-
+SURF1A_FIXTURE feature sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.107e-06 refusals=feature:1
+SURF1A_FIXTURE progress sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.656e-06 refusals=progress:1
+SURF1A_FIXTURE far sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=9.721e-06 refusals=far:1
+SURF1A_FIXTURE entity sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=7.435e-06 refusals=entity:1
+SURF1A_FIXTURE bad sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=8.078e-06 refusals=bad:1
+SURF1A_FIXTURE contact sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=3 cells_after=3 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.000549898 refusals=contact:1
+SURF1A_FIXTURE remote_near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=2.0254e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_far sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=1.9512e-05 refusals=-
+SURF1A_FIXTURE remote_deep sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0.2 orientation_fans=0 seconds=1.7497e-05 refusals=-
+SURF1A_FIXTURE remote_deep near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0 orientation_fans=0 seconds=1.3572e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_high sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.2 drift_max=0 orientation_fans=0 seconds=1.2839e-05 refusals=height:1
+SURF1A_FIXTURE orientation sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=8.058e-06 refusals=orientation:1
+19:17:09 TEST n=2 [NativeLocalSurf1MPI] rc=0 [1;32mAll tests passed[0m (114 assertions in 1 test case)
+[0mSURF1A_FIXTURE mpi case=0 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=1 exchange_sent=2 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=0.000163164 refusals=-
+[0mSURF1A_FIXTURE mpi case=0 rank=1 probe_before=1 probe_after=0 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=1 exchange_sent=0 exchange_rows=2 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=4.4266e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=2.3204e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=1 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=2.4198e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=2 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=2 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=6.775e-05 refusals=-
+SURF1A_FIXTURE mpi case=2 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=0 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+19:17:09 TEST n=1 [NativeLocalCoreSurfaceA] rc=0 All tests passed (797 assertions in 4 test cases)
+19:17:10 TEST n=1 [NativeLocalCoreSurfaceB] rc=0 All tests passed (351 assertions in 7 test cases)
+19:17:10 TEST n=1 [NativeFineBeforeCleanup3D] rc=0 All tests passed (52 assertions in 2 test cases)
+19:17:12 TEST n=2 [NativeFineBeforeCleanup3D] rc=1 test cases:  2[0;37m | [0m[0;32m 1 passed[0m[0;37m | [0m[1;31m1 failed[0m
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5377: [0m[1;31mFAILED:
+[0m[0;36m  REQUIRE( entries == 1 )
+[0mwith expansion:
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5377: [0m[1;31mFAILED:
+[0m[0;36m  REQUIRE( entries == 1 )
+[0mwith expansion:
+SCRATCH FAILED: test n=2 [NativeFineBeforeCleanup3D]

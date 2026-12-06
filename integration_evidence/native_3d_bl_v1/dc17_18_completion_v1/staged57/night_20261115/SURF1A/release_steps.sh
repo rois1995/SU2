@@ -204,9 +204,10 @@ declare -A TARGET=(
   [native_local_fixture_access.hpp]=UnitTests/Common/adaptation
   [EngineControl.cpp]=Common/src/adaptation/native_engine3d
   [CNativeDistributed3D_tests.cpp]=UnitTests/Common/adaptation
+  [EngineRound.hpp]=Common/src/adaptation/native_engine3d
 )
 # The target map is the plan's section 2.6 table (names and destinations) and the reviewed manifest (rev 6: eleven;
-# rev 9: thirteen, ORD1 adds EngineControl.cpp and CNativeDistributed3D_tests.cpp).
+# rev 9: thirteen, ORD1 adds EngineControl.cpp and CNativeDistributed3D_tests.cpp; rev 10: fourteen, EngineRound.hpp).
 [ "$(for name in "${!TARGET[@]}"; do echo "$name ${TARGET[$name]}"; done | sort)" = "$(sort "$PLAN_TARGETS")" ] \
   || { echo "the target map differs from the plan table"; exit 2; }
 [ "${#TARGET[@]}" = "${#REVIEWED[@]}" ] || { echo "the target map and the reviewed manifest differ in size"; exit 2; }
@@ -260,8 +261,9 @@ RemoteSurface::FromFaces for fixtures; MarkerTolerance3D::Loosest. Every other p
 other tests listed in SURF1A/inputs/SURF1A_PLAN.md. Print-only (timings): row NATIVE3D_LOCAL_SURF1 per
 rank for the closure pass, after NATIVE3D_LOCAL_PORT1. ORD1 (shared engine, EngineControl.cpp): when the
 optional metric cleanup would start and only q-bad shape cells remain (no J, size, geometry or height debt), the fine
-vertex moves of the stuck cells are tried first; the cleanup starts only when no rank reopens one. Test
-[NativeFineBeforeCleanup3D]; print-only row NATIVE3D_ORD1 (timings). Changes the ordinary S mesh (two-run rule). Design
+vertex moves of the stuck cells are tried first; the cleanup starts only when no rank reopens one, and the quality
+ownership migration waits until the reopened moves are tried (RoundState::fine_first_pending). Tests
+[NativeFineBeforeCleanup3D]; print-only rows NATIVE3D_ORD1 and NATIVE3D_ORD1_DEFER (timings). Changes the ordinary S mesh (two-run rule). Design
 SURF1A/inputs/SURF1A_PLAN.md; release record of pass $N (Codex verdict or user release record).
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

@@ -5312,6 +5312,130 @@ TEST_CASE("A stalled q-bad cell tries its fine vertex moves before the metric cl
   }
 }
 
+// SURF1A rev 10 (ORD1, Codex pass 9): the quality ownership migration waits for the fine moves that ORD1 reopened. A
+// migration rebuilds the repair queue from the migration row, which carries the repair bits and epochs but not the fine
+// state, so a migration between the fine request and its trial would turn Requested and Done back into None. Two
+// disjoint caps (one per rank with two ranks), a window in every round (stagnation_window 1) and DiagnosticAlways
+// ownership: without the wait, a quality ownership evaluation would run in the reopening round and in every round of
+// the trials. Expected on each rank: NATIVE3D_ORD1_DEFER from the reopening round up to the round before the cleanup
+// entry, and no quality NATIVE3D_PHASE_OWNERSHIP row between the first reopening ORD1 row and the cleanup ORD1 row.
+// Rev 10b (R3, scratch 10): the ownership partition needs dual-graph arcs on every rank (a graph of isolated cells
+// stops ParMETIS: "adjncy is NULL", then "Native 3D weighted graph partitioning failed" before the cleanup). Each rank
+// therefore also owns a pair of regular unit tetrahedra that share a face (q = J = 1, every edge 1 in the unit
+// metric), far from the caps: it adds one arc per cell and no debt; the caps keep the neighbourhood of 4.8.
+TEST_CASE("A quality ownership migration waits for the fine moves reopened before the metric cleanup",
+          "[NativeFineBeforeCleanup3D]") {
+  World world;
+  Fixture fixture;
+  Owned input;
+  // Adds the cells of `patch` (positive orientation) with one planar facet per boundary face, owned by `owner`.
+  auto add = [&](Patch patch, int owner) {
+    std::map<Id, Node> nodes;
+    for (auto& cell : patch.cells) {
+      if (Orientation(cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p) < 0) std::swap(cell.v[0], cell.v[1]);
+      for (const auto& node : cell.v) nodes[node.id] = node;
+    }
+    for (const auto& face : Incidence(patch.cells).Boundary()) {
+      const Id facet = fixture.facets.size();
+      fixture.facets.push_back({facet, int(facet) + 10, {nodes.at(face[0]), nodes.at(face[1]), nodes.at(face[2])}});
+      patch.surface.push_back({face, facet});
+    }
+    if (owner == world.rank)
+      for (const auto& row : Rows(patch)) input.emplace(row.cell.id, row);
+    fixture.patch.cells.insert(fixture.patch.cells.end(), patch.cells.begin(), patch.cells.end());
+    fixture.patch.surface.insert(fixture.patch.surface.end(), patch.surface.begin(), patch.surface.end());
+  };
+  const double h = std::sqrt(2. / 3.);  // the height of the regular unit tetrahedron
+  for (Id piece = 0; piece < 2; ++piece) {
+    const int owner = world.size > 1 ? int(piece) : 0;
+    const double shift = 3. * double(piece);
+    const Id first = 4 * piece;
+    const std::array<Node, 4> nodes{{{first, {shift, 0, 0}},
+                                     {first + 1, {shift + 1, 0, 0}},
+                                     {first + 2, {shift + .5, std::sqrt(3.) / 2, 0}},
+                                     {first + 3, {shift + .5, std::sqrt(3.) / 6, .03}}}};
+    const auto shape = Measure({nodes[0].p, nodes[1].p, nodes[2].p, nodes[3].p}, Tensor{});
+    REQUIRE(shape.mean_ratio < MinimumMeanRatio);  // q-bad
+    REQUIRE(shape.minimum_scaled_jacobian >= MinimumScaledJacobian);  // J-good: ORD1 applies
+    Patch cap;
+    cap.cells.push_back({piece, nodes});
+    add(std::move(cap), owner);
+    // The good pair: a unit equilateral base 5 away in y and its two apexes h above and below.
+    const Id base = 100 + 10 * piece;
+    const Node a{base, {shift, 5, 0}}, b{base + 1, {shift + 1, 5, 0}}, c{base + 2, {shift + .5, 5 + std::sqrt(3.) / 2, 0}};
+    const Node up{base + 3, {shift + .5, 5 + std::sqrt(3.) / 6, h}}, down{base + 4, {shift + .5, 5 + std::sqrt(3.) / 6, -h}};
+    Patch pair;
+    pair.cells.push_back({10 + 2 * piece, {a, b, c, up}});
+    pair.cells.push_back({11 + 2 * piece, {b, a, c, down}});  // positive orientation, as the cap and the upper cell
+    for (const auto& cell : pair.cells) {
+      const auto good = Measure({cell.v[0].p, cell.v[1].p, cell.v[2].p, cell.v[3].p}, Tensor{});
+      REQUIRE(good.mean_ratio >= MinimumMeanRatio);
+      REQUIRE(good.minimum_scaled_jacobian >= MinimumScaledJacobian);
+    }
+    add(std::move(pair), owner);
+  }
+  const PlanarReference geometry(fixture.facets);
+  input = WithUniformSensor(std::move(input), Tensor{});
+  const auto saved = Bytes(input);
+  unsigned entries = 0;
+  uint64_t entry_round = 0;
+  EngineOptions options;
+  options.maximum_rounds = 512;
+  options.maximum_work = 32768;
+  options.timings = true;
+  options.stagnation_window = 1;
+  options.phase_ownership = PhaseOwnership::DiagnosticAlways;
+  options.stage_observer = [&](const StageProgressView& view) {
+    if (std::string(view.stage) != "metric_cleanup_entry") return;
+    ++entries;
+    entry_round = view.round;
+  };
+  std::string printed;
+  uint64_t global_work = 0;
+  {
+    CoutCapture capture;
+    const auto result = AdaptMetric(world, input, Uniform(input, Tensor{}), geometry, {}, options);
+    printed = capture.text.str();
+    global_work = result.stats.global_work;
+  }
+  CHECK(Bytes(input) == saved);
+  CHECK(global_work <= options.maximum_work);
+  REQUIRE(entries == 1);
+
+  // This rank's rows in print order: ORD1 (line, round, reopened_any), DEFER rounds, quality ownership row lines.
+  struct Ord1Row {
+    size_t line;
+    uint64_t round, reopened;
+  };
+  std::vector<Ord1Row> ord1;
+  std::vector<uint64_t> deferred;
+  std::vector<size_t> ownership;
+  std::istringstream lines(printed);
+  size_t at = 0;
+  for (std::string line; std::getline(lines, line); ++at) {
+    if (line.rfind("NATIVE3D_ORD1 ", 0) == 0)
+      ord1.push_back({at, RowField(line, "round"), RowField(line, "reopened_any")});
+    if (line.rfind("NATIVE3D_ORD1_DEFER ", 0) == 0) deferred.push_back(RowField(line, "round"));
+    if (line.rfind("NATIVE3D_PHASE_OWNERSHIP ", 0) == 0 && line.find(" quality=1 ") != std::string::npos)
+      ownership.push_back(at);
+  }
+  REQUIRE(ord1.size() >= 2);
+  const auto& reopening = ord1.front();
+  const auto& cleanup = ord1.back();
+  CHECK(reopening.reopened == 1);
+  CHECK(cleanup.reopened == 0);
+  CHECK(cleanup.round == entry_round);
+  // The wait: no quality ownership evaluation between the reopening and the cleanup start.
+  for (const size_t line : ownership) CHECK((line < reopening.line || line > cleanup.line));
+  // Every window of the wait was deferred, starting with the reopening round itself.
+  REQUIRE_FALSE(deferred.empty());
+  CHECK(deferred.front() == reopening.round);
+  for (const uint64_t round : deferred) CHECK((round >= reopening.round && round < entry_round));
+  // With two ranks the exchange is live in this fixture: quality ownership rows are printed before the wait.
+  const bool live = std::any_of(ownership.begin(), ownership.end(), [&](size_t line) { return line < reopening.line; });
+  if (world.size > 1) CHECK(world.maximum(live));
+}
+
 TEST_CASE("Metric size closes in construction or residual repair", "[NativeBidirectionalLength3D]") {
   World world;const auto fixture=Box();const PlanarReference geometry(fixture.facets);
   const auto input=Partition(Rows(fixture.patch),world);const auto saved=Bytes(input);

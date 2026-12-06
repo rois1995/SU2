@@ -1,7 +1,7 @@
 """SURF1A: dry apply of the staged code and syntax check, without touching the source tree or the build tree
 (SURF1/d1/s1d1_syntax.py adapted: the staged files are copied instead of the prototype edits).
 1. Export the HEAD copies of Common, SU2_CFD and UnitTests (git archive) into <dry>, link externals.
-2. Copy the staged files (rev 6: eleven; rev 9: thirteen) to their destinations in <dry>: all but the new include
+2. Copy the staged files (rev 6: eleven; rev 9: thirteen; rev 10: fourteen) to their destinations in <dry>: all but the new include
    must exist at HEAD, the new include must not.
 3. Compile with -fsyntax-only (nice 19, one at a time) every translation unit that the build-697 ninja deps list as
    depending on a changed file (the new include is reached through CNativeLocalCore3DSurface.cpp), with its exact
@@ -26,7 +26,8 @@ TARGET = {'CNativeLocalCore3D.hpp': 'Common/include/adaptation',
           'CNativeLocalCore3DSurface_tests.cpp': 'UnitTests/Common/adaptation',
           'native_local_fixture_access.hpp': 'UnitTests/Common/adaptation',
           'EngineControl.cpp': 'Common/src/adaptation/native_engine3d',  # rev 9 (ORD1)
-          'CNativeDistributed3D_tests.cpp': 'UnitTests/Common/adaptation'}  # rev 9 (ORD1 test)
+          'CNativeDistributed3D_tests.cpp': 'UnitTests/Common/adaptation',  # rev 9 (ORD1 test)
+          'EngineRound.hpp': 'Common/src/adaptation/native_engine3d'}  # rev 10 (ORD1 migration wait)
 NEW = {'CNativeLocalCore3DSurfaceFlips.inc'}
 
 dry = Path(sys.argv[1]).resolve()

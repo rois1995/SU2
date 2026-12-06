@@ -38,6 +38,10 @@
 # rule is SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ (cyl_rule.py rev 9: the branch against the counts
 # of the ORD1 lab replay ord1/run_OC1, checked by `cyl_rule.py lab` in the preflight; the equal branch expects its
 # mesh); ST1 still expects today's PORT1A mesh.
+# Rev 10 (Codex pass 9): the staged set adds EngineRound.hpp (RoundState::fine_first_pending: the quality ownership
+# migration waits for the fine moves that ORD1 reopened) and a second [NativeFineBeforeCleanup3D] case (two caps,
+# DiagnosticAlways ownership); cyl_rule.py validates the shared flip bound and the height refusals. Expected meshes as
+# rev 9 (the scratch-9 replays show no quality ownership evaluation in the ORD1 wait).
 # Start it only when no other chain, build or su2-* unit runs (it shares the build folder $B):
 #   cd <night>/SURF1A && nohup ./scratch_chain.sh reviews/staged_code_scratchN.sha256 >> scratch_chainN.log 2>&1 &
 set -u
@@ -59,7 +63,8 @@ Common/include/adaptation/CNativeLocalContact3D.hpp Common/src/adaptation/native
 Common/include/adaptation/CNativeMarkerTolerance3D.hpp
 Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
 UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp UnitTests/Common/adaptation/native_local_fixture_access.hpp
-Common/src/adaptation/native_engine3d/EngineControl.cpp UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp"
+Common/src/adaptation/native_engine3d/EngineControl.cpp UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+Common/src/adaptation/native_engine3d/EngineRound.hpp"
 NEW=Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
 fail() { echo "SCRATCH FAILED: $*"; python3 -c "import json,sys; json.dump({'passed': False, 'reason': sys.argv[1]}, open('$P/scratch_result.json', 'w'))" "$*"; exit 1; }
 host() { echo "load=$(cut -d' ' -f1-3 /proc/loadavg) $(grep MemAvailable /proc/meminfo | tr -s ' ')"; }
@@ -80,7 +85,7 @@ cp -- "$P/$MANIFEST" "$PIN" || fail "cannot read $MANIFEST"
 MANIFEST_SHA=$(sha256sum < "$PIN" | cut -d' ' -f1)
 declare -A PINNED
 while read -r digest name; do [ -n "$name" ] && PINNED[$name]=$digest; done < "$PIN"
-STAGED=$(( $(echo $TRACKED | wc -w) + 1 ))  # the tracked targets and the one new file (rev 6: eleven; rev 9: thirteen)
+STAGED=$(( $(echo $TRACKED | wc -w) + 1 ))  # the tracked targets and the one new file (rev 6: eleven; rev 9: thirteen; rev 10: fourteen)
 [ "${#PINNED[@]}" = $STAGED ] && [ "$(grep -c . "$PIN")" = $STAGED ] || fail "the manifest must hold the $STAGED staged files"
 echo "manifest $MANIFEST pinned: sha256 $MANIFEST_SHA"
 

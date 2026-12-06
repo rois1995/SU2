@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SURF1A rev 9: the cyl scratch rule `SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ` (SURF1A_PLAN.md).
+"""SURF1A rev 10: the cyl scratch rule `SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ` (SURF1A_PLAN.md).
 
 Rev 9 (ORD1): the expected cyl mesh is the ORD1 lab replay N/SURF1A/ord1/run_OC1 (rev 8b + the lab form of ORD1, the
 same flip code; mesh a667a6c1e267), whose SURF1 rows already carry the rev-8 refusals (remote_gap 8). The branch is
@@ -32,6 +32,13 @@ release_steps.sh (the same decision re-derived from the replay stdout and the la
   cyl_rule.py decide RUN_DIR M1 M2 EXPECTED_CYL INC INC_SHA -> prints the decision JSON; exit 0 pass, 1 fail, 2 refused
   cyl_rule.py self-check [INC]                              -> synthetic streams (no solver run)
   cyl_rule.py lab [INC]                                     -> rev 9: LAB_BASELINE / LAB_MESH from the ORD1 lab run
+
+Rev 10 (Codex SURF1A pass 9, blocker 2): the shared bound and the height refusals are validated before the branch.
+Per closure row, across the six ranks: `bound` is the same on every rank and equals max(G, MAX over the ranks of
+`wedge`) (plan 2.2a: D = max(G, the agreed largest wedge)), G = the replay's scalar ADAP_HAUSD (run.cfg); per rank,
+`bound` >= `wedge` and >= `drift_max` (`height` refuses every drift above D). A rank without a flip makes only first
+flips, whose wedge height is at most its `wedge` <= D, so it cannot refuse `height`; a rank without a flip and without
+a long edge at the pass start has no candidate (`tried` = 0).
 """
 import hashlib
 import json
@@ -165,7 +172,22 @@ def parse_row(line, rank, names):
     if sum(row['refusals'].values()) != row['refused'] or row['tried'] != row['flipped'] + row['refused']:
         raise Refused(f'rank {rank}: counts do not reconcile (tried {row["tried"]}, flipped {row["flipped"]}, '
                       f'refused {row["refused"]}, refusals {row["refusals"]})')
+    check_rank_bound(row, rank)
     return row
+
+
+def check_rank_bound(row, rank):
+    """(Rev 10, Codex SURF1A pass 9) The rank-local facts of the bound D (plan 2.2a): D >= this rank's largest pass-start
+    wedge and >= every accepted drift; without a flip on this rank every trial is a first flip (wedge height <= `wedge`
+    <= D), so no `height` refusal; without a flip and without a long edge at the pass start, no trial at all."""
+    bound, wedge, drift = (float(row[key]) for key in ('bound', 'wedge', 'drift_max'))
+    if bound < wedge or bound < drift:
+        raise Refused(f'rank {rank}: bound={row["bound"]} below wedge={row["wedge"]} or drift_max={row["drift_max"]}')
+    if row['flipped'] == 0 and row['refusals'].get('height', 0):
+        raise Refused(f'rank {rank}: height={row["refusals"]["height"]} on a rank without a flip (a first flip passes '
+                      f'the bound)')
+    if row['flipped'] == 0 and row['long_before'] == 0 and row['tried']:
+        raise Refused(f'rank {rank}: tried={row["tried"]} without a flip and without a long edge at the pass start')
 
 
 def parse_port1(line, rank):
@@ -320,6 +342,37 @@ def check_exchange(validated, screens):
     return {'exchange_contacts': contacts, 'exchange_contacts_sum': sum(contacts.values())}
 
 
+def replay_tolerance(run_dir):
+    """G of the replay: its scalar ADAP_HAUSD (run.cfg); refuses when missing, repeated, a marker list or not a finite
+    positive number (the cyl replays use the scalar 1E-4)."""
+    values = re.findall(r'^\s*ADAP_HAUSD\s*=\s*(.*?)\s*$', (Path(run_dir) / 'run.cfg').read_text(), re.M)
+    if len(values) != 1 or '(' in values[0]:
+        raise Refused(f'{run_dir}/run.cfg: ADAP_HAUSD {values} is not one scalar')
+    try:
+        tolerance = float(values[0])
+    except ValueError:
+        raise Refused(f'{run_dir}/run.cfg: ADAP_HAUSD {values[0]!r} is not a number') from None
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise Refused(f'{run_dir}/run.cfg: ADAP_HAUSD {values[0]!r} is not finite and positive')
+    return tolerance
+
+
+def check_bound(validated, tolerance):
+    """(Rev 10, Codex SURF1A pass 9) The shared bound of each closure row: the same `bound` text on all six ranks, equal
+    to max(G, MAX over the ranks of `wedge`) (the agreed MAX of exact doubles, printed by one printer, so equal values
+    print equal text), hence >= G."""
+    keyed = {rank: {(row['stage'], row['pass']): row for row in rows} for rank, rows in validated.items()}
+    for key in sorted(keyed[RANKS[0]]):
+        rows = {rank: keyed[rank][key] for rank in RANKS}
+        bounds = {row['bound'] for row in rows.values()}
+        if len(bounds) != 1:
+            raise Refused(f'stage/pass {key}: the ranks print different bounds {sorted(bounds)}')
+        bound = float(bounds.pop())
+        agreed = max([tolerance] + [float(row['wedge']) for row in rows.values()])
+        if bound != agreed:
+            raise Refused(f'stage/pass {key}: bound={bound} is not max(G={tolerance}, largest wedge) = {agreed}')
+
+
 def new_refusals(run_dir, names):
     """The four new refusal counts summed over the six rank streams of one replay, with the stream digests. Every row
     of every rank is validated before any count is used (the branch is selected only from validated rows)."""
@@ -340,6 +393,7 @@ def new_refusals(run_dir, names):
         contact[str(rank)] = closure['contact']
         screens[rank] = closure['attempts'] + closure['flips_tried'] + closure['moves_tried']
     exchange = check_exchange(validated, screens)
+    check_bound(validated, replay_tolerance(run_dir))
     counts = {code: sum(row['refusals'].get(code, 0) for rows in validated.values() for row in rows)
               for code in NEW_CODES}
     return {'counts': counts, 'sum': sum(counts.values()), **exchange, 'closure_patch_contact': contact,
@@ -383,15 +437,15 @@ def self_check(inc):
     expected, other = 'a' * 64, 'b' * 64
 
     def surf1(rank, refusals='-', flipped=4, tried=None, refused=None, seconds='0.25', pass_=CLOSURE_PASS, extra='',
-              exchange=1, sent=2, rows=10, contacts=0):
+              exchange=1, sent=2, rows=10, contacts=0, long_before=7, bound='0.0006', wedge='0.0006', drift='0.0004'):
         """Defaults: every rank flips 4 and sends 2 exchange rows, so each receives 10 (consistent)."""
         if refused is None:  # a well-formed list: `refused` is its sum
             refused = 0 if refusals == '-' else sum(int(item.split(':')[1]) for item in refusals.split(','))
         tried = flipped + refused if tried is None else tried
         return (f'{stamp}{ROW} rank={rank} stage=0 pass={pass_} sweeps=2 tried={tried} flipped={flipped} '
-                f'refused={refused} unresolved_before=9 unresolved_after=3 long_before=7 long_after=3 cells_before=100 '
-                f'cells_after=100 exchange={exchange} exchange_sent={sent} exchange_rows={rows} '
-                f'exchange_contacts={contacts} bound=0.0006 wedge=0.0006 drift_max=0.0004 orientation_fans=0 '
+                f'refused={refused} unresolved_before=9 unresolved_after=3 long_before={long_before} long_after=3 '
+                f'cells_before=100 cells_after=100 exchange={exchange} exchange_sent={sent} exchange_rows={rows} '
+                f'exchange_contacts={contacts} bound={bound} wedge={wedge} drift_max={drift} orientation_fans=0 '
                 f'seconds={seconds} refusals={refusals}{extra}')
 
     def quiet(rank, **options):  # no rank flips: no exchange
@@ -421,6 +475,7 @@ def self_check(inc):
             case = Path(temp)
             (case / 'launch.json').write_text(json.dumps({'argv': ['nice', '-n', '19', 'mpirun', '-n', '6'],
                                                           'returncode': 0}))
+            (case / 'run.cfg').write_text('ADAP_HAUSD= 1E-4\n')  # (rev 10) G of the synthetic replay
             for rank in RANKS:
                 folder = case / 'rank_output' / '1' / f'rank.{rank}'
                 folder.mkdir(parents=True)
@@ -562,7 +617,30 @@ def self_check(inc):
             patch(rank, k, '1' if (k == 6 and rank == 3) else '0',
                   values={'attempts': '0', 'accepted': '0'} if (k == 6 and rank == 3) else None)
             for k in range(1, 7)]),
+        # Codex pass 9, case 1: rank 5 reports one height refusal with no long edge, no flip and a zero wedge (it
+        # sends nothing: the others receive 8 rows, rank 5 receives 10); two matching non-reference meshes
+        'Codex pass 9: height without a flip or a long edge': run(lambda rank: [
+            surf1(rank, 'height:1', flipped=0, sent=0, rows=10, long_before=0, wedge='0', drift='0') if rank == 5
+            else surf1(rank, rows=8)], mesh_1=other, mesh_2=other),
+        # Codex pass 9, case 2: rank 0 reports a zero bound, below its accepted drift and different from its peers
+        'Codex pass 9: zero bound on one rank': run(lambda rank: [surf1(rank, bound='0' if rank == 0 else '0.0006')],
+                                                    mesh_1=other, mesh_2=other),
+        'rev 10: height on a rank without a flip': run(lambda rank: [
+            surf1(rank, 'height:1', flipped=0, sent=0, rows=10) if rank == 2 else surf1(rank, rows=8)],
+            mesh_1=other, mesh_2=other),
+        'rev 10: a trial without a flip or a long edge': run(lambda rank: [
+            surf1(rank, 'bad:1', flipped=0, sent=0, rows=10, long_before=0) if rank == 2 else surf1(rank, rows=8)]),
+        'rev 10: bounds differ across ranks': run(lambda rank: [surf1(rank, bound='0.0007' if rank == 3 else '0.0006')]),
+        'rev 10: bound below a wedge': run(lambda rank: [surf1(rank, wedge='0.0008' if rank == 1 else '0.0006')]),
+        'rev 10: bound below G': run(lambda rank: [surf1(rank, bound='0.00005', wedge='0.00005', drift='0.00004')]),
+        'rev 10: bound above max(G, wedge)': run(lambda rank: [surf1(rank, bound='0.0009')]),
     }
+    # Rev 10: a bound of G (every wedge below G) and quiet ranks without long edges are well formed.
+    at_g = run(lambda rank: [surf1(rank, bound='0.0001', wedge='0.00005', drift='0.00009')])
+    assert isinstance(at_g, dict) and at_g['branch'] == 'equal' and at_g['passed'], at_g
+    idle = run(lambda rank: [surf1(rank, sent=4, rows=4) if rank < 2 else  # ranks 0 and 1 flip and send 4 rows each
+                             surf1(rank, flipped=0, sent=0, rows=8, long_before=0, wedge='0', drift='0')])
+    assert isinstance(idle, dict) and idle['branch'] == 'equal' and idle['passed'], idle
     # Rev 9: the lab baseline (remote_gap 8 over the ranks, no other refusal) -> equal; the gate is then the lab mesh.
     lab_rows = lambda rank: [surf1(rank, 'remote_gap:5' if rank == 0 else 'remote_gap:3' if rank == 3 else '-')]
     lab = run(lab_rows, baseline=LAB_BASELINE)
@@ -590,7 +668,7 @@ def self_check(inc):
     return (f'cyl rule self-check passed (equal, report by new code, by orientation, by exchange contacts and by '
             f'closure patch contact, '
             f'2 gate failures, {len(refused)} refusals, 4 plan texts; rev 9 lab baseline: equal, gate failure, '
-            f'3 report cases)')
+            f'3 report cases; rev 10: bound at G, idle ranks)')
 
 
 def lab_check(inc):
