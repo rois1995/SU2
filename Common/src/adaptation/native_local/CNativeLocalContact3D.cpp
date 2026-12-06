@@ -151,11 +151,15 @@ std::vector<Row> ShareRows(World& world, std::vector<Row> local, MemoryBudget& b
 }
 }  // namespace
 
+size_t ContactPassPeak(size_t fixed, size_t cells, size_t bytes_per_cell) {
+  return Add(fixed, Mul(cells, bytes_per_cell), Add(LocalContactIndex::EntryBytes(cells), ContactFixedBytes(cells)));
+}
+
 ContactPassAdmission AdmittedContactPass(size_t ceiling, size_t fixed, size_t bytes_per_cell) {
   const auto contact = [](size_t n) {
     return Add(LocalContactIndex::EntryBytes(n), ContactFixedBytes(n));
   };
-  const auto peak = [&](size_t n) { return Add(fixed, Mul(n, bytes_per_cell), contact(n)); };
+  const auto peak = [&](size_t n) { return ContactPassPeak(fixed, n, bytes_per_cell); };
   size_t lo = 0, hi = INT32_MAX;
   while (lo < hi) {
     const size_t mid = lo + (hi - lo + 1) / 2;
@@ -318,6 +322,25 @@ bool RemoteSurface::Near(const ContactBox& box) {
                      [&](size_t hit) { return Meets(box, data_->boxes[hit]); });
 }
 
+bool RemoteSurface::Disjoint(const Cell& cell, bool* exchange_only) {
+  // As Disjoint below, but every meeting row is looked at: a pass-start row (face 0 to 3) ends the search at once, an
+  // exchanged row (face 4, ExtendRemoteSurface) is remembered. Print-only attribution; the result is the same.
+  *exchange_only = false;
+  if (!data_) return true;
+  const auto n = data_->rows.size();
+  if (data_->boxes.size() != 2 * n) throw std::logic_error("Native local remote surface has no cell boxes.");
+  const auto box = BoundsOf(cell);
+  Query(data_->tree.get(), box, data_->hits);
+  bool met_exchanged = false;
+  for (auto hit : data_->hits) {
+    if (!Meets(box, data_->boxes[n + hit]) || ConformingDisjoint(cell, data_->rows[hit].cell)) continue;
+    if (data_->rows[hit].face != 4) return false;
+    met_exchanged = true;
+  }
+  *exchange_only = met_exchanged;
+  return !met_exchanged;
+}
+
 bool RemoteSurface::Disjoint(const Cell& cell) {
   if (!data_) return true;
   const auto n = data_->rows.size();
@@ -327,6 +350,44 @@ bool RemoteSurface::Disjoint(const Cell& cell) {
   for (auto hit : data_->hits)
     if (Meets(box, data_->boxes[n + hit]) && !ConformingDisjoint(cell, data_->rows[hit].cell)) return false;
   return true;
+}
+
+void RemoteSurface::Index(double margin, bool full_cells, size_t rows_boxes) {
+  const auto n = data_->rows.size();
+  // With full_cells the box vector holds the face boxes [0, n) and the grown cell boxes [n, 2n).
+  const auto box_count = full_cells ? Mul(2, n) : n;
+  auto& data = *data_;
+  std::sort(data.rows.begin(), data.rows.end(), [](const auto& a, const auto& b) {
+    return std::tie(a.source, a.cell.id, a.face) < std::tie(b.source, b.cell.id, b.face);
+  });
+  data.boxes.reserve(box_count);
+  const auto grown = [margin](ContactBox box) {
+    const auto infinity = std::numeric_limits<double>::infinity();
+    for (unsigned i = 0; i < 3; ++i) {
+      box[i] = std::nextafter(box[i] - margin, -infinity);
+      box[i + 3] = std::nextafter(box[i + 3] + margin, infinity);
+    }
+    return box;
+  };
+  for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell, row.face)));
+  if (full_cells)
+    for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell)));
+  const size_t first = full_cells ? n : 0;
+  data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[first + i]; });
+  data.hits.reserve(n);
+  data.reservation = Add(rows_boxes, TreeBytes(data.tree), transfer_memory::Bytes(data.hits),
+                         n > 200 ? GrowthBound(n, 2 * sizeof(unsigned long)) : 0);
+}
+
+RemoteSurface RemoteSurface::FromFaces(const std::vector<std::pair<Cell, unsigned>>& faces, double margin) {
+  RemoteSurface result;
+  result.data_ = std::make_unique<Data>();
+  for (const auto& [cell, face] : faces) result.data_->rows.push_back({cell, face, 1});
+  const auto& rows = result.data_->rows;
+  const auto rows_boxes =
+      Add(sizeof(Data), transfer_memory::Bytes(rows), Mul(Mul(2, rows.size()), sizeof(ContactBox)));
+  result.Index(margin, true, rows_boxes);
+  return result;
 }
 
 RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margin, MemoryBudget& budget,
@@ -354,31 +415,87 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
   Admit(world, budget, Add(caller, rows_boxes, TreePeak(n)), result.peak_bytes_);
   ContactStep(world, [&] {
     result.data_ = std::make_unique<RemoteSurface::Data>();
-    auto& data = *result.data_;
-    data.rows = std::move(received);
-    std::sort(data.rows.begin(), data.rows.end(), [](const auto& a, const auto& b) {
-      return std::tie(a.source, a.cell.id, a.face) < std::tie(b.source, b.cell.id, b.face);
-    });
-    data.boxes.reserve(box_count);
-    const auto grown = [margin](ContactBox box) {
-      const auto infinity = std::numeric_limits<double>::infinity();
-      for (unsigned i = 0; i < 3; ++i) {
-        box[i] = std::nextafter(box[i] - margin, -infinity);
-        box[i + 3] = std::nextafter(box[i + 3] + margin, infinity);
-      }
-      return box;
-    };
-    for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell, row.face)));
-    if (full_cells)
-      for (const auto& row : data.rows) data.boxes.push_back(grown(BoundsOf(row.cell)));
-    const size_t first = full_cells ? n : 0;
-    data.tree = BuildTree(n, [&](size_t i) -> const ContactBox& { return data.boxes[first + i]; });
-    data.hits.reserve(n);
-    data.reservation = Add(rows_boxes, TreeBytes(data.tree), transfer_memory::Bytes(data.hits),
-                           n > 200 ? GrowthBound(n, 2 * sizeof(unsigned long)) : 0);
+    result.data_->rows = std::move(received);
+    result.Index(margin, full_cells, rows_boxes);
   });
   if (report) result.seconds_gather_ = Clock(true) - start;
   return result;
+}
+
+double FlipDecision::Bound(bool failed, double wedge) {
+  if (!bound_pending_ || !pending_)
+    throw std::logic_error("Native local flip bound: reached twice, late or not armed.");
+  bound_pending_ = false;
+  return world_.reduce<double>(failed ? 0.0 : wedge, CPassiveComm::Op::MAX);
+}
+
+int FlipDecision::Decide(bool failed, bool made) {
+  if (bound_pending_ || !pending_)
+    throw std::logic_error("Native local flip decision: reached twice, early or not armed.");
+  pending_ = false;
+  return world_.maximum(failed ? Failed : made ? Flipped : NoFlip);
+}
+
+void FlipDecision::Settle() {
+  if (bound_pending_) {
+    bound_pending_ = false;
+    world_.reduce<double>(0.0, CPassiveComm::Op::MAX);
+  }
+  if (!pending_) return;
+  pending_ = false;
+  world_.maximum(Failed);
+}
+
+size_t ExtendRemoteSurface(World& world, RemoteSurface& remote, std::vector<Cell> made, double margin,
+                           MemoryBudget& budget, size_t caller, bool report) {
+  // Every step that one rank alone can fail is an elected step (Admit, ContactStep, ShareRows). Every allocation of
+  // the exchange (packing, transport, rebuild, failure messages) runs under the patch step's allocation abort, which
+  // is installed before the first allocation (Codex SURF1A passes 5 and 6): an allocation that fails on one rank ends
+  // the job at once, so it cannot leave that rank outside a collective that the others are in. The worker holds the
+  // same guard from the decision on; this one keeps the function safe for every caller.
+  const ScopedAllocationAbort allocation_abort;
+  const auto start = Clock(report);
+  size_t count = 0;
+  try {
+    auto& data = *remote.data_;
+    auto& peak = remote.peak_bytes_;
+    ContactStep(world, [&] {
+      if (data.boxes.size() != 2 * data.rows.size())
+        throw std::logic_error("Native local remote surface: the flip exchange needs a full-cell set.");
+    });
+    std::vector<ScreenRow> local;
+    Admit(world, budget, Add(caller, transfer_memory::Bytes(made), Mul(made.size(), sizeof(ScreenRow))), peak);
+    ContactStep(world, [&] {
+      local.reserve(made.size());
+      for (const auto& cell : made) local.push_back({cell, 4, world.rank});  // face 4: the whole cell is the face box
+      std::vector<Cell>().swap(made);
+    });
+    auto received = ShareRows(world, std::move(local), budget, caller, peak);
+    received.erase(std::remove_if(received.begin(), received.end(),
+                                  [&](const auto& row) { return row.source == world.rank; }), received.end());
+    const auto n = Add(data.rows.size(), received.size());
+    count = received.size();
+    // The row vector keeps its capacity (the gather erased its own rows without shrinking), so the rebuilt set holds
+    // max(capacity, n) rows: charged before the rebuild; the retained reservation uses the actual capacity.
+    const auto row_capacity = std::max(data.rows.capacity(), n);
+    const auto boxes = Mul(Mul(2, n), sizeof(ContactBox));
+    const auto charged = Add(sizeof(RemoteSurface::Data), Mul(row_capacity, sizeof(ScreenRow)), boxes);
+    // The old set is part of `caller` (the pass admitted it); the received rows live until they are copied, and the
+    // old boxes and tree are freed before the new ones are built.
+    Admit(world, budget, Add(caller, transfer_memory::Bytes(received), charged, TreePeak(n)), peak);
+    ContactStep(world, [&] {
+      std::vector<ContactBox>().swap(data.boxes);
+      data.tree.reset();
+      data.rows.reserve(n);
+      data.rows.insert(data.rows.end(), received.begin(), received.end());
+      std::vector<ScreenRow>().swap(received);
+      remote.Index(margin, true, Add(sizeof(RemoteSurface::Data), transfer_memory::Bytes(data.rows), boxes));
+    });
+  } catch (const std::bad_alloc&) {
+    AllocationAbort();
+  }
+  if (report) remote.seconds_gather_ += Clock(true) - start;
+  return count;
 }
 
 PassContactCheck VerifyPassContact(World& world, const Owned& owned, MemoryBudget& budget, size_t caller,

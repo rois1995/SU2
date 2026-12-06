@@ -14,6 +14,7 @@
 #include <iosfwd>
 #include <limits>
 #include <map>
+#include <new>
 #include <optional>
 #include <set>
 #include <string>
@@ -82,6 +83,7 @@ Face OrientedFace(Vertices vertices, unsigned face);
 class SurfaceGeometry;
 class StateSurfaceGeometry;
 class RemoteSurface;
+class LocalContactIndex;
 struct ContactContext;
 
 enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
@@ -90,6 +92,41 @@ double NodalMargin(const OwnedCell& row);
 /*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
  *  that Mesh::Length gives the same edge inside a pass). */
 double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b);
+/*! SURF1A (plan 2.2b): the allocation abort of the patch step (CNativeLocalCore3DPatch.cpp) for a collective window
+ *  outside it. Prints NATIVE3D_LOCAL_PATCH_ABORT reason=allocation_failure and ends the job (MPI_Abort); it allocates
+ *  nothing. */
+[[noreturn]] void AllocationAbort();
+/*! SURF1A (plan 2.2b): while it lives, a failed operator new calls AllocationAbort, so no rank can leave a collective
+ *  window alone through an allocation failure. Construct it before the first allocation of the window (it allocates
+ *  nothing itself, as the patch step's guard); catch an explicitly thrown std::bad_alloc inside the window and call
+ *  AllocationAbort. The ranks are single-threaded (OMP 1). */
+class ScopedAllocationAbort {
+ public:
+  ScopedAllocationAbort();
+  ~ScopedAllocationAbort();
+  ScopedAllocationAbort(const ScopedAllocationAbort&) = delete;
+  ScopedAllocationAbort& operator=(const ScopedAllocationAbort&) = delete;
+
+ private:
+  std::new_handler previous_;
+};
+/*! SURF1A (plan 2.2b): what the flip exchange did on this rank: the cell limit for the rest of the pass (SIZE_MAX:
+ *  unchanged; a larger remote set lowers it), the collective decision (FlipDecision) and the rows received. */
+struct FlipExchangeResult {
+  size_t cell_limit = SIZE_MAX;
+  int decision = 0;
+  size_t received = 0;
+};
+/*! SURF1A: the two collectives of the closure-pass flip stage that the worker installs (both through FlipDecision).
+ *  Every rank calls each once, in this order (Mesh::SurfaceFlipStage). */
+struct FlipExchange {
+  /*! Rev 8 (plan 2.2a), before the sweep: the MAX over the ranks of `wedge`, this rank's largest wedge height of the
+   *  pass start (Mesh::SurfaceFlipWedge; a rank that failed sends 0). The same value on every rank. */
+  std::function<double(bool failed, double wedge)> bound;
+  /*! Plan 2.2b, after the sweep: the live cells that the flips made on this rank, whether the flips threw, and the live
+   *  cell count. */
+  std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)> exchange;
+};
 
 struct CoreOptions {
   bool memory = true;
@@ -117,6 +154,9 @@ struct CoreOptions {
   // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
   // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
   bool port1_split = false;
+  // SURF1A (SURF1 plan rev 1, section 3, rung B only): in the closure pass (with patch_only), one sweep flips the long
+  // surface edges before the PORT1A splits. The worker sets it exactly with `closure`.
+  bool surface_flips = false;
   std::unordered_set<uint64_t>* patch_memo = nullptr;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
@@ -303,6 +343,34 @@ struct Port1SplitCounters {
   size_t left_physical = 0, left_border = 0, left_blocked = 0, left_refused = 0;
 };
 
+/*! SURF1A: the first test that refused the 2-2 flip of a long surface edge (index of the print-only counters). */
+enum class SurfaceFlipRefusal {
+  None, Seed, Oversize, Border, EndBorder, Ineligible, Feature, Degenerate, Progress, NewBorder, Exists, Polygon,
+  Memory, Flat, Diagonal, Physical, Invalid, Topology, Inexact, Entity, Samples, Thin, Far, Bad, Contact, Height,
+  RemoteGap, Orientation
+};
+constexpr size_t SurfaceFlipRefusalCount = static_cast<size_t>(SurfaceFlipRefusal::Orientation) + 1;
+
+/*! SURF1A print-only counters of the closure-pass surface flip sweep (row NATIVE3D_LOCAL_SURF1, R11). No decision reads
+ *  them; with report off they stay zero and nothing is measured for them. */
+struct SurfaceFlipCounters {
+  size_t sweeps = 0, tried = 0, flipped = 0;
+  size_t refused = 0;  // long surface edges that no flip resolved in this call (each is tried once per call)
+  // Before and after the sweep: unresolved surface points, long surface edges and live cells of this rank.
+  size_t unresolved_before = 0, unresolved_after = 0, long_before = 0, long_after = 0;
+  size_t cells_before = 0, cells_after = 0;
+  // The flip exchange (plan 2.2b): the decision (0 no flip, 1 flipped, 2 failed), the cells sent and the rows received
+  // by this rank, and the screen refusals of the later patch step (all rungs) that only exchanged rows caused.
+  size_t exchange = 0, exchange_sent = 0, exchange_rows = 0, exchange_contacts = 0;
+  // Rev 8 (plan 2.2a), with a remote set: the bound D of the sweep, this rank's largest wedge of the pass start, and
+  // the largest drift of an accepted flip; the fans that the orientation test skipped in accepted trials.
+  double bound = 0, wedge = 0, drift_max = 0;
+  size_t orientation_fans = 0;
+  std::array<size_t, SurfaceFlipRefusalCount> refusals{};
+  double seconds = 0;
+};
+void PrintSurfaceFlipFields(std::ostream&, const SurfaceFlipCounters&);
+
 struct PassStats : SweepCounters {
   SurfaceCounters surface;
   size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
@@ -319,6 +387,7 @@ struct PassStats : SweepCounters {
   CapCounters caps;
   PatchCounters patch;
   Port1SplitCounters port1;
+  SurfaceFlipCounters surface_flips;
   size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
   unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
   bool limit = false;
@@ -449,8 +518,12 @@ class Mesh {
   static double TrialLength(const PointRow& a, const PointRow& b);
   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options = {},
                     SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
+  // exchange (SURF1A, plan 2.2b): when set, the closure pass calls it once on every rank after its surface flips,
+  // with the live flip cells and whether the flips threw (the failure is rethrown after the call); the rest of the
+  // pass uses the cell limit that it returns.
   PassStats RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options = {},
-                    SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
+                    SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr,
+                    const FlipExchange* exchange = nullptr);
 
   static size_t ArrayBytes(size_t cells);
   static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
@@ -462,6 +535,7 @@ class Mesh {
  private:
   friend struct SurfaceFixtureAccess;
   friend class PatchRepair;
+  friend class SurfaceFlipSweep;
   struct PhysicalFace {
     Slot cell;
     unsigned face;
@@ -554,6 +628,14 @@ class Mesh {
                const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
+  // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true
+  // when a fresh cell meets another fresh cell or a kept local cell (`index`, when the step built one) or a remote
+  // physical-face owner (`remote`, when gathered). The pass-end verifier stays the contact gate.
+  // exchange_contacts (SURF1A 2.2b, print-only, report only): counts a touch that only rows of the flip exchange
+  // cause (the rev-3 screen would have passed it).
+  bool FreshCellsTouch(const std::vector<Vertices>& fresh, const std::vector<Slot>& replaced, LocalContactIndex* index,
+                       RemoteSurface* remote, SurfaceCounters& counters, bool report,
+                       size_t* exchange_contacts = nullptr) const;
   Plan CollapsePlan(Slot remove, Slot keep) const;
   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
   static double SmallestAltitude(Point a, Point b, Point c);
@@ -568,6 +650,15 @@ class Mesh {
   size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
   void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  // SURF1A: the surface flip sweep of the closure pass (CNativeLocalCore3DSurfaceFlips.inc); returns the live cells
+  // that the flips made. `wedge_bound`: the agreed largest wedge of the pass start (rev 8; the bound D is the larger
+  // of it and the largest marker tolerance).
+  std::vector<SU2Native3D::Cell> SurfaceFlips(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
+                                              RemoteSurface* remote, double wedge_bound);
+  // SURF1A rev 8: this rank's largest wedge height over the long surface edges that two physical faces hold.
+  double SurfaceFlipWedge() const;
+  size_t SurfaceFlipStage(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
+                          const FlipExchange* exchange);
   std::vector<PhysicalFace> PhysicalFaces() const;
   SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
   std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;
@@ -588,8 +679,11 @@ class Mesh {
                         const std::array<SU2Native3D::SurfaceFace, 2>& old_faces, bool feature,
                         std::string& row) const noexcept;
   enum class LengthChoice { Split, Wait, Locked };
+  // `ring_limit` bounds the ring of each longer neighbour edge (SURF1A); a ring that reaches it counts as locked and
+  // sets `*truncated`. The split callers keep the unbounded default.
   LengthChoice ChooseLengthEdge(Edge edge, const Ring& ring, const SurfaceEdgeSet& refused,
-                                const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked) const;
+                                const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
+                                size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);

@@ -136,5 +136,12 @@ struct SurfaceFixtureAccess {
     return mesh.Prepare(old, fresh, {}, &physical).refusal;
   }
   static std::vector<Slot> StarOf(const Mesh& mesh, Slot point) { return mesh.Star(point); }
+
+  // SURF1A (plan 2.2b): the shared contact screen of the patch step against a remote set alone (no local index, report
+  // on), with the print-only attribution of touches that only exchanged rows cause.
+  static bool FreshCellsTouch(const Mesh& mesh, const std::vector<Vertices>& fresh, RemoteSurface& remote,
+                              SurfaceCounters& counters, size_t& exchange_contacts) {
+    return mesh.FreshCellsTouch(fresh, {}, nullptr, &remote, counters, true, &exchange_contacts);
+  }
 };
 }  // namespace SU2NativeLocal3D

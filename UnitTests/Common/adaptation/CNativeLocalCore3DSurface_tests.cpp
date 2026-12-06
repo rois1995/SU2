@@ -16,6 +16,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -1682,4 +1683,559 @@ TEST_CASE("A curved marker seam can only be subdivided on its reference edge", "
   }
   CHECK((markers == std::set<int>{0,1}));
   CHECK(checked == surface.size());
+}
+
+// ---- SURF1A: the surface flip sweep of the closure pass ([NativeLocalSurf1]) ---------------------------------------
+
+namespace {
+// The kites below have two cells around the surface edge a-b (ids 0, 1), the only long edge: with the metric 0.25 its
+// length is 2 > 1.8 and every other edge is shorter than 1.7. Its open ring is c - e - d (ids 2, 4, 3). The 2-2 flip
+// replaces the cells (a, b, c, e) and (a, b, e, d) by (a, c, e, d) and (b, c, e, d): the new surface edge c-d and the
+// new surface faces a-c-d and b-c-d.
+constexpr Id KiteA = 0, KiteB = 1, KiteC = 2, KiteD = 3;
+constexpr double KiteMetric = .25;
+const std::vector<Tet> KiteCells{{0, 1, 2, 4}, {0, 1, 4, 3}};
+const std::vector<Tet> FlippedKiteCells{{0, 2, 4, 3}, {1, 2, 4, 3}};
+
+/*! A flat kite a-c-b-d (z = 0) under the apex e. With the half width 1 every flip test passes (cell margins: old 2.5,
+ *  new 4.1); with the half width 2.5 the new edge c-d (length 2.5) is longer than a-b. */
+std::vector<Point> FlatKitePoints(double half_width = 1) {
+  return {{-2, 0, 0}, {2, 0, 0}, {0, -half_width, 0}, {0, half_width, 0}, {0, 0, 1}};
+}
+
+/*! A folded kite: c and d are raised near b, so the new cell (b, c, e, d) is a sliver (margin 0.26, positive) while
+ *  both old cells are good (margin 2.56). The flip passes every test but the no-new-bad-cell rule. */
+std::vector<Point> FoldedKitePoints() { return {{-2, 0, 0}, {2, 0, 0}, {1.2, -.8, .6}, {1.2, .8, .6}, {-.5, 0, 2}}; }
+
+/*! A lowered kite: c and d lie 0.2 below a-b, so the fan also fills the wedge (a, b, c, d) under the old skin (cell
+ *  margins: old 2.47, new 4.49). With `blocker` a separate small cell (ids 5 to 8) lies inside that wedge, 0.08 below
+ *  the old skin and 0.08 above the new one: outside every old cell, inside the fan. */
+std::vector<Point> LoweredKitePoints(bool blocker, double depth = .2) {
+  std::vector<Point> points{{-2, 0, 0}, {2, 0, 0}, {0, -1, -depth}, {0, 1, -depth}, {0, 0, 1}};
+  if (blocker) points.insert(points.end(), {{-.02, 0, -.08}, {.02, 0, -.08}, {0, -.02, -.12}, {0, .02, -.12}});
+  return points;
+}
+const Tet BlockerCell{5, 6, 7, 8};
+
+/*! The facing kite of the other rank (Codex SURF1A pass 2): its long diagonal a'-b' runs along y at the height -gap,
+ *  under the local kite, with c', d' 0.01 above it (its own flip would fill the gap upwards) and its apex below. The
+ *  remote set holds its physical faces with the production margin. */
+local::RemoteSurface FacingRemoteSet(double gap, double tolerance) {
+  const std::vector<Point> points{{0, -2, -gap}, {0, 2, -gap}, {-1, 0, .01 - gap}, {1, 0, .01 - gap}, {0, 0, -1 - gap}};
+  std::vector<std::pair<Cell, unsigned>> faces;
+  for (const auto& entry : BoundMesh(points, KiteCells, KiteMetric)) {
+    auto cell = entry.second.cell;
+    for (auto& node : cell.v) node.id += 10;  // ids of the other rank
+    for (unsigned k = 0; k < 4; ++k)
+      if (entry.second.physical[k].present) faces.emplace_back(cell, k);
+  }
+  return local::RemoteSurface::FromFaces(faces, local::SurfaceContactMargin(tolerance));
+}
+
+/*! The flat fixture geometry with switchable refusals of the flip tests. `offset` is added to the kite ids (the
+ *  kite of another rank in the two-rank test has its ids shifted). */
+class FlipGeometry : public FlatGeometry {
+ public:
+  enum class Mode { Accept, Feature, Far, Entity };
+  explicit FlipGeometry(const Owned& owned, Mode mode = Mode::Accept, Id offset = 0)
+      : FlatGeometry(owned), mode_(mode), offset_(offset) {}
+
+  bool Feature(const Edge& edge) const override {
+    return mode_ == Mode::Feature && edge == Edge{KiteA + offset_, KiteB + offset_};
+  }
+  local::SurfaceSamples Samples(const SurfaceFace& face) override {
+    // Far: a new face (with c and d) leaves the surface by twice its face limit; every old face lies on it.
+    if (mode_ == Mode::Far && NewFace(face)) return {{2 * Limit(face), 0, 0, 0}, 0};
+    return {};
+  }
+  bool OnEntityFace(const SurfaceFace& face) const override { return !(mode_ == Mode::Entity && NewFace(face)); }
+  void MarkSkinChanged() override { ++skin_changes; }
+
+  size_t skin_changes = 0;
+
+ private:
+  bool NewFace(const SurfaceFace& face) const {
+    return Holds(face.v, KiteC + offset_) && Holds(face.v, KiteD + offset_);
+  }
+  Mode mode_;
+  Id offset_;
+};
+
+/*! One patch-only pass with the surface flips (the closure-pass step alone) and its result. */
+struct FlipRun {
+  local::PassStats stats;
+  std::vector<char> snapshot;
+  std::set<std::array<Id, 4>> cells;      // live cells by sorted ids
+  std::set<std::pair<Face, Id>> surface;  // physical faces by sorted ids, with their facets
+};
+
+FlipRun RunFlips(const Owned& owned, FlipGeometry& geometry, bool flips = true, bool report = true,
+                 bool contact = false, local::RemoteSurface* remote = nullptr,
+                 const local::FlipExchange* exchange = nullptr) {
+  local::CoreOptions options;
+  options.patch_only = true;
+  options.surface_flips = flips;
+  options.outward_collapses = contact;  // the local contact index of the closure pass (as the worker sets it)
+  local::Mesh mesh(owned, false, options);
+  local::IdSequence ids(100);
+  local::PassStats stats;
+  stats.report = report;
+  FlipRun run;
+  run.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, remote, exchange);
+  run.snapshot = Snapshot(mesh);
+  for (const auto& row : mesh.Cells()) {
+    if (!row.live) continue;
+    std::array<Id, 4> key{};
+    for (unsigned k = 0; k < 4; ++k) key[k] = mesh.Points()[row.vertices[k]].node.id;
+    std::sort(key.begin(), key.end());
+    run.cells.insert(key);
+  }
+  for (const auto& face : Surface(mesh)) run.surface.emplace(Key(face.v), face.facet);
+  return run;
+}
+
+/*! The cell margins of a fixture (all cells of BoundMesh with the kite metric). */
+std::vector<double> Margins(const std::vector<Point>& points, const std::vector<Tet>& tets) {
+  std::vector<double> margins;
+  for (const auto& entry : BoundMesh(points, tets, KiteMetric)) margins.push_back(local::NodalMargin(entry.second));
+  return margins;
+}
+
+size_t RefusalCount(const local::PassStats& stats, local::SurfaceFlipRefusal refusal) {
+  return stats.surface_flips.refusals[static_cast<size_t>(refusal)];
+}
+
+std::string FlipRow(const local::SurfaceFlipCounters& row) {
+  std::ostringstream out;
+  local::PrintSurfaceFlipFields(out, row);
+  return out.str();
+}
+}  // namespace
+
+TEST_CASE("SURF1A a long surface edge is flipped when every test passes; the counters are print-only",
+          "[.][NativeLocalSurf1]") {
+  const auto points = FlatKitePoints();
+  for (const double margin : Margins(points, KiteCells)) CHECK(margin >= local::BadMargin);
+  for (const double margin : Margins(points, FlippedKiteCells)) CHECK(margin >= local::BadMargin);
+  const auto owned = BoundMesh(points, KiteCells, KiteMetric);
+  std::map<Face, Id> facet;
+  for (const auto& face : Surface(owned)) facet.emplace(Key(face.v), face.facet);
+
+  FlipGeometry geometry(owned);
+  const auto run = RunFlips(owned, geometry);
+  const auto& row = run.stats.surface_flips;
+  CHECK(row.sweeps == 1);
+  CHECK(row.tried == 1);
+  CHECK(row.flipped == 1);
+  CHECK(row.refused == 0);
+  CHECK(row.long_before == 1);
+  CHECK(row.long_after == 0);
+  CHECK(row.unresolved_after == 0);
+  CHECK(row.cells_before == 2);
+  CHECK(row.cells_after == 2);
+  CHECK(geometry.skin_changes == 1);
+  // The cells of the flip; a-c-d takes the facet of a-b-c, b-c-d that of a-b-d, the four side faces keep theirs.
+  CHECK(run.cells == std::set<std::array<Id, 4>>{{0, 2, 3, 4}, {1, 2, 3, 4}});
+  std::set<std::pair<Face, Id>> expected;
+  for (const auto& [key, id] : facet)
+    if (!(Holds(key, KiteA) && Holds(key, KiteB))) expected.emplace(key, id);
+  expected.emplace(Face{KiteA, KiteC, KiteD}, facet.at(Face{KiteA, KiteB, KiteC}));
+  expected.emplace(Face{KiteB, KiteC, KiteD}, facet.at(Face{KiteA, KiteB, KiteD}));
+  CHECK(run.surface == expected);
+  const auto text = FlipRow(row);
+  CHECK(text.find(" flipped=1 ") != std::string::npos);
+  CHECK(text.find(" refusals=-") != std::string::npos);
+  std::cout << "SURF1A_FIXTURE accept" << text << '\n';
+
+  // R11: with report off the same flip is made and no counter is written.
+  FlipGeometry quiet(owned);
+  const auto silent = RunFlips(owned, quiet, true, false);
+  CHECK(silent.cells == run.cells);
+  CHECK(silent.surface == run.surface);
+  CHECK(quiet.skin_changes == 1);
+  const auto& none = silent.stats.surface_flips;
+  CHECK(none.sweeps + none.tried + none.flipped + none.refused + none.long_before + none.cells_before == 0);
+}
+
+TEST_CASE("SURF1A a flip that fails one test is refused and leaves the mesh as it was", "[.][NativeLocalSurf1]") {
+  using Mode = FlipGeometry::Mode;
+  using Reason = local::SurfaceFlipRefusal;
+  struct Case {
+    const char* name;
+    std::vector<Point> points;
+    Mode mode;
+    Reason reason;
+  };
+  const std::vector<Case> cases{{"feature", FlatKitePoints(), Mode::Feature, Reason::Feature},
+                                {"progress", FlatKitePoints(2.5), Mode::Accept, Reason::Progress},
+                                {"far", FlatKitePoints(), Mode::Far, Reason::Far},
+                                {"entity", FlatKitePoints(), Mode::Entity, Reason::Entity}};
+  for (const auto& test : cases) {
+    INFO(test.name);
+    const auto owned = BoundMesh(test.points, KiteCells, KiteMetric);
+    FlipGeometry geometry(owned, test.mode), unused(owned, test.mode);
+    const auto run = RunFlips(owned, geometry);
+    const auto base = RunFlips(owned, unused, false);
+    const auto& row = run.stats.surface_flips;
+    CHECK(row.tried == 1);
+    CHECK(row.flipped == 0);
+    CHECK(row.refused == 1);
+    CHECK(RefusalCount(run.stats, test.reason) == 1);
+    CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+    CHECK(row.long_after == 1);
+    CHECK(geometry.skin_changes == 0);
+    CHECK(run.snapshot == base.snapshot);
+    std::cout << "SURF1A_FIXTURE " << test.name << FlipRow(row) << '\n';
+  }
+}
+
+TEST_CASE("SURF1A the no-new-bad-cell rule refuses a flip that makes a sliver from good cells",
+          "[.][NativeLocalSurf1]") {
+  // The fixture: both old cells are good, the new cell (b, c, e, d) is positive but bad.
+  const auto points = FoldedKitePoints();
+  for (const double margin : Margins(points, KiteCells)) CHECK(margin >= local::BadMargin);
+  const auto flipped = Margins(points, FlippedKiteCells);
+  CHECK(std::count_if(flipped.begin(), flipped.end(), [](double margin) { return margin < local::BadMargin; }) == 1);
+
+  const auto owned = BoundMesh(points, KiteCells, KiteMetric);
+  FlipGeometry geometry(owned), unused(owned);
+  const auto run = RunFlips(owned, geometry);
+  const auto base = RunFlips(owned, unused, false);
+  const auto& row = run.stats.surface_flips;
+  CHECK(row.tried == 1);
+  CHECK(row.flipped == 0);
+  CHECK(RefusalCount(run.stats, local::SurfaceFlipRefusal::Bad) == 1);
+  CHECK(geometry.skin_changes == 0);
+  CHECK(run.snapshot == base.snapshot);
+  std::cout << "SURF1A_FIXTURE bad" << FlipRow(row) << '\n';
+}
+
+TEST_CASE("SURF1A the contact screen of the patch rung refuses a flip whose fan meets a kept cell",
+          "[.][NativeLocalSurf1]") {
+  // Control: the lowered kite alone flips with the contact screen on.
+  for (const double margin : Margins(LoweredKitePoints(false), KiteCells)) CHECK(margin >= local::BadMargin);
+  for (const double margin : Margins(LoweredKitePoints(false), FlippedKiteCells)) CHECK(margin >= local::BadMargin);
+  const auto alone = BoundMesh(LoweredKitePoints(false), KiteCells, KiteMetric);
+  FlipGeometry free_geometry(alone);
+  const auto control = RunFlips(alone, free_geometry, true, true, true);
+  CHECK(control.stats.surface_flips.flipped == 1);
+  CHECK(control.cells == std::set<std::array<Id, 4>>{{0, 2, 3, 4}, {1, 2, 3, 4}});
+
+  // With the small cell inside the wedge, every other test passes and the screen refuses; the mesh stays as it was.
+  auto cells = KiteCells;
+  cells.push_back(BlockerCell);
+  const auto owned = BoundMesh(LoweredKitePoints(true), cells, KiteMetric);
+  FlipGeometry geometry(owned), unused(owned);
+  const auto run = RunFlips(owned, geometry, true, true, true);
+  const auto base = RunFlips(owned, unused, false, true, true);
+  const auto& row = run.stats.surface_flips;
+  CHECK(row.tried == 1);
+  CHECK(row.flipped == 0);
+  CHECK(RefusalCount(run.stats, local::SurfaceFlipRefusal::Contact) == 1);
+  CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+  CHECK(geometry.skin_changes == 0);
+  CHECK(run.snapshot == base.snapshot);
+  std::cout << "SURF1A_FIXTURE contact" << FlipRow(row) << '\n';
+}
+
+TEST_CASE("SURF1A with a remote set, a flip whose wedge box grown by D meets a remote face or whose drift passes D is "
+          "refused", "[.][NativeLocalSurf1]") {
+  using Reason = local::SurfaceFlipRefusal;
+  // Rev 8 (plan 2.2a): D = max(G, the agreed largest wedge of the pass start). G is the tolerance of the fixture
+  // geometry (no marker list): 0.02. Without an exchange (one rank) the agreed wedge is the rank's own: the kite's only
+  // long edge a-b, whose wedge height is the depth of c, d below it. The shallow kite (0.01) keeps D = G; the deep kite
+  // (0.2) gives D = 0.2, so its first flip passes `height` and its box is grown by 0.2.
+  const auto shallow = BoundMesh(LoweredKitePoints(false, .01), KiteCells, KiteMetric);
+  FlipGeometry probe(shallow);
+  const double tolerance = probe.Tolerance();
+  struct Case {
+    const char* name;
+    double depth, gap;
+    Reason reason;  // None: flipped
+  };
+  // The facing kite `gap` below; its faces grown by the margin 0.06 reach z = 0.07 - gap.
+  // near: box down to -0.03 meets it at gap 0.05; far: nothing within reach; deep: D = 0.2, box down to -0.4, the kite
+  // at gap 1 is out of reach; deep near: the same box meets the kite at gap 0.3 (top -0.23), which a box grown by G
+  // only (down to -0.22) would miss.
+  const std::vector<Case> cases{{"near", .01, .05, Reason::RemoteGap},
+                                {"far", .01, 1, Reason::None},
+                                {"deep", .2, 1, Reason::None},
+                                {"deep near", .2, .3, Reason::RemoteGap}};
+  for (const auto& test : cases) {
+    INFO(test.name);
+    auto remote = FacingRemoteSet(test.gap, tolerance);
+    const auto owned = BoundMesh(LoweredKitePoints(false, test.depth), KiteCells, KiteMetric);
+    FlipGeometry geometry(owned), unused(owned);
+    const auto run = RunFlips(owned, geometry, true, true, true, &remote);
+    const auto& row = run.stats.surface_flips;
+    CHECK(row.tried == 1);
+    CHECK(row.wedge > 0);
+    CHECK(row.bound == std::max(tolerance, row.wedge));
+    if (test.reason == Reason::None) {
+      CHECK(row.flipped == 1);
+      CHECK(row.drift_max == row.wedge);  // a first flip: its drift is its wedge
+      CHECK(run.cells == std::set<std::array<Id, 4>>{{0, 2, 3, 4}, {1, 2, 3, 4}});
+    } else {
+      const auto base = RunFlips(owned, unused, false, true, true, &remote);
+      CHECK(row.flipped == 0);
+      CHECK(RefusalCount(run.stats, test.reason) == 1);
+      CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+      CHECK(geometry.skin_changes == 0);
+      CHECK(run.snapshot == base.snapshot);
+    }
+    std::cout << "SURF1A_FIXTURE remote_" << test.name << FlipRow(row) << '\n';
+  }
+  // `height`: a drift above the agreed D. In a run that is a chained flip (a parent face made by an earlier flip); here
+  // the stage's bound collective is a stub that agrees on 0, so D = G = 0.02 is below the deep kite's wedge 0.2.
+  {
+    auto remote = FacingRemoteSet(1, tolerance);
+    const auto owned = BoundMesh(LoweredKitePoints(false, .2), KiteCells, KiteMetric);
+    FlipGeometry geometry(owned), unused(owned);
+    local::FlipExchange stub;
+    stub.bound = [](bool, double) { return 0.0; };
+    stub.exchange = [](std::vector<Cell>, bool, size_t) { return local::FlipExchangeResult{}; };
+    const auto run = RunFlips(owned, geometry, true, true, true, &remote, &stub);
+    const auto base = RunFlips(owned, unused, false, true, true, &remote);
+    const auto& row = run.stats.surface_flips;
+    CHECK(row.bound == tolerance);
+    CHECK(row.flipped == 0);
+    CHECK(RefusalCount(run.stats, Reason::Height) == 1);
+    CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+    CHECK(run.snapshot == base.snapshot);
+    std::cout << "SURF1A_FIXTURE remote_high" << FlipRow(row) << '\n';
+  }
+  // Without a remote set (one rank) the near case flips: the rule applies only between ranks.
+  FlipGeometry alone(shallow);
+  CHECK(RunFlips(shallow, alone, true, true, true).stats.surface_flips.flipped == 1);
+}
+
+TEST_CASE("SURF1A a flip that would turn a kept physical face around is refused", "[.][NativeLocalSurf1]") {
+  // Codex SURF1A pass 3: the rim apex e lies inside tet(a, b, c, d) (barycentric coordinates 1/4 each). Both fans of
+  // the open ring c - e - d are positive and disjoint, but they fill the other half of tet(a, b, c, d), so each of
+  // the four kept side faces (a, c, e), (b, c, e), (a, e, d), (b, e, d) would face the other way.
+  const std::vector<Point> points{{-2, 0, 0}, {2, 0, 0}, {0, -1, -1}, {0, 1, -1}, {0, 0, -.5}};
+  const auto owned = BoundMesh(points, KiteCells, KiteMetric);
+  FlipGeometry geometry(owned), unused(owned);
+  const auto run = RunFlips(owned, geometry);
+  const auto base = RunFlips(owned, unused, false);
+  const auto& row = run.stats.surface_flips;
+  CHECK(row.tried == 1);
+  CHECK(row.flipped == 0);
+  CHECK(RefusalCount(run.stats, local::SurfaceFlipRefusal::Orientation) == 1);
+  CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+  CHECK(FlipRow(row).find("orientation:1") != std::string::npos);
+  CHECK(geometry.skin_changes == 0);
+  CHECK(run.snapshot == base.snapshot);
+  std::cout << "SURF1A_FIXTURE orientation" << FlipRow(row) << '\n';
+  // Control: the flat kite (apex above the skin) keeps every side face's orientation and flips.
+  const auto flat = BoundMesh(FlatKitePoints(), KiteCells, KiteMetric);
+  FlipGeometry control(flat);
+  CHECK(RunFlips(flat, control).stats.surface_flips.flipped == 1);
+}
+
+namespace {
+constexpr Id RankKiteOffset = 10;  // the ids of rank 1's kite
+
+/*! One rank's part of the two-rank SURF1A fixture: its owned cells and the geometry mode of its flip. */
+struct RankKite {
+  Owned owned;
+  FlipGeometry::Mode mode;
+  Id offset;
+};
+
+/*! Rank 0: the shallow lowered kite (its flip fills a wedge of height 0.01 under the old skin); rank 1: the same kite
+ *  5 below (far beyond every grown box), ids shifted by RankKiteOffset. `flip0` = false makes rank 0's long edge a
+ *  feature edge; rank 1's long edge (its own ids) is always a feature edge, so rank 1 never flips. */
+RankKite TwoRankKite(int rank, bool flip0) {
+  auto points = LoweredKitePoints(false, .01);
+  const Id offset = rank == 1 ? RankKiteOffset : 0;
+  if (rank == 1)
+    for (auto& point : points) point.z -= 5;
+  Owned owned;
+  for (auto entry : BoundMesh(points, KiteCells, KiteMetric)) {
+    for (auto& node : entry.second.cell.v) node.id += offset;
+    entry.second.cell.id += offset;
+    owned.emplace(entry.second.cell.id, entry.second);
+  }
+  const bool flips = rank == 0 && flip0;
+  return {std::move(owned), flips ? FlipGeometry::Mode::Accept : FlipGeometry::Mode::Feature, offset};
+}
+
+/*! A small cell of a third id range inside rank 0's flip wedge: under the old skin (outside both old cells) and over
+ *  the new skin c-d (inside the fan), as a QC1 patch cell of rank 1 could reach after rank 0's flip. */
+Cell WedgeProbeCell() {
+  Cell cell;
+  const std::array<Point, 4> points{{{-.002, 0, -.004}, {.002, 0, -.004}, {0, -.002, -.006}, {0, .002, -.006}}};
+  for (unsigned k = 0; k < 4; ++k) {
+    cell.v[k].id = 50 + k;
+    cell.v[k].p = points[k];
+  }
+  return cell;
+}
+
+/*! Rank 1's screen fixture: two small cells of their own ids (60 to 67), meshed alone so that the patch step's shared
+ *  screen can test them as fresh cells. Slot 0 of the cells: the probe of WedgeProbeCell (only in rank 0's wedge, so
+ *  only an exchanged row meets it); slot 1: a cell inside rank 0's old cells near the apex (a pass-start row meets it,
+ *  and after a flip also an exchanged row). */
+struct ScreenFixture {
+  Owned owned;
+};
+
+ScreenFixture RankOneScreen() {
+  std::vector<Point> points;
+  for (const auto& node : WedgeProbeCell().v) points.push_back(node.p);
+  points.insert(points.end(), {{-.01, 0, .29}, {.01, 0, .29}, {0, -.01, .31}, {0, .01, .31}});
+  ScreenFixture fixture;
+  for (auto entry : BoundMesh(points, {{0, 1, 2, 3}, {4, 5, 6, 7}}, KiteMetric)) {
+    for (auto& node : entry.second.cell.v) node.id += 60;
+    fixture.owned.emplace(entry.second.cell.id, entry.second);
+  }
+  return fixture;
+}
+
+enum class TwoRankCase { RankZeroFlips, NoFlip, RankOneFailsFirst, RankOneFailsAfterDecide };
+}  // namespace
+
+TEST_CASE("SURF1A two ranks: after a flip the other rank's remote set holds the flip cells, without one it is kept",
+          "[.][NativeLocalSurf1MPI]") {
+  // Plan 2.2b. Each rank runs the closure-pass flips through RunPass with the exchange that the worker installs (the
+  // FlipDecision collective, then ExtendRemoteSurface only after a flip) and settles the decision after the pass, as
+  // the worker does. The patch screen (Mesh::FreshCellsTouch) asks RemoteSurface::Disjoint for every fresh cell; the
+  // probe cell shows what that screen reads on rank 1 (rank 0 in the failure case).
+  World world;
+  REQUIRE(world.size == 2);
+  using Case = TwoRankCase;
+  using Reason = local::SurfaceFlipRefusal;
+  for (const auto test : {Case::RankZeroFlips, Case::NoFlip, Case::RankOneFailsFirst, Case::RankOneFailsAfterDecide}) {
+    INFO("case " << static_cast<int>(test));
+    const bool flip0 = test != Case::NoFlip;
+    auto part = TwoRankKite(world.rank, flip0);
+    FlipGeometry geometry(part.owned, part.mode, part.offset);
+    const double margin = local::SurfaceContactMargin(geometry.Tolerance());
+    auto memory = ExchangeBudget();
+    const auto caller = memory.OwnedBytes(part.owned.size());
+    auto remote = local::GatherRemoteSurface(world, part.owned, margin, memory, caller, false, true);
+    const auto probe = WedgeProbeCell();
+    const bool before = remote.Disjoint(probe);
+    const auto bytes_before = remote.Bytes();
+    local::FlipDecision decision(world, true);
+    // RankOneFailsAfterDecide: rank 1's exchange admission is denied (its caller bytes pass the ceiling), a failure of
+    // one rank after the decision; the elected admission fails both ranks together.
+    const bool deny = test == Case::RankOneFailsAfterDecide && world.rank == 1;
+    const auto exchange_caller = deny ? memory.ceiling + 1 : caller;
+    local::FlipExchange exchange;
+    // The agreed value as the bound collective returned it on this rank (-1: the rank never reached its stage). The
+    // print-only row is filled only when RunPass returns, so the agreement is checked on this value in every case.
+    double agreed = -1;
+    exchange.bound = [&](bool failed, double wedge) { return agreed = decision.Bound(failed, wedge); };
+    exchange.exchange = [&](std::vector<Cell> made, bool failed, size_t) {
+      local::FlipExchangeResult result;
+      result.decision = decision.Decide(failed, !made.empty());
+      if (result.decision == local::FlipDecision::Flipped)
+        result.received =
+            local::ExtendRemoteSurface(world, remote, std::move(made), margin, memory, exchange_caller, false);
+      return result;
+    };
+    local::CoreOptions options;
+    options.patch_only = true;
+    options.surface_flips = true;
+    options.outward_collapses = true;
+    local::IdSequence ids(100, world.rank, world.size);
+    local::PassStats stats;
+    stats.report = true;
+    std::string error;
+    try {
+      // RankOneFailsFirst: rank 1 fails before its flip stage (as a failed mesh build or geometry admission would).
+      if (test == Case::RankOneFailsFirst && world.rank == 1) throw std::runtime_error("setup failure on rank 1");
+      local::Mesh mesh(part.owned, false, options);
+      stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, &remote, &exchange);
+    } catch (const std::exception& e) {
+      error = e.what();
+    } catch (const CElectedFailure& e) {
+      error = "elected: " + e.message;
+    }
+    decision.Settle();
+    const auto failures = world.reduce<int>(error.empty() ? 0 : 1, CPassiveComm::Op::SUM);
+    const auto& row = stats.surface_flips;
+    // Rev 8 (plan 2.2a): every rank that reached its flip stage got the same agreed wedge from the bound collective
+    // (both ranks reach it in every case but RankOneFailsFirst, where rank 1 joins it from Settle). Where RunPass
+    // returned (no failure on either rank) the row holds the sweep's bound D = max(G, agreed), at least its own wedge.
+    const auto agreed_max = world.reduce<double>(agreed, CPassiveComm::Op::MAX);
+    const auto agreed_min = world.reduce<double>(agreed, CPassiveComm::Op::MIN);
+    if (test != Case::RankOneFailsFirst) {
+      CHECK(agreed_min >= 0);
+      CHECK(agreed_max == agreed_min);
+    } else if (world.rank == 0) {
+      CHECK(agreed >= 0);  // rank 1's Settle joined the bound with 0: the MAX is rank 0's own wedge
+    }
+    if (failures == 0) {
+      CHECK(row.bound == std::max(geometry.Tolerance(), agreed));
+      CHECK(row.bound >= row.wedge);
+      CHECK(row.wedge > 0);
+    }
+    if (test == Case::RankOneFailsAfterDecide) {
+      // Both ranks leave the exchange through the same elected admission failure; no collective is left open.
+      CHECK(failures == 2);
+      CHECK(error.find("elected: ") == 0);
+      CHECK(error.find("admission") != std::string::npos);
+    } else if (test == Case::RankOneFailsFirst) {
+      CHECK(failures == 1);
+      CHECK(error.empty() == (world.rank == 0));
+      if (world.rank == 0) {
+        // Rank 0 flipped, met rank 1's failure in the decision and made no exchange.
+        CHECK(row.flipped == 1);
+        CHECK(row.exchange == 2);
+        CHECK(row.exchange_sent == 0);
+        CHECK(row.exchange_rows == 0);
+        CHECK(remote.Bytes() == bytes_before);
+      }
+    } else {
+      INFO(error);
+      REQUIRE(failures == 0);
+      const bool flips_here = world.rank == 0 && flip0;
+      CHECK(row.tried == 1);
+      CHECK(row.flipped == (flips_here ? 1u : 0u));
+      // Each rank that does not flip is refused by its own feature edge, and only by it.
+      if (!flips_here) {
+        CHECK(RefusalCount(stats, Reason::Feature) == 1);
+        CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+      }
+      CHECK(row.exchange == (flip0 ? 1u : 0u));
+      CHECK(row.exchange_sent == (flips_here ? 2u : 0u));
+      CHECK(row.exchange_rows == (flip0 && world.rank == 1 ? 2u : 0u));
+      if (world.rank == 1) {
+        // Rank 0's old cells lie over the old skin: the probe passes the screen before the exchange.
+        CHECK(before);
+        CHECK(remote.Disjoint(probe) == !flip0);
+        bool exchange_only = false;
+        CHECK(remote.Disjoint(probe, &exchange_only) == !flip0);
+        CHECK(exchange_only == flip0);
+        CHECK((remote.Bytes() == bytes_before) == !flip0);
+        // The shared patch screen (Mesh::FreshCellsTouch, as PatchRepair::Screen calls it for the optimizer path and
+        // the QC1 rungs) counts a touch only when exchanged rows alone cause it.
+        auto screen = RankOneScreen();
+        local::Mesh fresh_mesh(screen.owned, false);
+        std::vector<local::Vertices> cells;
+        for (const auto& cell : fresh_mesh.Cells())
+          if (cell.live) cells.push_back(cell.vertices);
+        REQUIRE(cells.size() == 2);
+        const auto first_id = [&](const local::Vertices& v) { return fresh_mesh.Points()[v[0]].node.id; };
+        if (first_id(cells[0]) > first_id(cells[1])) std::swap(cells[0], cells[1]);  // the probe has ids 60 to 63
+        local::SurfaceCounters counters;
+        size_t exchange_contacts = 0;
+        using Access = local::SurfaceFixtureAccess;
+        // The probe alone: refused only after the flip, and then by an exchanged row only (count 1).
+        CHECK(Access::FreshCellsTouch(fresh_mesh, {cells[0]}, remote, counters, exchange_contacts) == flip0);
+        CHECK(exchange_contacts == (flip0 ? 1u : 0u));
+        // The inside cell: a pass-start row refuses it in both cases (count unchanged).
+        CHECK(Access::FreshCellsTouch(fresh_mesh, {cells[1]}, remote, counters, exchange_contacts));
+        CHECK(exchange_contacts == (flip0 ? 1u : 0u));
+        // Both as one patch: the pass-start row of the second cell also refuses it, so the count stays.
+        CHECK(Access::FreshCellsTouch(fresh_mesh, {cells[0], cells[1]}, remote, counters, exchange_contacts));
+        CHECK(exchange_contacts == (flip0 ? 1u : 0u));
+      }
+    }
+    std::cout << "SURF1A_FIXTURE mpi case=" << static_cast<int>(test) << " rank=" << world.rank
+              << " probe_before=" << before << " probe_after=" << remote.Disjoint(probe) << FlipRow(row) << '\n';
+  }
 }

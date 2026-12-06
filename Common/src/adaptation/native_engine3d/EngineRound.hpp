@@ -26,6 +26,9 @@ struct RoundState {
   std::optional<size_t> pass_deferred_candidates;
   size_t lost_own = 0;
   size_t lost_other = 0;
+  // SURF1A ORD1: set in the round that reopened fine moves before the metric cleanup, cleared by the next round without
+  // a candidate. While set, the quality ownership migration waits (it would drop the Requested / Done fine states).
+  bool fine_first_pending = false;
   std::optional<std::array<RepairReceipt, MaximumRoundBatch>> refused_receipts;
   std::optional<size_t> refused_receipt_count;
   std::optional<std::vector<RepairProposal>> repair_proposals;

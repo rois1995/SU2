@@ -73,6 +73,12 @@ class MarkerTolerance3D {
     return bytes;
   }
   double Strict() const { return strict; }
+  /*! The largest value of the markers of the mesh (SURF1A: a bound that every rank shares). */
+  double Loosest() const {
+    double loosest = strict;
+    for (const auto& row : rows) loosest = std::max(loosest, row.value);
+    return loosest;
+  }
   double Marker(int marker) const { return rows.at(marker).value; }
   int Class(int marker) const { return rows.at(marker).index_class; }
 

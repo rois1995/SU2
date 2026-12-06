@@ -374,8 +374,6 @@ class PatchRepair {
   bool AddsLongEdge(const Attempt& patch) const;
   double Debt(const std::vector<Vertices>& cells) const;
   void FinalFaces(Attempt& patch) const;
-  bool RemoteContact(const Attempt& patch);
-  Cell CellOf(const Vertices& vertices) const;
   // Stage B and C.
   PatchRefusal Trial(Attempt& patch, Transaction& transaction);
   void Install(Attempt& patch, Transaction& transaction);
@@ -417,6 +415,14 @@ void Mesh::PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t ce
     PatchAllocationFailure();  // An explicit bad_alloc never reaches the pass catch and its string formatting.
   }
 }
+
+// The patch step's allocation abort for a collective window outside it (SURF1A plan 2.2b): the same handler and the
+// same abort as AllocationGuard and PatchWork above.
+void AllocationAbort() { PatchAllocationFailure(); }
+
+ScopedAllocationAbort::ScopedAllocationAbort() : previous_(std::set_new_handler(&PatchAllocationHandler)) {}
+
+ScopedAllocationAbort::~ScopedAllocationAbort() { std::set_new_handler(previous_); }
 
 // ---- Seeds (ZR1 2.5) -----------------------------------------------------------------------------------------------
 
@@ -911,11 +917,10 @@ PatchRefusal PatchRepair::Screen(Attempt& patch) {
   patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
   if (!patch.plan.Accepted()) return PatchRefusal::Prepare;
   if (!mesh_.ExactlyPositive(patch.plan)) return PatchRefusal::Exact;
-  // Local contact as the surface collapse tests it: only new/new and new/kept pairs can change.
-  if (contact_ && (!index_->NewCellsDisjoint(patch.fresh, stats_.surface, report_) ||
-                   !index_->KeptCellsDisjoint(patch.fresh, patch.region, stats_.surface, report_)))
+  auto* exchange_contacts = report_ ? &stats_.surface_flips.exchange_contacts : nullptr;
+  if (mesh_.FreshCellsTouch(patch.fresh, patch.region, index_ ? &*index_ : nullptr, remote_, stats_.surface, report_,
+                            exchange_contacts))
     return PatchRefusal::Contact;
-  if (RemoteContact(patch)) return PatchRefusal::Contact;
   return PatchRefusal::None;
 }
 
@@ -948,20 +953,35 @@ bool PatchRepair::AddsLongEdge(const Attempt& patch) const {
   return false;
 }
 
-Cell PatchRepair::CellOf(const Vertices& vertices) const {
-  // A fresh cell with the core's point rows (ids and coordinates), for the exact contact predicate.
-  Cell cell;
-  for (unsigned i = 0; i < 4; ++i) cell.v[i] = mesh_.points_[vertices[i]].node;
-  return cell;
-}
+// ---- The contact screen (shared with the SURF1A surface flips) ----------------------------------------------------
 
-bool PatchRepair::RemoteContact(const Attempt& patch) {
+bool Mesh::FreshCellsTouch(const std::vector<Vertices>& fresh, const std::vector<Slot>& replaced,
+                           LocalContactIndex* index, RemoteSurface* remote, SurfaceCounters& counters,
+                           bool report, size_t* exchange_contacts) const {
+  // Local contact as the surface collapse tests it: only new/new and new/kept pairs can change.
+  if (index && (!index->NewCellsDisjoint(fresh, counters, report) ||
+                !index->KeptCellsDisjoint(fresh, replaced, counters, report)))
+    return true;
   // Prefilter (ZR1 rev 13, step 14b): every fresh cell must be exactly disjoint from the remote physical-face owners
   // whose grown cell boxes meet it, with the pass-end verifier's predicate. That verifier stays the contact gate.
-  if (!remote_) return false;
-  for (const auto& vertices : patch.fresh)
-    if (!remote_->Disjoint(CellOf(vertices))) return true;
-  return false;
+  if (!remote) return false;
+  // SURF1A (plan 2.2b), print-only: with exchange_contacts, a touch by exchanged rows only goes on to the other fresh
+  // cells; a pass-start row ends the screen as before. The result is the same.
+  bool exchange_only = false;
+  for (const auto& vertices : fresh) {
+    Cell cell;  // the fresh cell with the core's point rows (ids and coordinates), for the exact contact predicate
+    for (unsigned i = 0; i < 4; ++i) cell.v[i] = points_[vertices[i]].node;
+    if (!exchange_contacts) {
+      if (!remote->Disjoint(cell)) return true;
+      continue;
+    }
+    bool exchanged = false;
+    if (remote->Disjoint(cell, &exchanged)) continue;
+    if (!exchanged) return true;
+    exchange_only = true;
+  }
+  if (exchange_only) ++*exchange_contacts;
+  return exchange_only;
 }
 
 // ---- Stage B: the geometry trial (steps 15 to 17) ------------------------------------------------------------------

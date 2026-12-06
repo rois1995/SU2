@@ -511,7 +511,7 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
 }
 
 PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
-                        SurfaceGeometry* surface, RemoteSurface* remote) {
+                        SurfaceGeometry* surface, RemoteSurface* remote, const FlipExchange* exchange) {
   options_ = options;
   if (stats.report) {
     stats.cells_in = live_cells_;
@@ -525,8 +525,11 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   if (options.patch_only) {
     // The pass after the last border shift (ZR1 2.3) repairs only patches, then checks and reports. The closure pass
     // after the focus shifts (QC1 2.3) first runs the quality sweep on the cells that the shifts brought together;
-    // with port1_split (PORT1A) the split sweeps run before it: splits -> quality sweep -> patches.
+    // with port1_split (PORT1A) the split sweeps run before it, and with surface_flips (SURF1A) the surface flips run
+    // first: surface flips -> splits -> quality sweep -> patches. On several ranks the flip cells are exchanged into
+    // the remote set right after the flips (plan 2.2b).
     quality_start = ReportClock(stats);
+    if (options.surface_flips && surface) cell_limit = SurfaceFlipStage(*surface, cell_limit, stats, remote, exchange);
     if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
     if (options.closure) QualityWork(point_ids, cell_limit, stats);
     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);

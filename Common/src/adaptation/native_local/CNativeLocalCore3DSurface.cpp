@@ -10,14 +10,17 @@
 #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <new>
 #include <ostream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
+#include <typeinfo>
 
 namespace SU2NativeLocal3D {
 namespace {
@@ -523,7 +526,8 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
 }
 
 Mesh::LengthChoice Mesh::ChooseLengthEdge(Edge edge, const Ring& ring, const SurfaceEdgeSet& refused,
-                                         const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked) const {
+                                         const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
+                                         size_t ring_limit, bool* truncated) const {
   // Rule 1 cuts each physical face on its longest edge. Cutting beside a locked longest edge instead leaves
   // 2/3 of its length and drives new points to the 1/3 and 2/3 positions (D1 separations down to 1.2e-9).
   if (ring.border) return LengthChoice::Split;
@@ -546,9 +550,15 @@ Mesh::LengthChoice Mesh::ChooseLengthEdge(Edge edge, const Ring& ring, const Sur
     }
     if (longest_ids == ids) continue;
     waiting = true;
-    if (refused.count(longest_ids) || border.count(longest_ids) || neighbor_locked.count(longest_ids) ||
-        EdgeRing(longest, parent.cell).border)
+    if (refused.count(longest_ids) || border.count(longest_ids) || neighbor_locked.count(longest_ids)) {
       locked = true;
+      continue;
+    }
+    // A bounded caller (SURF1A) counts a neighbour ring that reaches its limit as locked and learns of it; with the
+    // default limit no ring is truncated.
+    const auto neighbor = EdgeRing(longest, parent.cell, ring_limit);
+    if (neighbor.oversize && truncated) *truncated = true;
+    if (neighbor.border || neighbor.oversize) locked = true;
   }
   if (locked) return LengthChoice::Locked;
   return waiting ? LengthChoice::Wait : LengthChoice::Split;
@@ -1131,4 +1141,7 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
     if (stats.surface_sink) stats.surface_sink(stats.surface);
   }
 }
+
+// SURF1A: the surface flip sweep of the closure pass (uses the local helpers of this file).
+#include "CNativeLocalCore3DSurfaceFlips.inc"
 }  // namespace SU2NativeLocal3D

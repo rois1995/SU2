@@ -909,6 +909,7 @@ class RoundHead {
   RoundDecision CloseRefinement();
   RoundDecision CheckScheduledDeadline();
   RoundDecision StartMetricCleanup();
+  RoundDecision RequestFineRepairBeforeCleanup();
   RoundDecision AcceptCompleteMesh();
   RoundDecision RequestFineRepair();
   RoundDecision CheckStagnationWindow();
@@ -1500,7 +1501,8 @@ RoundDecision RoundHead::CheckScheduledDeadline() {
   return RoundDecision::Proceed;
 }
 
-// Admits the single optional short-edge pass after quality stalls.
+// Admits the single optional short-edge pass after quality stalls. When only q-bad shape cells remain, their fine
+// vertex moves are tried first (RequestFineRepairBeforeCleanup).
 RoundDecision RoundHead::StartMetricCleanup() {
   auto& world = context.world;
   auto& bidirectional = context.bidirectional;
@@ -1525,11 +1527,23 @@ RoundDecision RoundHead::StartMetricCleanup() {
   if (bidirectional && !metric_cleanup && !metric_cleanup_tried && phase == Phase::Improvement && !any &&
       !clean_quality) {
     const auto progress = selection.Progress(working.size());
-    if (!world.maximum(!progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
-                       progress.height_bad_cells || progress.height_unresolved_cells)) {
+    const bool blocked = !progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
+                         progress.height_bad_cells || progress.height_unresolved_cells;
+    // One reduction carries two facts. MAX >= 2: some rank is incomplete or has geometry, size or height debt (no
+    // cleanup). MAX == 1: no rank is blocked, some rank has J debt. MAX == 0: only q-bad shape cells remain.
+    const int remaining_debt = world.maximum(2 * int(blocked) + int(progress.j_bad_cells != 0));
+    if (remaining_debt < 2) {
       bool short_edges = false;
       for (const auto& edge : selection.census.edges) short_edges |= edge.second.measure.length < CoarseningMetricEdge;
       if (world.maximum(short_edges)) {
+        if (remaining_debt == 0) {
+          const auto fine = RequestFineRepairBeforeCleanup();
+          if (fine != RoundDecision::Proceed) return fine;
+          if (any) {  // a reopened fine move runs first; the cleanup and the quality migration wait
+            round_state.fine_first_pending = true;
+            return RoundDecision::Proceed;
+          }
+        }
         if (!context.exchange.Admit(context, transfer_memory::Mul(transfer_memory::Mul(12, working.size()),
                                                                   sizeof(Edge) + 4 * sizeof(void*))))
           return FinishRound();
@@ -1558,6 +1572,21 @@ RoundDecision RoundHead::StartMetricCleanup() {
     }
   }
   return RoundDecision::Proceed;
+}
+
+// Tries the fine vertex moves of stuck q-bad cells in the round that would start the optional cleanup. The cleanup
+// sets `metric_cleanup` and clears `repairing`, and RequestFineRepair does nothing in that state, so without this call
+// the fine move of a stuck cell waits for the whole cleanup. A move is tried once (Requested -> Done after a failed
+// trial), so the cleanup starts in the first such round in which no rank reopens one. Until the reopened moves are
+// serviced (`fine_first_pending`), no quality ownership migration runs: the migration row keeps the repair bits and
+// epochs but not the fine state, so a migration would turn Requested and Done back into None.
+RoundDecision RoundHead::RequestFineRepairBeforeCleanup() {
+  const auto decision = RequestFineRepair();
+  if (context.options.timings)
+    std::cout << "NATIVE3D_ORD1 rank=" << context.world.rank << " round=" << context.control.result->stats.rounds
+              << " reopened_any=" << int(*round_state.any) << " finished=" << int(decision != RoundDecision::Proceed)
+              << '\n';
+  return decision;
 }
 
 // Finalizes an improvement state whose existing census gates pass.
@@ -1644,9 +1673,15 @@ RoundDecision RoundHead::CheckStagnationWindow() {
     if (!mesh_progress) ++stats.stagnant_windows;
     if (!mesh_progress && search_progress) ++stats.search_windows;
     if (!EngineControl::ObserveProgress(context, working, atlas_budget, "window")) return FinishRound();
-    if (!metric_cleanup && phase == Phase::Improvement &&
-        !context.ownership.PhaseOwnership(context, true, atlas_budget))
-      return FinishRound();
+    if (!metric_cleanup && phase == Phase::Improvement) {
+      if (round_state.fine_first_pending) {
+        // ORD1: the reopened fine moves are tried before ownership can move (see RequestFineRepairBeforeCleanup).
+        if (options.timings)
+          std::cout << "NATIVE3D_ORD1_DEFER rank=" << world.rank << " round=" << stats.rounds << '\n';
+      } else if (!context.ownership.PhaseOwnership(context, true, atlas_budget)) {
+        return FinishRound();
+      }
+    }
     auto& stall = context.setup.control_prefix.quality_stall;
     if (quality_stall::Active(stall ? &*stall : nullptr, selection.collapse_closed, phase == Phase::Improvement,
                               repairing, metric_cleanup))
@@ -1698,6 +1733,8 @@ RoundDecision RoundHead::CheckRoundLimit() {
 // Applies the remaining head decisions in the same order as their collective guards.
 template <class Pick>
 RoundDecision RoundHead::Decide(Pick& pick) {
+  // ORD1: a round without a candidate on any rank (`any` is a reduction) ends the wait of the reopened fine moves.
+  if (!*round_state.any) round_state.fine_first_pending = false;
   if (const auto decision = SeedIdleSurfaceRank(pick); decision != RoundDecision::Proceed) return decision;
   if (const auto decision = CheckSelectionDeadline(); decision != RoundDecision::Proceed) return decision;
   if (const auto decision = StartRequiredSurfacePass(); decision != RoundDecision::Proceed) return decision;

@@ -1064,6 +1064,15 @@ struct RemeshRun {
     std::cout << out.str() << std::flush;
   }
 
+  // Print-only row of the SURF1A closure-pass surface flips (R11): the sweep counters and the refusals by first reason.
+  static void PrintLocalSurf1(int rank, size_t stage, unsigned pass, const SU2NativeLocal3D::SurfaceFlipCounters& row) {
+    std::ostringstream out;
+    out << "NATIVE3D_LOCAL_SURF1 rank=" << rank << " stage=" << stage << " pass=" << pass;
+    SU2NativeLocal3D::PrintSurfaceFlipFields(out, row);
+    out << '\n';
+    std::cout << out.str() << std::flush;
+  }
+
   static bool LocalSurfaceEligible(const ReferencePreparation& preparation) {
     const auto& original = preparation.pending->state.original;
     const auto* state = original ? original->Parameters() : nullptr;
@@ -1216,6 +1225,8 @@ struct RemeshRun {
       options.surface_rungs = closure;  // QC1 2.5: surface flips and moves in every pass that runs patches
       // PORT1A (PORT1 plan 2.0): the closure pass splits the closed local rings of long edges before its quality sweep.
       options.port1_split = options.closure;
+      // SURF1A: the closure pass flips the long surface edges before those splits.
+      options.surface_flips = options.closure;
       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
       const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
@@ -1263,6 +1274,12 @@ struct RemeshRun {
         counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
       size_t near_printed = 0, near_left_out = 0;
       CLocalFailure local;
+      // SURF1A (plans 2.2a rev 8 and 2.2b): in a closure pass with a remote set every rank meets the flip bound and the
+      // flip decision exactly once each, in this order: from its flip stage, or, when it failed before it (mesh build,
+      // geometry admission), from Settle after this block.
+      const bool exchanges = surface && options.surface_flips && options.patch_only && remote && patch_enabled &&
+                             options.outward_collapses;
+      core::FlipDecision flip_decision(workers, exchanges);
       try {
         const auto build_start = report ? workers.seconds() : 0.0;
         core::Mesh pass_mesh(working, workers.size > 1);
@@ -1296,8 +1313,54 @@ struct RemeshRun {
           }
           surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working),
                                                       contact_bytes, screen_bytes));
+          // SURF1A: the two collectives of the closure-pass flip stage (each called once by every rank).
+          core::FlipExchange exchange;
+          // Rev 8 (plan 2.2a), before the sweep: the bound D of the flip rules is agreed as the MAX of the ranks'
+          // largest wedges (the same value on every rank). One reduction of one double; it allocates nothing, and the
+          // patch step's abort covers it as the decision below.
+          exchange.bound = [&](bool failed, double wedge) {
+            const core::ScopedAllocationAbort allocation_abort;
+            double bound = 0;
+            try {
+              bound = flip_decision.Bound(failed, wedge);
+            } catch (const std::bad_alloc&) {
+              core::AllocationAbort();
+            }
+            return bound;
+          };
+          // Plan 2.2b, after the sweep: the flip decision tells all ranks whether a flip was made (1) or failed (2)
+          // anywhere; only after a flip and no failure the ranks exchange the flip cells into their remote sets, so
+          // the later patch screens read them. The larger set is admitted like the pass (AdmittedContactPass) and
+          // lowers the cell limit of the rest.
+          exchange.exchange = [&](std::vector<SU2Native3D::Cell> made, bool failed, size_t live) {
+            // From before the decision to the end of the final admission every failed allocation ends the job (the
+            // patch step's abort, constructed before any allocation of the window; plan 2.2b step 3), so no rank can
+            // leave the decision, the exchange or the admission elections alone.
+            const core::ScopedAllocationAbort allocation_abort;
+            core::FlipExchangeResult result;
+            try {
+              result.decision = flip_decision.Decide(failed, !made.empty());
+              if (result.decision != core::FlipDecision::Flipped) return result;
+              const auto per_cell =
+                  owned_row_bytes + core::Mesh::BytesPerCell + core::Mesh::SurfaceArrayBytes(1, true);
+              const auto fixed_before =
+                  transfer_memory::Add(held, surface->ResidentBytes(), screen_bytes, patch_bytes);
+              const auto margin = core::SurfaceContactMargin(surface->Tolerance());
+              result.received = core::ExtendRemoteSurface(workers, *remote, std::move(made), margin, budget,
+                                                          core::ContactPassPeak(fixed_before, live, per_cell), report);
+              const auto fixed = transfer_memory::Add(held, surface->ResidentBytes(), remote->Bytes(), patch_bytes);
+              budget.Require(workers, core::ContactPassPeak(fixed, live, per_cell),
+                             "Native local core arrays exceed working-storage admission after the flip exchange.");
+              surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working), contact_bytes,
+                                                          remote->Bytes()));
+              result.cell_limit = core::AdmittedContactPass(kernel.memory_ceiling, fixed, per_cell).cell_limit;
+            } catch (const std::bad_alloc&) {
+              core::AllocationAbort();
+            }
+            return result;
+          };
           counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
-                                     remote ? &*remote : nullptr);
+                                     remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
           remote.reset();
@@ -1333,11 +1396,13 @@ struct RemeshRun {
       } catch (const std::exception& e) {
         local.Set(2, 0, e.what());
       }
+      flip_decision.Settle();  // a rank that failed before its flip stage meets the bound and the decision here
       const auto elected = workers.elect(local);
       if (report && !local.Failed()) {
         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
         if (options.patch_repair) PrintLocalPatch(workers.rank, pass, counts.patch);
         if (options.port1_split) PrintLocalPort1(workers.rank, stage, pass, counts.port1);
+        if (options.surface_flips) PrintLocalSurf1(workers.rank, stage, pass, counts.surface_flips);
         if (surface) {
           PrintLocalSurfacePass(workers.rank, pass, counts.surface);
           const auto scratch = counts.surface.query_scratch_max;
