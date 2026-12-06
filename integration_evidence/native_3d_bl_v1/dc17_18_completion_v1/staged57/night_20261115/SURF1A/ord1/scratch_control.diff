@@ -1,0 +1,52 @@
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.cpp b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+index 4222dd4871..3628d72382 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -1500,6 +1500,16 @@ RoundDecision RoundHead::CheckScheduledDeadline() {
+   return RoundDecision::Proceed;
+ }
+ 
++// SCRATCH ORD1 (lab switch, never committed): SU2_NATIVE_ORD1=1 tries the fine repair of stuck shape cells before
++// the optional metric cleanup. Read once per process; mpirun passes the same value to every rank.
++static bool Ord1FineFirst() {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_ORD1");
++    return value != nullptr && std::string(value) == "1";
++  }();
++  return on;
++}
++
+ // Admits the single optional short-edge pass after quality stalls.
+ RoundDecision RoundHead::StartMetricCleanup() {
+   auto& world = context.world;
+@@ -1525,11 +1535,28 @@ RoundDecision RoundHead::StartMetricCleanup() {
+   if (bidirectional && !metric_cleanup && !metric_cleanup_tried && phase == Phase::Improvement && !any &&
+       !clean_quality) {
+     const auto progress = selection.Progress(working.size());
+-    if (!world.maximum(!progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
+-                       progress.height_bad_cells || progress.height_unresolved_cells)) {
++    const bool blocked = !progress.complete || progress.geometry_bad_cells || progress.size_bad_cells ||
++                         progress.height_bad_cells || progress.height_unresolved_cells;
++    // SCRATCH ORD1: with the switch, the same single reduction also carries the J debt. MAX >= 2: some rank is
++    // blocked (HEAD's test); MAX == 1: no rank is blocked and some rank has J debt; MAX == 0: q-bad cells only.
++    const bool fine_first = Ord1FineFirst();
++    const int cleanup_state =
++        fine_first ? world.maximum(2 * int(blocked) + int(progress.j_bad_cells != 0)) : 2 * world.maximum(blocked);
++    if (cleanup_state < 2) {
+       bool short_edges = false;
+       for (const auto& edge : selection.census.edges) short_edges |= edge.second.measure.length < CoarseningMetricEdge;
+       if (world.maximum(short_edges)) {
++        // SCRATCH ORD1: HEAD would start the cleanup here. When only q-bad shape cells are left, the fine repair is
++        // tried first; the cleanup starts only when no rank reopened a fine move (none stuck, or all attempts Done).
++        if (fine_first && cleanup_state == 0) {
++          const auto fine = RequestFineRepair();
++          if (context.options.timings)
++            std::cout << "NATIVE3D_ORD1 rank=" << world.rank << " round=" << stats.rounds
++                      << " fine_first=1 reopened_any=" << int(any)
++                      << " finished=" << int(fine != RoundDecision::Proceed) << '\n';
++          if (fine != RoundDecision::Proceed) return fine;
++          if (any) return RoundDecision::Proceed;
++        }
+         if (!context.exchange.Admit(context, transfer_memory::Mul(transfer_memory::Mul(12, working.size()),
+                                                                   sizeof(Edge) + 4 * sizeof(void*))))
+           return FinishRound();

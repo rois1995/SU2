@@ -1,0 +1,388 @@
+{
+ "runs": {
+  "OC1": {
+   "label": "OC1",
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/ord1/run_OC1",
+   "what": "ORD1=1 cyl (rev 8b + ORD1)",
+   "present": true,
+   "valid": true,
+   "mesh": "a667a6c1e267",
+   "H": 28,
+   "U": 6438,
+   "S": 2363,
+   "native_seconds": 402.465571539,
+   "final_cells": 545708,
+   "extra_env": {
+    "SU2_NATIVE_ORD1": "1"
+   },
+   "driver_sha256": "4a2c5f63a16f8adce1ae4ddb33293b804f5299c72e654cee3dcf11126b2446e2",
+   "mesh_sha256": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
+   "cleanup": {},
+   "ord1": [
+    {
+     "rank": 0,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    },
+    {
+     "rank": 1,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    },
+    {
+     "rank": 2,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    },
+    {
+     "rank": 3,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    },
+    {
+     "rank": 4,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    },
+    {
+     "rank": 5,
+     "round": 1189,
+     "reopened_any": 1,
+     "finished": 0
+    }
+   ],
+   "fine_request": [
+    {
+     "rank": 0,
+     "round": 1189,
+     "stuck": 1,
+     "reopened": 4
+    }
+   ],
+   "fine_move": [
+    {
+     "rank": 0,
+     "round": 1190,
+     "vertex": 15718705,
+     "accepted": 0,
+     "debt_reduction": 0.0
+    },
+    {
+     "rank": 0,
+     "round": 1191,
+     "vertex": 17828162,
+     "accepted": 0,
+     "debt_reduction": 0.0
+    },
+    {
+     "rank": 0,
+     "round": 1192,
+     "vertex": 17893227,
+     "accepted": 1,
+     "debt_reduction": 3.1696276945347154e-06
+    }
+   ],
+   "stuck": {
+    "window": 19,
+    "quality_exit": 1,
+    "quality_entry": 1
+   },
+   "exit": {
+    "q_bad": 0,
+    "j_bad": 0,
+    "size_bad": 0,
+    "geometry_bad": 0
+   },
+   "exit_rounds": 1192,
+   "exit_ranks": 6,
+   "cleanup_started": false,
+   "cleanup_seconds_max": 0.0,
+   "fine_move_summary": {
+    "moves": 3,
+    "accepted": 1,
+    "debt_reduction": 3.1696276945347154e-06,
+    "accepted_rows": [
+     {
+      "rank": 0,
+      "round": 1192,
+      "vertex": 17893227,
+      "accepted": 1,
+      "debt_reduction": 3.1696276945347154e-06
+     }
+    ]
+   }
+  },
+  "OT1": {
+   "label": "OT1",
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/ord1/run_OT1",
+   "what": "ORD1=1 today (rev 8b + ORD1)",
+   "present": true,
+   "valid": true,
+   "mesh": "3ef2a8ae6d40",
+   "H": 8,
+   "U": 78,
+   "S": 3,
+   "native_seconds": 314.416704077,
+   "final_cells": 371184,
+   "extra_env": {
+    "SU2_NATIVE_ORD1": "1"
+   },
+   "driver_sha256": "4a2c5f63a16f8adce1ae4ddb33293b804f5299c72e654cee3dcf11126b2446e2",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "cleanup": {},
+   "ord1": [],
+   "fine_request": [],
+   "fine_move": [],
+   "stuck": {},
+   "exit": {
+    "q_bad": 0,
+    "j_bad": 0,
+    "size_bad": 0,
+    "geometry_bad": 0
+   },
+   "exit_rounds": 28,
+   "exit_ranks": 6,
+   "cleanup_started": false,
+   "cleanup_seconds_max": 0.0,
+   "fine_move_summary": {
+    "moves": 0,
+    "accepted": 0,
+    "debt_reduction": 0,
+    "accepted_rows": []
+   }
+  },
+  "SC1_8b": {
+   "label": "SC1_8b",
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/run_SC1",
+   "what": "rev 8b cyl, HEAD order",
+   "present": true,
+   "valid": true,
+   "mesh": "59f441a37e40",
+   "H": 28,
+   "U": 6438,
+   "S": 2363,
+   "native_seconds": 639.84320521,
+   "final_cells": 542579,
+   "extra_env": {},
+   "driver_sha256": "bc516c8a2f02df86a3707c7279639f50f24176a9b8a8f77f525d45246ab28bd6",
+   "mesh_sha256": "59f441a37e409585e585b5824cdbb27a0b21c2c77d05c318cbf70c7bb45f2485",
+   "cleanup": {
+    "0": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475333305,
+     "exit_round": 18142,
+     "exit_elapsed": 389.285097087,
+     "seconds": 248.809763782
+    },
+    "1": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475325502,
+     "exit_round": 18142,
+     "exit_elapsed": 389.28508836,
+     "seconds": 248.80976285799997
+    },
+    "2": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475333876,
+     "exit_round": 18142,
+     "exit_elapsed": 389.285097296,
+     "seconds": 248.80976342
+    },
+    "3": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475335395,
+     "exit_round": 18142,
+     "exit_elapsed": 389.285099605,
+     "seconds": 248.80976421000003
+    },
+    "4": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475334518,
+     "exit_round": 18142,
+     "exit_elapsed": 389.285097556,
+     "seconds": 248.80976303799997
+    },
+    "5": {
+     "entry_round": 1189,
+     "entry_elapsed": 140.475335452,
+     "exit_round": 18142,
+     "exit_elapsed": 389.285098983,
+     "seconds": 248.80976353100002
+    }
+   },
+   "ord1": [],
+   "fine_request": [
+    {
+     "rank": 0,
+     "round": 18142,
+     "stuck": 1,
+     "reopened": 4
+    }
+   ],
+   "fine_move": [
+    {
+     "rank": 0,
+     "round": 18143,
+     "vertex": 15718705,
+     "accepted": 0,
+     "debt_reduction": 0.0
+    },
+    {
+     "rank": 0,
+     "round": 18144,
+     "vertex": 17828162,
+     "accepted": 0,
+     "debt_reduction": 0.0
+    },
+    {
+     "rank": 0,
+     "round": 18145,
+     "vertex": 17893227,
+     "accepted": 1,
+     "debt_reduction": 3.1696276945347154e-06
+    }
+   ],
+   "stuck": {
+    "window": 284,
+    "quality_exit": 1,
+    "quality_entry": 2,
+    "metric_cleanup_entry": 1,
+    "metric_cleanup_exit": 1
+   },
+   "exit": {
+    "q_bad": 0,
+    "j_bad": 0,
+    "size_bad": 0,
+    "geometry_bad": 0
+   },
+   "exit_rounds": 18145,
+   "exit_ranks": 6,
+   "cleanup_started": true,
+   "cleanup_seconds_max": 248.80976421000003,
+   "fine_move_summary": {
+    "moves": 3,
+    "accepted": 1,
+    "debt_reduction": 3.1696276945347154e-06,
+    "accepted_rows": [
+     {
+      "rank": 0,
+      "round": 18145,
+      "vertex": 17893227,
+      "accepted": 1,
+      "debt_reduction": 3.1696276945347154e-06
+     }
+    ]
+   }
+  },
+  "ST1_8b": {
+   "label": "ST1_8b",
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/run_ST1",
+   "what": "rev 8b today, HEAD order",
+   "present": true,
+   "valid": true,
+   "mesh": "3ef2a8ae6d40",
+   "H": 8,
+   "U": 78,
+   "S": 3,
+   "native_seconds": 311.46700731699997,
+   "final_cells": 371184,
+   "extra_env": {},
+   "driver_sha256": "bc516c8a2f02df86a3707c7279639f50f24176a9b8a8f77f525d45246ab28bd6",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "cleanup": {},
+   "ord1": [],
+   "fine_request": [],
+   "fine_move": [],
+   "stuck": {},
+   "exit": {
+    "q_bad": 0,
+    "j_bad": 0,
+    "size_bad": 0,
+    "geometry_bad": 0
+   },
+   "exit_rounds": 28,
+   "exit_ranks": 6,
+   "cleanup_started": false,
+   "cleanup_seconds_max": 0.0,
+   "fine_move_summary": {
+    "moves": 0,
+    "accepted": 0,
+    "debt_reduction": 0,
+    "accepted_rows": []
+   }
+  },
+  "control_cyl": {
+   "label": "control_cyl",
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1/d1/run_0_cyl_1",
+   "what": "HEAD control cyl (SURF1 D1 variant 0)",
+   "present": true,
+   "valid": true,
+   "mesh": "a885a3a89b2b",
+   "H": 47,
+   "U": 8690,
+   "S": 3547,
+   "native_seconds": 425.142428624,
+   "final_cells": 545931,
+   "extra_env": {},
+   "driver_sha256": "3b8d938f06939065fb3a31776a2bd2510a381acdba5ee9365db29d2d144a4280",
+   "mesh_sha256": "a885a3a89b2b71ca4f623a2b12201d7ef382dd736cc9489a3f8e33bbdf778829",
+   "cleanup": {},
+   "ord1": [],
+   "fine_request": [],
+   "fine_move": [],
+   "stuck": {},
+   "exit": {
+    "q_bad": 0,
+    "j_bad": 0,
+    "size_bad": 0,
+    "geometry_bad": 0
+   },
+   "exit_rounds": 1400,
+   "exit_ranks": 6,
+   "cleanup_started": false,
+   "cleanup_seconds_max": 0.0,
+   "fine_move_summary": {
+    "moves": 0,
+    "accepted": 0,
+    "debt_reduction": 0,
+    "accepted_rows": []
+   }
+  }
+ },
+ "checks": [
+  [
+   "OC1 present",
+   true
+  ],
+  [
+   "OT1 present",
+   true
+  ],
+  [
+   "OC1 valid",
+   true
+  ],
+  [
+   "OC1 ran with SU2_NATIVE_ORD1=1",
+   true
+  ],
+  [
+   "OT1 valid",
+   true
+  ],
+  [
+   "OT1 ran with SU2_NATIVE_ORD1=1",
+   true
+  ],
+  [
+   "OT1 mesh = rev-8b today 3ef2a8ae6d40",
+   true
+  ]
+ ],
+ "passed": true
+}

@@ -1,0 +1,27 @@
+17:40:16 PREFLIGHT load=0.43 0.82 2.67 MemAvailable: 54023544 kB replays: OC1 OT1
+the five replay inputs of both sensors match the D1 fixture digests
+17:40:19 start load=0.48 0.83 2.66 MemAvailable: 53972564 kB
+ORD1 applied to /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated: 11 staged rev-8b files (new: Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc) + Common/src/adaptation/native_engine3d/EngineControl.cpp (sha256 d54e19a89f8cd350f3538a0480dbe7ad63a2aa61fb09aa691fdf65e83b5f0884)
+17:40:19 applied: 12 files; control diff sha 131091c66cfbb81f
+17:43:39 scratch build rc=0
+sources restored clean
+17:47:05 build-697 shas verified
+scratch test_driver 4a2c5f63a16f8adce1ae4ddb33293b804f5299c72e654cee3dcf11126b2446e2
+17:47:05 start OC1 load=2.74 2.62 2.90 MemAvailable: 52789280 kB
+17:53:55 OC1 {"accepted":true,"seconds":402.465571539,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=6.40
+17:53:55 start OT1 load=6.40 5.60 4.23 MemAvailable: 53954036 kB
+17:59:17 OT1 {"accepted":true,"seconds":314.41670407700002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=6.38
+  OC1 vs HEAD control cyl: native 402.5 s vs 425.1 s (ratio 0.947); H 28 vs 47, U 6438 vs 8690, S 2363 vs 3547; cells 545708 vs 545931; mesh a667a6c1e267 vs a885a3a89b2b
+  OC1 cleanup seconds 0.0 (rev 8b SC1: 248.8); order: no cleanup
+
+Checks:
+  pass  OC1 present
+  pass  OT1 present
+  pass  OC1 valid
+  pass  OC1 ran with SU2_NATIVE_ORD1=1
+  pass  OT1 valid
+  pass  OT1 ran with SU2_NATIVE_ORD1=1
+  pass  OT1 mesh = rev-8b today 3ef2a8ae6d40
+ORD1 ANALYSIS PASSED (7 checks)
+ORD1 PASSED {'OC1': (402.465571539, 'a667a6c1e267'), 'OT1': (314.416704077, '3ef2a8ae6d40')}
+17:59:21 ORD1 PASSED

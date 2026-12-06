@@ -1,0 +1,47 @@
+ORD1 lab check: SU2_NATIVE_ORD1=1 (fine repair before the optional metric cleanup) on rev 8b
+
+  OC1 (ORD1=1 cyl (rev 8b + ORD1)): valid=True mesh=a667a6c1e267 H=28 U=6438 S=2363 final_cells=545708 native_s=402.465571539 extra_env={'SU2_NATIVE_ORD1': '1'}
+    cleanup started=False seconds_max=0.0 per rank={}
+    ORD1 rows=[{'rank': 0, 'round': 1189, 'reopened_any': 1, 'finished': 0}, {'rank': 1, 'round': 1189, 'reopened_any': 1, 'finished': 0}, {'rank': 2, 'round': 1189, 'reopened_any': 1, 'finished': 0}, {'rank': 3, 'round': 1189, 'reopened_any': 1, 'finished': 0}, {'rank': 4, 'round': 1189, 'reopened_any': 1, 'finished': 0}, {'rank': 5, 'round': 1189, 'reopened_any': 1, 'finished': 0}]
+    FINE_REQUEST rows=[{'rank': 0, 'round': 1189, 'stuck': 1, 'reopened': 4}]
+    FINE_MOVE {'moves': 3, 'accepted': 1, 'debt_reduction': 3.1696276945347154e-06, 'accepted_rows': [{'rank': 0, 'round': 1192, 'vertex': 17893227, 'accepted': 1, 'debt_reduction': 3.1696276945347154e-06}]}
+    M28_STUCK per stage={'window': 19, 'quality_exit': 1, 'quality_entry': 1}  exit debt={'q_bad': 0, 'j_bad': 0, 'size_bad': 0, 'geometry_bad': 0} exit rounds=1192 (exit rows 6)
+  OT1 (ORD1=1 today (rev 8b + ORD1)): valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=314.416704077 extra_env={'SU2_NATIVE_ORD1': '1'}
+    cleanup started=False seconds_max=0.0 per rank={}
+    ORD1 rows=[]
+    FINE_REQUEST rows=[]
+    FINE_MOVE {'moves': 0, 'accepted': 0, 'debt_reduction': 0, 'accepted_rows': []}
+    M28_STUCK per stage={}  exit debt={'q_bad': 0, 'j_bad': 0, 'size_bad': 0, 'geometry_bad': 0} exit rounds=28 (exit rows 6)
+  SC1_8b (rev 8b cyl, HEAD order): valid=True mesh=59f441a37e40 H=28 U=6438 S=2363 final_cells=542579 native_s=639.84320521 extra_env={}
+    cleanup started=True seconds_max=248.8 per rank={0: (1189, 18142, 248.8), 1: (1189, 18142, 248.8), 2: (1189, 18142, 248.8), 3: (1189, 18142, 248.8), 4: (1189, 18142, 248.8), 5: (1189, 18142, 248.8)}
+    ORD1 rows=[]
+    FINE_REQUEST rows=[{'rank': 0, 'round': 18142, 'stuck': 1, 'reopened': 4}]
+    FINE_MOVE {'moves': 3, 'accepted': 1, 'debt_reduction': 3.1696276945347154e-06, 'accepted_rows': [{'rank': 0, 'round': 18145, 'vertex': 17893227, 'accepted': 1, 'debt_reduction': 3.1696276945347154e-06}]}
+    M28_STUCK per stage={'window': 284, 'quality_exit': 1, 'quality_entry': 2, 'metric_cleanup_entry': 1, 'metric_cleanup_exit': 1}  exit debt={'q_bad': 0, 'j_bad': 0, 'size_bad': 0, 'geometry_bad': 0} exit rounds=18145 (exit rows 6)
+  ST1_8b (rev 8b today, HEAD order): valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=311.46700731699997 extra_env={}
+    cleanup started=False seconds_max=0.0 per rank={}
+    ORD1 rows=[]
+    FINE_REQUEST rows=[]
+    FINE_MOVE {'moves': 0, 'accepted': 0, 'debt_reduction': 0, 'accepted_rows': []}
+    M28_STUCK per stage={}  exit debt={'q_bad': 0, 'j_bad': 0, 'size_bad': 0, 'geometry_bad': 0} exit rounds=28 (exit rows 6)
+  control_cyl (HEAD control cyl (SURF1 D1 variant 0)): valid=True mesh=a885a3a89b2b H=47 U=8690 S=3547 final_cells=545931 native_s=425.142428624 extra_env={}
+    cleanup started=False seconds_max=0.0 per rank={}
+    ORD1 rows=[]
+    FINE_REQUEST rows=[]
+    FINE_MOVE {'moves': 0, 'accepted': 0, 'debt_reduction': 0, 'accepted_rows': []}
+    M28_STUCK per stage={}  exit debt={'q_bad': 0, 'j_bad': 0, 'size_bad': 0, 'geometry_bad': 0} exit rounds=1400 (exit rows 6)
+
+Comparison (report, not a gate):
+  OC1 vs rev 8b SC1: native 402.5 s vs 639.8 s (ratio 0.629); H 28 vs 28, U 6438 vs 6438, S 2363 vs 2363; cells 545708 vs 542579; mesh a667a6c1e267 vs 59f441a37e40
+  OC1 vs HEAD control cyl: native 402.5 s vs 425.1 s (ratio 0.947); H 28 vs 47, U 6438 vs 8690, S 2363 vs 3547; cells 545708 vs 545931; mesh a667a6c1e267 vs a885a3a89b2b
+  OC1 cleanup seconds 0.0 (rev 8b SC1: 248.8); order: no cleanup
+
+Checks:
+  pass  OC1 present
+  pass  OT1 present
+  pass  OC1 valid
+  pass  OC1 ran with SU2_NATIVE_ORD1=1
+  pass  OT1 valid
+  pass  OT1 ran with SU2_NATIVE_ORD1=1
+  pass  OT1 mesh = rev-8b today 3ef2a8ae6d40
+ORD1 ANALYSIS PASSED (7 checks)

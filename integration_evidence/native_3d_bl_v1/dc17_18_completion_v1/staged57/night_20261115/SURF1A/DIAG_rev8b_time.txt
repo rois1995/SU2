@@ -1,0 +1,46 @@
+SURF1A rev 8b: diagnosis of the slow cyl scratch replay (read-only, one pass, 2026-12-06 17:25-18:05)
+
+Runs: rev 8b N/SURF1A/run_SC1 (640 s) and run_SC2 (same binary, the same result); rev 7 N/SURF1A/scratch7_keep/run_SC1
+(418 s); lab D1 N/SURF1/d1/run_1_cyl_1 (333 s). Source: Common/src/adaptation/native_engine3d/EngineControl.cpp.
+
+Cause
+1. The time goes into the optional metric cleanup of the engine. Rev 7 and the lab do not start it.
+   Rank 0 rows: metric_cleanup_entry at round 1189 (engine elapsed 140.5 s), metric_cleanup_exit at round 18142
+   (389.3 s). That is 248.8 s, 266 windows, 16,953 rounds. Before the cleanup, rev 8b was 26 s faster than rev 7
+   (second quality_entry: rev 8b 139.7 s, rev 7 165.8 s).
+2. The trigger is one stuck surface cell on rank 0: cell 15259934, q_bad=1, q_debt 3.17e-6, j_bad=0.
+   It is stuck from round 1032. All 14 repair features have the geometry refusal bit (bit 0) in each ladder.
+   The first quality stage returns to construction at round 1177 with q_bad=1. The second quality stage starts at
+   round 1188 with only this cell. No candidate is found in the first round. RoundHead::Decide calls
+   StartMetricCleanup (order line 1719) before RequestFineRepair (line 1721). The cleanup sets repairing=false, and
+   RequestFineRepair does not run while metric_cleanup is set.
+3. The cleanup does not repair the cell (q_bad=1 at the cleanup exit). After the cleanup, the fine move repairs it
+   in 3 rounds: NATIVE3D_FINE_REQUEST stuck=1 reopened=4, then FINE_MOVE vertex=17893227 accepted=1,
+   debt_reduction=3.17e-6. Then exit with q_bad=0 at 407.1 s.
+
+Evidence (timers, quality phase, rev 8b against rev 7)
+- Rank 0: communication 192.4 s / 3,165,651 calls against 31.0 s / 90,578; geometry_bound 54.2 s against 5.1 s;
+  candidate 17.2 s against 5.2 s. Communication of ranks 0-5: 192, 205, 238, 245, 204, 198 s. Each rank has the same
+  call count.
+- Cleanup per rank (STAGE row exit minus entry): length_collapses 182/120/45/42/223/239 (851 in total),
+  election_seconds 158/162/189/200/158/171, upper+guidance seconds 91/72/21/3/88/62. Ranks 0, 4, 5 do the geometry
+  certificate work of the collapses. Ranks 2 and 3 wait. No single rank is slow. The cost is about 20 lockstep
+  rounds for each collapse (about 15 ms for each round).
+- Not a cause: the flip stage (0.03-0.10 s on each rank); a geometry-bad repair loop (geometry_bad=0 from round 1048
+  on rank 0); proof work on the flipped faces.
+
+Large-drift flips
+- Not proven. The stuck cell is on rank 0. Rank 0 made 10 flips with drift_max 4.38e-4 (bound D 1.42e-3). The rows do
+  not give the flipped edges. Thus, it is not known if the cell touches a flipped face.
+- The lab (33 flips, no drift limit) and rev 7 (4 flips) have no stuck cell. Their quality stage removes all q-bad
+  cells with the usual repairs, so the cleanup never starts. Rev 8b makes a different surface (rank 0: 16 unresolved
+  long edges, the lab 8; rank 2: 0 flips, the lab 7). This surface leaves one marginal cell whose repairs fail the
+  geometry check. The time cost comes from the round order of the engine, not from the drift bound.
+
+Fix ideas (production change: a reviewer order is necessary)
+- In RoundHead::Decide, try RequestFineRepair before StartMetricCleanup when the only remaining debt is stuck shape
+  cells. Or start the cleanup only after a fine move was tried. Expected saving here: about 249 s. Results change
+  only in runs where the cleanup starts while a stuck cell exists.
+- Lab check first (print-only): print the flipped edges and the distance from cell 15259934 to the flipped faces.
+  This shows if the drift bound makes the stuck cell.
+- Separate item: the optional cleanup makes about 20 rounds for each collapse. Batched collapses can make it faster.
