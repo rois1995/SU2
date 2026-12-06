@@ -1,0 +1,15 @@
+==== today: mesh=3ef2a8ae6d40 (reference 3ef2a8ae6d40, equal) accepted=True cells=371184 seconds=313.663308716
+  pass rows 72, detail rows 4266
+  volume  refused=17069 A#B=0.038 LE=0.037 rho1.10=0.418 rho1.25=0.720 rho1.50=0.922 ring_longest=0.000 math_fail AI/LE=0/0
+  surface refused=0 A#B=- LE=- rho1.10=- rho1.25=- rho1.50=- ring_longest=- math_fail AI/LE=0/0
+  all     refused=17069 A#B=0.038 LE=0.037 rho1.10=0.418 rho1.25=0.720 rho1.50=0.922 ring_longest=0.000 math_fail AI/LE=0/0
+  volume detail (1 in 4): worst/old p10/50/90 1.02 1.13 1.45; swell p10/50/90 1.02 1.07 1.18; worst/old where A#B still refuses 1.02 1.14 1.45 (n=4113)
+==== cyl: mesh=a885a3a89b2b (reference a885a3a89b2b, equal) accepted=True cells=545931 seconds=436.760007998
+  pass rows 72, detail rows 12220
+  volume  refused=48888 A#B=0.060 LE=0.060 rho1.10=0.364 rho1.25=0.685 rho1.50=0.862 ring_longest=0.000 math_fail AI/LE=0/0
+  surface refused=0 A#B=- LE=- rho1.10=- rho1.25=- rho1.50=- ring_longest=- math_fail AI/LE=0/0
+  all     refused=48888 A#B=0.060 LE=0.060 rho1.10=0.364 rho1.25=0.685 rho1.50=0.862 ring_longest=0.000 math_fail AI/LE=0/0
+  volume detail (1 in 4): worst/old p10/50/90 1.02 1.15 1.64; swell p10/50/90 1.02 1.11 1.67; worst/old where A#B still refuses 1.04 1.16 1.67 (n=11485)
+==== M1 go rule (CS1_FIX_RESEARCH.txt)
+cyl: refusals 48888, A#B passes 0.060, rho <= 1.25 passes 0.685 (go share 0.6)
+DECISION: Option 2 (keep the average, spokes < 1.25 L) -> prototype M2.
