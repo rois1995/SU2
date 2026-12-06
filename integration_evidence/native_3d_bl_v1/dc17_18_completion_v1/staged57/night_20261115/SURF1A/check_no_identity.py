@@ -1,0 +1,320 @@
+"""SURF1A identity of the surface-enabled multi-rank paths that SURF1A must not change (QC1 gate 5.3, relabelled).
+
+Copied from PORT1A/check_no_identity.py; changed: labels, the control side is now PORT1A build 697 (PORT1A's own
+build-697 replays and record, the archived build-697 test driver) and the row detector also finds the SURF1A row
+NATIVE3D_LOCAL_SURF1.
+Five pairs of the frozen G5 event-1 replay (run_replay.py --patch-no: the ZR2 G5 run.cfg plus
+`ADAP_NATIVE_LOCAL_PATCH= NO`, which ZR2 2.3 inserts for every historical S control), each once with the build-697 test
+driver and once with the build-698 test driver (SURF1A build tree). The build-697 side is PORT1A's own replay of the
+same pair (PORT1A/run_<pair>697, the B side of PORT1A/controls/build697/no_identity.json, committed): it is reused
+read-only, never relaunched, and must still hold the digests PORT1A recorded. A missing PORT1A replay refuses (no
+build-697 relaunch here):
+  NO   ordinary S with the explicit NO (PC1 reference path);
+  WOFF the witness-off control: SU2_NATIVE_CONFORMING_WITNESS=0 (ZR2 2.3 inserts NO);
+  PRB2, PRB3, PRB4  the lab probe controls SU2_NATIVE_FP3_PROBE=2, 3, 4 (each has its own historical S reference; a
+       probe also disables patches; ZR2 2.3 inserts NO).
+Gate for each pair:
+both accepted, the same output mesh bytes (frozen_geometry_accepted.su2 and its .native_ref when present), every rank
+row identical under CO1's strict comparator (compare_rows_strict.py), and no QC1, PORT1A or SURF1A row in either run
+(no NATIVE3D_LOCAL_PATCH, NATIVE3D_LOCAL_FOCUS, NATIVE3D_LOCAL_PORT1, NATIVE3D_LOCAL_SURF1 row). Resumable: a finished
+replay folder is reused after its checks. Output: controls/build698/no_identity.json (all five pairs).
+
+Usage: check_no_identity.py 698 | --self-check
+"""
+from argparse import ArgumentParser
+import hashlib
+import json
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+NIGHT = HERE.parent
+LABEL = 698
+A_LABEL = 697
+# The archived byte copy of the build-697 test driver (the shared build tree holds build 698 after the build); its
+# digest must be the PORT1A build-697 receipt's. The serial fixture identity runs it; the replay pairs reuse PORT1A's
+# runs.
+A_DRIVER = HERE.parents[5] / 'integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_port1a_697'
+PORT1A = NIGHT / 'PORT1A'
+PORT1A_RECORD = PORT1A / 'controls/build697/no_identity.json'  # committed; its B side = the build-697 replays reused
+OUTPUTS = ('frozen_geometry_accepted.su2', 'frozen_geometry_accepted.su2.native_ref')
+NO_LINE = 'ADAP_NATIVE_LOCAL_PATCH= NO'
+QC1_ROWS = re.compile(r'NATIVE3D_LOCAL_(?:PATCH|FOCUS|PORT1|SURF1) ')  # QC1, PORT1A, SURF1A rows
+WITNESS_OFF = 'NATIVE_SURFACE_CONFORMING_WITNESS enabled=0'
+RECORD = re.compile(r'NATIVE3D_TIMER_SUMMARY\b(.*?)(?=NATIVE3D_[A-Z0-9_]+\b|$)')
+STAMP = re.compile(r'(?:\w{3} \w{3} +\d{1,2} \d\d:\d\d:\d\d \d{4})?(?:\[\d+,\d+\])?<(?:stdout|stderr)>:')
+# (Codex QC1 pass 4, blocker 6) The sealed baseline of the five replay inputs: FP0 case B and the ZR2 G5 run.cfg with
+# the explicit-NO line appended (run_replay.py --patch-no). Every case must hold exactly these digests.
+SEALED_INPUTS = {
+    'm6.su2': '8c839170eb5e359f7de6a41434aa6a9c2d620053f37de6d9360bd04d2a63088b',
+    'm6.su2.native_ref': '2e99fb7870e2c718f110da8509e4c0f7e746ce138e7f27ab57aa0dedbb6c42de',
+    'baseline_euler_seed.dat': '1eaee788bd62bd92a92ec539577dcbcfc0f8042dcbcec23adb04e825bb01a880',
+    'sensor.bin': '55fbb8deeb5ea2b91b5233e1573ca8c94269c17524c7f1d8715c566730964ccb',
+    'run.cfg': '19426a36b9eb0a64ff2369001296b63a77c77060bfd019aad8467fcca61c0750',
+}
+PAIRS = {'NO': (), 'WOFF': ('SU2_NATIVE_CONFORMING_WITNESS=0',), 'PRB2': ('SU2_NATIVE_FP3_PROBE=2',),
+         'PRB3': ('SU2_NATIVE_FP3_PROBE=3',), 'PRB4': ('SU2_NATIVE_FP3_PROBE=4',)}
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load(name, path):
+    spec = spec_from_file_location(name, path)
+    module = module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def control_receipt():
+    """The PORT1A build-697 receipt as the SURF1A build module authenticates it (baseline: committed evidence)."""
+    sys.path.insert(0, str(HERE))
+    import build_fp3
+    port1a, _ = build_fp3.baseline()
+    assert port1a['passed'] and port1a['build'] == A_LABEL, port1a['build']
+    return build_fp3, port1a
+
+
+def drivers():
+    """A = the archived build-697 test driver (its sha is the PORT1A build-697 receipt's); B = the build-698 test driver
+    as the SURF1A build module authenticates it."""
+    # (Codex QC1 pass 11, blocker 2) The build-697 control digest comes from the baseline receipt that build_fp3
+    # authenticates against the committed evidence, never from a working-copy file.
+    build_fp3, port1a = control_receipt()
+    assert sha(A_DRIVER) == port1a['test_binary_sha256'], A_DRIVER
+    receipt = build_fp3.verify_build(LABEL)
+    b_driver = Path(receipt['test_binary'])
+    assert sha(b_driver) == receipt['test_binary_sha256'], b_driver
+    assert port1a['test_binary_sha256'] != receipt['test_binary_sha256'], 'the control and the candidate are one driver'
+    return {'A': (A_DRIVER, port1a['test_binary_sha256']), 'B': (b_driver, receipt['test_binary_sha256'])}
+
+
+def port1a_side(name, extra_env, compare_rows):
+    """The build-697 replay of one pair: PORT1A's own run (PORT1A/run_<name>697), read-only. It must be the B side of
+    the committed PORT1A record, with the build-697 driver, the same environment, and every digest PORT1A recorded
+    (launch, sealed inputs, output meshes, six streams, acceptance record and stderr streams); check_case re-derives them
+    now."""
+    _, port1a = control_receipt()
+    record = json.loads(committed_evidence(PORT1A_RECORD).read_text())
+    assert record['passed'] and record['build'] == A_LABEL, PORT1A_RECORD
+    saved = record['pairs'][name]
+    case = PORT1A / f'run_{name}{A_LABEL}'
+    assert saved['passed'] and saved['env'] == list(extra_env) and saved['B']['case'] == str(case), (name, saved['B']['case'])
+    assert (case / 'construction_result.json').is_file(), f'{case}: the PORT1A build-697 replay is missing (no relaunch here)'
+    launch = json.loads((case / 'launch.json').read_text())
+    assert launch.get('extra_env', {}) == dict(item.split('=', 1) for item in extra_env), case
+    now = check_case(case, port1a['test_binary_sha256'], compare_rows)
+    for key in ('driver_sha256', 'inputs', 'outputs', 'launch_sha256', 'streams', 'evidence', 'accepted', 'final_cells'):
+        assert now[key] == saved['B'][key], (case, key)
+    return case
+
+
+def committed_evidence(path):
+    """build_fp3.from_base: the file equals its committed copy (at BASE, or at DECLARED_PARENT while BASE is FILL_ME)."""
+    return control_receipt()[0].from_base(path)
+
+
+def replay(label, driver, extra_env):
+    case = HERE / f'run_{label}'
+    if not (case / 'construction_result.json').is_file():
+        assert not case.exists(), f'{case} exists without a result; inspect it before a new launch'
+        subprocess.run([sys.executable, '-B', str(HERE / 'run_replay.py'), label, '--no-perf', '--patch-no',
+                        '--driver', str(driver), *(word for item in extra_env for word in ('--env', item))],
+                       check=True, cwd=HERE)
+    launch = json.loads((case / 'launch.json').read_text())
+    assert launch.get('extra_env', {}) == dict(item.split('=', 1) for item in extra_env), case
+    return case
+
+
+def final_summary_ok(compare_rows, path, rank):
+    """(Codex QC1 passes 8 and 9, blocker 2) The comparator's rows of the stream (`row_parts`, `parse_stream`): its rank
+    closes an event with its final remesh summary, and that row's raw text holds every field exactly once, with
+    rank = the stream's rank, ranks = 6, fixedstorage = 4120 and the timing fields present; the file ends with a
+    complete line."""
+    if not Path(path).read_bytes().endswith(b'\n'):
+        return False
+    # (Codex QC1 pass 10, blocker 3) EVERY summary row the comparator reads holds exactly one fixedstorage=4120.
+    with Path(path).open(errors='replace') as stream:
+        for raw in stream:
+            for part in compare_rows.row_parts(raw):
+                if part.startswith('NATIVE3D_TIMER_SUMMARY') and re.findall(r'(?:^|\s)fixedstorage=(\S+)', part) != ['4120']:
+                    return False
+    closing = []
+    with Path(path).open(errors='replace') as stream:
+        for raw in stream:
+            for part in compare_rows.row_parts(raw):
+                if not part.startswith('NATIVE3D_TIMER_SUMMARY '):
+                    continue
+                pairs = re.findall(r'(\w+)=(\S+)', part)
+                fields = dict(pairs)
+                if fields.get('root') == 'remesh' and fields.get('boundary') == 'final' and fields.get('rank') == str(rank):
+                    closing.append(pairs)
+    if not closing:
+        return False
+    pairs = closing[-1]
+    keys = [key for key, _ in pairs]
+    fields = dict(pairs)
+    events = [row for row in compare_rows.parse_stream(path, rank) if row['tag'] == 'NATIVE3D_TIMER_SUMMARY'
+              and row['fields'].get('rank') == str(rank) and row['fields'].get('root') == 'remesh'
+              and row['fields'].get('boundary') == 'final']
+    return (len(keys) == len(set(keys)) and len(events) == len(closing) and fields.get('ranks') == '6'
+            and fields.get('fixedstorage') == '4120'
+            and all(key in fields for key in ('root_seconds', 'sumexclusive', 'unattributed', 'coverage')))
+
+
+def check_case(case, driver_sha, compare_rows):
+    launch = json.loads((case / 'launch.json').read_text())
+    assert launch['driver_sha256'] == driver_sha and launch.get('returncode') == 0, case
+    lines = (case / 'run.cfg').read_text().splitlines()
+    assert sum(line.strip() == NO_LINE for line in lines) == 1 and lines[-1].strip() == NO_LINE, case
+    # (Codex QC1 pass 15, blocker 3) each evidence digest is computed from the same bytes that are validated
+    evidence = {str(case / 'construction_result.json'): (case / 'construction_result.json').read_bytes()}
+    result = json.loads(evidence[str(case / 'construction_result.json')])
+    assert result['accepted'], case
+    # (Codex QC1 pass 3, blocker 6) The output mesh must exist, and every input of the case keeps its sealed digest.
+    assert (case / OUTPUTS[0]).is_file(), case
+    assert launch['inputs'] == SEALED_INPUTS, (case, launch['inputs'])
+    for name, digest in SEALED_INPUTS.items():
+        assert sha(case / name) == digest, (case, name)
+    streams = sorted(case.glob('rank_output/*/rank.*/stdout'))
+    qc1 = [str(path) for path in streams if QC1_ROWS.search(path.read_text(errors='replace'))]
+    # (Codex QC1 pass 10, blocker 4) The witness setting each rank actually used: the witness-off marker on stderr on
+    # every rank exactly when the pair sets SU2_NATIVE_CONFORMING_WITNESS=0; no inherited native variable.
+    assert launch.get('manager_native_env') == [], case
+    witness_off = launch.get('extra_env', {}).get('SU2_NATIVE_CONFORMING_WITNESS') == '0'
+    errors = sorted(case.glob('rank_output/*/rank.*/stderr'))
+    assert len(errors) == 6, case
+    evidence.update({str(path): path.read_bytes() for path in errors})
+    marked = [WITNESS_OFF in evidence[str(path)].decode(errors='replace') for path in errors]
+    assert all(marked) if witness_off else not any(marked), (case, marked)
+    # (Codex QC1 pass 6, blocker 3) Each of the six rank streams holds its rank's final remesh summary, so an empty or
+    # cut stream cannot compare as identical.
+    assert len(streams) == 6, (case, len(streams))
+    for path in streams:
+        assert final_summary_ok(compare_rows, path, int(path.parent.name.split('.')[1])), path
+    return {'case': str(case), 'driver_sha256': launch['driver_sha256'], 'inputs': launch['inputs'],
+            'accepted': result['accepted'], 'seconds': result['seconds'],
+            'final_cells': result['final_cells'], 'outputs': {name: sha(case / name) for name in OUTPUTS
+                                                              if (case / name).is_file()},
+            'patch_or_focus_rows': qc1, 'launch_sha256': sha(case / 'launch.json'),
+            # (Codex QC1 pass 5, blocker 2) the six rank streams the comparison read, for adoption to re-verify
+            'streams': {str(path): sha(path) for path in sorted(case.glob('rank_output/*/rank.*/stdout'))},
+            # (Codex QC1 pass 14, blocker 3) the acceptance record and the six stderr streams the witness check read
+            'evidence': {path: hashlib.sha256(data).hexdigest() for path, data in evidence.items()}}
+
+
+def compare(name, first, second, compare_rows):
+    a, b = check_case(*first, compare_rows), check_case(*second, compare_rows)
+    streams_a, streams_b = compare_rows.rank_streams(first[0]), compare_rows.rank_streams(second[0])
+    # The comparator reads exactly the streams that were checked and pinned.
+    assert sorted(map(str, streams_a.values())) == sorted(a['streams']), first[0]
+    assert sorted(map(str, streams_b.values())) == sorted(b['streams']), second[0]
+    rows = compare_rows.compare_streams(f'{name}, build {A_LABEL} vs {LABEL}', streams_a, streams_b)
+    record = {'A': a, 'B': b, 'rows': {key: rows.get(key) for key in ('identical', 'first_difference', 'differences')},
+              'same_outputs': OUTPUTS[0] in a['outputs'] and a['outputs'] == b['outputs'] and a['inputs'] == b['inputs'],
+              'no_patch_rows': not a['patch_or_focus_rows'] and not b['patch_or_focus_rows']}
+    record['passed'] = bool(record['rows']['identical'] and record['same_outputs'] and record['no_patch_rows'])
+    return record
+
+
+def main():
+    compare_rows = load('surf1a_compare_rows_strict', HERE / 'compare_rows_strict.py')
+    paths = drivers()
+    record = {'build': LABEL, 'reference_build': A_LABEL, 'reference_record': str(PORT1A_RECORD),
+              'gate': 'SURF1A identity of the unchanged surface-enabled paths (QC1_PLAN.md 5.3), build 697 vs 698',
+              'pairs': {}}
+    for name, extra in PAIRS.items():
+        first = (port1a_side(name, extra, compare_rows), paths['A'][1])
+        second = (replay(f'{name}{LABEL}', paths['B'][0], extra), paths['B'][1])
+        record['pairs'][name] = {'env': list(extra), **compare(name, first, second, compare_rows)}
+        print(f"{name}: {'passed' if record['pairs'][name]['passed'] else 'FAILED'}", flush=True)
+    record['passed'] = all(pair['passed'] for pair in record['pairs'].values())
+    out = HERE / f'controls/build{LABEL}/no_identity.json'
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
+    print(f"SURF1A unchanged-path identity {'PASSED' if record['passed'] else 'FAILED'}: {out}", flush=True)
+    return record['passed']
+
+
+def self_check():
+    """Dry: the comparator on two committed replays of one driver (QC2 A/B runs FAB2B and FAB3B: identical rows and
+    mesh) and of two behaviours (FAB4A vs FAB2B: different), the QC1 / PORT1A / SURF1A row detector, the case checks,
+    and the five reused PORT1A build-697 replays (each re-derived against the committed PORT1A record)."""
+    compare_rows = load('surf1a_compare_rows_strict', HERE / 'compare_rows_strict.py')
+    q = NIGHT / 'QC2'  # (self_check)
+    same = compare_rows.compare_streams('FAB2B vs FAB3B', compare_rows.rank_streams(q / 'run_FAB2B'),
+                                        compare_rows.rank_streams(q / 'run_FAB3B'))
+    other = compare_rows.compare_streams('FAB4A vs FAB2B', compare_rows.rank_streams(q / 'run_FAB4A'),
+                                         compare_rows.rank_streams(q / 'run_FAB2B'))
+    assert same['identical'] and not other['identical'], (same.get('first_difference'), other.get('first_difference'))
+    # The replay meshes are not committed (17 MB): their digests are sealed in identity_selfcheck.json and re-derived
+    # when the meshes exist (Codex QC1 pass 9, blocker 4).
+    meshes = json.loads((HERE / 'identity_selfcheck.json').read_text())['meshes']
+    for case, digest in meshes.items():
+        if (q / case / OUTPUTS[0]).is_file():
+            assert sha(q / case / OUTPUTS[0]) == digest, case
+    assert meshes['run_FAB2B'] == meshes['run_FAB3B'] != meshes['run_FAB4A']
+    assert QC1_ROWS.search((q / 'run_FAB2B/rank_output/1/rank.0/stdout').read_text(errors='replace'))
+    assert QC1_ROWS.search('x NATIVE3D_LOCAL_PORT1 rank=0 stage=0 pass=6 split_tried=1\n')  # the PORT1A row
+    assert QC1_ROWS.search('x NATIVE3D_LOCAL_SURF1 rank=0 stage=0 pass=6 sweeps=1 tried=1\n')  # the SURF1A row
+    assert not QC1_ROWS.search('NATIVE3D_LOCAL_CORE rank=0 stage=0 pass=1 NATIVE3D_LOCAL_SHIFT rank=0\n')
+    for case in ('run_FAB2B', 'run_FAB4A'):  # every stream holds its rank's final remesh summary
+        for path in sorted((q / case).glob('rank_output/*/rank.*/stdout')):
+            assert final_summary_ok(compare_rows, path, int(path.parent.name.split('.')[1])), path
+    good = ('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=1 sumexclusive=1 '
+            'unattributed=0 coverage=1 fixedstorage=4120')
+    with tempfile.TemporaryDirectory(prefix='surf1a-final-') as temp:
+        sample = Path(temp) / 'stdout'
+        sample.write_text(good + '\n')
+        assert final_summary_ok(compare_rows, sample, 3)
+        for bad in (good.replace('rank=3', 'rank=3 rank=99'),         # the comparator reads rank 99
+                    good.replace('fixedstorage=4120', 'fixedstorage=9000 fixedstorage=4120'),  # a duplicate field
+                    good.replace('ranks=6', 'ranks=1'),                 # a wrong rank count
+                    good.replace('root=remesh', 'root=remesh root=x'),  # the comparator reads root x
+                    good.replace(' coverage=1', ''),                    # an incomplete record
+                    good.replace('4120', '9000')):
+            sample.write_text(bad + '\n')
+            assert not final_summary_ok(compare_rows, sample, 3), bad
+        earlier = ('NATIVE3D_TIMER_SUMMARY root=remesh boundary=construction_entry rank=3 fixedstorage=9000 '
+                   'fixedstorage=4120\n')
+        sample.write_text(earlier + good + '\n')  # an earlier summary with a hidden wrong value
+        assert not final_summary_ok(compare_rows, sample, 3)
+        sample.write_text(good)  # an unterminated last line
+        assert not final_summary_ok(compare_rows, sample, 3)
+    for case in ('run_FAB2B', 'run_FAB4A'):  # default configuration: the four data inputs equal the sealed ones
+        launch = json.loads((q / case / 'launch.json').read_text())
+        assert all(launch['inputs'][name] == digest for name, digest in SEALED_INPUTS.items() if name != 'run.cfg'), case
+    source = NIGHT / 'FP0/cases/B'
+    if source.is_dir():  # the frozen case inputs (large, not committed) re-derive the sealed digests where present
+        assert all(sha(source / name) == digest for name, digest in SEALED_INPUTS.items() if name != 'run.cfg')
+    config = NIGHT / 'ZR2/G5/build693/S1/trial1/full693_run1/run.cfg'
+    derived = config.read_bytes() + f'\n{NO_LINE}\n'.encode()
+    assert hashlib.sha256(derived).hexdigest() == SEALED_INPUTS['run.cfg']
+    # The build-697 side of every pair: PORT1A's replays, unchanged since PORT1A recorded them, without any QC1 / PORT1A /
+    # SURF1A row.
+    reused = {name: port1a_side(name, extra, compare_rows) for name, extra in PAIRS.items()}
+    for name, case in reused.items():
+        streams = sorted(case.glob('rank_output/*/rank.*/stdout'))
+        assert not any(QC1_ROWS.search(path.read_text(errors='replace')) for path in streams), case
+    print('SURF1A identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes '
+          f'agree; the QC1 / PORT1A / SURF1A row detector finds the patch rows, the PORT1 row and the SURF1 row; sealed '
+          f'inputs hold; {len(PAIRS)} pairs: {sorted(PAIRS)}; the build-697 side reuses '
+          f'{", ".join(c.name for c in reused.values())} (digests equal to {PORT1A_RECORD.name} of PORT1A, no QC1 / '
+          'PORT1A / SURF1A row).')
+    return True
+
+if __name__ == '__main__':
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('label', type=int, nargs='?')
+    parser.add_argument('--self-check', action='store_true')
+    args = parser.parse_args()
+    if args.self_check:
+        raise SystemExit(not self_check())
+    assert args.label == LABEL, f'SURF1A checks build{LABEL}'
+    raise SystemExit(not main())
