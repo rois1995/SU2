@@ -1,0 +1,43 @@
+LEPP1 offline predictor (predict_lepp.py). Data: N/BORDER1/run_P0_<target>_1 (closure pass, PORT1A meshes).
+==== today: cells 370912, long edges 0 {}, surface long edges 0, unresolved points 0, protected shell cells 0
+  no long edge at the closure pass: LEPP1 has no work; the mesh must stay identical (go: today byte-identical to variant 0).
+==== cyl: cells 520454, long edges 1308 {'refused': 730, 'blocked': 528, 'physical': 37, 'border': 13}, surface long edges 37, unresolved points 52, protected shell cells 57
+  check: HEAD reason vs offline label agree 1308 of 1308 {('refused', 'refused'): 730, ('blocked', 'blocked'): 528, ('physical', 'physical'): 37, ('border', 'border'): 13}
+  spoke-refused edges 729: without a longer ring edge 0, without a longer spoke-set edge (x0-r, x1-r) 0
+  -- walk variant R (all ring edges)
+  calibration: HEAD direct splits predicted 1 of 1271 left (measured 0); D1 unblocked set 440, direct splits predicted 38 (cyl measured 0 of 487)
+  walk outcome (HEAD reason, terminal, support): blocked/interior/local 316; blocked/surface/local 212; border/interior/claim 13; refused/interior/local 571; refused/surface/local 159
+  walk length (edges after e, 6 = 6 or more): {0: 46, 1: 363, 2: 414, 3: 327, 4: 100, 5: 19, 6: 2}
+  surface terminals: 35 distinct edges, reached by 371 walks; of them NEAR validity-refused chord edges 7 (walks 144); HEAD reason of the terminals {'physical': 35}
+  interior terminals that a measured run refused: 39 distinct, ending 890 walks; with an end on a surface point 38
+  P: splittable 900 of 1271 left (claim items 13, gathered 13, cells moved 227, received {0: 192, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  Pc: splittable 10 of 1271 left (claim items 10, gathered 10, cells moved 193, received {0: 158, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  O: splittable 1271 of 1271 left (claim items 13, gathered 13, cells moved 227, received {0: 192, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  P: bad cells reached (P0b or an own long edge splittable) 881 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 563
+  P: growth: path edges 900 -> about +4673 cells (0.856% of the final cells); closure edges 1297 -> about +6689 cells (1.225%); closure support 2655 cells, largest single closure 813 cells
+  Pc: bad cells reached (P0b or an own long edge splittable) 297 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 4
+  Pc: growth: path edges 10 -> about +51 cells (0.009% of the final cells); closure edges 10 -> about +51 cells (0.009%); closure support 45 cells, largest single closure 10 cells
+  O: bad cells reached (P0b or an own long edge splittable) 1145 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 1035
+  O: growth: path edges 1306 -> about +6744 cells (1.235% of the final cells); closure edges 1308 -> about +6748 cells (1.236%); closure support 2680 cells, largest single closure 813 cells
+  -- walk variant S (spoke set x0-r, x1-r)
+  calibration: HEAD direct splits predicted 1 of 1271 left (measured 0); D1 unblocked set 440, direct splits predicted 43 (cyl measured 0 of 487)
+  walk outcome (HEAD reason, terminal, support): blocked/interior/local 317; blocked/surface/local 211; border/interior/claim 13; refused/interior/local 582; refused/surface/local 148
+  walk length (edges after e, 6 = 6 or more): {0: 51, 1: 306, 2: 386, 3: 326, 4: 144, 5: 50, 6: 8}
+  surface terminals: 35 distinct edges, reached by 359 walks; of them NEAR validity-refused chord edges 7 (walks 135); HEAD reason of the terminals {'physical': 35}
+  interior terminals that a measured run refused: 44 distinct, ending 902 walks; with an end on a surface point 43
+  P: splittable 912 of 1271 left (claim items 13, gathered 13, cells moved 227, received {0: 192, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  Pc: splittable 10 of 1271 left (claim items 10, gathered 10, cells moved 193, received {0: 158, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  O: splittable 1271 of 1271 left (claim items 13, gathered 13, cells moved 227, received {0: 192, 1: 35}, largest cluster 255, anchors on >= 3 ranks 1, over the load bound none)
+  P: bad cells reached (P0b or an own long edge splittable) 877 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 584
+  P: growth: path edges 912 -> about +4722 cells (0.865% of the final cells); closure edges 1296 -> about +6684 cells (1.224%); closure support 2653 cells, largest single closure 813 cells
+  Pc: bad cells reached (P0b or an own long edge splittable) 297 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 4
+  Pc: growth: path edges 10 -> about +51 cells (0.009% of the final cells); closure edges 10 -> about +51 cells (0.009%); closure support 45 cells, largest single closure 10 cells
+  O: bad cells reached (P0b or an own long edge splittable) 1145 of 1156 (P0b alone 297); cells with own long edges 1035, all own interior long edges splittable 1035
+  O: growth: path edges 1306 -> about +6744 cells (1.235% of the final cells); closure edges 1308 -> about +6748 cells (1.236%); closure support 2680 cells, largest single closure 813 cells
+==== go rule (plan 8.4; design walk = variant S; calibrated set Pc; surface terminals refused)
+  today: no long edge -> LEPP1 inactive; prediction: mesh identical to variant 0. PASS
+  cyl: (a) calibration: HEAD direct 1 (<= 5 % of 1271 left), D1 direct 43 (<= 5 % of the D1 set 440; measured 0) -> FAIL
+  cyl: (b) reach Pc 297 >= 578 -> FAIL (uncalibrated P 877, O 1145; splittable Pc 10, P 912, O 1271 of 1271)
+  cyl: (c) claims gathered 10 of 10, over the bound none -> PASS
+  cyl: (d) growth lower bound 51 <= 27297 -> PASS (closure upper bound 51)
+PREDICTOR GO (lab prototype of LEPP1 as planned): NOT MET
