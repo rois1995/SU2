@@ -1,0 +1,184 @@
+NEAR_STUDY — why the core cannot split the out-of-tolerance chord edges (GQA follow-up). Read-only study.
+2026-12-06. Author: Claude. No build, no run, no tree edit, no commit. Tree clean at the start (production = ef1bfee226).
+N = integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115.
+Data: N/GQA/results.txt (stall census, run_0_today_1 and run_0_cyl_1, both meshes = PORT1A references), the
+NATIVE3D_LOCAL_SURFACE rows of those runs, the GQC_P1 rows of N/GQC/run_<target> (same meshes), m6.su2.
+New helper: N/GQA/near_geometry.py (output N/GQA/near_geometry.txt).
+
+=====================================================================================================================
+0. SHORT ANSWER
+=====================================================================================================================
+- "Near" is NOT a check against another surface, the other side of the wing, or body separation. It is a shape
+  check of the split's own new surface triangles (rule 2), plus (today only) a metric-distance floor. The split has
+  no contact check at all; it only refuses a point that goes outward by more than tol (that never happened:
+  refused_outward = 0 in every pass of both runs).
+- "Validity" is the exact sign test of the new VOLUME cells: all tetrahedra around the split edge (the edge ring)
+  are cut in two at the new point. The new point is the model point, displaced from the chord midpoint by the sag
+  into the fluid. A ring tetrahedron whose inner face passes close to the chord midpoint inverts.
+- The data agrees with this split of the stalled faces:
+  * The 7 cyl "pair" chord edges (original WING3D edges, 2 faces each = 14 faces) and today's pair edge 4191-8321
+    fail VALIDITY in the estimate: the ring allows only 0.08 to 0.41 x the sag (cyl), 0.87 x (today), before a cell
+    inverts. Their rule-2 child altitudes are 3.7 to 6.7 x the resolution, so rule 2 does NOT refuse them.
+    Census pass 4: cyl validity 14 faces; today 11.
+  * The "near" faces are the thin faces that the core made beside those blocked edges (the stalled fans around the
+    same original points). Their own smallest altitudes are 2 to 8 x the resolution (rule 2 unit). Any split of
+    them gives a child below the resolution.
+- So the root is validity on the original chord edge. Near is mostly a consequence: after the chord edge is
+  refused, the distance step splits the other edges of the faces around it and makes slivers along it.
+
+=====================================================================================================================
+1. WHAT THE CHECKS DO (code path)
+=====================================================================================================================
+Mesh::SplitSurface (Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp:341), called by SurfaceLength
+(:621) and SurfaceDistance (:925). Order of the tests:
+  1  Border (the edge ring touches the rank border)          -> Border
+  2  two physical parents, memory                             -> Ineligible / Memory
+  3  Place: walk from the chord midpoint to the model; the new point p = the model point (feature: trace point)
+  4  Outward: for each parent face, the signed height of p; h < -tol -> Outward.  (never fired: refused_outward = 0)
+  5  RULE 2 "Near" (lines ~391-405): for each of the two parent faces (a, b, c), with c its third point:
+        SmallestAltitude(a, p, c) and SmallestAltitude(p, b, c) must be >= resolution.
+        SmallestAltitude = 2 x area / longest side of the triangle (the smallest of its three altitudes).
+        resolution = SurfaceGeometry::Limit() = 0.7 x the GLOBAL tolerance = 0.7e-4 (not the marker limit).
+        Comment in the code: "A child thinner than the resolution is a line to geometry ... An already flat parent
+        stays for the engine when its children cannot be resolved."
+  6  METRIC FLOOR, also "Near" (only in the distance step with distance_error_cut, metric_floor = HandoverMetricEdge
+        = 0.01): the hand-over metric length from p to EVERY point of the ring cells must be >= 0.01; else Near
+        (counted also in d_refused_metric).
+  7  Size (progress test; false at both callers -> not used).
+  8  VALIDITY: Prepare() builds the new cells: each ring tetrahedron (a, b, x, y) becomes (p, b, x, y) and
+        (a, p, x, y). Each new cell must be positive (float test, then exact orientation, ExactlyPositive).
+        Also non-finite heights or metric lengths give Validity.
+  9  Topology, then Entity (each child face must lie on its model entity with the right orientation).
+No test compares p with another surface, a remote rank, or the other side of the wing. "Body separation" is not
+checked by the split (the comment at the outward test: "An outward cap thinner than tol cannot reach another
+resolved body part. The engine handles larger steps with contact checks"). Contact tests exist only in the
+surface collapse (outward collapses).
+
+near_flat (GQA census, print-only): a face left above the sampled limit whose chosen edge was refused by Near,
+and whose OWN smallest altitude is below 2 x resolution. Meaning: the face is already a sliver, so a midpoint split
+of its long edge gives children below the resolution even without any curvature.
+
+Which "Near" is it (NATIVE3D_LOCAL_SURFACE, sum over ranks, split tries refused):
+  today  pass 1: near 46, of which metric floor 45 | pass 2: 56 / 32 | pass 3: 22 / 12 | pass 4: 15 / 2
+  cyl    pass 1:  8 / 3                            | pass 2: 47 / 0  | pass 3: 32 / 0  | pass 4: 36 / 0
+  validity tries: today 61 / 24 / 6 / 8, cyl 61 / 14 / 12 / 14 (passes 1-4). outward: 0 everywhere.
+So on cyl every Near after pass 1 is rule 2 (thin child). On today the early Near is the metric floor; by pass 4
+it is rule 2 too (13 of 15).
+
+=====================================================================================================================
+2. MEASURED / ESTIMATED FROM THE EXISTING DATA (near_geometry.txt)
+=====================================================================================================================
+Method. GQC_P1 prints the centroid of each hand-over bad face. With two known points (original points from m6.su2,
+or points found before) the third (new) point is recovered exactly. For each pair edge (an original WING3D edge
+kept by the two faces of a pair) the split point is estimated as p = chord midpoint + s n, s = the larger census
+error of the two faces (the sag; the face error has its maximum at that edge), n = outward normal into the fluid
+(the model of a convex wing bulges out of the chord). The ring is the edge's ring in m6.su2, with each original
+wing third point replaced by the recovered current third point. Limits: p's true place and the core's current
+volume ring (later core volume edits) are estimates; the non-pair faces have two unknown points and cannot be
+reconstructed from these rows.
+
+Pair edges (rule-2 unit: resolution 0.7e-4):
+  edge          length   sag s     s/len   rule 2: min child altitude / res   validity: allowed move / s   wall height / s
+  today 4191-8321   0.0078  5.40e-4  0.069   5.15                                 0.87                        15.98
+  cyl 4227-7988     0.0163  4.34e-4  0.027   5.25                                 0.26                         4.34
+  cyl 4250-18299    0.0055  3.82e-4  0.070   3.78                                 0.41                         6.66
+  cyl 4271-18126    0.0119  3.58e-4  0.030   4.44                                 0.16                         7.07
+  cyl 4298-24057    0.0115  6.72e-4  0.058   6.66                                 0.08                         0.29
+  cyl 18120-18126   0.0120  3.41e-4  0.028   3.83                                 0.10                         4.89
+  cyl 18371-18372   0.0152  3.35e-4  0.022   3.73                                 0.21                         5.66
+  cyl 18394-18395   0.0155  3.40e-4  0.022   4.14                                 0.08                         4.79
+"allowed move / s" < 1: the split inverts a ring cell. "wall height / s": the smallest distance (along n) of a
+non-surface ring point from the chord midpoint, in units of the sag.
+
+Readings:
+  R1 Rule 2 passes for every pair edge (3.7 to 6.7 x resolution). The near distance is not the problem there.
+  R2 Validity fails for every pair edge (allowed move 0.08 to 0.87 x the sag).
+  R3 For 6 of 7 cyl edges and for today's edge the ring points are 4 to 16 sags away from the wall. The room
+     exists; the cells are skewed: an inner face of a ring tetrahedron passes close to the chord midpoint. The cell
+     height is not the limit. A larger cavity (the next cells) contains p.
+  R4 The tip edge 4298-24057 is different: a ring point is only 0.29 sag from the chord midpoint (along n). p would
+     pass that point. Only a move of that volume point first (or a cavity that removes it) makes room.
+  R5 The faces of the stalled fans are slivers: own smallest altitude 2.1 to 8.8 x resolution for the recovered
+     cyl faces (for example 66731,18126,66707: 2.1; 18372,69003,69063: 2.2; 69202,4250,69172: 2.3). They meet at
+     the same original points as the pair edges (18126, 4250, 18372, 18395, 4227, 4298). Today: 3.4 to 17.6.
+
+Would a sequence make the pair splits valid?
+  - Midpoint first, then move to the model: no gain. After a midpoint split the star of p has the same inner faces,
+    so the move meets the same constraint (same planes, same margin).
+  - Move/smooth the blocking volume point first: yes in principle for all 8 edges (R3, R4), but it needs a target
+    position for the volume point (a smoothing rule), and moving it changes other cells.
+  - Insert p into a cavity and re-tet it (the cells that p does not "see" join the cavity): yes for the 7 edges
+    with room (R3); for the tip edge only if the cavity may remove the blocking point (R4), which a simple
+    insertion cavity does not do.
+
+=====================================================================================================================
+3. DESIGN OPTIONS (at most two; general rules, no tuned factor)
+=====================================================================================================================
+OPTION 1 (main): visible-cavity insertion for surface splits refused by validity.
+  Rule. When the ring split of a surface edge is refused only because a new cell is not positive, try the same
+  point p in a cavity: start with the ring cells; for each boundary face of the cavity that p does not see
+  (exact orientation: p is not strictly on the inner side), add the cell behind that face, if it is an interior
+  face of this rank (never across a physical face or a rank-border face). Repeat until every boundary face is seen
+  from p (the cavity is star-shaped from p) or no cell can be added. Then connect p to every boundary face. Only the
+  two parent faces are cut in two (as now); any other physical face of an added cell stays a boundary face of the
+  cavity and must be seen from p like the others. All other split tests stay as they are
+  (rule 2, metric floor, entity, topology; exact positivity of every new cell). No factor: the stop rule is
+  "star-shaped or no admissible cell".
+  Why general: the same operator works for any point insertion whose ring cannot hold the point; it uses only exact
+  orientation and the existing physical and border marks.
+  Expected: the 7 pair edges with room (R3) split in pass 1 or 2. The fans (R5) then do not form, so most Near
+  faces do not appear. The tip edge (R4) stays (the blocking point is a vertex of the cavity boundary that p must
+  see; the cavity cannot remove a vertex).
+  Risks: (a) the cavity can grow along a thin near-wall layer and become large: memory and time (bound it by the
+  existing cell_limit / Fits test of SplitSurface, an existing limit, not a new factor); (b) new cells can be of
+  poor shape (the quality step and the census stay the gates); (c) every mode S path that runs surface splits
+  changes if enabled everywhere: enable it like QC1 / PORT1A in the closure branch only; (d) a large cavity near a
+  rank border is refused (border faces stop the growth), so some edges wait for the shifted passes.
+  Code: one new Mesh helper (cavity growth and re-tet with Prepare / ExactlyPositive / Commit), called from
+  SplitSurface at the validity refusal. Print-only counters: cavity tries, cavity cells (max), accepted, stopped at
+  a physical / border face.
+
+OPTION 2 (complement for Near): no flattening split beside a blocked chord edge.
+  Rule. In the distance step, when the chosen (error) edge of a face above the limit is refused, the other edges of
+  that face are not split in the same pass because of that face (they are not marked by its path). A split of a
+  non-error edge of such a face only moves the remaining error into a thinner face that keeps the same chord edge
+  (the GQC pairs, R5). The face waits for a later pass (shifted borders, or Option 1) or goes to the engine as one
+  larger face.
+  Why general: it removes a split whose only effect on the error is to make the face thinner; it uses only the
+  existing error-edge map and refusal set. No factor.
+  Expected: fewer slivers, fewer Near refusals in passes 2-4, and fewer (larger) out faces at the hand-over. It does
+  not by itself remove the error (the chord edge stays unsplit without Option 1).
+  Risks: other faces that needed that split for their own error (a shared non-error edge) now wait; the engine may
+  get more distance work (S could rise). Length-step splits (metric) are not changed.
+
+Recommended order: Option 1 first (it removes the error); Option 2 only if the census still shows many Near faces.
+
+=====================================================================================================================
+4. CHEAP PROTOTYPE AND GO RULE
+=====================================================================================================================
+Prototype (as GQA's: scratch switch, never committed): SU2_NATIVE_NEAR bit 1 = Option 1, bit 2 = Option 2, both
+ANDed with QC1's closure branch; the GQA census row stays on. Chain = N/GQA/gqa_chain.sh with the new apply script
+and labels (unit su2-near-<label>): per target 0, V, V, 0 (V = 1; then 3 once for attribution), today and cyl.
+About 1 h 15 min plus two builds. Variant 0 must give the PORT1A meshes (print-only check).
+The existing driver cannot measure Option 1 (the cavity test is new code). A cheaper first step: a print-only probe in SplitSurface at the validity refusal that runs the cavity growth
+WITHOUT committing and prints: grown cells, star-shaped yes/no, stop reason. One replay per target (~13 min) tells
+how many validity refusals Option 1 would turn into splits, with the meshes unchanged.
+Go rule (worst case of the two V runs):
+  - variant 0 meshes = PORT1A references; V runs valid and equal (two-run rule);
+  - H (engine geometry_bad at the first length_collapse_exit, sum over ranks) lower than variant 0 on BOTH targets
+    (today < 8, cyl < 47);
+  - U and S not higher than variant 0 (today 78 / 3, cyl 8690 / 3547);
+  - mean native time of V <= 1.05 x mean native time of variant 0 (same chain);
+  - report: census pass 4 (left, validity, near), cavity counters, largest cavity.
+
+=====================================================================================================================
+5. OPEN DOUBTS
+=====================================================================================================================
+D1 The split point p and the current volume ring are estimates (section 2, method). The probe of section 4 measures
+   them exactly.
+D2 The census attributes a face to the refusal of its chosen edge; which faces are the "validity 14" on cyl is
+   inferred (7 pair edges x 2 faces), not listed per face. The refusal counts per pass (cyl pass 4: 14 validity
+   tries) do not prove the pairing.
+D3 The non-pair faces (two new points) cannot be reconstructed from the P1 rows; R5 uses the recovered ones only.
+D4 Today's early Near is the metric floor (45 of 46 in pass 1). Its stalled faces at pass 4 are rule 2. The metric
+   floor is not studied further here.
