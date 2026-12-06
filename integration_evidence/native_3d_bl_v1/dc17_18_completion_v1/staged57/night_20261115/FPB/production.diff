@@ -1,0 +1,666 @@
+--- a/Common/include/adaptation/CNativeAffineReference.hpp
++++ b/Common/include/adaptation/CNativeAffineReference.hpp
+@@ -186,6 +186,10 @@
+   GeometryStats GeometryStatsSnapshot(bool reset=false)const;
+   /*! Start a new event-local geometry-need counter epoch without clearing legacy statistics or caches. */
+   void ResetGeometryNeedStats()const;
++  /*! FPB: bytes of the curved-search records that queries add outside the capped pools and memo: the facet-id
++   *  index, the facet bitmap, the event scope keys (kept until ResetGeometryNeedStats) and the resolution entries
++   *  (kept for the life of the authority). A caller charges their growth before later scratch. */
++  size_t RetainedSearchBytes()const;
+   void RecordSupportQuery(double seconds,size_t facets)const;
+   FacetStructure StructuralEstimate(Id facet)const;
+   void RecordDirectQuery(double seconds,size_t work,bool failed)const;
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+@@ -116,6 +116,18 @@
+                                       const std::vector<ModelShareBound>& joined, Certificates* complete_proof = nullptr) const;
+   /*! Mesh-to-model bounds for the given owned faces, in canonical entity-key order. */
+   std::vector<double> OwnedFaceReverseBounds(const std::vector<SurfaceFace>&,SU2NativeGeometry::AtlasBudget&)const;
++  /*! FPB: consecutive state-surface faces (canonical order) that one share proves together. */
++  static constexpr size_t ReverseProofChunk = 32;
++  /*! FPB: checks that each owned face is a state face of the same entity, then bounds one share of the state
++   *  surface: the face with canonical index i belongs to part (i / chunk) % parts. Each face gets the same query
++   *  and the same FP4 record as in OwnedFaceReverseBounds, so the MAX over all parts equals the MAX over a
++   *  complete owned partition. The result does not depend on the cell partition. */
++  std::vector<double> SharedFaceReverseBounds(const std::vector<SurfaceFace>& owned, SU2NativeGeometry::AtlasBudget&,
++                                              SU2NativeGeometry::ProofShare share,
++                                              size_t chunk = ReverseProofChunk) const;
++  /*! FPB: the marker limit of each entity, in the canonical entity-key order of the reverse bounds. The reverse proof
++   *  of an entity is complete exactly when its bound is finite, not negative and not above this limit. */
++  std::vector<double> EntityLimits() const;
+   const Entries& Records()const{return records;}
+   const std::map<Face,SurfaceFace>& Surface()const{return surface;}
+   const SU2NativeGeometry::BoundaryCoverage& Coverage()const{return coverage;}
+@@ -186,6 +198,13 @@
+   size_t CertificateLiveBytes(const SU2NativeGeometry::AtlasBudget&) const;
+   std::map<EntityKey, EntitySurface> CertificateSurfaces(SU2NativeGeometry::AtlasBudget&, bool complete,
+                                                        const std::vector<double>* reverse_bounds) const;
++  /*! The state face of an owned face; throws when it is missing or has another entity. */
++  const SurfaceFace& OwnedStateFace(const SurfaceFace& owned) const;
++  /*! The per-face reverse proof of both entry points (design FP4). `faces` is the number of faces that
++   *  `for_each_face(prove)` gives to `prove`; it sizes the certificate records. */
++  template <class ForEachFace>
++  std::vector<double> ReverseBounds(size_t faces, const ForEachFace& for_each_face,
++                                    SU2NativeGeometry::AtlasBudget&) const;
+   void ValidateEntityFeatures(SU2NativeGeometry::AtlasBudget&)const;
+   friend class Directory;
+   void Commit(Publication&& publication)noexcept;
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -2898,6 +2898,13 @@
+   std::lock_guard<std::mutex> lock(geometry_stats->mutex);auto& x=geometry_stats->value;
+   ++x.support_calls;x.support_facets+=facets;x.support_seconds+=seconds;
+ }
++size_t MappedFacetReference::RetainedSearchBytes() const {
++  if (!curved_search) return 0;
++  std::lock_guard<std::mutex> prepared(curved_search->prepared_mutex);
++  // The same per-entry estimate as CurvedSearch::Bytes for the resolution set.
++  const auto resolutions = transfer_memory::Mul(curved_search->facet_resolutions.size(), sizeof(uint64_t) + 4 * sizeof(void*));
++  return transfer_memory::Add(curved_search->NeedBytes(), resolutions);
++}
+ // Clear only counters whose lifetime is one adaptation event.
+ void MappedFacetReference::ResetGeometryNeedStats() const {
+   if (curved_search) {
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -547,9 +547,16 @@
+   if(candidates.empty())throw std::invalid_argument("Entity surface query lost its supporting geometry.");
+   return std::max(maximum,query(candidates));
+ }
+-std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
+-                                                                   AtlasBudget& budget) const {
+-  if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
++const SurfaceFace& BoundaryParameterState::OwnedStateFace(const SurfaceFace& owned) const {
++  // Use the accepted canonical ordering so partitioning cannot change query inputs.
++  const auto& face = surface.at(FaceKey(owned.v));
++  if (Entity(face.facet) != Entity(owned.facet)) throw std::invalid_argument("Owned face entity differs from state.");
++  return face;
++}
++
++template <class ForEachFace>
++std::vector<double> BoundaryParameterState::ReverseBounds(size_t faces, const ForEachFace& for_each_face,
++                                                          AtlasBudget& budget) const {
+   AtlasStorage storage(
+       &budget,
+       transfer_memory::Add(budget.caller_bytes, transfer_memory::Mul(geometry->Reference().Facets().size(), 256)),
+@@ -561,7 +568,7 @@
+   std::optional<AtlasStorage> certificate_storage;
+   if (certificates) {
+     const auto old_bytes = transfer_memory::Bytes(certificates->proof);
+-    const auto count = transfer_memory::Add(certificates->proof.size(), owned_faces.size());
++    const auto count = transfer_memory::Add(certificates->proof.size(), faces);
+     const auto live = transfer_memory::Add(budget.caller_bytes,
+         certificates->Bytes() - certificates->atlas_charged_bytes);
+     certificates->Reserve(certificates->proof, count, live, budget.maximum_bytes);
+@@ -570,15 +577,12 @@
+   }
+   std::map<EntityKey, double> bounds;
+   for (const auto& row : geometry->Reference().Facets()) bounds.emplace(Entity(row.first), 0);
+-  for (const auto& owned : owned_faces) {
+-    budget.CheckTime();
+-    // Use the accepted canonical ordering so partitioning cannot change query inputs.
+-    const auto& face = surface.at(FaceKey(owned.v));
++  // The bound of one state face; it reads only replicated state, so every rank gets the same value.
++  const auto prove = [&](const SurfaceFace& face) {
+     const auto entity = Entity(face.facet);
+-    if (entity != Entity(owned.facet)) throw std::invalid_argument("Owned face entity differs from state.");
+     auto& reverse = bounds.at(entity);
+     const double limit = MarkerTolerance(std::get<2>(entity), geometry_tolerance);
+-    if (geometry->ReferenceComponents() || reverse > limit) continue;
++    if (geometry->ReferenceComponents() || reverse > limit) return;
+     std::array<Point, 3> points;
+     std::array<SurfaceBinding, 3> bindings;
+     for (unsigned k = 0; k < 3; ++k) {
+@@ -608,12 +612,59 @@
+       certificates->proof.push_back({*key, first ? first->origin : cert::Origin::Proof, bound});
+     }
+     reverse = std::isfinite(bound) && bound >= 0 ? std::max(reverse, bound) : INFINITY;
+-  }
++  };
++  for_each_face(prove);
+   std::vector<double> result;
+   result.reserve(bounds.size());
+   for (const auto& row : bounds) result.push_back(row.second);
+   return result;
+ }
++
++std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
++                                                                   AtlasBudget& budget) const {
++  if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
++  return ReverseBounds(owned_faces.size(), [&](const auto& prove) {
++    for (const auto& owned : owned_faces) {
++      budget.CheckTime();
++      prove(OwnedStateFace(owned));
++    }
++  }, budget);
++}
++
++std::vector<double> BoundaryParameterState::SharedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
++    AtlasBudget& budget, ProofShare share, size_t chunk) const {
++  if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
++  if (share.parts == 0 || share.part >= share.parts || chunk == 0)
++    throw std::invalid_argument("Invalid reverse proof share.");
++  // The owned faces still prove that the cells carry state faces; the caller counts them for coverage.
++  for (const auto& owned : owned_faces) {
++    budget.CheckTime();
++    OwnedStateFace(owned);
++  }
++  // The state surface is the same on every rank, so the canonical index gives each face to exactly one part.
++  const auto mine = [&](size_t index) { return (index / chunk) % share.parts == share.part; };
++  size_t faces = 0;
++  for (size_t index = 0; index < surface.size(); ++index) faces += mine(index);
++  return ReverseBounds(faces, [&](const auto& prove) {
++    size_t index = 0;
++    for (const auto& row : surface) {
++      if (!mine(index++)) continue;
++      budget.CheckTime();
++      prove(row.second);
++    }
++  }, budget);
++}
++
++std::vector<double> BoundaryParameterState::EntityLimits() const {
++  std::set<EntityKey> entities;
++  for (const auto& row : geometry->Reference().Facets()) entities.insert(Entity(row.first));
++  std::vector<double> limits;
++  limits.reserve(entities.size());
++  // The limit that ReverseProofComplete and the reverse loop apply to each entity.
++  for (const auto& entity : entities) limits.push_back(MarkerTolerance(std::get<2>(entity), geometry_tolerance));
++  return limits;
++}
++
+ size_t BoundaryParameterState::CertificateLiveBytes(const AtlasBudget& budget) const {
+   const auto temporary = transfer_memory::Add(transfer_memory::Mul(surface.size(), 160),
+                                               transfer_memory::Mul(geometry->Reference().Facets().size(), 256));
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -386,6 +386,62 @@
+   return bounds;
+ }
+ 
++/*! FPB fast path (several ranks): each rank bounds a fixed share of the replicated state surface, so the reverse work
++ *  does not follow the cell partition. It makes the collective calls of ProveOwnedFaceReverse (one election, one SUM,
++ *  one MAX per entity). It returns true with the reduced bounds when every entity is complete. Otherwise it drops the
++ *  FP4 records of the share and the FP4 hold and returns false; the caller then runs ProveOwnedFaceReverse unchanged.
++ *  The owned-face storage and the retained-search hold stay charged on both paths until the proof ends. */
++bool ProveSharedFaceReverse(World& world, const Owned& working, const BoundaryParameterState& state,
++    SU2NativeGeometry::AtlasBudget& budget, EngineStats& stats, std::vector<SurfaceFace>& faces,
++    std::optional<ProofStorage>& storage, std::optional<ProofStorage>& retained_hold,
++    std::optional<ProofStorage>& certificate_hold, std::vector<double>& bounds) {
++  auto* event = ::SU2Native3D::geometry_certificates::active;
++  size_t first_record = 0;
++  std::vector<double> limits;
++  CLocalFailure failure;
++  try {
++    // The owned-face storage of ProveOwnedFaceReverse, plus the entity limits.
++    storage.emplace(budget, transfer_memory::Add(transfer_memory::Mul(working.size(), 8 * sizeof(SurfaceFace)),
++        transfer_memory::Mul(state.Geometry().Reference().Facets().size(), 3 * sizeof(double))));
++    for (const auto& row : working) {
++      const auto cell_faces = Faces(row.second.cell);
++      for (unsigned i = 0; i < 4; ++i)
++        if (row.second.physical[i].present) faces.push_back({cell_faces[i], row.second.physical[i].facet});
++    }
++    // Everything that the branch below reads is prepared here, inside the elected block.
++    limits = state.EntityLimits();
++    if (event) first_record = event->proof.size();
++    const auto retained_before = state.Geometry().RetainedSearchBytes();
++    bounds = state.SharedFaceReverseBounds(faces, budget,
++                                           {static_cast<unsigned>(world.rank), static_cast<unsigned>(world.size)});
++    if (bounds.size() != limits.size()) throw std::logic_error("Reverse bounds and entity limits differ in size.");
++    // The share leaves scope keys and resolution entries in the authority: charge their growth to the proof end.
++    const auto retained = state.Geometry().RetainedSearchBytes();
++    retained_hold.emplace(budget, retained > retained_before ? retained - retained_before : 0);
++    // The certificate records keep their capacity through the forward proof, so they stay charged (design FP4).
++    if (event && event->eligible) certificate_hold.emplace(budget, event->ProofHoldBytes());
++  } catch (const std::exception& error) {
++    failure.Set(2, 0, error.what());
++  }
++  const auto elected = world.elect(failure);
++  if (elected.any) throw std::runtime_error(elected.message);
++  stats.final_proof_faces = faces.size();
++  stats.final_proof_surface_faces = state.Surface().size();
++  if (world.reduce(uint64_t(faces.size()), CPassiveComm::Op::SUM) != state.Surface().size())
++    throw std::runtime_error("Owned wall-face proof does not cover the complete working surface exactly once.");
++  for (auto& bound : bounds) bound = world.reduce(bound, CPassiveComm::Op::MAX);
++  // Nonthrowing from here on. Every rank has the same reduced bounds and limits, so every rank takes the same branch.
++  bool complete = true;
++  for (size_t i = 0; i < bounds.size(); ++i)
++    complete = complete && ::SU2Native3D::geometry_certificates::Qualified(bounds[i], limits[i]);
++  if (complete) return true;
++  // An entity is over its limit: the owner path decides, with the records that HEAD writes.
++  certificate_hold.reset();
++  if (event && first_record < event->proof.size())
++    event->proof.erase(event->proof.begin() + static_cast<std::ptrdiff_t>(first_record), event->proof.end());
++  return false;
++}
++
+ void PrintFinalProof(const FinalProofReport& report, int rank, double tolerance);
+ 
+ FinalProofReport ProveOwnedSurface(World& world, const Owned& working, const PlanarReference& geometry,
+@@ -393,10 +449,17 @@
+   using Clock = std::chrono::steady_clock;
+   const auto start = timings ? Clock::now() : Clock::time_point{};
+   const auto& state = *geometry.Parameters();
+-  std::vector<SurfaceFace> faces;
++  // FPB: the holds are declared in the order in which they are taken (fast path, then the owner path of the
++  // fallback), so they unwind last in, first out on both paths.
++  std::vector<SurfaceFace> shared_faces, faces;
++  std::optional<ProofStorage> shared_storage;
++  std::optional<ProofStorage> retained_hold;
+   std::optional<ProofStorage> storage;
+   std::optional<ProofStorage> certificate_hold;
+-  const auto bounds = ProveOwnedFaceReverse(world, working, state, budget, stats, faces, storage, certificate_hold);
++  std::vector<double> bounds;
++  const bool fast = world.size > 1 && ProveSharedFaceReverse(world, working, state, budget, stats, shared_faces,
++                                                             shared_storage, retained_hold, certificate_hold, bounds);
++  if (!fast) bounds = ProveOwnedFaceReverse(world, working, state, budget, stats, faces, storage, certificate_hold);
+   const bool shared = world.size > 1 && state.ReverseProofComplete(bounds);
+   FinalProofReport report;
+   if (timings) {
+--- a/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
+@@ -1688,3 +1688,403 @@
+   if (!world.rank) std::cout << "FP4_FIXTURE mpi reused=" << second.proof_reused << '\n';
+ }
+ 
++
++namespace {
++namespace fpb_cert = SU2Native3D::geometry_certificates;
++using FPBRecord = std::pair<fpb_cert::Key, uint64_t>;
++using FPBFaces = std::vector<SU2Native3D::SurfaceFace>;
++using FPBCertificates = SU2Native3D::BoundaryParameterState::Certificates;
++
++/*! FPB: a contiguous block of the skin, as a spatial cell partition gives it. */
++FPBFaces FPBBlock(const FPBFaces& skin, unsigned part, unsigned parts) {
++  const auto first = skin.begin() + skin.size() * part / parts;
++  const auto last = skin.begin() + skin.size() * (part + 1) / parts;
++  return {first, last};
++}
++
++/*! FPB: the number of faces that the share rule gives to one part. */
++size_t FPBShareFaces(size_t faces, unsigned part, unsigned parts, size_t chunk) {
++  size_t count = 0;
++  for (size_t index = 0; index < faces; ++index) count += (index / chunk) % parts == part;
++  return count;
++}
++
++/*! FPB: proof records as sorted keys and bound bits (the gathered FP4 snapshot does not keep the record order). */
++std::vector<FPBRecord> FPBRecords(std::vector<fpb_cert::Record> records) {
++  fpb_cert::SortProof(records);
++  std::vector<FPBRecord> rows;
++  for (const auto& record : records) rows.emplace_back(record.key, fpb_cert::Bits(record.bound));
++  return rows;
++}
++
++/*! FPB: the entity-wise MAX of rank-local bounds, as the engine's reduction gives it. */
++std::vector<double> FPBMax(const std::vector<std::vector<double>>& local) {
++  auto result = local.front();
++  for (const auto& bounds : local) {
++    REQUIRE(bounds.size() == result.size());
++    for (size_t i = 0; i < bounds.size(); ++i) result[i] = std::max(result[i], bounds[i]);
++  }
++  return result;
++}
++
++/*! FPB: the fast-path completeness test of the engine: nonthrowing comparisons with the entity limits. */
++bool FPBComplete(const std::vector<double>& bounds, const std::vector<double>& limits) {
++  REQUIRE(bounds.size() == limits.size());
++  bool complete = true;
++  for (size_t i = 0; i < bounds.size(); ++i) complete = complete && fpb_cert::Qualified(bounds[i], limits[i]);
++  return complete;
++}
++
++/*! FPB: the complete two-sided certificates of a bound vector (the forward proof of the engine). */
++FPBCertificates FPBCertify(const SU2Native3D::BoundaryParameterState& state, const std::vector<double>& bounds) {
++  auto budget = BackendBudget();
++  FPBCertificates proof;
++  state.GeometryCertificates(budget, true, &bounds, &proof);
++  return proof;
++}
++
++bool FPBAccepted(const FPBCertificates& proof) {
++  bool accepted = !proof.empty();
++  for (const auto& row : proof) accepted = accepted && row.second.within_tolerance;
++  return accepted;
++}
++
++/*! FPB: one simulated rank with its own fixture, so its geometry caches are independent of every other rank.
++ *  As in the TOL1 and FP4 tests, the fixture is built before a marker list is set and the stage starts after. */
++struct FPBRank {
++  MarkerAtlasFixture fixture;
++  FP4Cert event;
++  FPBFaces owned;
++  FPBRank(double strict, unsigned part, unsigned parts)
++      : fixture(strict), event(0, static_cast<int>(part), true), owned(FPBBlock(fixture.skin, part, parts)) {}
++  void Start() { StartFP4Stage(event, *fixture.state); }
++};
++using FPBRanks = std::vector<std::unique_ptr<FPBRank>>;
++
++FPBRanks FPBMakeRanks(double strict, unsigned parts) {
++  FPBRanks ranks;
++  for (unsigned part = 0; part < parts; ++part) ranks.push_back(std::make_unique<FPBRank>(strict, part, parts));
++  return ranks;
++}
++
++void FPBStart(FPBRanks& ranks) {
++  for (auto& rank : ranks) rank->Start();
++}
++
++std::vector<FPBRecord> FPBAllRecords(const FPBRanks& ranks) {
++  std::vector<fpb_cert::Record> records;
++  for (const auto& rank : ranks) records.insert(records.end(), rank->event.proof.begin(), rank->event.proof.end());
++  return FPBRecords(records);
++}
++
++/*! FPB: the owner path (ProveOwnedFaceReverse: each rank proves its owned faces), reduced. */
++std::vector<double> FPBOwnerProof(FPBRanks& ranks) {
++  std::vector<std::vector<double>> local;
++  for (auto& rank : ranks) local.push_back(FP4Reverse(rank->event, *rank->fixture.state, rank->owned));
++  return FPBMax(local);
++}
++
++/*! FPB: the engine sequence of ProveSharedFaceReverse, simulated rank by rank: the shares, the MAX, the completeness
++ *  test. When it fails, the share records are dropped on every rank and the owner path runs as in HEAD. */
++struct FPBSharedResult {
++  std::vector<double> bounds;
++  bool fallback = false;
++  std::vector<FPBRecord> raw;  // the share records before the fallback dropped them
++};
++
++FPBSharedResult FPBSharedProof(FPBRanks& ranks, size_t chunk) {
++  const auto parts = static_cast<unsigned>(ranks.size());
++  const auto& state = *ranks.front()->fixture.state;
++  std::vector<std::vector<double>> local;
++  std::vector<size_t> first_record;
++  for (unsigned part = 0; part < parts; ++part) {
++    auto& rank = *ranks[part];
++    auto budget = BackendBudget();
++    fpb_cert::ScopedValue<fpb_cert::Event*> bind(fpb_cert::active, &rank.event);
++    first_record.push_back(rank.event.proof.size());
++    local.push_back(rank.fixture.state->SharedFaceReverseBounds(rank.owned, budget, {part, parts}, chunk));
++  }
++  FPBSharedResult result;
++  result.raw = FPBAllRecords(ranks);
++  const auto reduced = FPBMax(local);
++  const bool complete = FPBComplete(reduced, state.EntityLimits());
++  // The fast-path test makes the decision of HEAD's ReverseProofComplete.
++  CHECK(complete == state.ReverseProofComplete(reduced));
++  if (complete) {
++    // No rank stops early: each rank computes exactly its share.
++    for (unsigned part = 0; part < parts; ++part)
++      CHECK(ranks[part]->event.proof_computed == FPBShareFaces(ranks[part]->fixture.skin.size(), part, parts, chunk));
++    result.bounds = reduced;
++    return result;
++  }
++  result.fallback = true;
++  for (unsigned part = 0; part < parts; ++part) {
++    auto& proof = ranks[part]->event.proof;
++    proof.erase(proof.begin() + static_cast<std::ptrdiff_t>(first_record[part]), proof.end());
++  }
++  result.bounds = FPBOwnerProof(ranks);
++  return result;
++}
++
++/*! FPB: the next event on an unused fixture `next` with `records` as the previous snapshot: the owner-path reverse
++ *  proof of the whole skin, as bound bits and the number of reused faces. */
++std::pair<std::vector<uint64_t>, size_t> FPBNextEvent(const std::vector<FPBRecord>& records,
++                                                      const MarkerAtlasFixture& next) {
++  const auto& state = *next.state;
++  FP4Cert stage(0, 0, true);
++  StartFP4Stage(stage, state);
++  auto snapshot = std::make_shared<fpb_cert::Snapshot>();
++  for (const auto& row : records) {
++    double bound;
++    std::memcpy(&bound, &row.second, sizeof(bound));
++    snapshot->records.push_back({row.first, fpb_cert::Origin::Proof, bound});
++  }
++  fpb_cert::SortProof(snapshot->records);
++  snapshot->authority = state.Authority();
++  snapshot->policy = stage.stage_policy;
++  snapshot->policy_hint = stage.policy_hint;
++  FP4Cert event(0, 0, true);
++  StartFP4Stage(event, state, snapshot);
++  REQUIRE(event.use_previous);
++  const auto bounds = FP4Reverse(event, state, next.skin);
++  return {FP4Bits(bounds), event.proof_reused};
++}
++
++/*! FPB [P2-2]: the first scalar limit of a ladder where the owner-path reverse proof of the box is incomplete (a
++ *  face-local bound is above the limit) while the complete two-sided proof accepts every entity; 0 when no rung does.
++ *  The ladder brackets the bowed bottom face (about 0.0067 from the flat mesh face at its centroid). */
++double FPBAcceptedFallbackLimit() {
++  for (const double limit : {.02, .015, .012, .01, .009, .008, .0075, .007, .0068, .0065, .006, .005, .003, .001}) {
++    MarkerAtlasFixture fixture(limit);
++    FP4Cert event(0, 0, true);
++    StartFP4Stage(event, *fixture.state);
++    const auto bounds = FP4Reverse(event, *fixture.state, fixture.skin);
++    if (fixture.state->ReverseProofComplete(bounds)) continue;
++    try {
++      if (FPBAccepted(FPBCertify(*fixture.state, bounds))) return limit;
++    } catch (const std::exception&) {
++      // A rung whose two-sided proof exceeds the fixture budget is not an accepted fallback.
++    }
++  }
++  return 0;
++}
++
++/*! FPB: the fallback of the shared path against the pure owner path on separate fixtures at one scalar limit. */
++void FPBCheckFallback(double limit, unsigned parts, size_t chunk, bool accepted) {
++  auto owners = FPBMakeRanks(limit, parts), shares = FPBMakeRanks(limit, parts);
++  MarkerAtlasFixture next_owner(limit), next_share(limit);
++  FPBStart(owners);
++  FPBStart(shares);
++  const auto expected = FPBOwnerProof(owners);
++  const auto& owner_state = *owners.front()->fixture.state;
++  REQUIRE_FALSE(owner_state.ReverseProofComplete(expected));
++  const auto actual = FPBSharedProof(shares, chunk);
++  CHECK(actual.fallback);
++  CHECK(FP4Bits(actual.bounds) == FP4Bits(expected));
++  const auto owner_records = FPBAllRecords(owners), share_records = FPBAllRecords(shares);
++  CHECK((share_records == owner_records));
++  // The case matters: the raw share records differ from the owner records (the early stop moved).
++  if (chunk == 1) CHECK_FALSE((actual.raw == owner_records));
++  // The same verdict and certificates from the complete two-sided proof.
++  const auto owner_proof = FPBCertify(owner_state, expected);
++  const auto share_proof = FPBCertify(*shares.front()->fixture.state, actual.bounds);
++  CheckProofCertificates(share_proof, owner_proof);
++  CHECK(FPBAccepted(owner_proof) == accepted);
++  CHECK(FPBAccepted(share_proof) == accepted);
++  // Only an accepted event publishes its snapshot; the next event reuses the same faces with the same bounds.
++  if (!accepted) return;
++  const auto from_owner = FPBNextEvent(owner_records, next_owner);
++  const auto from_share = FPBNextEvent(share_records, next_share);
++  CHECK(from_share.first == from_owner.first);
++  CHECK(from_share.second == from_owner.second);
++  CHECK(from_owner.second > 0);
++}
++}  // namespace
++
++TEST_CASE("FPB shares give the owner-path bounds and records with independent caches", "[.][FPB][serial]") {
++  using namespace SU2Native3D;
++  constexpr double strict = 1e-4, loose = .02;
++  const unsigned parts = GENERATE(1u, 2u, 3u, 4u, 6u);
++  const size_t chunk = GENERATE(size_t(1), size_t(2), BoundaryParameterState::ReverseProofChunk);
++  auto owners = FPBMakeRanks(strict, parts), shares = FPBMakeRanks(strict, parts);
++  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
++  fpb_cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
++  FPBStart(owners);
++  FPBStart(shares);
++  REQUIRE(owners.front()->fixture.state->Surface().size() == owners.front()->fixture.skin.size());
++
++  const auto expected = FPBOwnerProof(owners);
++  REQUIRE(owners.front()->fixture.state->ReverseProofComplete(expected));
++  const auto actual = FPBSharedProof(shares, chunk);
++  CHECK_FALSE(actual.fallback);
++  CHECK(FP4Bits(actual.bounds) == FP4Bits(expected));
++  const auto records = FPBAllRecords(shares);
++  CHECK(records.size() == shares.front()->fixture.skin.size());
++  CHECK((records == FPBAllRecords(owners)));
++}
++
++TEST_CASE("FPB an accepted two-sided fallback publishes the owner-path records", "[.][FPB][serial]") {
++  // [P2-2] Production publishes a snapshot only for an accepted event, so the fallback is checked on a limit where
++  // the face-local proof fails and the two-sided proof accepts.
++  static const double limit = FPBAcceptedFallbackLimit();
++  std::cout << "FPB_FIXTURE accepted_fallback_limit=" << limit << '\n';
++  INFO("No ladder rung gives an accepted two-sided fallback on the box: R3 fixture work (FPB_PLAN.md 7.2).");
++  REQUIRE(limit > 0);
++  const unsigned parts = GENERATE(2u, 4u);
++  const size_t chunk = GENERATE(size_t(1), SU2Native3D::BoundaryParameterState::ReverseProofChunk);
++  FPBCheckFallback(limit, parts, chunk, true);
++}
++
++TEST_CASE("FPB a rejected proof takes the same fallback", "[.][FPB][serial]") {
++  // Scalar 1e-4: the bowed bottom face fails the face-local and the two-sided proof.
++  const unsigned parts = GENERATE(2u, 4u);
++  FPBCheckFallback(1e-4, parts, 1, false);
++}
++
++TEST_CASE("FPB checks owned faces, shares and entity limits", "[.][FPB][serial]") {
++  using namespace SU2Native3D;
++  MarkerAtlasFixture fixture(1e-4);
++  const auto& state = *fixture.state;
++  const auto& skin = fixture.skin;
++  auto budget = BackendBudget();
++
++  // A face that the state does not hold, or a face whose entity differs from the state face, throws.
++  SurfaceFace missing = skin.front();
++  Id largest = 0;
++  for (const auto& face : skin)
++    for (const auto id : face.v) largest = std::max(largest, id);
++  missing.v = {largest + 1, largest + 2, largest + 3};
++  CHECK_THROWS_AS(state.SharedFaceReverseBounds({missing}, budget, {0, 2}), std::out_of_range);
++  const auto other = std::find_if(skin.begin(), skin.end(), [&](const SurfaceFace& face) {
++    return state.Entity(face.facet) != state.Entity(skin.front().facet);
++  });
++  REQUIRE(other != skin.end());
++  SurfaceFace moved = skin.front();
++  moved.facet = other->facet;
++  CHECK_THROWS_AS(state.SharedFaceReverseBounds({moved}, budget, {0, 2}), std::invalid_argument);
++  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {2, 2}), std::invalid_argument);
++  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {0, 0}), std::invalid_argument);
++  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {0, 2}, 0), std::invalid_argument);
++  // One limit per reverse bound, in the same order; the scalar limit without a marker list.
++  const auto bounds = state.SharedFaceReverseBounds(skin, budget, {0, 1});
++  const auto limits = state.EntityLimits();
++  REQUIRE(limits.size() == bounds.size());
++  for (const auto limit : limits) CHECK(limit == state.GeometryTolerance());
++}
++
++TEST_CASE("FPB the retained search charge is kept through the fallback", "[.][FPB][serial]") {
++  using namespace SU2Native3D;
++  // [P2-3] Three identical fixtures run the same share, so their caches agree. The engine keeps the retained growth
++  // G of the share charged while the owner path of the fallback runs. With a ceiling of P + G - 1, where P is the
++  // owner-path peak without the charge, the charged run must refuse and the uncharged run fits. The engine statement
++  // order (the hold is not released before ProveOwnedFaceReverse) is checked in the plan, section 2.4.
++  auto share = [](MarkerAtlasFixture& fixture) {
++    fixture.authority->ResetGeometryNeedStats();
++    const auto before = fixture.authority->RetainedSearchBytes();
++    auto budget = BackendBudget();
++    fixture.state->SharedFaceReverseBounds(fixture.skin, budget, {0, 1}, 1);
++    CHECK(budget.caller_bytes == 0);
++    return fixture.authority->RetainedSearchBytes() - before;
++  };
++  MarkerAtlasFixture measured(1e-4), charged(1e-4), uncharged(1e-4);
++  const auto growth = share(measured);
++  REQUIRE(share(charged) == growth);
++  REQUIRE(share(uncharged) == growth);
++  std::cout << "FPB_FIXTURE retained_growth=" << growth << '\n';
++  REQUIRE(growth > 0);
++
++  auto free_budget = BackendBudget();
++  const auto reference = measured.state->OwnedFaceReverseBounds(measured.skin, free_budget);
++  const auto peak = free_budget.peak_bytes;
++  REQUIRE(peak > 0);
++
++  // A refusal is a storage exception or a refused face query (its bound is then not the reference bound).
++  auto with_charge = BackendBudget();
++  with_charge.caller_bytes = growth;
++  with_charge.maximum_bytes = peak + growth - 1;
++  bool refused = false;
++  try {
++    refused = FP4Bits(charged.state->OwnedFaceReverseBounds(charged.skin, with_charge)) != FP4Bits(reference);
++  } catch (const std::length_error&) {
++    refused = true;
++  }
++  CHECK(refused);
++  CHECK(with_charge.caller_bytes == growth);
++
++  auto without_charge = BackendBudget();
++  without_charge.maximum_bytes = peak + growth - 1;
++  const auto fitted = uncharged.state->OwnedFaceReverseBounds(uncharged.skin, without_charge);
++  CHECK(FP4Bits(fitted) == FP4Bits(reference));
++}
++
++TEST_CASE("FPB ranks prove shares with the owner-path verdict, records and reuse", "[.][FPB][mpi]") {
++  using namespace SU2Native3D;
++  World world;
++  REQUIRE(world.size >= 2);
++  const auto rank = static_cast<unsigned>(world.rank), size = static_cast<unsigned>(world.size);
++  constexpr double strict = 1e-4, loose = .02;
++  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
++  auto reduce = [&](std::vector<double> bounds) {
++    for (auto& bound : bounds) bound = world.reduce(bound, CPassiveComm::Op::MAX);
++    return bounds;
++  };
++  // Every rank computes the same ladder (no collective call).
++  const double accepted_limit = FPBAcceptedFallbackLimit();
++  if (!world.rank) std::cout << "FPB_FIXTURE mpi accepted_fallback_limit=" << accepted_limit << '\n';
++
++  struct Case { double limit; bool marker_list, complete, accepted; };
++  std::vector<Case> cases{{strict, true, true, true}, {strict, false, false, false}};
++  if (accepted_limit > 0) cases.push_back({accepted_limit, false, false, true});
++  for (const auto& test : cases) {
++    for (const size_t chunk : {size_t(1), BoundaryParameterState::ReverseProofChunk}) {
++      // Separate fixtures, so the owner path, the share path and the next events do not share geometry caches.
++      FPBRank owner(test.limit, rank, size), share(test.limit, rank, size);
++      MarkerAtlasFixture next_owner(test.limit), next_share(test.limit);
++      fpb_cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance,
++                                                                     test.marker_list ? &tolerances : nullptr);
++      owner.Start();
++      share.Start();
++      const auto expected = reduce(FP4Reverse(owner.event, *owner.fixture.state, owner.owned));
++
++      // The engine sequence: share, MAX, completeness test; on failure drop the share records and run the owner path.
++      std::vector<double> actual;
++      {
++        auto budget = BackendBudget();
++        fpb_cert::ScopedValue<fpb_cert::Event*> bind(fpb_cert::active, &share.event);
++        actual = reduce(share.fixture.state->SharedFaceReverseBounds(share.owned, budget, {rank, size}, chunk));
++      }
++      const bool complete = FPBComplete(actual, share.fixture.state->EntityLimits());
++      CHECK(complete == test.complete);
++      if (complete) {
++        CHECK(share.event.proof_computed == FPBShareFaces(share.fixture.skin.size(), rank, size, chunk));
++      } else {
++        share.event.proof.clear();
++        actual = reduce(FP4Reverse(share.event, *share.fixture.state, share.owned));
++      }
++      CHECK(FP4Bits(actual) == FP4Bits(expected));
++      CHECK(owner.fixture.state->ReverseProofComplete(expected) == test.complete);
++
++      // The gathered FP4 snapshots (the next event's reuse source) hold the same keys and bounds.
++      REQUIRE(owner.event.Gather(world, *owner.fixture.state, 0, SIZE_MAX).empty());
++      REQUIRE(share.event.Gather(world, *share.fixture.state, 0, SIZE_MAX).empty());
++      REQUIRE(owner.event.pending);
++      REQUIRE(share.event.pending);
++      const auto owner_records = FPBRecords(owner.event.pending->records);
++      const auto share_records = FPBRecords(share.event.pending->records);
++      CHECK((share_records == owner_records));
++
++      // The complete entity certificates from both bound vectors are identical, with the expected verdict.
++      const auto owner_proof = FPBCertify(*owner.fixture.state, expected);
++      const auto share_proof = FPBCertify(*share.fixture.state, actual);
++      CheckProofCertificates(share_proof, owner_proof);
++      CHECK(FPBAccepted(owner_proof) == test.accepted);
++
++      // The next event reuses the same faces from either snapshot.
++      const auto from_owner = FPBNextEvent(owner_records, next_owner);
++      const auto from_share = FPBNextEvent(share_records, next_share);
++      CHECK(from_share.first == from_owner.first);
++      CHECK(from_share.second == from_owner.second);
++    }
++  }
++  if (!world.rank) std::cout << "FPB_FIXTURE mpi ranks=" << world.size << '\n';
++}

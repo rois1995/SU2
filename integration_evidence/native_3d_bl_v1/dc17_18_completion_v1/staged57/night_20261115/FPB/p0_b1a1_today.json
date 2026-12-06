@@ -1,0 +1,147 @@
+{
+ "block": 1,
+ "attempt": 1,
+ "target": "today",
+ "candidates": {
+  "1": {
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FPB/run_p0_b1a1_today_k1",
+   "complete": true,
+   "mesh": "3ef2a8ae6d40",
+   "reverse": 115.699531265,
+   "reverse_by_rank": {
+    "0": 115.699480594,
+    "1": 115.699293834,
+    "2": 115.699253127,
+    "3": 115.699456962,
+    "4": 115.699531265,
+    "5": 115.699060295
+   },
+   "fast": 6,
+   "fallback": 0,
+   "job_sum": 9346281472,
+   "memory_ok": true,
+   "coverage_ok": true,
+   "coverage": {
+    "0": 0.9979191639581693,
+    "1": 0.997903261585353,
+    "2": 0.9974746847696463,
+    "3": 0.9966767655181067,
+    "4": 0.9979125557892484,
+    "5": 0.9979577231980777
+   },
+   "identity": true,
+   "complete_records": true,
+   "election_delta": {
+    "0": [
+     0
+    ],
+    "1": [
+     0
+    ],
+    "2": [
+     0
+    ],
+    "3": [
+     0
+    ],
+    "4": [
+     0
+    ],
+    "5": [
+     0
+    ]
+   },
+   "no_fallback": true,
+   "rule81_outside": [
+    "NATIVE3D_DETAIL[stage=reassessment].native_bound",
+    "NATIVE3D_DETAIL[stage=refine].native_bound",
+    "NATIVE3D_DETAIL[stage=return].native_bound"
+   ],
+   "rule81_ok": false,
+   "time_ok": false,
+   "pass": false
+  },
+  "32": {
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FPB/run_p0_b1a1_today_k32",
+   "complete": true,
+   "mesh": "3ef2a8ae6d40",
+   "reverse": 79.369685498,
+   "reverse_by_rank": {
+    "0": 79.369314089,
+    "1": 79.369269157,
+    "2": 79.369289061,
+    "3": 79.369261584,
+    "4": 79.369685498,
+    "5": 79.369353401
+   },
+   "fast": 6,
+   "fallback": 0,
+   "job_sum": 9345622016,
+   "memory_ok": true,
+   "coverage_ok": true,
+   "coverage": {
+    "0": 0.9977161875225169,
+    "1": 0.9976888731536852,
+    "2": 0.9972282374363551,
+    "3": 0.9963421012713305,
+    "4": 0.9977388537797508,
+    "5": 0.9977878158894169
+   },
+   "identity": true,
+   "complete_records": true,
+   "election_delta": {
+    "0": [
+     0
+    ],
+    "1": [
+     0
+    ],
+    "2": [
+     0
+    ],
+    "3": [
+     0
+    ],
+    "4": [
+     0
+    ],
+    "5": [
+     0
+    ]
+   },
+   "no_fallback": true,
+   "rule81_outside": [
+    "NATIVE3D_DETAIL[stage=reassessment].native_bound",
+    "NATIVE3D_DETAIL[stage=refine].native_bound",
+    "NATIVE3D_DETAIL[stage=return].native_bound"
+   ],
+   "rule81_ok": false,
+   "time_ok": false,
+   "pass": false
+  }
+ },
+ "controls": [
+  {
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FPB/run_p0_b1a1_today_c1",
+   "complete": true,
+   "mesh": "3ef2a8ae6d40",
+   "reverse": 38.28958415,
+   "fast": 0,
+   "fallback": 0
+  },
+  {
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FPB/run_p0_b1a1_today_c2",
+   "complete": true,
+   "mesh": "3ef2a8ae6d40",
+   "reverse": 38.291590643,
+   "fast": 0,
+   "fallback": 0
+  }
+ ],
+ "control_spread": 5.240310242429499e-05,
+ "rule81_control_noise": [
+  "NATIVE3D_STAGE[stage=exit].job_peak_rss_lower"
+ ],
+ "limit": 23.7,
+ "status": "usable"
+}

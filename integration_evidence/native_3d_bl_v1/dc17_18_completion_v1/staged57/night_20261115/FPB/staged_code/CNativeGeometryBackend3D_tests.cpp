@@ -1,0 +1,2090 @@
+/*!
+ * \file CNativeGeometryBackend3D_tests.cpp
+ * \brief Existing cubic authority exercised through immutable geometry queries.
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+#include "catch.hpp"
+#include "../../../Common/include/adaptation/CNativeGeometryBackend3D.hpp"
+#include "../../../Common/include/adaptation/CNativeCurvedReference.hpp"
+#include "../../../Common/include/adaptation/CNativeBoundary3D.hpp"
+#include "../../../Common/include/adaptation/CNativeDistributed3D.hpp"
+#include "../../../Common/include/adaptation/CNativeReferenceIO3D.hpp"
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <cfenv>
+#include <fstream>
+#include <iomanip>
+#if defined(__SSE2__)
+#include <xmmintrin.h>
+#endif
+using namespace SU2NativeGeometry;
+namespace {
+AtlasBudget BackendBudget(){return {size_t(1)<<22,size_t(1)<<28,4096};}
+struct BackendFixture {
+  std::vector<SU2Native3D::Facet> facets;
+  std::shared_ptr<const SU2Native3D::PlanarReference> reference;
+  std::shared_ptr<MappedFacetReference> geometry;
+  MobilityPolicy policy;
+  explicit BackendFixture(bool second_body=false,bool cubic=true,bool shear=false) {
+    using namespace SU2Native3D;
+    const std::array<Face,12> faces{{{0,2,3},{0,3,1},{4,5,7},{4,7,6},{0,4,6},{0,6,2},{1,3,7},{1,7,5},{0,1,5},{0,5,4},{2,6,7},{2,7,3}}};
+    for(unsigned body=0;body<(second_body?2u:1u);++body){std::array<Node,8> nodes;
+      for(unsigned i=0;i<8;++i)nodes[i]={100*body+i,{double(i&1)+10*body,double((i>>1)&1),double((i>>2)&1)}};
+      if(shear)for(auto& node:nodes)node.p.y+=.37*node.p.x+.61*node.p.z;
+      for(unsigned i=0;i<faces.size();++i){const auto& f=faces[i];facets.push_back({100*body+i,0,{nodes[f[0]],nodes[f[1]],nodes[f[2]]}});}}
+    reference=std::make_shared<PlanarReference>(facets);MappedFacetReference::CurvedNets nets;std::map<Id,double> errors;
+    const unsigned power[10][3]={{3,0,0},{0,3,0},{0,0,3},{2,1,0},{1,2,0},{0,2,1},{0,1,2},{1,0,2},{2,0,1},{1,1,1}};
+    for(const auto& f:facets){errors.emplace(f.id,1e-12);if(!cubic)continue;auto& net=nets[f.id];
+      for(unsigned q=0;q<10;++q){long double x=0,y=0,z=0;for(unsigned k=0;k<3;++k){x+=power[q][k]*(long double)f.v[k].p.x;y+=power[q][k]*(long double)f.v[k].p.y;z+=power[q][k]*(long double)f.v[k].p.z;}net[q]={double(x/3),double(y/3),double(z/3)};}
+      if(f.id%100<2)net[9].z-=.03;
+    }
+    geometry=std::make_shared<MappedFacetReference>(reference,errors,57,SIZE_MAX,false,nets);
+    auto budget=BackendBudget();std::string reason;REQUIRE(geometry->BuildMobilityPolicy(60,{{0,2}},policy,budget,reason));
+  }
+};
+}
+TEST_CASE("Native backend shares sided cubic differentials and separates physical support", "[NativeGeometryBackend3D]") {
+  BackendFixture fixture;NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);auto budget=BackendBudget();std::string reason;
+  const auto binding=fixture.geometry->FacetPoint(0,.25,.25);GeometryEvaluation position,sided;
+  REQUIRE(backend.Evaluate(binding,std::nullopt,position,budget,reason));CHECK_FALSE(position.differential_available);
+  REQUIRE(backend.AssociationValid(binding,position.point,reason));REQUIRE(backend.Evaluate(binding,0,sided,budget,reason));
+  CHECK(sided.differential_available);CHECK(sided.normal.z<0);CHECK(std::abs(sided.curvature1)+std::abs(sided.curvature2)>0);
+  const auto closest=fixture.geometry->ClosestCurved(0,position.point,1e-8,16384);
+  CHECK(sided.normal.x==closest.normal.x);CHECK(sided.normal.y==closest.normal.y);CHECK(sided.normal.z==closest.normal.z);
+  CHECK(sided.curvature1==closest.curvature1);CHECK(sided.curvature2==closest.curvature2);
+  const auto seam=fixture.geometry->EdgePoint({0,3},.5);GeometrySupport support;
+  REQUIRE(backend.Support(seam,0,support,budget,reason));CHECK(seam.dimension==1);CHECK(support.mobility==2);CHECK(support.body==0);CHECK(support.sheet==0);
+  const auto crease=fixture.geometry->EdgePoint({0,2},.5);GeometryEvaluation bottom,left;
+  REQUIRE(backend.Evaluate(crease,0,bottom,budget,reason));REQUIRE(backend.Evaluate(crease,5,left,budget,reason));
+  CHECK(bottom.tangent_available);CHECK(left.tangent_available);CHECK(bottom.tangent.y>0);CHECK(left.tangent.y>0);
+  CHECK(bottom.normal.x*left.normal.x+bottom.normal.y*left.normal.y+bottom.normal.z*left.normal.z<.5);
+  auto saved=sided;CHECK_FALSE(backend.Evaluate(binding,2,sided,budget,reason));CHECK(sided.point.z==saved.point.z);
+  auto stale=binding;++stale.version;CHECK_FALSE(backend.AssociationValid(stale,position.point,reason));
+  auto limited=BackendBudget();limited.maximum_work=0;CHECK_FALSE(backend.Evaluate(binding,std::nullopt,sided,limited,reason));
+}
+TEST_CASE("Native projection requires a body and refuses sheet and feature escapes", "[NativeGeometryBackend3D]") {
+  BackendFixture fixture(true);NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);auto budget=BackendBudget();std::string reason;
+  GeometryProjectionScope scope;scope.body=0;scope.hint=0;scope.previous=fixture.geometry->FacetPoint(0,.25,.25);scope.sheet=fixture.policy.sheets.at(0);scope.absolute_error=1e-6;
+  GeometryEvaluation evaluation;REQUIRE(backend.Evaluate(scope.previous,0,evaluation,budget,reason));
+  Point query{evaluation.point.x+.001*evaluation.normal.x,evaluation.point.y+.001*evaluation.normal.y,evaluation.point.z+.001*evaluation.normal.z};
+  GeometryProjection result;INFO(reason);REQUIRE(backend.Project(query,scope,result,budget,reason));
+  auto invalid_query=BackendBudget();const auto saved=result;GeometryProjectionFailure failure;
+  CHECK_FALSE(backend.Project({std::numeric_limits<double>::quiet_NaN(),0,0},scope,result,invalid_query,reason,&failure));CHECK(failure==GeometryProjectionFailure::Failure);
+  CHECK_FALSE(invalid_query.work_exhausted);CHECK(invalid_query.work<invalid_query.maximum_work);
+  CHECK(result.binding.feature==saved.binding.feature);CHECK(result.binding.u==saved.binding.u);CHECK(result.binding.v==saved.binding.v);
+  GeometrySupport support;REQUIRE(backend.Support(result.binding,result.surface,support,budget,reason));CHECK(support.body==0);CHECK(support.sheet==*scope.sheet);
+  CHECK(result.distance_lower<=.001);CHECK(result.distance_upper>=.001-1e-10);
+  auto other_body=scope;other_body.body=100;CHECK_FALSE(backend.Project(query,other_body,result,budget,reason));
+  REQUIRE(backend.Project({-.001,.5,.5},scope,result,budget,reason));
+  REQUIRE(backend.Support(result.binding,result.surface,support,budget,reason));CHECK(support.sheet==*scope.sheet);
+  auto feature=scope;feature.previous=fixture.geometry->EdgePoint({0,2},.5);REQUIRE(backend.Support(feature.previous,0,support,budget,reason));feature.feature=std::make_pair(support.mobility,support.feature);
+  CHECK_FALSE(backend.Project(query,feature,result,budget,reason,&failure));CHECK(failure==GeometryProjectionFailure::Unavailable);CHECK(reason.find("feature")!=std::string::npos);
+  REQUIRE(backend.Project(query,scope,result,budget,reason,&failure));CHECK(failure==GeometryProjectionFailure::None);CHECK(budget.geometry_failure.empty());
+  auto far_budget=BackendBudget();REQUIRE(backend.Project({10.25,.5,-.001},scope,result,far_budget,reason));
+  REQUIRE(backend.Support(result.binding,result.surface,support,far_budget,reason));CHECK(support.body==0);CHECK(result.evaluation.point.x<=1+1e-12);
+  auto failed_budget=BackendBudget();const auto before_failure=result;const auto huge=std::numeric_limits<double>::max();
+  CHECK_FALSE(backend.Project({huge,huge,huge},scope,result,failed_budget,reason));
+  CHECK(failed_budget.work>0);CHECK(failed_budget.work<failed_budget.maximum_work/2);
+  CHECK(result.binding.feature==before_failure.binding.feature);CHECK(result.binding.u==before_failure.binding.u);CHECK(result.binding.v==before_failure.binding.v);
+  BackendFixture faceted(false,false);NativeMappedGeometryBackend3D flat(faceted.geometry,faceted.policy);auto flat_budget=BackendBudget();
+  GeometryEvaluation plane;REQUIRE(flat.Evaluate(scope.previous,0,plane,flat_budget,reason));CHECK(plane.curvature1==0);CHECK(plane.curvature2==0);
+  CHECK_FALSE(flat.Project(query,scope,result,flat_budget,reason));CHECK(reason.find("unavailable")!=std::string::npos);
+}
+TEST_CASE("Native backend region certificates and full authority survive existing persistence", "[NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;BackendFixture fixture;NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);auto budget=BackendBudget();std::string reason;
+  const auto& f=fixture.facets[0];std::array<SurfaceBinding,3> bindings;std::array<Point,3> flat;
+  for(unsigned k=0;k<3;++k){bindings[k]=fixture.geometry->Vertex(f.v[k].id);flat[k]=f.v[k].p;}
+  FaceCoverage coverage;REQUIRE(fixture.geometry->ResolveSingleChart(0,bindings,coverage,budget,reason));GeometryRegionBounds bounds;
+  REQUIRE(backend.RegionErrorBounds(coverage,flat,bounds,budget,reason));CHECK(bounds.maximum_error>1e-3);CHECK(bounds.bounds[0].z<0);
+  GeometryEvaluation evaluation;const auto binding=fixture.geometry->FacetPoint(0,.25,.25);REQUIRE(backend.Evaluate(binding,std::nullopt,evaluation,budget,reason));CHECK(bounds.bounds[0].z<=evaluation.point.z);
+  BoundaryPoints points;std::vector<SurfaceFace> surface;
+  for(const auto& facet:fixture.facets){surface.push_back({{facet.v[0].id,facet.v[1].id,facet.v[2].id},facet.id});for(auto n:facet.v)points.emplace(n.id,BoundaryPoint{n,fixture.geometry->Vertex(n.id)});}
+  auto parameters=std::make_shared<BoundaryParameterState>(fixture.geometry,points,surface);
+  ReferenceState state{PlanarReference::WithParameters(fixture.reference,parameters),fixture.facets,{"wall"},0};
+  const auto encoded=EncodeReference(state);CHECK(encoded.find("SU2_NATIVE_REFERENCE_3D 7\n")==0);const auto restored=DecodeReference(encoded);CHECK(EncodeReference(restored)==encoded);
+  NativeMappedGeometryBackend3D reloaded(restored.original->Parameters()->Authority(),restored.original->Parameters()->Mobility());
+  CHECK(reloaded.Identity().version==backend.Identity().version);CHECK(reloaded.Identity().association_schema==1);CHECK(reloaded.Identity().declaration!=backend.Identity().declaration);
+  GeometryEvaluation again;REQUIRE(reloaded.Evaluate(binding,std::nullopt,again,budget,reason));CHECK(again.point.x==evaluation.point.x);CHECK(again.point.y==evaluation.point.y);CHECK(again.point.z==evaluation.point.z);
+  auto changed=fixture.geometry->Curves();changed[0][9].z-=.01;
+  auto different=std::make_shared<MappedFacetReference>(fixture.reference,fixture.geometry->Errors(),57,SIZE_MAX,false,changed);
+  MobilityPolicy changed_policy;REQUIRE(different->BuildMobilityPolicy(60,{{0,2}},changed_policy,budget,reason));
+  NativeMappedGeometryBackend3D changed_backend(different,changed_policy);
+  CHECK(changed_backend.Identity().version==backend.Identity().version);CHECK(changed_backend.Identity().declaration!=backend.Identity().declaration);
+  CHECK_FALSE(changed_backend.AssociationValid(binding,evaluation.point,reason));
+  const auto saved=bounds.maximum_error;CHECK_FALSE(backend.RegionErrorBounds({},flat,bounds,budget,reason));CHECK(bounds.maximum_error==saved);
+}
+
+TEST_CASE("Native contraction policy follows physical sheets across original seams", "[NativeGeometryBackend3D][NativeGeometryContraction3D]") {
+  BackendFixture fixture(true);NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);const auto& g=*fixture.geometry;
+  const auto surface=g.FacetPoint(0,.25,.25),seam=g.EdgePoint({0,3},.5);
+  REQUIRE(seam.dimension==1);REQUIRE(g.MobilityDimension(seam,fixture.policy)==2);
+  REQUIRE(fixture.policy.sheets.at(0)==fixture.policy.sheets.at(1));
+  REQUIRE(fixture.policy.sheets.at(0)!=fixture.policy.sheets.at(2));
+  auto check=[&](const SurfaceBinding& removed,const SurfaceBinding& retained,bool expected) {
+    auto budget=BackendBudget();std::string reason="previous failure";bool allowed=!expected;
+    const bool queried=backend.ContractionAllowed(removed,retained,allowed,budget,reason);INFO(reason);REQUIRE(queried);
+    CHECK(allowed==expected);CHECK(reason.empty());
+  };
+  check(seam,g.FacetPoint(1,.25,.25),true);
+  check(surface,g.FacetPoint(1,.25,.25),true);
+  // These supports are incident to the same physical sheet across the original diagonal.
+  check(surface,g.EdgePoint({1,3},.5),true);
+  check(surface,g.Vertex(1),true);
+  check(seam,g.EdgePoint({0,2},.5),true);
+  check(surface,g.FacetPoint(2,.25,.25),false);
+  check(surface,g.Vertex(7),false);
+  check(surface,g.FacetPoint(100,.25,.25),false);
+  check(seam,g.Vertex(100),false);
+  check(g.Vertex(0),surface,false);
+  check(g.Vertex(0),g.Vertex(2),false);
+}
+
+TEST_CASE("Native contraction policy preserves genuine curve chains and incident corners", "[NativeGeometryBackend3D][NativeGeometryContraction3D]") {
+  BackendFixture fixture(true);NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);const auto& g=*fixture.geometry;
+  const auto curve=g.EdgePoint({0,2},.5);
+  REQUIRE(g.MobilityDimension(curve,fixture.policy)==1);
+  REQUIRE(g.MobilityDimension(g.Vertex(0),fixture.policy)==0);
+  REQUIRE(g.MobilityDimension(g.Vertex(2),fixture.policy)==0);
+  REQUIRE(fixture.policy.features.at(SU2Native3D::Edge{0,2})!=fixture.policy.features.at(SU2Native3D::Edge{2,3}));
+  auto check=[&](const SurfaceBinding& retained,bool expected) {
+    auto budget=BackendBudget();std::string reason="previous failure";bool allowed=!expected;
+    const bool queried=backend.ContractionAllowed(curve,retained,allowed,budget,reason);INFO(reason);REQUIRE(queried);
+    CHECK(allowed==expected);CHECK(reason.empty());
+  };
+  check(g.EdgePoint({0,2},.75),true);
+  check(g.Vertex(0),true);check(g.Vertex(2),true);
+  check(g.Vertex(7),false);
+  check(g.EdgePoint({2,3},.5),false);
+  check(g.FacetPoint(0,.25,.25),false);
+  check(g.EdgePoint({0,3},.5),false);
+  check(g.EdgePoint({100,102},.5),false);
+  check(g.Vertex(100),false);
+}
+
+TEST_CASE("Native contraction query distinguishes refusal from a topology veto", "[NativeGeometryBackend3D][NativeGeometryContraction3D]") {
+  BackendFixture fixture;NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);const auto& g=*fixture.geometry;
+  const auto removed=g.EdgePoint({0,3},.5),retained=g.FacetPoint(1,.25,.25);
+  for(bool initial:{false,true}) {
+    auto exhausted=BackendBudget();exhausted.maximum_work=0;std::string reason;bool allowed=initial;
+    CHECK_FALSE(backend.ContractionAllowed(removed,retained,allowed,exhausted,reason));
+    CHECK(allowed==initial);CHECK_FALSE(reason.empty());
+    auto budget=BackendBudget();auto stale=removed;++stale.version;reason.clear();
+    CHECK_FALSE(backend.ContractionAllowed(stale,retained,allowed,budget,reason));
+    CHECK(allowed==initial);CHECK_FALSE(reason.empty());
+  }
+}
+
+TEST_CASE("Certified point separation conservatively screens curved boundary samples", "[NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;
+  BackendFixture fixture;NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);
+  auto budget=BackendBudget();std::string reason;GeometryEvaluation sample;
+  REQUIRE(backend.Evaluate(fixture.geometry->FacetPoint(0,.25,.25),std::nullopt,sample,budget,reason));
+  const auto& f=fixture.facets[0];const std::array<Point,3> flat{{f.v[0].p,f.v[1].p,f.v[2].p}};
+  const std::array<Point,3> point{{sample.point,sample.point,sample.point}};
+  const double distance=std::abs(sample.point.z);REQUIRE(distance>0);
+  const double low=std::nextafter(distance*.25+sample.realization_error,INFINITY);
+  const double high=std::nextafter(distance*2+sample.realization_error,INFINITY);
+  CHECK(SourceFacesSeparated(point,flat,low));CHECK_FALSE(SourceFacesSeparated(point,flat,high));
+  CHECK_FALSE(SourceFacesSeparated(point,point,low));
+  const double margin=std::nextafter(distance+sample.realization_error,INFINITY);
+  CHECK_FALSE(SourceFacesSeparated(point,flat,margin));
+  auto near=flat;for(auto& p:near)p.z=sample.point.z;
+  CHECK_FALSE(SourceFacesSeparated(point,near,low));
+  const bool all_far=SourceFacesSeparated(point,flat,low) && SourceFacesSeparated(point,near,low);
+  CHECK_FALSE(all_far); // A single nearby face makes the union test inconclusive.
+}
+
+TEST_CASE("Backend bounds both directions of a complete unpartitioned surface union", "[NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;
+  BackendFixture flat(true,false),curved(false,true);std::string reason;
+  auto triangles=[](const BackendFixture& fixture,Id body){std::vector<std::array<Point,3>> result;
+    for(const auto& facet:fixture.facets)if((facet.id>=100)==(body==100))
+      result.push_back({facet.v[0].p,facet.v[1].p,facet.v[2].p});return result;};
+  auto square=triangles(flat,0);REQUIRE(square.size()==12);
+  // Replace the bottom square's diagonal without changing its oriented union.
+  const auto a=flat.facets[0].v[0].p,b=flat.facets[0].v[1].p,c=flat.facets[0].v[2].p,d=flat.facets[1].v[2].p;
+  square[0]={a,b,d};square[1]={b,c,d};
+  GeometrySupport scope;scope.body=flat.geometry->Body(0);scope.marker=0;scope.sheet=UINT64_MAX;
+  NativeMappedGeometryBackend3D backend(flat.geometry,flat.policy);auto budget=BackendBudget();
+  MappedFacetReference::SurfaceUnionBounds bounds;
+  bool ok=backend.PatchErrorBounds(scope,square,1e-4,bounds,budget,reason);INFO(reason);REQUIRE(ok);
+  CHECK(bounds.within_tolerance);CHECK_FALSE(bounds.outside_tolerance);
+  CHECK(bounds.model_to_mesh<=1e-4);CHECK(bounds.mesh_to_model<=1e-4);
+  CHECK(bounds.model_pieces>0);CHECK(bounds.physical_pieces>0);
+  // A source enclosure may ignore an extra distant mesh face; final acceptance must detect it.
+  auto extra=square;auto distant=square.front();for(auto& p:distant)p.x+=5;extra.push_back(distant);
+  auto enclosure_budget=BackendBudget();
+  REQUIRE(backend.PatchErrorBounds(scope,extra,1e-4,bounds,enclosure_budget,reason,GeometryErrorDirection::ModelToMesh));
+  CHECK(bounds.model_to_mesh<=1e-4);CHECK(bounds.model_pieces==0);CHECK_FALSE(bounds.within_tolerance);
+  auto final_budget=BackendBudget();REQUIRE(backend.PatchErrorBounds(scope,extra,1e-4,bounds,final_budget,reason));
+  CHECK(bounds.outside_tolerance);CHECK_FALSE(bounds.within_tolerance);CHECK(bounds.mesh_to_model>1);
+  auto missing=square;missing.erase(missing.begin());auto hole_budget=BackendBudget();
+  ok=backend.PatchErrorBounds(scope,missing,1e-4,bounds,hole_budget,reason);INFO(reason);REQUIRE(ok);CHECK(bounds.outside_tolerance);CHECK_FALSE(bounds.within_tolerance);CHECK(bounds.model_to_mesh>1e-3);
+  auto wrong=triangles(flat,100);auto body_budget=BackendBudget();
+  ok=backend.PatchErrorBounds(scope,wrong,1e-4,bounds,body_budget,reason);INFO(reason);REQUIRE(ok);
+  CHECK(bounds.outside_tolerance);CHECK_FALSE(bounds.within_tolerance);
+  CHECK(bounds.model_to_mesh>1);CHECK(bounds.mesh_to_model>1);
+  NativeMappedGeometryBackend3D cubic(curved.geometry,curved.policy);auto bump=triangles(curved,0);auto curved_budget=BackendBudget();
+  scope.body=curved.geometry->Body(0);ok=cubic.PatchErrorBounds(scope,bump,1e-4,bounds,curved_budget,reason);INFO(reason);REQUIRE(ok);
+  CHECK(bounds.outside_tolerance);CHECK_FALSE(bounds.within_tolerance);
+  CHECK(bounds.model_to_mesh>.006);CHECK(bounds.mesh_to_model>0);
+  MappedFacetReference::SurfaceUnionBounds sentinel;sentinel.model_to_mesh=17;sentinel.mesh_to_model=19;sentinel.model_pieces=23;sentinel.physical_pieces=29;
+  auto unchanged=[&](){CHECK(sentinel.model_to_mesh==17);CHECK(sentinel.mesh_to_model==19);CHECK(sentinel.model_pieces==23);CHECK(sentinel.physical_pieces==29);};
+  auto no_work=BackendBudget();no_work.maximum_work=0;
+  CHECK_FALSE(cubic.PatchErrorBounds(scope,bump,1e-4,sentinel,no_work,reason));CHECK(no_work.work_exhausted);unchanged();
+  auto no_storage=BackendBudget();no_storage.maximum_bytes=0;
+  CHECK_FALSE(cubic.PatchErrorBounds(scope,bump,1e-4,sentinel,no_storage,reason));unchanged();
+}
+
+TEST_CASE("Prepared curved footprints jointly cover original facet seams", "[NativeGeometryBackend3D][NativeSurfaceMemo3D]") {
+  BackendFixture fixture;
+  // The top charts are planar cubic maps; the working diagonal crosses their original seam.
+  std::vector<std::array<Point,3>> physical{{{{0,0,1},{1,0,1},{0,1,1}}},{{{1,0,1},{1,1,1},{0,1,1}}}};
+  auto budget=BackendBudget();budget.maximum_work=16384;
+  const auto bounds=fixture.geometry->BoundSurfaceUnion({2,3},physical,1e-4,budget);
+  CHECK(bounds.within_tolerance);CHECK_FALSE(bounds.outside_tolerance);
+  CHECK(bounds.model_to_mesh<=1e-4);CHECK(bounds.mesh_to_model<=1e-4);
+  for(auto& triangle:physical)for(auto& p:triangle)p.z+=2e-4;
+  auto outside=BackendBudget();outside.maximum_work=16384;
+  const auto separated=fixture.geometry->BoundSurfaceUnion({2,3},physical,1e-4,outside);
+  CHECK(separated.outside_tolerance);CHECK_FALSE(separated.within_tolerance);
+}
+
+TEST_CASE("Curved target uncertainty refines without relaxing surface tolerance", "[NativeGeometryBackend3D][NativeSurfaceMemo3D]") {
+  BackendFixture fixture;
+  const auto center=fixture.geometry->Realize(fixture.geometry->FacetPoint(0,1./3,1./3));
+  constexpr double tolerance=1e-4;
+  auto physical=[&](double gap){return std::vector<std::array<Point,3>>{{{{center.x,center.y,center.z-gap},
+      {center.x+1e-6,center.y,center.z-gap},{center.x,center.y+1e-6,center.z-gap}}}};};
+  // The known center witnesses the whole small triangle; it is also the cubic's minimum z.
+  auto inside=BackendBudget();
+  CHECK(fixture.geometry->BoundSurfaceUnion({0},physical(.99*tolerance),tolerance,inside).mesh_to_model<=tolerance);
+  auto outside=BackendBudget();
+  CHECK(fixture.geometry->BoundSurfaceUnion({0},physical(1.01*tolerance),tolerance,outside).mesh_to_model>tolerance);
+  BackendFixture limited;auto budget=BackendBudget();budget.maximum_work=inside.work-1;
+  CHECK_THROWS(limited.geometry->BoundSurfaceUnion({0},physical(.99*tolerance),tolerance,budget));
+  CHECK(budget.work_exhausted);
+
+  BackendFixture guidance;auto upper_budget=BackendBudget();
+  auto triangles=physical(.99*tolerance);auto easy=physical(.9*tolerance);triangles.push_back(easy.front());
+  const auto upper=guidance.geometry->BoundPhysicalSurface({0},triangles,tolerance,upper_budget);
+  // This safe bound may reject a feasible edit; it never claims an outside-distance lower bound.
+  CHECK(upper>tolerance);CHECK(upper>=.99*tolerance);CHECK(upper_budget.work<inside.work);
+  std::reverse(triangles.begin(),triangles.end());auto reordered=BackendBudget();
+  CHECK(guidance.geometry->BoundPhysicalSurface({0},triangles,tolerance,reordered)>=.99*tolerance);
+}
+
+TEST_CASE("One-sided near-tolerance magnitudes need no model refinement", "[NativeGeometryBackend3D][NativeGeometryMagnitude3D]") {
+  using Purpose=MappedFacetReference::SurfaceBoundPurpose;
+  constexpr double tolerance=1e-4;
+  auto query=[](BackendFixture& fixture,double gap,Purpose purpose) {
+    const auto center=fixture.geometry->Realize(fixture.geometry->FacetPoint(0,1./3,1./3));
+    const std::array<Point,3> triangle{{{center.x,center.y,center.z-gap},
+        {center.x+1e-6,center.y,center.z-gap},{center.x,center.y+1e-6,center.z-gap}}};
+    auto budget=BackendBudget();
+    return fixture.geometry->BoundPhysicalSurface({0},{triangle},tolerance,budget,purpose,2*tolerance);
+  };
+  for(auto purpose:{Purpose::ErrorMagnitude,Purpose::ErrorLimit}) {
+    BackendFixture far;query(far,30*tolerance,purpose);
+    const auto baseline=far.geometry->GeometryStatsSnapshot();
+    REQUIRE(baseline.upper_refinements==0);
+    for(double gap:{.99*tolerance,tolerance,1.01*tolerance}) {
+      BackendFixture near;const auto before=near.geometry->GeometryStatsSnapshot();
+      const auto value=query(near,gap,purpose);const auto after=near.geometry->GeometryStatsSnapshot();
+      INFO("gap="<<gap<<" purpose="<<int(purpose));
+      CHECK(after.upper_refinements==before.upper_refinements);
+      CHECK(after.facet_build_work-before.facet_build_work<=baseline.facet_build_work);
+      CHECK(value>=gap);CHECK(value<=gap+tolerance);
+      CHECK(after.upper_calls==after.classification_calls+after.magnitude_calls+after.limit_calls);
+      CHECK(after.upper_work==after.classification_work+after.magnitude_work+after.limit_work);
+      if(purpose==Purpose::ErrorMagnitude)CHECK(after.magnitude_calls==1);
+      else CHECK(after.limit_calls==1);
+    }
+  }
+  std::ofstream scan("p6c_gap_scan.jsonl");REQUIRE(bool(scan));scan<<std::setprecision(17);
+  for(unsigned step=170;step<=200;++step) {
+    const double gap=step*.005*tolerance;
+    BackendFixture fixture;const auto before=fixture.geometry->GeometryStatsSnapshot();
+    const auto value=query(fixture,gap,Purpose::ErrorMagnitude);const auto after=fixture.geometry->GeometryStatsSnapshot();
+    INFO("scan gap/tolerance="<<gap/tolerance);
+    CHECK(after.upper_refinements==before.upper_refinements);
+    CHECK(value>=gap);CHECK(value<=gap+tolerance);
+    scan<<"{\"gap_over_tolerance\":"<<gap/tolerance<<",\"value_over_tolerance\":"<<value/tolerance
+        <<",\"upper_refinements\":"<<after.upper_refinements-before.upper_refinements
+        <<",\"upper_deferred_bounds\":"<<after.upper_deferred_bounds-before.upper_deferred_bounds<<"}\n";
+  }
+  REQUIRE(bool(scan));
+}
+
+TEST_CASE("Geometry magnitude bounds retain complete domains and separate classification memo", "[NativeGeometryBackend3D][NativeSurfaceMemo3D][NativeGeometryMagnitude3D]") {
+  BackendFixture fixture(true), recomputed(true);
+  using Purpose=MappedFacetReference::SurfaceBoundPurpose;
+  const auto center=fixture.geometry->Realize(fixture.geometry->FacetPoint(0,1./3,1./3));
+  constexpr double tolerance=1e-4;
+  auto triangle=[&](double gap){return std::array<Point,3>{{{center.x,center.y,center.z-gap},
+      {center.x+1e-6,center.y,center.z-gap},{center.x,center.y+1e-6,center.z-gap}}};};
+  std::vector<std::array<Point,3>> physical{triangle(4*tolerance),triangle(30*tolerance)};
+  auto fast=BackendBudget();const auto classification=fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,fast);
+  const auto before=fixture.geometry->GeometryStatsSnapshot();
+  auto measured=BackendBudget();const auto upper=fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,measured,Purpose::ErrorMagnitude);
+  CHECK(upper>=30*tolerance);CHECK(upper<=31*tolerance+2e-6);
+  auto after=fixture.geometry->GeometryStatsSnapshot();CHECK(after.memo_union_misses==before.memo_union_misses+1);
+  auto warm=BackendBudget();CHECK(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,warm,Purpose::ErrorMagnitude)==upper);
+  CHECK(fixture.geometry->GeometryStatsSnapshot().memo_union_hits==after.memo_union_hits+1);
+  auto cold=BackendBudget();const auto oracle=recomputed.geometry->BoundPhysicalSurface({0},physical,tolerance,cold,Purpose::ErrorMagnitude);
+  CHECK(oracle==Approx(upper).margin(1e-12));
+  auto unchanged=BackendBudget();CHECK(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,unchanged)==classification);
+  auto changed=physical;changed.front().front().z=std::nextafter(changed.front().front().z,-INFINITY);
+  const auto identity_before=fixture.geometry->GeometryStatsSnapshot();auto coordinates=BackendBudget();
+  CHECK(fixture.geometry->BoundPhysicalSurface({0},changed,tolerance,coordinates,Purpose::ErrorMagnitude)>=30*tolerance);
+  auto tighter=BackendBudget();
+  CHECK(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance/2,tighter,Purpose::ErrorMagnitude)>=30*tolerance);
+  CHECK(fixture.geometry->GeometryStatsSnapshot().memo_union_misses==identity_before.memo_union_misses+2);
+  std::reverse(physical.begin(),physical.end());auto reordered=BackendBudget();
+  const auto reverse=fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,reordered,Purpose::ErrorMagnitude);
+  CHECK(reverse>=30*tolerance);CHECK(reverse<=31*tolerance+2e-6);
+  for(const auto gap:{.99*tolerance,1.01*tolerance}) {
+    auto budget=BackendBudget();const auto value=fixture.geometry->BoundPhysicalSurface({0},{triangle(gap)},tolerance,budget,Purpose::ErrorMagnitude);
+    CHECK(value>=gap);CHECK(value-gap<=tolerance);
+  }
+  auto different_body=BackendBudget();
+  CHECK(fixture.geometry->BoundPhysicalSurface({100},{triangle(4*tolerance)},tolerance,different_body,Purpose::ErrorMagnitude)>9);
+  auto exhausted=BackendBudget();exhausted.maximum_work=0;
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,exhausted,Purpose::ErrorMagnitude));
+  CHECK(exhausted.work_exhausted);CHECK(exhausted.caller_bytes==0);
+  auto storage=BackendBudget();storage.maximum_bytes=1;
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,storage,Purpose::ErrorMagnitude));
+  CHECK(storage.caller_bytes==0);
+  auto expired=BackendBudget();expired.within_time=[] {return false;};
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface({0},physical,tolerance,expired,Purpose::ErrorMagnitude));
+  CHECK(expired.time_exhausted);
+}
+
+TEST_CASE("Physical surface bounds reuse only identical immutable queries", "[NativeGeometryBackend3D][NativeSurfaceMemo3D]") {
+  BackendFixture fixture(true,true);const auto& f=fixture.facets.front();
+  const std::vector<SU2Native3D::Id> facets{0,1};
+  const std::vector<std::array<Point,3>> physical{{{f.v[0].p,f.v[1].p,f.v[2].p}}};
+  auto budget=BackendBudget();const auto bound=fixture.geometry->BoundPhysicalSurface(facets,physical,.01,budget);
+  REQUIRE(std::isfinite(bound));REQUIRE(bound<=.01);REQUIRE(budget.work>0);
+  const auto work=budget.work;const auto query_work=3+facets.size()+9*physical.size()+9;
+  budget.maximum_work=work+query_work;
+  CHECK(fixture.geometry->BoundPhysicalSurface(facets,physical,.01,budget)==bound);
+  CHECK(budget.work==work+query_work);CHECK_FALSE(budget.work_exhausted);
+  auto none=budget;CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,physical,.01,none));CHECK(none.work_exhausted);
+  budget.maximum_work+=query_work;
+  auto sticky=budget;sticky.work_exhausted=true;
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,physical,.01,sticky));CHECK(sticky.work==budget.work);
+  auto exceeded=budget;exceeded.work=exceeded.maximum_work+1;
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,physical,.01,exceeded));CHECK(exceeded.work_exhausted);
+  auto changed=physical;changed[0][0].x=std::nextafter(changed[0][0].x,-INFINITY);
+  auto coordinates=budget;CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,changed,.01,coordinates));CHECK(coordinates.work_exhausted);
+  auto tolerance=budget;CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,physical,.02,tolerance));CHECK(tolerance.work_exhausted);
+  auto support=budget;CHECK_THROWS(fixture.geometry->BoundPhysicalSurface({0},physical,.01,support));CHECK(support.work_exhausted);
+  auto body=budget;CHECK_THROWS(fixture.geometry->BoundPhysicalSurface({100,101},physical,.01,body));CHECK(body.work_exhausted);
+  auto storage=budget;storage.maximum_bytes=0;
+  CHECK_THROWS(fixture.geometry->BoundPhysicalSurface(facets,physical,.01,storage));
+  auto fresh=BackendBudget();CHECK(fixture.geometry->BoundPhysicalSurface({100,101},physical,.01,fresh)>9);
+}
+
+TEST_CASE("Prepared surface geometry is reused across distinct physical queries", "[NativeGeometryBackend3D][NativeSurfaceMemo3D]") {
+  BackendFixture warm, fresh, overlapping, different_tolerance, tighter_tolerance;
+  const auto& f=warm.facets.front();
+  const std::vector<std::array<Point,3>> physical{{{f.v[0].p,f.v[1].p,f.v[2].p}}};
+  auto shifted=physical;for(auto& point:shifted[0])point.z+=.001;
+  auto warmup=BackendBudget();warm.geometry->BoundPhysicalSurface({0,1},physical,.01,warmup);
+  auto reused=BackendBudget(), cold=BackendBudget();
+  const auto actual=warm.geometry->BoundPhysicalSurface({0,1},shifted,.01,reused);
+  const auto expected=fresh.geometry->BoundPhysicalSurface({0,1},shifted,.01,cold);
+  CHECK(actual==expected);CHECK(reused.work<cold.work);
+
+  auto other=physical;for(auto& point:other[0])point.z+=.002;
+  auto reused_overlap=BackendBudget(), cold_overlap=BackendBudget();
+  const auto actual_overlap=warm.geometry->BoundPhysicalSurface({0,1,2},other,.01,reused_overlap);
+  const auto expected_overlap=overlapping.geometry->BoundPhysicalSurface({0,1,2},other,.01,cold_overlap);
+  CHECK(actual_overlap==expected_overlap);CHECK(reused_overlap.work<cold_overlap.work);
+
+  auto reused_tolerance=BackendBudget(), cold_tolerance=BackendBudget();
+  const auto actual_tolerance=warm.geometry->BoundPhysicalSurface({0,1},shifted,.02,reused_tolerance);
+  const auto expected_tolerance=different_tolerance.geometry->BoundPhysicalSurface({0,1},shifted,.02,cold_tolerance);
+  CHECK(actual_tolerance==expected_tolerance);
+
+  auto tight=physical;for(auto& point:tight[0])point.z-=.001;
+  auto reused_tight=BackendBudget(), cold_tight=BackendBudget();
+  const auto actual_tight=warm.geometry->BoundPhysicalSurface({0,1},tight,.005,reused_tight);
+  const auto expected_tight=tighter_tolerance.geometry->BoundPhysicalSurface({0,1},tight,.005,cold_tight);
+  CHECK(actual_tight==expected_tight);
+}
+
+TEST_CASE("Hot surface-union memo entries survive direct-query churn", "[NativeGeometryBackend3D][NativeSurfaceMemo3D][NativeFaceMemo3D]") {
+  BackendFixture fixture;const auto& geometry=*fixture.geometry;
+  std::vector<Id> facets;std::vector<std::array<Point,3>> physical;
+  for(const auto& face:fixture.facets) {
+    facets.push_back(face.id);physical.push_back({face.v[0].p,face.v[1].p,face.v[2].p});
+  }
+  const double tolerance=1e-4;
+  auto hot_budget=BackendBudget();const auto hot=geometry.BoundPhysicalSurface(facets,physical,tolerance,hot_budget);
+  for(unsigned refresh=0;refresh<8;++refresh) {
+    auto budget=BackendBudget();CHECK(geometry.BoundPhysicalSurface(facets,physical,tolerance,budget)==hot);
+  }
+  const auto warm=geometry.GeometryStatsSnapshot();REQUIRE(warm.memo_union_misses==1);
+
+  // Distinct exact direct keys compete for the same fixed memo. Keep refreshing the costly
+  // union answer while cold, single-facet cubic errors enter; no wall-clock claim is needed.
+  const Id facet=fixture.facets[10].id;
+  bool direct_finite=true;
+  for(unsigned i=0;i<20000;++i) {
+    const double u=.05+double(i)*1e-5;
+    const std::array<SurfaceBinding,3> bindings{{geometry.FacetPoint(facet,u,.15),
+        geometry.FacetPoint(facet,.3,.2),geometry.FacetPoint(facet,.2,.35)}};
+    const std::array<Point,3> realized{{geometry.Realize(bindings[0]),geometry.Realize(bindings[1]),geometry.Realize(bindings[2])}};
+    direct_finite &= std::isfinite(geometry.SurfaceError(facet,bindings,realized));
+    if(i%1024==1023) {
+      auto refresh=BackendBudget();CHECK(geometry.BoundPhysicalSurface(facets,physical,tolerance,refresh)==hot);
+    }
+  }
+  CHECK(direct_finite);
+  const auto churn=geometry.GeometryStatsSnapshot();
+  CHECK(churn.memo_direct_misses>=20000);CHECK(churn.memo_union_hits>=8);
+  CHECK(churn.memo_union_misses==1);CHECK(churn.upper_work==warm.upper_work);
+  CHECK(churn.memo_evictions>0);CHECK(churn.memo_evicted_bytes>0);
+  CHECK(churn.memo_maintenance_work>0);
+  CHECK(churn.memo_direct_entries>0);CHECK(churn.memo_union_entries>0);
+  CHECK(churn.memo_bytes<=churn.memo_limit);CHECK(churn.memo_limit>0);
+
+  MappedFacetReference uncached(fixture.reference,geometry.Errors(),57,SIZE_MAX,false,geometry.Curves(),0);
+  auto oracle_budget=BackendBudget();const auto oracle=uncached.BoundPhysicalSurface(facets,physical,tolerance,oracle_budget);
+  CHECK(hot==oracle);
+  const auto retained=geometry.GeometryStatsSnapshot(true);
+  CHECK(retained.memo_union_entries>0);CHECK(retained.memo_bytes<=retained.memo_limit);
+  const auto reset=geometry.GeometryStatsSnapshot();
+  CHECK(reset.memo_direct_hits==0);CHECK(reset.memo_direct_misses==0);CHECK(reset.memo_union_hits==0);
+  CHECK(reset.memo_union_misses==0);CHECK(reset.memo_evictions==0);CHECK(reset.memo_bytes==retained.memo_bytes);
+  CHECK(reset.memo_direct_entries==retained.memo_direct_entries);CHECK(reset.memo_union_entries==retained.memo_union_entries);
+  const auto upper_work=reset.upper_work;auto retained_budget=BackendBudget();
+  CHECK(geometry.BoundPhysicalSurface(facets,physical,tolerance,retained_budget)==oracle);
+  const auto after_hit=geometry.GeometryStatsSnapshot();
+  CHECK(after_hit.memo_union_hits==1);CHECK(after_hit.upper_work==upper_work);
+
+  // Direct SurfaceError hits require exact associations and coordinates. The altered
+  // association and perturbed realized coordinate are both finite valid query inputs.
+  const std::array<SurfaceBinding,3> face_bindings{{geometry.FacetPoint(facet,.2,.2),
+      geometry.FacetPoint(facet,.25,.2),geometry.FacetPoint(facet,.2,.25)}};
+  const std::array<Point,3> face_points{{geometry.Realize(face_bindings[0]),geometry.Realize(face_bindings[1]),geometry.Realize(face_bindings[2])}};
+  const auto first_error=geometry.SurfaceError(facet,face_bindings,face_points);
+  CHECK(first_error==uncached.SurfaceError(facet,face_bindings,face_points));
+  CHECK(geometry.SurfaceError(facet,face_bindings,face_points)==first_error);
+  auto changed_association=face_bindings;changed_association[0]=geometry.FacetPoint(facet,.22,.2);
+  auto changed_association_points=face_points;changed_association_points[0]=geometry.Realize(changed_association[0]);
+  const auto associated_error=geometry.SurfaceError(facet,changed_association,changed_association_points);
+  CHECK(std::isfinite(associated_error));CHECK(associated_error==uncached.SurfaceError(facet,changed_association,changed_association_points));
+  auto changed_points=face_points;changed_points[0].x=std::nextafter(changed_points[0].x,INFINITY);
+  const auto perturbed_error=geometry.SurfaceError(facet,face_bindings,changed_points);
+  CHECK(std::isfinite(perturbed_error));CHECK(perturbed_error==uncached.SurfaceError(facet,face_bindings,changed_points));
+  CHECK(geometry.SurfaceError(facet,face_bindings,changed_points)==perturbed_error);
+  const auto direct=geometry.GeometryStatsSnapshot();
+  CHECK(direct.memo_direct_hits>=2);CHECK(direct.memo_direct_misses>=3);
+}
+
+TEST_CASE("Surface union bounds span a noncoplanar triangulated graph without filling holes", "[NativeGeometryBackend3D]") {
+  const bool shear=GENERATE(false,true);BackendFixture fixture(false,true,shear);
+  std::vector<std::array<Point,3>> physical;
+  constexpr unsigned n=8;
+  for(Id facet:{Id(0),Id(1)}) {
+    auto point=[&](unsigned u,unsigned v){
+      const auto& f=fixture.reference->Get(facet);const std::array<unsigned,3> weights{n-u-v,u,v};
+      std::vector<unsigned> nonzero;for(unsigned k=0;k<3;++k)if(weights[k])nonzero.push_back(k);
+      if(nonzero.size()==1)return fixture.geometry->Realize(fixture.geometry->Vertex(f.v[nonzero[0]].id));
+      if(nonzero.size()==2){unsigned a=nonzero[0],b=nonzero[1];if(f.v[a].id>f.v[b].id)std::swap(a,b);
+        return fixture.geometry->Realize(fixture.geometry->EdgePoint({f.v[a].id,f.v[b].id},double(weights[b])/n));}
+      return fixture.geometry->Realize(fixture.geometry->FacetPoint(facet,double(u)/n,double(v)/n));};
+    for(unsigned u=0;u<n;++u)for(unsigned v=0;v<n-u;++v) {
+      physical.push_back({point(u,v),point(u+1,v),point(u,v+1)});
+      if(u+v+2<=n)physical.push_back({point(u+1,v),point(u+1,v+1),point(u,v+1)});
+    }
+  }
+  SECTION("complete graph") {
+    auto budget=BackendBudget();budget.maximum_work=size_t(1)<<20;
+    const auto bounds=fixture.geometry->BoundSurfaceUnion({0,1},physical,.001,budget);
+    CHECK(bounds.within_tolerance);CHECK_FALSE(bounds.outside_tolerance);
+    CHECK(bounds.model_to_mesh<=.001);CHECK(bounds.mesh_to_model<=.001);
+  }
+  SECTION("missing physical coverage") {
+    physical.erase(physical.begin()+23);auto budget=BackendBudget();
+    const auto bounds=fixture.geometry->BoundSurfaceUnion({0,1},physical,.001,budget);
+    CHECK(bounds.outside_tolerance);CHECK_FALSE(bounds.within_tolerance);CHECK(bounds.model_to_mesh>.001);
+  }
+}
+
+TEST_CASE("Finite triangular graph envelopes bound the whole source face", "[NativeGeometryBackend3D][NativeSurfaceEnvelope3D]") {
+  using namespace SU2Native3D;
+  const unsigned axis=GENERATE(0u,1u,2u);const bool reverse=GENERATE(false,true);
+  auto transform=[&](Point p){std::array<double,3> v{{p.x,p.y,p.z}};return Point{v[axis],v[(axis+1)%3],v[(axis+2)%3]};};
+  std::array<Node,7> nodes{{{0,{0,0,0}},{1,{1,0,0}},{2,{0,1,0}},{3,{0,0,1}},
+      {4,{.5,0,0}},{5,{.5,.5,0}},{6,{0,.5,0}}}};
+  for(auto& n:nodes)n.p=transform(n.p);
+  // Split all incident side edges too: a closed shell, with a finite triangular bottom graph.
+  const std::array<Face,10> topology{{{0,6,4},{4,6,5},{4,5,1},{6,2,5},
+      {0,4,3},{4,1,3},{1,5,3},{5,2,3},{2,6,3},{6,0,3}}};
+  std::vector<Facet> facets;for(const auto& f:topology)facets.push_back({Id(facets.size()),0,{nodes[f[0]],nodes[f[1]],nodes[f[2]]}});
+  auto reference=std::make_shared<PlanarReference>(facets);std::map<Id,double> errors;
+  MappedFacetReference::CurvedNets nets;
+  const unsigned powers[10][3]={{3,0,0},{0,3,0},{0,0,3},{2,1,0},{1,2,0},{0,2,1},{0,1,2},{1,0,2},{2,0,1},{1,1,1}};
+  for(const auto& f:facets) {
+    errors.emplace(f.id,1e-12);
+    for(unsigned q=0;q<10;++q) {
+      Point p{};for(unsigned k=0;k<3;++k){p.x+=powers[q][k]*f.v[k].p.x/3;p.y+=powers[q][k]*f.v[k].p.y/3;p.z+=powers[q][k]*f.v[k].p.z/3;}nets[f.id][q]=p;
+    }
+  }
+  MappedFacetReference cached(reference,errors,1,SIZE_MAX,false,nets),uncached(reference,errors,1,SIZE_MAX,false,nets,0);
+  constexpr double tolerance=1e-4;
+  for(double gap:{.26*tolerance,.5*tolerance,.75*tolerance,.99*tolerance,1.01*tolerance}) {
+    std::array<Point,3> triangle{{transform({0,0,-gap}),transform({1,0,-gap}),transform({0,1,-gap})}};
+    if(reverse)std::swap(triangle[1],triangle[2]);
+    const std::vector<std::array<Point,3>> physical{triangle};
+    auto a=BackendBudget(),b=a,c=a;
+    const auto answer=cached.BoundPhysicalSurface({0,1,2,3},physical,tolerance,a);
+    CHECK(answer>=gap);CHECK((answer<=tolerance)==(gap<tolerance));
+    CHECK(cached.BoundPhysicalSurface({0,1,2,3},physical,tolerance,b)==answer);
+    CHECK(uncached.BoundPhysicalSurface({0,1,2,3},physical,tolerance,c)==answer);
+    // The second source has the same footprint but a different lift inside one query.
+    auto raised=triangle;const auto offset=transform({0,0,-2*tolerance});
+    for(auto& p:raised){p.x+=offset.x;p.y+=offset.y;p.z+=offset.z;}
+    const std::vector<std::array<Point,3>> mixed{triangle,raised};auto fresh=BackendBudget(),oracle=fresh;
+    const auto shifted=cached.BoundPhysicalSurface({0,1,2,3},mixed,tolerance,fresh);
+    CHECK(shifted>tolerance);CHECK(shifted>=gap+2*tolerance);
+    CHECK(uncached.BoundPhysicalSurface({0,1,2,3},mixed,tolerance,oracle)==shifted);
+    CHECK(fresh.caller_bytes==0);CHECK(fresh.peak_bytes<=fresh.maximum_bytes);
+    auto changed=mixed;const auto small=transform({0,0,-.125*tolerance});
+    for(auto& p:changed.front()){p.x+=small.x;p.y+=small.y;p.z+=small.z;}
+    // Warm this exact prepared scope without populating the upper-query result memo.
+    auto prepare=BackendBudget();cached.BoundSurfaceUnion({0,1,2,3},changed,tolerance,prepare);
+    auto fallback=BackendBudget(),recompute=fallback;fallback.maximum_bytes=16384;fallback.caller_bytes=123;
+    CHECK(cached.BoundPhysicalSurface({0,1,2,3},changed,tolerance,fallback)==
+          uncached.BoundPhysicalSurface({0,1,2,3},changed,tolerance,recompute));
+    CHECK(fallback.caller_bytes==123);CHECK_FALSE(fallback.work_exhausted);
+    CHECK(fallback.peak_bytes<=fallback.maximum_bytes);
+    auto limited=BackendBudget();limited.maximum_work=0;
+    CHECK_THROWS(cached.BoundPhysicalSurface({0,1,2,3},physical,tolerance,limited));CHECK(limited.work_exhausted);
+    auto storage=BackendBudget();storage.maximum_bytes=1;
+    CHECK_THROWS(cached.BoundPhysicalSurface({0,1,2,3},physical,tolerance,storage));
+    auto missing=BackendBudget();CHECK(cached.BoundPhysicalSurface({0,1,2},physical,tolerance,missing)>tolerance);
+  }
+}
+
+TEST_CASE("Physical source tubes preserve conservative shell checks without face correspondence", "[NativeGeometryBackend3D][NativeJointAffineSource3D]") {
+  using namespace SU2Native3D;
+  const std::array<Point,3> triangle{{{0,0,0},{1,0,0},{0,1,0}}};
+  const auto tube=MappedFacetReference::SourcePatch::Tube(triangle,.01);
+  const auto box=tube.Bounds();CHECK(box[0].z<=-.01);CHECK(box[1].z>=.01);
+  CHECK(tube.OutwardDisplacement()>=.01);uint64_t work=0;
+  auto outer=triangle;for(auto& p:outer)p.z=.02;
+  CHECK(tube.Separated(outer,work,10000));
+  for(auto& p:outer)p.z=.005;
+  CHECK_FALSE(tube.Separated(outer,work,10000));
+  CHECK_THROWS(MappedFacetReference::SourcePatch::Tube(triangle,-.01));
+  CHECK_THROWS(MappedFacetReference::SourcePatch::Tube({triangle[0],triangle[0],triangle[2]},.01));
+}
+
+TEST_CASE("Fresh entity face bounds preserve correspondence and coordinate invalidation", "[NativeGeometryBackend3D][NativeFacewiseCertificate3D]") {
+  using namespace SU2Native3D;BackendFixture fixture(GENERATE(false,true));auto budget=BackendBudget();
+  BoundaryPoints points;std::vector<SurfaceFace> skin;
+  for(const auto& f:fixture.facets){skin.push_back({{f.v[0].id,f.v[1].id,f.v[2].id},f.id});
+    for(auto n:f.v)points.emplace(n.id,BoundaryPoint{n,fixture.geometry->Vertex(n.id)});}
+  auto legacy=std::make_shared<BoundaryParameterState>(fixture.geometry,points,skin,1,SIZE_MAX,0,BoundaryCoverage{},fixture.policy,&budget);
+  auto entity=legacy->WithEntityGeometry(.01,budget);
+  auto reference=PlanarReference::WithParameters(fixture.reference,entity)->WithAtlasReservation(budget);
+  const auto& face=fixture.facets.front();std::array<Point,3> actual;std::array<SurfaceBinding,3> binding;
+  for(unsigned k=0;k<3;++k){actual[k]=face.v[k].p;binding[k]=fixture.geometry->Vertex(face.v[k].id);}
+  const auto bound=entity->EntityFaceError(face.id, binding, actual, &budget, SU2NativeGeometry::SurfaceQueryNeed::Magnitude());
+  CHECK(bound<=.01);CHECK(bound==reference->SurfaceError(face.id,actual));
+  auto moved=actual;moved[0].z+=.05;
+  CHECK(entity->EntityFaceError(face.id, binding, moved, nullptr, SU2NativeGeometry::SurfaceQueryNeed::Magnitude())==fixture.geometry->SurfaceError(face.id,binding,moved));
+  const auto before=fixture.geometry->GeometryStatsSnapshot();
+  const auto outside=entity->EntityFaceError(face.id, binding, moved, &budget, SU2NativeGeometry::SurfaceQueryNeed::Magnitude());
+  CHECK(outside>.02);
+  CHECK(fixture.geometry->GeometryStatsSnapshot().upper_calls==before.upper_calls+2);
+  CHECK(entity->EntityFaceError(face.id, binding, moved, &budget, SU2NativeGeometry::SurfaceQueryNeed::Magnitude())==outside);
+  auto strict=BackendBudget();
+  fixture.geometry->BoundPhysicalSurface({face.id},{moved},.01,strict);
+  auto limited=BackendBudget();limited.maximum_work=strict.work;
+  CHECK_THROWS(entity->EntityFaceError(face.id, binding, moved, &limited, SU2NativeGeometry::SurfaceQueryNeed::Magnitude()));CHECK(limited.work_exhausted);
+  CHECK(entity->EntityFaceError(face.id, binding, moved, &budget, SU2NativeGeometry::SurfaceQueryNeed::Magnitude())==outside);
+  CHECK(entity->EntityFaceError(face.id, binding, actual, &budget, SU2NativeGeometry::SurfaceQueryNeed::Magnitude())==bound);
+  for(const auto& row:entity->GeometryCertificates(budget,true)) {
+    CHECK(row.second.within_tolerance);CHECK(row.second.mesh_to_model<=.01);
+    CHECK(row.second.model_pieces==0);CHECK(row.second.physical_pieces>0);
+  }
+  auto exhausted=BackendBudget();exhausted.maximum_bytes=1;
+  CHECK_THROWS(entity->GeometryCertificates(exhausted,true));
+  auto no_work=BackendBudget();no_work.maximum_work=0;
+  CHECK_THROWS(entity->GeometryCertificates(no_work,true));CHECK(no_work.work_exhausted);
+}
+
+TEST_CASE("Entity face query needs preserve classification and limit decisions across memo order", "[NativeGeometryBackend3D][NativeFaceQueryNeed3D]") {
+  using namespace SU2Native3D;
+  constexpr double tolerance=.01, cutoff=.01;
+  auto prepare=[](BackendFixture& fixture,AtlasBudget& budget,const Facet*& face,
+                  std::array<SurfaceBinding,3>& binding,std::array<Point,3>& actual) {
+    BoundaryPoints points;std::vector<SurfaceFace> skin;
+    for(const auto& f:fixture.facets) {
+      skin.push_back({{f.v[0].id,f.v[1].id,f.v[2].id},f.id});
+      for(auto n:f.v)points.emplace(n.id,BoundaryPoint{n,fixture.geometry->Vertex(n.id)});
+    }
+    auto legacy=std::make_shared<BoundaryParameterState>(fixture.geometry,points,skin,1,SIZE_MAX,0,
+        BoundaryCoverage{},fixture.policy,&budget);
+    auto entity=legacy->WithEntityGeometry(tolerance,budget);
+    face=&fixture.facets.front();
+    for(unsigned k=0;k<3;++k) {
+      actual[k]=face->v[k].p;binding[k]=fixture.geometry->Vertex(face->v[k].id);
+    }
+    return entity;
+  };
+  for(double gap:{0.,.0101,.125}) {
+    BackendFixture limit_first_fixture(false,true);auto limit_first_budget=BackendBudget();
+    const Facet* limit_first_face=nullptr;std::array<SurfaceBinding,3> limit_first_binding{};std::array<Point,3> limit_first_points{};
+    auto limit_first_entity=prepare(limit_first_fixture,limit_first_budget,limit_first_face,limit_first_binding,limit_first_points);
+    for(auto& point:limit_first_points)point.z+=gap;
+    const auto limit_first=limit_first_entity->EntityFaceError(limit_first_face->id,limit_first_binding,
+        limit_first_points,&limit_first_budget,SurfaceQueryNeed::Limit(cutoff));
+    const auto magnitude_after_limit=limit_first_entity->EntityFaceError(limit_first_face->id,limit_first_binding,
+        limit_first_points,&limit_first_budget,SurfaceQueryNeed::Magnitude());
+    const auto classified=limit_first_entity->EntityFaceError(limit_first_face->id,limit_first_binding,
+        limit_first_points,&limit_first_budget,SurfaceQueryNeed::Classify());
+    CHECK((limit_first>cutoff)==(magnitude_after_limit>cutoff));
+    CHECK((classified<=tolerance)==(magnitude_after_limit<=tolerance));
+    if(classified<=tolerance) {
+      CHECK(limit_first==classified);CHECK(magnitude_after_limit==classified);
+    } else {
+      CHECK(limit_first>tolerance);CHECK(magnitude_after_limit>tolerance);
+    }
+    CHECK(std::isfinite(limit_first));CHECK(std::isfinite(magnitude_after_limit));
+
+    BackendFixture magnitude_first_fixture(false,true);auto magnitude_first_budget=BackendBudget();
+    const Facet* magnitude_first_face=nullptr;std::array<SurfaceBinding,3> magnitude_first_binding{};std::array<Point,3> magnitude_first_points{};
+    auto magnitude_first_entity=prepare(magnitude_first_fixture,magnitude_first_budget,magnitude_first_face,
+        magnitude_first_binding,magnitude_first_points);
+    for(auto& point:magnitude_first_points)point.z+=gap;
+    const auto magnitude_first=magnitude_first_entity->EntityFaceError(magnitude_first_face->id,magnitude_first_binding,
+        magnitude_first_points,&magnitude_first_budget,SurfaceQueryNeed::Magnitude());
+    const auto limit_after_magnitude=magnitude_first_entity->EntityFaceError(magnitude_first_face->id,magnitude_first_binding,
+        magnitude_first_points,&magnitude_first_budget,SurfaceQueryNeed::Limit(cutoff));
+    CHECK((limit_after_magnitude>cutoff)==(magnitude_first>cutoff));
+    CHECK(magnitude_after_limit==magnitude_first);
+    CHECK(std::isfinite(limit_after_magnitude));
+    CHECK_THROWS(magnitude_first_entity->EntityFaceError(magnitude_first_face->id,magnitude_first_binding,
+        magnitude_first_points,&magnitude_first_budget,SurfaceQueryNeed::Limit(.005)));
+    CHECK_THROWS(magnitude_first_entity->EntityFaceError(magnitude_first_face->id,magnitude_first_binding,
+        magnitude_first_points,&magnitude_first_budget,SurfaceQueryNeed::Limit(INFINITY)));
+  }
+}
+
+TEST_CASE("Entity geometry preserves feature contracts through reference and payload roundtrips", "[NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;BackendFixture fixture;auto budget=BackendBudget();std::string reason;
+  BoundaryPoints points;std::vector<SurfaceFace> skin;
+  for(const auto& f:fixture.facets){skin.push_back({{f.v[0].id,f.v[1].id,f.v[2].id},f.id});for(auto n:f.v)points.emplace(n.id,BoundaryPoint{n,fixture.geometry->Vertex(n.id)});}
+  auto legacy=std::make_shared<BoundaryParameterState>(fixture.geometry,points,skin,1,SIZE_MAX,0,BoundaryCoverage{},fixture.policy,&budget);
+  // Fixture tolerance admits this .03-control bump; it does not qualify a .001 workflow.
+  auto entity=legacy->WithEntityGeometry(.01,budget);REQUIRE(entity->EntityGeometry());CHECK(entity->GeometryTolerance()==.01);
+  CHECK(entity->Coverage().faces.empty());CHECK(entity->Coverage().traces.size()==fixture.policy.features.size());
+  for(const auto& row:entity->GeometryCertificates(budget)){CHECK(row.second.model_to_mesh<=.01);CHECK_FALSE(row.second.within_tolerance);}
+  for(const auto& row:entity->GeometryCertificates(budget,true)){CHECK(row.second.within_tolerance);CHECK(row.second.mesh_to_model<=.01);}
+  ReferenceState state{PlanarReference::WithParameters(fixture.reference,entity),fixture.facets,{"wall"},0};
+  Patch support;support.surface=skin;support.parameters=points;
+  auto insertion=state.original->PrivateParameters(support,&budget);
+  const auto inserted=insertion->BindNewPoint({1000,{.25,.5,0}},{0});
+  CHECK(inserted.p.z<0);REQUIRE(insertion->Parameter(inserted.p));
+  CHECK(fixture.geometry->Admissible(insertion->Parameter(inserted.p)->binding,inserted.p));
+  CHECK(state.original->Parameter(inserted.p)==nullptr);
+  auto guidance=state.original->WithAtlasReservation(budget);
+  const std::array<Point,3> diagonal{{points.at(0).node.p,points.at(2).node.p,points.at(1).node.p}};
+  REQUIRE_FALSE(fixture.geometry->Supports(0,fixture.geometry->Vertex(1)));
+  const auto before_guidance=budget.work;
+  const auto deviation=guidance->SurfaceDeviation(0, diagonal, SU2NativeGeometry::SurfaceQueryNeed::Magnitude(), true);
+  CHECK(std::isfinite(deviation));CHECK(deviation>0);CHECK(deviation<.1);
+  CHECK(budget.work>before_guidance);
+  CHECK(entity->Snapshot()==guidance->Parameters()->Snapshot());
+  const auto encoded=EncodeReference(state);REQUIRE(encoded.find("SU2_NATIVE_REFERENCE_3D 9\n")==0);
+  const auto decoded=DecodeReference(encoded);REQUIRE(decoded.original->Parameters());
+  CHECK(decoded.original->Parameters()->Snapshot()==entity->Snapshot());CHECK(decoded.original->Parameters()->GeometryTolerance()==.01);
+  const auto payload=entity->Payload();auto restored=BoundaryParameterState::FromPayload(fixture.geometry,payload);
+  CHECK(restored->Snapshot()==entity->Snapshot());
+  std::map<Id,Id> numbering;for(const auto& row:entity->Records())numbering.emplace(row.first,1000+entity->Records().size()-1-row.first);
+  auto rebound=entity->Rebind(numbering);CHECK(rebound->EntityGeometry());CHECK(rebound->GeometryTolerance()==.01);
+  for(const auto& row:entity->Records()){const auto* after=rebound->Find(numbering.at(row.first));REQUIRE(after);
+    CHECK(after->node.p.x==row.second.point.node.p.x);CHECK(after->node.p.y==row.second.point.node.p.y);CHECK(after->node.p.z==row.second.point.node.p.z);}
+  CHECK(rebound->Coverage().traces.size()==entity->Coverage().traces.size());
+  for(const auto& row:entity->Surface()){std::array<Point,3> original{},renumbered{};
+    for(unsigned k=0;k<3;++k){original[k]=entity->Find(row.second.v[k])->node.p;renumbered[k]=rebound->Find(numbering.at(row.second.v[k]))->node.p;}
+    const auto a=MappedFacetReference::SourcePatch::Tube(original,.01).Bounds(),b=MappedFacetReference::SourcePatch::Tube(renumbered,.01).Bounds();
+    for(unsigned k=0;k<2;++k){CHECK(a[k].x==b[k].x);CHECK(a[k].y==b[k].y);CHECK(a[k].z==b[k].z);}}
+  for(const auto& row:rebound->GeometryCertificates(budget,true)){CHECK(row.second.model_to_mesh<=.01);CHECK(row.second.mesh_to_model<=.01);CHECK(row.second.within_tolerance);}
+  auto missing=entity->Coverage();REQUIRE_FALSE(missing.traces.empty());missing.traces.erase(missing.traces.begin());
+  CHECK_THROWS(BoundaryParameterState(fixture.geometry,points,skin,1,SIZE_MAX,0,missing,fixture.policy,&budget,.01));
+  auto noncanonical=entity->Coverage();auto& trace=noncanonical.traces.begin()->second;REQUIRE(trace.pieces.size()==1);
+  auto first=trace.pieces.front(),second=first;ExactRatio two,half;REQUIRE(ExactInteger(2,two,budget,reason));REQUIRE(ExactBinary64(.5,half,budget,reason));
+  auto middle=[&](const ExactRatio& a,const ExactRatio& b){ExactRatio sum,out;REQUIRE(ExactAdd(a,b,sum,budget,reason));REQUIRE(ExactDivide(sum,two,out,budget,reason));return out;};
+  ExactBary midpoint{middle(first.first.u,first.last.u),middle(first.first.v,first.last.v)};
+  first.last=midpoint;first.end=half;second.first=midpoint;trace.pieces={first,second};
+  CHECK_THROWS(BoundaryParameterState(fixture.geometry,points,skin,1,SIZE_MAX,0,noncanonical,fixture.policy,&budget,.01));
+}
+TEST_CASE("Native curved projection restricts closest surface and reports attempted work", "[NativeGeometryBackend3D]") {
+  BackendFixture fixture;
+  const Point query{.25, .25, 1.1};
+  const auto unrestricted = fixture.geometry->ClosestCurved(0, query, 1e-6, 16384);
+  CHECK(unrestricted.facet != 0);
+  size_t work = 0;
+  const auto only_bottom = [](Id facet) { return facet == 0; };
+  const auto restricted = fixture.geometry->ClosestCurved(0, query, 1e-6, 16384, SIZE_MAX, only_bottom, &work);
+  CHECK(restricted.facet == 0);
+  CHECK(restricted.lower > unrestricted.upper);
+  CHECK(work == restricted.work);
+  work = 99;
+  CHECK_THROWS(fixture.geometry->ClosestCurved(0, query, 1e-6, 1, SIZE_MAX, only_bottom, &work));
+  CHECK(work == 1);
+  work = 99;
+  CHECK_THROWS(fixture.geometry->ClosestCurved(0, query, 1e-6, 16384, SIZE_MAX,
+                                               [](Id) { return false; }, &work));
+  CHECK(work == 0);
+}
+
+TEST_CASE("Numerical model projection reuses fixed cubic nets with bounded work", "[NativeGeometryBackend3D]") {
+  BackendFixture fixture;NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);std::string reason;
+  GeometryProjectionScope scope;scope.body=0;scope.hint=0;scope.previous=fixture.geometry->FacetPoint(0,.25,.25);
+  scope.sheet=fixture.policy.sheets.at(0);scope.absolute_error=1e-8;
+  auto initial=BackendBudget();GeometryEvaluation source;
+  REQUIRE(backend.Evaluate(scope.previous,0,source,initial,reason));
+  for(double offset:{.001,.002,.003}) {
+    const Point query{source.point.x+offset*source.normal.x,source.point.y+offset*source.normal.y,source.point.z+offset*source.normal.z};
+    auto budget=BackendBudget();budget.maximum_work=4096;GeometryProjection foot;
+    const bool projected=backend.Project(query,scope,foot,budget,reason);INFO(reason);REQUIRE(projected);
+    CHECK(budget.work<budget.maximum_work);CHECK(foot.distance_lower==0);
+    const auto certified=fixture.geometry->ClosestCurved(0,query,1e-8,16384);
+    CHECK(foot.distance_upper>=certified.lower);CHECK(foot.distance_upper<=certified.upper+1e-7);
+    REQUIRE(backend.AssociationValid(foot.binding,foot.evaluation.point,reason));
+    const auto held=foot;auto limited=BackendBudget();limited.maximum_work=8;
+    CHECK_FALSE(backend.Project(query,scope,foot,limited,reason));CHECK(limited.work_exhausted);
+    CHECK(foot.binding.feature==held.binding.feature);CHECK(foot.binding.u==held.binding.u);CHECK(foot.binding.v==held.binding.v);
+  }
+}
+
+TEST_CASE("Model projection accepts a stationary shared-edge foot under roundoff", "[NativeGeometryBackend3D]") {
+  using namespace SU2NativeCurved;
+  BackendFixture fixture(false,true,true);NativeMappedGeometryBackend3D backend(fixture.geometry,fixture.policy);
+  const Point query{0,.80499999999999994,.5};const Vec<3> target{query.x,query.y,query.z};std::string reason;
+  for(Id hint:{Id(4),Id(5)}) {
+    std::array<Vec<3>,10> net;const auto& source=fixture.geometry->Curves().at(hint);
+    for(unsigned k=0;k<10;++k)net[k]={source[k].x,source[k].y,source[k].z};
+    double u=0,v=0;SU2NativeCurved::detail::ClosestOnTriangle(target,net[0],net[1],net[2],u,v);
+    auto evaluate=[&](double a,double b){return SU2NativeCurved::detail::TrianglePatch(net,1-a-b,a,b);};
+    auto derivatives=[&](double a,double b,Vec<3>& first,Vec<3>& second){SU2NativeCurved::detail::TriangleDerivatives(net,a,b,first,second);};
+    REQUIRE(SU2NativeCurved::detail::MinimizeTriangle(target,u,v,evaluate,derivatives));
+    CHECK(Norm<3>(Sub<3>(evaluate(u,v),target))<1e-12);
+    GeometryProjectionScope scope;scope.body=0;scope.hint=hint;scope.previous=fixture.geometry->FacetPoint(hint,.25,.25);
+    scope.sheet=fixture.policy.sheets.at(hint);scope.feature=std::make_pair(2u,*scope.sheet);scope.absolute_error=.000125;
+    auto budget=BackendBudget();budget.maximum_work=4096;GeometryProjection projected;
+    const bool ok=backend.Project(query,scope,projected,budget,reason);INFO(reason);REQUIRE(ok);
+    CHECK(projected.distance_upper<1e-10);REQUIRE(backend.AssociationValid(projected.binding,projected.evaluation.point,reason));
+  }
+}
+
+TEST_CASE("Captured M6 projection is stable in local model coordinates", "[NativeGeometryBackend3D]") {
+  const std::array<Point,10> net{{{1.1399865803007889,1.1827308358735329,0.00034308959017548718},
+      {1.1402067706316801,1.184155973197023,0.00036539223957894449},
+      {1.1403759768693289,1.1841081489400951,0.00034278444612927833},
+      {1.1400599770663551,1.1832058816512316,0.00035052371456477052},
+      {1.1401333738445938,1.1836809274253701,0.00035795794133556039},
+      {1.1402631727007879,1.1841400317808868,0.00035785622676684427},
+      {1.1403195747787203,1.1841240903622716,0.00035032028524237301},
+      {1.140246178013149,1.1836490445845744,0.00034288616081168605},
+      {1.1401163791569688,1.1831899402290535,0.00034298787549307696},
+      {1.1401897759231776,1.1836649860065718,0.0003504220050729595}}};
+  using namespace SU2NativeCurved;
+  const Vec<3> query{1.1401517230489573,1.1837996888661504,.00035981657722808017};
+  std::array<Vec<3>,10> local;for(unsigned k=0;k<10;++k)local[k]={net[k].x,net[k].y,net[k].z};
+  const auto target=SU2NativeCurved::detail::NormalizeTriangleProjection(local,query);
+  double u=0,v=0;SU2NativeCurved::detail::ClosestOnTriangle(target,local[0],local[1],local[2],u,v);
+  auto value=[&](double a,double b){return SU2NativeCurved::detail::TrianglePatch(local,1-a-b,a,b);};
+  auto derivative=[&](double a,double b,Vec<3>& first,Vec<3>& second){SU2NativeCurved::detail::TriangleDerivatives(local,a,b,first,second);};
+  REQUIRE(SU2NativeCurved::detail::MinimizeTriangle(target,u,v,value,derivative));
+  std::array<Vec<3>,10> original;for(unsigned k=0;k<10;++k)original[k]={net[k].x,net[k].y,net[k].z};
+  const auto foot=SU2NativeCurved::detail::TrianglePatch(original,1-u-v,u,v);
+  CHECK(Norm<3>(Sub<3>(foot,query))<1e-8);
+}
+
+
+TEST_CASE("Captured M6 surface foot within projection accuracy is available", "[NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;
+  const std::array<Point,10> captured{{{0.79605229720550796,0.01789019128901161,-0.0024093783025947819},
+      {0.79711543123895912,0.01594789472874154,-0.0022102837192061989},
+      {0.79755222208546239,0.017466265292026831,-0.002209017201393812},
+      {0.79640667538443455,0.017242759055121466,-0.0023430147972096902},
+      {0.79676105346660331,0.016595326848413357,-0.0022766505098608669},
+      {0.79726102819182265,0.016454018248704738,-0.0022098615791582353},
+      {0.79740662513663074,0.016960141770930939,-0.0022094393740207845},
+      {0.79705224735474389,0.017607573893280451,-0.0022758060876628973},
+      {0.79655227233329329,0.017748882576209733,-0.0023425926248020301},
+      {0.79690665037856045,0.017101450379868509,-0.0022762280393128272}}};
+  const Point a=captured[0], b=captured[1], c=captured[2];
+  const Point u{b.x-a.x,b.y-a.y,b.z-a.z},v{c.x-a.x,c.y-a.y,c.z-a.z};
+  const Point d{a.x-(u.y*v.z-u.z*v.y)*1000,a.y-(u.z*v.x-u.x*v.z)*1000,a.z-(u.x*v.y-u.y*v.x)*1000};
+  const std::array<Node,4> nodes{{{0,a},{1,b},{2,c},{3,d}}};
+  const std::array<Face,4> faces{{{0,1,2},{1,0,3},{2,1,3},{0,2,3}}};
+  const unsigned power[10][3]={{3,0,0},{0,3,0},{0,0,3},{2,1,0},{1,2,0},{0,2,1},{0,1,2},{1,0,2},{2,0,1},{1,1,1}};
+  std::vector<Facet> facets;MappedFacetReference::CurvedNets nets;std::map<Id,double> errors;
+  for(Id i=0;i<4;++i) {
+    const auto f=faces[i];facets.push_back({i,0,{nodes[f[0]],nodes[f[1]],nodes[f[2]]}});errors[i]=1e-13;
+    auto& net=nets[i];
+    for(unsigned k=0;k<10;++k) {
+      Point p{};for(unsigned j=0;j<3;++j){p.x+=power[k][j]*nodes[f[j]].p.x/3;p.y+=power[k][j]*nodes[f[j]].p.y/3;p.z+=power[k][j]*nodes[f[j]].p.z/3;}
+      net[k]=p;
+      for(unsigned t=0;t<10;++t) {
+        bool same=true;for(unsigned j=0;j<3;++j) {
+          unsigned weight=0;for(unsigned h=0;h<3;++h)if(f[j]==h)weight=power[t][h];
+          same=same && power[k][j]==weight;
+        }
+        if(same)net[k]=captured[t];
+      }
+    }
+  }
+  nets[0]=captured;
+  auto reference=std::make_shared<PlanarReference>(facets);
+  auto geometry=std::make_shared<MappedFacetReference>(reference,errors,18,SIZE_MAX,false,nets);
+  auto budget=BackendBudget();MobilityPolicy policy;std::string reason;
+  REQUIRE(geometry->BuildMobilityPolicy(45,{{0,2}},policy,budget,reason));
+  for(Id i=1;i<4;++i)REQUIRE(policy.sheets.at(i)!=policy.sheets.at(0));
+  NativeMappedGeometryBackend3D backend(geometry,policy);
+  GeometryProjectionScope scope;scope.body=geometry->Body(0);scope.hint=0;scope.sheet=policy.sheets.at(0);
+  scope.previous=geometry->FacetPoint(0,1./3,1./3);scope.absolute_error=1.25e-5;
+  GeometryProjection result;GeometryProjectionFailure failure;
+  const bool projected=backend.Project({0.7965838642222336,0.016919043008876575,-0.0023098310109004906},scope,result,budget,reason,&failure);
+  INFO(reason);REQUIRE(projected);CHECK(failure==GeometryProjectionFailure::None);
+  CHECK(result.distance_upper<=scope.absolute_error);
+  REQUIRE(backend.AssociationValid(result.binding,result.evaluation.point,reason));
+  GeometrySupport support;REQUIRE(backend.Support(result.binding,result.surface,support,budget,reason));
+  CHECK(support.body==scope.body);CHECK(support.sheet==*scope.sheet);
+}
+
+TEST_CASE("Closest cubic queries reuse complete certificates and immutable regions", "[NativeClosestPrepared3D]") {
+  BackendFixture fixture(true);std::map<Id,double> errors;
+  for(const auto& facet:fixture.facets)errors.emplace(facet.id,1e-12);
+  auto make=[&](size_t quota) {return std::make_shared<MappedFacetReference>(fixture.reference,errors,57,SIZE_MAX,false,
+      fixture.geometry->Curves(),quota);};
+  const auto fresh=make(0),cached=make(size_t(1)<<22),tiny=make(1),saturated=make(8192);
+  auto compare=[](const auto& a,const auto& b) {
+    CHECK(a.facet==b.facet);CHECK(a.binding.feature==b.binding.feature);CHECK(a.binding.version==b.binding.version);
+    CHECK(a.binding.dimension==b.binding.dimension);CHECK(a.binding.u==b.binding.u);CHECK(a.binding.v==b.binding.v);
+    CHECK(a.lower==b.lower);CHECK(a.upper==b.upper);CHECK(a.clearance_lower==b.clearance_lower);
+    CHECK(a.point.x==b.point.x);CHECK(a.point.y==b.point.y);CHECK(a.point.z==b.point.z);
+    CHECK(a.normal.x==b.normal.x);CHECK(a.normal.y==b.normal.y);CHECK(a.normal.z==b.normal.z);
+    CHECK(a.curvature1==b.curvature1);CHECK(a.curvature2==b.curvature2);
+    for(unsigned side=0;side<2;++side) {
+      CHECK(a.candidate_bounds[side].x==b.candidate_bounds[side].x);
+      CHECK(a.candidate_bounds[side].y==b.candidate_bounds[side].y);
+      CHECK(a.candidate_bounds[side].z==b.candidate_bounds[side].z);
+    }
+    CHECK(a.candidate_bounds[0].x<=a.candidate_bounds[1].x);
+    CHECK(a.candidate_bounds[0].y<=a.candidate_bounds[1].y);
+    CHECK(a.candidate_bounds[0].z<=a.candidate_bounds[1].z);
+  };
+  for(unsigned repeat=0;repeat<2;++repeat)for(const Point query:{Point{.25,.25,-.03},Point{.251,.249,-.0301},
+      Point{.000123,.000123,-.0001},Point{.5,.5,-.01},Point{10.25,.25,-.03}}) {
+    const Id hint=query.x>5?100:0;
+    const auto expected=fresh->ClosestCurved(hint,query,1e-7,16384);
+    compare(cached->ClosestCurved(hint,query,1e-7,16384),expected);
+    compare(tiny->ClosestCurved(hint,query,1e-7,16384),expected);
+    const auto bounded=saturated->ClosestCurved(hint,query,1e-7,3*expected.work);
+    compare(bounded,expected);CHECK(bounded.work<=3*expected.work);
+    CHECK(bounded.work<=expected.work+64);
+  }
+  const auto onlyBottom=[](Id id){return id==0;};
+  const Point query{.25,.25,1.1};
+  compare(cached->ClosestCurved(0,query,1e-6,16384,SIZE_MAX,onlyBottom),
+          fresh->ClosestCurved(0,query,1e-6,16384,SIZE_MAX,onlyBottom));
+  const auto stats=cached->GeometryStatsSnapshot();CHECK(stats.closest_region_hits>0);CHECK(stats.closest_region_misses>0);
+  CHECK(stats.closest_answer_hits>0);CHECK(stats.closest_answer_stores>0);
+  CHECK(fresh->GeometryStatsSnapshot().closest_answer_hits==0);CHECK(tiny->GeometryStatsSnapshot().closest_answer_stores==0);
+  CHECK(stats.prepared_bytes<=stats.prepared_limit);CHECK(tiny->GeometryStatsSnapshot().closest_region_retention_refusals>0);
+  const auto protectedCache=make(8192);
+  for(const Id hint:{Id(2),Id(2),Id(3),Id(4),Id(5),Id(6),Id(7),Id(8),Id(9),Id(10),Id(11)}) {
+    const auto only=[&](Id id){return id==hint;};
+    const auto point=fixture.reference->Get(hint).v[0].p;
+    const auto expected=fresh->ClosestCurved(hint,point,1e-7,16384,SIZE_MAX,only);
+    const auto bounded=protectedCache->ClosestCurved(hint,point,1e-7,3*expected.work,SIZE_MAX,only);
+    compare(bounded,expected);CHECK(bounded.work<=3*expected.work);
+    CHECK(bounded.work<=expected.work+64);
+    CHECK(bounded.candidate_bounds[0].x<=point.x);CHECK(point.x<=bounded.candidate_bounds[1].x);
+    CHECK(bounded.candidate_bounds[0].y<=point.y);CHECK(point.y<=bounded.candidate_bounds[1].y);
+    CHECK(bounded.candidate_bounds[0].z<=point.z);CHECK(point.z<=bounded.candidate_bounds[1].z);
+  }
+  const auto pressure=saturated->GeometryStatsSnapshot();
+  CHECK(pressure.evictions>0);CHECK(protectedCache->GeometryStatsSnapshot().closest_region_retention_refusals>0);
+  CHECK(pressure.prepared_bytes<=pressure.prepared_limit);
+  size_t work=99;CHECK_THROWS(cached->ClosestCurved(0,query,1e-6,1,SIZE_MAX,{},&work));CHECK(work==1);
+  CHECK_THROWS(cached->ClosestCurved(0,query,1e-6,16384,0));
+  auto expired=BackendBudget();expired.within_time=[](){return false;};
+  CHECK_THROWS(cached->ClosestCurved(0,query,1e-6,16384,SIZE_MAX,{},nullptr,&expired));CHECK(expired.time_exhausted);
+}
+
+TEST_CASE("Closest certificates retain exact support accuracy and current resource contracts", "[NativeClosestPrepared3D]") {
+  BackendFixture fixture(true);std::map<Id,double> errors;
+  for(const auto& f:fixture.facets)errors.emplace(f.id,1e-12);
+  const auto cached=std::make_shared<MappedFacetReference>(fixture.reference,errors,57,SIZE_MAX,false,
+      fixture.geometry->Curves(),size_t(1)<<22);
+  const auto fresh=std::make_shared<MappedFacetReference>(fixture.reference,errors,57,SIZE_MAX,false,
+      fixture.geometry->Curves(),0);
+  const Point query{.25,.25,-.03};
+  const auto initial=cached->ClosestCurved(0,query,1e-5,16384);
+  auto stats=cached->GeometryStatsSnapshot();REQUIRE(stats.closest_answer_stores>0);
+  size_t work=99;
+  const auto hit=cached->ClosestCurved(0,query,1e-5,1,SIZE_MAX,{},&work);
+  CHECK(work==1);CHECK(hit.work==1);CHECK(hit.work<initial.work);
+  CHECK(hit.lower==initial.lower);CHECK(hit.upper==initial.upper);CHECK(hit.clearance_lower==initial.clearance_lower);
+  CHECK(hit.candidate_bounds[0].x==initial.candidate_bounds[0].x);CHECK(hit.candidate_bounds[1].z==initial.candidate_bounds[1].z);
+  CHECK(cached->ClosestCurved(0,query,1e-4,1).upper==initial.upper);
+  const auto tight=cached->ClosestCurved(0,query,1e-10,16384),expected=fresh->ClosestCurved(0,query,1e-10,16384);
+  CHECK(tight.upper-tight.lower<=1e-10);CHECK(tight.lower==expected.lower);CHECK(tight.upper==expected.upper);
+  CHECK(cached->GeometryStatsSnapshot().closest_answer_refinements>stats.closest_answer_refinements);
+  CHECK(cached->ClosestCurved(0,query,1e-10,1).upper==tight.upper);
+  const auto beforeRestricted=cached->GeometryStatsSnapshot();
+  const auto only=[](Id id){return id==0;};
+  const auto restricted=cached->ClosestCurved(0,query,1e-10,16384,SIZE_MAX,only);
+  CHECK(restricted.facet==0);CHECK(cached->GeometryStatsSnapshot().closest_answer_hits==beforeRestricted.closest_answer_hits);
+  const auto other=cached->ClosestCurved(100,query,1e-5,16384);
+  CHECK(other.point.x>9);CHECK(other.lower>9); // Same query bits cannot borrow another body's certificate.
+  auto nearby=query;nearby.x=std::nextafter(nearby.x,1.);
+  const auto misses=cached->GeometryStatsSnapshot().closest_answer_misses;
+  cached->ClosestCurved(0,nearby,1e-5,16384);
+  CHECK(cached->GeometryStatsSnapshot().closest_answer_misses==misses+1);
+  CHECK_THROWS(cached->ClosestCurved(0,query,1e-5,0));
+  CHECK_THROWS(cached->ClosestCurved(0,query,1e-5,16384,0));
+  auto expired=BackendBudget();expired.within_time=[](){return false;};
+  CHECK_THROWS(cached->ClosestCurved(0,query,1e-5,16384,SIZE_MAX,{},nullptr,&expired));CHECK(expired.time_exhausted);
+  auto changed=fixture.geometry->Curves();changed.at(0)[9].z-=.005;
+  // A new immutable authority must compute its own answer even with identical hint/query/version.
+  const auto replaced=std::make_shared<MappedFacetReference>(fixture.reference,errors,57,SIZE_MAX,false,changed,size_t(1)<<22);
+  const auto altered=replaced->ClosestCurved(0,query,1e-5,16384);
+  CHECK(replaced->GeometryStatsSnapshot().closest_answer_hits==0);CHECK(altered.lower!=initial.lower);
+}
+
+TEST_CASE("Indexed cubic closest queries avoid cube-only roots under the original work allowance", "[NativeClosestPrepared3D][NativeClosestDistance3D]") {
+  using namespace SU2Native3D;
+  BackendFixture base;std::vector<Facet> facets;std::map<Edge,Node> midpoints;Id nextNode=8;
+  auto midpoint=[&](Node a,Node b) {
+    Edge edge{a.id,b.id};std::sort(edge.begin(),edge.end());
+    const auto found=midpoints.find(edge);if(found!=midpoints.end())return found->second;
+    Node node{nextNode++,{.5*(a.p.x+b.p.x),.5*(a.p.y+b.p.y),.5*(a.p.z+b.p.z)}};
+    midpoints.emplace(edge,node);return node;
+  };
+  for(const auto& face:base.facets) {
+    const auto a=face.v[0],b=face.v[1],c=face.v[2],ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+    for(const auto& triangle:std::array<std::array<Node,3>,4>{{{a,ab,ca},{ab,b,bc},{ca,bc,c},{ab,bc,ca}}})
+      facets.push_back({Id(facets.size()),0,triangle});
+  }
+  REQUIRE(facets.size()==48);
+  for(size_t i=0;i<48;++i) {
+    auto face=facets[i];face.id+=1000;for(auto& node:face.v){node.id+=1000;node.p.x+=10;}
+    facets.push_back(face);
+  }
+  auto reference=std::make_shared<PlanarReference>(facets);MappedFacetReference::CurvedNets nets;std::map<Id,double> errors;
+  const unsigned powers[10][3]={{3,0,0},{0,3,0},{0,0,3},{2,1,0},{1,2,0},{0,2,1},{0,1,2},{1,0,2},{2,0,1},{1,1,1}};
+  for(const auto& face:facets) {
+    errors[face.id]=1e-12;
+    for(unsigned q=0;q<10;++q) {
+      long double p[3]={};for(unsigned k=0;k<3;++k) {
+        p[0]+=powers[q][k]*(long double)face.v[k].p.x/3;
+        p[1]+=powers[q][k]*(long double)face.v[k].p.y/3;
+        p[2]+=powers[q][k]*(long double)face.v[k].p.z/3;
+      }
+      nets[face.id][q]={double(p[0]),double(p[1]),double(p[2])};
+    }
+    if(face.id%1000<8)nets[face.id][9].z-=.01;
+  }
+  const auto quota=GENERATE(size_t(0),size_t(4)<<20);
+  MappedFacetReference geometry(reference,errors,324,SIZE_MAX,false,nets,quota);
+  for(unsigned repeat=0;repeat<2;++repeat)for(Id hint:{Id(0),Id(1000)}) {
+    const Point query{-19,2,19};const double x=hint?10:0;
+    const auto closest=geometry.ClosestCurved(hint,query,1e-10,32);
+    CHECK(geometry.CurvedComponent(closest.facet)==hint);
+    CHECK(closest.point.x==x);CHECK(closest.point.y==1);CHECK(closest.point.z==1);
+    const auto oracle=std::hypot(19+x,1.,18.);
+    CHECK(closest.lower<=oracle+1e-13);CHECK(closest.upper>=oracle-1e-13);
+    CHECK(closest.upper-closest.lower<=1e-10);CHECK(closest.work<=32);
+    const std::array<Point,2> inward{{{std::nextafter(query.x-closest.upper,INFINITY),std::nextafter(query.y-closest.upper,INFINITY),
+                                     std::nextafter(query.z-closest.upper,INFINITY)},
+                                    {std::nextafter(query.x+closest.upper,-INFINITY),std::nextafter(query.y+closest.upper,-INFINITY),
+                                     std::nextafter(query.z+closest.upper,-INFINITY)}}};
+    CHECK(geometry.NearbySurfaceFacets(hint,inward).size()==48);
+  }
+  const auto restricted=geometry.ClosestCurved(0,{-19,2,19},1e-10,32,SIZE_MAX,[](Id id){return id==0;});
+  CHECK(restricted.facet==0);CHECK(restricted.point.x==0);CHECK(restricted.point.y==.5);CHECK(restricted.point.z==0);
+  const auto vertex=geometry.ClosestCurved(0,{0,0,0},1e-10,32);
+  CHECK(vertex.lower==0);CHECK(vertex.upper<64*std::sqrt(std::numeric_limits<double>::min()));
+  const auto tiny=geometry.ClosestCurved(0,{0,0,-1e-155},1e-10,32);
+  CHECK(tiny.lower<=1e-155);CHECK(tiny.upper>=1e-155);
+  CHECK(tiny.upper<64*std::sqrt(std::numeric_limits<double>::min()));
+#if defined(__SSE2__)
+  {
+    struct Restore {unsigned value=_mm_getcsr();~Restore(){_mm_setcsr(value);}} restore;
+    _mm_setcsr(restore.value | (1u<<15) | (1u<<6));
+    const auto flushed=geometry.ClosestCurved(0,{-32*std::numeric_limits<double>::denorm_min(),2,19},1e-10,32);
+    CHECK(flushed.point.x==0);CHECK(flushed.point.y==1);CHECK(flushed.point.z==1);
+    const auto oracle=std::hypot(1.,18.);
+    CHECK(flushed.lower<=oracle+1e-13);CHECK(flushed.upper>=oracle-1e-13);
+    CHECK(flushed.upper-flushed.lower<=1e-10);
+  }
+#endif
+  {
+    struct Restore {int value=std::fegetround();~Restore(){std::fesetround(value);}} restore;
+    REQUIRE(std::fesetround(FE_UPWARD)==0);
+    size_t work=0;
+    CHECK_THROWS_AS(geometry.ClosestCurved(0,{-19,2,19},1e-10,32,SIZE_MAX,{},&work),std::length_error);
+    CHECK(work==32);
+  }
+  size_t attempted=0;bool exhausted=false;
+  try {geometry.ClosestCurved(0,{-19,2,19},1e-10,1,SIZE_MAX,{},&attempted);}
+  catch(const std::length_error& error) {
+    exhausted=true;const std::string message=error.what();INFO(message);
+    CHECK(message.find("Cubic closest work replay:")!=std::string::npos);
+    CHECK(message.find("\"work\":1,\"maximum_work\":1,\"seed_work\":1,\"root_work\":0,\"refinement_work\":0,\"cache_work\":0")!=std::string::npos);
+  }
+  CHECK(exhausted==(quota==0));CHECK(attempted==1);
+  CHECK_THROWS(geometry.ClosestCurved(0,{-19,2,19},1e-10,32,0));
+  CHECK_THROWS(geometry.ClosestCurved(0,{1e155,1e155,1e155},1e-10,32));
+}
+
+TEST_CASE("Closest cubic upper witnesses stabilize normals without replacing distance certification", "[NativeClosestWitness3D]") {
+  using namespace SU2Native3D;BackendFixture fixture;std::map<Id,double> errors;
+  for(const auto& f:fixture.facets)errors.emplace(f.id,1e-12);
+  auto geometry=std::make_shared<MappedFacetReference>(fixture.reference,errors,57,SIZE_MAX,false,fixture.geometry->Curves(),0);
+  for(double shift:{-1e-7,0.,1e-7}) {
+    const Point query{.23+shift,.41,-.03};const auto before=geometry->GeometryStatsSnapshot();
+    const auto coarse=geometry->ClosestCurved(0,query,1e-5,16384),tight=geometry->ClosestCurved(0,query,1e-11,16384);
+    CHECK(coarse.upper-coarse.lower<=1e-5);CHECK(tight.upper-tight.lower<=1e-11);
+    CHECK(coarse.lower<=tight.upper);CHECK(tight.lower<=coarse.upper);
+    CHECK(std::hypot(coarse.normal.x-tight.normal.x,coarse.normal.y-tight.normal.y,coarse.normal.z-tight.normal.z)<1e-9);
+    CHECK(std::hypot(coarse.point.x-tight.point.x,coarse.point.y-tight.point.y,coarse.point.z-tight.point.z)<1e-9);
+    CHECK(geometry->Supports(coarse.facet,coarse.binding));CHECK(geometry->Admissible(coarse.binding,coarse.point));
+    REQUIRE(coarse.binding.dimension==2);
+    const long double u=coarse.binding.u,v=coarse.binding.v,w=1-u-v;
+    const long double weight[10]={w*w*w,u*u*u,v*v*v,3*w*w*u,3*w*u*u,3*u*u*v,3*u*v*v,3*w*v*v,3*w*w*v,6*w*u*v};
+    const auto& net=geometry->Curves().at(coarse.facet);std::array<long double,3> model{};
+    for(unsigned k=0;k<10;++k){model[0]+=weight[k]*net[k].x;model[1]+=weight[k]*net[k].y;model[2]+=weight[k]*net[k].z;}
+    CHECK(coarse.candidate_bounds[0].x<=model[0]);CHECK(model[0]<=coarse.candidate_bounds[1].x);
+    CHECK(coarse.candidate_bounds[0].y<=model[1]);CHECK(model[1]<=coarse.candidate_bounds[1].y);
+    CHECK(coarse.candidate_bounds[0].z<=model[2]);CHECK(model[2]<=coarse.candidate_bounds[1].z);
+    const auto after=geometry->GeometryStatsSnapshot();
+    CHECK(after.closest_projection_attempts>before.closest_projection_attempts);
+    CHECK(after.closest_projection_work-before.closest_projection_work<=256);
+  }
+  CHECK(geometry->GeometryStatsSnapshot().closest_projection_improvements>0);
+}
+
+TEST_CASE("Cubic projection hands outward root steps to its existing active-edge phase", "[NativeClosestWitness3D][NativeGeometryBackend3D]") {
+  using namespace SU2NativeCurved;
+  std::array<Vec<3>,10> source{{{{0.0107187521002556,0.004987338589743502,-0.01353298943882928}},{{0.005985127462594315,0.006749924753011305,-0.007145077741415979}},{{0.002380958890740337,-1.062527844e-13,-0.007634829294804406}},{{0.008876224025965773,0.005731130435994923,-0.011740583689208774}},{{0.007116715244831473,0.006422449570221775,-0.009522611208878595}},{{0.0047722882695313724,0.004506621610010489,-0.007314696685367057}},{{0.002590789684815837,0.0022499749175995997,-0.008016585346009058}},{{0.0038557028446380387,0.0016624461965103322,-0.010317907490540294}},{{0.007702020475297107,0.003465103699437577,-0.011869227014413298}},{{0.005547628727338193,0.004053221050335582,-0.009976586779429326}}}};
+  const Vec<3> query{.0023856979606071641,8.8753797110671701e-6,-.0076341853274697422};
+  for(double perturb:{-1e-6,0.,1e-6}) {
+    auto net=source;const auto target=detail::NormalizeTriangleProjection(net,query);
+    double u=0,v=0;detail::ClosestOnTriangle(target,net[0],net[1],net[2],u,v);u+=perturb;detail::ClampSimplex(u,v);
+    unsigned work=1;auto use=[&](){if(work>=64)throw std::length_error("Captured root projection exceeded its unchanged proposal cap.");++work;};
+    auto evaluate=[&](double a,double b){use();return detail::TrianglePatch(net,1-a-b,a,b);};
+    auto derivatives=[&](double a,double b,Vec<3>& first,Vec<3>& second){use();detail::TriangleDerivatives(net,a,b,first,second);};
+    bool converged=false;REQUIRE_NOTHROW(converged=detail::MinimizeTriangle(target,u,v,evaluate,derivatives));
+    REQUIRE(converged);CHECK(work<64);CHECK(u>=0);CHECK(v>=0);CHECK(1-u-v>=0);
+    const auto point=detail::TrianglePatch(source,1-u-v,u,v);
+    CHECK(Norm<3>(Sub<3>(point,query))<4.451579e-6);
+    CHECK(std::abs(u-.0013165528116)<1e-9);
+  }
+}
+
+TEST_CASE("Stationary M6 interior projections finish within their existing proposal cap", "[NativeClosestWitness3D][NativeGeometryBackend3D]") {
+  using namespace SU2NativeCurved;
+  const std::array<Vec<3>,10> source{{
+      {-6.134604418e-14,-1.062527844e-13,-2.220446049e-16},
+      {0.002380958890740337,-1.062527844e-13,-0.007634829294804406},
+      {0.005985127462594315,0.006749924753011305,-0.007145077741415979},
+      {-6.134590622944794e-14,-1.0625262339472095e-13,-0.002544943098268283},
+      {0.0010876769410745942,-1.0625293350187024e-13,-0.005375938618652015},
+      {0.002590789684815837,0.0022499749175995997,-0.008016585346009058},
+      {0.0047722882695313724,0.004506621610010489,-0.007314696685367057},
+      {0.003601495673574434,0.004726382603528558,-0.00497952260970985},
+      {-6.132869694524023e-14,0.0022499749175996,-0.0023816925804721555},
+      {0.0016187149166728397,0.0023082510533316354,-0.005190026895249503}}};
+  const std::array<Vec<3>,2> queries{{
+      {0.0058498695558686581,0.0064966123247880208,-0.0071634572285588019},
+      {0.0058333663456222396,0.0064657049393182838,-0.0071656997631941678}}};
+  const double maximumDistance[]={5.571373e-6,6.754493e-6};
+  for(unsigned index=0;index<queries.size();++index) {
+    const auto& query=queries[index];
+    auto net=source;const auto target=detail::NormalizeTriangleProjection(net,query);
+    double u=0,v=0;detail::ClosestOnTriangle(target,net[0],net[1],net[2],u,v);
+    unsigned work=1;auto use=[&](){if(work>=64)throw std::length_error("Captured interior projection exceeded its unchanged proposal cap.");++work;};
+    auto evaluate=[&](double a,double b){use();return detail::TrianglePatch(net,1-a-b,a,b);};
+    auto derivatives=[&](double a,double b,Vec<3>& first,Vec<3>& second){use();detail::TriangleDerivatives(net,a,b,first,second);};
+    bool converged=false;REQUIRE_NOTHROW(converged=detail::MinimizeTriangle(target,u,v,evaluate,derivatives));
+    REQUIRE(converged);CHECK(work<64);CHECK(u>1e-10);CHECK(v>1e-10);CHECK(1-u-v>1e-10);
+    CHECK(Norm<3>(Sub<3>(detail::TrianglePatch(source,1-u-v,u,v),query))<maximumDistance[index]);
+  }
+  double u=.25,v=.25;
+  CHECK_FALSE(detail::MinimizeTriangle(Vec<3>{},u,v,[](double,double){return Vec<3>{};},
+      [](double,double,Vec<3>& first,Vec<3>& second){first={};second={};}));
+}
+
+TEST_CASE("Closest witness reuse does not repeat a deterministic restricted-facet solve", "[NativeClosestWitness3D][NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;BackendFixture fixture(true);std::map<Id,double> errors;
+  for(const auto& facet:fixture.facets)errors.emplace(facet.id,1e-12);
+  MappedFacetReference geometry(fixture.reference,errors,57,SIZE_MAX,false,fixture.geometry->Curves(),0);
+  const auto restricted=[](Id id){return id==0;};
+  for(const Point query:{Point{.23,.41,-.03},Point{.0001,.0002,-.0001}}) {
+    const auto before=geometry.GeometryStatsSnapshot();
+    const auto result=geometry.ClosestCurved(0,query,1e-7,16384,SIZE_MAX,restricted);
+    const auto after=geometry.GeometryStatsSnapshot();
+    CHECK(result.facet==0);CHECK(geometry.Supports(result.facet,result.binding));
+    CHECK(result.lower>=0);CHECK(result.upper>=result.lower);CHECK(result.upper-result.lower<=1e-7);
+    CHECK(after.closest_projection_attempts-before.closest_projection_attempts==1);
+    CHECK(after.closest_projection_work-before.closest_projection_work<=64);
+    CHECK(result.work<=16384);
+  }
+  const auto shifted=geometry.ClosestCurved(100,{10.23,.41,-.03},1e-7,16384);
+  CHECK(geometry.Body(shifted.facet)!=geometry.Body(0));
+  CHECK(geometry.CurvedComponent(shifted.facet)!=geometry.CurvedComponent(0));
+}
+
+
+TEST_CASE("Closest witnesses compare competitive supports after an upper improvement", "[NativeClosestWitness3D][NativeGeometryBackend3D]") {
+  using namespace SU2Native3D;BackendFixture fixture;std::map<Id,double> errors;
+  for(const auto& facet:fixture.facets)errors.emplace(facet.id,1e-12);
+  MappedFacetReference geometry(fixture.reference,errors,57,SIZE_MAX,false,fixture.geometry->Curves(),0);
+  const auto before=geometry.GeometryStatsSnapshot();
+  const auto result=geometry.ClosestCurved(0,{.000123,.000123,-.0001},1e-7,16384);
+  const auto after=geometry.GeometryStatsSnapshot();
+  CHECK(result.lower>=0);CHECK(result.upper>=result.lower);CHECK(result.upper-result.lower<=1e-7);
+  CHECK(geometry.Supports(result.facet,result.binding));CHECK(geometry.Admissible(result.binding,result.point));
+  CHECK(after.closest_projection_attempts-before.closest_projection_attempts==2);
+  CHECK(after.closest_projection_work-before.closest_projection_work<=128);
+  CHECK(result.work<=16384);
+}
+
+// Splitting face ownership must leave both directed entity certificate values unchanged.
+TEST_CASE("Owned face reverse bounds preserve complete entity certificates", "[NativeOwnedFaceProof3D]") {
+  using namespace SU2Native3D;
+  BackendFixture fixture(GENERATE(false, true));
+  auto budget = BackendBudget();
+  BoundaryPoints points;
+  std::vector<SurfaceFace> skin;
+  for (const auto& face : fixture.facets) {
+    skin.push_back({{face.v[0].id, face.v[1].id, face.v[2].id}, face.id});
+    for (auto node : face.v) points.emplace(node.id, BoundaryPoint{node, fixture.geometry->Vertex(node.id)});
+  }
+  auto legacy = std::make_shared<BoundaryParameterState>(fixture.geometry, points, skin, 1, SIZE_MAX, 0,
+                                                         BoundaryCoverage{}, fixture.policy, &budget);
+  auto entity = legacy->WithEntityGeometry(.01, budget);
+  const auto complete = entity->GeometryCertificates(budget, true);
+  std::vector<SurfaceFace> first, second;
+  for (size_t i = 0; i < skin.size(); ++i) (i % 2 ? second : first).push_back(skin[i]);
+  auto bounds = entity->OwnedFaceReverseBounds(first, budget);
+  const auto other = entity->OwnedFaceReverseBounds(second, budget);
+  REQUIRE(bounds.size() == other.size());
+  for (size_t i = 0; i < bounds.size(); ++i) bounds[i] = std::max(bounds[i], other[i]);
+  const auto reduced = entity->GeometryCertificates(budget, true, &bounds);
+  REQUIRE(reduced.size() == complete.size());
+  for (const auto& row : complete) {
+    const auto& actual = reduced.at(row.first);
+    CHECK(actual.model_to_mesh == row.second.model_to_mesh);
+    CHECK(actual.mesh_to_model == row.second.mesh_to_model);
+    CHECK(actual.within_tolerance == row.second.within_tolerance);
+    CHECK(actual.physical_pieces == row.second.physical_pieces);
+  }
+  bounds.clear();
+  CHECK_THROWS(entity->GeometryCertificates(budget, true, &bounds));
+}
+
+namespace SU2Native3D {
+struct FinalProofReport;
+const BoundaryParameterState::Certificates& ProveSharedModel(World&, const BoundaryParameterState&, AtlasBudget&,
+    const std::vector<double>&, FinalProofReport*);
+}  // namespace SU2Native3D
+
+namespace {
+using namespace SU2Native3D;
+
+struct EntityProofFixture {
+  std::shared_ptr<BoundaryParameterState> state;
+  std::vector<double> bounds;
+
+  explicit EntityProofFixture(const BackendFixture& fixture) {
+    auto budget = BackendBudget();
+    BoundaryPoints points;
+    std::vector<SurfaceFace> skin;
+    for (const auto& face : fixture.facets) {
+      skin.push_back({{face.v[0].id, face.v[1].id, face.v[2].id}, face.id});
+      for (auto node : face.v) points.emplace(node.id, BoundaryPoint{node, fixture.geometry->Vertex(node.id)});
+    }
+    BoundaryParameterState legacy(fixture.geometry, points, skin, 1, SIZE_MAX, 0, BoundaryCoverage{},
+                                  fixture.policy, &budget);
+    state = legacy.WithEntityGeometry(.01, budget);
+    std::vector<SurfaceFace> first, second;
+    for (size_t i = 0; i < skin.size(); ++i) (i % 2 ? second : first).push_back(skin[i]);
+    bounds = state->OwnedFaceReverseBounds(first, budget);
+    const auto other = state->OwnedFaceReverseBounds(second, budget);
+    REQUIRE(bounds.size() == other.size());
+    for (size_t i = 0; i < bounds.size(); ++i) bounds[i] = std::max(bounds[i], other[i]);
+    REQUIRE(state->ReverseProofComplete(bounds));
+  }
+};
+
+void CheckProofCertificates(const BoundaryParameterState::Certificates& actual,
+                            const BoundaryParameterState::Certificates& expected) {
+  REQUIRE(actual.size() == expected.size());
+  for (const auto& row : expected) {
+    const auto& a = actual.at(row.first);
+    const auto& b = row.second;
+    CHECK(a.model_to_mesh == b.model_to_mesh);
+    CHECK(a.mesh_to_model == b.mesh_to_model);
+    CHECK(std::memcmp(&a.model_to_mesh, &b.model_to_mesh, sizeof(double)) == 0);
+    CHECK(std::memcmp(&a.mesh_to_model, &b.mesh_to_model, sizeof(double)) == 0);
+    CHECK(a.model_pieces == b.model_pieces);
+    CHECK(a.physical_pieces == b.physical_pieces);
+    CHECK(a.within_tolerance == b.within_tolerance);
+    CHECK(a.outside_tolerance == b.outside_tolerance);
+  }
+}
+}  // namespace
+
+TEST_CASE("T1 model root shares preserve every entity certificate", "[NativeOwnedFaceProof3D][N21ProofShare]") {
+  BackendFixture model(GENERATE(false, true));
+  EntityProofFixture actual(model), expected(model);
+  auto reference_budget = BackendBudget();
+  const auto& reference = expected.state->GeometryCertificates(reference_budget, true, &expected.bounds);
+  const unsigned parts = GENERATE(1u, 2u, 3u, 6u);
+  std::vector<ModelShareBound> joined(reference.size());
+  size_t empty_shares = 0;
+  for (unsigned part = 0; part < parts; ++part) {
+    auto share_budget = BackendBudget();
+    const auto shares = actual.state->ModelProofShare(share_budget, actual.bounds, {part, parts});
+    REQUIRE(shares.size() == joined.size());
+    if (parts == 1) CHECK(share_budget.work == reference_budget.work);
+    for (size_t entity = 0; entity < shares.size(); ++entity) {
+      const auto& share = shares[entity];
+      auto& sum = joined[entity];
+      sum.model_to_mesh = std::max(sum.model_to_mesh, share.model_to_mesh);
+      sum.outside = sum.outside || share.outside;
+      sum.roots += share.roots;
+      if (share.roots == 0) {
+        ++empty_shares;
+        CHECK(share.model_to_mesh == 0);
+        CHECK_FALSE(share.outside);
+      }
+    }
+  }
+  std::map<BoundaryParameterState::EntityKey, size_t> roots;
+  for (const auto& facet : model.facets) ++roots[actual.state->Entity(facet.id)];
+  size_t i = 0;
+  for (const auto& row : roots) CHECK(joined.at(i++).roots == row.second);
+  if (parts == 6) CHECK(empty_shares > 0);
+  CheckProofCertificates(actual.state->AdoptModelProof(actual.bounds, joined), reference);
+}
+
+TEST_CASE("T2 model root shares reject invalid proof inputs", "[NativeOwnedFaceProof3D][N21ProofShare]") {
+  BackendFixture model;
+  EntityProofFixture fixture(model);
+  auto budget = BackendBudget();
+  auto invalid = fixture.bounds;
+  invalid.front() = std::nextafter(fixture.state->GeometryTolerance(), INFINITY);
+  CHECK_FALSE(fixture.state->ReverseProofComplete(invalid));
+  CHECK_THROWS_AS(fixture.state->ModelProofShare(budget, invalid, {}), std::invalid_argument);
+  NativeMappedGeometryBackend3D backend(model.geometry, model.policy);
+  GeometrySupport scope;
+  MappedFacetReference::SurfaceUnionBounds result;
+  std::string reason;
+  CHECK_THROWS_AS(backend.PatchErrorBounds(scope, {}, 1e-4, result, budget, reason,
+                  GeometryErrorDirection::ModelToMesh, {0, 0}), std::invalid_argument);
+  CHECK_THROWS_AS(backend.PatchErrorBounds(scope, {}, 1e-4, result, budget, reason,
+                  GeometryErrorDirection::ModelToMesh, {2, 2}), std::invalid_argument);
+  CHECK_THROWS_AS(backend.PatchErrorBounds(scope, {}, 1e-4, result, budget, reason,
+                  GeometryErrorDirection::Both, {0, 2}), std::invalid_argument);
+  CHECK(budget.work == 0);
+}
+
+TEST_CASE("T3 a missing surface remains outside the model proof", "[NativeOwnedFaceProof3D][N21ProofShare]") {
+  BackendFixture model(true, false);
+  NativeMappedGeometryBackend3D backend(model.geometry, model.policy);
+  GeometrySupport scope;
+  scope.body = model.geometry->Body(0);
+  scope.marker = 0;
+  std::vector<std::array<Point, 3>> missing;
+  for (const auto& facet : model.facets)
+    if (facet.id < 100) missing.push_back({facet.v[0].p, facet.v[1].p, facet.v[2].p});
+  REQUIRE(missing.size() == 12);
+  const auto a = model.facets[0].v[0].p, b = model.facets[0].v[1].p;
+  const auto c = model.facets[0].v[2].p, d = model.facets[1].v[2].p;
+  missing[0] = {a, b, d};
+  missing[1] = {b, c, d};
+  missing.erase(missing.begin());
+  bool outside = false;
+  for (unsigned part = 0; part < 3; ++part) {
+    auto budget = BackendBudget();
+    std::string reason;
+    MappedFacetReference::SurfaceUnionBounds result;
+    REQUIRE(backend.PatchErrorBounds(scope, missing, 1e-4, result, budget, reason,
+                                     GeometryErrorDirection::ModelToMesh, {part, 3}));
+    outside = outside || result.outside_tolerance;
+  }
+  auto budget = BackendBudget();
+  std::string reason;
+  MappedFacetReference::SurfaceUnionBounds result;
+  REQUIRE(backend.PatchErrorBounds(scope, missing, 1e-4, result, budget, reason, GeometryErrorDirection::ModelToMesh));
+  CHECK(result.outside_tolerance);
+  CHECK(outside == result.outside_tolerance);
+  EntityProofFixture fixture(model);
+  std::vector<ModelShareBound> joined(fixture.bounds.size());
+  joined.front().outside = true;
+  const auto& certificate = fixture.state->AdoptModelProof(fixture.bounds, joined).begin()->second;
+  CHECK(certificate.outside_tolerance);
+  CHECK_FALSE(certificate.within_tolerance);
+}
+
+TEST_CASE("T4 MPI shares join to the same entity certificates", "[.][NativeOwnedFaceProof3D][N21ProofShare][mpi]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  BackendFixture model(true);
+  EntityProofFixture actual(model), expected(model);
+  auto share_budget = BackendBudget(), reference_budget = BackendBudget();
+  const auto& joined = ProveSharedModel(world, *actual.state, share_budget, actual.bounds, nullptr);
+  const auto& reference = expected.state->GeometryCertificates(reference_budget, true, &expected.bounds);
+  CheckProofCertificates(joined, reference);
+}
+
+#include "fixtures/native_fx2_memo_tests.inc"
+
+#include "../../../Common/include/adaptation/CNativeGeometryCertificates3D.hpp"
+#include "../../../Common/include/adaptation/CNativeMarkerTolerance3D.hpp"
+
+namespace {
+struct MarkerAtlasFixture {
+  using State = SU2Native3D::BoundaryParameterState;
+  std::shared_ptr<const SU2Native3D::PlanarReference> reference;
+  std::shared_ptr<MappedFacetReference> authority;
+  std::shared_ptr<State> state;
+  std::vector<SU2Native3D::SurfaceFace> skin;
+
+  explicit MarkerAtlasFixture(double strict) {
+    using namespace SU2Native3D;
+    BackendFixture model;
+    for (auto& facet : model.facets)
+      if (facet.id == 2 || facet.id == 3) facet.marker = 1;
+
+    reference = std::make_shared<PlanarReference>(model.facets);
+    authority = std::make_shared<MappedFacetReference>(
+        reference, model.geometry->Errors(), model.geometry->Version(), SIZE_MAX, false, model.geometry->Curves());
+    auto budget = BackendBudget();
+    std::string reason;
+    MobilityPolicy policy;
+    REQUIRE(authority->BuildMobilityPolicy(60, {{0, 2}, {1, 2}}, policy, budget, reason));
+
+    BoundaryPoints points;
+    for (const auto& facet : model.facets) {
+      skin.push_back({{facet.v[0].id, facet.v[1].id, facet.v[2].id}, facet.id});
+      for (const auto& node : facet.v)
+        points.emplace(node.id, BoundaryPoint{node, authority->Vertex(node.id)});
+    }
+    State initial(authority, points, skin, 1, SIZE_MAX, 0, {}, policy, &budget);
+    state = initial.WithEntityGeometry(strict, budget);
+  }
+};
+}  // namespace
+
+TEST_CASE("TOL1 atlas crops on the marker limit and tessellates at strict accuracy", "[.][TOL1]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  constexpr double strict = 1e-12, loose = .02, gap = .005;
+  MarkerAtlasFixture fixture(strict);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+
+  // The x=0 panel has two original facets. The trial includes a vertex of the adjacent
+  // facet, so it cannot use the direct single-facet correspondence bound.
+  const std::array<Id, 3> ids{4, 6, 2};
+  std::array<Point, 3> triangle;
+  std::array<SurfaceBinding, 3> bindings;
+  for (size_t k = 0; k < ids.size(); ++k) {
+    bindings[k] = fixture.authority->Vertex(ids[k]);
+    triangle[k] = fixture.authority->Realize(bindings[k]);
+    triangle[k].x -= gap;
+  }
+  REQUIRE_FALSE(fixture.authority->Supports(4, bindings.back()));
+  REQUIRE(fixture.state->Entity(4) == fixture.state->Entity(5));
+  auto strict_budget = BackendBudget(), loose_budget = BackendBudget();
+  const auto need = SurfaceQueryNeed::Classify();
+  const auto strict_bound = fixture.state->EntityFaceError(4, bindings, triangle, &strict_budget, need);
+  CHECK(strict_bound > strict);
+  const auto loose_bound = fixture.state->EntityFaceError(4, bindings, triangle, &loose_budget, need.ForMarker());
+  CHECK(loose_bound >= gap);
+  CHECK(loose_bound <= loose);
+  // A warm answer at another limit must not displace the original strict answer.
+  CHECK(cert::Bits(fixture.state->EntityFaceError(4, bindings, triangle, &strict_budget, need)) ==
+        cert::Bits(strict_bound));
+  const auto a = fixture.authority->BoundPhysicalSurface({4, 5}, {triangle}, strict, strict_budget);
+  const auto b = fixture.authority->BoundPhysicalSurface({4, 5}, {triangle}, {strict, strict}, strict_budget);
+  CHECK(cert::Bits(a) == cert::Bits(b));
+  auto stats = fixture.authority->GeometryStatsSnapshot();
+  const auto wide = fixture.authority->BoundPhysicalSurface({4, 5}, {triangle}, loose, loose_budget);
+  CHECK(wide <= loose);
+  const auto wide_stats = fixture.authority->GeometryStatsSnapshot();
+  CHECK(wide_stats.memo_union_misses == stats.memo_union_misses + 1);
+  const auto split = fixture.authority->BoundPhysicalSurface({4, 5}, {triangle}, {loose, strict}, loose_budget);
+  stats = fixture.authority->GeometryStatsSnapshot();
+  CHECK(split <= loose);
+  CHECK(fixture.authority->BoundPhysicalSurface({4, 5}, {triangle}, {loose, strict}, loose_budget) == split);
+  CHECK(fixture.authority->GeometryStatsSnapshot().memo_union_hits == stats.memo_union_hits + 1);
+
+  const auto key = cert::FaceKey(*fixture.state, 4, bindings, triangle);
+  REQUIRE(key.face[5] == cert::Bits(loose));
+  CHECK(cert::Qualified(loose_bound, loose));
+  CHECK_FALSE(cert::Qualified(loose_bound, strict));
+  const auto& strict_facet = fixture.reference->Get(2);
+  for (size_t k = 0; k < bindings.size(); ++k) {
+    bindings[k] = fixture.authority->Vertex(strict_facet.v[k].id);
+    triangle[k] = strict_facet.v[k].p;
+  }
+  const auto strict_key = cert::FaceKey(*fixture.state, strict_facet.id, bindings, triangle);
+  cert::Snapshot snapshot;
+  snapshot.records.push_back({key, cert::Origin::Proof});
+  CHECK(strict_key.face[5] == cert::Bits(strict));
+  CHECK(snapshot.Find(strict_key) == nullptr);
+}
+
+TEST_CASE("TOL1 complete entity proof keeps a separate strict donor enclosure", "[.][TOL1]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  constexpr double strict = 1e-4, loose = .02;
+  MarkerAtlasFixture oracle(strict), fixture(strict);
+  auto scalar_budget = BackendBudget(), list_budget = BackendBudget();
+  const auto scalar = oracle.state->GeometryCertificates(scalar_budget);
+
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  const auto& donor = fixture.state->GeometryCertificates(list_budget);
+  REQUIRE(donor.size() == scalar.size());
+
+  const auto reverse = fixture.state->OwnedFaceReverseBounds(fixture.skin, list_budget);
+  REQUIRE(fixture.state->ReverseProofComplete(reverse));
+  BoundaryParameterState::Certificates proof;
+  REQUIRE(&fixture.state->GeometryCertificates(list_budget, true, &reverse, &proof) == &proof);
+  REQUIRE(proof.size() == donor.size());
+
+  auto joined = fixture.state->ModelProofShare(list_budget, reverse, {0, 2});
+  const auto second = fixture.state->ModelProofShare(list_budget, reverse, {1, 2});
+  REQUIRE(joined.size() == second.size());
+  for (size_t i = 0; i < joined.size(); ++i) {
+    joined[i].model_to_mesh = std::max(joined[i].model_to_mesh, second[i].model_to_mesh);
+    joined[i].outside = joined[i].outside || second[i].outside;
+  }
+  BoundaryParameterState::Certificates shared;
+  REQUIRE(&fixture.state->AdoptModelProof(reverse, joined, &shared) == &shared);
+  REQUIRE(shared.size() == proof.size());
+  REQUIRE(&fixture.state->GeometryCertificates(list_budget) == &donor);
+  for (const auto& row : donor) {
+    const auto& expected = scalar.at(row.first);
+    CHECK(cert::Bits(row.second.model_to_mesh) == cert::Bits(expected.model_to_mesh));
+    CHECK(row.second.outside_tolerance == expected.outside_tolerance);
+    CHECK_FALSE(row.second.within_tolerance);
+
+    const auto& completed = proof.at(row.first);
+    const auto limit = MarkerTolerance(std::get<2>(row.first), strict);
+    CHECK(completed.within_tolerance);
+    CHECK(completed.model_to_mesh <= limit);
+    CHECK(completed.mesh_to_model <= limit);
+
+    const auto& distributed = shared.at(row.first);
+    CHECK(distributed.within_tolerance);
+    CHECK(cert::Bits(distributed.mesh_to_model) == cert::Bits(completed.mesh_to_model));
+    CHECK(cert::Bits(distributed.model_to_mesh) == cert::Bits(completed.model_to_mesh));
+  }
+}
+
+namespace {
+using FP4Cert = SU2Native3D::geometry_certificates::Event;
+
+/*! An eligible certificate stage on the fixture's authority and policy, optionally with a previous snapshot. */
+void StartFP4Stage(FP4Cert& event, const SU2Native3D::BoundaryParameterState& state,
+                   std::shared_ptr<SU2Native3D::geometry_certificates::Snapshot> old = nullptr) {
+  event.old = std::move(old);
+  event.StartStage(state, 0, 0, SIZE_MAX);
+  event.FinishCore(true);
+  REQUIRE(event.eligible);
+}
+
+std::shared_ptr<SU2Native3D::geometry_certificates::Snapshot> FP4Snapshot(const FP4Cert& event,
+                                                                         const SU2Native3D::BoundaryParameterState& state) {
+  namespace cert = SU2Native3D::geometry_certificates;
+  auto snapshot = std::make_shared<cert::Snapshot>();
+  snapshot->records = event.proof;
+  cert::SortProof(snapshot->records);
+  snapshot->authority = state.Authority();
+  snapshot->policy = event.stage_policy;
+  snapshot->policy_hint = event.policy_hint;
+  return snapshot;
+}
+
+std::vector<double> FP4Reverse(FP4Cert& event, const SU2Native3D::BoundaryParameterState& state,
+                               const std::vector<SU2Native3D::SurfaceFace>& faces) {
+  namespace cert = SU2Native3D::geometry_certificates;
+  auto budget = BackendBudget();
+  cert::ScopedValue<cert::Event*> bind(cert::active, &event);
+  return state.OwnedFaceReverseBounds(faces, budget);
+}
+
+std::vector<uint64_t> FP4Bits(const std::vector<double>& values) {
+  std::vector<uint64_t> bits;
+  for (const auto value : values) bits.push_back(SU2Native3D::geometry_certificates::Bits(value));
+  return bits;
+}
+}  // namespace
+
+TEST_CASE("FP4 the reverse proof reuses the proven bounds of the previous accepted stage", "[.][FP4][serial]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  constexpr double strict = 1e-4, loose = .02;
+  MarkerAtlasFixture fixture(strict);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  const auto& state = *fixture.state;
+
+  // The curved bottom face takes the union branch: its direct correspondence bound (the 0.03 sag) is above the
+  // loose limit, so EntityFaceError falls back to one union query (A/CNativeBoundaryParameters3D.cpp:521-530).
+  const auto& union_face = fixture.skin.front();
+  REQUIRE(union_face.facet == 0);
+  {
+    MarkerAtlasFixture fresh(strict);
+    std::array<SurfaceBinding, 3> bindings;
+    std::array<Point, 3> points;
+    for (unsigned k = 0; k < 3; ++k) {
+      bindings[k] = fresh.authority->Vertex(union_face.v[k]);
+      points[k] = fresh.reference->Get(union_face.facet).v[k].p;
+    }
+    REQUIRE(fresh.authority->SurfaceError(union_face.facet, bindings, points) > loose);
+    auto budget = BackendBudget();
+    const auto before = fresh.authority->GeometryStatsSnapshot();
+    const auto bound = fresh.state->EntityFaceError(union_face.facet, bindings, points, &budget,
+                                                    SurfaceQueryNeed::Magnitude().ForMarker());
+    const auto after = fresh.authority->GeometryStatsSnapshot();
+    REQUIRE(after.memo_union_hits + after.memo_union_misses == before.memo_union_hits + before.memo_union_misses + 1);
+    REQUIRE(bound <= loose);
+  }
+
+  cert::Event first(0, 0, true);
+  StartFP4Stage(first, state);
+  const auto reverse = FP4Reverse(first, state, fixture.skin);
+  CHECK(first.proof_reused == 0);
+  CHECK(first.proof_computed == fixture.skin.size());
+  REQUIRE_FALSE(first.proof.empty());
+  for (const auto& record : first.proof) CHECK(std::isfinite(record.bound));
+  // The union face's record holds the bound of a one-face reverse proof.
+  cert::Event single(0, 0, true);
+  StartFP4Stage(single, state);
+  const auto one = FP4Reverse(single, state, {union_face});
+  REQUIRE(single.proof.size() == 1);
+  CHECK(cert::Bits(single.proof.front().bound) == cert::Bits(*std::max_element(one.begin(), one.end())));
+  const auto snapshot = FP4Snapshot(first, state);
+  const auto* stored = snapshot->Find(single.proof.front().key);
+  REQUIRE(stored != nullptr);
+  CHECK(cert::Bits(stored->bound) == cert::Bits(single.proof.front().bound));
+
+  // The next stage reuses every proven face, makes no union query and returns the same bounds.
+  cert::Event second(0, 0, true);
+  StartFP4Stage(second, state, snapshot);
+  REQUIRE(second.use_previous);
+  const auto before = fixture.authority->GeometryStatsSnapshot();
+  const auto again = FP4Reverse(second, state, fixture.skin);
+  const auto after = fixture.authority->GeometryStatsSnapshot();
+  CHECK(FP4Bits(again) == FP4Bits(reverse));
+  CHECK(second.proof_reused == snapshot->records.size());
+  CHECK(second.proof_reused + second.proof_computed == fixture.skin.size());
+  CHECK(second.proof_reused_loose > 0);
+  CHECK(after.memo_union_hits + after.memo_union_misses ==
+        before.memo_union_hits + before.memo_union_misses);
+  for (const auto& record : second.proof) {
+    const auto* previous = snapshot->Find(record.key);
+    REQUIRE(previous != nullptr);
+    CHECK(cert::Bits(record.bound) == cert::Bits(previous->bound));
+  }
+  second.DiscardStage();
+  CHECK(second.proof_reused + second.proof_computed + second.proof_reused_loose == 0);
+
+  // A NaN bound is computed whatever its origin; a step-C origin with a proof bound is reused.
+  auto edited = std::make_shared<cert::Snapshot>(*snapshot);
+  edited->records.front().bound = std::numeric_limits<double>::quiet_NaN();
+  edited->records.back().origin = cert::Origin::StepC;
+  cert::Event third(0, 0, true);
+  StartFP4Stage(third, state, edited);
+  FP4Reverse(third, state, fixture.skin);
+  CHECK(third.proof_reused == snapshot->records.size() - 1);
+
+  // Another policy, the SC1 measurement probe and another marker limit compute every face.
+  auto policy = std::make_shared<cert::Snapshot>(*snapshot);
+  policy->policy.push_back(1);
+  cert::Event fourth(0, 0, true);
+  StartFP4Stage(fourth, state, policy);
+  CHECK_FALSE(fourth.use_previous);
+  FP4Reverse(fourth, state, fixture.skin);
+  CHECK(fourth.proof_reused == 0);
+  cert::Event probe(6, 0, true);
+  StartFP4Stage(probe, state, snapshot);
+  FP4Reverse(probe, state, fixture.skin);
+  CHECK(probe.proof_reused == 0);
+  {
+    const MarkerTolerance3D other({{"LOOSE", 2 * loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+    cert::ScopedValue<const MarkerTolerance3D*> use_other(active_marker_tolerance, &other);
+    cert::Event wider(0, 0, true);
+    StartFP4Stage(wider, state, snapshot);
+    FP4Reverse(wider, state, fixture.skin);
+    CHECK(wider.proof_reused_loose == 0);
+  }
+  // A moved vertex changes the key: that face is computed.
+  auto moved = std::make_shared<cert::Snapshot>(*snapshot);
+  for (auto& record : moved->records) record.key.vertices[0][0] ^= 1;
+  cert::SortProof(moved->records);
+  cert::Event fifth(0, 0, true);
+  StartFP4Stage(fifth, state, moved);
+  FP4Reverse(fifth, state, fixture.skin);
+  CHECK(fifth.proof_reused == 0);
+  // The forward-proof hold is the uncharged certificate storage.
+  CHECK(first.ProofHoldBytes() == first.Bytes() - first.atlas_charged_bytes);
+  CHECK(first.ProofHoldBytes() >= transfer_memory::Bytes(first.proof));
+}
+
+TEST_CASE("FP4 one rank reuses bounds proven by the other rank", "[.][FP4][mpi]") {
+  using namespace SU2Native3D;
+  namespace cert = geometry_certificates;
+  World world;
+  REQUIRE(world.size == 2);
+  constexpr double strict = 1e-4, loose = .02;
+  MarkerAtlasFixture fixture(strict);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  const auto& state = *fixture.state;
+  std::vector<SurfaceFace> mine, theirs;
+  for (size_t i = 0; i < fixture.skin.size(); ++i)
+    (int(i % 2) == world.rank ? mine : theirs).push_back(fixture.skin[i]);
+
+  cert::Event first(0, world.rank, true);
+  StartFP4Stage(first, state);
+  auto reverse = FP4Reverse(first, state, mine);
+  for (auto& bound : reverse) bound = world.reduce(bound, CPassiveComm::Op::MAX);
+  REQUIRE(first.Gather(world, state, 0, SIZE_MAX).empty());
+  REQUIRE(first.pending);
+
+  // The next stage swaps the halves: every reused bound was proven by the other rank.
+  cert::Event second(0, world.rank, true);
+  StartFP4Stage(second, state, first.pending);
+  REQUIRE(second.use_previous);
+  auto again = FP4Reverse(second, state, theirs);
+  for (auto& bound : again) bound = world.reduce(bound, CPassiveComm::Op::MAX);
+  const auto other_proven = world.reduce<uint64_t>(first.proof.size(), CPassiveComm::Op::SUM) - first.proof.size();
+  CHECK(second.proof_reused == other_proven);
+  CHECK(FP4Bits(again) == FP4Bits(reverse));
+  if (!world.rank) std::cout << "FP4_FIXTURE mpi reused=" << second.proof_reused << '\n';
+}
+
+
+namespace {
+namespace fpb_cert = SU2Native3D::geometry_certificates;
+using FPBRecord = std::pair<fpb_cert::Key, uint64_t>;
+using FPBFaces = std::vector<SU2Native3D::SurfaceFace>;
+using FPBCertificates = SU2Native3D::BoundaryParameterState::Certificates;
+
+/*! FPB: a contiguous block of the skin, as a spatial cell partition gives it. */
+FPBFaces FPBBlock(const FPBFaces& skin, unsigned part, unsigned parts) {
+  const auto first = skin.begin() + skin.size() * part / parts;
+  const auto last = skin.begin() + skin.size() * (part + 1) / parts;
+  return {first, last};
+}
+
+/*! FPB: the number of faces that the share rule gives to one part. */
+size_t FPBShareFaces(size_t faces, unsigned part, unsigned parts, size_t chunk) {
+  size_t count = 0;
+  for (size_t index = 0; index < faces; ++index) count += (index / chunk) % parts == part;
+  return count;
+}
+
+/*! FPB: proof records as sorted keys and bound bits (the gathered FP4 snapshot does not keep the record order). */
+std::vector<FPBRecord> FPBRecords(std::vector<fpb_cert::Record> records) {
+  fpb_cert::SortProof(records);
+  std::vector<FPBRecord> rows;
+  for (const auto& record : records) rows.emplace_back(record.key, fpb_cert::Bits(record.bound));
+  return rows;
+}
+
+/*! FPB: the entity-wise MAX of rank-local bounds, as the engine's reduction gives it. */
+std::vector<double> FPBMax(const std::vector<std::vector<double>>& local) {
+  auto result = local.front();
+  for (const auto& bounds : local) {
+    REQUIRE(bounds.size() == result.size());
+    for (size_t i = 0; i < bounds.size(); ++i) result[i] = std::max(result[i], bounds[i]);
+  }
+  return result;
+}
+
+/*! FPB: the fast-path completeness test of the engine: nonthrowing comparisons with the entity limits. */
+bool FPBComplete(const std::vector<double>& bounds, const std::vector<double>& limits) {
+  REQUIRE(bounds.size() == limits.size());
+  bool complete = true;
+  for (size_t i = 0; i < bounds.size(); ++i) complete = complete && fpb_cert::Qualified(bounds[i], limits[i]);
+  return complete;
+}
+
+/*! FPB: the complete two-sided certificates of a bound vector (the forward proof of the engine). */
+FPBCertificates FPBCertify(const SU2Native3D::BoundaryParameterState& state, const std::vector<double>& bounds) {
+  auto budget = BackendBudget();
+  FPBCertificates proof;
+  state.GeometryCertificates(budget, true, &bounds, &proof);
+  return proof;
+}
+
+bool FPBAccepted(const FPBCertificates& proof) {
+  bool accepted = !proof.empty();
+  for (const auto& row : proof) accepted = accepted && row.second.within_tolerance;
+  return accepted;
+}
+
+/*! FPB: one simulated rank with its own fixture, so its geometry caches are independent of every other rank.
+ *  As in the TOL1 and FP4 tests, the fixture is built before a marker list is set and the stage starts after. */
+struct FPBRank {
+  MarkerAtlasFixture fixture;
+  FP4Cert event;
+  FPBFaces owned;
+  FPBRank(double strict, unsigned part, unsigned parts)
+      : fixture(strict), event(0, static_cast<int>(part), true), owned(FPBBlock(fixture.skin, part, parts)) {}
+  void Start() { StartFP4Stage(event, *fixture.state); }
+};
+using FPBRanks = std::vector<std::unique_ptr<FPBRank>>;
+
+FPBRanks FPBMakeRanks(double strict, unsigned parts) {
+  FPBRanks ranks;
+  for (unsigned part = 0; part < parts; ++part) ranks.push_back(std::make_unique<FPBRank>(strict, part, parts));
+  return ranks;
+}
+
+void FPBStart(FPBRanks& ranks) {
+  for (auto& rank : ranks) rank->Start();
+}
+
+std::vector<FPBRecord> FPBAllRecords(const FPBRanks& ranks) {
+  std::vector<fpb_cert::Record> records;
+  for (const auto& rank : ranks) records.insert(records.end(), rank->event.proof.begin(), rank->event.proof.end());
+  return FPBRecords(records);
+}
+
+/*! FPB: the owner path (ProveOwnedFaceReverse: each rank proves its owned faces), reduced. */
+std::vector<double> FPBOwnerProof(FPBRanks& ranks) {
+  std::vector<std::vector<double>> local;
+  for (auto& rank : ranks) local.push_back(FP4Reverse(rank->event, *rank->fixture.state, rank->owned));
+  return FPBMax(local);
+}
+
+/*! FPB: the engine sequence of ProveSharedFaceReverse, simulated rank by rank: the shares, the MAX, the completeness
+ *  test. When it fails, the share records are dropped on every rank and the owner path runs as in HEAD. */
+struct FPBSharedResult {
+  std::vector<double> bounds;
+  bool fallback = false;
+  std::vector<FPBRecord> raw;  // the share records before the fallback dropped them
+};
+
+FPBSharedResult FPBSharedProof(FPBRanks& ranks, size_t chunk) {
+  const auto parts = static_cast<unsigned>(ranks.size());
+  const auto& state = *ranks.front()->fixture.state;
+  std::vector<std::vector<double>> local;
+  std::vector<size_t> first_record;
+  for (unsigned part = 0; part < parts; ++part) {
+    auto& rank = *ranks[part];
+    auto budget = BackendBudget();
+    fpb_cert::ScopedValue<fpb_cert::Event*> bind(fpb_cert::active, &rank.event);
+    first_record.push_back(rank.event.proof.size());
+    local.push_back(rank.fixture.state->SharedFaceReverseBounds(rank.owned, budget, {part, parts}, chunk));
+  }
+  FPBSharedResult result;
+  result.raw = FPBAllRecords(ranks);
+  const auto reduced = FPBMax(local);
+  const bool complete = FPBComplete(reduced, state.EntityLimits());
+  // The fast-path test makes the decision of HEAD's ReverseProofComplete.
+  CHECK(complete == state.ReverseProofComplete(reduced));
+  if (complete) {
+    // No rank stops early: each rank computes exactly its share.
+    for (unsigned part = 0; part < parts; ++part)
+      CHECK(ranks[part]->event.proof_computed == FPBShareFaces(ranks[part]->fixture.skin.size(), part, parts, chunk));
+    result.bounds = reduced;
+    return result;
+  }
+  result.fallback = true;
+  for (unsigned part = 0; part < parts; ++part) {
+    auto& proof = ranks[part]->event.proof;
+    proof.erase(proof.begin() + static_cast<std::ptrdiff_t>(first_record[part]), proof.end());
+  }
+  result.bounds = FPBOwnerProof(ranks);
+  return result;
+}
+
+/*! FPB: the next event on an unused fixture `next` with `records` as the previous snapshot: the owner-path reverse
+ *  proof of the whole skin, as bound bits and the number of reused faces. */
+std::pair<std::vector<uint64_t>, size_t> FPBNextEvent(const std::vector<FPBRecord>& records,
+                                                      const MarkerAtlasFixture& next) {
+  const auto& state = *next.state;
+  FP4Cert stage(0, 0, true);
+  StartFP4Stage(stage, state);
+  auto snapshot = std::make_shared<fpb_cert::Snapshot>();
+  for (const auto& row : records) {
+    double bound;
+    std::memcpy(&bound, &row.second, sizeof(bound));
+    snapshot->records.push_back({row.first, fpb_cert::Origin::Proof, bound});
+  }
+  fpb_cert::SortProof(snapshot->records);
+  snapshot->authority = state.Authority();
+  snapshot->policy = stage.stage_policy;
+  snapshot->policy_hint = stage.policy_hint;
+  FP4Cert event(0, 0, true);
+  StartFP4Stage(event, state, snapshot);
+  REQUIRE(event.use_previous);
+  const auto bounds = FP4Reverse(event, state, next.skin);
+  return {FP4Bits(bounds), event.proof_reused};
+}
+
+/*! FPB [P2-2]: the first scalar limit of a ladder where the owner-path reverse proof of the box is incomplete (a
+ *  face-local bound is above the limit) while the complete two-sided proof accepts every entity; 0 when no rung does.
+ *  The ladder brackets the bowed bottom face (about 0.0067 from the flat mesh face at its centroid). */
+double FPBAcceptedFallbackLimit() {
+  for (const double limit : {.02, .015, .012, .01, .009, .008, .0075, .007, .0068, .0065, .006, .005, .003, .001}) {
+    MarkerAtlasFixture fixture(limit);
+    FP4Cert event(0, 0, true);
+    StartFP4Stage(event, *fixture.state);
+    const auto bounds = FP4Reverse(event, *fixture.state, fixture.skin);
+    if (fixture.state->ReverseProofComplete(bounds)) continue;
+    try {
+      if (FPBAccepted(FPBCertify(*fixture.state, bounds))) return limit;
+    } catch (const std::exception&) {
+      // A rung whose two-sided proof exceeds the fixture budget is not an accepted fallback.
+    }
+  }
+  return 0;
+}
+
+/*! FPB: the fallback of the shared path against the pure owner path on separate fixtures at one scalar limit. */
+void FPBCheckFallback(double limit, unsigned parts, size_t chunk, bool accepted) {
+  auto owners = FPBMakeRanks(limit, parts), shares = FPBMakeRanks(limit, parts);
+  MarkerAtlasFixture next_owner(limit), next_share(limit);
+  FPBStart(owners);
+  FPBStart(shares);
+  const auto expected = FPBOwnerProof(owners);
+  const auto& owner_state = *owners.front()->fixture.state;
+  REQUIRE_FALSE(owner_state.ReverseProofComplete(expected));
+  const auto actual = FPBSharedProof(shares, chunk);
+  CHECK(actual.fallback);
+  CHECK(FP4Bits(actual.bounds) == FP4Bits(expected));
+  const auto owner_records = FPBAllRecords(owners), share_records = FPBAllRecords(shares);
+  CHECK((share_records == owner_records));
+  // The case matters: the raw share records differ from the owner records (the early stop moved).
+  if (chunk == 1) CHECK_FALSE((actual.raw == owner_records));
+  // The same verdict and certificates from the complete two-sided proof.
+  const auto owner_proof = FPBCertify(owner_state, expected);
+  const auto share_proof = FPBCertify(*shares.front()->fixture.state, actual.bounds);
+  CheckProofCertificates(share_proof, owner_proof);
+  CHECK(FPBAccepted(owner_proof) == accepted);
+  CHECK(FPBAccepted(share_proof) == accepted);
+  // Only an accepted event publishes its snapshot; the next event reuses the same faces with the same bounds.
+  if (!accepted) return;
+  const auto from_owner = FPBNextEvent(owner_records, next_owner);
+  const auto from_share = FPBNextEvent(share_records, next_share);
+  CHECK(from_share.first == from_owner.first);
+  CHECK(from_share.second == from_owner.second);
+  CHECK(from_owner.second > 0);
+}
+}  // namespace
+
+TEST_CASE("FPB shares give the owner-path bounds and records with independent caches", "[.][FPB][serial]") {
+  using namespace SU2Native3D;
+  constexpr double strict = 1e-4, loose = .02;
+  const unsigned parts = GENERATE(1u, 2u, 3u, 4u, 6u);
+  const size_t chunk = GENERATE(size_t(1), size_t(2), BoundaryParameterState::ReverseProofChunk);
+  auto owners = FPBMakeRanks(strict, parts), shares = FPBMakeRanks(strict, parts);
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  fpb_cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance, &tolerances);
+  FPBStart(owners);
+  FPBStart(shares);
+  REQUIRE(owners.front()->fixture.state->Surface().size() == owners.front()->fixture.skin.size());
+
+  const auto expected = FPBOwnerProof(owners);
+  REQUIRE(owners.front()->fixture.state->ReverseProofComplete(expected));
+  const auto actual = FPBSharedProof(shares, chunk);
+  CHECK_FALSE(actual.fallback);
+  CHECK(FP4Bits(actual.bounds) == FP4Bits(expected));
+  const auto records = FPBAllRecords(shares);
+  CHECK(records.size() == shares.front()->fixture.skin.size());
+  CHECK((records == FPBAllRecords(owners)));
+}
+
+TEST_CASE("FPB an accepted two-sided fallback publishes the owner-path records", "[.][FPB][serial]") {
+  // [P2-2] Production publishes a snapshot only for an accepted event, so the fallback is checked on a limit where
+  // the face-local proof fails and the two-sided proof accepts.
+  static const double limit = FPBAcceptedFallbackLimit();
+  std::cout << "FPB_FIXTURE accepted_fallback_limit=" << limit << '\n';
+  INFO("No ladder rung gives an accepted two-sided fallback on the box: R3 fixture work (FPB_PLAN.md 7.2).");
+  REQUIRE(limit > 0);
+  const unsigned parts = GENERATE(2u, 4u);
+  const size_t chunk = GENERATE(size_t(1), SU2Native3D::BoundaryParameterState::ReverseProofChunk);
+  FPBCheckFallback(limit, parts, chunk, true);
+}
+
+TEST_CASE("FPB a rejected proof takes the same fallback", "[.][FPB][serial]") {
+  // Scalar 1e-4: the bowed bottom face fails the face-local and the two-sided proof.
+  const unsigned parts = GENERATE(2u, 4u);
+  FPBCheckFallback(1e-4, parts, 1, false);
+}
+
+TEST_CASE("FPB checks owned faces, shares and entity limits", "[.][FPB][serial]") {
+  using namespace SU2Native3D;
+  MarkerAtlasFixture fixture(1e-4);
+  const auto& state = *fixture.state;
+  const auto& skin = fixture.skin;
+  auto budget = BackendBudget();
+
+  // A face that the state does not hold, or a face whose entity differs from the state face, throws.
+  SurfaceFace missing = skin.front();
+  Id largest = 0;
+  for (const auto& face : skin)
+    for (const auto id : face.v) largest = std::max(largest, id);
+  missing.v = {largest + 1, largest + 2, largest + 3};
+  CHECK_THROWS_AS(state.SharedFaceReverseBounds({missing}, budget, {0, 2}), std::out_of_range);
+  const auto other = std::find_if(skin.begin(), skin.end(), [&](const SurfaceFace& face) {
+    return state.Entity(face.facet) != state.Entity(skin.front().facet);
+  });
+  REQUIRE(other != skin.end());
+  SurfaceFace moved = skin.front();
+  moved.facet = other->facet;
+  CHECK_THROWS_AS(state.SharedFaceReverseBounds({moved}, budget, {0, 2}), std::invalid_argument);
+  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {2, 2}), std::invalid_argument);
+  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {0, 0}), std::invalid_argument);
+  CHECK_THROWS_AS(state.SharedFaceReverseBounds(skin, budget, {0, 2}, 0), std::invalid_argument);
+  // One limit per reverse bound, in the same order; the scalar limit without a marker list.
+  const auto bounds = state.SharedFaceReverseBounds(skin, budget, {0, 1});
+  const auto limits = state.EntityLimits();
+  REQUIRE(limits.size() == bounds.size());
+  for (const auto limit : limits) CHECK(limit == state.GeometryTolerance());
+}
+
+TEST_CASE("FPB the retained search charge is kept through the fallback", "[.][FPB][serial]") {
+  using namespace SU2Native3D;
+  // [P2-3] Three identical fixtures run the same share, so their caches agree. The engine keeps the retained growth
+  // G of the share charged while the owner path of the fallback runs. With a ceiling of P + G - 1, where P is the
+  // owner-path peak without the charge, the charged run must refuse and the uncharged run fits. The engine statement
+  // order (the hold is not released before ProveOwnedFaceReverse) is checked in the plan, section 2.4.
+  auto share = [](MarkerAtlasFixture& fixture) {
+    fixture.authority->ResetGeometryNeedStats();
+    const auto before = fixture.authority->RetainedSearchBytes();
+    auto budget = BackendBudget();
+    fixture.state->SharedFaceReverseBounds(fixture.skin, budget, {0, 1}, 1);
+    CHECK(budget.caller_bytes == 0);
+    return fixture.authority->RetainedSearchBytes() - before;
+  };
+  MarkerAtlasFixture measured(1e-4), charged(1e-4), uncharged(1e-4);
+  const auto growth = share(measured);
+  REQUIRE(share(charged) == growth);
+  REQUIRE(share(uncharged) == growth);
+  std::cout << "FPB_FIXTURE retained_growth=" << growth << '\n';
+  REQUIRE(growth > 0);
+
+  auto free_budget = BackendBudget();
+  const auto reference = measured.state->OwnedFaceReverseBounds(measured.skin, free_budget);
+  const auto peak = free_budget.peak_bytes;
+  REQUIRE(peak > 0);
+
+  // A refusal is a storage exception or a refused face query (its bound is then not the reference bound).
+  auto with_charge = BackendBudget();
+  with_charge.caller_bytes = growth;
+  with_charge.maximum_bytes = peak + growth - 1;
+  bool refused = false;
+  try {
+    refused = FP4Bits(charged.state->OwnedFaceReverseBounds(charged.skin, with_charge)) != FP4Bits(reference);
+  } catch (const std::length_error&) {
+    refused = true;
+  }
+  CHECK(refused);
+  CHECK(with_charge.caller_bytes == growth);
+
+  auto without_charge = BackendBudget();
+  without_charge.maximum_bytes = peak + growth - 1;
+  const auto fitted = uncharged.state->OwnedFaceReverseBounds(uncharged.skin, without_charge);
+  CHECK(FP4Bits(fitted) == FP4Bits(reference));
+}
+
+TEST_CASE("FPB ranks prove shares with the owner-path verdict, records and reuse", "[.][FPB][mpi]") {
+  using namespace SU2Native3D;
+  World world;
+  REQUIRE(world.size >= 2);
+  const auto rank = static_cast<unsigned>(world.rank), size = static_cast<unsigned>(world.size);
+  constexpr double strict = 1e-4, loose = .02;
+  const MarkerTolerance3D tolerances({{"LOOSE", loose}, {"STRICT", strict}}, {"LOOSE", "STRICT"}, 1.);
+  auto reduce = [&](std::vector<double> bounds) {
+    for (auto& bound : bounds) bound = world.reduce(bound, CPassiveComm::Op::MAX);
+    return bounds;
+  };
+  // Every rank computes the same ladder (no collective call).
+  const double accepted_limit = FPBAcceptedFallbackLimit();
+  if (!world.rank) std::cout << "FPB_FIXTURE mpi accepted_fallback_limit=" << accepted_limit << '\n';
+
+  struct Case { double limit; bool marker_list, complete, accepted; };
+  std::vector<Case> cases{{strict, true, true, true}, {strict, false, false, false}};
+  if (accepted_limit > 0) cases.push_back({accepted_limit, false, false, true});
+  for (const auto& test : cases) {
+    for (const size_t chunk : {size_t(1), BoundaryParameterState::ReverseProofChunk}) {
+      // Separate fixtures, so the owner path, the share path and the next events do not share geometry caches.
+      FPBRank owner(test.limit, rank, size), share(test.limit, rank, size);
+      MarkerAtlasFixture next_owner(test.limit), next_share(test.limit);
+      fpb_cert::ScopedValue<const MarkerTolerance3D*> use_tolerances(active_marker_tolerance,
+                                                                     test.marker_list ? &tolerances : nullptr);
+      owner.Start();
+      share.Start();
+      const auto expected = reduce(FP4Reverse(owner.event, *owner.fixture.state, owner.owned));
+
+      // The engine sequence: share, MAX, completeness test; on failure drop the share records and run the owner path.
+      std::vector<double> actual;
+      {
+        auto budget = BackendBudget();
+        fpb_cert::ScopedValue<fpb_cert::Event*> bind(fpb_cert::active, &share.event);
+        actual = reduce(share.fixture.state->SharedFaceReverseBounds(share.owned, budget, {rank, size}, chunk));
+      }
+      const bool complete = FPBComplete(actual, share.fixture.state->EntityLimits());
+      CHECK(complete == test.complete);
+      if (complete) {
+        CHECK(share.event.proof_computed == FPBShareFaces(share.fixture.skin.size(), rank, size, chunk));
+      } else {
+        share.event.proof.clear();
+        actual = reduce(FP4Reverse(share.event, *share.fixture.state, share.owned));
+      }
+      CHECK(FP4Bits(actual) == FP4Bits(expected));
+      CHECK(owner.fixture.state->ReverseProofComplete(expected) == test.complete);
+
+      // The gathered FP4 snapshots (the next event's reuse source) hold the same keys and bounds.
+      REQUIRE(owner.event.Gather(world, *owner.fixture.state, 0, SIZE_MAX).empty());
+      REQUIRE(share.event.Gather(world, *share.fixture.state, 0, SIZE_MAX).empty());
+      REQUIRE(owner.event.pending);
+      REQUIRE(share.event.pending);
+      const auto owner_records = FPBRecords(owner.event.pending->records);
+      const auto share_records = FPBRecords(share.event.pending->records);
+      CHECK((share_records == owner_records));
+
+      // The complete entity certificates from both bound vectors are identical, with the expected verdict.
+      const auto owner_proof = FPBCertify(*owner.fixture.state, expected);
+      const auto share_proof = FPBCertify(*share.fixture.state, actual);
+      CheckProofCertificates(share_proof, owner_proof);
+      CHECK(FPBAccepted(owner_proof) == test.accepted);
+
+      // The next event reuses the same faces from either snapshot.
+      const auto from_owner = FPBNextEvent(owner_records, next_owner);
+      const auto from_share = FPBNextEvent(share_records, next_share);
+      CHECK(from_share.first == from_owner.first);
+      CHECK(from_share.second == from_owner.second);
+    }
+  }
+  if (!world.rank) std::cout << "FPB_FIXTURE mpi ranks=" << world.size << '\n';
+}
