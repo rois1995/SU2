@@ -940,8 +940,10 @@ def launch_ramp_solver(run, command, seconds):
         if seconds < 0.000001:
             return 124
         timeout = ["env", "LC_ALL=C", "timeout", "--verbose"] if run.parents[2].name == P3_RETRY_ROOT else ["timeout"]
-        return subprocess.run([*timeout, "--kill-after=5", f"{seconds:.6f}", *command], cwd=run,
-                              stdout=log, stderr=subprocess.STDOUT).returncode
+        rc = subprocess.run([*timeout, "--kill-after=5", f"{seconds:.6f}", *command], cwd=run,
+                            stdout=log, stderr=subprocess.STDOUT).returncode
+        # Python reports a signal exit as -N; record it as the shell does (128 + N), e.g. SIGKILL -> 137.
+        return 128 - rc if rc < 0 else rc
 
 
 def run_ramp(run, command, limit, metadata):
