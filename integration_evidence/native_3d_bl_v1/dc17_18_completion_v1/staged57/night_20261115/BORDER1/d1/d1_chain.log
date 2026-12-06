@@ -1,0 +1,32 @@
+2026-12-06 08:33:05 PREFLIGHT resume=0 load=2.01 1.45 1.45 MemAvailable: 50601908 kB
+2026-12-06 08:33:05 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 08:33:08 d1/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-d1-<label>, paths one folder deeper
+D1 prototype applied (4 files)
+2026-12-06 08:33:08 prototype diff 59b4daa3cfba6c69 (202 lines)
+2026-12-06 08:33:08 prototype build start load=2.01 1.46 1.46 MemAvailable: 50610804 kB
+2026-12-06 08:36:03 prototype build rc=0
+2026-12-06 08:36:05 prototype driver 3e498332f0dd5419
+2026-12-06 08:36:06 sources restored clean
+2026-12-06 08:36:06 restore build start load=2.01 2.04 1.71 MemAvailable: 49845152 kB
+2026-12-06 08:38:59 restore build rc=0
+2026-12-06 08:39:01 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 08:39:01 build-697 shas verified
+2026-12-06 08:39:01 start 0_today_1 load=2.14 2.35 1.91 MemAvailable: 49227564 kB
+2026-12-06 08:44:36 0_today_1 rc=0 {"accepted":true,"seconds":327.59440470700002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 08:44:36 0_today_1 mesh equals the PORT1A reference
+2026-12-06 08:44:36 start 1_today_1 load=7.49 5.87 3.63 MemAvailable: 50483636 kB
+2026-12-06 08:50:02 1_today_1 rc=0 {"accepted":true,"seconds":318.47683771199996,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 08:50:02 1_today_1 NATIVE3D_LOCAL_D1 rows: 6
+2026-12-06 08:50:02 start 1_today_2 load=7.28 6.76 4.67 MemAvailable: 50784032 kB
+2026-12-06 08:55:21 1_today_2 rc=0 {"accepted":true,"seconds":311.71110692299999,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 08:55:21 1_today_2 NATIVE3D_LOCAL_D1 rows: 6
+2026-12-06 08:55:21 start 0_today_2 load=7.02 6.77 5.29 MemAvailable: 50777552 kB
+2026-12-06 09:00:40 0_today_2 rc=0 {"accepted":true,"seconds":312.14318771000001,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 09:00:40 0_today_2 mesh equals the PORT1A reference
+2026-12-06 09:00:40 start 0_cyl_1 load=6.76 6.57 5.64 MemAvailable: 50836084 kB
+2026-12-06 09:07:54 0_cyl_1 rc=0 {"accepted":true,"seconds":425.28947514399999,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 09:07:54 0_cyl_1 mesh equals the PORT1A reference
+2026-12-06 09:07:54 start 1_cyl_1 load=6.61 6.48 5.94 MemAvailable: 50811864 kB
+2026-12-06 09:15:07 1_cyl_1 rc=0 {"accepted":true,"seconds":424.76220022699999,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 09:15:07 1_cyl_1 NATIVE3D_LOCAL_D1 rows: 6
+2026-12-06 09:15:07 start 1_cyl_2 load=6.46 6.46 6.13 MemAvailable: 50776152 kB
