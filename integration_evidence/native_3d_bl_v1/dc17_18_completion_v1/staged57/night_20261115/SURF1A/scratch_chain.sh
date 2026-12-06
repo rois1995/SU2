@@ -32,6 +32,12 @@
 # Rev 4 (code fixes): the refusal code `orientation` joins the four new codes, and the closure-pass PATCH `contact`
 # sum of SC1 (prototype 0) is the second trigger of the `report` branch (the flip cells enter the remote set).
 # Rev 5: the SURF1 exchange_contacts sum is the third trigger; the closure PATCH row must be complete.
+# Rev 9 (ORD1 in production form): the staged set adds two tracked files, EngineControl.cpp (shared engine: the fine
+# repair of stuck q-bad cells before the optional metric cleanup) and CNativeDistributed3D_tests.cpp (test
+# [NativeFineBeforeCleanup3D]); the focused tests add that tag (1 and 2 ranks) and [NativeMetricCleanupPhase3D]; the cyl
+# rule is SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ (cyl_rule.py rev 9: the branch against the counts
+# of the ORD1 lab replay ord1/run_OC1, checked by `cyl_rule.py lab` in the preflight; the equal branch expects its
+# mesh); ST1 still expects today's PORT1A mesh.
 # Start it only when no other chain, build or su2-* unit runs (it shares the build folder $B):
 #   cd <night>/SURF1A && nohup ./scratch_chain.sh reviews/staged_code_scratchN.sha256 >> scratch_chainN.log 2>&1 &
 set -u
@@ -52,7 +58,8 @@ Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
 Common/include/adaptation/CNativeLocalContact3D.hpp Common/src/adaptation/native_local/CNativeLocalContact3D.cpp
 Common/include/adaptation/CNativeMarkerTolerance3D.hpp
 Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
-UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp UnitTests/Common/adaptation/native_local_fixture_access.hpp"
+UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp UnitTests/Common/adaptation/native_local_fixture_access.hpp
+Common/src/adaptation/native_engine3d/EngineControl.cpp UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp"
 NEW=Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
 fail() { echo "SCRATCH FAILED: $*"; python3 -c "import json,sys; json.dump({'passed': False, 'reason': sys.argv[1]}, open('$P/scratch_result.json', 'w'))" "$*"; exit 1; }
 host() { echo "load=$(cut -d' ' -f1-3 /proc/loadavg) $(grep MemAvailable /proc/meminfo | tr -s ' ')"; }
@@ -73,7 +80,7 @@ cp -- "$P/$MANIFEST" "$PIN" || fail "cannot read $MANIFEST"
 MANIFEST_SHA=$(sha256sum < "$PIN" | cut -d' ' -f1)
 declare -A PINNED
 while read -r digest name; do [ -n "$name" ] && PINNED[$name]=$digest; done < "$PIN"
-STAGED=$(( $(echo $TRACKED | wc -w) + 1 ))  # the tracked targets and the one new file (rev 6: eleven)
+STAGED=$(( $(echo $TRACKED | wc -w) + 1 ))  # the tracked targets and the one new file (rev 6: eleven; rev 9: thirteen)
 [ "${#PINNED[@]}" = $STAGED ] && [ "$(grep -c . "$PIN")" = $STAGED ] || fail "the manifest must hold the $STAGED staged files"
 echo "manifest $MANIFEST pinned: sha256 $MANIFEST_SHA"
 
@@ -97,8 +104,12 @@ python3 -B $P/replay_auth.py sources "$SENSOR_TODAY" "$SENSOR_CYL" || fail "the 
 EXPECTED_TODAY=$(sed -n 's/.*EXPECTED_SCRATCH_MESH_TODAY=\([0-9a-f]\{64\}\).*/\1/p' $P/SURF1A_PLAN.md | head -1)
 EXPECTED_CYL=$(sed -n 's/.*EXPECTED_SCRATCH_MESH_CYL=\([0-9a-f]\{64\}\).*/\1/p' $P/SURF1A_PLAN.md | head -1)
 [ ${#EXPECTED_TODAY} = 64 ] && [ ${#EXPECTED_CYL} = 64 ] || fail "SURF1A_PLAN.md names no EXPECTED_SCRATCH_MESH_TODAY / _CYL"
-CYL_RULE=$(python3 -B $P/cyl_rule.py rule $P/SURF1A_PLAN.md) && [ "$CYL_RULE" = equal_unless_new_refusals ] \
-  || fail "SURF1A_PLAN.md must carry SCRATCH_CYL_RULE=equal_unless_new_refusals"
+CYL_RULE=$(python3 -B $P/cyl_rule.py rule $P/SURF1A_PLAN.md) && [ "$CYL_RULE" = equal_to_ord1_lab_unless_refusals_differ ] \
+  || fail "SURF1A_PLAN.md must carry SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ"
+# (rev 9) The baseline of the cyl branch: the counts and the mesh of the ORD1 lab replay; the equal branch expects it.
+python3 -B $P/cyl_rule.py lab $P/staged_code/CNativeLocalCore3DSurfaceFlips.inc || fail "the ORD1 lab baseline does not verify"
+[ "$EXPECTED_CYL" = "$(python3 -B -c "import importlib.util as u,sys; s=u.spec_from_file_location('c',sys.argv[1]); m=u.module_from_spec(s); s.loader.exec_module(m); print(m.LAB_MESH)" $P/cyl_rule.py)" ] \
+  || fail "EXPECTED_SCRATCH_MESH_CYL is not the ORD1 lab mesh"
 echo "expected meshes: today ${EXPECTED_TODAY:0:12} cyl ${EXPECTED_CYL:0:12}"
 cd $P/staged_code && sha256sum -c --quiet "$PIN" || fail "staged files differ from the pinned $MANIFEST"
 [ "$(printf '%s\n' "${!PINNED[@]}" | sort)" = "$(printf '%s\n' $TRACKED $NEW | xargs -n1 basename | sort)" ] \
@@ -133,6 +144,7 @@ echo "scratch test_driver $DRV"
 # ---- Focused tests on the scratch driver ------------------------------------------------------------------------------
 cd $TMPDIR
 for spec in "1 [NativeLocalSurf1]" "2 [NativeLocalSurf1MPI]" "1 [NativeLocalCoreSurfaceA]" "1 [NativeLocalCoreSurfaceB]" \
+            "1 [NativeFineBeforeCleanup3D]" "2 [NativeFineBeforeCleanup3D]" "1 [NativeMetricCleanupPhase3D]" \
             "2 [NativeLocalPort1Split]" "4 [NativeLocalPort1Split]" "1 [NativeLocalPatch3D]" "2 [NativeLocalPatch3DMPI]" \
             "2 [NativeLocalCore3DShift]" "4 [NativeLocalCore3DShift]" "2 [NativeLocalFocusShift]" "4 [NativeLocalFocusShift]"; do
   n=${spec%% *}; tag=${spec#* }
@@ -174,8 +186,10 @@ manifest, driver, today, cyl, expected_today, expected_cyl, sensor_today, sensor
 cyl_rule = json.loads(Path('cyl_rule_SC1.json').read_text())
 assert today == expected_today and cyl_rule['passed'] and cyl_rule['mesh_cyl_sha256'] == cyl, cyl_rule
 assert cyl_rule['expected_mesh_cyl_sha256'] == expected_cyl and cyl_rule['branch'] in ('equal', 'report'), cyl_rule
-triggered = (cyl_rule['sum'] > 0 or cyl_rule['exchange_contacts_sum'] > 0 or
-             cyl_rule['closure_patch_contact_sum'] != cyl_rule['prototype_closure_patch_contact'])
+# (rev 9) The branch against the ORD1 lab baseline that the decision carries (cyl_rule.LAB_BASELINE).
+base = cyl_rule['baseline']
+triggered = (cyl_rule['counts'] != base['counts'] or cyl_rule['exchange_contacts_sum'] != base['exchange_contacts_sum'] or
+             cyl_rule['closure_patch_contact_sum'] != base['closure_patch_contact_sum'])
 assert (cyl == expected_cyl and not triggered) if cyl_rule['branch'] == 'equal' else triggered, cyl_rule
 sha = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
 assert sha(pin) == pinned_sha, 'the private manifest copy changed'

@@ -1,5 +1,16 @@
 {
- "branch": "report",
+ "baseline": {
+  "closure_patch_contact_sum": 0,
+  "counts": {
+   "contact": 0,
+   "height": 0,
+   "orientation": 0,
+   "oversize": 0,
+   "remote_gap": 8
+  },
+  "exchange_contacts_sum": 0
+ },
+ "branch": "equal",
  "closure_patch_contact": {
   "0": 0,
   "1": 0,
@@ -25,10 +36,10 @@
   "5": 0
  },
  "exchange_contacts_sum": 0,
- "expected_mesh_cyl_sha256": "a9da7d7d95c12ad0f49afe74a39c854ee3f277786fb6e2d1d9a5833f92458586",
- "launch_sha256": "9d019654e336816b84057ba49be874e31c425f2ba3273c3be9851da2a445c9f8",
- "mesh_cyl_sha256": "59f441a37e409585e585b5824cdbb27a0b21c2c77d05c318cbf70c7bb45f2485",
- "mesh_sc2_sha256": "59f441a37e409585e585b5824cdbb27a0b21c2c77d05c318cbf70c7bb45f2485",
+ "expected_mesh_cyl_sha256": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
+ "launch_sha256": "190d731c18ec00848cdde2fa2bfbe86588cea8316e1e273f3ce934da0d0fab6d",
+ "mesh_cyl_sha256": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
+ "mesh_sc2_sha256": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
  "passed": true,
  "passes": [
   6
@@ -43,15 +54,15 @@
   "4": 1,
   "5": 1
  },
- "rule": "equal_unless_new_refusals",
+ "rule": "equal_to_ord1_lab_unless_refusals_differ",
  "staged_inc_sha256": "79afbaf7afc4d9a006fd68f8ac2d8fa3926e16048c28da589877a53ab9b5e89f",
  "stream_sha256": {
-  "0": "6bc1a893adc90f0d0a4e72778f3698a5927a72b97c2bb30d38cef1bc585f7b99",
-  "1": "5bacdef61a2efd729dbf111058d135b2afc0b9429315281a6a4d34df95bf42df",
-  "2": "80b00e7bd368939df9425e155a2a654d2884cc8f16c068158021d99a6b57173d",
-  "3": "28fcd83648949ed82462db6a55c0d83e279e1a40ced7997181fecc76d0d71831",
-  "4": "9dfa271559c1a0aa6e9e687b5199200f45f55daa793eb345c3ad55e6e594ea65",
-  "5": "e6e446cdfd53c188082b12e893d2a1743806b1401ca56abc816e68f7826f8b1d"
+  "0": "4c126ffaee70dc506d79129a6eb7eb122c1c51ecd91200f9d265bc392ae8280f",
+  "1": "eb4150f0ba62494e7f7a821a8e83c98ca2746eb0334fdd824fc1c2b019b28fe7",
+  "2": "add5864cf79803f6be01df12a6312f236d96b475995e67573a0e352e64d40956",
+  "3": "9f2549831d48bc4c71b10bc17af5fc3b978ee99d0b64a498a77685edd0703b28",
+  "4": "d936d20ed846e446e052b02649f97f9967d770fc08862d7b0968715e3a6775e7",
+  "5": "599a4b0bf6399d569b3af24ae2ab3f60bcdec07c01f473c5d3326ac10efcbf38"
  },
  "sum": 8
 }

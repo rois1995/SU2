@@ -88,10 +88,10 @@ Path(sys.argv[3]).write_text(''.join(f'{name} {destination}\n' for name, destina
 PYEOF
 # Section 7(b): the scratch check passed on exactly the reviewed staged files (Codex QC1 pass 3, blocker 3), with the
 # meshes the plan states: EXPECTED_SCRATCH_MESH_TODAY for ST1 always; for SC1 = SC2 the plan's
-# SCRATCH_CYL_RULE=equal_unless_new_refusals (rev 3, cyl_rule.py; refused when missing or different): the receipt's
-# branch is re-derived from the SC1 rank streams and launch record (sum of the oversize / contact / height /
-# remote_gap / orientation refusals, the SURF1 exchange_contacts and the closure-pass PATCH contact sums all 0 ->
-# EXPECTED_SCRATCH_MESH_CYL;
+# SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ (rev 9, cyl_rule.py; refused when missing or different):
+# the receipt's branch is re-derived from the SC1 rank streams and launch record (the five oversize / contact / height /
+# remote_gap / orientation counts, the SURF1 exchange_contacts sum and the closure-pass PATCH contact sum all equal to
+# those of the ORD1 lab replay, cyl_rule.LAB_BASELINE -> EXPECTED_SCRATCH_MESH_CYL = cyl_rule.LAB_MESH;
 # otherwise report, SC1 = SC2; missing / malformed rows refuse).
 # (Codex SURF1A pass 2, blocker 6) Checked BEFORE anything is copied: the receipt's pinned manifest digest (the copy
 # the scratch build used) is the reviewed manifest's digest; its per-file pins are the reviewed rows and the digests of
@@ -147,7 +147,8 @@ assert len(drivers) == 1, drivers
 spec = spec_from_file_location('surf1a_cyl_rule', Path('cyl_rule.py').resolve())
 cyl_rule = module_from_spec(spec)
 spec.loader.exec_module(cyl_rule)
-assert cyl_rule.plan_rule(plan) == cyl_rule.RULE == 'equal_unless_new_refusals', 'the plan rule changed'
+assert cyl_rule.plan_rule(plan) == cyl_rule.RULE == 'equal_to_ord1_lab_unless_refusals_differ', 'the plan rule changed'
+assert CYL == cyl_rule.LAB_MESH, 'EXPECTED_SCRATCH_MESH_CYL is not the ORD1 lab mesh'
 decision = cyl_rule.decide(Path('run_SC1'), record['replay_meshes']['SC1'], record['replay_meshes']['SC2'], CYL,
                            Path('staged_code/CNativeLocalCore3DSurfaceFlips.inc'),
                            rows['CNativeLocalCore3DSurfaceFlips.inc'])
@@ -155,14 +156,12 @@ assert decision['passed'] and record['cyl_rule'] == decision, (decision, record.
 assert decision['launch_sha256'] == record['launch_sha256']['SC1'], 'the cyl rule read another SC1 launch'
 assert record['mesh_cyl_sha256'] == decision['mesh_cyl_sha256'] == record['replay_meshes']['SC1'] \
     == record['replay_meshes']['SC2'], record
+assert decision['baseline'] == cyl_rule.LAB_BASELINE, decision  # (rev 9) the branch is taken against the ORD1 lab
 if decision['branch'] == 'equal':
-    assert decision['sum'] == 0 and decision['exchange_contacts_sum'] == 0 \
-        and decision['closure_patch_contact_sum'] == cyl_rule.PROTOTYPE_CLOSURE_PATCH_CONTACT \
+    assert not cyl_rule.differs(decision, cyl_rule.LAB_BASELINE) \
         and record['replay_meshes'] == {'ST1': TODAY, 'SC1': CYL, 'SC2': CYL}, record
-else:  # a new refusal code (five), an exchange-caused refusal, or a closure-pass PATCH contact above the prototype's 0
-    assert decision['branch'] == 'report' and (decision['sum'] > 0 or decision['exchange_contacts_sum'] > 0 or
-                                               decision['closure_patch_contact_sum']
-                                               != cyl_rule.PROTOTYPE_CLOSURE_PATCH_CONTACT), decision
+else:  # a refusal count, the exchange-caused refusals or the closure-pass PATCH contact differ from the ORD1 lab's
+    assert decision['branch'] == 'report' and cyl_rule.differs(decision, cyl_rule.LAB_BASELINE), decision
 print('cyl rule:', decision['branch'], decision['counts'], 'exchange contacts', decision['exchange_contacts_sum'],
       'closure patch contact', decision['closure_patch_contact_sum'], 'mesh', decision['mesh_cyl_sha256'][:12])
 PYEOF
@@ -203,8 +202,11 @@ declare -A TARGET=(
   [NativeRemeshRun.inc]=Common/src/adaptation/native_engine3d
   [CNativeLocalCore3DSurface_tests.cpp]=UnitTests/Common/adaptation
   [native_local_fixture_access.hpp]=UnitTests/Common/adaptation
+  [EngineControl.cpp]=Common/src/adaptation/native_engine3d
+  [CNativeDistributed3D_tests.cpp]=UnitTests/Common/adaptation
 )
-# The target map is the plan's section 2.6 table (names and destinations) and the reviewed manifest (rev 6: eleven).
+# The target map is the plan's section 2.6 table (names and destinations) and the reviewed manifest (rev 6: eleven;
+# rev 9: thirteen, ORD1 adds EngineControl.cpp and CNativeDistributed3D_tests.cpp).
 [ "$(for name in "${!TARGET[@]}"; do echo "$name ${TARGET[$name]}"; done | sort)" = "$(sort "$PLAN_TARGETS")" ] \
   || { echo "the target map differs from the plan table"; exit 2; }
 [ "${#TARGET[@]}" = "${#REVIEWED[@]}" ] || { echo "the target map and the reviewed manifest differ in size"; exit 2; }
@@ -256,7 +258,10 @@ CNativeLocalCore3DSurfaceFlips.inc). The flips run the patch contact screen (sha
 Mesh::FreshCellsTouch) and, with a remote set, the height / remote_gap rules;
 RemoteSurface::FromFaces for fixtures; MarkerTolerance3D::Loosest. Every other path is unchanged. Tests: [NativeLocalSurf1] and the
 other tests listed in SURF1A/inputs/SURF1A_PLAN.md. Print-only (timings): row NATIVE3D_LOCAL_SURF1 per
-rank for the closure pass, after NATIVE3D_LOCAL_PORT1. Changes the ordinary S mesh (two-run rule). Design
+rank for the closure pass, after NATIVE3D_LOCAL_PORT1. ORD1 (shared engine, EngineControl.cpp): when the
+optional metric cleanup would start and only q-bad shape cells remain (no J, size, geometry or height debt), the fine
+vertex moves of the stuck cells are tried first; the cleanup starts only when no rank reopens one. Test
+[NativeFineBeforeCleanup3D]; print-only row NATIVE3D_ORD1 (timings). Changes the ordinary S mesh (two-run rule). Design
 SURF1A/inputs/SURF1A_PLAN.md; release record of pass $N (Codex verdict or user release record).
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -284,7 +289,7 @@ grep -n "^BASE = \|^SOURCE_CHECK = \|^ORDER_SHA = \|^PRODUCTION_COMMIT = \|^MANI
 grep -q "^PRODUCTION_COMMIT = '$PRODUCTION'" build_fp3.py && ! grep -q '^[A-Z_]* = FILL_ME$' build_fp3.py || { echo "build_fp3.py constants not filled"; exit 2; }
 grep -q "^BASE = '$BASE'" build_fp3.py && grep -q "^ORDER_SHA = '$ORDER_SHA'" build_fp3.py \
   && grep -q "codex_review_surf1a_pass$N.md" build_fp3.py || { echo "build_fp3.py not filled"; exit 2; }
-files=$(find . -type f ! -name '*.md' ! -path './run_*/*' ! -path './controls/*' ! -path './G5/*' \
+files=$(find . -type f ! -name '*.md' ! -path './run_*/*' ! -path './ord1/run_*/*' ! -path './controls/*' ! -path './G5/*' \
         ! -path './build698/*' ! -path './CL13/run/*' ! -path './CL13/repeat_same/*' ! -path './CL13/reports/*' \
         ! -path '*/__pycache__/*' -size -1000k | sort)
 for need in ./build_fp3.py ./run_controls_runtime.py ./run_full.py ./zr2_config.py ./compare_rows_strict.py \

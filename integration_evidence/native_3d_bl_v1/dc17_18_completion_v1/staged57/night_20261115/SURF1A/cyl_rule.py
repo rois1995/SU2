@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""SURF1A rev 5: the cyl scratch rule `SCRATCH_CYL_RULE=equal_unless_new_refusals` (SURF1A_PLAN.md).
+"""SURF1A rev 9: the cyl scratch rule `SCRATCH_CYL_RULE=equal_to_ord1_lab_unless_refusals_differ` (SURF1A_PLAN.md).
+
+Rev 9 (ORD1): the expected cyl mesh is the ORD1 lab replay N/SURF1A/ord1/run_OC1 (rev 8b + the lab form of ORD1, the
+same flip code; mesh a667a6c1e267), whose SURF1 rows already carry the rev-8 refusals (remote_gap 8). The branch is
+therefore chosen against that run's counts (LAB_BASELINE), not against zero: the same five counts and the same two sums
+-> branch `equal` (SC1 = SC2 = EXPECTED_SCRATCH_MESH_CYL); any difference -> branch `report`. `cyl_rule.py lab`
+re-derives LAB_BASELINE and the lab mesh from the lab run. The text below (rev 5) describes the counts; its zero
+baseline is ZERO_BASELINE, kept for the synthetic self-check cases.
 
 Two changes of build 698 may change the prototype's cyl result: the five refusal codes added after the prototype
 (oversize, contact, height, remote_gap, orientation) may refuse some of its 33 cyl flips, and, after the closure-pass
@@ -24,6 +31,7 @@ release_steps.sh (the same decision re-derived from the replay stdout and the la
   cyl_rule.py rule PLAN                                     -> prints the rule, exit 2 when missing or different
   cyl_rule.py decide RUN_DIR M1 M2 EXPECTED_CYL INC INC_SHA -> prints the decision JSON; exit 0 pass, 1 fail, 2 refused
   cyl_rule.py self-check [INC]                              -> synthetic streams (no solver run)
+  cyl_rule.py lab [INC]                                     -> rev 9: LAB_BASELINE / LAB_MESH from the ORD1 lab run
 """
 import hashlib
 import json
@@ -34,7 +42,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-RULE = 'equal_unless_new_refusals'
+RULE = 'equal_to_ord1_lab_unless_refusals_differ'
 NEW_CODES = ('oversize', 'contact', 'height', 'remote_gap', 'orientation')
 RANKS = tuple(range(6))  # run_replay.py launches mpirun -n 6
 # The mpirun --timestamp-output stamp (the CL9 parser's PREFIX).
@@ -52,6 +60,13 @@ CLOSURE_PASS = 6
 PATCH_ROW = 'NATIVE3D_LOCAL_PATCH'
 PATCH_TAG = re.compile(r'NATIVE3D_LOCAL_PATCH(?=\s)')
 PROTOTYPE_CLOSURE_PATCH_CONTACT = 0  # SURF1/d1/run_1_cyl_1, rank_output/1/rank.0-5/stdout, pass 6: contact=0 each
+# (rev 9) The baselines of the branch: the ORD1 lab replay (the scratch rule) and the rev-5 zero baseline (self-check).
+LAB_RUN = Path(__file__).resolve().parent / 'ord1' / 'run_OC1'
+LAB_MESH = 'a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8'
+LAB_BASELINE = {'counts': {'oversize': 0, 'contact': 0, 'height': 0, 'remote_gap': 8, 'orientation': 0},
+                'exchange_contacts_sum': 0, 'closure_patch_contact_sum': 0}
+ZERO_BASELINE = {'counts': {code: 0 for code in NEW_CODES}, 'exchange_contacts_sum': 0,
+                 'closure_patch_contact_sum': PROTOTYPE_CLOSURE_PATCH_CONTACT}
 # PrintLocalSurf1 (NativeRemeshRun.inc) and PrintSurfaceFlipFields (CNativeLocalCore3DSurfaceFlips.inc), in order.
 FIELDS = ('rank', 'stage', 'pass', 'sweeps', 'tried', 'flipped', 'refused', 'unresolved_before', 'unresolved_after',
           'long_before', 'long_after', 'cells_before', 'cells_after', 'exchange', 'exchange_sent', 'exchange_rows',
@@ -335,7 +350,14 @@ def new_refusals(run_dir, names):
             'stream_sha256': streams, 'launch_sha256': sha(run_dir / 'launch.json')}
 
 
-def decide(run_dir, mesh_1, mesh_2, expected_cyl, inc, inc_sha):
+def differs(measured, baseline):
+    """True when the five refusal counts or the two sums of a replay differ from the baseline's."""
+    return (measured['counts'] != baseline['counts'] or
+            measured['exchange_contacts_sum'] != baseline['exchange_contacts_sum'] or
+            measured['closure_patch_contact_sum'] != baseline['closure_patch_contact_sum'])
+
+
+def decide(run_dir, mesh_1, mesh_2, expected_cyl, inc, inc_sha, baseline=LAB_BASELINE):
     """The rule's decision for SC1 (run_dir) and the meshes of SC1 / SC2: branch, counts and the gate."""
     if sha(inc) != inc_sha:
         raise Refused(f'{inc} is not the pinned staged file')
@@ -343,11 +365,10 @@ def decide(run_dir, mesh_1, mesh_2, expected_cyl, inc, inc_sha):
         raise Refused('a mesh digest is malformed')
     check_printers(Path(inc).parent)
     measured = new_refusals(run_dir, refusal_names(Path(inc).read_text()))
-    equal = (measured['sum'] == 0 and measured['exchange_contacts_sum'] == 0 and
-             measured['closure_patch_contact_sum'] == PROTOTYPE_CLOSURE_PATCH_CONTACT)
-    branch = 'equal' if equal else 'report'
+    branch = 'report' if differs(measured, baseline) else 'equal'
     passed = mesh_1 == mesh_2 and (branch == 'report' or mesh_1 == expected_cyl)
     return {'rule': RULE, 'branch': branch, 'passed': passed, 'replay': Path(run_dir).name, **measured,
+            'baseline': baseline,
             'mesh_cyl_sha256': mesh_1, 'mesh_sc2_sha256': mesh_2, 'expected_mesh_cyl_sha256': expected_cyl,
             'staged_inc_sha256': inc_sha}
 
@@ -395,7 +416,7 @@ def self_check(inc):
         body = ' '.join(f'{key}={value}' for key, value in fields.items() if key not in drop)
         return f'{stamp}{PATCH_ROW} rank={rank} pass={pass_} {body}{extra}'
 
-    def run(rows_of, mesh_1=expected, mesh_2=expected, exit_code=False, **stream_options):
+    def run(rows_of, mesh_1=expected, mesh_2=expected, exit_code=False, baseline=ZERO_BASELINE, **stream_options):
         with TemporaryDirectory(prefix='surf1a-cyl-') as temp:
             case = Path(temp)
             (case / 'launch.json').write_text(json.dumps({'argv': ['nice', '-n', '19', 'mpirun', '-n', '6'],
@@ -413,7 +434,7 @@ def self_check(inc):
                                        mesh_2, expected, str(fake_inc), sha(fake_inc)],
                                       capture_output=True, text=True).returncode
             try:
-                return decide(case, mesh_1, mesh_2, expected, fake_inc, sha(fake_inc))
+                return decide(case, mesh_1, mesh_2, expected, fake_inc, sha(fake_inc), baseline)
             except Refused as error:
                 return f'refused: {error}'
 
@@ -542,6 +563,20 @@ def self_check(inc):
                   values={'attempts': '0', 'accepted': '0'} if (k == 6 and rank == 3) else None)
             for k in range(1, 7)]),
     }
+    # Rev 9: the lab baseline (remote_gap 8 over the ranks, no other refusal) -> equal; the gate is then the lab mesh.
+    lab_rows = lambda rank: [surf1(rank, 'remote_gap:5' if rank == 0 else 'remote_gap:3' if rank == 3 else '-')]
+    lab = run(lab_rows, baseline=LAB_BASELINE)
+    assert lab['branch'] == 'equal' and lab['passed'] and lab['baseline'] == LAB_BASELINE, lab
+    assert run(lab_rows, mesh_1=other, mesh_2=other, baseline=LAB_BASELINE)['passed'] is False
+    assert run(lab_rows, exit_code=True) == 0  # the command line uses the lab baseline
+    fewer = run(lambda rank: [surf1(rank, 'remote_gap:7' if rank == 0 else '-')], mesh_1=other, mesh_2=other,
+                baseline=LAB_BASELINE)
+    assert fewer['branch'] == 'report' and fewer['passed'], fewer
+    none = run(lambda rank: [surf1(rank)], mesh_1=other, mesh_2=other, baseline=LAB_BASELINE)
+    assert none['branch'] == 'report' and none['passed'], none  # zero refusals differ from the lab baseline
+    swapped = run(lambda rank: [surf1(rank, 'height:8' if rank == 0 else '-')], mesh_1=other, mesh_2=other,
+                  baseline=LAB_BASELINE)
+    assert swapped['branch'] == 'report', swapped  # the same sum with another code differs
     accepted = {name: item for name, item in refused.items() if not (isinstance(item, str) and item.startswith('refused'))}
     assert not accepted, accepted
     results = []
@@ -554,7 +589,20 @@ def self_check(inc):
     assert all(results), results
     return (f'cyl rule self-check passed (equal, report by new code, by orientation, by exchange contacts and by '
             f'closure patch contact, '
-            f'2 gate failures, {len(refused)} refusals, 4 plan texts)')
+            f'2 gate failures, {len(refused)} refusals, 4 plan texts; rev 9 lab baseline: equal, gate failure, '
+            f'3 report cases)')
+
+
+def lab_check(inc):
+    """Rev 9: LAB_BASELINE and LAB_MESH are the counts and the mesh of the ORD1 lab replay (validated rows)."""
+    measured = new_refusals(LAB_RUN, refusal_names(Path(inc).read_text()))
+    if differs(measured, LAB_BASELINE):
+        raise Refused(f'{LAB_RUN}: counts {measured["counts"]} / {measured["exchange_contacts_sum"]} / '
+                      f'{measured["closure_patch_contact_sum"]} are not LAB_BASELINE')
+    if sha(LAB_RUN / 'frozen_geometry_accepted.su2') != LAB_MESH:
+        raise Refused(f'{LAB_RUN}: the mesh is not LAB_MESH')
+    return f'lab baseline verified: {LAB_RUN.name} counts {measured["counts"]}, mesh {LAB_MESH[:12]}'
+
 
 
 def main(argv):
@@ -566,6 +614,11 @@ def main(argv):
             decision = decide(*argv[1:])
             print(json.dumps(decision, indent=1, sort_keys=True))
             return 0 if decision['passed'] else 1
+        if argv[:1] == ['lab'] and len(argv) <= 2:
+            inc = argv[1] if len(argv) == 2 else Path(__file__).resolve().parent / 'staged_code' / \
+                'CNativeLocalCore3DSurfaceFlips.inc'
+            print(lab_check(inc))
+            return 0
         if argv[:1] == ['self-check'] and len(argv) <= 2:
             inc = argv[1] if len(argv) == 2 else Path(__file__).resolve().parent / 'staged_code' / \
                 'CNativeLocalCore3DSurfaceFlips.inc'
