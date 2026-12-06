@@ -1274,8 +1274,9 @@ struct RemeshRun {
         counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
       size_t near_printed = 0, near_left_out = 0;
       CLocalFailure local;
-      // SURF1A (plan 2.2b): in a closure pass with a remote set every rank meets the flip decision exactly once: from
-      // its flip stage, or, when it failed before it (mesh build, geometry admission), from Settle after this block.
+      // SURF1A (plans 2.2a rev 8 and 2.2b): in a closure pass with a remote set every rank meets the flip bound and the
+      // flip decision exactly once each, in this order: from its flip stage, or, when it failed before it (mesh build,
+      // geometry admission), from Settle after this block.
       const bool exchanges = surface && options.surface_flips && options.patch_only && remote && patch_enabled &&
                              options.outward_collapses;
       core::FlipDecision flip_decision(workers, exchanges);
@@ -1312,11 +1313,26 @@ struct RemeshRun {
           }
           surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working),
                                                       contact_bytes, screen_bytes));
-          // SURF1A (plan 2.2b): after the closure-pass surface flips every rank calls this once. The flip decision
-          // tells all ranks whether a flip was made (1) or failed (2) anywhere; only after a flip and no failure
-          // the ranks exchange the flip cells into their remote sets, so the later patch screens read them. The
-          // larger set is admitted like the pass (AdmittedContactPass) and lowers the cell limit of the rest.
-          core::FlipExchange exchange = [&](std::vector<SU2Native3D::Cell> made, bool failed, size_t live) {
+          // SURF1A: the two collectives of the closure-pass flip stage (each called once by every rank).
+          core::FlipExchange exchange;
+          // Rev 8 (plan 2.2a), before the sweep: the bound D of the flip rules is agreed as the MAX of the ranks'
+          // largest wedges (the same value on every rank). One reduction of one double; it allocates nothing, and the
+          // patch step's abort covers it as the decision below.
+          exchange.bound = [&](bool failed, double wedge) {
+            const core::ScopedAllocationAbort allocation_abort;
+            double bound = 0;
+            try {
+              bound = flip_decision.Bound(failed, wedge);
+            } catch (const std::bad_alloc&) {
+              core::AllocationAbort();
+            }
+            return bound;
+          };
+          // Plan 2.2b, after the sweep: the flip decision tells all ranks whether a flip was made (1) or failed (2)
+          // anywhere; only after a flip and no failure the ranks exchange the flip cells into their remote sets, so
+          // the later patch screens read them. The larger set is admitted like the pass (AdmittedContactPass) and
+          // lowers the cell limit of the rest.
+          exchange.exchange = [&](std::vector<SU2Native3D::Cell> made, bool failed, size_t live) {
             // From before the decision to the end of the final admission every failed allocation ends the job (the
             // patch step's abort, constructed before any allocation of the window; plan 2.2b step 3), so no rank can
             // leave the decision, the exchange or the admission elections alone.
@@ -1380,7 +1396,7 @@ struct RemeshRun {
       } catch (const std::exception& e) {
         local.Set(2, 0, e.what());
       }
-      flip_decision.Settle();  // a rank that failed before its flip stage meets the decision here (plan 2.2b)
+      flip_decision.Settle();  // a rank that failed before its flip stage meets the bound and the decision here
       const auto elected = workers.elect(local);
       if (report && !local.Failed()) {
         PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);

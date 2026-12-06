@@ -1770,7 +1770,8 @@ struct FlipRun {
 };
 
 FlipRun RunFlips(const Owned& owned, FlipGeometry& geometry, bool flips = true, bool report = true,
-                 bool contact = false, local::RemoteSurface* remote = nullptr) {
+                 bool contact = false, local::RemoteSurface* remote = nullptr,
+                 const local::FlipExchange* exchange = nullptr) {
   local::CoreOptions options;
   options.patch_only = true;
   options.surface_flips = flips;
@@ -1780,7 +1781,7 @@ FlipRun RunFlips(const Owned& owned, FlipGeometry& geometry, bool flips = true, 
   local::PassStats stats;
   stats.report = report;
   FlipRun run;
-  run.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, remote);
+  run.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, remote, exchange);
   run.snapshot = Snapshot(mesh);
   for (const auto& row : mesh.Cells()) {
     if (!row.live) continue;
@@ -1937,11 +1938,13 @@ TEST_CASE("SURF1A the contact screen of the patch rung refuses a flip whose fan 
   std::cout << "SURF1A_FIXTURE contact" << FlipRow(row) << '\n';
 }
 
-TEST_CASE("SURF1A with a remote set, a flip whose grown wedge meets a remote face or whose wedge is high is refused",
-          "[.][NativeLocalSurf1]") {
+TEST_CASE("SURF1A with a remote set, a flip whose wedge box grown by D meets a remote face or whose drift passes D is "
+          "refused", "[.][NativeLocalSurf1]") {
   using Reason = local::SurfaceFlipRefusal;
-  // G is the tolerance of the fixture geometry (no marker list): 0.02. The shallow kite's wedge (c, d 0.01 below a-b)
-  // has the height 0.01 <= G; its box grown by G reaches z = -0.03.
+  // Rev 8 (plan 2.2a): D = max(G, the agreed largest wedge of the pass start). G is the tolerance of the fixture
+  // geometry (no marker list): 0.02. Without an exchange (one rank) the agreed wedge is the rank's own: the kite's only
+  // long edge a-b, whose wedge height is the depth of c, d below it. The shallow kite (0.01) keeps D = G; the deep kite
+  // (0.2) gives D = 0.2, so its first flip passes `height` and its box is grown by 0.2.
   const auto shallow = BoundMesh(LoweredKitePoints(false, .01), KiteCells, KiteMetric);
   FlipGeometry probe(shallow);
   const double tolerance = probe.Tolerance();
@@ -1950,11 +1953,14 @@ TEST_CASE("SURF1A with a remote set, a flip whose grown wedge meets a remote fac
     double depth, gap;
     Reason reason;  // None: flipped
   };
-  // near: the facing kite 0.05 below (its faces grown by the margin 0.06 reach z = 0.01); far: 1 below; high: the
-  // deep kite (height 0.2 > G) with the far remote set.
+  // The facing kite `gap` below; its faces grown by the margin 0.06 reach z = 0.07 - gap.
+  // near: box down to -0.03 meets it at gap 0.05; far: nothing within reach; deep: D = 0.2, box down to -0.4, the kite
+  // at gap 1 is out of reach; deep near: the same box meets the kite at gap 0.3 (top -0.23), which a box grown by G
+  // only (down to -0.22) would miss.
   const std::vector<Case> cases{{"near", .01, .05, Reason::RemoteGap},
                                 {"far", .01, 1, Reason::None},
-                                {"high", .2, 1, Reason::Height}};
+                                {"deep", .2, 1, Reason::None},
+                                {"deep near", .2, .3, Reason::RemoteGap}};
   for (const auto& test : cases) {
     INFO(test.name);
     auto remote = FacingRemoteSet(test.gap, tolerance);
@@ -1963,8 +1969,11 @@ TEST_CASE("SURF1A with a remote set, a flip whose grown wedge meets a remote fac
     const auto run = RunFlips(owned, geometry, true, true, true, &remote);
     const auto& row = run.stats.surface_flips;
     CHECK(row.tried == 1);
+    CHECK(row.wedge > 0);
+    CHECK(row.bound == std::max(tolerance, row.wedge));
     if (test.reason == Reason::None) {
       CHECK(row.flipped == 1);
+      CHECK(row.drift_max == row.wedge);  // a first flip: its drift is its wedge
       CHECK(run.cells == std::set<std::array<Id, 4>>{{0, 2, 3, 4}, {1, 2, 3, 4}});
     } else {
       const auto base = RunFlips(owned, unused, false, true, true, &remote);
@@ -1975,6 +1984,25 @@ TEST_CASE("SURF1A with a remote set, a flip whose grown wedge meets a remote fac
       CHECK(run.snapshot == base.snapshot);
     }
     std::cout << "SURF1A_FIXTURE remote_" << test.name << FlipRow(row) << '\n';
+  }
+  // `height`: a drift above the agreed D. In a run that is a chained flip (a parent face made by an earlier flip); here
+  // the stage's bound collective is a stub that agrees on 0, so D = G = 0.02 is below the deep kite's wedge 0.2.
+  {
+    auto remote = FacingRemoteSet(1, tolerance);
+    const auto owned = BoundMesh(LoweredKitePoints(false, .2), KiteCells, KiteMetric);
+    FlipGeometry geometry(owned), unused(owned);
+    local::FlipExchange stub;
+    stub.bound = [](bool, double) { return 0.0; };
+    stub.exchange = [](std::vector<Cell>, bool, size_t) { return local::FlipExchangeResult{}; };
+    const auto run = RunFlips(owned, geometry, true, true, true, &remote, &stub);
+    const auto base = RunFlips(owned, unused, false, true, true, &remote);
+    const auto& row = run.stats.surface_flips;
+    CHECK(row.bound == tolerance);
+    CHECK(row.flipped == 0);
+    CHECK(RefusalCount(run.stats, Reason::Height) == 1);
+    CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
+    CHECK(run.snapshot == base.snapshot);
+    std::cout << "SURF1A_FIXTURE remote_high" << FlipRow(row) << '\n';
   }
   // Without a remote set (one rank) the near case flips: the rule applies only between ranks.
   FlipGeometry alone(shallow);
@@ -2095,7 +2123,12 @@ TEST_CASE("SURF1A two ranks: after a flip the other rank's remote set holds the 
     // one rank after the decision; the elected admission fails both ranks together.
     const bool deny = test == Case::RankOneFailsAfterDecide && world.rank == 1;
     const auto exchange_caller = deny ? memory.ceiling + 1 : caller;
-    local::FlipExchange exchange = [&](std::vector<Cell> made, bool failed, size_t) {
+    local::FlipExchange exchange;
+    // The agreed value as the bound collective returned it on this rank (-1: the rank never reached its stage). The
+    // print-only row is filled only when RunPass returns, so the agreement is checked on this value in every case.
+    double agreed = -1;
+    exchange.bound = [&](bool failed, double wedge) { return agreed = decision.Bound(failed, wedge); };
+    exchange.exchange = [&](std::vector<Cell> made, bool failed, size_t) {
       local::FlipExchangeResult result;
       result.decision = decision.Decide(failed, !made.empty());
       if (result.decision == local::FlipDecision::Flipped)
@@ -2124,6 +2157,22 @@ TEST_CASE("SURF1A two ranks: after a flip the other rank's remote set holds the 
     decision.Settle();
     const auto failures = world.reduce<int>(error.empty() ? 0 : 1, CPassiveComm::Op::SUM);
     const auto& row = stats.surface_flips;
+    // Rev 8 (plan 2.2a): every rank that reached its flip stage got the same agreed wedge from the bound collective
+    // (both ranks reach it in every case but RankOneFailsFirst, where rank 1 joins it from Settle). Where RunPass
+    // returned (no failure on either rank) the row holds the sweep's bound D = max(G, agreed), at least its own wedge.
+    const auto agreed_max = world.reduce<double>(agreed, CPassiveComm::Op::MAX);
+    const auto agreed_min = world.reduce<double>(agreed, CPassiveComm::Op::MIN);
+    if (test != Case::RankOneFailsFirst) {
+      CHECK(agreed_min >= 0);
+      CHECK(agreed_max == agreed_min);
+    } else if (world.rank == 0) {
+      CHECK(agreed >= 0);  // rank 1's Settle joined the bound with 0: the MAX is rank 0's own wedge
+    }
+    if (failures == 0) {
+      CHECK(row.bound == std::max(geometry.Tolerance(), agreed));
+      CHECK(row.bound >= row.wedge);
+      CHECK(row.wedge > 0);
+    }
     if (test == Case::RankOneFailsAfterDecide) {
       // Both ranks leave the exchange through the same elected admission failure; no collective is left open.
       CHECK(failures == 2);

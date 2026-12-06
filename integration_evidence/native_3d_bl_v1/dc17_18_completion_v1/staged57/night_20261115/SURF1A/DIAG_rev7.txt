@@ -1,0 +1,146 @@
+SURF1A rev 7: diagnosis of the lost cyl gain (R5, read-only, one pass, 2026-12-06 16:30-17:10)
+
+Evidence
+- Release (scratch7, SC1 = SC2 = 033378f0adc8): N/SURF1A/run_SC1/rank_output/1/rank.0-5/stdout, NATIVE3D_LOCAL_SURF1.
+- Lab D1 (a9da7d7d95c1): N/SURF1/d1/run_1_cyl_1, same rows (lab layout); code N/SURF1/d1/CNativeLocalCore3DSURF1D1.inc
+  (Surf1Lab::TryFlip, Surf1Lab::Run); release code N/SURF1A/staged_code/CNativeLocalCore3DSurfaceFlips.inc (rev 7).
+- Run settings: ADAP_HAUSD= 1E-4, one marker list absent, so G = 1e-4 (GapBound: the scalar tolerance).
+
+1. The rows, per rank (closure pass, stage 0)
+
+  rank  lab: sweeps tried flipped refused_B                release: sweeps tried flipped refusals
+  0     3     20    15      progress 1, topology 1, bad 3   1  20  2   progress 3, topology 2, entity 4, bad 3,
+                                                                       height 5, remote_gap 1
+  1     3     11    11      -                               1  11  2   progress 2, exists 1, topology 1, entity 1,
+                                                                       height 4
+  2     3      7     7      -                               1   6  0   progress 1, entity 2, height 2, remote_gap 1
+  3-5   0      0     0      -                               0   0  0   -
+  The same input state: cells_before, unresolved_before and long_before are equal on every rank (e.g. rank 0 66971 / 30
+  / 20 in both). Lab "tried" counts every edge once over all sweeps (rung A then B); the release tried every long edge in
+  its first sweep.
+
+2. Which rules differ from the lab rung B (rule by rule, release order)
+
+  release test (order)                 lab rung B                         same?
+  ring: seed, oversize (ring limit 65), border, end_border       lab: no ring limit; oversize = 0 in the release
+  ineligible, feature, degenerate     same                               yes
+  progress L(c-d) < L(e)              same (FlipRule.bound = L(e))      yes
+  new_border / exists                 same (FlipEdgeRefusal)             yes
+  polygon, memory (fan <= 128)        same; release adds the export limit (memory = 0)       yes in effect
+  fans: flat, diagonal, physical, Prepare (invalid / topology), inexact      same            yes
+  orientation (rev 4, kept faces keep their rotation)     NOT in the lab     new; 0 refusals; see the note below
+  entity, samples, thin, far          same code and order                yes
+  bad (fan bad cells <= ring bad)     same (BadMargin; lab catches every exception, release std::runtime_error only;
+                                      equal values when nothing else is thrown)                 yes
+  contact (FreshCellsTouch)           NOT in the lab                     new; 0 refusals
+  height (drift <= G)                 NOT in the lab                     new; 11 refusals
+  remote_gap (box + G meets a remote face)  NOT in the lab               new; 2 refusals
+  Sweep logic: candidate order (longest first), deferral of edited rings, rule 1 (ChooseLengthEdge with the refused
+  set as the lock; lab's `border` set stayed empty: border = 0 on every rank), "each edge decided once", stop after a
+  sweep without a flip, MarkUnresolved: the same.
+
+  Note (orientation): it refuses a fan, not the edge; a later fan can then pass. It changes a lab decision only when the
+  lab committed a fan whose kept face turned. The rows cannot show this (no counter); a print-only counter
+  `orientation_fans` (fans skipped by the test in accepted trials) would. It cannot explain the loss: no trial ended
+  with `orientation`.
+
+3. The cause
+
+  (a) height and remote_gap are the LAST tests of a trial. A trial refused by them passed every lab rule on the mesh
+      of that moment. On each rank the release and the lab run the same candidates in the same order on the same mesh
+      until their first different decision. The only rules that differ and that refused anything are height (11) and
+      remote_gap (2). So on ranks 0, 1 and 2 the first different decision is a height or remote_gap refusal of an
+      edge that the lab flipped (contact refused nothing; orientation is the only silent difference, see the note).
+
+  (b) Why height: the drift of a first flip is WedgeHeight = the distance between the segments a-b and c-d, i.e. the
+      non-planarity of the quad a-c-b-d. G is the marker tolerance (1e-4). The long LE / tip edges are exactly the
+      ones whose faces are out of tolerance (rank 0 left_distance 49 at pass 1, 24 at pass 3): their chord deviation
+      is several times the tolerance (the reviewer's estimate is about 6x), and the quad non-planarity is of the same
+      order. So G is below the wedge of nearly every flip that the sweep is there for. The rev-3 choice "G = the
+      tolerance" assumed thin wedges; this assumption was never measured (assumption table: "not known" would have
+      been the honest label).
+
+  (c) Why so few flips overall (4 against 33): rule 1 with "decided once" turns each new refusal into a cascade.
+      - A refused edge joins the refused set at once; it is never retried in a later sweep.
+      - Its shorter neighbours (Wait behind it in the lab, flipped there in sweeps 2-3 after the longer edge flipped and
+        changed their c / d) become Locked and are tried in the SAME sweep on the unflipped mesh: their c-d is longer
+        or the fan fails, giving the extra progress (+5), entity (+7), topology (+2) and exists (+1) refusals that the
+        lab never saw. These rules did not change; they meet a different mesh.
+      - All 20 / 11 / 6 long edges are therefore decided in sweep 1, the 4 flips do not unlock anything, and the sweep
+        loop ends after one sweep (candidates empty).
+      So a refused first flip is what stops the chained sweeps, as suspected. The loss is the height / remote_gap rule,
+      not a change of progress, entity, topology or bad.
+
+  Not measured (would need a probe): the per-edge wedge heights in units of G, and which of the 13 refusals were the
+  first divergence on each rank. Probe spec P7 below.
+
+4. Rev-8 rule for flip-vs-flip across ranks
+
+  Candidate A (the coordinator's): one common bound D agreed before the sweep.
+  - Before the sweep each rank computes w_r = the largest WedgeHeight over its long surface edges with two physical
+    faces (the first-generation flip candidates; a superset is allowed); D = max(G, MAX_r w_r) by one MAX allreduce
+    (every rank, also a rank with no long edge: it contributes 0).
+  - A flip is refused `height` when drift > D, drift = WedgeHeight + the largest drift of its two parent faces (as
+    rev 3: 0 for a face of the pass start, the stored drift for a face made by an earlier flip).
+  - A flip is refused `remote_gap` when its wedge box (a, b, c, d), grown by D, meets the box of a remote physical face
+    of the pass start (RemoteSurface::Near, as rev 3).
+  Proof of exactness (no overlap between flips of two ranks, chained flips included):
+    L1 (rev 3, WedgeHeight comment): every point of the wedge W of a flip lies within WedgeHeight of its parent faces.
+    L2 (induction over the flips of one rank, in commit order): every point of a live face made by a flip lies within
+       its stored drift of the pass-start skin S_r of that rank; a pass-start face has drift 0. A new face lies in W;
+       a point of W is within WedgeHeight of a parent face point, which is within the parent's drift of S_r; so the
+       drift of the flip (WedgeHeight + max parent drift) bounds both W and its new faces.
+    Overlap: let flips F_i (rank i) and F_j (rank j != i) have wedges with a common point x. By L1 + L2, x is within
+       drift_i <= D of a point y of S_i, and y lies on a physical face f of rank i's pass start, which rank j's remote
+       set holds (the gather of the pass start, before any flip; the 2.2b exchange adds only after the sweep). x lies
+       in the box of W_j, so box(W_j) grown by D contains y, which is in box(f): Near() is true and rank j refuses F_j
+       (`remote_gap`). The same argument refuses F_i on rank i. D is one value on all ranks (allreduce of exact
+       doubles; MAX is exact), and the accepted drifts are <= D by the height test, chained flips included (their
+       drift is checked against the same D). The rounding margin of rev 3 (grow by D (1 + 1e-9), nextafter) stays.
+    Flip against the other ranks' cells that no flip changes: the contact screen (FreshCellsTouch against the remote
+       owner cells), unchanged. Flip against later edits of the pass: the 2.2b exchange, unchanged.
+  Cost: one extra MAX allreduce of one double per closure pass (on every rank, matched like the decision: the
+       Settle of a rank that failed before its stage calls it too). No other collective.
+  What it keeps: every first-generation flip passes `height` (its drift is <= its own rank's w_r <= D, the same double).
+       Chained flips pass when their accumulated drift is <= D. `remote_gap` grows by D instead of G, so a flip
+       within D of another rank's skin is refused (more refusals near rank borders than with G).
+
+  Candidate B: deterministic conflict resolution (each rank exchanges the boxes of its candidate wedges; the lower
+  rank wins). Problems:
+  - Candidates of later sweeps exist only after the earlier flips are committed (chains). An exchange before the sweep
+    sees only first-generation wedges; covering chains needs one exchange per sweep in lock-step (as many collectives as
+    the longest sweep sequence, with a matched failure protocol in each), or an exchange after the sweep with an undo of
+    the losing flips AND of every flip that depended on them (a multi-flip transaction that the core does not have).
+  - The lower rank always wins, so the result depends on the partition order, not the geometry.
+  - It replaces a one-collective rule with a per-sweep protocol: more failure paths in exactly the code that Codex
+    passes 3-7 hardened.
+
+  Choice: A. It is exact by the proof above, uses one matched MAX allreduce in the existing flip-stage collective
+  frame, keeps the rev-3 tests (only G becomes D), and keeps every first flip. Its open point is a measured one, not a
+  correctness one: whether the chained flips of the lab (sweeps 2-3) have drift <= D, and how many `remote_gap`
+  refusals the larger growth makes. Both are printed by the rev-8 row (below), so the scratch replay of rev 8 is itself
+  the decisive measurement.
+
+  Rev-8 print-only fields (SURF1 row, report only): `bound` (D, the agreed value), `wedge_max` (w_r of this rank),
+  `drift_max` (the largest drift of an accepted flip), `orientation_fans` (fans skipped by the orientation test in an
+  accepted trial).
+
+5. Every other rule kept against the lab rung B (section 2): the same except
+  - ring limit / oversize (bounded gather, rev 1; refuses rings with a fan above 128 cells, which the lab refused as
+    `memory` anyway: same decision, earlier);
+  - export limit (`memory`, rev 5; within the admitted reserve; 0 refusals);
+  - orientation (rev 4; correctness of the kept skin; 0 refusals; possible silent fan change, counter added);
+  - contact (rev 3; the patch screen, needed with more than one rank; 0 refusals);
+  - bad: exception class (runtime_error only; any other exception is an error of the pass, not a bad cell).
+
+6. Probe spec P7 (only if the reviewer wants the per-edge facts before rev 8; not run)
+  Scratch driver = rev-7 staged code plus, under options.timings, one line per trial on ranks 0-2:
+    NATIVE3D_LOCAL_SURF1_TRIAL rank sweep edge_ids length wedge drift_parents refusal fan orientation_skips
+  on SC1 (cyl sensor, the D1 fixture inputs). Answers: the wedge / G of each edge, the first divergence per rank
+  (compare with the lab order), whether D = max w_r covers the chained flips. Cost: one scratch build and one replay
+  (about 25 min). The rev-8 scratch replay answers the same questions with the rule in place, so P7 is only useful
+  if rev 8 is not staged.
+
+Recommendation: stage rev 8 (rule A) and run its scratch check BEFORE the Codex review: the scratch replay is the
+cheapest decisive check of the gain (H / U / S against the lab 6 / 2425 / 878), and the new fields show the chained
+drift against D.

@@ -31,7 +31,7 @@
  double SurfaceContactMargin(double tolerance);
  
  struct PassContactCheck {
-@@ -90,6 +102,30 @@
+@@ -90,6 +102,34 @@
  // full_cells (ZR1): also keep the grown full-cell box of each row and index those, for RemoteSurface::Disjoint.
  RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBudget&, size_t caller, bool report,
                                    bool full_cells = false);
@@ -42,21 +42,25 @@
 +size_t ExtendRemoteSurface(World&, RemoteSurface&, std::vector<SU2Native3D::Cell> made, double margin, MemoryBudget&,
 +                           size_t caller, bool report);
 +
-+/*! SURF1A (plan 2.2b): the one collective decision after the closure-pass surface flips. Every rank of the closure
-+ *  pass meets it exactly once: from its flip stage (Decide), or, when the rank failed before that stage, from Settle
-+ *  after the pass (as "failed"). So a failure on one rank before its flips cannot leave the others in an unmatched
-+ *  collective. */
++/*! SURF1A: the two collectives of the closure-pass surface flips, the wedge bound before the sweep (rev 8, plan 2.2a)
++ *  and the decision after it (plan 2.2b). Every rank of the closure pass meets each exactly once and in this order:
++ *  from its flip stage (Bound, then Decide), or, when the rank failed before that stage, from Settle after the pass
++ *  (as "failed"). So a failure on one rank before its flips cannot leave the others in an unmatched collective. */
 +class FlipDecision {
 + public:
 +  enum : int { NoFlip = 0, Flipped = 1, Failed = 2 };
-+  FlipDecision(World& world, bool armed) : world_(world), pending_(armed) {}
++  FlipDecision(World& world, bool armed) : world_(world), bound_pending_(armed), pending_(armed) {}
++  /*! The MAX over the ranks of `wedge` (0 from a failed rank); the same value on every rank. Before Decide. */
++  double Bound(bool failed, double wedge);
 +  /*! The MAX over the ranks of (failed ? Failed : made ? Flipped : NoFlip); the same value on every rank. */
 +  int Decide(bool failed, bool made);
-+  /*! A rank that did not reach Decide joins the collective as failed; a no-op after Decide or when not armed. */
++  /*! A rank that did not reach Bound or Decide joins the missing collectives in order, as failed; a no-op after
++   *  Decide or when not armed. */
 +  void Settle();
 +
 + private:
 +  World& world_;
++  bool bound_pending_;
 +  bool pending_;
 +};
  PassContactCheck VerifyPassContact(World&, const Owned&, MemoryBudget&, size_t caller, bool report);
@@ -80,7 +84,7 @@
  struct ContactContext;
  
  enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
-@@ -90,6 +92,36 @@
+@@ -90,6 +92,41 @@
  /*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
   *  that Mesh::Length gives the same edge inside a pass). */
  double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b);
@@ -109,15 +113,20 @@
 +  int decision = 0;
 +  size_t received = 0;
 +};
-+/*! SURF1A (plan 2.2b): the worker's hand-off after the closure-pass surface flips: the live cells that the flips made
-+ *  on this rank, whether the flips threw, and the live cell count. It holds one collective (FlipDecision), so every
-+ *  rank calls it once. */
-+using FlipExchange =
-+    std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)>;
++/*! SURF1A: the two collectives of the closure-pass flip stage that the worker installs (both through FlipDecision).
++ *  Every rank calls each once, in this order (Mesh::SurfaceFlipStage). */
++struct FlipExchange {
++  /*! Rev 8 (plan 2.2a), before the sweep: the MAX over the ranks of `wedge`, this rank's largest wedge height of the
++   *  pass start (Mesh::SurfaceFlipWedge; a rank that failed sends 0). The same value on every rank. */
++  std::function<double(bool failed, double wedge)> bound;
++  /*! Plan 2.2b, after the sweep: the live cells that the flips made on this rank, whether the flips threw, and the live
++   *  cell count. */
++  std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)> exchange;
++};
  
  struct CoreOptions {
    bool memory = true;
-@@ -117,6 +149,9 @@
+@@ -117,6 +154,9 @@
    // PORT1A (PORT1 plan 2.1, Part A): in the closure pass (with patch_only), the split sweeps run on the closed local
    // rings of long edges before the quality sweep. The worker sets it exactly with `closure`.
    bool port1_split = false;
@@ -127,7 +136,7 @@
    std::unordered_set<uint64_t>* patch_memo = nullptr;
    // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
    unsigned patch_test_refusal = 0;
-@@ -303,6 +338,30 @@
+@@ -303,6 +343,34 @@
    size_t left_physical = 0, left_border = 0, left_blocked = 0, left_refused = 0;
  };
  
@@ -150,6 +159,10 @@
 +  // The flip exchange (plan 2.2b): the decision (0 no flip, 1 flipped, 2 failed), the cells sent and the rows received
 +  // by this rank, and the screen refusals of the later patch step (all rungs) that only exchanged rows caused.
 +  size_t exchange = 0, exchange_sent = 0, exchange_rows = 0, exchange_contacts = 0;
++  // Rev 8 (plan 2.2a), with a remote set: the bound D of the sweep, this rank's largest wedge of the pass start, and
++  // the largest drift of an accepted flip; the fans that the orientation test skipped in accepted trials.
++  double bound = 0, wedge = 0, drift_max = 0;
++  size_t orientation_fans = 0;
 +  std::array<size_t, SurfaceFlipRefusalCount> refusals{};
 +  double seconds = 0;
 +};
@@ -158,7 +171,7 @@
  struct PassStats : SweepCounters {
    SurfaceCounters surface;
    size_t cells_in = 0, cells_out = 0, points_in = 0, points_out = 0;
-@@ -319,6 +378,7 @@
+@@ -319,6 +387,7 @@
    CapCounters caps;
    PatchCounters patch;
    Port1SplitCounters port1;
@@ -166,7 +179,7 @@
    size_t short_free = 0, short_wall_near = 0, short_border = 0, short_surface = 0;
    unsigned sweeps_collapse = 0, sweeps_split = 0, sweeps_quality = 0, rounds = 0;
    bool limit = false;
-@@ -449,8 +509,12 @@
+@@ -449,8 +518,12 @@
    static double TrialLength(const PointRow& a, const PointRow& b);
    PassStats RunPass(IdSequence& point_ids, size_t cell_limit, bool report, CoreOptions options = {},
                      SurfaceGeometry* surface = nullptr, RemoteSurface* remote = nullptr);
@@ -180,7 +193,7 @@
  
    static size_t ArrayBytes(size_t cells);
    static size_t SurfaceArrayBytes(size_t cells, bool error_table = false, bool contact_index = false);
-@@ -462,6 +526,7 @@
+@@ -462,6 +535,7 @@
   private:
    friend struct SurfaceFixtureAccess;
    friend class PatchRepair;
@@ -188,7 +201,7 @@
    struct PhysicalFace {
      Slot cell;
      unsigned face;
-@@ -554,6 +619,14 @@
+@@ -554,6 +628,14 @@
                 const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
    void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                   RemoteSurface* remote);
@@ -203,20 +216,23 @@
    Plan CollapsePlan(Slot remove, Slot keep) const;
    void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
    static double SmallestAltitude(Point a, Point b, Point c);
-@@ -568,6 +641,12 @@
+@@ -568,6 +650,15 @@
    size_t SplitSweeps(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
    // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
    void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
 +  // SURF1A: the surface flip sweep of the closure pass (CNativeLocalCore3DSurfaceFlips.inc); returns the live cells
-+  // that the flips made.
++  // that the flips made. `wedge_bound`: the agreed largest wedge of the pass start (rev 8; the bound D is the larger
++  // of it and the largest marker tolerance).
 +  std::vector<SU2Native3D::Cell> SurfaceFlips(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
-+                                              RemoteSurface* remote);
++                                              RemoteSurface* remote, double wedge_bound);
++  // SURF1A rev 8: this rank's largest wedge height over the long surface edges that two physical faces hold.
++  double SurfaceFlipWedge() const;
 +  size_t SurfaceFlipStage(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
 +                          const FlipExchange* exchange);
    std::vector<PhysicalFace> PhysicalFaces() const;
    SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
    std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;
-@@ -588,8 +667,11 @@
+@@ -588,8 +679,11 @@
                          const std::array<SU2Native3D::SurfaceFace, 2>& old_faces, bool feature,
                          std::string& row) const noexcept;
    enum class LengthChoice { Split, Wait, Locked };
@@ -271,27 +287,43 @@
        // The patch window is admitted at its peak together with the pass (ZR1 2.4).
        const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
        if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
-@@ -1263,6 +1274,11 @@
+@@ -1263,6 +1274,12 @@
          counts.cap_sink = [this, rank = workers.rank, pass](const auto& row) { PrintLocalCap(rank, pass, row); };
        size_t near_printed = 0, near_left_out = 0;
        CLocalFailure local;
-+      // SURF1A (plan 2.2b): in a closure pass with a remote set every rank meets the flip decision exactly once: from
-+      // its flip stage, or, when it failed before it (mesh build, geometry admission), from Settle after this block.
++      // SURF1A (plans 2.2a rev 8 and 2.2b): in a closure pass with a remote set every rank meets the flip bound and the
++      // flip decision exactly once each, in this order: from its flip stage, or, when it failed before it (mesh build,
++      // geometry admission), from Settle after this block.
 +      const bool exchanges = surface && options.surface_flips && options.patch_only && remote && patch_enabled &&
 +                             options.outward_collapses;
 +      core::FlipDecision flip_decision(workers, exchanges);
        try {
          const auto build_start = report ? workers.seconds() : 0.0;
          core::Mesh pass_mesh(working, workers.size > 1);
-@@ -1296,8 +1312,39 @@
+@@ -1296,8 +1313,54 @@
            }
            surface->SetCallerBytes(transfer_memory::Add(geometry_caller, OwnedStorageBytes(working),
                                                        contact_bytes, screen_bytes));
-+          // SURF1A (plan 2.2b): after the closure-pass surface flips every rank calls this once. The flip decision
-+          // tells all ranks whether a flip was made (1) or failed (2) anywhere; only after a flip and no failure
-+          // the ranks exchange the flip cells into their remote sets, so the later patch screens read them. The
-+          // larger set is admitted like the pass (AdmittedContactPass) and lowers the cell limit of the rest.
-+          core::FlipExchange exchange = [&](std::vector<SU2Native3D::Cell> made, bool failed, size_t live) {
++          // SURF1A: the two collectives of the closure-pass flip stage (each called once by every rank).
++          core::FlipExchange exchange;
++          // Rev 8 (plan 2.2a), before the sweep: the bound D of the flip rules is agreed as the MAX of the ranks'
++          // largest wedges (the same value on every rank). One reduction of one double; it allocates nothing, and the
++          // patch step's abort covers it as the decision below.
++          exchange.bound = [&](bool failed, double wedge) {
++            const core::ScopedAllocationAbort allocation_abort;
++            double bound = 0;
++            try {
++              bound = flip_decision.Bound(failed, wedge);
++            } catch (const std::bad_alloc&) {
++              core::AllocationAbort();
++            }
++            return bound;
++          };
++          // Plan 2.2b, after the sweep: the flip decision tells all ranks whether a flip was made (1) or failed (2)
++          // anywhere; only after a flip and no failure the ranks exchange the flip cells into their remote sets, so
++          // the later patch screens read them. The larger set is admitted like the pass (AdmittedContactPass) and
++          // lowers the cell limit of the rest.
++          exchange.exchange = [&](std::vector<SU2Native3D::Cell> made, bool failed, size_t live) {
 +            // From before the decision to the end of the final admission every failed allocation ends the job (the
 +            // patch step's abort, constructed before any allocation of the window; plan 2.2b step 3), so no rank can
 +            // leave the decision, the exchange or the admission elections alone.
@@ -324,11 +356,11 @@
            if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
              pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
            remote.reset();
-@@ -1333,11 +1380,13 @@
+@@ -1333,11 +1396,13 @@
        } catch (const std::exception& e) {
          local.Set(2, 0, e.what());
        }
-+      flip_decision.Settle();  // a rank that failed before its flip stage meets the decision here (plan 2.2b)
++      flip_decision.Settle();  // a rank that failed before its flip stage meets the bound and the decision here
        const auto elected = workers.elect(local);
        if (report && !local.Failed()) {
          PrintLocalPass(workers.rank, pass, counts, workers.seconds() - begin, bytes);
@@ -428,7 +460,7 @@
  RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margin, MemoryBudget& budget,
                                     size_t caller, bool report, bool full_cells) {
    RemoteSurface result;
-@@ -354,33 +415,77 @@
+@@ -354,33 +415,89 @@
    Admit(world, budget, Add(caller, rows_boxes, TreePeak(n)), result.peak_bytes_);
    ContactStep(world, [&] {
      result.data_ = std::make_unique<RemoteSurface::Data>();
@@ -461,13 +493,25 @@
    return result;
  }
  
++double FlipDecision::Bound(bool failed, double wedge) {
++  if (!bound_pending_ || !pending_)
++    throw std::logic_error("Native local flip bound: reached twice, late or not armed.");
++  bound_pending_ = false;
++  return world_.reduce<double>(failed ? 0.0 : wedge, CPassiveComm::Op::MAX);
++}
++
 +int FlipDecision::Decide(bool failed, bool made) {
-+  if (!pending_) throw std::logic_error("Native local flip decision: reached twice or not armed.");
++  if (bound_pending_ || !pending_)
++    throw std::logic_error("Native local flip decision: reached twice, early or not armed.");
 +  pending_ = false;
 +  return world_.maximum(failed ? Failed : made ? Flipped : NoFlip);
 +}
 +
 +void FlipDecision::Settle() {
++  if (bound_pending_) {
++    bound_pending_ = false;
++    world_.reduce<double>(0.0, CPassiveComm::Op::MAX);
++  }
 +  if (!pending_) return;
 +  pending_ = false;
 +  world_.maximum(Failed);
@@ -698,7 +742,7 @@
  }  // namespace SU2NativeLocal3D
 --- /dev/null
 +++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
-@@ -0,0 +1,733 @@
+@@ -0,0 +1,784 @@
 +/*!
 + * \file CNativeLocalCore3DSurfaceFlips.inc
 + * \brief SURF1A: the surface flip sweep of the closure pass (design SURF1 rev 1, section 3, rung B; the rungs A and C
@@ -724,10 +768,13 @@
 + *        - no new bad cell: the fan has no more cells below BadMargin than the ring it replaces;
 + *        - no contact: the screen of the patch rung (Mesh::FreshCellsTouch) finds no fresh cell that meets another
 + *          fresh cell, a kept local cell or a remote physical-face owner;
-+ *        - with a remote set (more than one rank), no flip of another rank can meet this one (SURF1A plan 2.2a): the
-+ *          wedge (a, b, c, d) between the old and the new skin keeps a drift of at most G from the skin of the pass
-+ *          start (`height`), and its box grown by G meets no remote physical face (`remote_gap`); G is the largest
-+ *          marker tolerance of the run, the same value on every rank.
++ *        - with a remote set (more than one rank), no flip of another rank can meet this one (SURF1A plan 2.2a, rev 8):
++ *          the wedge (a, b, c, d) between the old and the new skin keeps a drift of at most D from the skin of the pass
++ *          start (`height`), and its box grown by D meets no remote physical face (`remote_gap`). D is agreed before
++ *          the sweep, the same value on every rank: the largest marker tolerance G of the run, or, when larger, the
++ *          largest wedge height of a long surface edge of the pass start on any rank (one MAX over the ranks). So every
++ *          first flip passes `height`; a chained flip (a parent face made by an earlier flip) passes while its
++ *          accumulated drift stays at most D.
 + *        The order follows rule 1 of SurfaceLength: the longest surface edge first, an edge that is not the longest
 + *        side of a parent face waits for the next sweep. Each edge is decided once per call. After the sweep, if a
 + *        flip was made, the unresolved marks are recomputed (MarkUnresolved). The sweep returns the live cells that its
@@ -793,6 +840,18 @@
 +  return std::sqrt(dot(gap, gap));
 +}
 +
++/*! The wedge height of the flip of the surface edge a-b to c-d: the distance between the two segments, each given by
++ *  its point ids in increasing order, so the dry bound of the stage and the trial compute the same double (plan 2.2a,
++ *  rev 8). Every point of the wedge (a, b, c, d) lies within it of the two faces a-b-c and a-b-d. */
++double WedgeHeight(const std::vector<PointRow>& points, Edge edge, Slot c, Slot d) {
++  const auto ordered = [&points](Slot x, Slot y) {
++    return points[x].node.id < points[y].node.id ? std::make_pair(x, y) : std::make_pair(y, x);
++  };
++  const auto [a, b] = ordered(edge[0], edge[1]);
++  const auto [p, q] = ordered(c, d);
++  return SegmentDistance(points[a].node.p, points[b].node.p, points[p].node.p, points[q].node.p);
++}
++
 +/*! True when the oriented triangle y is a rotation of x (the same vertices in the same cyclic order). */
 +bool SameRotation(const Face& x, const Face& y) {
 +  for (unsigned shift = 0; shift < 3; ++shift)
@@ -832,7 +891,8 @@
 +      << " long_before=" << row.long_before << " long_after=" << row.long_after << " cells_before=" << row.cells_before
 +      << " cells_after=" << row.cells_after << " exchange=" << row.exchange << " exchange_sent=" << row.exchange_sent
 +      << " exchange_rows=" << row.exchange_rows << " exchange_contacts=" << row.exchange_contacts
-+      << " seconds=" << row.seconds << " refusals=";
++      << " bound=" << row.bound << " wedge=" << row.wedge << " drift_max=" << row.drift_max
++      << " orientation_fans=" << row.orientation_fans << " seconds=" << row.seconds << " refusals=";
 +  bool first = true;
 +  for (size_t k = 1; k < SurfaceFlipRefusalCount; ++k) {
 +    if (!row.refusals[k]) continue;
@@ -845,7 +905,9 @@
 +/*! The surface flip sweep of one closure pass on one rank (a friend of Mesh). Rank-local: no collective. */
 +class SurfaceFlipSweep {
 + public:
-+  SurfaceFlipSweep(Mesh& mesh, SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote)
++  /*! `wedge_bound`: the agreed largest wedge height of the pass start (Mesh::SurfaceFlipStage; 0 without one). */
++  SurfaceFlipSweep(Mesh& mesh, SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
++                   double wedge_bound)
 +      : mesh_(mesh),
 +        geometry_(geometry),
 +        cell_limit_(cell_limit),
@@ -854,7 +916,7 @@
 +        remote_(remote),
 +        report_(stats.report),
 +        resolution_(geometry.Limit()),
-+        gap_bound_(GapBound(geometry)),
++        gap_bound_(std::max(GapBound(geometry), wedge_bound)),
 +        export_limit_(remote ? SurfaceFlipExportLimit() : SIZE_MAX) {}
 +
 +  /*! Runs the sweep; returns the live cells that the flips made (sorted by slot). */
@@ -888,6 +950,7 @@
 +    FacePhysical physical;
 +    double drift = 0;
 +    std::array<Face, 2> replaced{}, created{};
++    size_t orientation_fans = 0;  // print-only: fans skipped by the orientation test before the one that passed
 +  };
 +
 +  /*! What the sweep does with a candidate now: defer it to the next sweep, try it, or refuse it as oversize. */
@@ -916,7 +979,6 @@
 +  SurfaceFlipRefusal MeasureSurface(const Shell& shell, const Trial& trial, SurfaceMeasures& measures);
 +  bool Touches(const Shell& shell, const Trial& trial);
 +  SurfaceFlipRefusal CheckRemoteGap(const Shell& shell, Trial& trial) const;
-+  double WedgeHeight(const Shell& shell) const;
 +  double Drift(const Face& face) const;
 +  static double GapBound(const SurfaceGeometry& geometry);
 +  // Measures.
@@ -944,8 +1006,8 @@
 +  // The local contact index of the patch rung, built at the first contact screen of the sweep (with outward_collapses,
 +  // as the patch step builds it) and kept current by every flip.
 +  std::optional<LocalContactIndex> index_;
-+  // With a remote set: G, and the drift of each live physical face made by this sweep (sorted slots; a face of the
-+  // pass start has drift 0). At most one entry per live physical face.
++  // With a remote set: D (max(G, the agreed wedge bound), plan 2.2a rev 8), and the drift of each live physical face
++  // made by this sweep (sorted slots; a face of the pass start has drift 0). At most one entry per live physical face.
 +  const double gap_bound_;
 +  std::map<Face, double> drift_;
 +  // With a remote set: the cell slots that the flips committed, sorted and unique (a slot of a replaced flip cell can
@@ -959,6 +1021,7 @@
 +std::vector<SU2Native3D::Cell> SurfaceFlipSweep::Run() {
 +  const double start = ReportClock(report_);
 +  if (report_) {
++    if (remote_) row_.bound = gap_bound_;
 +    row_.cells_before = mesh_.live_cells_;
 +    row_.unresolved_before = CountUnresolved();
 +    row_.long_before = CountLong();
@@ -983,7 +1046,11 @@
 +      if (trial.refusal == SurfaceFlipRefusal::None) {
 +        Install(trial);
 +        ++flipped;
-+        if (report_) ++row_.flipped;
++        if (report_) {
++          ++row_.flipped;
++          row_.drift_max = std::max(row_.drift_max, trial.drift);
++          row_.orientation_fans += trial.orientation_fans;
++        }
 +        continue;
 +      }
 +      if (report_) ++row_.refusals[static_cast<size_t>(trial.refusal)];
@@ -1200,6 +1267,7 @@
 +    const auto result = PrepareFan(shell, rim, fan, wanted, trial);
 +    if (result == SurfaceFlipRefusal::None) return result;
 +    if (result != SurfaceFlipRefusal::Flat) refusal = result;
++    trial.orientation_fans += result == SurfaceFlipRefusal::Orientation;  // print-only (rev 8)
 +  }
 +  return refusal;
 +}
@@ -1281,12 +1349,14 @@
 +}
 +
 +SurfaceFlipRefusal SurfaceFlipSweep::CheckRemoteGap(const Shell& shell, Trial& trial) const {
-+  // Plan 2.2a. Every point of the wedge (a, b, c, d) lies within WedgeHeight of the parent faces, and every point of a
-+  // parent face within its drift of the skin of the pass start, so the wedge keeps the drift below. A flip of another
-+  // rank whose wedge meets this one would then lie within G of a physical face of this rank's pass-start skin, which
-+  // its own remote set holds: its grown box test refuses it. This rank's test is the same for the other side.
++  // Plan 2.2a (rev 8). Every point of the wedge (a, b, c, d) lies within WedgeHeight of the parent faces, and every
++  // point of a parent face within its drift of the skin of the pass start, so the wedge keeps the drift below. A flip
++  // of another rank whose wedge meets this one would then lie within D of a physical face of this rank's pass-start
++  // skin, which its own remote set holds: its box test, grown by the same D, refuses it. This rank's test is the same
++  // for the other side. D is one value on every rank and at least every first wedge (Mesh::SurfaceFlipWedge).
 +  const auto& [a, b] = shell.edge;
-+  trial.drift = WedgeHeight(shell) + std::max(Drift(Sorted(shell.faces[0])), Drift(Sorted(shell.faces[1])));
++  trial.drift = WedgeHeight(mesh_.points_, shell.edge, shell.c, shell.d) +
++                std::max(Drift(Sorted(shell.faces[0])), Drift(Sorted(shell.faces[1])));
 +  if (!(trial.drift <= gap_bound_)) return SurfaceFlipRefusal::Height;
 +  ContactBox box{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY};
 +  for (const Slot slot : {a, b, shell.c, shell.d}) {
@@ -1307,16 +1377,6 @@
 +  trial.replaced = {Sorted(shell.faces[0]), Sorted(shell.faces[1])};
 +  trial.created = {Sorted(Face{a, shell.c, shell.d}), Sorted(Face{b, shell.c, shell.d})};
 +  return SurfaceFlipRefusal::None;
-+}
-+
-+double SurfaceFlipSweep::WedgeHeight(const Shell& shell) const {
-+  // Let r on a-b and m on c-d be any two points (here the closest pair, at distance g). A point of c-d between c and m
-+  // is within g of the face a-b-c (it is (1 - l) c + l m, and (1 - l) c + l r lies on that face), one between m and d
-+  // within g of a-b-d. A point of the wedge is (1 - s) x + s y with x on a-b and y on c-d; with the face point z near
-+  // y, (1 - s) x + s z lies on the same face, so the point is within s g <= g of the parent faces.
-+  const auto& p = mesh_.points_;
-+  const auto& [a, b] = shell.edge;
-+  return SegmentDistance(p[a].node.p, p[b].node.p, p[shell.c].node.p, p[shell.d].node.p);
 +}
 +
 +double SurfaceFlipSweep::Drift(const Face& face) const {
@@ -1401,28 +1461,63 @@
 +// ---- Entry -------------------------------------------------------------------------------------------------------
 +
 +std::vector<SU2Native3D::Cell> Mesh::SurfaceFlips(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
-+                                                  RemoteSurface* remote) {
-+  return SurfaceFlipSweep(*this, geometry, cell_limit, stats, remote).Run();
++                                                  RemoteSurface* remote, double wedge_bound) {
++  return SurfaceFlipSweep(*this, geometry, cell_limit, stats, remote, wedge_bound).Run();
++}
++
++double Mesh::SurfaceFlipWedge() const {
++  // Plan 2.2a (rev 8): the largest wedge height over the long surface edges of this rank that two physical faces hold,
++  // a superset of the first flip candidates of the sweep (Candidates: a long edge of a physical face; CheckShell: two
++  // surface parents, whose third points are c and d). The same function as the trial, on the same points.
++  std::map<SurfaceEdge, std::pair<Edge, std::vector<Slot>>> holders;  // edge ids -> edge, third points
++  for (const auto face : PhysicalFaces()) {
++    const auto vertices = OrientedFace(cells_[face.cell].vertices, face.face);
++    for (const auto edge : FaceEdges(vertices)) {
++      if (!(Length(edge) > LongEdge)) continue;
++      auto& entry = holders[Ids(points_, edge)];
++      entry.first = edge;
++      entry.second.push_back(ThirdPoint(vertices, edge));
++    }
++  }
++  double largest = 0;
++  for (const auto& [ids, entry] : holders) {
++    const auto& thirds = entry.second;
++    if (thirds.size() == 2 && thirds[0] != NoSlot && thirds[1] != NoSlot && thirds[0] != thirds[1])
++      largest = std::max(largest, WedgeHeight(points_, entry.first, thirds[0], thirds[1]));
++  }
++  return largest;
 +}
 +
 +size_t Mesh::SurfaceFlipStage(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
 +                              const FlipExchange* exchange) {
-+  // Without an exchange (one rank, the fixtures) the sweep is all. With one, every rank calls it exactly once, also
-+  // when its own sweep threw, so that the collective inside it is matched; the local failure is rethrown after it.
-+  // Returns the cell limit for the rest of the pass.
-+  if (!exchange) {
-+    SurfaceFlips(geometry, cell_limit, stats, remote);
-+    return cell_limit;
-+  }
-+  std::vector<SU2Native3D::Cell> made;
++  // Without an exchange (one rank, the fixtures) the bound is this rank's own wedge and the sweep is all. With one,
++  // every rank calls both collectives exactly once and in the same order (the bound, then the exchange), also when its
++  // own wedge or sweep threw, so that they are matched; the local failure is rethrown after them. Returns the cell
++  // limit for the rest of the pass.
 +  std::exception_ptr failure;
++  double wedge = 0;
 +  try {
-+    made = SurfaceFlips(geometry, cell_limit, stats, remote);
++    if (remote) wedge = SurfaceFlipWedge();
 +  } catch (...) {
 +    failure = std::current_exception();
 +  }
++  const double bound = exchange ? exchange->bound(failure != nullptr, wedge) : wedge;
++  if (stats.report && remote) stats.surface_flips.wedge = wedge;
++  if (!exchange) {
++    if (failure) std::rethrow_exception(failure);
++    SurfaceFlips(geometry, cell_limit, stats, remote, bound);
++    return cell_limit;
++  }
++  std::vector<SU2Native3D::Cell> made;
++  if (!failure) {
++    try {
++      made = SurfaceFlips(geometry, cell_limit, stats, remote, bound);
++    } catch (...) {
++      failure = std::current_exception();
++    }
++  }
 +  const size_t sent = made.size();
-+  const auto result = (*exchange)(std::move(made), failure != nullptr, live_cells_);
++  const auto result = exchange->exchange(std::move(made), failure != nullptr, live_cells_);
 +  if (failure) std::rethrow_exception(failure);
 +  if (stats.report) {
 +    auto& row = stats.surface_flips;
@@ -1442,7 +1537,7 @@
  #include <set>
  #include <sstream>
  #include <stdexcept>
-@@ -1683,3 +1684,509 @@
+@@ -1683,3 +1684,558 @@
    CHECK((markers == std::set<int>{0,1}));
    CHECK(checked == surface.size());
  }
@@ -1532,7 +1627,8 @@
 +};
 +
 +FlipRun RunFlips(const Owned& owned, FlipGeometry& geometry, bool flips = true, bool report = true,
-+                 bool contact = false, local::RemoteSurface* remote = nullptr) {
++                 bool contact = false, local::RemoteSurface* remote = nullptr,
++                 const local::FlipExchange* exchange = nullptr) {
 +  local::CoreOptions options;
 +  options.patch_only = true;
 +  options.surface_flips = flips;
@@ -1542,7 +1638,7 @@
 +  local::PassStats stats;
 +  stats.report = report;
 +  FlipRun run;
-+  run.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, remote);
++  run.stats = mesh.RunPass(ids, SIZE_MAX, std::move(stats), options, &geometry, remote, exchange);
 +  run.snapshot = Snapshot(mesh);
 +  for (const auto& row : mesh.Cells()) {
 +    if (!row.live) continue;
@@ -1699,11 +1795,13 @@
 +  std::cout << "SURF1A_FIXTURE contact" << FlipRow(row) << '\n';
 +}
 +
-+TEST_CASE("SURF1A with a remote set, a flip whose grown wedge meets a remote face or whose wedge is high is refused",
-+          "[.][NativeLocalSurf1]") {
++TEST_CASE("SURF1A with a remote set, a flip whose wedge box grown by D meets a remote face or whose drift passes D is "
++          "refused", "[.][NativeLocalSurf1]") {
 +  using Reason = local::SurfaceFlipRefusal;
-+  // G is the tolerance of the fixture geometry (no marker list): 0.02. The shallow kite's wedge (c, d 0.01 below a-b)
-+  // has the height 0.01 <= G; its box grown by G reaches z = -0.03.
++  // Rev 8 (plan 2.2a): D = max(G, the agreed largest wedge of the pass start). G is the tolerance of the fixture
++  // geometry (no marker list): 0.02. Without an exchange (one rank) the agreed wedge is the rank's own: the kite's only
++  // long edge a-b, whose wedge height is the depth of c, d below it. The shallow kite (0.01) keeps D = G; the deep kite
++  // (0.2) gives D = 0.2, so its first flip passes `height` and its box is grown by 0.2.
 +  const auto shallow = BoundMesh(LoweredKitePoints(false, .01), KiteCells, KiteMetric);
 +  FlipGeometry probe(shallow);
 +  const double tolerance = probe.Tolerance();
@@ -1712,11 +1810,14 @@
 +    double depth, gap;
 +    Reason reason;  // None: flipped
 +  };
-+  // near: the facing kite 0.05 below (its faces grown by the margin 0.06 reach z = 0.01); far: 1 below; high: the
-+  // deep kite (height 0.2 > G) with the far remote set.
++  // The facing kite `gap` below; its faces grown by the margin 0.06 reach z = 0.07 - gap.
++  // near: box down to -0.03 meets it at gap 0.05; far: nothing within reach; deep: D = 0.2, box down to -0.4, the kite
++  // at gap 1 is out of reach; deep near: the same box meets the kite at gap 0.3 (top -0.23), which a box grown by G
++  // only (down to -0.22) would miss.
 +  const std::vector<Case> cases{{"near", .01, .05, Reason::RemoteGap},
 +                                {"far", .01, 1, Reason::None},
-+                                {"high", .2, 1, Reason::Height}};
++                                {"deep", .2, 1, Reason::None},
++                                {"deep near", .2, .3, Reason::RemoteGap}};
 +  for (const auto& test : cases) {
 +    INFO(test.name);
 +    auto remote = FacingRemoteSet(test.gap, tolerance);
@@ -1725,8 +1826,11 @@
 +    const auto run = RunFlips(owned, geometry, true, true, true, &remote);
 +    const auto& row = run.stats.surface_flips;
 +    CHECK(row.tried == 1);
++    CHECK(row.wedge > 0);
++    CHECK(row.bound == std::max(tolerance, row.wedge));
 +    if (test.reason == Reason::None) {
 +      CHECK(row.flipped == 1);
++      CHECK(row.drift_max == row.wedge);  // a first flip: its drift is its wedge
 +      CHECK(run.cells == std::set<std::array<Id, 4>>{{0, 2, 3, 4}, {1, 2, 3, 4}});
 +    } else {
 +      const auto base = RunFlips(owned, unused, false, true, true, &remote);
@@ -1737,6 +1841,25 @@
 +      CHECK(run.snapshot == base.snapshot);
 +    }
 +    std::cout << "SURF1A_FIXTURE remote_" << test.name << FlipRow(row) << '\n';
++  }
++  // `height`: a drift above the agreed D. In a run that is a chained flip (a parent face made by an earlier flip); here
++  // the stage's bound collective is a stub that agrees on 0, so D = G = 0.02 is below the deep kite's wedge 0.2.
++  {
++    auto remote = FacingRemoteSet(1, tolerance);
++    const auto owned = BoundMesh(LoweredKitePoints(false, .2), KiteCells, KiteMetric);
++    FlipGeometry geometry(owned), unused(owned);
++    local::FlipExchange stub;
++    stub.bound = [](bool, double) { return 0.0; };
++    stub.exchange = [](std::vector<Cell>, bool, size_t) { return local::FlipExchangeResult{}; };
++    const auto run = RunFlips(owned, geometry, true, true, true, &remote, &stub);
++    const auto base = RunFlips(owned, unused, false, true, true, &remote);
++    const auto& row = run.stats.surface_flips;
++    CHECK(row.bound == tolerance);
++    CHECK(row.flipped == 0);
++    CHECK(RefusalCount(run.stats, Reason::Height) == 1);
++    CHECK(std::accumulate(row.refusals.begin(), row.refusals.end(), size_t(0)) == 1);
++    CHECK(run.snapshot == base.snapshot);
++    std::cout << "SURF1A_FIXTURE remote_high" << FlipRow(row) << '\n';
 +  }
 +  // Without a remote set (one rank) the near case flips: the rule applies only between ranks.
 +  FlipGeometry alone(shallow);
@@ -1857,7 +1980,12 @@
 +    // one rank after the decision; the elected admission fails both ranks together.
 +    const bool deny = test == Case::RankOneFailsAfterDecide && world.rank == 1;
 +    const auto exchange_caller = deny ? memory.ceiling + 1 : caller;
-+    local::FlipExchange exchange = [&](std::vector<Cell> made, bool failed, size_t) {
++    local::FlipExchange exchange;
++    // The agreed value as the bound collective returned it on this rank (-1: the rank never reached its stage). The
++    // print-only row is filled only when RunPass returns, so the agreement is checked on this value in every case.
++    double agreed = -1;
++    exchange.bound = [&](bool failed, double wedge) { return agreed = decision.Bound(failed, wedge); };
++    exchange.exchange = [&](std::vector<Cell> made, bool failed, size_t) {
 +      local::FlipExchangeResult result;
 +      result.decision = decision.Decide(failed, !made.empty());
 +      if (result.decision == local::FlipDecision::Flipped)
@@ -1886,6 +2014,22 @@
 +    decision.Settle();
 +    const auto failures = world.reduce<int>(error.empty() ? 0 : 1, CPassiveComm::Op::SUM);
 +    const auto& row = stats.surface_flips;
++    // Rev 8 (plan 2.2a): every rank that reached its flip stage got the same agreed wedge from the bound collective
++    // (both ranks reach it in every case but RankOneFailsFirst, where rank 1 joins it from Settle). Where RunPass
++    // returned (no failure on either rank) the row holds the sweep's bound D = max(G, agreed), at least its own wedge.
++    const auto agreed_max = world.reduce<double>(agreed, CPassiveComm::Op::MAX);
++    const auto agreed_min = world.reduce<double>(agreed, CPassiveComm::Op::MIN);
++    if (test != Case::RankOneFailsFirst) {
++      CHECK(agreed_min >= 0);
++      CHECK(agreed_max == agreed_min);
++    } else if (world.rank == 0) {
++      CHECK(agreed >= 0);  // rank 1's Settle joined the bound with 0: the MAX is rank 0's own wedge
++    }
++    if (failures == 0) {
++      CHECK(row.bound == std::max(geometry.Tolerance(), agreed));
++      CHECK(row.bound >= row.wedge);
++      CHECK(row.wedge > 0);
++    }
 +    if (test == Case::RankOneFailsAfterDecide) {
 +      // Both ranks leave the exchange through the same elected admission failure; no collective is left open.
 +      CHECK(failures == 2);

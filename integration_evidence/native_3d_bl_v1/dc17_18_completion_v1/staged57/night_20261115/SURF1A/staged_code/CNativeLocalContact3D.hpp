@@ -109,21 +109,25 @@ RemoteSurface GatherRemoteSurface(World&, const Owned&, double margin, MemoryBud
 size_t ExtendRemoteSurface(World&, RemoteSurface&, std::vector<SU2Native3D::Cell> made, double margin, MemoryBudget&,
                            size_t caller, bool report);
 
-/*! SURF1A (plan 2.2b): the one collective decision after the closure-pass surface flips. Every rank of the closure
- *  pass meets it exactly once: from its flip stage (Decide), or, when the rank failed before that stage, from Settle
- *  after the pass (as "failed"). So a failure on one rank before its flips cannot leave the others in an unmatched
- *  collective. */
+/*! SURF1A: the two collectives of the closure-pass surface flips, the wedge bound before the sweep (rev 8, plan 2.2a)
+ *  and the decision after it (plan 2.2b). Every rank of the closure pass meets each exactly once and in this order:
+ *  from its flip stage (Bound, then Decide), or, when the rank failed before that stage, from Settle after the pass
+ *  (as "failed"). So a failure on one rank before its flips cannot leave the others in an unmatched collective. */
 class FlipDecision {
  public:
   enum : int { NoFlip = 0, Flipped = 1, Failed = 2 };
-  FlipDecision(World& world, bool armed) : world_(world), pending_(armed) {}
+  FlipDecision(World& world, bool armed) : world_(world), bound_pending_(armed), pending_(armed) {}
+  /*! The MAX over the ranks of `wedge` (0 from a failed rank); the same value on every rank. Before Decide. */
+  double Bound(bool failed, double wedge);
   /*! The MAX over the ranks of (failed ? Failed : made ? Flipped : NoFlip); the same value on every rank. */
   int Decide(bool failed, bool made);
-  /*! A rank that did not reach Decide joins the collective as failed; a no-op after Decide or when not armed. */
+  /*! A rank that did not reach Bound or Decide joins the missing collectives in order, as failed; a no-op after
+   *  Decide or when not armed. */
   void Settle();
 
  private:
   World& world_;
+  bool bound_pending_;
   bool pending_;
 };
 PassContactCheck VerifyPassContact(World&, const Owned&, MemoryBudget&, size_t caller, bool report);

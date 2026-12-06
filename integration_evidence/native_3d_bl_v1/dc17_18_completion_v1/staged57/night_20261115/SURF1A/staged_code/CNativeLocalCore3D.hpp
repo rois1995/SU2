@@ -117,11 +117,16 @@ struct FlipExchangeResult {
   int decision = 0;
   size_t received = 0;
 };
-/*! SURF1A (plan 2.2b): the worker's hand-off after the closure-pass surface flips: the live cells that the flips made
- *  on this rank, whether the flips threw, and the live cell count. It holds one collective (FlipDecision), so every
- *  rank calls it once. */
-using FlipExchange =
-    std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)>;
+/*! SURF1A: the two collectives of the closure-pass flip stage that the worker installs (both through FlipDecision).
+ *  Every rank calls each once, in this order (Mesh::SurfaceFlipStage). */
+struct FlipExchange {
+  /*! Rev 8 (plan 2.2a), before the sweep: the MAX over the ranks of `wedge`, this rank's largest wedge height of the
+   *  pass start (Mesh::SurfaceFlipWedge; a rank that failed sends 0). The same value on every rank. */
+  std::function<double(bool failed, double wedge)> bound;
+  /*! Plan 2.2b, after the sweep: the live cells that the flips made on this rank, whether the flips threw, and the live
+   *  cell count. */
+  std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)> exchange;
+};
 
 struct CoreOptions {
   bool memory = true;
@@ -357,6 +362,10 @@ struct SurfaceFlipCounters {
   // The flip exchange (plan 2.2b): the decision (0 no flip, 1 flipped, 2 failed), the cells sent and the rows received
   // by this rank, and the screen refusals of the later patch step (all rungs) that only exchanged rows caused.
   size_t exchange = 0, exchange_sent = 0, exchange_rows = 0, exchange_contacts = 0;
+  // Rev 8 (plan 2.2a), with a remote set: the bound D of the sweep, this rank's largest wedge of the pass start, and
+  // the largest drift of an accepted flip; the fans that the orientation test skipped in accepted trials.
+  double bound = 0, wedge = 0, drift_max = 0;
+  size_t orientation_fans = 0;
   std::array<size_t, SurfaceFlipRefusalCount> refusals{};
   double seconds = 0;
 };
@@ -642,9 +651,12 @@ class Mesh {
   // PORT1A: the split sweeps of the closure pass, then (with report) the print-only count of the long edges left.
   void Port1Splits(IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   // SURF1A: the surface flip sweep of the closure pass (CNativeLocalCore3DSurfaceFlips.inc); returns the live cells
-  // that the flips made.
+  // that the flips made. `wedge_bound`: the agreed largest wedge of the pass start (rev 8; the bound D is the larger
+  // of it and the largest marker tolerance).
   std::vector<SU2Native3D::Cell> SurfaceFlips(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
-                                              RemoteSurface* remote);
+                                              RemoteSurface* remote, double wedge_bound);
+  // SURF1A rev 8: this rank's largest wedge height over the long surface edges that two physical faces hold.
+  double SurfaceFlipWedge() const;
   size_t SurfaceFlipStage(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
                           const FlipExchange* exchange);
   std::vector<PhysicalFace> PhysicalFaces() const;

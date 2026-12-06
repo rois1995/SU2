@@ -422,13 +422,25 @@ RemoteSurface GatherRemoteSurface(World& world, const Owned& owned, double margi
   return result;
 }
 
+double FlipDecision::Bound(bool failed, double wedge) {
+  if (!bound_pending_ || !pending_)
+    throw std::logic_error("Native local flip bound: reached twice, late or not armed.");
+  bound_pending_ = false;
+  return world_.reduce<double>(failed ? 0.0 : wedge, CPassiveComm::Op::MAX);
+}
+
 int FlipDecision::Decide(bool failed, bool made) {
-  if (!pending_) throw std::logic_error("Native local flip decision: reached twice or not armed.");
+  if (bound_pending_ || !pending_)
+    throw std::logic_error("Native local flip decision: reached twice, early or not armed.");
   pending_ = false;
   return world_.maximum(failed ? Failed : made ? Flipped : NoFlip);
 }
 
 void FlipDecision::Settle() {
+  if (bound_pending_) {
+    bound_pending_ = false;
+    world_.reduce<double>(0.0, CPassiveComm::Op::MAX);
+  }
   if (!pending_) return;
   pending_ = false;
   world_.maximum(Failed);

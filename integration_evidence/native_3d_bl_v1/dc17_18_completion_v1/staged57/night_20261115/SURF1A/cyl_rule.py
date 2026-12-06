@@ -55,7 +55,10 @@ PROTOTYPE_CLOSURE_PATCH_CONTACT = 0  # SURF1/d1/run_1_cyl_1, rank_output/1/rank.
 # PrintLocalSurf1 (NativeRemeshRun.inc) and PrintSurfaceFlipFields (CNativeLocalCore3DSurfaceFlips.inc), in order.
 FIELDS = ('rank', 'stage', 'pass', 'sweeps', 'tried', 'flipped', 'refused', 'unresolved_before', 'unresolved_after',
           'long_before', 'long_after', 'cells_before', 'cells_after', 'exchange', 'exchange_sent', 'exchange_rows',
-          'exchange_contacts', 'seconds', 'refusals')
+          'exchange_contacts', 'bound', 'wedge', 'drift_max', 'orientation_fans', 'seconds', 'refusals')
+# (rev 8) The print-only doubles of the SURF1 row (finite, >= 0): the agreed bound D, this rank's largest wedge of the
+# pass start and the largest accepted drift; every other field but `refusals` is an integer.
+ROW_DOUBLES = ('bound', 'wedge', 'drift_max', 'seconds')
 # The complete closure-pass PATCH row, in order: PrintLocalPatch (rank, pass) and PrintPatchFields
 # (CNativeLocalCore3DPatch.cpp) with its closure suffix (debt_accepted, far_faces, far_refused) and its rung suffix
 # (flips_tried ... flips_existing), both printed in the closure pass (counts.closure = options.closure, counts.rungs =
@@ -119,7 +122,7 @@ def parse_fields(text, tag, expected, rank):
     if keys != expected or any(not equals for _, equals, _ in items):
         raise Refused(f'rank {rank}: {tag} fields {keys}')
     row = {key: value for key, _, value in items}
-    integers = [key for key in expected if key not in ('seconds', 'refusals')]
+    integers = [key for key in expected if key not in ROW_DOUBLES + ('refusals',)]
     if not all(row[key].isdigit() for key in integers):  # digits only: finite, non-negative integers
         raise Refused(f'rank {rank}: malformed {tag} counters {row}')
     row.update({key: int(row[key]) for key in integers})
@@ -136,12 +139,13 @@ def parse_row(line, rank, names):
     if not text.startswith(ROW + ' '):
         raise Refused(f'rank {rank}: a {ROW} line is not a row: {line.strip()!r}')
     row = parse_fields(text, ROW, FIELDS, rank)
-    try:
-        seconds = float(row['seconds'])
-    except ValueError:
-        raise Refused(f'rank {rank}: malformed seconds {row["seconds"]!r}') from None
-    if not math.isfinite(seconds) or seconds < 0:
-        raise Refused(f'rank {rank}: seconds {row["seconds"]!r} is not finite and non-negative')
+    for key in ROW_DOUBLES:
+        try:
+            value = float(row[key])
+        except ValueError:
+            raise Refused(f'rank {rank}: malformed {key} {row[key]!r}') from None
+        if not math.isfinite(value) or value < 0:
+            raise Refused(f'rank {rank}: {key} {row[key]!r} is not finite and non-negative')
     row['refusals'] = parse_refusals(row['refusals'], names)
     if sum(row['refusals'].values()) != row['refused'] or row['tried'] != row['flipped'] + row['refused']:
         raise Refused(f'rank {rank}: counts do not reconcile (tried {row["tried"]}, flipped {row["flipped"]}, '
@@ -366,7 +370,8 @@ def self_check(inc):
         return (f'{stamp}{ROW} rank={rank} stage=0 pass={pass_} sweeps=2 tried={tried} flipped={flipped} '
                 f'refused={refused} unresolved_before=9 unresolved_after=3 long_before=7 long_after=3 cells_before=100 '
                 f'cells_after=100 exchange={exchange} exchange_sent={sent} exchange_rows={rows} '
-                f'exchange_contacts={contacts} seconds={seconds} refusals={refusals}{extra}')
+                f'exchange_contacts={contacts} bound=0.0006 wedge=0.0006 drift_max=0.0004 orientation_fans=0 '
+                f'seconds={seconds} refusals={refusals}{extra}')
 
     def quiet(rank, **options):  # no rank flips: no exchange
         return surf1(rank, flipped=0, exchange=0, sent=0, rows=0, **options)
@@ -462,6 +467,10 @@ def self_check(inc):
         'nan seconds': run(lambda rank: bad(rank, surf1(rank, seconds='nan'))),
         'inf seconds': run(lambda rank: bad(rank, surf1(rank, seconds='inf'))),
         'negative seconds': run(lambda rank: bad(rank, surf1(rank, seconds='-0.5'))),
+        'nan bound (rev 8)': run(lambda rank: bad(rank, surf1(rank).replace(' bound=0.0006', ' bound=nan'))),
+        'negative wedge (rev 8)': run(lambda rank: bad(rank, surf1(rank).replace(' wedge=0.0006', ' wedge=-1'))),
+        'non-integer orientation_fans (rev 8)': run(lambda rank: bad(rank, surf1(rank).replace(
+            ' orientation_fans=0', ' orientation_fans=0.5'))),
         'negative counter': run(lambda rank: bad(rank, surf1(rank, flipped=-1, tried=0))),
         'refused != refusals': run(lambda rank: bad(rank, surf1(rank, 'height:1', refused=0, tried=4))),
         'tried != flipped + refused': run(lambda rank: bad(rank, surf1(rank, 'height:1', tried=9))),
