@@ -1,0 +1,34 @@
+{
+  "passed": true,
+  "rank_process_count": 6,
+  "rank_process_peak_hwm_bytes": {
+    "913502:9717668": 162201600,
+    "913503:9717668": 147304448,
+    "913506:9717669": 148852736,
+    "913507:9717669": 147267584,
+    "913510:9717670": 148099072,
+    "913513:9717670": 140697600
+  },
+  "sum_rank_process_peak_hwm_bytes": 894423040,
+  "limit_bytes": 19999490048,
+  "hwm_sample_before_runtime_check": true,
+  "owned_cpu_ids": [
+    0,
+    1
+  ],
+  "affinity_violations": [],
+  "cpu_monitor": {
+    "passed": true,
+    "window_count": 14,
+    "gate_scope": "owned CFD session; user processes are observations only",
+    "window_min_seconds": 3.126684759001364,
+    "window_max_seconds": 9.137382513988996,
+    "covered_seconds": 52.57219583498954,
+    "observed_seconds": 54.66779371399025,
+    "coverage_fraction": 0.9616666827645467,
+    "max_busy_processes": 1,
+    "busy_process_limit": 6,
+    "process_scope": "all /proc processes keyed by PID/start_ticks",
+    "window_method": "sample CPU ticks opportunistically; emit when accumulated interval reaches 3s; no added wait"
+  }
+}

@@ -1,0 +1,226 @@
+ENGINE BYPASS SURVEY: what the old engine still does after the core, and how to remove it
+=====================================================================================
+Date 2026-12-06. Read-only. No build, no solver run, no source edit, no commit.
+Source: working tree, branch codex/native-3d-bl, HEAD 9f080d5b94 (includes PORT1A ef1bfee226); `git diff -- Common` is empty.
+Evidence runs (today's target, 6 ranks, timings on):
+  PS1 = N/PORT1A/run_PS1 (staged PORT1A code = production now, mesh 3ef2a8ae6d40). Main source of numbers.
+  PS2 = N/PORT1A/run_PS2, A1 = N/PORT1/run_A_today_1, Z1 = N/PORT1/run_0_today_1 (QC1, before PORT1A),
+  AC1 = N/PORT1/run_A_cyl_1 (cyl target). Repeat values agree within 2-5 %.
+Paths: E = Common/src/adaptation/native_engine3d, L = Common/src/adaptation/native_local,
+  CE = Common/src/adaptation/CNativeEngine3D.cpp, BP = Common/src/adaptation/CNativeBoundaryParameters3D.cpp,
+  GC = Common/include/adaptation/CNativeGeometryCertificates3D.hpp, M3 = Common/src/adaptation/CNativeMetric3D.cpp,
+  R = E/NativeRemeshRun.inc.
+Helper scripts (scratch, not evidence): /tmp/claude-1000/s/219369985516/scratchpad/{timers,tdiff,made}.py.
+
+-----------------------------------------------------------------------------------------------
+1. What final acceptance checks
+-----------------------------------------------------------------------------------------------
+1.1 The accept decision (two places, same rule)
+  - RoundHead::AcceptCompleteMesh E/EngineControl.cpp:1564-1578. Also the round-limit path E/EngineAdapt.cpp:329-340.
+  - Rule: metric_cleanup is off, the census is complete, phase == Improvement, and on ALL ranks
+    unmeasured_shape == 0, quality_invalid == 0, construction_invalid == 0 (world.maximum = one collective vote).
+    The round-limit path also needs census.cells.size() == working.size() and census.invalid == 0.
+  - These counters come from one census row per owned cell (E/EngineCensus.cpp:197-247, Improvement branch):
+    a) ValidateMetricPatch (M3:437-456 -> MeasureMetricCellsImpl M3:209): exact positive orientation (M3:238-239),
+       no repeated node/simplex, all 6 edge lengths measured on the FrozenField (CFD donor cells + composition),
+       max edge <= MaximumMetricEdge 1.8, q >= 0.20 and J >= 0.05. The shape tensor is the donor field at the
+       cell CENTROID: target.Query(Centroid(cell)) (M3:243).
+    b) HeightCheck (E/EngineTrial, needs EngineContext). No-op without wall heights (today: none).
+    c) quality_valid = shape measured, finite, q >= 0.2, J >= 0.05, height valid (E/EngineCensus.cpp:243-246).
+    d) construction_valid = max edge <= 1.8 (E/EngineSelectionCensus.cpp:474) AND no geometry_invalid face.
+       Geometry: every physical face gets SurfaceDeviation(..., Magnitude) on the PlanarReference
+       (E/EngineSelectionCensus.cpp:545); error > FaceTolerance -> geometry_invalid (:572).
+1.2 Finish (E/EngineControl.cpp:427-466): runs after the accept decision.
+  - ProveEntitySurface (:16-47) -> ProveOwnedSurface (CE:391-447), entity geometry only (today: yes):
+    a) Coverage: SUM over ranks of owned physical faces == state.Surface().size() (CE:383-384), and every owned
+       face exists in the state surface with the same entity (BP:576-578).
+    b) Reverse proof (mesh to model): for each owned face, EntityFaceError(..., Magnitude) (BP:597-598); the per-entity
+       MAX is reduced over ranks (CE:385). It reads the face from the replicated state surface, not from the cell.
+    c) Forward proof (model to mesh): ProveSharedModel (CE:112-146), shared by ranks (N21 P).
+    d) Every entity certificate must be within_tolerance (CE:442-444).
+  - ProvePreparedSurface (:50-84): only for non-entity geometry. Not used today.
+  - ProveFinalHeights (:87-112): only with wall heights. Not used today. Uses EngineTrial::HeightCheck(context).
+  - Not checked at the end: body separation / contact. Only the trials check clearance. The core has its own
+    pass-end contact check (VerifyPassContact, R:1354).
+1.3 Which facts the core has now, could certify cheaply, or cannot certify without engine data
+  Fact                                   | Core now                                  | Needs engine data?
+  ---------------------------------------+-------------------------------------------+-----------------------------
+  exact positive cells, no duplicates    | YES (Screen/exact positivity, Mesh::Check)| no
+  every cell measured once               | YES (its Mesh holds all cells)            | no
+  edge <= 1.8 on donor FrozenField       | PARTLY: core endpoint length = engine P1  | YES for an exact answer:
+                                         | integral on donor edges; off donor edges  | FrozenField from imported
+                                         | ratio p99 1.06, max 1.21 (CS1 check 1).   | donor cells (CavityMetricSource)
+                                         | New points carry the AVERAGE tensor       |
+                                         | (L/CNativeLocalCore3DChanges.cpp:24,298)  |
+  q >= 0.2, J >= 0.05                    | PARTLY: core uses the MEAN of the 4 nodal | YES for an exact answer:
+                                         | tensors (L/...Measures.cpp:155-206);      | donor tensor at the centroid
+                                         | engine uses the donor tensor at the       | (FrozenField.Query)
+                                         | centroid. QC3: no disagreement on the 78  |
+                                         | today cells; not known in general.        |
+  face geometry (census, PlanarReference | NO. The core checks faces it changes with | no: the core holds the same
+  SurfaceDeviation Magnitude)            | EntityFaceError Classify (L/CNativeLocal- | PlanarReference / state.
+                                         | SurfaceGeometry3D.cpp:939-965). Today 8   | It can call the same query.
+                                         | cells are geometry-bad at hand-over.      |
+  final proof coverage + reverse +       | PARTLY: the core writes a step-C record   | no: ProveOwnedSurface is a
+  forward                                | (bound = NaN) for each face that passes   | free function on World, Owned,
+                                         | its Classify check (GC:65-70; L/CNative-  | PlanarReference, AtlasBudget;
+                                         | LocalSurfaceGeometry3D.cpp:959-962)       | it uses EngineStats only for
+                                         |                                           | two counters
+  heights (BL)                           | no                                        | YES (EngineTrial::HeightCheck)
+  phase/cleanup/census-complete flags    | n/a                                       | engine state machine only
+  Summary: the geometry proof does not need the engine. The acceptance census needs the donor FrozenField
+  (CavityMetricSource imports) and, for BL, HeightCheck. Everything else is control state of the engine.
+
+-----------------------------------------------------------------------------------------------
+2. Time split of the engine after the core (today's target, PS1; engine clock `elapsed`, timer rows)
+-----------------------------------------------------------------------------------------------
+Whole run: root 330.7 s. Before the core ~42 s, core ~199 s, ENGINE 82.0 s (PS2 83.3, A1 79.6, Z1 78.8), after ~8 s.
+  Step (rank max, wall)                   | seconds | what happens
+  ----------------------------------------+---------+-----------------------------------------------------------
+  a) start -> length_collapse_exit        |   7.9   | setup, seed census, closed collapse pass, 0 collapses
+  b) ownership migration                  |   7.5   | cells policy, owned_ratio 2.71 > 2 (rank 3 has 167,305 of
+                                          |         | 370,912 cells); timer: communication 8.2-8.6 s per rank
+  c) split generation (surface lane)      |   1.7   | 3 splits (rank 1: 2, rank 3: 1), see 3(i)
+  d) quality entry                        |   3.8   | PhaseOwnership(quality) evaluate (no move, ratio 1.08),
+                                          |         | shape census of 370,923 cells
+  e) quality phase                        |  16.9   | 185 commits (kind0 move 101/422, kind1 optimizer 82/97,
+                                          |         | kind2 topology 2/112); bad 74 -> 0 at round 24
+  f) final_proof                          |  44.3   | reverse 39.45 s wall (all ranks), forward share 4.0-4.8 s
+  Quality phase per rank [r0..r5]:
+    real work (geometry_bound + candidate + optimization + clearance + projection):
+                 2.9   7.6   4.2   3.7   0.3   3.8
+    census:      5.1   1.9   3.2   2.4   4.0   2.9
+    join_wait + communication (waiting):
+                 8.7   7.2   9.3  10.6  12.5  10.0
+    => 43-74 % of the quality phase is waiting.
+  Final proof per rank [r0..r5] (PS1; PS2 within 3 %):
+    owned faces:            6074  2797  4075  3819  4966  3743   (sum 25,474 = surface)
+    geometry_bound (s):     13.3   6.1  39.0   6.6  22.6   3.2   (sum 90.7 CPU-s, mean 15.1)
+    certification (s):       5.7   4.8   4.9   5.1   5.4   5.1
+    communication = wait:   25.3  33.4   0.5  32.7  16.3  36.0   (mean 24.0 s)
+    proof_reused = 0, proof_computed = all faces (event 1 has no previous proof to reuse).
+  Reading: 24 s of the 44 s (54 %) is waiting for rank 2. Real work is ~20 s per rank if the reverse work
+  were even (15.1 + 5). Cost per face varies 0.85-9.6 ms (rank 0 has the most faces but not the most time),
+  so balance by face COUNT does not help; the expensive faces are clustered in space. Z1 (other partition):
+  max 34.0 s on another rank, sum 100.6 s: same pattern. Cyl (AC1): max 19.2 s, mean 10.2 s, wait ~9 s.
+
+-----------------------------------------------------------------------------------------------
+3. Findings for the roadmap
+-----------------------------------------------------------------------------------------------
+(i) What makes the 16 engine-made bad cells (today)
+  - At hand-over: size_bad 0 and long_local_edges 0 on all ranks; geometry_bad 6 (rank 0) + 2 (rank 3).
+    So the only open construction demand is GEOMETRY. The surface lane takes edges from the geometry queue
+    (E/EngineSelectionQueues.cpp:395-407).
+  - Rank 1 (after migration it owns rank 0's 6 geometry-bad cells): geometry_trials 6, rejected 4, accepted 2,
+    updated_cells 14. Rank 3: geometry_trials 1, accepted 1, updated_cells 4.
+  - The 16 engine-made cells (port1_engine_bad, ids not in the core snapshot) form 3 clusters: 10 cells at
+    (0.047,0.080), 4 cells at (0.084,0.145) on rank 1, 2 cells at the tip (0.765,1.215) on rank 3. Same
+    centroids and q/J in variants 0, A and AB. 3 clusters = 3 geometry splits; rank 1's 14 = its 14 updated cells.
+  - Conclusion (strong, from counters; one print-only probe can confirm the queue): the 16 cells are made by
+    the 3 engine GEOMETRY splits that serve the 8 geometry-bad cells the core hands over. They are not made by
+    the migration and not by long-edge splits (PORT1A removed those: S 34 -> 3, engine-made stays 16).
+  - Not known: why the core passes these 8 faces. The core checks EntityFaceError Classify against
+    Tolerance(facet) on faces it changes; the census uses SurfaceDeviation Magnitude on the PlanarReference
+    against FaceTolerance with the cell's node coordinates. Possible causes: different query, different
+    tolerance, or a face the core did not re-check after a change.
+(ii) Why the core cannot close the 62 core-bad survivors
+  - PORT1 B (the ladder in the core) found ineligible = 858 features of 66 seeds (~924 features): the feature
+    star touches a rank border (PORT1/CNativeLocalCore3DLadder.inc:286-289). The two focus rounds pull only
+    the border points of bad cells; the star rings stay at the border.
+  - The engine closes them after migration (new partition) with the same kinds of operators (moves, optimizer).
+    So the missing capability is border-free neighbourhoods, not operators.
+(iii) Load
+  - The imbalance comes from core pass 1 (rank 3: 51k -> 167k cells; rank 2: 56k -> 84k). The core shifts move
+    borders only; they do not balance. The migration code uses the free function Repartition
+    (E/EngineOwnership.cpp:346), which works on an Owned map, so the core could call it.
+  - After item 1 below, the final proof does not depend on the cell partition. The quality phase and the census
+    are the only remaining users of balance.
+
+-----------------------------------------------------------------------------------------------
+4. Roadmap (ordered, 4 items)
+-----------------------------------------------------------------------------------------------
+Item 1  FPB: split the reverse proof by face index (identical results)
+  What: in OwnedFaceReverseBounds (BP:550-613) each rank computes the bound of the state-surface faces with
+    canonical index i % ranks == rank, not of its owned faces. Keep the coverage check of the owned faces
+    (CE:383-384) and the existence check. The per-entity MAX is order-free, so certificates are bit-identical.
+    Proof records (FP4) are a union after Gather, so event-2 reuse does not change.
+  Gain: reverse 39.5 s -> ~15-17 s; final proof 44 s -> ~20 s today (~24 s per event); cyl ~9 s. The proof no
+    longer needs a balanced owner partition. No engine code becomes dead yet, but ProveOwnedSurface becomes a
+    stand-alone acceptance step (prerequisite of items 3 and 4).
+  Risk: low. Per-rank atlas caches: a rank now touches facets outside its region, so the per-face cost can rise.
+    Timer rows change (identical-results item: no new timer operation, R10).
+  Measure first: scratch prototype on run_replay.py, today + cyl, one run each, timings on.
+  Go: FINAL_CERT rows and the mesh sha identical to PS1 / AC1; reverse_seconds max <= 0.6 x PS1 (<= 23.7 s)
+    and not above AC1 on cyl. Then the identical-results gates of the work order.
+
+Item 2  GQC: core closure of geometry and quality so that the core hands over zero debt
+  What: (a) in the closure pass the core measures its surface faces with the census query (SurfaceDeviation
+    Magnitude vs FaceTolerance) and repairs a failing face with its own surface split + local quality sweep
+    (the engine's 3 geometry splits move into the core; the core then also cleans the cells they make).
+    (b) the focus pulls the STAR CLOSURE of each remaining bad cell (all vertices of all cells in the vertex
+    stars) to one rank, so that the PORT1 B ladder (already prototyped) is eligible. (c) the CS1 new-point
+    tensor fix (sample the donor tensor at a new point) so that core and census measures agree.
+  Gain today: engine split stage S 3 -> 0, engine-made bad cells 16 -> 0, quality phase 16.9 s -> ~4 s (entry
+    census + accept). On such targets these become dead: geometry split lane, repair ladder
+    (E/EngineTrial.cpp RepairLadders/FallbackLadder/OptimizeRepair), repair queues
+    (E/EngineSelectionQueues.cpp), repair slots and acquisition (E/EngineQueues.cpp, E/EngineExchange.cpp),
+    RepairBatchCommit (E/EngineCommit.cpp), quality windows and stall. NOT dead on cyl (see limits).
+  Risk: high. Mesh-changing (two-run rule, new reference). A bigger pull grows rank-local cells and memory.
+    Measures can still disagree near the limits. PORT1 B alone did not reach zero (U 78 -> 48).
+  Measure first (print-only, both targets):
+    P1: for each census-geometry-bad face at hand-over: core verdict (WithinTolerance), census verdict
+        (SurfaceDeviation), the two tolerances, and the last core operation that changed the face.
+    P2: after the focus rounds, for each core-bad cell: ring distance to the nearest rank-border point.
+    Then one scratch prototype (a+b, then a+b+c) on today + cyl replays.
+  Go: today engine geometry splits 0 and engine-made bad cells 0 on 2 runs; core-bad survivors <= 6 (10 % of
+    62); cyl U <= 8690 and S <= 3547 (not worse than PORT1A); all valid; host-time not worse by more than 5 %.
+
+Item 3  FAST: certified hand-over enters the acceptance census at once
+  What: the core reports per rank: no long edge, no geometry-bad face, no core-bad cell. When every rank agrees
+    (one vote), AdaptMetric skips the closed collapse pass, the ownership migration and split generation, enters
+    Improvement, runs ONE census (unchanged rule 1.1), AcceptCompleteMesh, Finish. If the census finds debt, the
+    old path runs as today (fallback; it stays the checker and repairer).
+  Gain today (with item 2): engine 82 s -> ~30 s (setup ~3, census 4-8 on the unbalanced partition, proof ~20
+    with item 1). Dead on the fast path: length collapse/split lanes (E/EngineQueues.cpp, length parts of
+    E/EngineSelectionQueues.cpp), EngineOwnership migration, construction rounds.
+  Risk: medium. The census on rank 3 (2.7x mean cells) is slower; a core-side Repartition at hand-over may be
+    needed (one call of the existing free function). Output order can change with ownership; check whether
+    the writer/transfer (R:1583-1781) depends on the partition (not known).
+  Measure first: print-only probe at the engine start: the predicate per rank and its parts, and the census time
+    per rank on the unbalanced partition. Then a lab flag on the replay.
+  Go: fast path taken on today after item 2; final mesh content identical to the same build without the flag
+    (cells/points as sets); valid; engine elapsed <= 35 s; fallback path unchanged on cyl.
+
+Item 4  PROOFC: acceptance as a core finish step, reverse proof reuses exact certificates
+  What: move ProveOwnedSurface and the acceptance census into one stand-alone unit called by the core path
+    (EngineStats -> a small report struct; a context-free HeightCheck for BL later). Let the reverse proof reuse
+    exact-key records of the CURRENT event: the core stores its Classify upper bound in Record.bound when it
+    qualifies (today bound = NaN, GC:65-70), and ReusableProof (GC:208-216, previous event only) also accepts
+    current-event records. Compute only faces without a record.
+  Gain: reverse ~15-17 s (after item 1) -> ~1 s; final proof ~5-6 s (forward share). With items 2-3 the engine
+    becomes a fallback only; on certified targets the run uses no engine round code.
+  Risk: policy and print. FP4 said only the proof writes a finite bound; SC1 accepted exact-key reuse in the
+    census only. The printed mesh_to_model becomes a looser upper bound (still <= tolerance); any gate that reads
+    the FINAL_CERT magnitude changes. Assumption to verify in source: a qualifying Classify result is a certified
+    upper bound.
+  Measure first: print-only count in OwnedFaceReverseBounds: faces with an exact-key record of the current event
+    (any origin) and the reverse seconds spent on them.
+  Go: >= 90 % of faces covered and >= 70 % of reverse time on covered faces; prototype: accept decision and
+    within flags identical, two runs agree.
+
+Limits of this roadmap
+  - Full deprecation needs the core to certify the cyl target too. AC1: 8,569 of 8,690 bad cells are made by the
+    engine's SIZE split lane after the core leaves 1,308 long edges (CS1 open: tensor variation in the ring).
+    Items 1-4 do not solve this; the engine stays the fallback until CS1 is solved.
+  - The acceptance census needs donor FrozenField queries (cross-rank imports). Moving it fully into the core
+    needs a core donor sampler or the engine's CavityMetricSource as a library.
+
+-----------------------------------------------------------------------------------------------
+5. Open doubts
+-----------------------------------------------------------------------------------------------
+  - The geometry-split attribution in 3(i) rests on counters (geometry_trials, updated_cells, cluster count),
+    not on a trace of the split queue. Probe P1 confirms it.
+  - The item 1 gain assumes the expensive faces spread evenly over a canonical-index interleave; not measured.
+  - Engine steps a) and the pre-core preparation share the `preparation` timer; the 7.9 s of step a) is from
+    the engine clock, not split further.
+  - Whether anything after the engine (transfer, packing R:1583-1781) needs the migrated partition: not checked.

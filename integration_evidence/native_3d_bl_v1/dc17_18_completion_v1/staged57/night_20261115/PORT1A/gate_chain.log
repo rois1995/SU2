@@ -1,0 +1,126 @@
+2026-12-05 23:28:19 PREFLIGHT (unit none)
+2026-12-05 23:28:21 DRY build_fp3.py 697 --check
+PORT1A build697 inputs authenticated: base c45f7efc2a (c45f7efc2a; HEAD^ is ef1bfee226), baseline build696 (2c87c6ef1a), 6 changed files, 2472 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114; binary users now: 0.
+2026-12-05 23:28:21 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json (193 pins, all hold now; change record 69eccb8d226a).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+PORT1A scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order PORT1A_PLAN.md, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-05 23:28:22 DRY run_full.py 697 --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json (193 pins, all hold now; change record 69eccb8d226a).
+PORT1A S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+Schedule gate: ZR2 S1 (no closure) fails on all 12 rank-events; the synthetic QC1 sequence passes, 6 broken ones fail; with the PORT1A rows the synthetic stream still passes (event 1/2: PORT1 rows 6, split_tried 42, split_done 18, focus long_marked 60); the QC1 build-696 S1 run passes on every rank-event: yes. fixedstorage gate: ZR2 S1 108 summary rows in 6 streams, all 4120.
+PORT1A scratch replay PS1 (report): port1_rows=6; split_tried=31; split_done=31; left_physical=0; left_border=0; left_blocked=0; left_refused=0; spoke=0; positivity=0; split_other=0; focus_long_marked=90
+PORT1A scratch replay PS2 (report): port1_rows=6; split_tried=31; split_done=31; left_physical=0; left_border=0; left_blocked=0; left_refused=0; spoke=0; positivity=0; split_other=0; focus_long_marked=90
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; ZR2 (build 693, S reference before QC1): S1 [501.1, 145.9], S2 [507.5, 145.5]; CO2 (build 695, same files as ZR2): S1 [567.9, 161.6], S2 [459.7, 120.8]; QC1 (build 696, S reference before PORT1A): S1 [452.4, 139.8], S2 [487.0, 184.1]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+Candidate record: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/accepted_reference_candidate.json exists: False (written only after a passed S2 equal to S1).
+2026-12-05 23:28:26 DRY check_prefix_identity.py --self-check
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+G2: build692 and build693 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build692 and build693 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+QC1 record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/controls/build696/prefix_identity.json: passed against ZR2 build 693; build 696 is the PORT1A reference.
+2026-12-05 23:28:27 DRY check_no_identity.py --self-check
+PORT1A identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes agree; the QC1 / PORT1A row detector finds the patch rows and the PORT1 row; sealed inputs hold; 5 pairs: ['NO', 'PRB2', 'PRB3', 'PRB4', 'WOFF']; the build-696 side reuses run_NO696, run_WOFF696, run_PRB2696, run_PRB3696, run_PRB4696 (digests equal to no_identity.json of QC1, no QC1 / PORT1A row).
+2026-12-05 23:28:31 START su2-p1a-build697: python3 -B build_fp3.py 697
+Running as unit: su2-p1a-build697.service; invocation ID: f6d4082a0cac42d1bcfb6bd68b71b01c
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 3min 1.690s
+CPU time consumed: 6min 20.744s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-05 23:31:33 END su2-p1a-build697 rc=0
+2026-12-05 23:31:33 START su2-p1a-fixtures697: python3 -B run_fixtures.py 697
+Running as unit: su2-p1a-fixtures697.service; invocation ID: 91bea4db79df4d3a9587757d3fcca4b0
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 15.613s
+CPU time consumed: 16.082s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-05 23:31:48 END su2-p1a-fixtures697 rc=0
+2026-12-05 23:31:48 START su2-p1a-serial697: python3 -B check_serial_fixtures.py 697
+Running as unit: su2-p1a-serial697.service; invocation ID: 20b11d251d504564b23b88b38f7a1a4f
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 13.925s
+CPU time consumed: 11.511s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-05 23:32:02 END su2-p1a-serial697 rc=0
+2026-12-05 23:32:02 START su2-p1a-scoped697: python3 -B run_controls_runtime.py 697
+Running as unit: su2-p1a-scoped697.service; invocation ID: d5c6c138529d4f7c8137097fce86b439
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 51min 44.588s
+CPU time consumed: 2h 27.914s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 00:23:47 END su2-p1a-scoped697 rc=0
+2026-12-06 00:23:47 START su2-p1a-prefix697: python3 -B check_prefix_identity.py 697
+Running as unit: su2-p1a-prefix697.service; invocation ID: 67b952638599483aa9df36a5e440f465
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 589ms
+CPU time consumed: 589ms
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-06 00:23:47 END su2-p1a-prefix697 rc=0
+2026-12-06 00:23:47 START su2-p1a-noid697: python3 -B check_no_identity.py 697
+Running as unit: su2-p1a-noid697.service; invocation ID: dae27ba7041049619dc46f7bd7311db0
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 32min 5.244s
+CPU time consumed: 28.714s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 00:55:53 END su2-p1a-noid697 rc=0
+2026-12-06 00:55:53 START su2-p1a-g5s1-697: python3 -B run_full.py 697 S1
+Running as unit: su2-p1a-g5s1-697.service; invocation ID: 3c6c783a4e984a84aa63b8cd4e0e2b0c
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 12min 29.422s
+CPU time consumed: 1h 4min 18.461s
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-06 01:08:22 END su2-p1a-g5s1-697 rc=0
+2026-12-06 01:08:22 START su2-p1a-g5s2-697: python3 -B run_full.py 697 S2
+Running as unit: su2-p1a-g5s2-697.service; invocation ID: ec027cf2cd3b442c80e56f09cb003d4c
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 12min 10.429s
+CPU time consumed: 1h 4min 10.600s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 01:20:33 END su2-p1a-g5s2-697 rc=0
+2026-12-06 01:20:33 START su2-p1a-cl12-697: python3 -B run_cl12.py launch
+Running as unit: su2-p1a-cl12-697.service; invocation ID: 321a44c86287415bb619854d0f390110
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 48min 59.667s
+CPU time consumed: 4h 49min 26.182s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 02:09:32 END su2-p1a-cl12-697 rc=0
+2026-12-06 02:10:09 finish_cl12 rc=0: Report only: payloads equal to CL11: False; QC1 schedule on every rank and event: True.
+ok  focused tests: passed, test driver 697 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/fixtures.json)
+ok  serial fixture identity: passed, driver 697 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/serial_fixtures.json)
+ok  scoped standing set: passed, fingerprints, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/step1_scoped.json)
+ok  ZR2 2.3 census: no violation (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/zr2_patch_key_census.json)
+ok  G2/GQ prefix identity: passed, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/prefix_identity.json)
+ok  unchanged-path identity: 5 pairs, driver 697 (A: QC1 build-696 replays), saved cases unchanged (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/no_identity.json)
+ok  G5 S1: passed, part S1, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S1/case_summary.json)
+ok  G5 S2: passed, part S2, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S2/case_summary.json)
+ok  candidate: equals S1 and S2 files; two distinct runs; receipt digests (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/accepted_reference_candidate.json)
+ok  CL12 launch: build 697 binary, pinned run.cfg and inputs (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/run/launch.json)
+ok  CL12 validation: events 1-4 each, gates 1-7 passed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/run/validation.json)
+ok  CL12 report: CL12: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/reports/CL12_697.json)
+ok  CL12 logs: six complete rank logs rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/reports/CL12_697.json)
+ok  CL12 payloads: payload files of events 1-4 rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/reports/CL12_697.json)
+ok  CL12 binding: launch and terminal bound, post-run checks (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/CL12/run/binding.json)
+PORT1A reference ADOPTED: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/accepted_reference.json
+2026-12-06 02:10:47 CHAIN DONE rc=0

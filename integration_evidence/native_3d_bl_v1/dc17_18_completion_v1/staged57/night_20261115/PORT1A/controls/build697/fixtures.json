@@ -1,0 +1,139 @@
+{
+ "build": 697,
+ "driver": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+ "driver_sha256": "2149bb9bdd9ccb79ea981ac727636a5a1f0030af2470a287e5b45060f8ca7bc0",
+ "gate": "PORT1A focused tests (QC1_PLAN.md 5.2 plus [NativeLocalPort1Split])",
+ "passed": true,
+ "runs": {
+  "focus2": {
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalFocusShift]"
+  },
+  "focus4": {
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalFocusShift]"
+  },
+  "patch_mpi2": {
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "ZR1_FIXTURE P5 ranks=2 accepted=1 faces=10"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (97 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (129 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPatch3DMPI]"
+  },
+  "port1a2": {
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "PORT1A_FIXTURE splits ranks=2 closed_rings=127"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (149205 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (149205 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPort1Split]"
+  },
+  "port1a4": {
+   "passed": true,
+   "ranks": 4,
+   "report": [
+    "PORT1A_FIXTURE splits ranks=4 closed_rings=127"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPort1Split]"
+  },
+  "serial": {
+   "passed": true,
+   "ranks": 1,
+   "report": [
+    "ZR1_FIXTURE P1 accepts=2 undone=1 kept=1",
+    "ZR1_FIXTURE P2 moved_surface=accepted border=refused interior=refused duplicate=refused",
+    "ZR1_FIXTURE P3 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00370644 collapses=0 new_surface_points=1 new_faces=3",
+    "ZR1_FIXTURE P4 refusal=0 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=4 coupled=0 atlas_work=58420 optimizer_seconds=0.00356124",
+    "ZR1_FIXTURE P4 refusal=1 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=0.00924277",
+    "ZR1_FIXTURE P4 refusal=2 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=0.00924657",
+    "ZR1_FIXTURE P6 seeds_off=0 seeds_bad=1 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=0 off_after=0 bad_before=1 bad_after=0 cells=4 coupled=1 atlas_work=76887 optimizer_seconds=0.00317428",
+    "ZR1_FIXTURE P6 rebuilt=1 faces=8",
+    "QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00341016 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00362763 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00349603 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00341319 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0",
+    "QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00379604 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (718 assertions in 8 test cases)"
+   ],
+   "tag": "[NativeLocalPatch3D]"
+  },
+  "shift2": {
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "FP1_FIXTURE shifts ranks=2 pass1_collapses=1 pass2_collapses=1 lower_sent=99 higher_sent=96 freed=10 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE shifts ranks=2 pass1_collapses=1 pass2_collapses=1 lower_sent=99 higher_sent=96 freed=10 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE refine ranks=2 valid=1 rounds=0 accepted=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (117282 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (117514 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalCore3DShift]"
+  },
+  "shift4": {
+   "passed": true,
+   "ranks": 4,
+   "report": [
+    "FP1_FIXTURE shifts ranks=4 pass1_collapses=1 pass2_collapses=1 lower_sent=291 higher_sent=288 freed=28 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE shifts ranks=4 pass1_collapses=1 pass2_collapses=1 lower_sent=291 higher_sent=288 freed=28 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE refine ranks=4 valid=1 rounds=0 accepted=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (116964 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116160 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116982 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116310 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalCore3DShift]"
+  }
+ }
+}

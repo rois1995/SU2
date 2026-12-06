@@ -1,0 +1,37 @@
+{
+  "base": "c45f7efc2a",
+  "binary_sha256": "68871c6206f2da2200e5239b30aa54cfda3362013df92d42201a5632cc11bb40",
+  "build": 697,
+  "item": "PORT1A",
+  "mode": "S",
+  "order": {
+    "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/inputs/PORT1A_PLAN.md",
+    "sha256": "81f47cde0cc2089cbdeefebe10361aac259a3de94267fc2600cc032621a89dd9"
+  },
+  "previous_reference": "QC1/accepted_reference.json",
+  "previous_reference_scope": "history for ordinary S (build 696); PC1 stays the reference of S with an explicit ADAP_NATIVE_LOCAL_PATCH= NO (QC1_PLAN.md section 4, unchanged by PORT1A)",
+  "rule": "ADAP_NATIVE_LOCAL_PATCH omitted (follows ADAP_NATIVE_LOCAL_SURFACE= YES); DEF1 legacy settings",
+  "source_commit": "9f080d5b94b33a564148696d5dab6ad3499a206b",
+  "status": "CANDIDATE",
+  "test_binary_sha256": "2149bb9bdd9ccb79ea981ac727636a5a1f0030af2470a287e5b45060f8ca7bc0",
+  "workflows": {
+    "S": {
+      "payload_hashes": {
+        "adapted_mesh_adap_00001.su2": "af5e9f14add870b2cef585ab014bf4b13008dff3d77f2505a6da8477cc650416",
+        "adapted_mesh_adap_00001.su2.native_ref": "3212f7446243396a78bdd6ac5d738ad7f65b4d812422f09cf15857255bed73a7",
+        "adapted_mesh_adap_00002.su2": "2495b106b21dea85d08ef7aee93a0853d263e861d4b15e0e2ace34cabac0ec3b",
+        "adapted_mesh_adap_00002.su2.native_ref": "9028fa3db56ab4e0f39ca533b5f9d02efbec929884cc7edf54d6e94c5b5461fe",
+        "restart_flow_adap_00001.dat": "f53644655597b8a4fced1d42a63b72618126fc5eee0468b889bb6c9c392914a0",
+        "restart_flow_adap_00002.dat": "2bf93b885e9b69d7a19cd47887677095d10bd64c00cf6fdb17735349e78cf227"
+      },
+      "run_receipts": {
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S1/case_summary.json": "890952331790a38b3a39db0a30ec80aabd142e093f3ca224a5cb02c963d79bb5",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S2/case_summary.json": "81329eeae2451b81b28e00a9ad61b14552844c2f301120c66ffd35fbe3ce1db2"
+      },
+      "runs": [
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S1/case_summary.json",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/G5/build697/S2/case_summary.json"
+      ]
+    }
+  }
+}
