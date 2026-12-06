@@ -1,0 +1,67 @@
+==== today ====
+  run_0_today_1: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=311.790519736
+    PORT1 stage 0 pass 6: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 split_other=0 ranks=6
+  run_0_today_2: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=311.33333920399997
+    PORT1 stage 0 pass 6: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 split_other=0 ranks=6
+  run_1_today_1: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=311.840144182
+    PORT1 stage 0 pass 6: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 split_other=0 ranks=6
+    SURF1 stage 0 pass 6: sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=370718 cells_after=370718 ranks=6 seconds_max=0.012
+      refused_A: {}
+      refused_B: {}
+      refused_C: {}
+      side_trials: {}
+      c_split: {}
+  run_1_today_2: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 final_cells=371184 native_s=311.714465834
+    PORT1 stage 0 pass 6: split_tried=31 split_done=31 left_physical=0 left_border=0 left_blocked=0 left_refused=0 spoke=0 positivity=0 split_other=0 ranks=6
+    SURF1 stage 0 pass 6: sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=370718 cells_after=370718 ranks=6 seconds_max=0.012
+      refused_A: {}
+      refused_B: {}
+      refused_C: {}
+      side_trials: {}
+      c_split: {}
+==== cyl ====
+  run_0_cyl_1: valid=True mesh=a885a3a89b2b H=47 U=8690 S=3547 final_cells=545931 native_s=425.142428624
+    PORT1 stage 0 pass 6: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 split_other=0 ranks=6
+  run_0_cyl_2: valid=True mesh=a885a3a89b2b H=47 U=8690 S=3547 final_cells=545931 native_s=424.974378869
+    PORT1 stage 0 pass 6: split_tried=917 split_done=122 left_physical=37 left_border=26 left_blocked=534 left_refused=735 spoke=795 positivity=0 split_other=0 ranks=6
+  run_1_cyl_1: valid=True mesh=a9da7d7d95c1 H=6 U=2425 S=878 final_cells=544111 native_s=332.590941475
+    PORT1 stage 0 pass 6: split_tried=4336 split_done=2936 left_physical=5 left_border=26 left_blocked=107 left_refused=222 spoke=1400 positivity=0 split_other=0 ranks=6
+    SURF1 stage 0 pass 6: sweeps=9 tried=38 accepted_A=0 accepted_B=33 accepted_C=0 side_flips=0 refused=5 border=0 unresolved_before=52 unresolved_after=8 long_before=37 long_after=5 cells_before=519766 cells_after=519766 ranks=6 seconds_max=0.043
+      refused_A: {'bad': 12, 'locked': 2, 'near': 20, 'validity': 4}
+      refused_B: {'bad': 3, 'progress': 1, 'topology': 1}
+      refused_C: {'no_side': 3}
+      side_trials: {'progress': 2, 'topology': 4}
+      c_split: {}
+  run_1_cyl_2: valid=True mesh=a9da7d7d95c1 H=6 U=2425 S=878 final_cells=544111 native_s=332.290201507
+    PORT1 stage 0 pass 6: split_tried=4336 split_done=2936 left_physical=5 left_border=26 left_blocked=107 left_refused=222 spoke=1400 positivity=0 split_other=0 ranks=6
+    SURF1 stage 0 pass 6: sweeps=9 tried=38 accepted_A=0 accepted_B=33 accepted_C=0 side_flips=0 refused=5 border=0 unresolved_before=52 unresolved_after=8 long_before=37 long_after=5 cells_before=519766 cells_after=519766 ranks=6 seconds_max=0.047
+      refused_A: {'bad': 12, 'locked': 2, 'near': 20, 'validity': 4}
+      refused_B: {'bad': 3, 'progress': 1, 'topology': 1}
+      refused_C: {'no_side': 3}
+      side_trials: {'progress': 2, 'topology': 4}
+      c_split: {}
+
+==== go rule (worst case of the variant-1 repeats; time vs the variant-0 runs of this chain) ====
+  today: pass  variant-1 repeats valid and equal (two-run rule)
+  today: pass  variant 0 is HEAD (mesh = PORT1A reference, both runs)
+  today: pass  U 78 <= 78
+  today: pass  S 3 <= 3
+  today: pass  H 8 <= 8
+  today: pass  final cells 371184 <= 1.05 x 371184
+  today: pass  time 311.8 <= 1.05 x 311.6
+  today: report variant 0 H/U/S = reference 8/78/3: True
+  today: report run_1_today_1 SURF1 rows (all ranks): {'tried': 0, 'accepted_A': 0, 'accepted_B': 0, 'accepted_C': 0, 'side_flips': 0, 'refused': 0, 'unresolved_before': 0, 'unresolved_after': 0, 'long_before': 0, 'long_after': 0, 'cell_growth': 0}
+  today: report run_1_today_2 SURF1 rows (all ranks): {'tried': 0, 'accepted_A': 0, 'accepted_B': 0, 'accepted_C': 0, 'side_flips': 0, 'refused': 0, 'unresolved_before': 0, 'unresolved_after': 0, 'long_before': 0, 'long_after': 0, 'cell_growth': 0}
+  cyl: stop rule run_1_cyl_1: U 2425 vs 1.2 x 8690 -> continue
+  cyl: stop rule run_1_cyl_2: U 2425 vs 1.2 x 8690 -> continue
+  cyl: pass  variant-1 repeats valid and equal (two-run rule)
+  cyl: pass  variant 0 is HEAD (mesh = PORT1A reference, both runs)
+  cyl: pass  U 2425 < 8690
+  cyl: pass  S 878 < 3547
+  cyl: pass  H 6 <= 47
+  cyl: pass  final cells 544111 <= 1.05 x 545931
+  cyl: pass  time 332.4 <= 1.05 x 425.1
+  cyl: report variant 0 H/U/S = reference 47/8690/3547: True
+  cyl: report run_1_cyl_1 SURF1 rows (all ranks): {'tried': 38, 'accepted_A': 0, 'accepted_B': 33, 'accepted_C': 0, 'side_flips': 0, 'refused': 5, 'unresolved_before': 52, 'unresolved_after': 8, 'long_before': 37, 'long_after': 5, 'cell_growth': 0}
+  cyl: report run_1_cyl_2 SURF1 rows (all ranks): {'tried': 38, 'accepted_A': 0, 'accepted_B': 33, 'accepted_C': 0, 'side_flips': 0, 'refused': 5, 'unresolved_before': 52, 'unresolved_after': 8, 'long_before': 37, 'long_after': 5, 'cell_growth': 0}
+GO RULE: GO

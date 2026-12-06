@@ -1,0 +1,45 @@
+2026-12-06 12:37:14 PREFLIGHT resume=0 load=0.67 0.63 0.67 MemAvailable: 50258328 kB
+2026-12-06 12:37:14 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 12:37:17 d1/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-surf1d1-<label>, paths one folder deeper
+SURF1 D1 prototype applied (4 files + Common/src/adaptation/native_local/CNativeLocalCore3DSURF1D1.inc)
+2026-12-06 12:37:17 prototype diff 159d5eabf6c74fe7 (695 lines)
+2026-12-06 12:37:17 prototype build start load=0.69 0.64 0.67 MemAvailable: 50438340 kB
+2026-12-06 12:40:08 prototype build rc=0
+2026-12-06 12:40:10 prototype driver 3b8d938f06939065
+2026-12-06 12:40:11 sources restored clean
+2026-12-06 12:40:11 restore build start load=2.18 1.56 1.04 MemAvailable: 50594928 kB
+2026-12-06 12:43:04 restore build rc=0
+2026-12-06 12:43:07 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 12:43:07 build-697 shas verified
+2026-12-06 12:43:07 start 0_today_1 load=1.90 2.00 1.33 MemAvailable: 50002888 kB
+2026-12-06 12:48:26 0_today_1 rc=0 {"accepted":true,"seconds":311.79051973600002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 12:48:26 0_today_1 mesh equals the PORT1A reference
+2026-12-06 12:48:26 start 1_today_1 load=6.27 4.90 2.83 MemAvailable: 51272428 kB
+2026-12-06 12:53:45 1_today_1 rc=0 {"accepted":true,"seconds":311.84014418200002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 12:53:45 1_today_1 NATIVE3D_LOCAL_SURF1 rows: 6
+2026-12-06 12:53:45 1_today_1 SURF1 rows: rank=0 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=1 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=2 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=3 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=4 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=5 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|
+2026-12-06 12:53:45 start 1_today_2 load=6.36 5.89 3.87 MemAvailable: 51286340 kB
+2026-12-06 12:59:04 1_today_2 rc=0 {"accepted":true,"seconds":311.71446583400001,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 12:59:04 1_today_2 NATIVE3D_LOCAL_SURF1 rows: 6
+2026-12-06 12:59:04 1_today_2 SURF1 rows: rank=0 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=1 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=2 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=3 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=4 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=5 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|
+2026-12-06 12:59:04 start 0_today_2 load=6.40 6.22 4.61 MemAvailable: 51347184 kB
+2026-12-06 13:04:23 0_today_2 rc=0 {"accepted":true,"seconds":311.33333920399997,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 13:04:23 0_today_2 mesh equals the PORT1A reference
+2026-12-06 13:04:23 start 0_cyl_1 load=6.34 6.31 5.14 MemAvailable: 51286420 kB
+2026-12-06 13:11:36 0_cyl_1 rc=0 {"accepted":true,"seconds":425.14242862399999,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 13:11:36 0_cyl_1 mesh equals the PORT1A reference
+2026-12-06 13:11:36 start 1_cyl_1 load=6.46 6.44 5.66 MemAvailable: 51151040 kB
+2026-12-06 13:17:17 1_cyl_1 rc=0 {"accepted":true,"seconds":332.59094147500002,"initial_cells":303359,"final_cells":544111,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a9da7d7d95c1
+2026-12-06 13:17:17 1_cyl_1 NATIVE3D_LOCAL_SURF1 rows: 6
+2026-12-06 13:17:17 1_cyl_1 SURF1 rows: rank=0 stage=0 pass=6 sweeps=3 tried=20 accepted_A=0 accepted_B=15 accepted_C=0 side_flips=0 refused=5 border=0 unresolved_before=30|rank=1 stage=0 pass=6 sweeps=3 tried=11 accepted_A=0 accepted_B=11 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=14|rank=2 stage=0 pass=6 sweeps=3 tried=7 accepted_A=0 accepted_B=7 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=8|rank=3 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=4 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=5 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|
+stop rule: U 2425 vs 1.2 x 8690 -> continue
+2026-12-06 13:17:18 start 1_cyl_2 load=6.37 6.43 5.92 MemAvailable: 51309520 kB
+2026-12-06 13:22:58 1_cyl_2 rc=0 {"accepted":true,"seconds":332.29020150700001,"initial_cells":303359,"final_cells":544111,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a9da7d7d95c1
+2026-12-06 13:22:58 1_cyl_2 NATIVE3D_LOCAL_SURF1 rows: 6
+2026-12-06 13:22:58 1_cyl_2 SURF1 rows: rank=0 stage=0 pass=6 sweeps=3 tried=20 accepted_A=0 accepted_B=15 accepted_C=0 side_flips=0 refused=5 border=0 unresolved_before=30|rank=1 stage=0 pass=6 sweeps=3 tried=11 accepted_A=0 accepted_B=11 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=14|rank=2 stage=0 pass=6 sweeps=3 tried=7 accepted_A=0 accepted_B=7 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=8|rank=3 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=4 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|rank=5 stage=0 pass=6 sweeps=0 tried=0 accepted_A=0 accepted_B=0 accepted_C=0 side_flips=0 refused=0 border=0 unresolved_before=0|
+stop rule: U 2425 vs 1.2 x 8690 -> continue
+2026-12-06 13:22:59 start 0_cyl_2 load=6.53 6.59 6.15 MemAvailable: 51145560 kB
+2026-12-06 13:30:12 0_cyl_2 rc=0 {"accepted":true,"seconds":424.97437886900002,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 13:30:12 0_cyl_2 mesh equals the PORT1A reference
+2026-12-06 13:30:17 results: GO RULE: GO
+2026-12-06 13:30:17 chain done
