@@ -38,6 +38,7 @@ reference pair already proves repeatability; identity to it is the gate). Usage:
 
 from argparse import ArgumentParser
 import hashlib
+import inspect
 import json
 import os
 from contextlib import contextmanager
@@ -678,6 +679,18 @@ def workflow_restart(restart_settings):
     return bound
 
 
+def mpirun_switch_receipt():
+    """FP2-P3's own correction (FP2_P3/p3_full_receipts.py, used for every accepted C5 / C6 run): the rank count is
+    the '-n' after 'mpirun', not the '-n 19' of nice. (SURF1A gate run 1: OFF failed at FP2_P3/run_full.py:193.)"""
+    source = inspect.getsource(p3.switch_receipt)
+    old = "argv[argv.index('-n') + 1]"
+    assert source.count(old) == 1
+    source = source.replace(old, "argv[argv.index('-n', argv.index('mpirun') + 1) + 1]")
+    namespace = vars(p3).copy()
+    exec(compile(source, str(SELF), 'exec'), namespace)
+    return namespace['switch_receipt']
+
+
 @contextmanager
 def bound_workflow(label, part, restart_settings):
     """The FP2-P3 runner with this item's folders, worker, configuration, runtime pins and restart guard. Its own
@@ -690,7 +703,7 @@ def bound_workflow(label, part, restart_settings):
         return runtime_pins.bind_controller(E.core_source(name, retry))  # the original FP2-P3 core source
 
     with patch.multiple(p3, HERE=HERE, SELF=SELF, config_for=lambda mode: target, core_source=core,
-                        restart_source=workflow_restart(restart_settings),
+                        restart_source=workflow_restart(restart_settings), switch_receipt=mpirun_switch_receipt(),
                         root=lambda label_, name: HERE / 'G5' / f'build{label_}' / folders[name]):
         yield inner
 
