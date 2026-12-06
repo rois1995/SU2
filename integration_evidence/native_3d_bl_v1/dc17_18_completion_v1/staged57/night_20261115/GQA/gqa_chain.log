@@ -1,0 +1,19 @@
+2026-12-06 05:38:06 PREFLIGHT resume=0 attribution=1 census_only=1 load=0.93 1.93 3.88 MemAvailable: 50649848 kB
+2026-12-06 05:38:06 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 05:38:09 GQA/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-gqa-<label>
+GQA prototype applied (7 files)
+2026-12-06 05:38:09 prototype build start load=0.93 1.93 3.88 MemAvailable: 50834504 kB
+2026-12-06 05:41:02 prototype build rc=0
+2026-12-06 05:41:04 prototype driver d06c4caad3fd818d
+2026-12-06 05:41:04 sources restored clean
+2026-12-06 05:41:04 restore build start load=2.20 2.30 3.69 MemAvailable: 49605044 kB
+2026-12-06 05:43:59 restore build rc=0
+2026-12-06 05:44:02 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 05:44:02 build-697 shas verified
+2026-12-06 05:44:02 start 0_today_1 load=2.55 2.77 3.66 MemAvailable: 49633712 kB
+2026-12-06 05:49:21 0_today_1 rc=0 {"accepted":true,"seconds":312.172555768,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 05:49:21 0_today_1 mesh equals the PORT1A reference
+2026-12-06 05:49:21 start 0_cyl_1 load=6.45 5.22 4.51 MemAvailable: 50770364 kB
+2026-12-06 05:56:34 0_cyl_1 rc=0 {"accepted":true,"seconds":424.86390289600001,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 05:56:34 0_cyl_1 mesh equals the PORT1A reference
+2026-12-06 05:56:35 census only: see results.txt (no go decision)

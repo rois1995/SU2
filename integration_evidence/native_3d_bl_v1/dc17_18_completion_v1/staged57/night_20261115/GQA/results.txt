@@ -1,0 +1,23 @@
+==== today ====
+  run_0_today_1: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 native_s=312.172555768 split_rule_s(max rank)=0.0 far_faces=5 left_ratio_max=6.43
+    pass 1: left=282 left_border=171 left_near=46 left_near_flat=2 left_validity=61 left_entity=4 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 2: left=139 left_border=2 left_near=103 left_near_flat=36 left_validity=33 left_entity=1 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 3: left=54 left_border=6 left_near=40 left_near_flat=10 left_validity=8 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 4: left=37 left_border=0 left_near=26 left_near_flat=8 left_validity=11 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 5: left=0 left_border=0 left_near=0 left_near_flat=0 left_validity=0 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 6: left=0 left_border=0 left_near=0 left_near_flat=0 left_validity=0 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+==== cyl ====
+  run_0_cyl_1: valid=True mesh=a885a3a89b2b H=47 U=8690 S=3547 native_s=424.863902896 split_rule_s(max rank)=0.0 far_faces=1 left_ratio_max=8.3
+    pass 1: left=234 left_border=152 left_near=9 left_near_flat=1 left_validity=61 left_entity=11 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=1 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 2: left=70 left_border=0 left_near=52 left_near_flat=24 left_validity=14 left_entity=4 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 3: left=54 left_border=6 left_near=32 left_near_flat=13 left_validity=12 left_entity=4 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 4: left=54 left_border=0 left_near=36 left_near_flat=14 left_validity=14 left_entity=4 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 5: left=0 left_border=0 left_near=0 left_near_flat=0 left_validity=0 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+    pass 6: left=0 left_border=0 left_near=0 left_near_flat=0 left_validity=0 left_entity=0 left_bound=0 left_other=0 left_short=0 left_limit=0 left_locked=0 split_child_queries=0 split_parent_queries=0 split_refused=0 split_out_kept=0 patch_old_queries=0 patch_far_refused=0
+
+==== go rule (GQA_PLAN.md 7.3; worst case of the SF repeats, time vs the variant-0 runs) ====
+  today: MISSING runs (0: 1, SF: 0) -> no decision
+  cyl: MISSING runs (0: 1, SF: 0) -> no decision
+GO RULE: NO-GO
+  stall census today (variant 0, pass 4): left=37 {'left_border': 0, 'left_near': 26, 'left_validity': 11, 'left_entity': 0, 'left_bound': 0, 'left_other': 0, 'left_short': 0, 'left_limit': 0, 'left_locked': 0} near_flat=8 -> largest cause left_near (70%); H at the hand-over 8
+  stall census cyl (variant 0, pass 4): left=54 {'left_border': 0, 'left_near': 36, 'left_validity': 14, 'left_entity': 4, 'left_bound': 0, 'left_other': 0, 'left_short': 0, 'left_limit': 0, 'left_locked': 0} near_flat=14 -> largest cause left_near (67%); H at the hand-over 47
