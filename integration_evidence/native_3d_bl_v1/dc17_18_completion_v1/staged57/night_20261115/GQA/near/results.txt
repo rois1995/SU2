@@ -1,0 +1,30 @@
+==== today ====
+  run_P_today_1: valid=True mesh=3ef2a8ae6d40 H=8 U=78 S=3 native_s=320.60371982 far_faces=5
+    cavity (all passes): tries=99 found=70 found_bad=70 committed=0 entity=0 stop_physical=0 stop_border=26 stop_cap=0 stop_stamped=3 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_sum=312 refused_valid=99 rows_left=0 cells_max=7 worst_new=0.001589
+    pass 1: tries=61 found=35 found_bad=35 committed=0 entity=0 stop_physical=0 stop_border=26 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=4 worst_new=0.002533 refused_valid=61 rows_left=0
+    pass 2: tries=24 found=21 found_bad=21 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=3 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=6 worst_new=0.001789 refused_valid=24 rows_left=0
+    pass 3: tries=6 found=6 found_bad=6 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=5 worst_new=0.001589 refused_valid=6 rows_left=0
+    pass 4: tries=8 found=8 found_bad=8 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=7 worst_new=0.004086 refused_valid=8 rows_left=0
+    pass 5: tries=0 found=0 found_bad=0 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=0 worst_new=inf refused_valid=0 rows_left=0
+    pass 6: tries=0 found=0 found_bad=0 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=0 worst_new=inf refused_valid=0 rows_left=0
+    TRY rows: 99 printed, 82 edges, cavity found on 62 edges; stops {'found': 70, 'border': 26, 'stamped': 3}
+    found: cavity cells min 2 median 3 max 7; worst new margin min 0.001589 median 0.04046 max 0.3224; worst old margin min 6.39e-05 median 0.07741 max 0.4051; new worst better than old worst in 22 of 70
+==== cyl ====
+  run_P_cyl_1: valid=True mesh=a885a3a89b2b H=47 U=8690 S=3547 native_s=443.828051099 far_faces=1
+    cavity (all passes): tries=101 found=69 found_bad=69 committed=0 entity=0 stop_physical=0 stop_border=32 stop_cap=0 stop_stamped=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_sum=272 refused_valid=101 rows_left=0 cells_max=4 worst_new=0.0001984
+    pass 1: tries=61 found=29 found_bad=29 committed=0 entity=0 stop_physical=0 stop_border=32 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=4 worst_new=0.0001984 refused_valid=61 rows_left=0
+    pass 2: tries=14 found=14 found_bad=14 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=3 worst_new=0.0001984 refused_valid=14 rows_left=0
+    pass 3: tries=12 found=12 found_bad=12 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=3 worst_new=0.002066 refused_valid=12 rows_left=0
+    pass 4: tries=14 found=14 found_bad=14 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=3 worst_new=0.0001984 refused_valid=14 rows_left=0
+    pass 5: tries=0 found=0 found_bad=0 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=0 worst_new=inf refused_valid=0 rows_left=0
+    pass 6: tries=0 found=0 found_bad=0 committed=0 entity=0 stop_physical=0 stop_border=0 stop_stamped=0 stop_cap=0 stop_memory=0 stop_topology=0 stop_exact=0 stop_error=0 cells_max=0 worst_new=inf refused_valid=0 rows_left=0
+    TRY rows: 101 printed, 65 edges, cavity found on 37 edges; stops {'found': 69, 'border': 32}
+    found: cavity cells min 3 median 3 max 4; worst new margin min 0.0001984 median 0.01627 max 0.1297; worst old margin min 0.0005342 median 0.03783 max 0.217; new worst better than old worst in 10 of 69
+
+==== probe gate (P_cyl_1: cavity found / validity refusals tried >= 50 %) ====
+PROBE GATE: MET (cyl: cavity found for 69 of 101 tries = 68% >= 50%; other stops {'stop_border': '32'})
+
+==== go rule (worst case of the variant-1 repeats; time vs the variant-0 runs of this chain) ====
+  today: MISSING runs (0: 0, 1: 0) -> no decision
+  cyl: MISSING runs (0: 0, 1: 0) -> no decision
+GO RULE: NO-GO

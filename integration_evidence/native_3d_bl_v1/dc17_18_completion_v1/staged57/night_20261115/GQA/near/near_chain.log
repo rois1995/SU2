@@ -1,0 +1,36 @@
+2026-12-06 06:20:42 PREFLIGHT resume=0 probe_only=0 load=0.79 1.20 1.92 MemAvailable: 50740816 kB
+2026-12-06 06:20:42 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 06:20:45 near/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-near-<label>, paths one folder deeper
+NEAR prototype applied (3 files)
+2026-12-06 06:20:45 prototype diff 1ef6679beb7ff6d3 (312 lines)
+2026-12-06 06:20:45 prototype build start load=0.79 1.20 1.92 MemAvailable: 50775228 kB
+2026-12-06 06:23:36 prototype build rc=0
+2026-12-06 06:23:38 prototype driver e85204ca42ff6d19
+2026-12-06 06:23:39 sources restored clean
+2026-12-06 06:23:39 restore build start load=1.68 1.65 1.98 MemAvailable: 49457196 kB
+2026-12-06 06:26:31 restore build rc=0
+2026-12-06 06:26:34 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 06:26:34 build-697 shas verified
+2026-12-06 06:26:34 start P_today_1 load=2.06 2.10 2.12 MemAvailable: 49560876 kB
+2026-12-06 06:32:02 P_today_1 rc=0 {"accepted":true,"seconds":320.60371981999998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 06:32:02 P_today_1 mesh equals the PORT1A reference
+2026-12-06 06:32:02 start P_cyl_1 load=7.06 5.52 3.66 MemAvailable: 50219864 kB
+2026-12-06 06:39:35 P_cyl_1 rc=0 {"accepted":true,"seconds":443.82805109899999,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 06:39:35 P_cyl_1 mesh equals the PORT1A reference
+2026-12-06 06:39:36 probe: PROBE GATE: MET (cyl: cavity found for 69 of 101 tries = 68% >= 50%; other stops {'stop_border': '32'})
+2026-12-06 06:39:36 start 0_today_1 load=6.85 6.88 5.07 MemAvailable: 50749332 kB
+2026-12-06 06:44:59 0_today_1 rc=0 {"accepted":true,"seconds":315.27702682199998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 06:44:59 0_today_1 mesh equals the PORT1A reference
+2026-12-06 06:44:59 start 1_today_1 load=6.33 6.67 5.53 MemAvailable: 50792364 kB
+2026-12-06 06:50:42 1_today_1 rc=0 {"accepted":true,"seconds":335.96879595799999,"initial_cells":303359,"final_cells":371674,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=64b79a679905
+2026-12-06 06:50:42 start 1_today_2 load=6.52 6.64 5.90 MemAvailable: 50820188 kB
+2026-12-06 06:56:20 1_today_2 rc=0 {"accepted":true,"seconds":329.724615164,"initial_cells":303359,"final_cells":371674,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=64b79a679905
+2026-12-06 06:56:20 start 0_today_2 load=6.25 6.50 6.07 MemAvailable: 50856196 kB
+2026-12-06 07:01:40 0_today_2 rc=0 {"accepted":true,"seconds":312.17656466400001,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 07:01:40 0_today_2 mesh equals the PORT1A reference
+2026-12-06 07:01:40 start 0_cyl_1 load=6.26 6.51 6.21 MemAvailable: 50808568 kB
+2026-12-06 07:08:52 0_cyl_1 rc=0 {"accepted":true,"seconds":424.67199604899997,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 07:08:52 0_cyl_1 mesh equals the PORT1A reference
+2026-12-06 07:08:52 start 1_cyl_1 load=6.89 6.83 6.46 MemAvailable: 50732992 kB
+2026-12-06 07:18:12 1_cyl_1 rc=0 {"accepted":true,"seconds":550.89935161200003,"initial_cells":303359,"final_cells":566347,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=7e0a0fbf6502
+2026-12-06 07:18:12 start 1_cyl_2 load=6.47 6.59 6.50 MemAvailable: 50680736 kB
