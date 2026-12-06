@@ -1,0 +1,25 @@
+LEPP1 probe P1 results (analyse_p1.py). Placements: H = HEAD point + average, M = metric midpoint + linear tensor, G = HEAD point + A#B; pass = spoke test and exact positivity.
+==== today: rc=0 accepted=True seconds=312.711157904 mesh=3ef2a8ae6d40 (reference 3ef2a8ae6d40, equal)
+  SUM rows 6: r0 call 1 left 0 surface 0 split 0; r1 call 1 left 0 surface 0 split 0; r2 call 1 left 0 surface 0 split 0; r3 call 1 left 0 surface 0 split 0; r4 call 1 left 0 surface 0 split 0; r5 call 1 left 0 surface 0 split 0; printed 0, dropped 0
+  records (one per call and edge): 0; by kind {}; by class {}; by call {}
+  TERMINAL refusals 0 (wall 0, interior 0): M passes 0/0, G passes 0/0; M spoke passes 0, M positivity passes 0
+==== cyl: rc=0 accepted=True seconds=425.444825963 mesh=a885a3a89b2b (reference a885a3a89b2b, equal)
+  SUM rows 6: r0 call 1 left 1027 surface 20 split 648; r1 call 1 left 215 surface 11 split 91; r2 call 1 left 42 surface 6 split 7; r3 call 1 left 8 surface 0 split 0; r4 call 1 left 0 surface 0 split 0; r5 call 1 left 3 surface 0 split 0; printed 2078, dropped 0
+  records (one per call and edge): 1330; by kind {'left': 1282, 'surface': 37, 'split': 11}; by class {'wall': 852, 'interior': 441, 'surface': 37}; by call {'1': 1330}
+  class wall: H passes 403; refusals 449 (H spoke fails 449, H positivity fails 0); of the refusals: M passes 2/449 (0.4%), G passes 41/449 (9.1%), M or G 42/449 (9.4%)
+    worst rim point of H (surface, unresolved, border): {('0', '0', '0'): 429, ('1', '1', '0'): 9, ('0', '0', '1'): 11}; worst is a half: 0
+    H max new edge / L p10/p50/p90 1.024/1.147/1.428; metric-midpoint parameter t p10/p50/p90 0.435/0.468/0.485
+    terminal (term_spoke) 0, terminal over the whole ring 0, closed 449, ring holds an unresolved point 54, HEAD reason {'refused': 391, 'blocked': 54, 'spoke': 4}
+  class interior: H passes 22; refusals 419 (H spoke fails 419, H positivity fails 0); of the refusals: M passes 11/419 (2.6%), G passes 7/419 (1.7%), M or G 15/419 (3.6%)
+    worst rim point of H (surface, unresolved, border): {('1', '0', '0'): 235, ('1', '1', '0'): 54, ('0', '0', '0'): 127, ('0', '0', '1'): 3}; worst is a half: 0
+    H max new edge / L p10/p50/p90 1.057/1.311/2.161; metric-midpoint parameter t p10/p50/p90 0.478/0.543/0.579
+    terminal (term_spoke) 0, terminal over the whole ring 0, closed 416, ring holds an unresolved point 65, HEAD reason {'refused': 344, 'blocked': 65, 'border': 3, 'spoke': 7}
+  class surface: H passes 3; refusals 34 (H spoke fails 30, H positivity fails 15); of the refusals: M passes 4/34 (11.8%), G passes 0/34 (0.0%), M or G 4/34 (11.8%)
+    worst rim point of H (surface, unresolved, border): {('0', '0', '0'): 31, ('1', '1', '0'): 2}; worst is a half: 1
+    H max new edge / L p10/p50/p90 0.901/1.593/2.330; metric-midpoint parameter t p10/p50/p90 0.485/0.500/0.517
+    terminal (term_spoke) 1, terminal over the whole ring 1, closed 0, ring holds an unresolved point 34, HEAD reason {'near': 18, 'size': 13, 'validity': 3}
+  surface edges: dry SplitSurface reason {'near': 21, 'size': 13, 'validity': 3}
+  TERMINAL refusals 0 (wall 0, interior 0): M passes 0/0, G passes 0/0; M spoke passes 0, M positivity passes 0
+==== go rule (LEPP1 rev 2): on cyl the metric midpoint M passes at least half of the terminal refusals
+  print-only check: both meshes equal the PORT1A references -> yes
+GO (LEPP1 rev 2, metric midpoint): NOT EVALUATED (no cyl run or no terminal refusal)

@@ -1,0 +1,23 @@
+2026-12-06 09:43:21 PREFLIGHT resume=0 load=0.62 0.71 1.47 MemAvailable: 50951692 kB
+2026-12-06 09:43:21 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 09:43:24 p1/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-lepp1p1-<label>, paths one folder deeper
+LEPP1 P1 probe applied (4 files + Common/src/adaptation/native_local/CNativeLocalCore3DLEPP1P1.inc)
+2026-12-06 09:43:24 probe diff 7df1db4c70fcbff9 (398 lines)
+2026-12-06 09:43:24 probe build start load=0.65 0.72 1.47 MemAvailable: 50880724 kB
+2026-12-06 09:46:14 probe build rc=0
+2026-12-06 09:46:16 probe driver f5adb36349330740
+2026-12-06 09:46:17 sources restored clean
+2026-12-06 09:46:17 restore build start load=1.76 1.49 1.66 MemAvailable: 50040136 kB
+2026-12-06 09:49:12 restore build rc=0
+2026-12-06 09:49:14 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 09:49:14 build-697 shas verified
+2026-12-06 09:49:14 start P1_today_1 load=2.16 2.06 1.88 MemAvailable: 49557272 kB
+2026-12-06 09:54:34 P1_today_1 rc=0 {"accepted":true,"seconds":312.711157904,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 09:54:34 P1_today_1 mesh equals the PORT1A reference
+2026-12-06 09:54:34 P1_today_1 probe rows: call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|
+2026-12-06 09:54:34 start P1_cyl_1 load=6.82 5.20 3.33 MemAvailable: 50818576 kB
+2026-12-06 10:01:48 P1_cyl_1 rc=0 {"accepted":true,"seconds":425.44482596300003,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 10:01:48 P1_cyl_1 mesh equals the PORT1A reference
+2026-12-06 10:01:48 P1_cyl_1 probe rows: call=1 left=1027 surface=20 split=648 printed=1695 dropped=0|call=1 left=215 surface=11 split=91 printed=317 dropped=0|call=1 left=42 surface=6 split=7 printed=55 dropped=0|call=1 left=8 surface=0 split=0 printed=8 dropped=0|call=1 left=0 surface=0 split=0 printed=0 dropped=0|call=1 left=3 surface=0 split=0 printed=3 dropped=0|
+2026-12-06 10:01:49 results: GO (LEPP1 rev 2, metric midpoint): NOT EVALUATED (no cyl run or no terminal refusal) 
+2026-12-06 10:01:49 chain done
