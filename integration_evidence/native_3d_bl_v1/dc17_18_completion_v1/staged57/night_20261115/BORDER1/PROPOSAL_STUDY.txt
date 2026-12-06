@@ -1,0 +1,271 @@
+PROPOSAL_STUDY - why the dry ladder of BORDER1 P0 repairs few features, and what to add. Read-only study.
+2026-12-06. Author: Claude. No build, no solver run, no source edit, no commit.
+Tree: branch codex/native-3d-bl, HEAD 21c5eac86e (production = PORT1A ef1bfee226). `git status -- Common` shows no
+change to tracked files. All scripts ran at nice 19, one process at a time, single thread.
+N = integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115.
+Data: N/BORDER1/results.txt, N/BORDER1_STUDY.txt, N/BORDER1/CNativeLocalCore3DB1P0.inc (probe), the per-rank files of
+N/BORDER1/run_P0_{today,cyl}_1 (b1p0_{features,badcells,cells,edges,summary}_r*), the GQC_P1/GQC_P2 rows of
+N/GQC/run_{today,cyl} (same hand-over meshes), m6.su2 and frozen_geometry_accepted.su2 of the P0 runs,
+N/PORT1/CNativeLocalCore3DLadder.inc, Common/src/adaptation/native_local/*, native_engine3d/MeshOptimizer.cpp.
+Paths: L = Common/src/adaptation/native_local, O = Common/src/adaptation/native_engine3d/MeshOptimizer.cpp,
+P0 = N/BORDER1/CNativeLocalCore3DB1P0.inc.
+
+=====================================================================================================================
+0. SHORT ANSWER
+=====================================================================================================================
+- "proposal" is every refusal before staging. In P0 it is almost only the optimizer rung of the EDGE and FACE
+  features, which returns "no change". The probe gives the optimizer the feature star as its whole private mesh. In
+  an edge star or a face star every point is on the private skin, so the optimizer fixes every point. Only one edge
+  removal or a few 2-3 swaps stay possible, and the core quality sweep already tried them on the same cells.
+- So the feature rate is the wrong measure. Per CELL the dry ladder reaches 58 of 66 today. Every reached cell
+  today is reached by a VERTEX feature. Edge and face rungs are 70-74 % of all candidates and add almost nothing.
+- The real blockers are two classes, and both are not shape classes:
+  (a) cyl: 1,035 of 1,156 bad cells (90 %) hold an own edge longer than LongEdge (1.8). Only 18 % of them are
+      reached; cells without such an edge are reached at 91-98 %. No shape operator removes an over-long edge. A split
+      must do it. For 1,257 of 1,308 long edges the split chain (LEPP) ends at an edge that the surface-first rule
+      blocks. The block comes from 37 long SURFACE edges (unresolved points) at the leading edge.
+  (b) both targets: every bad cell that holds an out-of-tolerance physical face ("off face") stays unreached:
+      6 of 6 today (6 of the 8 unreached cells), 45 of 45 on cyl. These faces sit on original LE points that no rung
+      may move.
+- Missing operators: for (a), not a new operator. The longest-first split sweeps already give the LEPP order. The
+  surface-first block is wider than its geometric content. For (b), the boundary flip family: the surface 2-2 flip on
+  every surface edge of a bad cell (QC1 tries it only for seeds with exactly one physical face) and the tet peel
+  (a tet with two physical faces). Multi-face removal and sliver vertex insertion are also absent, but no measured
+  class needs them first.
+- Design 1 (scoped surface-first block at the closure pass): offline predictor 880 of 1,156 cyl bad cells (76 %)
+  reached; go rule (>= 578) MET. It changes nothing on today (today has no long edge).
+- Design 2 (boundary flip family for the off-face class and the 37 unresolved surface edges): structural room on
+  6/6 today and 45/45 cyl off-face cells and on 37/37 unresolved surface edges. The geometry outcome cannot be
+  predicted from the saved data. The today rule (>= 60 of 66) needs at least 2 of the 8 unreached cells; the
+  ceiling without a limit change is 65. This rule depends on lever (2), not on shape operators.
+
+=====================================================================================================================
+1. WHAT "PROPOSAL" MEANS (question 1)
+=====================================================================================================================
+1.1 Code path. P0 Candidate (P0:251) starts with reason = proposal. It keeps it when a step before staging refuses:
+  - Copy (L/CNativeLocalCore3DPatch.cpp:604-649): Params (a skin point has no surface parameters), TracesBig.
+  - The proposal:
+      Optimize (Patch.cpp:667-707): SubError, NoGeometry, NoChange (:705, the optimizer changed nothing),
+        then FinishProposal (:737-765): TracesBig, SubError, Traces (a skin edge changes its trace).
+      ProposeInteriorMove (P0, reused PORT1 code): NoChange, SubError, NoGeometry, FinishProposal refusals.
+      ProposeMove (L/CNativeLocalCore3DPatchRungs.inc:276-310): NoChange, SubError, NoGeometry, Prepare (MoveVertex
+        refused the surface move), FinishProposal refusals.
+  - Relabel (Patch.cpp:790-829): SubError. Interface (:831-860): Interface.
+  An exception is class "error", not "proposal". Staging refusals are "screen"; Trial and the ladder decision give
+  "geometry", "shape", "count", "size".
+1.2 Which step. The optimizer rung of edge and face features. Proof by counts (the P0 rows do not split the reasons):
+  - Each edge or face feature has exactly one candidate (the optimizer). Each vertex feature has up to three moves and
+    the optimizer.
+  - today S: 552 candidates; optimizer refusals 397 = 23 vertex + 181 edge + 193 face features; move refusals 106.
+    proposal 378. So the optimizer gives between 272 and 378 proposal refusals. Edge+face refusals 374 ~ 378.
+  - cyl S: edge+face refusals 3,974, proposal 3,872. cyl F: 872 and 960. today F: 110 and 161.
+  - QC1 runs the same optimizer on the union of the four vertex stars of a seed. There it never returned NoChange
+    (pass 6, rank 0, today: no_change 0, accepted 6, no_gain 9). So NoChange in P0 is a scope effect.
+1.3 Why the optimizer finds nothing.
+  - P0 sets patch.region = the feature star (P0:257). Copy turns only these cells into the private mesh.
+  - MeshOptimizer::Index (O:300) puts every vertex of a face used once into `fixed`. Movable (O:492) refuses a fixed
+    vertex. So smoothing and collapse (O:1067) can move only a point that is not on the private skin.
+  - In the shell of an edge a-b, each point lies on a skin face (a, ri, ri+1) or (b, ri, ri+1). In the two-cell star
+    of a face, all five points lie on the skin. So edge and face stars have NO free point (proven; also measured:
+    0 free points in all evaluated edge/face features: 511 today, 4,940 cyl).
+  - What stays: EdgeRemoval of the feature edge only, and only when its shell is closed (open shells refused at
+    O:924); FaceSwap 2-3 of an inner face (O:1028); cone insertion in the same shell. BoundaryFlip and
+    BoundaryCollapse need options.boundary and no geometry context (O TryCell); the core sets boundary = false
+    (Patch.cpp:687) and passes a context, so both are off.
+  - The core quality sweep (L/CNativeLocalCore3DPass.cpp:319-400) already tried edge removal, face swap and the
+    Laplace move on every bad cell in every pass. The survivors are the cells where these failed.
+1.4 Measured room and success (S and F together; would accept / evaluated):
+                                            today            cyl
+    vertex, free interior point            26/39   67 %    105/417  25 %
+    vertex, movable sheet point            58/96   60 %     73/362  20 %
+    vertex, fixed point (no move rung)      4/9              0/13
+    edge, closed shell (flips possible)     2/20   10 %     43/1296  3.3 %
+    edge, open shell (2-3 inside only)     21/266   8 %     41/1379  3.0 %
+    face, inner face (2-3 only)             4/167   2 %     10/1956  0.5 %
+    face, physical face (nothing possible)  0/58             0/309
+  Bad cells by the feature kinds that would accept: today vertex only 34, vertex and edge/face 24, edge/face only
+  0, none 8. cyl: 175, 91, 31, 859.
+  Edge and face rungs are 70 % (today S 389 of 552) and 74 % (cyl S 4,038 of 5,485) of the candidates. The cyl probe
+  hit its candidate cap on rank 0; 389 bad cells were not fully evaluated.
+1.5 Open doubt: the split of "proposal" into NoChange, Interface, Traces and Prepare is a source argument plus count
+  bounds. A print-only counter per PatchRefusal value in the next probe settles it.
+
+=====================================================================================================================
+2. CLASSIFICATION OF THE BAD CELLS AND REFUSED FEATURES (question 2)
+=====================================================================================================================
+2.1 Method (offline, scripts listed in the appendix).
+  - Mesh at the probe point: the union of the six b1p0_cells files (370,912 / 520,454 cells). A face used once is a
+    physical face. A point in cells of two or more ranks is a border point.
+  - Coordinates: ids below 61,330 are the input points of m6.su2 (29,142 / 34,869 matched exactly by coordinate in the
+    final mesh); new ids by exact neighbour-set matching to the final mesh (67,294 of 67,363 / 92,040 of 92,763
+    points; 370,220 / 512,452 probe cells found again). The fourth point of a bad cell = 4 x (GQC_P2 centroid) - the
+    other three. Coordinates known for 51 of 66 / 1,149 of 1,156 bad cells. The missing ones are points that the
+    engine moved after the hand-over.
+  - Join to GQC_P2 (q, J, centroid) by rank and debt: 66/66 and 1,156/1,156.
+  - Check: the offline surface-first rule (section 3.2) gives exactly the P0c labels (blocked 528, refused 730,
+    physical 37, border 13).
+  - Shape class in the IMPLIED METRIC of the neighbourhood: for each non-bad cell of the four vertex stars, the
+    unique tensor with six unit edges; log-Euclidean mean; then the dihedral angles. Report-only bins: needle =
+    exactly one edge < 0.3 x the longest; wedge = two or more such edges; sliver = no short edge, two angles > 150 deg
+    on opposite edges; cap = two or more > 150 deg on edges with a common point; spade = one > 150 deg; round / flat
+    = none, mean ratio >= / < 0.3. Anisotropy of the implied metric: median 4.8 (today), 3.8 (cyl). Its mean ratio
+    correlates with the core q at only 0.4. So the shape classes are indicative, not exact.
+  - Location by the GQC centroid (ONERA M6, LE x = y tan 30 deg, TE from the wing bounds): LE = within 5 % chord of
+    the LE line or ahead of it; TE = last 5 %; tip = y > 0.95 x max y.
+2.2 Bad cells (count, reached by the dry ladder in brackets).
+                            today (66)                          cyl (1,156)
+  location                  LE 54 (47), tip 7 (6), TE 5 (5)     LE 1,036 (254), tip 103 (27), TE 17 (16)
+                            (8 centroids ahead of the LE line)  (696 centroids ahead of the LE line)
+  physical faces 0 / 1 / 2  10 (10) / 52 (45) / 4 (3)           781 (224) / 371 (69) / 4 (4)
+  free interior points 0    8 (5)                               24 (4)
+  shape (implied metric)    needle 27 (26), spade 12 (11),      needle 549 (152), wedge 189 (15),
+                            round 6 (6), wedge 3 (2),           round 169 (62), spade 130 (39),
+                            sliver 2 (2), flat 1 (0),           sliver 62 (17), cap 30 (3), flat 20 (3),
+                            unknown 15 (11)                     unknown 7 (6)
+  own edge > 1.8            0                                   1,035 (187 = 18 %)
+  a point on a long edge    0                                   64 (54)
+  no long edge              66 (58)                             57 (56)
+  holds an off face         6 (0)                               45 (0)
+  The long-edge and off-face rows separate reached from unreached cells. The shape rows do not: today the shape
+  classes are reached at 67-100 % (flat: 0 of 1); on cyl every class is low (8-37 %), because 90 % hold a long edge.
+2.3 The 8 unreached cells today.
+  - 6 cells hold one of the 9 hand-over off faces (GQC_P1): (4191,8321,72141,107236) with two physical faces on the
+    original chord edge 4191-8321; (4191,88173,104014,107236), (4191,72141,88173,107236); (4195,107356,107362,107368),
+    (4195,104002,107356,107362), (4195,72249,107356,107368). 4191, 8321 and 4195 are original LE points (dimension 0
+    in GQC_P1), so MoveRung and the optimizer freeze them.
+  - (91545,104860,107212,108412): an own border point (class O; Option 1(b) claim round).
+  - (24202,91334,169536,169704): its interior point 91334 has a 66-cell star (class X, above the 64-cell bound).
+2.4 Refused features by operator: see 1.4. Vertex features get moves (interior or sheet point) and the optimizer;
+  edge and face features get the optimizer only. Refused vertex features with a free point today: 13 of 39; on cyl
+  312 of 417. On cyl the screen refusals are high (S 1,275, F 960; today 3). Source reason: Screen/AddsLongEdge
+  (Patch.cpp:936-949) treats every edge of a moved point as new, because the moved point takes a new slot. A point on
+  an edge longer than LongEdge can then move only when that edge becomes short enough. Today has no long edge.
+
+=====================================================================================================================
+3. OPERATORS: WHAT EXISTS AND WHAT IT CANNOT REACH (question 3)
+=====================================================================================================================
+3.1 In the core (L): Split (midpoint, spoke test), length Collapse, SplitInside, CollapseNear, SplitCap (CAP1),
+  RemoveEdge (n -> 2n-4: 3-2, 4-4, 5-6), SwapFace (2-3), MovePoint (Laplace, free points), SplitSurface,
+  CollapseSurface, QC1 patch (engine optimizer on the four vertex stars), FlipRung (surface 2-2 flip, only for a seed
+  with exactly one physical face, L/CNativeLocalCore3DPatchRungs.inc:105), MoveRung (sheet point toward the centroid).
+  In the engine optimizer (used by the patch and the ladder): min-max smoothing, edge removal n -> 2n-4, face swap
+  2-3, interior collapse, cone insertions O7 / O8 / O7L, boundary flip and boundary collapse (off in the core), the
+  coupled boundary step. In the PORT1 ladder: moves and the optimizer (topology apex rungs pruned in P0b).
+3.2 What they cannot reach.
+  (a) Long-edge cells (cyl). A cell with an edge above 1.8 needs a new point. Split refuses when
+      Blocked(ring.cells) (L/CNativeLocalCore3DChanges.cpp:287): a ring cell holds an "unresolved" point. MarkUnresolved
+      (L/CNativeLocalCore3DSurface.cpp:973-980) marks both ends of every physical edge above LongEdge (cyl: 37 such
+      edges, 52 points). Offline LEPP: every spoke refusal (729 of 729) has a longer edge in its ring, and the chain of
+      longer ring edges ends at a BLOCKED edge for 1,257 of 1,308 long edges (path length 0: 579, 1: 601, 2: 125,
+      3: 3). Bad cells by the end of the chains of their own long edges: blocked 970 (182 reached), blocked +
+      physical 53 (1), blocked + border 7 (0), border 5 (4), no own long edge 121 (110).
+      The split sweeps already sort longest first, and a stamped ring waits for the next sweep
+      (L/CNativeLocalCore3DPass.cpp:213-264). So the LEPP order exists. The block stops it.
+  (b) Off-face cells. No reached cell holds an off face (0 of 51). The faces lie on frozen original points. FlipRung
+      skips the tet with two physical faces; the ladder has no flip rung; the engine boundary flip is off.
+  (c) The feature-star scope of edge and face rungs (section 1.3).
+3.3 Missing standard operators, in order of measured need:
+  1. none for (a): the missing part is permission (the scope of the surface-first block), not a refinement operator.
+  2. for (b): the boundary flip family: the boundary 2-2 flip on every surface edge of a bad cell (cells with zero,
+     one or two physical faces) and the tet peel (remove a tet with two physical faces; its two other faces become
+     the surface). Both add no point, so they need no move of a frozen point.
+  3. multi-face removal (the dual of edge removal) and Klingner-Shewchuk vertex insertion with cavity smoothing.
+     The data show no class that needs them first: cells with no long edge and no off face are reached at 91-98 %.
+
+=====================================================================================================================
+4. TWO DESIGNS, PREDICTORS AND GO RULES (question 4)
+=====================================================================================================================
+4.1 DESIGN 1 - scoped surface-first block at the closure pass (LEPP through the existing sweeps).
+  Rule. In the closure pass only, Split refuses an edge for the surface-first rule only when its ring holds a cell
+  of the shell of an unresolved surface edge. All other checks stay unchanged: closed ring, LongEdge, border ring,
+  Fits, the spoke test (split_progress), exact positivity. The quality sweep and the ladder keep their Blocked tests.
+  Derivation (no factor).
+  - A split of an interior edge replaces only its ring cells. It moves no point. It keeps every physical face, because
+    a face that holds both ends would make the edge a surface edge.
+  - The later split of an unresolved surface edge changes only the shell of that edge (NEAR_STUDY, step 8). So the
+    surface-first rule needs to keep only these shells. The present rule blocks every ring that touches the whole
+    vertex star of an unresolved point. That adds no geometric condition.
+  - LEPP. At a terminal edge (longest in its ring), the median formula gives |m r|^2 = (|a r|^2 + |b r|^2)/2 - |a b|^2/4
+    <= 3/4 |a b|^2 in a locally constant metric. So the spoke test passes up to the metric variation in the ring. The
+    data agree: every spoke refusal had a longer ring edge.
+  Predictor (offline, done; script predict.py). For each long edge: follow the longest longer ring edge to the end.
+  A path is admissible when no edge on it is a surface edge, has a ring on two ranks, or (rule) touches a protected
+  shell. A bad cell is reached when P0b reached it or one of its own long edges has an admissible path.
+                                current rule       Design 1             no block (upper bound)
+    long edges on an admissible path       1               887                  1,231
+    cyl bad cells reached          297 (validation)   880 (76 %)           1,126
+    today bad cells reached         58                 58 (no long edge)     58
+  None of the 880 holds an off face. Residue 276: 219 at the protected shells (lever 2), 45 with an off face,
+  11 without a long edge, 1 border ring.
+  Go rule. Offline: cyl >= 578 -> MET (880). Then a prototype behind a lab flag, variants 0, V, V, 0 per target, and
+  the P0 probe on V: GO when the unreached bad cells at the V hand-over are <= 578 on cyl, and the today mesh is
+  byte-identical to variant 0 (no long edge, so no change).
+  Cost. Splits on cyl: about 900 plus chain splits; about 5k-10k more cells (estimate, NOT KNOWN); admission by the
+  existing Fits; no collective call; no clock.
+  Risks. R1: split children can stay bad; then the ladder must reach them (cells without long edges: 91-98 % reached
+  in P0). R2: the engine sees more volume points near the 37 unresolved surface edges, outside their shells
+  (NOT KNOWN). R3: mesh-changing in the closure branch only; two-run rule and a new S reference.
+4.2 DESIGN 2 - boundary flip family for the off-face class and the unresolved surface edges.
+  Rule. Add surface rungs to the ladder, after the vertex rungs:
+  - for a bad cell that holds an off face or a point of an unresolved surface edge: each surface edge of the cell,
+    longest first; the tet peel when the edge shell is one cell with two physical faces; else the QC1 surface flip
+    (ProposeFlip, fan of the ring polygon), also for cells with zero or two physical faces;
+  - each unresolved surface edge (above LongEdge) gets the same flip as its own rung. A flipped edge loses its
+    unresolved mark at the next MarkUnresolved, so Design 1 then reaches its shell.
+  Decision: Trial (within tolerance, on the entity), then the ladder decision with "off count must fall, or stay with a
+  lower debt". B3 (no new edge between two border points) as in FlipEdgeRefusal.
+  Derivation. The off faces and the long chord edges lie between original LE points (dimension 0). The ladder and
+  the optimizer must not move these points. Without a move, only a change of the surface connectivity can remove the
+  face or the edge. The boundary 2-2 flip and the peel are the standard connectivity changes that add no point
+  (Freitag and Ollivier-Gooch 1997; Klingner and Shewchuk 2007).
+  Predictor (offline, structural only; scripts flips.py, chordflip.py). A surface edge has flip room when it has two
+  physical faces, no end on a rank border, and the new edge c-d does not exist outside the shell.
+    off-face cells with flip room: today 6 of 6, cyl 45 of 45; unresolved surface edges with flip room: cyl 37 of 37.
+  The geometric outcome is NOT predictable from the saved data: the coordinates are lost for 19 of 21 today and 121
+  of 258 cyl candidate edges (the engine moved these points later), and a facet-distance error does not reproduce the
+  core error (2.35e-4 against 1.48e-4 for the one face that has all coordinates).
+  Evidence against. QC1 FlipRung already tried the one-face seeds in each pass (today pass 6 rank 0: flips tried 245,
+  accepted 13), and the 5 one-face off-face cells survived. New room comes only from the peel (1 cell today), from
+  the zero- and two-face cells, from the ladder decision, and from the 37 chord edges. The NEAR cavity prototype
+  (8c046db02a) was NO-GO for the chord edges.
+  Go rule. A dry probe P1 (the P0b harness, one surface rung added, never installed): GO when today reaches >= 60 of
+  66 (with the claim round of Option 1(b) for the border cell) and cyl, with Design 1, leaves <= 578 unreached.
+  The today ceiling without a limit change is 65 (the class-X cell needs a star above the 64-cell bound). Today needs
+  2 of the 8; at least 1 must be an off-face cell.
+
+=====================================================================================================================
+5. RECOMMENDATION AND ORDER
+=====================================================================================================================
+1. Add print-only counters per PatchRefusal value to "proposal" and "screen" in the next probe.
+2. Ladder hygiene (no reach loss today, at most 31 cells on cyl): run all vertex rungs before edge and face rungs;
+   run an edge or face rung only when its star holds a closed inner edge or an inner face. This frees about 70 % of
+   the candidates under the existing cap.
+3. Design 1 first: it is the cyl lever, and it leaves today unchanged.
+4. Design 2 as the dry probe P1. The today rule depends on it and on the claim round. If P1 fails, the today residue
+   is lever (2) (chord-edge validity, NEAR_STUDY), not the ladder.
+
+=====================================================================================================================
+6. ASSUMPTIONS (proven / measured / not known)
+=====================================================================================================================
+Proven in source: "proposal" = a refusal before staging; edge and face stars have no free point; the core sets
+  options.boundary = false; FlipRung needs exactly one physical face; Split and the split sweeps skip a blocked ring;
+  MarkUnresolved marks the ends of long physical edges; AddsLongEdge counts every edge of a moved point as new; the
+  split sweeps sort longest first and defer a stamped ring.
+Measured (offline on the saved P0 data): all tables of sections 1.4, 2.2, 3.2, 4.1, 4.2; the reproduction of the P0c
+  labels; QC1 pass-6 rows.
+Not known: (1) the exact split of "proposal" by PatchRefusal; (2) the shape classes in the core metric (implied
+  metric only, correlation 0.4); (3) whether split children are good or ladder-reachable (Design 1, R1); (4) the
+  effect of more volume points near the unresolved edges on the engine (R2); (5) the geometric outcome of the flips
+  and peels (Design 2); (6) the cell growth of Design 1.
+
+=====================================================================================================================
+APPENDIX: offline scripts (scratch, not committed; run as nice -n 19 python3 -I <script> N <target> <pickle>)
+=====================================================================================================================
+Folder: /tmp/claude-1000/s/219369985516/scratchpad/ps (session scratch; copy before it is cleared).
+  mapids.py     probe-time coordinates: input ids by coordinate, new ids by neighbour-set matching to the final mesh.
+  classify.py   bad cells x GQC_P2; markers, location, Euclidean shape, operator room of each evaluated feature.
+  longedge.py   long edges per bad cell, evaluation coverage, implied-metric shape classes, unreached cells.
+  lepp.py       chain of spoke blockers (LEPP) of each long edge and its end class.
+  predict.py    Design 1 predictor (current / Design 1 / no block) and its residue; Design 2 structure.
+  efonly.py     cells reached by vertex or by edge/face features; cells that hold an off face.
+  flips.py, chordflip.py   Design 2 flip room on off faces and on the unresolved surface edges.
