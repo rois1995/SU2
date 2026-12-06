@@ -1,0 +1,23 @@
+2026-12-06 07:40:54 PREFLIGHT resume=0 load=0.65 0.83 2.02 MemAvailable: 50835752 kB
+2026-12-06 07:40:54 build 697 shas: SU2_CFD 68871c6206f2da22 test_driver 2149bb9bdd9ccb79
+2026-12-06 07:40:57 BORDER1/run_replay.py = PORT1/run_replay.py (f8b21551ed60a46a) with unit su2-b1p0-<label>
+BORDER1 P0 probe applied (3 files + Common/src/adaptation/native_local/CNativeLocalCore3DB1P0.inc)
+2026-12-06 07:40:57 probe diff 9e0bdc8432ae63ef (685 lines)
+2026-12-06 07:40:57 probe build start load=0.68 0.83 2.01 MemAvailable: 50851880 kB
+2026-12-06 07:43:47 probe build rc=0
+2026-12-06 07:43:49 probe driver 6710d01de6e09990
+2026-12-06 07:43:50 sources restored clean
+2026-12-06 07:43:50 restore build start load=1.70 1.44 2.07 MemAvailable: 49655748 kB
+2026-12-06 07:46:45 restore build rc=0
+2026-12-06 07:46:48 restored test_driver 2149bb9bdd9ccb79 SU2_CFD 68871c6206f2da22
+2026-12-06 07:46:48 build-697 shas verified
+2026-12-06 07:46:48 start P0_today_1 load=2.16 2.01 2.19 MemAvailable: 49480960 kB
+2026-12-06 07:52:16 P0_today_1 rc=0 {"accepted":true,"seconds":320.98730168000003,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=3ef2a8ae6d40
+2026-12-06 07:52:16 P0_today_1 mesh equals the PORT1A reference
+2026-12-06 07:52:16 P0_today_1 probe rows: candidates=634 cap_hit=0 seconds=8.089 | candidates=203 cap_hit=0 seconds=1.66616 | candidates=52 cap_hit=0 seconds=0.73294 | candidates=23 cap_hit=0 seconds=0.795455 | candidates=60 cap_hit=0 seconds=0.420234 | candidates=0 cap_hit=0 seconds=0.031345 | 
+2026-12-06 07:52:16 start P0_cyl_1 load=6.87 5.18 3.55 MemAvailable: 50772328 kB
+2026-12-06 08:00:13 P0_cyl_1 rc=0 {"accepted":true,"seconds":468.15656770200002,"initial_cells":303359,"final_cells":545931,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} mesh=a885a3a89b2b
+2026-12-06 08:00:13 P0_cyl_1 mesh equals the PORT1A reference
+2026-12-06 08:00:14 P0_cyl_1 probe rows: candidates=6000 cap_hit=1 seconds=29.4224 | candidates=1414 cap_hit=0 seconds=5.9338 | candidates=345 cap_hit=0 seconds=2.65126 | candidates=39 cap_hit=0 seconds=0.618195 | candidates=0 cap_hit=0 seconds=0.0820426 | candidates=0 cap_hit=0 seconds=0.0720914 | 
+2026-12-06 08:00:17 results: GO DECISION: GO-1b 
+2026-12-06 08:00:17 chain done

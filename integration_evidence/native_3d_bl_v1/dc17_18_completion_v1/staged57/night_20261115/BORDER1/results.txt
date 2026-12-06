@@ -1,0 +1,36 @@
+BORDER1 probe P0 results (analyse_b1p0.py; N/BORDER1_STUDY.txt section 7). Print-only runs.
+==== today: mesh=3ef2a8ae6d40 (reference 3ef2a8ae6d40, equal)
+  probe seconds per rank: 8.1, 1.7, 0.7, 0.8, 0.4, 0.0; candidate cap hit on ranks: none
+  P0a features (unique per rank) 677: S 446, F 209, O 21, X 1
+  P0b class S: evaluated 446 of 446, repaired 49 (rate 0.110); per rung cand/acc: move1 55/14, move1/2 41/7, move1/4 34/3, optimizer 422/25; refusals: proposal 378, screen 3, geometry 29, shape 51, count 42
+  P0b class F: evaluated 209 of 209, repaired 66 (rate 0.316); per rung cand/acc: move1 87/9, move1/2 78/6, move1/4 72/11, optimizer 183/40; refusals: proposal 161, geometry 26, shape 119, count 48
+  P0a bad cells 66 (GQC_P2 66); no border point in any star 6 (6); no own border point 63 (63)  [report]
+  P0b bad cells reached: by S 43, only by F 15, by neither 8; not fully evaluated (cap) 0
+  P0c long edges (per rank rows; a border edge is listed by each rank that holds it): 
+  P0c refused splits: 
+  P0d cells 370912; load bound (largest shift received per rank): {0: 8031, 1: 7834, 2: 12007, 3: 8630, 4: 6534, 5: 9033}
+  Option 1(b): items 21 (O 21/21, edge 0/0, spoke 0/0 gathered), gathered 21, missing anchors 0, anchors on >= 3 ranks 0, cells moved 18, received {0: 18}, largest cluster 95 cells, over the bound none
+  Option 2: items 66, gathered 66; strict-ineligible bad cells gathered 60 of 60; cells moved 1329, received {0: 726, 1: 221, 2: 341, 3: 41}, largest cluster 1897 cells, over the bound none
+==== cyl: mesh=a885a3a89b2b (reference a885a3a89b2b, equal)
+  probe seconds per rank: 29.4, 5.9, 2.7, 0.6, 0.1, 0.1; candidate cap hit on ranks: [0]
+  P0a features (unique per rank) 7117: S 5008, F 1344, O 736, X 29
+  P0b class S: evaluated 4447 of 5008, repaired 131 (rate 0.029); per rung cand/acc: move1 363/9, move1/2 354/9, move1/4 345/6, optimizer 4423/107; refusals: proposal 3872, screen 1275, geometry 15, shape 127, count 65
+  P0b class F: evaluated 1285 of 1344, repaired 141 (rate 0.110); per rung cand/acc: move1 373/18, move1/2 355/15, move1/4 340/7, optimizer 1245/101; refusals: proposal 960, screen 960, geometry 22, shape 177, count 48, b3 5
+  P0a bad cells 1156 (GQC_P2 1156); no border point in any star 392 (187); no own border point 1023 (1022)  [report]
+  P0b bad cells reached: by S 194, only by F 103, by neither 859; not fully evaluated (cap) 389 -> reach counts are lower bounds
+  P0c long edges (per rank rows; a border edge is listed by each rank that holds it): blocked 528, border 26, physical 37, refused 730
+  P0c refused splits: rim_border 278, ('no_spoke', 'local') 1, ('spoke', 'local') 729
+  P0d cells 520454; load bound (largest shift received per rank): {0: 15629, 1: 9030, 2: 7585, 3: 5643, 4: 9726, 5: 11541}
+  Option 1(b): items 729 (O 716/716, edge 13/13, spoke 0/0 gathered), gathered 729, missing anchors 0, anchors on >= 3 ranks 1, cells moved 666, received {0: 547, 1: 119}, largest cluster 502 cells, over the bound none
+  Option 2: items 1169, gathered 1169; strict-ineligible bad cells gathered 764 of 764; cells moved 7938, received {0: 5394, 1: 2047, 2: 420, 3: 77}, largest cluster 6925 cells, over the bound none
+==== go rules (study section 7; worst case of the two targets)
+  today: GO-1a reach: F-only 15 vs half of 23 unreached by S -> True; rate: F 0.3157894736842105 vs half of S 0.10986547085201794 -> True
+  cyl: GO-1a reach: F-only 103 vs half of 962 unreached by S -> False; rate: F 0.10972762645914397 vs half of S 0.02945806161457162 -> True (cap hit: lower bounds)
+  today: GO-1b gathered 21 of 21, over the bound none
+  cyl: GO-1b gathered 729 of 729, over the bound none
+  today: GO-2 strict-ineligible gathered 60 of 60, over the bound none (considered only when the GO-1a rate condition fails)
+  cyl: GO-2 strict-ineligible gathered 764 of 764, over the bound none (considered only when the GO-1a rate condition fails)
+GO-1a (Option 1 (a) prototype): NOT MET
+GO-1b (Option 1 (b) claim round): MET
+GO-2 (Option 2 instead): NOT MET
+GO DECISION: GO-1b
