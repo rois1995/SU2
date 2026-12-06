@@ -94,3 +94,146 @@ Memory peak: 360.0K
 Memory swap peak: 0B
 2026-12-06 22:25:16 END su2-surf1a-g5off-698 rc=1
 2026-12-06 22:25:16 CHAIN DONE rc=21
+2026-12-06 22:31:06 PREFLIGHT (unit none)
+2026-12-06 22:31:07 DRY -c import build_fp3; build_fp3.verify_build(698); print('build698 receipt verified (resume)')
+build698 receipt verified (resume)
+2026-12-06 22:31:12 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json (193 pins, all hold now; change record 69eccb8d226a).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+SURF1A scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order SURF1A_PLAN.md, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-06 22:31:13 DRY run_full.py 698 --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json (193 pins, all hold now; change record 69eccb8d226a).
+SURF1A OFF / CORE: FP2-P3 references authenticated; legacy derivations and generated controllers / restart wrappers checked without starting a solver.
+SURF1A S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+stream seal check passed (sealed; changed, removed, unpinned, five-stream and missing records refused)
+Schedule gate: ZR2 S1 (no closure) fails on all 12 rank-events; the synthetic QC1 sequence passes, 6 broken ones fail; with the PORT1A and SURF1A rows the synthetic stream still passes (event 1/2: PORT1 rows 6, split_tried 42, split_done 18, focus long_marked 60; SURF1 rows 6, tried 36, flipped 24, long 42 -> 18); the QC1 build-696 S1 run passes on every rank-event: yes; the PORT1A build-697 S1 run (PORT1 rows, no SURF1 row) passes: yes. fixedstorage gate: ZR2 S1 108 summary rows in 6 streams, all 4120.
+SURF1A scratch replay ST1 (report): port1_rows=6; split_tried=31; split_done=31; left_physical=0; left_border=0; left_blocked=0; left_refused=0; spoke=0; positivity=0; split_other=0; focus_long_marked=90; surf1_rows=6; sweeps=0; tried=0; flipped=0; refused=0; unresolved_before=0; unresolved_after=0; long_before=0; long_after=0; cells_before=370718; cells_after=370718; seconds_max=0.0135081; refusals={}; surf1_passes=['6']; missing_fields=0
+SURF1A scratch replay SC1 (report): port1_rows=6; split_tried=2704; split_done=1409; left_physical=20; left_border=26; left_blocked=324; left_refused=520; spoke=1295; positivity=0; split_other=0; focus_long_marked=373; surf1_rows=6; sweeps=7; tried=37; flipped=17; refused=20; unresolved_before=52; unresolved_after=30; long_before=37; long_after=20; cells_before=519766; cells_after=519766; seconds_max=0.0937484; refusals={'progress': 3, 'topology': 3, 'entity': 3, 'bad': 3, 'remote_gap': 8}; surf1_passes=['6']; missing_fields=0
+SURF1A scratch replay SC2 (report): port1_rows=6; split_tried=2704; split_done=1409; left_physical=20; left_border=26; left_blocked=324; left_refused=520; spoke=1295; positivity=0; split_other=0; focus_long_marked=373; surf1_rows=6; sweeps=7; tried=37; flipped=17; refused=20; unresolved_before=52; unresolved_after=30; long_before=37; long_after=20; cells_before=519766; cells_after=519766; seconds_max=0.0953728; refusals={'progress': 3, 'topology': 3, 'entity': 3, 'bad': 3, 'remote_gap': 8}; surf1_passes=['6']; missing_fields=0
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; ZR2 (build 693, S reference before QC1): S1 [501.1, 145.9], S2 [507.5, 145.5]; CO2 (build 695, same files as ZR2): S1 [567.9, 161.6], S2 [459.7, 120.8]; QC1 (build 696, S reference before PORT1A): S1 [452.4, 139.8], S2 [487.0, 184.1]; PORT1A (build 697, S reference before SURF1A): S1 [346.4, 120.2], S2 [345.9, 120.8]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+Candidate record: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/accepted_reference_candidate.json exists: False (written only after a passed S2 equal to S1).
+2026-12-06 22:31:22 DRY check_prefix_identity.py --self-check
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+G2: build692 and build693 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build692 and build693 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+G2: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+PORT1A record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PORT1A/controls/build697/prefix_identity.json: passed against QC1 build 696; build 697 is the SURF1A reference.
+2026-12-06 22:31:24 DRY check_no_identity.py --self-check
+SURF1A identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes agree; the QC1 / PORT1A / SURF1A row detector finds the patch rows, the PORT1 row and the SURF1 row; sealed inputs hold; 5 pairs: ['NO', 'PRB2', 'PRB3', 'PRB4', 'WOFF']; the build-697 side reuses run_NO697, run_WOFF697, run_PRB2697, run_PRB3697, run_PRB4697 (digests equal to no_identity.json of PORT1A, no QC1 / PORT1A / SURF1A row).
+2026-12-06 22:31:27 build698 already terminal and verified; not rebuilt
+2026-12-06 22:31:27 START su2-surf1a-fixtures698: python3 -B run_fixtures.py 698
+Running as unit: su2-surf1a-fixtures698.service; invocation ID: f2d70255e2ee4a4682c7402541c651ee
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 33.907s
+CPU time consumed: 20.939s
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-06 22:32:01 END su2-surf1a-fixtures698 rc=0
+2026-12-06 22:32:01 START su2-surf1a-serial698: python3 -B check_serial_fixtures.py 698
+Running as unit: su2-surf1a-serial698.service; invocation ID: 7074fa3019e74cb484535991178467ab
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 13.791s
+CPU time consumed: 11.346s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 22:32:15 END su2-surf1a-serial698 rc=0
+2026-12-06 22:32:15 START su2-surf1a-scoped698: python3 -B run_controls_runtime.py 698
+Running as unit: su2-surf1a-scoped698.service; invocation ID: 610ffeb2090a4afdba3d42adbd428398
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 10.787s
+CPU time consumed: 6.821s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 22:32:26 END su2-surf1a-scoped698 rc=0
+2026-12-06 22:32:26 START su2-surf1a-prefix698: python3 -B check_prefix_identity.py 698
+Running as unit: su2-surf1a-prefix698.service; invocation ID: b785f739706443338f8a90fae4eb7d22
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 578ms
+CPU time consumed: 578ms
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-06 22:32:27 END su2-surf1a-prefix698 rc=0
+2026-12-06 22:32:27 START su2-surf1a-noid698: python3 -B check_no_identity.py 698
+Running as unit: su2-surf1a-noid698.service; invocation ID: b573e5aee9774c1998ebe30fa60f1875
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 22.597s
+CPU time consumed: 17.911s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-06 22:32:49 END su2-surf1a-noid698 rc=0
+2026-12-06 22:32:49 START su2-surf1a-g5off-698: python3 -B run_full.py 698 OFF
+Running as unit: su2-surf1a-g5off-698.service; invocation ID: 9d57090c828c46feb5cd33bd32edb65d
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 39min 22.825s
+CPU time consumed: 3h 38min 51.132s
+Memory peak: 428.0K
+Memory swap peak: 0B
+2026-12-06 23:12:12 END su2-surf1a-g5off-698 rc=0
+2026-12-06 23:12:12 START su2-surf1a-g5core-698: python3 -B run_full.py 698 CORE
+Running as unit: su2-surf1a-g5core-698.service; invocation ID: 6f9245b9f8c144be9876e64665f0f7b6
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 30min 35.547s
+CPU time consumed: 2h 49min 55.165s
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-06 23:42:48 END su2-surf1a-g5core-698 rc=0
+2026-12-06 23:42:48 START su2-surf1a-g5s1-698: python3 -B run_full.py 698 S1
+Running as unit: su2-surf1a-g5s1-698.service; invocation ID: c4f54917ddaf4c0bb7f0c48fed8f56d9
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 11min 54.845s
+CPU time consumed: 1h 3min 24.577s
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-06 23:54:43 END su2-surf1a-g5s1-698 rc=0
+2026-12-06 23:54:43 START su2-surf1a-g5s2-698: python3 -B run_full.py 698 S2
+Running as unit: su2-surf1a-g5s2-698.service; invocation ID: 7be99518ea614bfbb7e85938bbde95c6
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 11min 48.466s
+CPU time consumed: 1h 3min 6.746s
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-07 00:06:31 END su2-surf1a-g5s2-698 rc=0
+2026-12-07 00:06:31 START su2-surf1a-cl13-698: python3 -B run_cl13.py launch
+Running as unit: su2-surf1a-cl13-698.service; invocation ID: 9b0611692f1e456b8a67934048a2d0a0
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 46min 18.655s
+CPU time consumed: 4h 35min 49.119s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-07 00:52:50 END su2-surf1a-cl13-698 rc=0
+2026-12-07 00:53:28 finish_cl13 rc=0: Report only: payloads equal to CL12: True; QC1 schedule on every rank and event: True.
+ok  focused tests: passed, test driver 698 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/fixtures.json)
+ok  serial fixture identity: passed, driver 698 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/serial_fixtures.json)
+ok  scoped standing set: passed, fingerprints, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/step1_scoped.json)
+ok  ZR2 2.3 census: no violation (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/zr2_patch_key_census.json)
+ok  G2/GQ prefix identity: passed, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/prefix_identity.json)
+NO  unchanged-path identity: 5 pairs, driver 698 (A: PORT1A build-697 replays), saved cases unchanged (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/no_identity.json)
+ok  G5 OFF: passed, part OFF, fingerprints, pins, sealed full / restart streams, six files equal to FP2-P3 OFF (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/G5/build698/OFF/case_summary.json)
+ok  G5 CORE: passed, part CORE, fingerprints, pins, sealed full / restart streams, six files equal to FP2-P3 CORE (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/G5/build698/CORE/case_summary.json)
+ok  G5 S1: passed, part S1, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/G5/build698/S1/case_summary.json)
+ok  G5 S2: passed, part S2, fingerprints, pins, payload files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/G5/build698/S2/case_summary.json)
+ok  candidate: equals S1 and S2 files; two distinct runs; receipt digests (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/accepted_reference_candidate.json)
+ok  CL13 launch: build 698 binary, pinned run.cfg and inputs (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/run/launch.json)
+ok  CL13 validation: events 1-4 each, gates 1-7 passed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/run/validation.json)
+ok  CL13 report: CL13: loop run DONE; convergence cap reached on cycles 1, 2, 3, 4 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/reports/CL13_698.json)
+ok  CL13 logs: six complete rank logs rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/reports/CL13_698.json)
+ok  CL13 payloads: payload files of events 1-4 rehashed (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/reports/CL13_698.json)
+ok  CL13 binding: launch and terminal bound, post-run checks (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/CL13/run/binding.json)
+SURF1A reference NOT adopted: a required receipt is missing or not passed.
+2026-12-07 00:53:40 CHAIN DONE rc=20
