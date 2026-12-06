@@ -1,0 +1,304 @@
+BORDER1_STUDY - how the local core can finish its work at rank borders. Read-only design study.
+2026-12-06. Author: Claude. No build, no solver run, no source edit, no commit.
+Tree: branch codex/native-3d-bl, HEAD 8c046db02a (production = PORT1A ef1bfee226); `git status -- Common` shows no change
+to tracked files.
+N = integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115.
+Paths: L = Common/src/adaptation/native_local, R = Common/src/adaptation/native_engine3d/NativeRemeshRun.inc,
+H = Common/include/adaptation/CNativeLocalCore3D.hpp, LAD = N/PORT1/CNativeLocalCore3DLadder.inc (prototype, not in
+production).
+Data: N/progress.md (PORT1A to NIGHT SUMMARY), N/PORT1/results.txt, N/PORT1/PORT1_PLAN.md 2.2-2.4,
+N/PORT1A/ENGINE_BYPASS_SURVEY.txt, N/GQC/analysis.txt and the GQC_P2 rows of N/GQC/run_{today,cyl},
+N/GQA/results.txt, N/GQA/NEAR_STUDY.txt, N/PORT1A/run_PS1 (NATIVE3D_LOCAL_FOCUS/SHIFT/CORE rows).
+New tabulation of the existing GQC_P2 rows: script in the appendix (it reads only; it was run from the scratch folder).
+
+=====================================================================================================================
+0. SHORT ANSWER
+=====================================================================================================================
+- The border does not stop most of the remaining work. The PORT1 ladder rule stops it. That rule refuses a feature
+  when ANY point of its star is a rank-border point. The core does not need this rule for a local change. The core
+  already keeps every border point fixed (Mesh::Check), and the patch step keeps the whole non-physical skin fixed
+  (PatchRepair::Interface). QC1 patches run beside the border today with these two rules (PatchRepair::Frozen).
+- Measured on the hand-over meshes (GQC_P2 rows): a border point sits in a feature STAR for 325 of 924 features
+  (35 %) today and for 5,166 of 16,170 (32 %) on cyl. A border point is a point OF THE FEATURE ITSELF for only
+  21 (2.3 %) today and 1,267 (7.8 %) on cyl. Cells with all 14 features free of own border points:
+  63 of 66 today (95 %), 1,022 of 1,155 cyl (88 %). Cells with all 14 stars free of border points: 6 of 66 and 187
+  of 1,155.
+- Correction: "858 of ~924 features touched a border" (survey 3(ii)) mixes two counts. The ladder counter
+  `ineligible` adds one for every reseed (start and after each commit), so it is not a count of different features.
+  The true start value is 325 of 924 (above).
+- Only some work must really cross the border: a split of an edge whose ring spans two ranks, a split blocked by a
+  ring edge whose ring spans two ranks (CS1 spoke rule), a cavity that grows to a border face (NEAR), and the few
+  features with an own border point. For these, cells must move. The existing focus pull is best effort and has a
+  gap: a point that three or more ranks share sends its mark only to the lowest and the highest rank
+  (FocusBorders step 1, L/CNativeLocalCore3DShift.cpp:365-378), so a middle rank keeps its part of the star.
+- Recommendation: OPTION 1 = "work beside the border, pull only what must cross it": (a) the ladder rule becomes
+  the core's own border rule (border points fixed, skin fixed, no new edge between two border points), no data move;
+  (b) one exact claim pull, before the closure pass, for the small set of work that needs the other side. OPTION 2
+  (the wide star-closure pull, user example A) moves many more cells, has merge and memory risk on cyl, and keeps a
+  rule that the source does not need. Option B (move the cut between passes) is already in the core in its cheap
+  form (Lower/Higher shifts); its strong form is a repartition, which is a load-balance tool, not a border fix.
+- First a print-only probe (P0, section 7). It measures whether the operators still succeed when border points in
+  the star stay fixed. This is the open risk of Option 1: border-free stars did not guarantee success in PORT1 AB
+  (56 of 658 ladder candidates accepted).
+- Border work does not solve lever (2) (original chord edges at the leading edge and tip). Those fail on validity
+  with room in the volume (NEAR_STUDY R2/R3). Only the border-stopped share of the NEAR cavities (32 of 101 on cyl)
+  belongs to this item.
+
+=====================================================================================================================
+1. FACTS (measured, with source)
+=====================================================================================================================
+F1  Pass structure (R:1172-1398, H:47-52). 6 ranks: pass 1 full, shift Lower; pass 2 full, shift Higher; pass 3
+    full, Lower; pass 4 full, Higher; pass 5 patch-only; two focus rounds; pass 6 closure (PORT1A splits ->
+    QualityWork -> PatchWork). Border points are fixed in every pass (points_[p].Free() is false for a border point,
+    L/CNativeLocalCore3DMesh.cpp:110; Check() throws when a fixed point changes, :360-364).
+F2  The Lower/Higher pair moves the cut by about one cell band and back. PS1: each shift sends or receives up to
+    12k cells per rank in 0.34-0.46 s. frozen_in_both (points that are border in both shifts of a pair) = 28-49 per rank.
+F3  The work left falls pass by pass and stays near the cut. PS1 (today), sum over ranks: bad_out per pass
+    1478 / 736 / 390 / 173 / (pass 5: two rank rows interleaved, not summed) / 66; long_left_border 3013 / 415 /
+    227 / 62 / - / 0. Pass seconds 77 / 40 / 24 / 23 / 10 / 9.
+F4  Rank load is not balanced. After pass 1 rank 3 holds 167k of 371k cells, rank 5 holds 17k-27k (PS1 rows).
+F5  Focus rounds (PS1): 0.53-0.58 s each; sent 0-764 cells per rank per round; 1,840 cells over both rounds today,
+    7,113 on cyl (PORT1 results, focus_sent).
+F6  Where the core-bad cells sit at the hand-over (GQC_P2, face-hop distance to the nearest cell with a border
+    point; 5 = farther than 4):
+        today (66):  d0 3, d1 24, d2 21, d3 11, d4 1, d5 6
+        cyl (1155):  d0 133, d1 217, d2 174, d3 147, d4 151, d5 333
+    98 % (today) and 90 % (cyl) have a surface point; 85 % / 32 % have a physical face.
+F7  Feature classes at the hand-over (new tabulation, appendix). A feature = one of the 14 vertex/edge/face keys of a
+    core-bad cell; its star = all cells that hold all its points.
+                                          today          cyl
+        features                            924         16,170
+        star holds a border point           325 (35 %)   5,166 (32 %)
+        feature holds a border point         21 (2.3 %)  1,267 (7.8 %)
+        star > 64 cells                       3            615 (3.8 %)
+        cells: no star with a border point    6 / 66       187 / 1,155
+        cells: no feature with own border    63 / 66     1,022 / 1,155
+F8  PORT1 AB (ladder, strict rule) today: seeds 66, candidates move 239 / optimizer 328 / topology 90, accepted
+    37 / 19 / 0; refusals proposal 353, shape 152, count 54, geometry 43; candidate cap hit on one rank; 222 queue
+    entries left. U 78 -> 48, core survivors 62 -> 32. Cyl: accepted 3 / 6 of 1,219 candidates, cap hit.
+    The engine after its migration: move 101 / 422, optimizer 82 / 97, topology 2 / 112 (survey 2).
+F9  Splits at the closure pass (PORT1A partA rows): today 31 tried, 31 done, left_border 0. Cyl 917 tried,
+    122 done, left: physical 37, border 26, blocked (unresolved points) 534, refused 735 (spoke rule 795 tries).
+F10 CS1 M2: the longer ring edge that blocks a split sits at a rank border in 85-89 % of refusals (pass 1 data).
+    Not measured at the closure pass.
+F11 NEAR: the cavity probe found a cavity for 69 of 101 cyl validity refusals; the others stopped at a rank border.
+
+=====================================================================================================================
+2. WHAT THE BORDER REALLY FORBIDS (source)
+=====================================================================================================================
+A change on one rank keeps the distributed mesh conforming when:
+  B1 it moves or removes no point that another rank also holds (a border point);
+  B2 it keeps every face that another rank also holds (a border face);
+  B3 it makes no new edge that another rank can also hold.
+The core already enforces B1 everywhere (F1). The patch step enforces B2: Interface fixes the old non-physical skin
+(L/CNativeLocalCore3DPatch.cpp:831-860), and a border face is always on the skin of a local region (its other cell is
+remote). Exact positivity of every new cell (Screen) then keeps the volume of the region. B3 exists today only for
+surface flips: FlipEdgeRefusal refuses a new edge whose two ends are border points (H:419-423,
+L/CNativeLocalCore3DPatchRungs.inc:74, :141-142).
+Consequences:
+  - A vertex move of v needs only "v is not a border point". Then every cell that holds v is local (if a remote cell
+    held v, a face through v would be a border face, so v would be a border point).
+  - An edge or face feature whose own points are not border points has a complete local star, by the same argument.
+  - An optimizer or reconnect on such a star may keep border points in the star as fixed points. QC1 patches do this
+    today (PatchRepair::Frozen, L/CNativeLocalCore3DPatch.cpp:651-664).
+  - The ladder rule TouchesBorder (LAD:212-217, used at LAD:287) refuses all of these. It is stricter than B1-B3.
+    Codex PORT1 pass 3 said "keep border points excluded"; the plan applied it to the whole star (PORT1_PLAN
+    2.2.1). B1-B3 need it only for the points that move or vanish and for new edges.
+  - Work that changes a border face or needs the cells on the other side cannot be local: the split of an edge whose
+    ring holds a Border neighbour (EdgeRing, L/CNativeLocalCore3DChanges.cpp:126-140), a surface split refused with
+    Border, a cavity that must grow through a border face, and a feature with an own border point. Only for these
+    must cells move.
+Why the bad cells collect near the cut: the Lower/Higher pair moves the cut by about one band and back (F2), and
+border points are fixed in every pass (F1). Bad cells far from the cut were repaired in passes 1-4 (F3). So the
+survivors sit 1-3 hops from the last cut (F6). This is a selection effect of the pass design, not a lack of
+operators far from the border.
+
+=====================================================================================================================
+3. OPTION 1 (recommended): work beside the border; pull only what must cross it
+=====================================================================================================================
+What changes
+  (a) Eligibility (no data move). In the closure-pass ladder (PORT1 B code, LAD) replace TouchesBorder(star) by:
+      - the feature's own points are not border points (B1 for the moved / removed points);
+      - every border point in the star is a fixed point of the rung (as PatchRepair::Frozen; the move rungs move only
+        the feature vertex, the optimizer gets the border points in frozen_vertices);
+      - B3 for every rung: refuse a proposal with a new edge whose two ends are border points (reuse
+        FlipEdgeRefusal's Border test on the fresh cells' new edges);
+      - the rest of the pipeline stays: Copy -> Relabel -> Interface (B2) -> Screen (exact positivity, remote
+        contact) -> Trial -> ladder decision (PORT1 2.3).
+      Expected reach (F7): cells with every feature eligible 6 -> 63 of 66 today, 187 -> 1,022 of 1,155 cyl (before
+      the 64-cell star bound).
+  (b) Exact claim pull (cells move only for border-crossing work). Before the closure pass, replace or extend the
+      second focus round by one CLAIM round:
+      - Work items: features with an own border point of core-bad cells; long edges whose ring holds a Border
+        neighbour; long edges refused by the spoke rule whose blocking ring edge has such a ring; surface splits
+        refused with Border. Each item names its ANCHOR points: the points whose whole star it needs (the feature
+        points; the edge ends; the blocking edge ends).
+      - Key of an item = (lowest rank that holds an anchor, sorted anchor ids). Deterministic; no clock.
+      - Each rank sends each border anchor with its key to ALL ranks that share the point. (The rendezvous in
+        BorderReplies, L/CNativeLocalCore3DShift.cpp:101-121, already sees all ranks of a point; today it keeps only
+        the first and the last. This removes the three-rank gap.)
+      - Each cell holding a claimed anchor goes to the rank of the smallest key among its anchors; other cells stay.
+        One exchange as in ShiftBorders. Conservation: every owned cell has exactly one destination (as today).
+        In a group of overlapping items the one with the smallest key always gets all its cells; an item that loses a cell stays
+        with the engine (print-only count). No extra exchange is needed for this rule.
+      - A second claim round is not needed for the go rule; one round is enough to measure the gain.
+Cost
+  - Communication: (a) none. (b) about one focus round: one claim exchange plus one cell exchange (F5: ~0.55 s).
+  - Memory: (a) none beyond PORT1 B (its queue and scratch are admitted, PORT1_PLAN 2.5). (b) cells moved = anchor
+    stars of the border work only (today: 3 cells with own border features, 0 border-ring edges; cyl: 133 cells,
+    26 border-ring edges, plus the spoke and NEAR shares). Admission by the existing MemoryBudget.Require and the
+    admitted Exchange.
+  - Time: the ladder runs on more features inside the existing cap (400 candidates per rank and pass). PORT1 AB
+    ladder max 1.8 s today, 2.5-4.1 s cyl.
+Determinism and identity
+  - (a) is rank-local and collective-free; the ladder order is the PORT1 2.4 order. (b) depends only on the mesh and
+    the rank count. Point ids come from IdSequence as now.
+  - Mesh-changing item. Only the QC1 closure branch (patch on, more than one rank, ordinary mode S), behind the
+    PORT1 2.0 flags. Every other path stays byte-identical. Two-run rule and a new S reference.
+Risk
+  - R1 (main, NOT KNOWN): fixed border points in a star may leave too little freedom; the optimizer acceptance was
+    already low on border-free stars (F8: 19 / 328). P0b measures this before any production edit.
+  - R2: B3 must cover every rung. A rung that makes an edge between two border points could make an edge that the
+    other rank also holds. The pass-end checks and the final census stay the gates.
+  - R3: more eligible features fill the 400-candidate cap sooner (cap already hit in AB). The cap stays (no limit
+    change); P0b reports the order effect.
+  - R4: (b) gathers an item only when it wins all its cells; near crowded junctions some items stay with the engine.
+
+=====================================================================================================================
+4. OPTION 2: wide star-closure pull (user example A)
+=====================================================================================================================
+What changes
+  Before the closure pass, each rank marks for every core-bad cell and every blocked long / geometry-bad edge the
+  whole closure that the strict ladder rule needs: all cells of all feature stars AND all cells around every star
+  point (the 2-ring; the strict rule TouchesBorder needs the star points to be non-border). The closure goes to one
+  owner with the claim rule of 3(b) (the min-lower rule of today does not guarantee a gather). The ladder keeps the
+  strict rule.
+Cost
+  - Communication: the 2-ring crosses up to two cell layers on the other rank, so one claim round does not see it;
+    2-3 claim rounds (each grows one ring across ranks) plus one cell exchange.
+  - Memory: per seed the 2-ring holds a few hundred to over a thousand cells (surface vertex stars hold 20-60 cells;
+    615 stars on cyl hold more than 64). Today 66 seeds: estimate 10k-60k cells (NOT KNOWN; one shift moves 8-12k
+    per rank, F2). Cyl 1,155 seeds plus 1,308 long edges near the cut: the closures overlap and merge into large
+    clusters. One cluster goes to one rank: memory peak and load imbalance on top of F4 (NOT KNOWN).
+  - Time: claim rounds ~0.5 s each; the larger merged clusters make the closure pass slower on the receiving rank.
+Determinism and identity: as Option 1 (claim keys, no clock); mesh-changing, closure branch only.
+Risk
+  - Merged clusters: a lost claim leaves the whole item with the engine. Many items on cyl touch each other.
+  - The new cut sits just outside each pulled closure, so the next shell of features is at the border again.
+  - It keeps a rule that the source does not need (section 2), so it pays communication for features that Option 1
+    reaches for free (325 - 21 = 304 features today, about 3,900 on cyl).
+  - It does not solve R1 of Option 1 either: strict border-free stars still had low optimizer acceptance (F8).
+
+=====================================================================================================================
+5. OPTION B (move the cut between passes): why it is not one of the two options
+=====================================================================================================================
+- Its cheap form already runs: four Lower/Higher shifts (F1, F2). They are why the work falls from 1,478 bad cells
+  after pass 1 to 66 at the hand-over (F3). The pair moves the cut one band and back, so the band at the cut and the
+  points in frozen_in_both stay near a cut in every pass.
+- The strong form (new cut planes in some passes, e.g. the engine's free function Repartition,
+  E/EngineOwnership.cpp:346) moves up to half of the cells (engine migration: 219,528 cells, ~8 s with its
+  certificate migration), moves the surface state with them, and breaks the rank-local atlas cache locality (FPB P0:
+  reverse proof 38 s -> 79-116 s when faces left their owner). The last pass still ends at a cut, so B alone cannot
+  reach zero work at the hand-over.
+- B has a separate value: load balance (F4: rank 3 holds 2.7x the mean from pass 1 on). Treat it as its own item
+  (balance at the pass-1 shift), measured on pass seconds, not as the border fix.
+
+=====================================================================================================================
+6. COMPARISON
+=====================================================================================================================
+                          Option 1 (beside + exact claims)        Option 2 (wide 2-ring pull)
+  cells moved             only border-crossing work (small)       2-ring of every seed (large on cyl; NOT KNOWN)
+  collectives             (a) none; (b) one claim + one exchange  2-3 claim rounds + one exchange
+  memory                  existing admission; small               merged clusters on one rank (risk)
+  reach (F7, before ops)  63/66 today, 1,022/1,155 cyl cells      up to 66/66 if every claim wins (NOT KNOWN)
+  determinism             rank-local + claim keys                 claim keys
+  new code                eligibility predicate + B3 test;        claim rounds with ring growth; cluster rule
+                          one claim round (reuses the meeting)
+  main risk               fixed border points limit operators     merges, memory, imbalance, new outer border
+  fixes 3-rank gap        yes (claims to all sharing ranks)       yes (same claim rule)
+Both are mesh-changing in the closure branch only. Neither touches lever (2) (validity of the chord-edge splits).
+
+=====================================================================================================================
+7. PRINT-ONLY PROBE P0 AND GO RULES (measure before rule)
+=====================================================================================================================
+Build: scratch, as the GQC / GQA probes (apply script, never committed). One replay per target (today ~5 min,
+cyl ~8 min). Print-only: both meshes must stay the PORT1A references (today 3ef2a8ae6d40, cyl a885a3a89b2b).
+P0a Feature classes at the closure pass, before the ladder position (rows per rank). For each core-bad cell
+    (positive hinge debt) and each of its 14 features: S = star <= 64 cells and no border point in the star;
+    F = star <= 64, own points not border, border points in the star; O = an own border point; X = star > 64.
+    Cross-check with F7 (today S-cells 6, own-free cells 63).
+P0b Dry ladder. Run the PORT1 B rung list on the S and F features in the PORT1 2.4 queue order, with the Option 1
+    rules (fixed border points, B3), but never Install: every candidate ends in Undo. The dry run uses a private
+    copy of the IdSequence, so it uses no real ids. Print per class: candidates, "would accept" per rung kind, B3
+    refusals, and the cells that have at least one acceptable rung: S-only, F-only, both.
+    Limit: no commit, so later candidates do not see earlier repairs. The probe measures first-step reach only.
+P0c Edge and cavity supports at the closure pass. For each long edge left after Port1Splits: reason (physical,
+    border ring, blocked, spoke); for a spoke refusal: is the blocking ring edge's ring a border ring. Count the
+    shared points with three or more ranks among the anchors (the 3-rank gap).
+P0d Offline claim simulation (offline replay first). At the start of pass 6 each rank writes a gz file: every owned
+    cell (cell id, 4 point ids), its rank, a bad flag, a long-edge flag, and the P0c anchor lists. An offline script
+    joins the six files and simulates exactly the claim rule of 3(b) and the 2-ring claims of Option 2. It prints:
+    items gathered / lost, cells moved per rank, the largest cluster, the predicted strict-eligible cells after
+    Option 2. (today ~371k cells, cyl ~546k: a few MB gz per rank.)
+Go rules (worst case of the two targets; "half" is the PORT1 5.3 rule):
+  GO-1a (Option 1 (a) prototype): the F-only cells of P0b >= half of the core-bad cells that S cannot reach, on both
+        targets; AND the F "would accept" rate >= half of the S rate (fixed border points do not cripple the
+        operators).
+  GO-1b (Option 1 (b)): P0d gathers >= half of the border-crossing items (O features, border-ring edges, spoke
+        blockers at a border ring), and no rank receives more cells than it received in its largest existing shift
+        of the same run (F2: an operation that the run already admits).
+  GO-2 (Option 2 instead): only if GO-1a fails on its rate condition, AND P0d shows that the 2-ring claims make
+        >= half of the strict-ineligible cells strict-eligible within the same per-rank cell bound.
+  NO-GO for all: write the numbers; the border is then not the lever for the operators, and the next study is the
+        operator acceptance itself (F8: refusals proposal / shape).
+Prototype after a GO (as PORT1 5.3): variants 0, V, V, 0 per target. Pass: variant 0 = PORT1A meshes; V runs valid
+and equal; today U <= 39 (half of 78) and core survivors <= half of 62; cyl U <= 8,690, S <= 3,547, H <= 47; mean
+native time of V <= 1.05 x variant 0 (same chain).
+
+=====================================================================================================================
+8. RECOMMENDATION AND ORDER
+=====================================================================================================================
+1. P0 (a-d) in one scratch build, one replay per target. No production edit.
+2. If GO-1a: plan item BORDER1 = PORT1 B ladder with the Option 1 eligibility (a) and B3, closure branch only,
+   Codex direction review, prototype 0,V,V,0.
+3. If GO-1b: add the claim round (b) to the same item or the next one (it also replaces the best-effort marks of
+   QC1 focus round 2 and removes the 3-rank gap).
+4. Keep lever (2) separate: chord-edge validity needs a move of the blocking volume point or a constrained cavity
+   (NEAR_STUDY section 2, R3 / R4); only the border-stopped NEAR cavities join (b).
+5. Option B only as a load-balance item, later, measured on pass seconds.
+
+=====================================================================================================================
+9. ASSUMPTIONS (proven / measured / not known)
+=====================================================================================================================
+Proven in source: B1 holds in every core operation (Free, Check); B2 holds in every patch and ladder rung
+  (Interface); the focus marks reach only the lowest and highest rank of a point; the ladder counter `ineligible`
+  counts reseeds; the Lower/Higher shifts move only the cells that touch the cut.
+Measured: F2-F11; feature classes F7 (hand-over meshes, written back after pass 6; the ladder would see the mesh
+  before its own commits, which differs slightly).
+Not known: (1) operator success on F features with fixed border points (P0b); (2) whether B3 alone covers every
+  edge that another rank can hold for rungs that change physical faces near the border (argument in section 2
+  covers the fixed-skin volume case; the physical case relies on B3 as in the flip rung); (3) cells moved and
+  cluster size for Option 2 (P0d); (4) the spoke-blocker border share at the closure pass (P0c; F10 is pass 1);
+  (5) how many anchors are 3-rank points (P0c).
+
+=====================================================================================================================
+APPENDIX: tabulation script (reads the GQC_P2 rows of N/GQC/run_{today,cyl}; run as python3 -I script.py N)
+=====================================================================================================================
+import sys, re, glob, collections
+for t in ("today", "cyl"):
+    rows = {}
+    for f in glob.glob(sys.argv[1] + f"/GQC/run_{t}/rank_output/1/rank.*/stdout"):
+        for line in open(f, errors="replace"):
+            if "GQC_P2 " not in line: continue
+            d = dict(re.findall(r"(\w+)=(\S+)", line.split("GQC_P2 ", 1)[1]))
+            if d.get("stage") != "0" or not all(k in d for k in ("star_border", "own_border", "oversize", "distance")):
+                continue            # one cyl row is interleaved with another line: 1,155 of 1,156 rows used
+            rows[(d["rank"], d["cell"])] = d
+    c = collections.Counter()
+    for d in rows.values():
+        ob, sb, ov = int(d["own_border"]), int(d["star_border"]), int(d["oversize"])
+        c["cells"] += 1; c["own0"] += ob == 0; c["star0"] += sb == 0
+        c["ob_sum"] += ob; c["sb_sum"] += sb; c["ov_sum"] += ov; c["d%s" % d["distance"]] += 1
+    print(t, dict(sorted(c.items())))
+Output: today cells 66, star0 6, own0 63, sb_sum 325, ob_sum 21, ov_sum 3, d0..d5 = 3 24 21 11 1 6;
+        cyl cells 1155, star0 187, own0 1022, sb_sum 5166, ob_sum 1267, ov_sum 615, d0..d5 = 133 217 174 147 151 333.
