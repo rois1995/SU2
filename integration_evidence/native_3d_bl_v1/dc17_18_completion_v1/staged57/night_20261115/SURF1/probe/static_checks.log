@@ -1,0 +1,11 @@
+py_compile ok
+bash -n ok
+SURF1 probe P0 results (analyse_s1p.py). Rungs: A HEAD split + surface progress, B flip, C side flip + split, D swaps + split; reach = bad cells whose longest-edge chain ends in a split that is not blocked.
+==== today: MISSING run_P0_today_1
+==== cyl: MISSING run_P0_cyl_1
+==== go rule (SURF1 rev 1): on cyl (a) accepted rungs >= half of the long surface edges, (b) reach >= 50 % of the bad cells and above reach_before
+  print-only check: both meshes equal the PORT1A references -> NO; probe errors 0
+Common/include/adaptation/CNativeLocalCore3D.hpp
+Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+Common/src/adaptation/native_local/CNativeLocalCore3DSURF1P0.inc

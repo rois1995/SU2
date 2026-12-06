@@ -1,0 +1,22 @@
+SURF1 probe P0 results (analyse_s1p.py). Rungs: A HEAD split + surface progress, B flip, C side flip + split, D swaps + split; reach = bad cells whose longest-edge chain ends in a split that is not blocked.
+==== today: rc=0 accepted=True seconds=311.61275802200004 mesh=3ef2a8ae6d40 (reference 3ef2a8ae6d40, equal)
+  SUM rows 6 (errors 0); probe seconds max 0.02 sum 0.06
+  totals over ranks and calls: long_surface=0 a_pass=0 a_near=0 a_validity=0 a_outward=0 a_other=0 b_ok=0 c_ok=0 d_ok=0 rung_A=0 rung_B=0 rung_C=0 rung_D=0 rung_none=0 full=0 floor=0 unres_before=0 unres_d1=0 unres_all=0 unres_cons=0 bad=115 bad_nolong=115 blocked_before=0 reach_before=0 reach_d1=0 reach_all=0 reach_cons=0 walks=0 walk_surface=0 walk_interior_ok=0 walk_border=0 printed=0 dropped=0
+  records (one per call and edge): 0; dropped rows 0
+==== cyl: rc=0 accepted=True seconds=428.72224226500003 mesh=a885a3a89b2b (reference a885a3a89b2b, equal)
+  SUM rows 6 (errors 0); probe seconds max 0.04 sum 0.11
+  totals over ranks and calls: long_surface=37 a_pass=5 a_near=21 a_validity=11 a_outward=0 a_other=0 b_ok=17 c_ok=0 d_ok=0 rung_A=4 rung_B=17 rung_C=0 rung_D=0 rung_none=16 full=16 floor=4 unres_before=52 unres_d1=26 unres_all=26 unres_cons=29 bad=1236 bad_nolong=163 blocked_before=335 reach_before=20 reach_d1=471 reach_all=471 reach_cons=415 walks=538 walk_surface=27 walk_interior_ok=1045 walk_border=1 printed=37 dropped=0
+  records (one per call and edge): 37; dropped rows 0
+  rung A (HEAD split) code {'near': 21, 'validity': 11, 'pass': 5}; A_progress=1 33; A_floor=1 4
+  rung B (flip) {'ok': 17, 'entity': 8, 'topology': 9, 'bad': 3}
+  rung C (side flip + split) {'side_topology': 12, 'bad': 1, 'side_entity': 4, 'n/a': 16, 'side_exists': 3, 'side_far': 1}
+  rung D (swaps + split) {'n/a': 26, 'long': 5, 'bad': 4, 'after_progress': 1, 'topology': 1}
+  accepted rung {'B': 17, '-': 16, 'A': 4}; full 16
+  parents: a parent below res 0/37; a split child below res 21/37; the third point of a thin parent projects outside [0,1] on e 0
+  join with LEPP1 P1 (P1 reason, P0 rung-A code, accepted rung): ('near', 'near', '-'): 7, ('near', 'near', 'B'): 14, ('size', 'pass', '-'): 1, ('size', 'pass', 'A'): 4, ('size', 'validity', '-'): 7, ('size', 'validity', 'B'): 1, ('validity', 'validity', '-'): 1, ('validity', 'validity', 'B'): 2
+  P1 surface edges without a P0 row: 0 (of 37)
+==== go rule (SURF1 rev 1): on cyl (a) accepted rungs >= half of the long surface edges, (b) reach >= 50 % of the bad cells and above reach_before
+  print-only check: both meshes equal the PORT1A references -> yes; probe errors 0
+  (a) long surface edges 37: design 1 accepts 21/37 (56.8%), designs 1+2 accept 21/37 (56.8%) -> design 1
+  (b) bad cells 1236 (no long edge 163): reach before 20/1236 (1.6%), after design 1 471/1236 (38.1%), conservative 415/1236 (33.6%) -> NOT MET
+GO (SURF1): NOT MET
