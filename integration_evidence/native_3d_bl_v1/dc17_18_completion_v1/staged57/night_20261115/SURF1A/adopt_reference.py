@@ -20,6 +20,7 @@ from argparse import ArgumentParser
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sys
 
@@ -53,6 +54,16 @@ def pins_hold(record):
     return bool(pins) and all(Path(path).is_file() and sha(path) == digest for path, digest in pins.items())
 
 
+# mpirun --timestamp-output prefixes every flushed piece; a row flushed in two pieces carries a second prefix inside
+# the row (SURF1A gate run 2: PRB2 build 698, rank 1, "NATIVE3D_TIMER_SUMMARY root=remesh<prefix> boundary=final").
+MPIRUN_PREFIX = re.compile(r'[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}<stdout>:')
+
+
+def joined_stream(path):
+    """A rank stream with every mpirun timestamp prefix removed, so a row split by a flush reads as one row."""
+    return MPIRUN_PREFIX.sub('', Path(path).read_text(errors='replace'))
+
+
 def replay_case_holds(case):
     """(Codex QC1 pass 5, blocker 2) A saved replay case of the identity check is unchanged: its launch record, its
     five sealed inputs, its output mesh and its six rank streams."""
@@ -62,7 +73,7 @@ def replay_case_holds(case):
             and all(sha(folder / name) == digest for name, digest in SEALED_INPUTS.items())
             and bool(case['outputs']) and all(sha(folder / name) == digest for name, digest in case['outputs'].items())
             and len(case['streams']) == 6 and all(sha(path) == digest for path, digest in case['streams'].items())
-            and all('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final' in Path(path).read_text(errors='replace')
+            and all('NATIVE3D_TIMER_SUMMARY root=remesh boundary=final' in joined_stream(path)
                     for path in case['streams'])
             # (Codex QC1 pass 14, blocker 3) the acceptance record and the six stderr streams (witness marker)
             and len(case.get('evidence', {})) == 7
