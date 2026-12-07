@@ -1,0 +1,94 @@
+HP1_PLAN - print-only lab probe of the hand-over geometry cells (coordinator order 2026-12-07, after N/SURF1A/NEXT_STUDY.txt).
+SCRATCH: never committed; the chain applies it to a scratch build of the test driver and restores the clean tree.
+N = integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115. Folder: N/SURF1A/hp1.
+
+1. PURPOSE
+NEXT_STUDY.txt could not name one blocking rule per H cell (H = geometry-bad cells of the hand-over census; cyl
+SC1: 28 = 14 / 6 / 8 on ranks 0 / 1 / 2): the counters are per-rank sums of faces. HP1 prints, for each H cell, where it
+is and what the core last did to its face, so the cells can be grouped by one cause.
+
+2. THE PROBE (apply_hp1.py; base = HEAD production = build 698 source ecf24bbce5)
+Switch: options.timings AND SU2_NATIVE_HP1=1 (read once per process, passed to every rank by mpirun -x). No decision
+reads any recorded value; no collective, no travelling field, no timer operation is added; every probe call catches
+its own exceptions. The final mesh must be unchanged (section 5).
+Core (CNativeLocalCore3DSurface.cpp, ...SurfaceFlips.inc), per core pass:
+  S  each SplitSurface refusal, through its `refuse` lambda: the split edge, each parent face (global ids), the step
+     (L = SurfaceLength, D = SurfaceDistance), the reason (SurfaceRefusal), the parent's own smallest altitude over the
+     rule-2 resolution (geometry.Limit()), the smallest child altitude over the resolution that rule 2 evaluated
+     (inf if rule 2 was not reached), the metric-floor flag. The last refusal of each face key in the pass is kept.
+  V  each validity-refused split edge.
+  F  each long surface edge decided by the closure-pass flip sweep: length (core metric), LongEdge, outcome
+     (flipped or the SurfaceFlipRefusal name), sweep.
+  M  each face made by an accepted flip, with the flipped edge.
+Worker (NativeRemeshRun.inc): after each pass, WritePass appends S / V / F / M and the pass mesh's
+  L  long physical edges (core metric length > LongEdge) with the border flags of their ends, and
+  B  rank-border surface points
+  to hp1_core_r<rank>.txt (in the run folder), then clears the records.
+  Columns:  S stage pass step code a b c e0 e1 parent_alt child_alt metric seq | V stage pass step e0 e1 seq |
+            F stage pass sweep e0 e1 length limit outcome seq | M stage pass a b c e0 e1 seq |
+            L stage pass e0 e1 length limit border0 border1 | B stage pass id
+Engine (EngineSelectionCensus.cpp, EngineControl.cpp): until the hand-over rows are printed, MeasureGeometryFace keeps
+  the last measurement of each census-bad physical face (cell id, face ids, facet, marker, error, allowed, face
+  centroid); MeasureGeometryDebt forgets a cell's kept faces before measuring it again. At the first
+  stage=length_collapse_exit row of the process (the hand-over census) one row per kept bad face of each geometry-bad
+  census cell:
+  NATIVE3D_HP1 rank cell face=a,b,c facet marker error allowed ratio fx fy fz (face centroid) cx cy cz (cell centroid)
+  and NATIVE3D_HP1_SUM rank stage_geometry_bad census_bad_cells rows cells_without_face.
+
+3. REGION RULE (analyse_hp1.py, on the face centroid of the cell's worst face)
+ONERA M6 planform: semispan b = 1.1963, root chord c0 = 0.8059, leading-edge sweep 30 deg, trailing-edge sweep 15.8 deg.
+  yc = min(max(y, 0), b);  x_LE = yc tan 30;  x_TE = c0 + yc tan 15.8;  xi = (x - x_LE) / (x_TE - x_LE).
+  tip   if y > b - 0.01;   else LE if xi < 0.05;   TE if xi > 0.95;   other otherwise.
+Border flag: a point of the face is a rank-border surface point (B row) at the last core pass of stage 0 (the closure
+pass), on any rank.
+
+4. ONE CAUSE PER H CELL (analyse_hp1.py `cause`, on the worst face = largest error / allowed; first match)
+  The face has a split refusal in stage 0 (latest pass; the core record of the face key):
+    near and metric floor                         -> near: metric floor
+    near, parent thin (own altitude < 2 x resolution, the near_flat rule) and a validity chord next to it
+                                                  -> near: thin parent beside a validity chord
+    near, parent thin                             -> near: thin parent
+    near, not thin, a validity chord next to it   -> near: thin child beside a validity chord
+    near                                          -> near: thin child
+    any other reason                              -> that reason (validity, entity, ...)
+    "a validity chord next to it": a validity-refused split edge (V, any rank, stage 0) is an edge of the face or shares
+    one point with it.
+  No split record:
+    made by a closure-pass flip (M)               -> no split record: face made by a closure flip
+    a long edge of the face was refused by the flip sweep (F)
+                                                  -> no split record: long edge, flip refused remote_gap | local
+    otherwise                                     -> no split record
+  Reported for every cell beside the cause: the long edges of the face (L rows of the last pass or F rows) with length
+  / limit and flip outcome, the validity-chord relation (edge / touch / no), the made-by-flip flag.
+  Groups are ranked by size; the largest is listed with the evidence of each of its cells.
+
+5. CHAIN (hp1_chain.sh; start: cd N/SURF1A/hp1 && nohup ./hp1_chain.sh >> hp1_chain.log 2>&1 &   or  ./.go_hp1)
+  Guard and preflight as ord1_chain.sh (launch_guard.sh lock, no su2 unit, no other chain, no ninja; build-698 receipt
+  N/SURF1A/build698/build_status.json passed and its binaries in the build folder; HEAD production = its source
+  commit; the D1 fixture inputs; run_SC1 = a667a6c1e267 and run_ST1 = 3ef2a8ae6d40 present).
+  apply -> scratch build of UnitTests/test_driver (ninja -j 3, nice 19) -> copy to compile-tmp/zr_drv/test_driver_hp1
+  -> restore (git checkout + rm the header) -> rebuild SU2_CFD + test_driver, verify the build-698 shas.
+  HC1: cyl replay (sensor QC3/geo/sensor_cyl.bin, inputs = run_SC1) with SU2_NATIVE_HP1=1, about 7 min.
+  HT1: today replay (FP0 case B sensor, inputs = run_ST1) with SU2_NATIVE_HP1=1, about 5 min (--cyl-only omits it).
+  HC0 (only if the HC1 mesh is not a667a6c1e267): cyl replay with the scratch driver and the switch off; HC0 = HC1 means
+  a build difference, HC0 = SC1 means the probe changed the run. The chain fails in both cases.
+  analyse_hp1.py -> results.txt, results.json; hp1_result.json.
+  One owned heavy job at a time: the build (3 workers) and the replays (6 ranks) run one after the other, nice 19.
+
+6. CHECKS (exit 0 only when all hold)
+  HC1 / HT1 valid, run with the switch, mesh = a667a6c1e267 / 3ef2a8ae6d40 (the probe changes nothing);
+  every rank prints NATIVE3D_HP1_SUM with census_bad_cells = stage_geometry_bad = its hand-over H and
+  cells_without_face = 0; core records from all 6 ranks; hand-over H per rank = SC1 / ST1.
+  Reports (no gate): the per-cell table, the groups, the largest group with evidence, time and H / U / S.
+
+7. READINGS USED
+  - "One row per H cell": the engine prints one row per bad face (a cell may have two); the per-cell row is the
+    analysis table (results.txt), which joins the engine row with the core records. The engine cannot join itself:
+    the core records of a face can be on another rank after the border shifts, so they are joined offline by global
+    ids (the GQC precedent).
+  - Region: computed in the analysis from the printed centroid (section 3), not in C++.
+  - Border flag: at the closure pass (where the flips and the remote_gap rule act), from the core's border points.
+  - "The face's last split refusal": the latest stage-0 refusal in which the face was a parent of the split edge.
+  - "Is the parent face thin (the thin-child rule's value)": both are printed: the parent's own smallest altitude over
+    the resolution (thin below 2, as near_flat) and the smallest child altitude over the resolution (rule 2 refuses
+    below 1).

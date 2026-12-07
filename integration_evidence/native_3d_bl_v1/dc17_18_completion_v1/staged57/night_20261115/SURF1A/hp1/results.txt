@@ -1,0 +1,102 @@
+HP1 results (analyse_hp1.py; plan HP1_PLAN.txt).
+
+HC1: accepted=True seconds=392.63136572 final_cells=545708 mesh=a667a6c1e267 env={'SU2_NATIVE_HP1': '1'}
+  hand-over H per rank {0: 14, 1: 6, 2: 8, 3: 0, 4: 0, 5: 0} (sum 28); reference {0: 14, 1: 6, 2: 8, 3: 0, 4: 0, 5: 0}
+  core records: ranks [0, 1, 2, 3, 4, 5], last pass 6, rows {'S': 345, 'V': 92, 'F': 37, 'M': 34, 'L': 482, 'B': 11789}
+HT1: accepted=True seconds=310.01345052 final_cells=371184 mesh=3ef2a8ae6d40 env={'SU2_NATIVE_HP1': '1'}
+  hand-over H per rank {0: 6, 1: 0, 2: 0, 3: 2, 4: 0, 5: 0} (sum 8); reference {0: 6, 1: 0, 2: 0, 3: 2, 4: 0, 5: 0}
+  core records: ranks [0, 1, 2, 3, 4, 5], last pass 6, rows {'S': 455, 'V': 99, 'F': 0, 'M': 0, 'L': 75, 'B': 13801}
+HC0: absent
+
+==== HC1: 28 H cells (one row per cell; worst face)
+
+rank cell        region  xi     y      border ratio  split(reason/step/pass) parent child chord  flipmade long edges (len/limit:flip)                cause
+   0 450257      LE       0.002  0.620      0   4.34 entity/D/4                4.59   1.93 edge          0 2.03:remote_gap 1.41:entity                  entity
+   0 452915      LE       0.001  0.618      0   2.20 entity/D/4                3.31   1.93 touch         0 1.41:entity                                  entity
+   1 652452      LE       0.001  1.109      0   3.58 entity/D/4                3.80   1.43 edge          0 1.82:remote_gap 1.21:progress                entity
+   1 652566      LE       0.002  1.111      0   1.41 entity/D/4                2.17   1.43 touch         0 1.21:progress                                entity
+   0 464231      LE       0.001  0.890      0   1.88 near/D/4                  2.32   0.53 no            0 1.28:topology                                near: thin child
+   0 718877      LE       0.005  0.719      0   1.04 near/D/4                 30.96   0.71 no            0 1.10:bad                                     near: thin child
+   2 696283      tip      0.719  1.205      0   2.00 near/D/4                  2.20   0.56 no            0 1.33:remote_gap                              near: thin child
+   2 696589      tip      0.719  1.205      0   2.00 near/D/4                  2.67   0.56 no            0 1.33:remote_gap                              near: thin child
+   0 410087      LE       0.001  0.890      0   3.77 near/D/4                  3.86   0.53 touch         0 1.86:bad 1.28:topology                       near: thin child beside a validity chord
+   0 665465      LE       0.000  0.454      0   1.42 near/D/4                  3.11   0.77 touch         0 1.14:remote_gap                              near: thin child beside a validity chord
+   2 435885      tip      0.241  1.201      0   6.18 near/D/4                  7.16   0.98 edge          0 2.43:remote_gap 1.71:remote_gap              near: thin child beside a validity chord
+   2 696667      tip      0.242  1.202      0   4.44 near/D/4                  3.67   0.97 edge          0 1.55:entity 1.98:entity                      near: thin child beside a validity chord
+   0 718127      LE       0.000  0.454      0   1.42 near/D/4                  1.62   0.77 no            0 1.14:remote_gap                              near: thin parent
+   0 718163      LE       0.005  0.717      0   1.04 near/D/4                  1.41   0.71 no            0 1.10:bad                                     near: thin parent
+   0 718241      LE       0.000  0.694      0   1.27 near/D/4                  1.44   0.71 no            0 1.03:remote_gap                              near: thin parent
+   0 718259      LE       0.000  0.694      0   1.27 near/D/4                  1.45   0.71 no            0 1.03:remote_gap                              near: thin parent
+   1 654156      tip      0.230  1.209      0   1.54 near/D/4                  1.56   0.75 no            0 1.08:remote_gap                              near: thin parent
+   1 654354      tip      0.230  1.209      0   1.43 near/D/4                  1.58   0.75 no            0 1.08:remote_gap                              near: thin parent
+   2 696097      tip      0.239  1.200      0   2.77 -/-/-                      nan    nan touch         0 1.55:entity                                  no split record: long edge, flip refused local
+   0 383560      LE       0.002  0.621      0   4.29 validity/D/4              6.57   4.52 edge          0 2.03:remote_gap 1.46:topology                validity
+   0 452298      LE       0.001  0.890      0   3.82 validity/D/4              7.08   4.75 edge          0 1.86:bad 1.20:progress                       validity
+   0 452956      LE       0.001  0.619      0   2.27 validity/D/4              7.40   4.52 edge          0 1.46:topology                                validity
+   0 456966      LE       0.002  0.890      0   1.47 validity/D/4              8.76   4.75 edge          0 1.20:progress                                validity
+   1 652536      LE       0.002  1.110      0   1.49 validity/D/4              5.63   3.72 edge          0 1.24:topology                                validity
+   1 652674      LE       0.001  1.109      0   3.34 validity/D/4              5.28   3.72 edge          0 1.82:remote_gap 1.24:topology                validity
+   2 458023      tip      0.242  1.203      0   6.72 validity/D/4              5.37   1.67 edge          0 2.43:remote_gap 1.98:entity                  validity
+   2 696241      tip      0.244  1.205      0   1.63 validity/D/4              2.32   1.02 edge          0 1.11:progress                                validity
+   2 696247      tip      0.243  1.203      0   3.43 validity/D/4              4.14   1.02 edge          0 1.71:remote_gap 1.11:progress                validity
+
+HC1 groups (single cause, ranked):
+    9  validity   regions {'LE': 6, 'tip': 3}
+    6  near: thin parent   regions {'LE': 4, 'tip': 2}
+    4  near: thin child beside a validity chord   regions {'LE': 2, 'tip': 2}
+    4  entity   regions {'LE': 4}
+    4  near: thin child   regions {'LE': 2, 'tip': 2}
+    1  no split record: long edge, flip refused local   regions {'tip': 1}
+
+HC1 largest group: validity (9 of 28); evidence per cell:
+  rank 0 cell 383560 face (4227, 7988, 68769) at (0.3594, 0.6208, 0.0034) LE: error/allowed 4.29, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 6.566731982983176, 'child_altitude': 4.515869704937845, 'metric_floor': 0, 'edge': (4227, 68769)}, validity chord edge, made by flip False, long edges [{'edge': (4227, 7988), 'length_over_limit': 2.0272434963917156, 'long_at_last_pass': True, 'flip': 'remote_gap'}, {'edge': (4227, 68769), 'length_over_limit': 1.4575236000665925, 'long_at_last_pass': True, 'flip': 'topology'}]
+  rank 0 cell 452298 face (4250, 18299, 66689) at (0.5144, 0.8899, -0.0024) LE: error/allowed 3.82, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 7.083279525751745, 'child_altitude': 4.74837106656579, 'metric_floor': 0, 'edge': (18299, 66689)}, validity chord edge, made by flip False, long edges [{'edge': (4250, 18299), 'length_over_limit': 1.8640294108922484, 'long_at_last_pass': True, 'flip': 'bad'}, {'edge': (18299, 66689), 'length_over_limit': 1.1967690582498955, 'long_at_last_pass': True, 'flip': 'progress'}]
+  rank 0 cell 452956 face (4227, 68511, 68769) at (0.3577, 0.6189, 0.0022) LE: error/allowed 2.27, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 7.40014656061204, 'child_altitude': 4.515869704937845, 'metric_floor': 0, 'edge': (4227, 68769)}, validity chord edge, made by flip False, long edges [{'edge': (4227, 68769), 'length_over_limit': 1.4575236000665925, 'long_at_last_pass': True, 'flip': 'topology'}]
+  rank 0 cell 456966 face (18299, 66605, 66689) at (0.5148, 0.8900, -0.0036) LE: error/allowed 1.47, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 8.764551493535231, 'child_altitude': 4.74837106656579, 'metric_floor': 0, 'edge': (18299, 66689)}, validity chord edge, made by flip False, long edges [{'edge': (18299, 66689), 'length_over_limit': 1.1967690582498955, 'long_at_last_pass': True, 'flip': 'progress'}]
+  rank 1 cell 652536 face (18126, 66545, 66653) at (0.6418, 1.1104, -0.0030) LE: error/allowed 1.49, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 5.629522580197643, 'child_altitude': 3.722383019327647, 'metric_floor': 0, 'edge': (18126, 66653)}, validity chord edge, made by flip False, long edges [{'edge': (18126, 66653), 'length_over_limit': 1.2433616461771098, 'long_at_last_pass': True, 'flip': 'topology'}]
+  rank 1 cell 652674 face (4271, 18126, 66653) at (0.6408, 1.1089, -0.0020) LE: error/allowed 3.34, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 5.284374526036404, 'child_altitude': 3.722383019327647, 'metric_floor': 0, 'edge': (18126, 66653)}, validity chord edge, made by flip False, long edges [{'edge': (4271, 18126), 'length_over_limit': 1.8158715538020263, 'long_at_last_pass': True, 'flip': 'remote_gap'}, {'edge': (18126, 66653), 'length_over_limit': 1.2433616461771098, 'long_at_last_pass': True, 'flip': 'topology'}]
+  rank 2 cell 458023 face (4298, 24057, 69462) at (0.8007, 1.2028, 0.0191) tip: error/allowed 6.72, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 5.370943424433428, 'child_altitude': 1.668596469153226, 'metric_floor': 0, 'edge': (4298, 69462)}, validity chord edge, made by flip False, long edges [{'edge': (4298, 24057), 'length_over_limit': 2.4306875337863447, 'long_at_last_pass': True, 'flip': 'remote_gap'}, {'edge': (4298, 69462), 'length_over_limit': 1.9814854113234683, 'long_at_last_pass': True, 'flip': 'entity'}]
+  rank 2 cell 696241 face (24057, 68402, 68408) at (0.8014, 1.2050, 0.0187) tip: error/allowed 1.63, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 2.319464480033163, 'child_altitude': 1.0245323281809766, 'metric_floor': 0, 'edge': (24057, 68408)}, validity chord edge, made by flip False, long edges [{'edge': (24057, 68408), 'length_over_limit': 1.112909617008465, 'long_at_last_pass': True, 'flip': 'progress'}]
+  rank 2 cell 696247 face (24057, 68378, 68408) at (0.8009, 1.2032, 0.0192) tip: error/allowed 3.43, border False, split {'reason': 'validity', 'step': 'D', 'pass': 4, 'parent_altitude': 4.144152912573603, 'child_altitude': 1.0245323281809766, 'metric_floor': 0, 'edge': (24057, 68408)}, validity chord edge, made by flip False, long edges [{'edge': (24057, 68378), 'length_over_limit': 1.714241333127542, 'long_at_last_pass': True, 'flip': 'remote_gap'}, {'edge': (24057, 68408), 'length_over_limit': 1.112909617008465, 'long_at_last_pass': True, 'flip': 'progress'}]
+
+==== HT1: 8 H cells (one row per cell; worst face)
+
+rank cell        region  xi     y      border ratio  split(reason/step/pass) parent child chord  flipmade long edges (len/limit:flip)                cause
+   0 529469      LE       0.002  0.080      0   5.40 near/D/4                  6.49   0.94 edge          0 -                                            near: thin child beside a validity chord
+   0 531491      LE       0.001  0.080      0   2.73 near/D/4                  3.43   0.94 edge          0 -                                            near: thin child beside a validity chord
+   0 529553      LE       0.001  0.144      0   2.54 -/-/-                      nan    nan touch         0 -                                            no split record
+   0 530579      LE       0.000  0.081      0   2.09 -/-/-                      nan    nan touch         0 -                                            no split record
+   0 531035      LE       0.001  0.145      0   2.54 -/-/-                      nan    nan touch         0 -                                            no split record
+   0 531905      LE       0.000  0.145      0   1.27 -/-/-                      nan    nan touch         0 -                                            no split record
+   3 1313060     tip      0.163  1.214      0   1.89 -/-/-                      nan    nan no            0 -                                            no split record
+   3 1313096     tip      0.161  1.214      0   1.89 -/-/-                      nan    nan no            0 -                                            no split record
+
+HT1 groups (single cause, ranked):
+    6  no split record   regions {'LE': 4, 'tip': 2}
+    2  near: thin child beside a validity chord   regions {'LE': 2}
+
+HT1 largest group: no split record (6 of 8); evidence per cell:
+  rank 0 cell 529553 face (4195, 107362, 107368) at (0.0839, 0.1444, 0.0028) LE: error/allowed 2.54, border False, split None, validity chord touch, made by flip False, long edges []
+  rank 0 cell 530579 face (4191, 104014, 107236) at (0.0469, 0.0806, 0.0020) LE: error/allowed 2.09, border False, split None, validity chord touch, made by flip False, long edges []
+  rank 0 cell 531035 face (4195, 104002, 107362) at (0.0839, 0.1446, 0.0022) LE: error/allowed 2.54, border False, split None, validity chord touch, made by flip False, long edges []
+  rank 0 cell 531905 face (4195, 72249, 107368) at (0.0837, 0.1446, 0.0017) LE: error/allowed 1.27, border False, split None, validity chord touch, made by flip False, long edges []
+  rank 3 cell 1313060 face (351349, 352057, 352063) at (0.7646, 1.2136, -0.0052) tip: error/allowed 1.89, border False, split None, validity chord no, made by flip False, long edges []
+  rank 3 cell 1313096 face (351769, 352057, 352063) at (0.7637, 1.2136, -0.0052) tip: error/allowed 1.89, border False, split None, validity chord no, made by flip False, long edges []
+
+Checks:
+  ok   HC1 valid
+  ok   HC1 mesh = reference
+  ok   HC1 run with SU2_NATIVE_HP1=1
+  ok   HC1 HP1 summary on every rank
+  ok   HC1 summary = hand-over H
+  ok   HC1 every H cell has a face row
+  ok   HC1 core records from every rank
+  ok   HC1 hand-over H = reference
+  ok   HT1 valid
+  ok   HT1 mesh = reference
+  ok   HT1 run with SU2_NATIVE_HP1=1
+  ok   HT1 HP1 summary on every rank
+  ok   HT1 summary = hand-over H
+  ok   HT1 every H cell has a face row
+  ok   HT1 core records from every rank
+  ok   HT1 hand-over H = reference

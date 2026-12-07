@@ -1,0 +1,66 @@
+{
+ "analyse_hp1_sha256": "9c2cc875be49836798a01ad26ac7c1b43ff119164b848fee59965c6a0388c213",
+ "analysis_rc": 0,
+ "apply_hp1_sha256": "eadffea98a43e261e1492a0d82f0f3971d4d827c481dda1051340d9fb4b03853",
+ "checks": {
+  "HC1 HP1 summary on every rank": true,
+  "HC1 core records from every rank": true,
+  "HC1 every H cell has a face row": true,
+  "HC1 hand-over H = reference": true,
+  "HC1 mesh = reference": true,
+  "HC1 run with SU2_NATIVE_HP1=1": true,
+  "HC1 summary = hand-over H": true,
+  "HC1 valid": true,
+  "HT1 HP1 summary on every rank": true,
+  "HT1 core records from every rank": true,
+  "HT1 every H cell has a face row": true,
+  "HT1 hand-over H = reference": true,
+  "HT1 mesh = reference": true,
+  "HT1 run with SU2_NATIVE_HP1=1": true,
+  "HT1 summary = hand-over H": true,
+  "HT1 valid": true
+ },
+ "passed": true,
+ "replay_failures": [],
+ "replays": {
+  "HC1": {
+   "launch_sha256": "e59a9298e118d61d3f895b1d7b531ed992a297ebfaad5b603afa24c11ea0e314",
+   "mesh_sha256": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 545708,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 392.63136572,
+    "workers": 6
+   }
+  },
+  "HT1": {
+   "launch_sha256": "18a9bc706c06287259e46aa07d2698a97bd0383a40bdc3222f12a97036890643",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 371184,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 310.01345052,
+    "workers": 6
+   }
+  }
+ },
+ "run_replay_sha256": "dbfff6ccf67a71c20449380760dec4107421aaacaea7c279a2a0e61ce22774fc",
+ "scratch_diff_sha256": "736ef987153a64e1b044b304650fd70871c87dd934a52ff74383f270e19c5659",
+ "scratch_test_driver_sha256": "3d262171e26d50d48fdb0698c642528561a38d9fd975fc511040e210f747c61c",
+ "scratch_tree": [
+  "18acc6433cd26591f983ca5c54362220b8f4598df3aff33968c0bbff86599169  Common/src/adaptation/CNativeEngine3D.cpp",
+  "7534e4ee282ebd2579581ef0a83a46290b16e46663b06f0ad9af000f672b9d16  Common/src/adaptation/CNativeRemesher3D.cpp",
+  "e7cab0a5e1badfb72de7ee55f54afbba446d582cd1e7b6698a5e1743cb229825  Common/src/adaptation/native_engine3d/EngineControl.cpp",
+  "13f43b1367bb26b7c789db93798f45c301156144ff305e5a76a8dfa34c27f040  Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp",
+  "59a2ea7701f5e4428cc08a8111bf61ef70aa9d6345c289ecf6dd31f8436a30c0  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+  "4ee433af9a9a8bdf4b99f21525a351777b2412b0076f921fcf042b30fea44ba7  Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp",
+  "e6e57bf9cc4b9b71733d8c6d77f3c479d21ebf0a3eb7e1ef6dca36f3730cef06  Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc",
+  "690e0843b3bf591c77419244b03ff1ca8e863ebf957c3475d458428ce5bb0933  Common/include/adaptation/CNativeHP1Probe3D.hpp"
+ ]
+}

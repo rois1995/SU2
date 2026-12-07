@@ -1,0 +1,1750 @@
+{
+ "cells": {
+  "HC0": [],
+  "HC1": [
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "383560",
+    "face": [
+     4227,
+     7988,
+     68769
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4227,
+       7988
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 2.0272434963917156,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       4227,
+       68769
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.4575236000665925,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 4.285537219905832,
+    "region": "LE",
+    "split": {
+     "child_altitude": 4.515869704937845,
+     "edge": [
+      4227,
+      68769
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 6.566731982983176,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.3593883511526725,
+    "xi": 0.0015367633334415832,
+    "y": 0.6208202297721052,
+    "z": 0.0034151383866596993
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "410087",
+    "face": [
+     4250,
+     18299,
+     69202
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4250,
+       18299
+      ],
+      "flip": "bad",
+      "length_over_limit": 1.8640294108922484,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       4250,
+       69202
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.275255309200742,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 3.7743675980028653,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.5337370806238713,
+     "edge": [
+      4250,
+      69202
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.8617108902219863,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.5144887160137431,
+    "xi": 0.0014951934506843877,
+    "y": 0.8897118033170829,
+    "z": -0.002951706272202427
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "entity",
+    "cell": "450257",
+    "face": [
+     4227,
+     7988,
+     69118
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4227,
+       7988
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 2.0272434963917156,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       4227,
+       69118
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.4081434272490763,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 4.341047777891064,
+    "region": "LE",
+    "split": {
+     "child_altitude": 1.9283768225361644,
+     "edge": [
+      4227,
+      69118
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 4.58969193308789,
+     "pass": 4,
+     "reason": "entity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.3591428323783919,
+    "xi": 0.0015125301360201368,
+    "y": 0.6204208260483545,
+    "z": 0.0033844420664932394
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "452298",
+    "face": [
+     4250,
+     18299,
+     66689
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4250,
+       18299
+      ],
+      "flip": "bad",
+      "length_over_limit": 1.8640294108922484,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       18299,
+       66689
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.1967690582498955,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 3.8176255794043272,
+    "region": "LE",
+    "split": {
+     "child_altitude": 4.74837106656579,
+     "edge": [
+      18299,
+      66689
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 7.083279525751745,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.5144145793305989,
+    "xi": 0.0011410381052094354,
+    "y": 0.8899172045678839,
+    "z": -0.0023838958925367377
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "entity",
+    "cell": "452915",
+    "face": [
+     4227,
+     68992,
+     69118
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4227,
+       69118
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.4081434272490763,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.19578451463635,
+    "region": "LE",
+    "split": {
+     "child_altitude": 1.9283768225361644,
+     "edge": [
+      4227,
+      69118
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.306464987534903,
+     "pass": 4,
+     "reason": "entity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.35701294749763846,
+    "xi": 0.0006328560510902679,
+    "y": 0.6176804988985891,
+    "z": 0.0020951171127689843
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "452956",
+    "face": [
+     4227,
+     68511,
+     68769
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4227,
+       68769
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.4575236000665925,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.268859867226325,
+    "region": "LE",
+    "split": {
+     "child_altitude": 4.515869704937845,
+     "edge": [
+      4227,
+      68769
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 7.40014656061204,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.35774273263777356,
+    "xi": 0.0006903429803940537,
+    "y": 0.6188828084194714,
+    "z": 0.0021893497001960168
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "456966",
+    "face": [
+     18299,
+     66605,
+     66689
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       18299,
+       66689
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.1967690582498955,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.4657786014712242,
+    "region": "LE",
+    "split": {
+     "child_altitude": 4.74837106656579,
+     "edge": [
+      18299,
+      66689
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 8.764551493535231,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.5147634871624004,
+    "xi": 0.0016719767756563887,
+    "y": 0.8900214170672319,
+    "z": -0.0036162271265667277
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child",
+    "cell": "464231",
+    "face": [
+     4250,
+     69172,
+     69202
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4250,
+       69202
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.275255309200742,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.8807025012969782,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.5337370806238713,
+     "edge": [
+      4250,
+      69202
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 2.3220153119918154,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.5141177683508775,
+    "xi": 0.0006070589238388594,
+    "y": 0.8899061763861275,
+    "z": -0.0018024720317260832
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "665465",
+    "face": [
+     4215,
+     68907,
+     171568
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4215,
+       171568
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.137320202958148,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.423439543190453,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.765637020609353,
+     "edge": [
+      4215,
+      171568
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.1089998039788984,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.2625516403171421,
+    "xi": 0.00043379675731225616,
+    "y": 0.45424773347888264,
+    "z": 0.0018870478175235766
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "718127",
+    "face": [
+     4215,
+     171568,
+     171892
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4215,
+       171568
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.137320202958148,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.423439543190453,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.765637020609353,
+     "edge": [
+      4215,
+      171568
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.621987826311894,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.26241977386616155,
+    "xi": 0.0004254435839356734,
+    "y": 0.4540290118081846,
+    "z": 0.0018697989489775224
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "718163",
+    "face": [
+     18418,
+     171580,
+     171910
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       18418,
+       171580
+      ],
+      "flip": "bad",
+      "length_over_limit": 1.0959626995593548,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.0362886179588873,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.7143392402366091,
+     "edge": [
+      18418,
+      171580
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.4073242756161304,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.4170435357833142,
+    "xi": 0.005065140799209153,
+    "y": 0.7171224136309721,
+    "z": -0.00727191611241957
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "718241",
+    "face": [
+     4233,
+     171604,
+     171958
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4233,
+       171604
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.0313090557725229,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.2688463029315988,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.7118953386096845,
+     "edge": [
+      4233,
+      171604
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.4415821069521793,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.40071764762347123,
+    "xi": 0.0004149407410538624,
+    "y": 0.6936308772895279,
+    "z": -0.0016732742971017247
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "718259",
+    "face": [
+     4233,
+     171604,
+     171970
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4233,
+       171604
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.0313090557725229,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.2688463029315988,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.7118953386096845,
+     "edge": [
+      4233,
+      171604
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.4509796529740906,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.4006798816309182,
+    "xi": 0.00041419819424678235,
+    "y": 0.6935662248939014,
+    "z": -0.001673528931311473
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child",
+    "cell": "718877",
+    "face": [
+     18418,
+     171580,
+     172480
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       18418,
+       171580
+      ],
+      "flip": "bad",
+      "length_over_limit": 1.0959626995593548,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.0362886179588873,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.7143392402366091,
+     "edge": [
+      18418,
+      171580
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 30.95589192413304,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.41794458278529395,
+    "xi": 0.004856788096399013,
+    "y": 0.7189021279431218,
+    "z": -0.007113349584753217
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "entity",
+    "cell": "652452",
+    "face": [
+     4271,
+     18126,
+     69450
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4271,
+       18126
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.8158715538020263,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       18126,
+       69450
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.2078250395774135,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 3.5789984465903473,
+    "region": "LE",
+    "split": {
+     "child_altitude": 1.4341186917058715,
+     "edge": [
+      18126,
+      69450
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.804016141208159,
+     "pass": 4,
+     "reason": "entity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.6409450342932667,
+    "xi": 0.0011099854097126362,
+    "y": 1.109227756933999,
+    "z": -0.0020682917072733674
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "652536",
+    "face": [
+     18126,
+     66545,
+     66653
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       18126,
+       66653
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.2433616461771098,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 1.486147965526602,
+    "region": "LE",
+    "split": {
+     "child_altitude": 3.722383019327647,
+     "edge": [
+      18126,
+      66653
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 5.629522580197643,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.6418378943380957,
+    "xi": 0.0015406396938084396,
+    "y": 1.110417603578463,
+    "z": -0.0030346795602586942
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "entity",
+    "cell": "652566",
+    "face": [
+     18126,
+     69438,
+     69450
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       18126,
+       69450
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.2078250395774135,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 1.4051405490531674,
+    "region": "LE",
+    "split": {
+     "child_altitude": 1.4341186917058715,
+     "edge": [
+      18126,
+      69450
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 2.1671885614709963,
+     "pass": 4,
+     "reason": "entity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.6423708800101282,
+    "xi": 0.0016009630862031448,
+    "y": 1.1112914259625069,
+    "z": -0.00310312234754938
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "652674",
+    "face": [
+     4271,
+     18126,
+     66653
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4271,
+       18126
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.8158715538020263,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       18126,
+       66653
+      ],
+      "flip": "topology",
+      "length_over_limit": 1.2433616461771098,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 3.3368362449127082,
+    "region": "LE",
+    "split": {
+     "child_altitude": 3.722383019327647,
+     "edge": [
+      18126,
+      66653
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 5.284374526036404,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.6407691484519028,
+    "xi": 0.0010950338606498828,
+    "y": 1.1089353645560547,
+    "z": -0.0020449747899008086
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "654156",
+    "face": [
+     24164,
+     66749,
+     143639
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24164,
+       143639
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.0753847168498425,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 1.5407066452127334,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.7545941168165524,
+     "edge": [
+      24164,
+      143639
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.5564329704385333,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.7948316069967695,
+    "xi": 0.22953389100059615,
+    "y": 1.2089127491946885,
+    "z": -0.015860274327688863
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin parent",
+    "cell": "654354",
+    "face": [
+     24164,
+     68396,
+     143639
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24164,
+       143639
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.0753847168498425,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 1,
+    "ratio": 1.43156902461526,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.7545941168165524,
+     "edge": [
+      24164,
+      143639
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 1.5803776539094894,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.7948666916478183,
+    "xi": 0.2296112151612223,
+    "y": 1.2089136216307643,
+    "z": -0.015861753630790086
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "435885",
+    "face": [
+     4298,
+     24057,
+     68378
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4298,
+       24057
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 2.4306875337863447,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       24057,
+       68378
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.714241333127542,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 6.180741544382209,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.9806729593763936,
+     "edge": [
+      24057,
+      68378
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 7.158309110179063,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.8001908644665559,
+    "xi": 0.24134532628760336,
+    "y": 1.201069909012322,
+    "z": 0.01964403832855943
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "458023",
+    "face": [
+     4298,
+     24057,
+     69462
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4298,
+       24057
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 2.4306875337863447,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       4298,
+       69462
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.9814854113234683,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 6.720115483310861,
+    "region": "tip",
+    "split": {
+     "child_altitude": 1.668596469153226,
+     "edge": [
+      4298,
+      69462
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 5.370943424433428,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.800673863445016,
+    "xi": 0.24240982285451304,
+    "y": 1.202831458126328,
+    "z": 0.019103371368853043
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record: long edge, flip refused local",
+    "cell": "696097",
+    "face": [
+     4298,
+     69432,
+     173886
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4298,
+       69432
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.5469434372022013,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 2.771521976382392,
+    "region": "tip",
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.7993036378881887,
+    "xi": 0.23938993986058885,
+    "y": 1.1999619972716193,
+    "z": 0.020135111246461262
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "696241",
+    "face": [
+     24057,
+     68402,
+     68408
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24057,
+       68408
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.112909617008465,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 1.6276264458230403,
+    "region": "tip",
+    "split": {
+     "child_altitude": 1.0245323281809766,
+     "edge": [
+      24057,
+      68408
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 2.319464480033163,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.8013920093153354,
+    "xi": 0.24399256701669023,
+    "y": 1.2049704662857963,
+    "z": 0.018702376069560496
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "validity",
+    "cell": "696247",
+    "face": [
+     24057,
+     68378,
+     68408
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24057,
+       68378
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.714241333127542,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       24057,
+       68408
+      ],
+      "flip": "progress",
+      "length_over_limit": 1.112909617008465,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 3.4285832224131085,
+    "region": "tip",
+    "split": {
+     "child_altitude": 1.0245323281809766,
+     "edge": [
+      24057,
+      68408
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 4.144152912573603,
+     "pass": 4,
+     "reason": "validity",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.8008545482280546,
+    "xi": 0.24280803970344006,
+    "y": 1.2032025583268506,
+    "z": 0.019243235313014865
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child",
+    "cell": "696283",
+    "face": [
+     24258,
+     68372,
+     164814
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24258,
+       68372
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.3250943281671692,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 1.9995364171601142,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.5584966367462958,
+     "edge": [
+      24258,
+      68372
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 2.1956645854813686,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 1.0168559459827728,
+    "xi": 0.718860281243657,
+    "y": 1.2050593642222243,
+    "z": -0.011304069123128752
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child",
+    "cell": "696589",
+    "face": [
+     24258,
+     68354,
+     68372
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       24258,
+       68372
+      ],
+      "flip": "remote_gap",
+      "length_over_limit": 1.3250943281671692,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 1.9995364171601142,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.5584966367462958,
+     "edge": [
+      24258,
+      68372
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 2.6700402362340925,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 1.0168294451957423,
+    "xi": 0.7188018753296229,
+    "y": 1.2049158402622335,
+    "z": -0.01141353527671652
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "696667",
+    "face": [
+     4298,
+     69432,
+     69462
+    ],
+    "long_edges": [
+     {
+      "edge": [
+       4298,
+       69432
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.5469434372022013,
+      "long_at_last_pass": true
+     },
+     {
+      "edge": [
+       4298,
+       69462
+      ],
+      "flip": "entity",
+      "length_over_limit": 1.9814854113234683,
+      "long_at_last_pass": true
+     }
+    ],
+    "made_by_flip": false,
+    "rank": 2,
+    "ratio": 4.443029624435507,
+    "region": "tip",
+    "split": {
+     "child_altitude": 0.9696399676268621,
+     "edge": [
+      4298,
+      69432
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.66580702007736,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.8002960344471562,
+    "xi": 0.24157711369975896,
+    "y": 1.2017182345066646,
+    "z": 0.01961129258022889
+   }
+  ],
+  "HT1": [
+   {
+    "bad_faces": 2,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "529469",
+    "face": [
+     4191,
+     8321,
+     72141
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 5.402357412908544,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.943445326362909,
+     "edge": [
+      4191,
+      72141
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 6.492721985295779,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.047201572497129834,
+    "xi": 0.0015329394002037212,
+    "y": 0.07967803079678815,
+    "z": 0.004251942666921611
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "529553",
+    "face": [
+     4195,
+     107362,
+     107368
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.54066717021019,
+    "region": "LE",
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.08394600580019489,
+    "xi": 0.0007178770218632364,
+    "y": 0.14444956443812254,
+    "z": 0.0027625153849036
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "530579",
+    "face": [
+     4191,
+     104014,
+     107236
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.089356928259613,
+    "region": "LE",
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.04688810999932556,
+    "xi": 0.0004319996417084183,
+    "y": 0.08062733746619809,
+    "z": 0.002002008937026872
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "531035",
+    "face": [
+     4195,
+     104002,
+     107362
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.54066717021019,
+    "region": "LE",
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.08388293927769884,
+    "xi": 0.0005515468527850878,
+    "y": 0.1445602842244497,
+    "z": 0.002236404669429032
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "near: thin child beside a validity chord",
+    "cell": "531491",
+    "face": [
+     4191,
+     72141,
+     88173
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 2.7301220820369005,
+    "region": "LE",
+    "split": {
+     "child_altitude": 0.943445326362909,
+     "edge": [
+      4191,
+      72141
+     ],
+     "metric_floor": 0,
+     "parent_altitude": 3.4344420110545086,
+     "pass": 4,
+     "reason": "near",
+     "step": "D"
+    },
+    "split_multi_rank": false,
+    "validity_chord": "edge",
+    "x": 0.0466443579643445,
+    "xi": 0.0006366130340869776,
+    "y": 0.07992771956143076,
+    "z": 0.0025609030545916613
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "531905",
+    "face": [
+     4195,
+     72249,
+     107368
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 0,
+    "ratio": 1.2683732560310372,
+    "region": "LE",
+    "split_multi_rank": false,
+    "validity_chord": "touch",
+    "x": 0.08372775399460075,
+    "xi": 0.0002935052932848279,
+    "y": 0.14463267629532198,
+    "z": 0.0016629338885279837
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "1313060",
+    "face": [
+     351349,
+     352057,
+     352063
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 3,
+    "ratio": 1.890722880527497,
+    "region": "tip",
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.7645794065474085,
+    "xi": 0.16286011951048712,
+    "y": 1.2136447400439305,
+    "z": -0.005212053549581042
+   },
+   {
+    "bad_faces": 1,
+    "border": false,
+    "cause": "no split record",
+    "cell": "1313096",
+    "face": [
+     351769,
+     352057,
+     352063
+    ],
+    "long_edges": [],
+    "made_by_flip": false,
+    "rank": 3,
+    "ratio": 1.890722880527497,
+    "region": "tip",
+    "split_multi_rank": false,
+    "validity_chord": "no",
+    "x": 0.7637443296945133,
+    "xi": 0.1610196674957713,
+    "y": 1.2135919935785209,
+    "z": -0.005169772300589099
+   }
+  ]
+ },
+ "checks": {
+  "HC1 HP1 summary on every rank": true,
+  "HC1 core records from every rank": true,
+  "HC1 every H cell has a face row": true,
+  "HC1 hand-over H = reference": true,
+  "HC1 mesh = reference": true,
+  "HC1 run with SU2_NATIVE_HP1=1": true,
+  "HC1 summary = hand-over H": true,
+  "HC1 valid": true,
+  "HT1 HP1 summary on every rank": true,
+  "HT1 core records from every rank": true,
+  "HT1 every H cell has a face row": true,
+  "HT1 hand-over H = reference": true,
+  "HT1 mesh = reference": true,
+  "HT1 run with SU2_NATIVE_HP1=1": true,
+  "HT1 summary = hand-over H": true,
+  "HT1 valid": true
+ },
+ "groups": {
+  "HC0": {},
+  "HC1": {
+   "entity": 4,
+   "near: thin child": 4,
+   "near: thin child beside a validity chord": 4,
+   "near: thin parent": 6,
+   "no split record: long edge, flip refused local": 1,
+   "validity": 9
+  },
+  "HT1": {
+   "near: thin child beside a validity chord": 2,
+   "no split record": 6
+  }
+ },
+ "passed": true,
+ "runs": {
+  "HC0": {
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/run_HC0",
+   "label": "HC0",
+   "present": false
+  },
+  "HC1": {
+   "H": {
+    "0": 14,
+    "1": 6,
+    "2": 8,
+    "3": 0,
+    "4": 0,
+    "5": 0
+   },
+   "H_reference": {
+    "0": 14,
+    "1": 6,
+    "2": 8,
+    "3": 0,
+    "4": 0,
+    "5": 0
+   },
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/run_HC1",
+   "core_counts": {
+    "B": 11789,
+    "F": 37,
+    "L": 482,
+    "M": 34,
+    "S": 345,
+    "V": 92
+   },
+   "core_last_pass": 6,
+   "core_ranks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "extra_env": {
+    "SU2_NATIVE_HP1": "1"
+   },
+   "label": "HC1",
+   "mesh": "a667a6c1e2671eb9021c9e225375d02cfe86e3f4a57f63b01d3a7207f15aabb8",
+   "present": true,
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 545708,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 392.63136572,
+    "workers": 6
+   },
+   "summary": {
+    "0": {
+     "cells_without_face": "0",
+     "census_bad_cells": "14",
+     "rank": "0",
+     "rows": "14",
+     "stage_geometry_bad": "14"
+    },
+    "1": {
+     "cells_without_face": "0",
+     "census_bad_cells": "6",
+     "rank": "1",
+     "rows": "6",
+     "stage_geometry_bad": "6"
+    },
+    "2": {
+     "cells_without_face": "0",
+     "census_bad_cells": "8",
+     "rank": "2",
+     "rows": "8",
+     "stage_geometry_bad": "8"
+    },
+    "3": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "3",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    },
+    "4": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "4",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    },
+    "5": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "5",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    }
+   }
+  },
+  "HT1": {
+   "H": {
+    "0": 6,
+    "1": 0,
+    "2": 0,
+    "3": 2,
+    "4": 0,
+    "5": 0
+   },
+   "H_reference": {
+    "0": 6,
+    "1": 0,
+    "2": 0,
+    "3": 2,
+    "4": 0,
+    "5": 0
+   },
+   "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/run_HT1",
+   "core_counts": {
+    "B": 13801,
+    "F": 0,
+    "L": 75,
+    "M": 0,
+    "S": 455,
+    "V": 99
+   },
+   "core_last_pass": 6,
+   "core_ranks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "extra_env": {
+    "SU2_NATIVE_HP1": "1"
+   },
+   "label": "HT1",
+   "mesh": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "present": true,
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 371184,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 310.01345052,
+    "workers": 6
+   },
+   "summary": {
+    "0": {
+     "cells_without_face": "0",
+     "census_bad_cells": "6",
+     "rank": "0",
+     "rows": "7",
+     "stage_geometry_bad": "6"
+    },
+    "1": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "1",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    },
+    "2": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "2",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    },
+    "3": {
+     "cells_without_face": "0",
+     "census_bad_cells": "2",
+     "rank": "3",
+     "rows": "2",
+     "stage_geometry_bad": "2"
+    },
+    "4": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "4",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    },
+    "5": {
+     "cells_without_face": "0",
+     "census_bad_cells": "0",
+     "rank": "5",
+     "rows": "0",
+     "stage_geometry_bad": "0"
+    }
+   }
+  }
+ }
+}

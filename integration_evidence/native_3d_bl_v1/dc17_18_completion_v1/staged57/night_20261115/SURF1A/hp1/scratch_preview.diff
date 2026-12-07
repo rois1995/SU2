@@ -1,0 +1,443 @@
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
++#include "../../../include/adaptation/CNativeHP1Probe3D.hpp"  // HP1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <exception>
+@@ -344,14 +345,29 @@
+ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                                   uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+                                   bool report, std::string* near_row, double metric_floor) {
++  // HP1 probe (print-only, scratch): what the refusal record of this split holds; filled only with the probe on.
++  SU2NativeHP1::SplitTrial hp1_trial;
+   const auto refuse = [&](SurfaceRefusal code) {
+     if (report) ++(stats.*RefusalCount(code));
++    if (SU2NativeHP1::on) SU2NativeHP1::RecordSplit(hp1_trial, static_cast<int>(code), code == SurfaceRefusal::Validity);
+     return code;
+   };
+   edge = ById(edge);
+   auto ring = EdgeRing(edge, seed);
++  if (SU2NativeHP1::on) hp1_trial.edge = SU2NativeHP1::Key2(points_[edge[0]].node.id, points_[edge[1]].node.id);
+   if (ring.border) return refuse(SurfaceRefusal::Border);
+   const auto parents = SurfaceParents(edge, ring);
++  if (SU2NativeHP1::on) try {  // HP1 probe: the parent faces and their own smallest altitude over the resolution
++      for (const auto& parent : parents) {
++        const auto f = OrientedFace(cells_[parent.cell].vertices, parent.face);
++        hp1_trial.faces.push_back(
++            SU2NativeHP1::Key3(points_[f[0]].node.id, points_[f[1]].node.id, points_[f[2]].node.id));
++        hp1_trial.parent_altitude.push_back(
++            SmallestAltitude(points_[f[0]].node.p, points_[f[1]].node.p, points_[f[2]].node.p) / geometry.Limit());
++      }
++    } catch (...) {
++      hp1_trial.faces.resize(hp1_trial.parent_altitude.size());
++    }
+   if (parents.size() != 2) return refuse(SurfaceRefusal::Ineligible);
+   if (!Fits(ring.cells.size(), 2 * ring.cells.size(), cell_limit)) return refuse(SurfaceRefusal::Memory);
+ 
+@@ -403,6 +419,8 @@
+     const Point c = points_[*third].node.p;
+     const double first = SmallestAltitude(a.node.p, point.node.p, c);
+     const double second = SmallestAltitude(point.node.p, b.node.p, c);
++    if (SU2NativeHP1::on)  // HP1 probe (print-only): the smallest child altitude that rule 2 evaluated
++      hp1_trial.child_altitude = std::min({hp1_trial.child_altitude, first / resolution, second / resolution});
+     if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution)
+       return refuse(SurfaceRefusal::Near);
+   }
+@@ -414,6 +432,7 @@
+     // A later collapse or volume edit can still make a short edge, so the final census stays the gate.
+     const auto refuse_metric = [&](SurfaceRefusal code) {
+       if (report) ++stats.d_refused_metric;
++      hp1_trial.metric_floor = 1;  // HP1 probe (print-only): this refusal is the metric floor's
+       return refuse(code);
+     };
+     std::set<Slot> vertices;
+@@ -565,6 +584,7 @@
+ }
+ 
+ void Mesh::SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  SU2NativeHP1::step = SU2NativeHP1::StepLength;  // HP1 probe (print-only): the caller of SplitSurface
+   const auto begin = ReportClock(stats.report);
+   const bool work_list = options_.work_list && options_.memory;
+   std::vector<Edge> deferred;
+@@ -779,6 +799,7 @@
+ }
+ 
+ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  SU2NativeHP1::step = SU2NativeHP1::StepDistance;  // HP1 probe (print-only): the caller of SplitSurface
+   const auto begin = ReportClock(stats.report);
+   const double limit = geometry.Limit();
+   // At smallest principal radius R, the face and chord bounds are l^2/(6 R) and l^2/(4 R).
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
+@@ -299,6 +299,12 @@
+       else
+         trial = Try(candidate.use.edge, candidate.use.cell);
+       if (trial.refusal == SurfaceFlipRefusal::None) {
++        if (SU2NativeHP1::on) {  // HP1 probe (print-only, scratch): the flipped edge and the two faces it makes
++          SU2NativeHP1::RecordFlip(candidate.ids[0], candidate.ids[1], -candidate.order, LongEdge, 0, "flipped", sweep);
++          for (const auto& face : trial.created)
++            SU2NativeHP1::RecordMade(mesh_.points_[face[0]].node.id, mesh_.points_[face[1]].node.id,
++                                     mesh_.points_[face[2]].node.id, SU2NativeHP1::Key2(candidate.ids[0], candidate.ids[1]));
++        }
+         Install(trial);
+         ++flipped;
+         if (report_) {
+@@ -309,6 +315,10 @@
+         continue;
+       }
+       if (report_) ++row_.refusals[static_cast<size_t>(trial.refusal)];
++      if (SU2NativeHP1::on)  // HP1 probe (print-only): the refused long edge, its length, LongEdge and the reason
++        SU2NativeHP1::RecordFlip(candidate.ids[0], candidate.ids[1], -candidate.order, LongEdge,
++                                 static_cast<int>(trial.refusal),
++                                 SurfaceFlipRefusalNames[static_cast<size_t>(trial.refusal)], sweep);
+       refused.insert(candidate.ids);
+     }
+     changed |= flipped > 0;
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1285,6 +1285,7 @@
+         core::Mesh pass_mesh(working, workers.size > 1);
+         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
+         pass_mesh.MarkBorderSurface(meeting);
++        SU2NativeHP1::Begin(report, stage, pass);  // HP1 probe (print-only, scratch): records of this pass
+         if (report) {
+           try {
+             if (surface)
+@@ -1377,6 +1378,10 @@
+         }
+         counts.surface_sink = {};
+         counts.surface_near_sink = {};
++        // HP1 probe (print-only, scratch): this pass's records, the long physical edges and the rank-border surface
++        // points of the pass mesh, appended to hp1_core_r<rank>.txt.
++        if (SU2NativeHP1::on) SU2NativeHP1::WritePass(pass_mesh, workers.rank);
++        SU2NativeHP1::on = false;
+         if (report) {
+           try {
+             std::ostringstream out;
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp
+@@ -10,6 +10,7 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../include/adaptation/CNativeHP1Probe3D.hpp"  // HP1 probe (print-only, scratch)
+ #include "../../include/adaptation/CNativeMetricTransport3D.hpp"
+ #include "../../include/adaptation/CNativeAffineReference.hpp"
+ #include "../../include/adaptation/CNativeRuntimeProfile3D.hpp"
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -24,6 +24,7 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "native_engine3d/EngineQualityStall.hpp"
++#include "../../include/adaptation/CNativeHP1Probe3D.hpp"  // HP1 probe (print-only, scratch)
+ #include <cassert>
+ #include <chrono>
+ #include <cmath>
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+@@ -518,6 +518,8 @@
+ void Selection::MeasureGeometryDebt(const OwnedCell& owned, const BoundaryParameterState* parameters, CellState& row,
+                                     std::map<Edge, long double>& geometry_scores) {
+   const auto& cell = owned.cell;
++  if (timings && SU2NativeHP1::Enabled() && !SU2NativeHP1::handover_printed)  // HP1 probe (print-only)
++    SU2NativeHP1::ForgetCell(cell.id);
+   auto& d = row.debt;
+   if (!geometry.ExtensionComponents().empty()) {
+     const auto faces = Faces(cell);
+@@ -551,6 +553,14 @@
+     d.geometry += excess * excess;
+   } else
+     d.geometry_measured = false;
++  if (timings && SU2NativeHP1::Enabled() && !SU2NativeHP1::handover_printed) try {  // HP1 probe (print-only)
++      const Id facet = owned.physical[slot].facet;
++      SU2NativeHP1::NoteEngineFace(
++          owned.cell.id, SU2NativeHP1::Key3(face[0], face[1], face[2]), facet, int(geometry.Get(facet).marker), error,
++          allowed,
++          {(triangle[0].x + triangle[1].x + triangle[2].x) / 3, (triangle[0].y + triangle[1].y + triangle[2].y) / 3,
++           (triangle[0].z + triangle[1].z + triangle[2].z) / 3});
++    } catch (...) {}
+   if (error <= allowed) return;
+   unsigned type = 0;
+   const Id facet = owned.physical[slot].facet;
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -346,6 +346,48 @@
+ }
+ 
+ // Preserves ordered progress elections, refresh, census, and output.
++// HP1 probe (print-only, scratch; N/SURF1A/hp1/apply_hp1.py): at the hand-over census, one NATIVE3D_HP1 row per kept
++// bad face of each geometry-bad census cell (a cell without a kept face prints face=none) and one NATIVE3D_HP1_SUM row.
++static void HP1PrintHandover(int rank, const Selection& selection, const Owned& working, size_t stage_geometry_bad) {
++  namespace hp1 = SU2NativeHP1;
++  hp1::handover_printed = true;
++  std::ostringstream out;
++  out << std::setprecision(17);
++  size_t cells = 0, rows = 0, without = 0;
++  for (const auto& [id, row] : selection.census.cells) {
++    if (!row.geometry_invalid) continue;
++    ++cells;
++    std::array<double, 3> centre{NAN, NAN, NAN};
++    const auto found = working.find(id);
++    if (found != working.end()) {
++      const auto& v = found->second.cell.v;
++      centre = {(v[0].p.x + v[1].p.x + v[2].p.x + v[3].p.x) / 4, (v[0].p.y + v[1].p.y + v[2].p.y + v[3].p.y) / 4,
++                (v[0].p.z + v[1].p.z + v[2].p.z + v[3].p.z) / 4};
++    }
++    size_t faces = 0;
++    for (auto it = hp1::engine_bad.lower_bound({id, hp1::Ids3{}}); it != hp1::engine_bad.end() && it->first.first == id;
++         ++it) {
++      const auto& ids = it->first.second;
++      const auto& f = it->second;
++      out << "NATIVE3D_HP1 rank=" << rank << " cell=" << id << " face=" << ids[0] << ',' << ids[1] << ',' << ids[2]
++          << " facet=" << f.facet << " marker=" << f.marker << " error=" << f.error << " allowed=" << f.allowed
++          << " ratio=" << f.error / f.allowed << " fx=" << f.centroid[0] << " fy=" << f.centroid[1]
++          << " fz=" << f.centroid[2] << " cx=" << centre[0] << " cy=" << centre[1] << " cz=" << centre[2] << '\n';
++      ++faces;
++      ++rows;
++    }
++    if (!faces) {
++      ++without;
++      out << "NATIVE3D_HP1 rank=" << rank << " cell=" << id << " face=none cx=" << centre[0] << " cy=" << centre[1]
++          << " cz=" << centre[2] << '\n';
++    }
++  }
++  out << "NATIVE3D_HP1_SUM rank=" << rank << " stage_geometry_bad=" << stage_geometry_bad
++      << " census_bad_cells=" << cells << " rows=" << rows << " cells_without_face=" << without << '\n';
++  std::cout << out.str() << std::flush;
++  hp1::engine_bad.clear();
++}
++
+ bool EngineControl::ObserveProgress(EngineContext& context, Owned& working,
+                                     SU2NativeGeometry::AtlasBudget& atlas_budget, const char* stage,
+                                     bool* quality_reported) {
+@@ -419,6 +461,11 @@
+               << " caller_reservation_bytes=" << options.caller_bytes
+               << " native_peak_bytes=" << stats.maximum_work_bytes << '\n';
+     EngineReports::EmitStageRows(context, stage, p, state, atlas_budget);
++    // HP1 probe (print-only, scratch): the geometry-bad cells of the hand-over census, once per process.
++    if (SU2NativeHP1::Enabled() && !SU2NativeHP1::handover_printed && std::strcmp(stage, "length_collapse_exit") == 0)
++      try {
++        HP1PrintHandover(world.rank, selection, working, p.geometry_bad_cells);
++      } catch (...) {}
+   }
+   return NotifyStageObserver(context, stage, working);
+ }
+--- /dev/null
++++ b/Common/include/adaptation/CNativeHP1Probe3D.hpp
+@@ -0,0 +1,211 @@
++/*!
++ * \file CNativeHP1Probe3D.hpp
++ * \brief HP1 print-only probe (scratch; written by N/SURF1A/hp1/apply_hp1.py, removed by hp1_chain.sh, never
++ *        committed). Active only with options.timings and SU2_NATIVE_HP1=1.
++ *        Core side, per pass: the last split refusal of each parent surface face, the validity-refused split edges,
++ *        the outcome of each long surface edge that the flip sweep decided, and the faces that accepted flips made;
++ *        WritePass appends them, with the long physical edges and the rank-border surface points of the pass mesh, to
++ *        hp1_core_r<rank>.txt and clears them.
++ *        Engine side: the last measurement of each census-bad physical face, printed as NATIVE3D_HP1 rows for the
++ *        geometry-bad cells of the hand-over census (the first stage=length_collapse_exit row).
++ *        No decision reads any value of this header; it adds no collective.
++ */
++#pragma once
++#include "CNativeLocalCore3D.hpp"
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <limits>
++#include <map>
++#include <set>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace SU2NativeHP1 {
++using Ids2 = std::array<uint64_t, 2>;
++using Ids3 = std::array<uint64_t, 3>;
++
++/*! SU2_NATIVE_HP1=1, read once per process; mpirun -x passes the same value to every rank. */
++inline bool Enabled() {
++  static const bool enabled = [] {
++    const char* value = std::getenv("SU2_NATIVE_HP1");
++    return value != nullptr && std::string(value) == "1";
++  }();
++  return enabled;
++}
++
++inline Ids2 Key2(uint64_t a, uint64_t b) { return a < b ? Ids2{a, b} : Ids2{b, a}; }
++inline Ids3 Key3(uint64_t a, uint64_t b, uint64_t c) {
++  Ids3 ids{a, b, c};
++  std::sort(ids.begin(), ids.end());
++  return ids;
++}
++
++/*! The surface step that called Mesh::SplitSurface. */
++enum Step : int { StepNone = 0, StepLength = 1, StepDistance = 2 };
++
++/*! What one SplitSurface call knows when it refuses: the split edge, its parent faces (global ids), each parent's own
++ *  smallest altitude over the rule-2 resolution, the smallest child altitude over the resolution that rule 2 evaluated
++ *  (infinity if rule 2 was not reached) and whether the metric floor refused. */
++struct SplitTrial {
++  Ids2 edge{};
++  std::vector<Ids3> faces;
++  std::vector<double> parent_altitude;
++  double child_altitude = std::numeric_limits<double>::infinity();
++  int metric_floor = 0;
++};
++
++struct SplitRecord {
++  int code = -1, step = StepNone, metric_floor = 0;
++  Ids2 edge{};
++  double parent_altitude = NAN, child_altitude = NAN;
++  uint64_t seq = 0;
++};
++
++struct FlipRecord {
++  int outcome = -1;  // the SurfaceFlipRefusal index; 0 (none) = flipped
++  const char* name = "";
++  unsigned sweep = 0;
++  double length = NAN, limit = NAN;
++  uint64_t seq = 0;
++};
++
++struct MadeFace {
++  Ids2 flipped{};  // the long edge whose flip made the face
++  uint64_t seq = 0;
++};
++
++/*! The last measurement of one census-bad physical face of the engine. */
++struct BadFace {
++  uint64_t facet = 0;
++  int marker = -1;
++  double error = NAN, allowed = NAN;
++  std::array<double, 3> centroid{};
++};
++
++inline bool on = false;  // core side: set by the worker for one pass (timings and the switch)
++inline size_t stage = 0;
++inline unsigned pass = 0;
++inline int step = StepNone;
++inline uint64_t seq = 0;  // record order within the process
++inline std::map<Ids3, SplitRecord> splits;   // parent face -> its last split refusal in the pass
++inline std::map<Ids2, SplitRecord> validity;  // split edge -> its last validity refusal in the pass
++inline std::map<Ids2, FlipRecord> flips;     // long surface edge -> its flip outcome in the pass
++inline std::map<Ids3, MadeFace> made;        // faces made by accepted flips in the pass
++inline std::map<std::pair<uint64_t, Ids3>, BadFace> engine_bad;  // engine side: (cell id, face) -> last bad measure
++inline bool handover_printed = false;
++
++inline void Begin(bool report, size_t core_stage, unsigned core_pass) noexcept {
++  on = report && Enabled();
++  stage = core_stage;
++  pass = core_pass;
++  step = StepNone;
++}
++
++inline void RecordSplit(const SplitTrial& trial, int code, bool validity_refusal) noexcept {
++  try {
++    for (size_t i = 0; i < trial.faces.size(); ++i)
++      splits[trial.faces[i]] = {code, step, trial.metric_floor, trial.edge, trial.parent_altitude[i],
++                                trial.child_altitude, ++seq};
++    if (validity_refusal)
++      validity[trial.edge] = {code, step, trial.metric_floor, trial.edge, NAN, trial.child_altitude, ++seq};
++  } catch (...) {}
++}
++
++inline void RecordFlip(uint64_t a, uint64_t b, double length, double limit, int outcome, const char* name,
++                       unsigned sweep) noexcept {
++  try {
++    flips[Key2(a, b)] = {outcome, name, sweep, length, limit, ++seq};
++  } catch (...) {}
++}
++
++inline void RecordMade(uint64_t a, uint64_t b, uint64_t c, Ids2 flipped) noexcept {
++  try {
++    made[Key3(a, b, c)] = {flipped, ++seq};
++  } catch (...) {}
++}
++
++/*! A new geometry measurement of a cell starts from no kept face of that cell id (a stale entry cannot survive). */
++inline void ForgetCell(uint64_t cell) noexcept {
++  try {
++    engine_bad.erase(engine_bad.lower_bound({cell, Ids3{}}), engine_bad.lower_bound({cell + 1, Ids3{}}));
++  } catch (...) {}
++}
++
++/*! The engine census keeps a bad face until the hand-over rows are printed; a later good measurement removes it. */
++inline void NoteEngineFace(uint64_t cell, const Ids3& face, uint64_t facet, int marker, double error, double allowed,
++                           const std::array<double, 3>& centroid) noexcept {
++  try {
++    const auto key = std::make_pair(cell, face);
++    if (error <= allowed)
++      engine_bad.erase(key);
++    else
++      engine_bad[key] = {facet, marker, error, allowed, centroid};
++  } catch (...) {}
++}
++
++/*! Appends this pass's records, the long physical edges (core metric length over LongEdge) and the rank-border
++ *  surface points of the pass mesh to hp1_core_r<rank>.txt, then clears the records. Columns: see HP1_PLAN.txt. */
++inline void WritePass(const SU2NativeLocal3D::Mesh& mesh, int rank) noexcept {
++  namespace core = SU2NativeLocal3D;
++  try {
++    char name[64];
++    std::snprintf(name, sizeof name, "hp1_core_r%d.txt", rank);
++    if (std::FILE* file = std::fopen(name, "a")) {
++      const unsigned long long s = stage;
++      for (const auto& [f, r] : splits)
++        std::fprintf(file, "S %llu %u %d %d %llu %llu %llu %llu %llu %.17g %.17g %d %llu\n", s, pass, r.step, r.code,
++                     (unsigned long long)f[0], (unsigned long long)f[1], (unsigned long long)f[2],
++                     (unsigned long long)r.edge[0], (unsigned long long)r.edge[1], r.parent_altitude,
++                     r.child_altitude, r.metric_floor, (unsigned long long)r.seq);
++      for (const auto& [e, r] : validity)
++        std::fprintf(file, "V %llu %u %d %llu %llu %llu\n", s, pass, r.step, (unsigned long long)e[0],
++                     (unsigned long long)e[1], (unsigned long long)r.seq);
++      for (const auto& [e, r] : flips)
++        std::fprintf(file, "F %llu %u %u %llu %llu %.17g %.17g %s %llu\n", s, pass, r.sweep, (unsigned long long)e[0],
++                     (unsigned long long)e[1], r.length, r.limit, r.name, (unsigned long long)r.seq);
++      for (const auto& [f, r] : made)
++        std::fprintf(file, "M %llu %u %llu %llu %llu %llu %llu %llu\n", s, pass, (unsigned long long)f[0],
++                     (unsigned long long)f[1], (unsigned long long)f[2], (unsigned long long)r.flipped[0],
++                     (unsigned long long)r.flipped[1], (unsigned long long)r.seq);
++      const auto& points = mesh.Points();
++      std::set<Ids2> seen;
++      for (const auto& cell : mesh.Cells()) {
++        if (!cell.live) continue;
++        for (unsigned k = 0; k < 4; ++k) {
++          if (cell.neighbors[k] != core::Physical) continue;
++          std::array<core::Slot, 3> v{};
++          unsigned n = 0;
++          for (unsigned j = 0; j < 4; ++j)
++            if (j != k) v[n++] = cell.vertices[j];
++          for (unsigned i = 0; i < 3; ++i) {
++            const core::Edge edge{v[i], v[(i + 1) % 3]};
++            const auto key = Key2(points[edge[0]].node.id, points[edge[1]].node.id);
++            if (!seen.insert(key).second) continue;
++            double length = NAN;
++            try {
++              length = mesh.Length(edge);
++            } catch (...) {}
++            if (!(length <= core::LongEdge))
++              std::fprintf(file, "L %llu %u %llu %llu %.17g %.17g %d %d\n", s, pass, (unsigned long long)key[0],
++                           (unsigned long long)key[1], length, core::LongEdge, int(points[edge[0]].border),
++                           int(points[edge[1]].border));
++          }
++        }
++      }
++      for (const auto& point : points)
++        if (point.surface && point.border && !point.removed)
++          std::fprintf(file, "B %llu %u %llu\n", s, pass, (unsigned long long)point.node.id);
++      std::fclose(file);
++    }
++  } catch (...) {}
++  splits.clear();
++  validity.clear();
++  flips.clear();
++  made.clear();
++}
++}  // namespace SU2NativeHP1

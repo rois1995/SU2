@@ -1,0 +1,44 @@
+01:19:15 PREFLIGHT load=0.45 0.77 1.59 MemAvailable: 52671496 kB replays: HC1 HT1
+the five replay inputs of both sensors match the D1 fixture digests
+01:19:18 start load=0.45 0.77 1.59 MemAvailable: 52614328 kB
+HP1 applied to /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated: 7 edited files + Common/include/adaptation/CNativeHP1Probe3D.hpp (header sha256 690e0843b3bf591c)
+  Common/src/adaptation/CNativeEngine3D.cpp sha256 18acc6433cd26591
+  Common/src/adaptation/CNativeRemesher3D.cpp sha256 7534e4ee282ebd25
+  Common/src/adaptation/native_engine3d/EngineControl.cpp sha256 e7cab0a5e1badfb7
+  Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp sha256 13f43b1367bb26b7
+  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc sha256 59a2ea7701f5e442
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp sha256 4ee433af9a9a8bdf
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc sha256 e6e57bf9cc4b9b71
+01:19:19 applied: 8 files; diff sha 736ef987153a64e1
+01:20:33 scratch build rc=0
+sources restored clean
+01:21:46 build-698 shas verified
+scratch test_driver 3d262171e26d50d48fdb0698c642528561a38d9fd975fc511040e210f747c61c
+01:21:46 start HC1 load=1.56 1.11 1.59 MemAvailable: 51211740 kB
+01:28:26 HC1 {"accepted":true,"seconds":392.63136572000002,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=6.22
+01:28:26 start HT1 load=6.22 4.89 3.23 MemAvailable: 52669108 kB
+01:33:43 HT1 {"accepted":true,"seconds":310.01345051999999,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=6.23
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/analyse_hp1.py", line 386, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/analyse_hp1.py", line 326, in main
+    checks.update(checks_for(label, run))
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/analyse_hp1.py", line 260, in checks_for
+    c[f'{label} every H cell has a face row'] = all(
+                                                ^^^^
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/hp1/analyse_hp1.py", line 261, in <genexpr>
+    s and int(s['cells_without_face']) == 0 for s in run['summary'].values())
+              ~^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'cells_without_face'
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/usr/lib/python3.12/pathlib.py", line 1029, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1015, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'results.json'
+HP1 FAILED: receipt (writing hp1_result.json)

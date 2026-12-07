@@ -1,0 +1,15 @@
+HP1 applied to /tmp/claude-1000/s/219369985516/scratchpad/hp1dry: 7 edited files + Common/include/adaptation/CNativeHP1Probe3D.hpp (header sha256 690e0843b3bf591c)
+  Common/src/adaptation/CNativeEngine3D.cpp sha256 18acc6433cd26591
+  Common/src/adaptation/CNativeRemesher3D.cpp sha256 7534e4ee282ebd25
+  Common/src/adaptation/native_engine3d/EngineControl.cpp sha256 e7cab0a5e1badfb7
+  Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp sha256 13f43b1367bb26b7
+  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc sha256 59a2ea7701f5e442
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp sha256 4ee433af9a9a8bdf
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc sha256 e6e57bf9cc4b9b71
+3 translation units depend on the 7 edited files
+ok   Common/src/adaptation/CNativeEngine3D.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_CNativeEngine3D.cpp.o)
+ok   Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalCore3DSurface.cpp.o)
+ok   Common/src/adaptation/CNativeRemesher3D.cpp (Common/src/libSU2Common.a.p/adaptation_CNativeRemesher3D.cpp.o)
+rc=0
+eadffea98a43e261e1492a0d82f0f3971d4d827c481dda1051340d9fb4b03853  apply_hp1.py
+b3a727daeb5bd3085ee5bc8d2b909f93bc85b5b266974430b1a3d3c68ed75471  scratch_preview.diff
