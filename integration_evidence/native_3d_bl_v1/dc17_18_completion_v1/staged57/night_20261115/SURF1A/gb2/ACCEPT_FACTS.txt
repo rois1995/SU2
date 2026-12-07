@@ -1,0 +1,90 @@
+ACCEPT_FACTS: source facts for the design "cheap certified accept first" (coordinator order 2026-12-07, after GB2)
+=====================================================================================================================
+Read-only. Source HEAD 847f06fea2 (build-698 production); numbers from GB1 / GB2 (GT1, rank 0). Nothing was run.
+CAR = Common/src/adaptation/CNativeAffineReference.cpp, CBP = Common/src/adaptation/CNativeBoundaryParameters3D.cpp.
+
+1. The direct path
+   Condition (CBP:522). The path is taken when Supports(facet, b) holds for all three corner bindings
+   (MappedFacetReference::Supports, CAR:3900). facet is the canonical facet of the mesh face.
+     binding dimension 0 (reference vertex): the vertex is one of the facet's three vertices;
+     dimension 1 (reference edge): both edge ends are vertices of the facet;
+     dimension 2 (facet interior): b.feature == facet;
+     component mode: the binding touches a facet of the same canonical component.
+   In words: every corner lies on the closure of ONE reference facet.
+   What it computes. MappedFacetReference::SurfaceError(facet, binding, realized) (CAR:3836).
+     flat facet: the maximum over the corners of ErrorBound(binding, corner), the corner's distance to its ideal model
+                 point;
+     curved facet: CubicDeviation(cubic patch of the facet, the parameter boxes of the three corners, the realized flat
+                 triangle). This is a rigorous enclosure of max |flat(t) - patch(t)| over the parameter sub-triangle
+                 spanned by the corners. It is memoized by the exact query (FaceMemo::Query).
+     EntityFaceError then takes max(maximum, result). If the result exceeds the limit, it also queries the union
+     over the one facet and keeps the smaller value (CBP:523-531).
+   Why it is a valid upper bound. Every point flat(t) has the model point patch(t) at distance <= the deviation, so
+   the deviation bounds sup over the face of d(x, model) (mesh to model). Because it measures through a parametric
+   correspondence, it also bounds the other direction for that sub-patch.
+   Why 95 % fail. They are corners on different reference facets of the SAME entity, not different entities.
+   - OnEntityFace (ContainsEntityFace, CBP:439) runs before the bound in CollapseSurface. It requires each corner to be
+     admissible and incident to a facet of the face's entity with the right orientation. A bound call therefore always
+     has all corners on the face's entity.
+   - The union path keeps only candidates of the same entity (CBP:545).
+   - Data: GT1 faces have longest / tolerance of 100 to 1000 (1 to 10 cm). The reference facets are the triangles of
+     the m6.su2 surface, so a coarsened face spans several reference facets.
+   This is an inference from the source plus the size data. GB2 recorded no per-corner bindings. A print-only field
+   would confirm it: for each corner, the binding dimension, its feature, and whether Supports(face.facet) holds.
+
+2. Existing cheap certificates: all are identity-keyed, and none covers a region
+   - Geometry certificates (CNativeGeometryCertificates3D.hpp):
+     Key = FaceKey: canonical facet, facet, entity (body, sheet, marker), marker tolerance bits, and for each corner
+     the exact coordinate bits plus the binding (feature, version, dimension, u, v), sorted.
+     Record = key + origin (StepC / Proof / Commit) + bound. bound is finite only for Proof records (the final proof's
+     magnitude, FP4). StepC records (WithinTolerance, CNativeLocalSurfaceGeometry3D.cpp:961) hold NaN: they store only
+     "Qualified". The census (CBP:2104-2120) skips its exact query on an identical-key hit and returns `maximum` (the
+     affine point error). ReusableProof (FP4) reuses finite Proof bounds of the previous event for identical keys.
+   - Face memo (BoundPhysicalSurface, CAR:2840-2871): key = exact facet list, tolerance bits, purpose word, sorted
+     coordinate bits; value = the query result (a classification value, or a magnitude). The direct memo is keyed by
+     FaceMemo::Query(facet, binding, realized).
+   - The core's WithinTolerance records are the StepC records above.
+   So none can certify a NEW child face: a fan child has new coordinates or a new corner set, hence a new key. None
+   stores a certified region, and the StepC records do not even store the parents' bound values.
+
+3. A cheap valid upper bound from data the call already has
+   Triangle inequality, valid for the one-sided mesh-to-model distance:
+     sup_{x in T} d(x, M) <= sup_{x in T} d(x, S_old) + sup_{y in S_old} d(y, M)
+   where S_old is the old fan of the removed vertex, and T a child face. The children span the same ring as the old fan.
+   Term A, sup d(T, S_old). The core has no rigorous function for it.
+     - ReverseWithin (Collapse.cpp:136) samples the opposite direction (old to new: the removed point, spoke midpoints,
+       old centroids) in double precision. It is a screen, not a bound; its comment says so.
+     - Samples gives 4 point distances to the model, not a bound.
+     - A rigorous term A could use TriangleUnion::Upper(hull) (CAR:859/899), with the few old fan triangles as the
+       target. That class is internal to CAR and not exposed. Upper is conservative: an enclosure in exact interval
+       boxes.
+   Term B, sup d(S_old, M). It is available in exactly two cases:
+     (i)  an old face that is an untouched reference facet: EnvelopeError(facet) (CAR:3828), conservative (the cubic
+          deviation of the flat facet plus the numerical error);
+     (ii) an old face whose corners all support one facet: SurfaceError (direct), conservative.
+     For every other old face the value is not stored. The StepC record keeps no number. The face memo holds the
+     classification value only under the exact union key, and it may have been evicted. Storing it would need a new
+     store: writing a finite bound into Record.bound would let ReusableProof treat StepC records as proof bounds and so
+     change the proof. Certificates are gathered across ranks, so a new field also changes the modeled bytes (R10).
+   Expected tightness. Term A is the geometric gap between two triangulations, of order L * dihedral. At
+   L / tolerance = 100 to 1000, the fan must be flat to about 1e-3 rad, and term B must leave room. This is not
+   measured; a print-only replay of A + B on GT1 faces would size the share of faces that the cheap bound accepts.
+
+4. Decision identity
+   Today: accept a face iff U <= allowed, where U = the classification union bound. U is a valid upper bound but not
+   the true distance. With C = a valid cheap bound and the rule "accept if C <= allowed, else compute U", a decision
+   changes exactly when C <= allowed < U. That is possible, because both bound the true distance but neither bounds
+   the other:
+     - U refuses conservatively at the model-accuracy limit (directed(): "An unproven face is conservatively refused",
+       CAR:3236-3240).
+     - U's lower > tolerance exit measures against the support leaves only: facets of the same entity inside a radius
+       box (CBP:536-545). C via the old faces may reach the model through other facets.
+   On GT1 this can only happen on the calls with U > allowed: 4 of 17800 on rank 0 (c_refused_bound 1 in each of
+   passes 1-4) and 0 on ranks 1-5. A changed decision commits a collapse that is refused today. It also pushes a StepC
+   certificate, which the census then trusts (CBP:2120, the query is skipped). So the mesh trajectory and the census
+   can change. The design cannot claim identical results and needs the mesh-changing rule: all standing gates pass,
+   two runs with the same binary give the same files, and those files become the new reference.
+   It would be identical in fact (not in proof) on a case where C > allowed on every call where U > allowed. That is
+   checkable print-only on the GB2 refused calls before an order.
+   Side effects even where the decisions are the same: fewer union queries lower budget.work and atlas_work (the G3
+   identity row `entry atlas_work`), the face memo gets fewer entries, and the GB1/GB2 site times change.
