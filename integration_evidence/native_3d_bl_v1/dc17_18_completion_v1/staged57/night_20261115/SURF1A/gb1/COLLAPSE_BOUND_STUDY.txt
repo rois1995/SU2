@@ -1,0 +1,121 @@
+COLLAPSE_BOUND_STUDY: the surface/collapse_bound:W cost (coordinator order 2026-12-07, after GB1)
+=================================================================================================
+Read-only. Sources: HEAD 847f06fea2 (build-698 production); GB1 run run_GT1 (Q files, rank streams). Nothing was run.
+All numbers are rank 0 of GT1 unless stated.
+
+1. Source path, from a collapse candidate to WithinTolerance
+   Mesh::CollapseSurface (native_local/CNativeLocalCore3DCollapse.cpp:426-535)
+   a. PrepareSurfaceCollapse for both directions (edge and reversed). Topology, link, size, shape, validity and the
+      other cheap refusals are decided here and need no geometry query (trial.refusal).
+   b. Direction order: lower plan.score first (line 499). A direction with a refusal from (a) is skipped.
+   c. test_geometry(trial) (lines 459-497), in this order, each with std::all_of over the child fan (trial.children):
+        contact (only with outward_collapses)
+        Samples + Limit: 4 sample distances per child face  -> Reason::Distance  (tag collapse_samples)
+        OnEntityFace: binding test per child face             -> Reason::Entity
+        WithinTolerance per child face                        -> Reason::Bound    (tag collapse_bound)
+      std::all_of stops at the first face that fails. The faces are checked in trial.children order. The bound is
+      already the last and most expensive test.
+   d. The first direction that passes is committed. A refused direction resets the step-C certificates and tries the
+      other one.
+   WithinTolerance (CNativeLocalSurfaceGeometry3D.cpp:940)
+     -> state.EntityFaceError(facet, bindings, points, budget, Classify().ForMarker())
+        (CNativeBoundaryParameters3D.cpp:503)
+        direct path: only when every corner binding Supports(facet). It is an analytic SurfaceError, falling back to
+                     a one-facet union query only when that error exceeds the limit.
+        otherwise:   NearbySurfaceFacets(box = corners +- (max corner-to-model distance + limit)), restricted to the
+                     same entity, then g.BoundPhysicalSurface(candidates, Classification).
+     -> MappedFacetReference::BoundPhysicalSurface (CNativeAffineReference.cpp:2772). The face memo key has the exact
+        facet list and the exact coordinates. On a miss it calls QuerySurfaceUnion (2937), which retries with
+        resolution / 4 on RefineSurfaceTarget, then QuerySurfaceUnionAtResolution (2966):
+        - per support facet: the prepared facet for (facet, resolution), cached, built by prepare_facet on a miss;
+        - pieces selected within the tolerance of the face box, giving the scope key;
+        - the scope witness: witness::Close plus a TriangleUnion. This is cached by the scope key, but every new
+          piece set is a miss;
+        - traversal directed(false, forest): a heap by upper bound. Each node takes witness Upper(); a node with
+          upper > tolerance also takes a Distance() at its sample (the lower bound).
+   Does the bound stop at the tolerance? Yes, in both directions, already. Classification has magnitude = false. The
+   traversal returns as soon as lower > tolerance (proven exceeded; it returns initial_upper). A node whose
+   upper <= tolerance is closed without refinement, so the result is "proven met" once every open node is at or below
+   the tolerance. It also stops at the model-accuracy limit (conservative refusal). It never refines to the full
+   magnitude. The magnitude is only computed for Magnitude / ErrorLimit needs, which this caller does not use.
+
+   The cost is in the support path, not in the direct path:
+     not direct      17005 calls  63.3 s  3.72 ms mean (95.5 % of the calls; nearly every one is a memo miss)
+     direct only       776 calls  0.07 s  0.09 ms
+     direct + miss      19 calls  0.13 s
+     hits 6 of 17800; misses 17018; miss seconds 60.57 of 63.5 s; work 44.2 M atlas ops (40.1 M in the misses).
+   The 466 ms tail comes from expensive curved LE pieces, not from big faces:
+     - the top 100 calls take 8.8 s, and 81 of them are LE;
+     - their median longest / tolerance is 97, against 124 for the bulk;
+     - the largest-size bin (>= 1e3) averages 2.1 ms;
+     - work and seconds correlate at only 0.49;
+     - the top 100 cost 7.6 us per atlas op, against 1.2 us for the rest (top 1000: 2.1 us);
+     - the slowest call: 466 ms, 15567 ops, 1 miss, L / tol = 157.
+   So the tail is a high cost per operation: exact arithmetic on cubic LE facets, prepared-facet or scope builds, or
+   both. Depth or piece count alone would raise the operation count instead. The prepared-geometry cache also churns
+   more on rank 0: the hand-over row has cache_evictions = 19057 (1.98 GB) against 6272 (0.84 GB) on rank 3; this
+   count is cumulative.
+   LE holds 28 % of the calls and 60 % of the seconds of this site.
+   The rows cannot split the time into facet build, scope build and traversal for this site. The geometry-stats fields
+   of the stage row are a window that resets at each stage row. In the last window before the hand-over (214 upper
+   calls, other callers) the split was scope build 43 %, traversal 55 %, selection 1 %.
+
+2. Outcome: accepted or refused, and which test
+   The Q rows alone cannot say it: they hold no candidate id and no result. The pass rows answer it in aggregate.
+   NATIVE3D_LOCAL_SURFACE, rank 0:
+     pass 1: 4599 collapses, 15214 bound queries, c_refused_bound = 1, c_refused_distance = 1052,
+             c_refused_validity = 6540
+     pass 2:  687 collapses,  2268 bound queries, c_refused_bound = 1
+   Pass 3 and pass 4 have c_refused_bound = 1 each. Ranks 1-5 have c_refused_bound = 0 in every pass. So 15214 / 4599
+   = 3.3 child faces per committed collapse, and more than 99.9 % of the bound seconds are spent on faces that pass
+   and on candidates that are committed. The cheaper tests (validity in Prepare, samples, entity) already make all
+   the other refusals before the bound runs.
+   Print-only fields that would answer it per call:
+   (i)   in the W record: the returned bound and allowed (bound <= allowed is the outcome of that face), plus a
+         per-CollapseSurface sequence number and the final Reason of that candidate (written at the return of
+         CollapseSurface);
+   (ii)  for the tail: per-call deltas of facet_misses / facet_build_seconds, scope_misses / scope_build_seconds,
+         traversal_seconds, upper_refinements, the support facet count and selected_pieces. They can be read from
+         geometry_stats before and after the call, print-only.
+
+3. Exact changes that keep every decision identical
+   Not useful here:
+   - Cheap tests first and the face order: this is already done (bound last, all_of stops at the first failure). The
+     bound refuses about 1 candidate per pass on rank 0, so a failure-first order saves about 0 s.
+   - Stopping at the tolerance: Classify already stops (section 1).
+   - Enlarging the prepared-geometry cache is not exact: it changes the memory admission inputs.
+   C1 (the one exact candidate): lazy lower bounds in classification, with an exact fallback.
+     Change: in directed(false, ...) with magnitude == false, skip target.Distance() in prepare(). If the traversal
+     ends with every node at or below the tolerance, return `finished` as now. On any other ending (a refusal at the
+     accuracy limit, depth 48, or RefineSurfaceTarget), discard the lazy run and run the present traversal unchanged.
+     The lazy run must print nothing (the unresolved() and NATIVE_SURFACE_REFINE prints) before the fallback.
+     Proof that the result is unchanged (CNativeAffineReference.cpp, directed()):
+     - In Classify, `lower` is read only by `if(!magnitude&&lower>tolerance) return initial_upper` (and by
+       `lower>stop_above`, with stop_above = INF). `upper`, `diameter`, the heap order, the pops and the children do
+       not depend on `lower` when magnitude is false. So up to the first exit, the lazy run makes the same pops as
+       the present one.
+     - If the present run returns `finished` (accepted), it never saw lower > tolerance, so the lazy run returns the
+       same `finished` with the same leaves.
+     - If the present run exits on lower > tolerance, a sample of some node is proven outside the tolerance. The lazy
+       run cannot close every node that holds this sample at or below the tolerance. The reason is the invariant that
+       SurfaceForest::Distance itself states and uses (CNativeAffineReference.cpp:1217): "a rigorous witness upper
+       bound within tolerance makes an outside proof at this sample impossible". The witness is the closed one
+       (witness::Close), not a subset of the support, so the proof rests on this invariant and not on set inclusion.
+       Check that Upper(hull) >= the witness Distance().upper at the node's own sample; Upper bounds the whole hull.
+       Ending otherwise, the fallback returns the present value.
+     So the memo value, the certificate push (Qualified(bound, allowed)) and the decision are identical, and the meshes
+     stay byte-identical.
+     Saving on rank 0: the Distance() calls of the nodes above the tolerance, in the 17018 misses (60.6 s). Their share
+     is not measured. Traversal is about 55 % of a miss in the window above, and Distance is one of the two witness
+     queries of the nodes above the tolerance. Estimate: 5 to 15 s on rank 0 for this site (also less on the other
+     classification callers). Field (ii) would fix the number.
+     Conditions to check before the order:
+     (a) budget.work falls. `entry atlas_work` is in the G3 identity row, so that row needs a stated reading. Every
+         decision that reads budget.work or the atlas work must be checked: a work limit can only be hit later, but
+         the fallback adds work on refused queries. Restore budget.work to its value before the lazy run when the
+         fallback is taken.
+     (b) The memo stores budget.work - before as the entry cost; if eviction ranks by cost, the cache content changes.
+         The values stay identical (a recomputation is deterministic), but the time and work of later queries change.
+   C2 (not found): I found no second change that is exact and also has a sizable saving. The scope witness is built for
+   nearly every query (each child face selects a different piece set). Sharing one witness per collapse fan, or a
+   coarser key, changes Upper() and so can change a decision. That needs the reviewer's design, not an exact rewrite.
