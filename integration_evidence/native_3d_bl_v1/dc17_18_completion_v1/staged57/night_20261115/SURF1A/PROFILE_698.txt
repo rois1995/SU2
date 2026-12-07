@@ -1,0 +1,92 @@
+PROFILE_698 - native time split of the accepted SURF1A S1 run (build 698), read-only study, 2026-12-07
+
+Source: G5/build698/S1/trial1/full698_run1/rank_output/1/rank.{0..5}/stdout (both events in one stream),
+full_workflow_receipt.json (event time = whole_event_seconds_max_rank: 342.240 s / 118.477 s).
+Parsing: all mpirun "<date><stdout>:" prefixes removed, rows split at "NATIVE3D_... rank|root|stage=".
+A TIMER_SUMMARY row closes the TIMER rows before it; event k starts at the k-th "root=metric" summary.
+Phase seconds = sum of the exclusive rows of the phase on a rank, then maximum over ranks. The phases
+are synchronized by collectives (the 6 rank values agree to 0.5 s), so here the phase maxima nearly add up.
+The local core runs inside phase=construction (RunLocalCore, NativeRemeshRun.inc:1153). It is separated by
+time: construction at the hand-over (first remesh boundary length_collapse_exit) minus the engine collapse
+census before that boundary (NATIVE3D_LENGTH pass=collapse elapsed 7.587 / 3.847 s). The rank-0 time stamps
+agree: core 23:44:15 -> 23:47:24 (surface state installed), engine census -> 23:47:32.
+Coverage (smallest rank): 99.62 % / 99.19 %.
+
+1. Time split (seconds, maximum over ranks; share of the event time)
+
+  Stage                                  Event 1            Event 2
+  Preparation (engine setup)            47.15  13.8 %      7.74   6.5 %
+  NEW LOCAL CORE (passes 1-6, shifts,  181.7   53.1 %     87.9   74.2 %
+    focus, surface install)
+  Engine construction (collapse census  19.7    5.8 %      7.3    6.2 %
+    7.6/3.8 + ownership, split stages,
+    construction census after hand-over)
+  Engine quality (windows, cleanup)     34.45  10.1 %      3.66   3.1 %
+  Final proof                           52.17  15.2 %      5.31   4.5 %
+  Transfer                               4.26   1.2 %      3.66   3.1 %
+  Metric normalization (in remesh)       2.07   0.6 %      2.04   1.7 %
+  Sum / event time                     341.5 / 342.24     117.6 / 118.48
+  Outside the event clock (own roots): metric 34.70 / 22.63 (target_composition 34.36 / 22.08);
+  replace 9.18 / 8.42; mesh_output 25.17 / 24.56, of which output|mobility_policy 17.47 / 17.44
+  (the mobility policy is built again to write the reference).
+  Inside the core, the old-engine geometry query is the largest operation:
+  construction|geometry_bound 110.20 s (rank 0) / 62.25 s (rank 4). The other ranks wait at the
+  core collectives: construction|communication up to 95.34 s (rank 4) / 46.30 s (rank 2).
+
+2. Old-engine phases ranked (event 1 + event 2): final proof 57.5; preparation 54.9; quality 38.1;
+   engine construction 27.0; transfer 7.9; metric normalization 4.1.
+
+ #1 Final proof (52.17 / 5.31 s).
+    Operations, event 1, ranks 0..5:
+      final_proof|geometry_bound 16.15 8.88 46.84 6.41 14.73 3.06  (sum 96.1)
+      final_proof|communication  30.43 38.51 0.56 40.64 32.15 44.10 (waiting for rank 2)
+      final_proof|certification  4.8-5.6 on every rank
+    - geometry_bound is the reverse face proof: ProveOwnedFaceReverse -> OwnedFaceReverseBounds
+      (CNativeBoundaryParameters3D.cpp) -> EntityFaceError with SurfaceQueryNeed::Magnitude, once for each
+      wall face of the owned cells. The rows NATIVE3D_M27_QUERY stage=final_proof part=g show it.
+      Rank 2: 3028 queries, 2771 misses, work 17,080,758, 46.8 s (about 17 ms per miss).
+      Rank 0: 5440 queries, 2688 misses, 16.1 s (about 6 ms per miss).
+    - certification is the forward model-to-mesh proof (QueryEntityCertificate, about 5 s on each rank).
+    - Event 1: proof_reused=0 and hit_proof=0 on every rank. Proof bounds are reused (design FP4) only
+      from an earlier event's accepted proof (use_previous needs an old snapshot).
+      Event 2: proof_reused 1765-3309 per rank and the M27 hit rate is 98 %, so geometry_bound is
+      0.63 s or less.
+    - What the core already does: StateSurfaceGeometry::WithinTolerance
+      (CNativeLocalSurfaceGeometry3D.cpp:938) runs EntityFaceError (Classify) on each face that the
+      core certifies. It writes a step-C record for each one. The record keeps no bound (bound = NaN),
+      so the proof cannot use it. SC1 uses these records only in the construction census. Event-1
+      census hits by origin step C, per rank: 3245 2420 1922 2415 1894 2553. The misses were
+      464 409 2123 6594 637 812.
+
+ #2 Preparation (47.15 / 7.74 s). The six ranks do the same work (the work is replicated):
+      mobility_policy 16.59-16.65, geometry_preparation 13.21-13.31, import 7.75-8.70 (16,739 calls),
+      communication 4.09-8.35, census 0.46-2.73.
+    - Event 2 builds neither the mobility policy nor the geometry preparation (0 s); it reuses the
+      event-1 state.
+    - What the core does: it builds no geometry authority and no mobility policy of its own. It reads
+      the engine's BoundaryParameterState. Its own setup costs: the surface state install
+      (LOCAL_SURFACE_STATE seconds_build 4.07 s) and the local arrays (seconds_build 0.04-0.13 s per pass).
+    - So this phase is a one-time setup for each job. The core cannot remove it.
+    - mesh_output builds the mobility policy again for each event (17.5 s, outside the event clock).
+ (#3 quality, 34.45 s: rank 1 works (geometry_bound 12.16, quality_optimization 6.70, communication 5.45);
+    the others wait in join_wait (19-25 s).)
+
+3. Proposal for the final proof (no move, cavity or split; the proof changes no point)
+ - Embed: the step-C writer in WithinTolerance stores the certified bound that it already computes.
+   OwnedFaceReverseBounds then accepts a step-C record with an identical key in the same way as it
+   accepts an FP4 record (ReusableProof). Faces that the core certified and that nobody changed
+   afterwards are not queried again.
+ - Evidence: event 1 proves every face again (proof_reused=0; 46.8 s of Magnitude queries on rank 2,
+   96.1 s summed). The same proof with reuse in event 2 costs at most 0.63 s.
+ - Expected saving: about 20-45 s of the 52 s of event 1 (6-13 % of the event); about 0 in event 2.
+   The saving depends on how many proof faces carry a step-C key.
+ - Risk: meshes and accept / reject should not change. A Classify bound is a certified upper bound that
+   is at most the tolerance, but it is not the converged magnitude. So mesh_to_model, the printed proof
+   bounds and the FP4 records carried to event 2 change their values. Check whether .native_ref contains
+   these values: if it does, the payloads are not identical.
+ - Print-only measurement first (under timings), on the frozen event 1, for each rank:
+   (a) the count of proof faces whose key matches a step-C record, and their query seconds;
+   (b) the Classify / Magnitude gap on those faces;
+   (c) the seconds of each face.
+   (c) also prices the fallback that keeps the files identical: split the proof faces by work, not by
+   owned cells. The ideal split cuts the event-1 maximum from 46.8 s to about 16 s (96.1 / 6).
