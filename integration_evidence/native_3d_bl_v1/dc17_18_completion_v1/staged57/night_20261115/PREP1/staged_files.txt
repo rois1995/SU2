@@ -1,0 +1,11 @@
+# PREP1 staged files: the ONE table of the harness (file name, repository destination folder). Every PREP1 script reads
+# it (bash: staged_files.sh; python: staged.py). All eight are tracked at HEAD; PREP1 adds no production file.
+# It must equal the section 2.6 table of PREP1_PLAN.md (names and destinations); release_steps.sh checks that.
+CNativeAffineReference.hpp Common/include/adaptation
+CNativeBoundaryParameters3D.hpp Common/include/adaptation
+CNativeAffineReference.cpp Common/src/adaptation
+CNativeBoundaryParameters3D.cpp Common/src/adaptation
+CNativeRemesher3D.cpp Common/src/adaptation
+CNativeReferenceIO3D.cpp Common/src/adaptation
+NativeRemeshRun.inc Common/src/adaptation/native_engine3d
+CNativeAffineReference_tests.cpp UnitTests/Common/adaptation

@@ -1,0 +1,35 @@
+SIGINT is used by the debugger.
+Are you sure you want to change it? (y or n) [answered Y; input not from terminal]
+
+This GDB supports auto-downloading debuginfo from the following URLs:
+  <https://debuginfod.ubuntu.com>
+Enable debuginfod for this session? (y or [n]) [answered N; input not from terminal]
+Debuginfod has been disabled.
+To make this setting permanent, add 'set debuginfod enabled off' to .gdbinit.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+[Detaching after fork from child process 3553590]
+[New Thread 0x7ffff75806c0 (LWP 3553593)]
+[New Thread 0x7ffff69ff6c0 (LWP 3553594)]
+
+Thread 1 "test_driver_pre" received signal SIGINT, Interrupt.
+std::__relocate_a_1<std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > > (__alloc=..., __result=<optimized out>, __last=<optimized out>, __first=0x7ffde67c6ff0) at /usr/include/c++/13/bits/stl_uninitialized.h:1105
+1105		std::__relocate_object_a(std::__addressof(*__cur),
+#0  std::__relocate_a_1<std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > > (__alloc=..., __result=<optimized out>, __last=<optimized out>, __first=0x7ffde67c6ff0) at /usr/include/c++/13/bits/stl_uninitialized.h:1105
+#1  std::__relocate_a<std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::pair<unsigned long, std::array<unsigned long, 3ul> >*, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > > (__alloc=..., __result=<optimized out>, __last=<optimized out>, __first=0x7ffde65f7010) at /usr/include/c++/13/bits/stl_uninitialized.h:1147
+#2  std::vector<std::pair<unsigned long, std::array<unsigned long, 3ul> >, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > >::_S_relocate (__alloc=..., __result=<optimized out>, __last=<optimized out>, __first=0x7ffde65f7010) at /usr/include/c++/13/bits/stl_vector.h:509
+#3  std::vector<std::pair<unsigned long, std::array<unsigned long, 3ul> >, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > >::_M_realloc_insert<std::pair<unsigned long, std::array<unsigned long, 3ul> > const&> (this=this@entry=0x7fffffffd2b8, __position={...}) at /usr/include/c++/13/bits/vector.tcc:480
+#4  0x00005555567041e0 in std::vector<std::pair<unsigned long, std::array<unsigned long, 3ul> >, std::allocator<std::pair<unsigned long, std::array<unsigned long, 3ul> > > >::push_back (__x={...}, this=0x7fffffffd2b8) at /usr/include/c++/13/bits/stl_vector.h:1292
+#5  (anonymous namespace)::Prep1Observe (state=..., budget=...) at ../../UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp:3403
+#6  0x00005555567054ac in C_A_T_C_H_T_E_S_T_215 () at /usr/include/c++/13/bits/shared_ptr_base.h:1349
+#7  0x0000555556b79b93 in Catch::RunContext::invokeActiveTestCase (this=this@entry=0x7fffffffdc40) at ../../externals/catch2/catch.hpp:13027
+#8  0x0000555556b92798 in Catch::RunContext::runCurrentTest (this=this@entry=0x7fffffffdc40, redirectedCout="", redirectedCerr="") at ../../externals/catch2/catch.hpp:13000
+#9  0x0000555556b92b2b in Catch::RunContext::runTest (this=this@entry=0x7fffffffdc40, testCase=...) at ../../externals/catch2/catch.hpp:12761
+#10 0x0000555556ba7ee2 in Catch::(anonymous namespace)::TestGroup::execute (this=0x7fffffffdc30) at ../../externals/catch2/catch.hpp:13354
+#11 Catch::Session::runInternal (this=this@entry=0x7fffffffdef0) at ../../externals/catch2/catch.hpp:13564
+#12 0x0000555556ba848e in Catch::Session::run (this=this@entry=0x7fffffffdef0) at ../../externals/catch2/catch.hpp:13520
+#13 0x00005555559f25b6 in Catch::Session::run<char> (argv=<optimized out>, argc=<optimized out>, this=0x7fffffffdef0) at ../../externals/catch2/catch.hpp:13238
+#14 Catch::Session::run<char> (argv=<optimized out>, argc=<optimized out>, this=0x7fffffffdef0) at ../../externals/catch2/catch.hpp:13233
+#15 main (argc=<optimized out>, argv=<optimized out>) at ../../UnitTests/test_driver.cpp:47
+Kill the program being debugged? (y or n) [answered Y; input not from terminal]
+[Inferior 1 (process 3553587) killed]

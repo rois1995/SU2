@@ -1,0 +1,15 @@
+manifest reviews/staged_code_scratch1.sha256 pinned: sha256 221fe21bebdf9da9081efdddc6f53f5bd95594b717e3ea17280e65bd8a31d9e2
+03:37:16 PREFLIGHT load=0.19 0.54 0.98 MemAvailable: 52901384 kB
+the five replay inputs of both sensors match the D1 fixture digests
+expected meshes: today 3ef2a8ae6d40 cyl a667a6c1e267 (identity, no cyl rule)
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+03:37:20 start load=0.19 0.54 0.98 MemAvailable: 52691908 kB
+03:37:20 the 8 copied sources match the pinned manifest
+03:46:18 scratch build rc=0
+sources restored clean
+03:55:18 build-698 shas verified
+scratch test_driver 954e533fc9bc6a19623c8d083fc553f6d8301cca58945302e008d57c60ba5312
+03:55:22 TEST n=1 [NativePrep1]  rc=0 All tests passed (52 assertions in 3 test cases)
+03:55:24 TEST n=m1 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (7 assertions in 1 test case)
+03:55:25 TEST n=2 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (9 assertions in 1 test case)
+03:55:26 TEST n=4 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (9 assertions in 1 test case)
