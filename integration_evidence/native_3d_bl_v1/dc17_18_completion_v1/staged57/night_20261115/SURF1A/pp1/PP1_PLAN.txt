@@ -1,0 +1,96 @@
+PP1 lab probe: the mesh-output policy rebuild (P1) and the split of the replicated preparation (P2)
+====================================================================================================
+Coordinator order 2026-12-07, after N/SURF1A/PREP_STUDY.txt. SCRATCH probe on HEAD production (= the build-698 source).
+Print-only: it is active only with SU2_NATIVE_PP1=1 AND options.timings (Arm(control.timings) in the remesh session).
+No decision reads a value of the probe. It adds no collective, no timer operation and no field to a travelling row.
+Its own digest and comparison work is timed as probe_s.
+
+1. Questions
+   P1  a. Is the event-1 policy recorded in the memo? (within_time at CNativeBoundaryParameters3D.cpp:797)
+       b. Is the event authority object alive at mesh output? (the memo keeps a weak pointer)
+       c. At output: the content digest of the reread authority against the event authority; whether a cached policy
+          with equal content exists that matches angle, roles and the FP environment; whether the rebuilt policy equals
+          the cached one byte for byte (and the persisted one).
+       d. The seconds of the output rebuild on rank 0.
+   P2  a. mobility_policy (16.6 s) split into setup, edge loop, corners, union-find, hash and the rest of the build,
+          plus WithMobilityPolicy's coverage and copy and the rest of PrepareMobility.
+       b. geometry_preparation (13.2 s) split into copy, trace resolve, trace normalize, faces and features, on every
+          rank.
+       c. Per rank: the edge-loop count, its bisection steps and seconds, and its seconds in 24 equal index blocks.
+          The analysis gives the saving of a split into 6 contiguous ranges: loop seconds minus the largest group of 4
+          blocks. It does the same for the trace loop and the face loop.
+
+2. Probe points (apply_pp1.py; header CNativePP1Probe3D.hpp = pp1_header.hpp)
+   CNativeAffineReference.cpp
+     BuildMobilityPolicy: marks after setup, the edge loop, corners, union-find and hash; Edge(e) blocks; steps +=
+     edge_work. One PP1_B row per call, with:
+       - context: prepare = WithMobilityPolicy; decode = the constructor with a persisted policy;
+       - at_output;
+       - the content digest. This is FNV over the version, the facets (id, marker, corner ids and binary64
+         coordinates), the cubic nets, the affine authorities and the mapping errors.
+   CNativeBoundaryParameters3D.cpp
+     WithMobilityPolicy: one PP1_W row with build, coverage and copy seconds, deadline (within_time set), recorded,
+     memo_has_object after the record, work, and coverage faces.
+     Constructor with a persisted policy: one PP1_M row per lookup.
+       - Before the lookup, the memo view: live and expired owners, entries, owner_found, other owners with an equal
+         content digest, their entries that match angle, roles and the FP environment (PolicyMemoEntry::Matches), the
+         memo owner at the output authority's address and its entries, and the entries whose encoded bytes equal the
+         persisted policy.
+       - After a rebuild: the entries equal to the rebuilt bytes, and rebuilt = persisted.
+       - The view reads the memo under its mutex and never changes it (no PruneExpired).
+     WithEntityGeometry: one PP1_E row: copy, resolve and normalize laps per edge, the face loop, ValidateEntityFeatures,
+     24 blocks of the trace loop and of the face loop, and the counts of traces, chains and faces.
+   CNativeRemesher3D.cpp
+     PrepareMobility: one PP1_P row per call (full = reached WithParameterState; total).
+   NativeRemeshRun.inc
+     Arm(control.timings) before the first PrepareMobility of each event.
+   CNativeReferenceIO3D.cpp
+     EncodeReference: one PP1_O row: the output authority (&Parameters()->Geometry()), whether the probe registered
+     that object and it is alive, encode seconds and validation-decode seconds.
+     While the validation decode runs, output_object is set, so its M and B rows are the output rows.
+   Event-time lookups (FromPayload / Rebind states during the event) also write M rows, with output_object 0. Their
+   hits, misses and rebuild seconds are a report.
+
+3. Replay (the cheapest run that covers event 1 and the mesh output)
+   The GT1 frozen replay ([.][NativeFrozenVolume3D]) does not write the mesh output. It writes only
+   frozen_geometry_accepted.su2 and never calls onAccepted or WriteReference.
+   The scratch apply adds, to that test only, with SU2_NATIVE_PP1=1 and after the measured event and its mesh, the
+   driver's mesh output of the event:
+     - result.onAccepted() publishes the pending reference into nativeReference3D (as ReplaceMesh does,
+       CSinglezoneDriver.cpp:2041);
+     - then WriteReference("pp1_output.su2.native_ref", ...) runs under a mesh_output timer Session and an Output scope
+       (as WriteAdaptedMesh does, CSinglezoneDriver.cpp:1824-1846).
+   The ceiling uses the donor geometry instead of the replaced one; it only admits memory.
+   Cost: one replay of about 5.5 min (GT1 of GB2: 314 s), plus about 25 s of output, plus the scratch test_driver build
+   and the restore build, about 3 min. No SU2_CFD scratch build.
+   A full S workflow costs about 15 min. It also needs a scratch SU2_CFD build and the G5 harness for one more binary.
+   Its event 1 differs from the replay only by the CFD steps, which the questions do not need. So the replay is chosen.
+   Identity: the frozen mesh must be ST1's 3ef2a8ae6d40, and the hand-over H must equal ST1's on every rank. The mesh is
+   written before the added output step.
+   Limit: the replay's event-1 mesh (371184 cells) is not the G5 S1 event-1 mesh (371133 cells). So the sidecar
+   pp1_output.su2.native_ref has no reference file; it is checked for version 9 and its sha is recorded. The P1 answers
+   need only the same process, the same authority and the same output code path.
+
+4. Files and checks
+   Rows: run_GT1/pp1_r<rank>.txt. Analysis: analyse_pp1.py, giving results.txt and results.json; receipt:
+   pp1_result.json.
+   Checks (exit 0 only when all hold):
+     - GT1 accepted, mesh = ST1, env SU2_NATIVE_PP1=1, H = ST1 on every rank;
+     - on every rank, exactly one prepare B, W, E and full P;
+     - on rank 0, one O and one output M, and one output B when the lookup missed;
+     - no O, output M or output B on ranks 1-5;
+     - the sidecar has version 9.
+   The P1 answers, the P2 splits and the event-time lookups are a report.
+   If GT1's mesh differs from ST1, GT0 runs the same scratch driver without the switch (the GB2 rule), and the chain
+   fails.
+
+5. Commands
+   Checks already done (no build, no run):
+     - python3 -B apply_pp1.py --diff;
+     - syntax_pp1.py <dry> (dry apply plus -fsyntax-only of the 5 dependent units): syntax_pp1.log;
+     - bash -n pp1_chain.sh finish_pp1.sh .go_pp1;
+     - py_compile;
+     - analyse_pp1.py --self-check.
+   Start (only when no other chain, build or su2-* unit runs):
+     cd <night>/SURF1A/pp1 && nohup ./.go_pp1 > /dev/null 2>&1 &     (log: pp1_chain.log)
+   Redo the analysis and the receipt only: ./finish_pp1.sh

@@ -1,0 +1,80 @@
+PP1 results (print-only probe; plan PP1_PLAN.txt)
+
+GT1: accepted=True seconds=325.135744282 mesh=3ef2a8ae6d40 env={'SU2_NATIVE_PP1': '1'} sidecar=SU2_NATIVE_REFERENCE_3D 9
+
+P1 (rank 0, mesh output of the event):
+  event_policy_recorded                      True
+  deadline_set_in_preparation                0
+  event_authority_alive_at_output            True
+  output_authority_is_event_authority        True
+  output_authority_memo_entries              1
+  memo_hit_at_output                         0
+  reread_content_equals_event_content        True
+  other_owners_with_equal_content            1
+  content_matches_angle_roles_env            1
+  rebuilt_equals_cached_bytes                1
+  rebuilt_equals_persisted_bytes             1
+  persisted_equals_cached_bytes              1
+  output_rebuild_s_probe                     18.2309417
+  output_rebuild_s_lookup_branch             18.2564113
+  output_mobility_policy_timer_s             18.256410209000002
+  output_validate_s                          25.3271927
+  output_encode_s                            0.752292256
+  rebuilt_identity_equals_event_identity     True
+  p1_reuse_possible                          True
+
+P2 mobility_policy split (seconds; timer = remesh preparation exclusive at construction_entry):
+  rank  timer   build  setup   edge corners  union   hash b_rest   cover   copy p_rest | edges   steps prot | 6-split largest saving
+     0   16.382   16.022    0.027   15.958    0.001    0.013    0.023    0.000    0.023    0.076    0.133 | 73431 100089 674 |    4.134   11.824
+     1   16.417   16.074    0.028   16.006    0.002    0.013    0.024    0.000    0.027    0.081    0.111 | 73431 100089 674 |    4.146   11.860
+     2   16.334   16.040    0.028   15.975    0.001    0.013    0.023    0.000    0.026    0.081    0.066 | 73431 100089 674 |    4.140   11.834
+     3   16.393   16.041    0.027   15.977    0.001    0.011    0.023    0.000    0.025    0.082    0.111 | 73431 100089 674 |    4.145   11.833
+     4   16.309   16.019    0.027   15.956    0.001    0.011    0.023    0.000    0.023    0.075    0.068 | 73431 100089 674 |    4.135   11.821
+     5   16.346   16.019    0.027   15.957    0.001    0.011    0.023    0.000    0.022    0.074    0.109 | 73431 100089 674 |    4.137   11.821
+
+P2 geometry_preparation split (seconds):
+  rank  timer   total   copy resolve normal  faces feature   rest | traces chains faces | trace 6-split saving | face 6-split saving
+     0   13.394   13.394    0.050    4.860    0.810    7.586    0.088    0.000 | 73431 674 48954 |    4.693 |    6.305
+     1   13.402   13.402    0.041    4.876    0.812    7.583    0.091    0.000 | 73431 674 48954 |    4.708 |    6.291
+     2   13.325   13.325    0.048    4.852    0.811    7.525    0.089    0.000 | 73431 674 48954 |    4.676 |    6.255
+     3   13.405   13.404    0.048    4.871    0.811    7.587    0.089    0.000 | 73431 674 48954 |    4.703 |    6.304
+     4   13.365   13.365    0.050    4.883    0.808    7.536    0.087    0.000 | 73431 674 48954 |    4.710 |    6.266
+     5   13.463   13.463    0.050    4.999    0.833    7.491    0.091    0.000 | 73431 674 48954 |    4.828 |    6.226
+
+Event-time memo lookups (FromPayload / Rebind; output_object 0):
+  rank lookups hits rebuilds rebuild_s  probe_s
+     0       2    2        0    0.000    0.020
+     1       2    2        0    0.000    0.020
+     2       2    2        0    0.000    0.020
+     3       2    2        0    0.000    0.020
+     4       2    2        0    0.000    0.020
+     5       2    2        0    0.000    0.020
+
+  edge-loop 6-split saving, smallest over ranks (the slowest-rank gain bound, before the gather):   11.821
+GT0: absent
+
+Checks:
+  ok   GT1 accepted
+  ok   GT1 mesh = ST1
+  ok   GT1 env
+  ok   GT1 r0 hand-over H = ST1
+  ok   GT1 r1 hand-over H = ST1
+  ok   GT1 r2 hand-over H = ST1
+  ok   GT1 r3 hand-over H = ST1
+  ok   GT1 r4 hand-over H = ST1
+  ok   GT1 r5 hand-over H = ST1
+  ok   GT1 sidecar version 9
+  ok   GT1 r0 one prepare B, W, E, full P
+  ok   GT1 r0 one O and one output M
+  ok   GT1 r0 output B when output M missed
+  ok   GT1 r1 one prepare B, W, E, full P
+  ok   GT1 r1 no O, output M or output B
+  ok   GT1 r2 one prepare B, W, E, full P
+  ok   GT1 r2 no O, output M or output B
+  ok   GT1 r3 one prepare B, W, E, full P
+  ok   GT1 r3 no O, output M or output B
+  ok   GT1 r4 one prepare B, W, E, full P
+  ok   GT1 r4 no O, output M or output B
+  ok   GT1 r5 one prepare B, W, E, full P
+  ok   GT1 r5 no O, output M or output B
+

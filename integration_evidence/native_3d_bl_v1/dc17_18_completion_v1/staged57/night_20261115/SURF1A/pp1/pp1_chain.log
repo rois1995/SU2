@@ -1,0 +1,44 @@
+02:49:00 PREFLIGHT load=0.39 0.48 1.02 MemAvailable: 52677656 kB replays: GT1
+the five replay inputs of both sensors match the D1 fixture digests
+02:49:03 start load=0.52 0.51 1.03 MemAvailable: 52608080 kB
+PP1 applied to /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated: 6 edited files + Common/include/adaptation/CNativePP1Probe3D.hpp (header sha256 2e7afe93c33e740b)
+  Common/src/adaptation/CNativeAffineReference.cpp sha256 404e81c4550f5efd
+  Common/src/adaptation/CNativeBoundaryParameters3D.cpp sha256 1a75c05a7ae6866b
+  Common/src/adaptation/CNativeReferenceIO3D.cpp sha256 4fa0219b51f3eb47
+  Common/src/adaptation/CNativeRemesher3D.cpp sha256 cd578bee7d9aea4c
+  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc sha256 70d0fa1daff8af63
+  UnitTests/SU2_CFD/adaptation/CNativeRemesher3D_tests.cpp sha256 91372df5a993958c
+02:49:04 applied: 7 files; diff sha 58c1dbae880916fa
+02:54:18 scratch build rc=0
+sources restored clean
+02:59:42 build-698 shas verified
+scratch test_driver 4cc894c4e804b8579c5a22785706d70ec96cb6f74681c139ff5115d1e8d32cb4
+02:59:42 start GT1 load=1.12 1.19 1.17 MemAvailable: 51088900 kB
+03:05:40 GT1 {"accepted":true,"seconds":325.13574428200002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.32
+Checks:
+  ok   GT1 accepted
+  ok   GT1 mesh = ST1
+  ok   GT1 env
+  ok   GT1 r0 hand-over H = ST1
+  ok   GT1 r1 hand-over H = ST1
+  ok   GT1 r2 hand-over H = ST1
+  ok   GT1 r3 hand-over H = ST1
+  ok   GT1 r4 hand-over H = ST1
+  ok   GT1 r5 hand-over H = ST1
+  ok   GT1 sidecar version 9
+  ok   GT1 r0 one prepare B, W, E, full P
+  ok   GT1 r0 one O and one output M
+  ok   GT1 r0 output B when output M missed
+  ok   GT1 r1 one prepare B, W, E, full P
+  ok   GT1 r1 no O, output M or output B
+  ok   GT1 r2 one prepare B, W, E, full P
+  ok   GT1 r2 no O, output M or output B
+  ok   GT1 r3 one prepare B, W, E, full P
+  ok   GT1 r3 no O, output M or output B
+  ok   GT1 r4 one prepare B, W, E, full P
+  ok   GT1 r4 no O, output M or output B
+  ok   GT1 r5 one prepare B, W, E, full P
+  ok   GT1 r5 no O, output M or output B
+
+PP1 PASSED {'GT1': (325.135744282, '3ef2a8ae6d40')}
+03:05:40 PP1 PASSED

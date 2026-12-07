@@ -1,0 +1,82 @@
+{
+ "analyse_pp1_sha256": "2b203353b0fbe4328ed9b0891fadeea8b740b40bdc0876800512972b0939ee32",
+ "analysis_rc": 0,
+ "apply_pp1_sha256": "89f0e39291eedd6de2b4c6c58bfd5c02a5d926bd1536ad627d20ea3b3975613f",
+ "checks": {
+  "GT1 accepted": true,
+  "GT1 env": true,
+  "GT1 mesh = ST1": true,
+  "GT1 r0 hand-over H = ST1": true,
+  "GT1 r0 one O and one output M": true,
+  "GT1 r0 one prepare B, W, E, full P": true,
+  "GT1 r0 output B when output M missed": true,
+  "GT1 r1 hand-over H = ST1": true,
+  "GT1 r1 no O, output M or output B": true,
+  "GT1 r1 one prepare B, W, E, full P": true,
+  "GT1 r2 hand-over H = ST1": true,
+  "GT1 r2 no O, output M or output B": true,
+  "GT1 r2 one prepare B, W, E, full P": true,
+  "GT1 r3 hand-over H = ST1": true,
+  "GT1 r3 no O, output M or output B": true,
+  "GT1 r3 one prepare B, W, E, full P": true,
+  "GT1 r4 hand-over H = ST1": true,
+  "GT1 r4 no O, output M or output B": true,
+  "GT1 r4 one prepare B, W, E, full P": true,
+  "GT1 r5 hand-over H = ST1": true,
+  "GT1 r5 no O, output M or output B": true,
+  "GT1 r5 one prepare B, W, E, full P": true,
+  "GT1 sidecar version 9": true
+ },
+ "p1": {
+  "content_matches_angle_roles_env": "1",
+  "deadline_set_in_preparation": "0",
+  "event_authority_alive_at_output": true,
+  "event_policy_recorded": true,
+  "memo_hit_at_output": "0",
+  "other_owners_with_equal_content": "1",
+  "output_authority_is_event_authority": true,
+  "output_authority_memo_entries": "1",
+  "output_encode_s": 0.752292256,
+  "output_mobility_policy_timer_s": 18.256410209000002,
+  "output_rebuild_s_lookup_branch": 18.2564113,
+  "output_rebuild_s_probe": 18.2309417,
+  "output_validate_s": 25.3271927,
+  "p1_reuse_possible": true,
+  "persisted_equals_cached_bytes": "1",
+  "rebuilt_equals_cached_bytes": "1",
+  "rebuilt_equals_persisted_bytes": "1",
+  "rebuilt_identity_equals_event_identity": true,
+  "reread_content_equals_event_content": true
+ },
+ "passed": true,
+ "pp1_header_sha256": "2e7afe93c33e740b03b3b3b0c5eeefce1c14de3cd470a9d0708c1fff2cd54d87",
+ "replay_failures": [],
+ "replays": {
+  "GT1": {
+   "launch_sha256": "ec25db136ce03d80033cfddfb6f4bb4cae798da41f27a3ce4f3e6c6e00230cf1",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 371184,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 325.135744282,
+    "workers": 6
+   },
+   "sidecar_sha256": "25c0649268222ff8cbc64981a69d97d1b4fb4f52defd1ccc6df1132dfbd7d0f1"
+  }
+ },
+ "run_replay_sha256": "4bcd08140e8134b6589cf0a1e486a2e122a404b29157ea7d7ee5af24786e0f87",
+ "scratch_diff_sha256": "58c1dbae880916fa35d92b10aca598a0ee5360ba2c54e0f878a17d1c4d6dd6b4",
+ "scratch_test_driver_sha256": "4cc894c4e804b8579c5a22785706d70ec96cb6f74681c139ff5115d1e8d32cb4",
+ "scratch_tree": [
+  "404e81c4550f5efd1b97504977a54736634425c2ea23ea069af88fbf076e7829  Common/src/adaptation/CNativeAffineReference.cpp",
+  "1a75c05a7ae6866b3b4490eb7356ba1b922d9c8c1c3aa39e4ea262aa0cc301c2  Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+  "4fa0219b51f3eb47f311959812138bf77f62988d0ba4c2cf71f6d44c478df560  Common/src/adaptation/CNativeReferenceIO3D.cpp",
+  "cd578bee7d9aea4ce05c752a023a0e6f1ace123e3cbc5d0025d0d1a470aea114  Common/src/adaptation/CNativeRemesher3D.cpp",
+  "70d0fa1daff8af633e1a6c4fd1842a32bacf01e52a639dfcdbee7b94c8503142  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+  "91372df5a993958c8a2a426526627b3485d4c681363925bb047a2bedf82bf3f0  UnitTests/SU2_CFD/adaptation/CNativeRemesher3D_tests.cpp",
+  "2e7afe93c33e740b03b3b3b0c5eeefce1c14de3cd470a9d0708c1fff2cd54d87  Common/include/adaptation/CNativePP1Probe3D.hpp"
+ ]
+}

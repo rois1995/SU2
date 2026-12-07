@@ -1,0 +1,678 @@
+{
+ "checks": {
+  "GT1 accepted": true,
+  "GT1 env": true,
+  "GT1 mesh = ST1": true,
+  "GT1 r0 hand-over H = ST1": true,
+  "GT1 r0 one O and one output M": true,
+  "GT1 r0 one prepare B, W, E, full P": true,
+  "GT1 r0 output B when output M missed": true,
+  "GT1 r1 hand-over H = ST1": true,
+  "GT1 r1 no O, output M or output B": true,
+  "GT1 r1 one prepare B, W, E, full P": true,
+  "GT1 r2 hand-over H = ST1": true,
+  "GT1 r2 no O, output M or output B": true,
+  "GT1 r2 one prepare B, W, E, full P": true,
+  "GT1 r3 hand-over H = ST1": true,
+  "GT1 r3 no O, output M or output B": true,
+  "GT1 r3 one prepare B, W, E, full P": true,
+  "GT1 r4 hand-over H = ST1": true,
+  "GT1 r4 no O, output M or output B": true,
+  "GT1 r4 one prepare B, W, E, full P": true,
+  "GT1 r5 hand-over H = ST1": true,
+  "GT1 r5 no O, output M or output B": true,
+  "GT1 r5 one prepare B, W, E, full P": true,
+  "GT1 sidecar version 9": true
+ },
+ "passed": true,
+ "runs": {
+  "GT0": {
+   "label": "GT0",
+   "present": false
+  },
+  "GT1": {
+   "extra_env": {
+    "SU2_NATIVE_PP1": "1"
+   },
+   "label": "GT1",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "p1": {
+    "content_matches_angle_roles_env": "1",
+    "deadline_set_in_preparation": "0",
+    "event_authority_alive_at_output": true,
+    "event_policy_recorded": true,
+    "memo_hit_at_output": "0",
+    "other_owners_with_equal_content": "1",
+    "output_authority_is_event_authority": true,
+    "output_authority_memo_entries": "1",
+    "output_encode_s": 0.752292256,
+    "output_mobility_policy_timer_s": 18.256410209000002,
+    "output_rebuild_s_lookup_branch": 18.2564113,
+    "output_rebuild_s_probe": 18.2309417,
+    "output_validate_s": 25.3271927,
+    "p1_reuse_possible": true,
+    "persisted_equals_cached_bytes": "1",
+    "rebuilt_equals_cached_bytes": "1",
+    "rebuilt_equals_persisted_bytes": "1",
+    "rebuilt_identity_equals_event_identity": true,
+    "reread_content_equals_event_content": true
+   },
+   "present": true,
+   "ranks": {
+    "0": {
+     "H": 6,
+     "H_reference": 6,
+     "build": {
+      "build_rest": 3.3199999904809374e-07,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001465522,
+      "corners_count": 2,
+      "edge": 15.9579942,
+      "edges": 73431,
+      "hash": 0.02272318,
+      "identity": "39e50ae6c4a39305",
+      "object": "00005b221391c250",
+      "probe": 0.023434856,
+      "protected": 674,
+      "setup": 0.027441112,
+      "steps": 100089,
+      "total": 16.0223238,
+      "union": 0.012699454
+     },
+     "counts": {
+      "B": 2,
+      "E": 1,
+      "M": 3,
+      "O": 1,
+      "P": 2,
+      "W": 1
+     },
+     "decode_build": {
+      "content": "4a9f0f04ae354a71",
+      "edge": 18.1758016,
+      "identity": "39e50ae6c4a39305",
+      "object": "00005b2232ca2810",
+      "total": 18.2309417
+     },
+     "decode_builds": 1,
+     "edge_split": {
+      "largest_group_s": 4.13443468,
+      "loop_s": 15.957994229,
+      "saving_s": 11.823559549
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.050367253,
+      "faces": 7.58560256,
+      "faces_count": 48954,
+      "features": 0.088230767,
+      "normalize": 0.809884478,
+      "resolve": 4.85962657,
+      "rest": 1.2471999999874583e-05,
+      "total": 13.3937241,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.019714161,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.279190671,
+      "loop_s": 7.584639737,
+      "saving_s": 6.3054490659999995
+     },
+     "full_prepares": 1,
+     "memo": {
+      "build_s": "18.2564113",
+      "compared": "1",
+      "content": "4a9f0f04ae354a71",
+      "content_matches": "1",
+      "deadline": "0",
+      "entries": "1",
+      "hit": "0",
+      "object": "00005b2232ca2810",
+      "other_equal_content": "1",
+      "output_object": "00005b221391c250",
+      "output_object_alive": "1",
+      "output_object_entries": "1",
+      "owner_found": "0",
+      "owners_alive": "1",
+      "owners_expired": "0",
+      "persisted_eq_cached": "1",
+      "probe_s": "0.04182628",
+      "rank": "0",
+      "rebuilt_eq_cached": "1",
+      "rebuilt_eq_persisted": "1",
+      "seq": "9",
+      "time_exhausted": "0",
+      "total_s": "18.318487",
+      "work_exhausted": "0"
+     },
+     "output": {
+      "encode_s": "0.752292256",
+      "object": "00005b221391c250",
+      "rank": "0",
+      "registered": "1",
+      "registered_content": "4a9f0f04ae354a71",
+      "seq": "10",
+      "total_s": "26.0794862",
+      "validate_s": "25.3271927"
+     },
+     "output_lookups": 1,
+     "policy": {
+      "build": 16.0576161,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.07594275,
+      "coverage": 0.023065266,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "00005b221391c250",
+      "recorded": "1",
+      "total": 16.1566123,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.13326160000000087,
+     "prepare_total": 29.683598,
+     "timers": {
+      "H": 6,
+      "output": {
+       "mobility_policy": 18.256410209000002,
+       "output": 7.848039255
+      },
+      "prep": {
+       "geometry_preparation": 13.394059059000002,
+       "import": 6.933107673999411,
+       "mobility_policy": 16.382064490999998
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 0.97612699,
+      "loop_s": 5.669511245,
+      "saving_s": 4.693384255
+     }
+    },
+    "1": {
+     "H": 0,
+     "H_reference": 0,
+     "build": {
+      "build_rest": 6.270000021402211e-07,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001515107,
+      "corners_count": 2,
+      "edge": 16.0064258,
+      "edges": 73431,
+      "hash": 0.02449686,
+      "identity": "39e50ae6c4a39305",
+      "object": "00005a6ba82f2d10",
+      "probe": 0.027670386,
+      "protected": 674,
+      "setup": 0.0284913,
+      "steps": 100089,
+      "total": 16.0738898,
+      "union": 0.012960106
+     },
+     "counts": {
+      "B": 1,
+      "E": 1,
+      "M": 2,
+      "O": 0,
+      "P": 2,
+      "W": 1
+     },
+     "decode_builds": 0,
+     "edge_split": {
+      "largest_group_s": 4.146184197,
+      "loop_s": 16.006425844,
+      "saving_s": 11.860241646999999
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.040817177,
+      "faces": 7.58262535,
+      "faces_count": 48954,
+      "features": 0.090544747,
+      "normalize": 0.811916969,
+      "resolve": 4.8756715,
+      "rest": 2.3857000000404582e-05,
+      "total": 13.4015996,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.020490066,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.2905981770000001,
+      "loop_s": 7.581649681,
+      "saving_s": 6.291051504
+     },
+     "full_prepares": 1,
+     "output_lookups": 0,
+     "policy": {
+      "build": 16.1212962,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.08125358,
+      "coverage": 0.026644017,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "00005a6ba82f2d10",
+      "recorded": "1",
+      "total": 16.2291856,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.11056589999999744,
+     "prepare_total": 29.7413511,
+     "timers": {
+      "H": 0,
+      "output": {
+       "output": 26.103228490000003
+      },
+      "prep": {
+       "geometry_preparation": 13.402188913000002,
+       "import": 6.971292341002733,
+       "mobility_policy": 16.416809676
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 0.97929822,
+      "loop_s": 5.687588788,
+      "saving_s": 4.708290568000001
+     }
+    },
+    "2": {
+     "H": 0,
+     "H_reference": 0,
+     "build": {
+      "build_rest": 3.819999996323986e-07,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001451426,
+      "corners_count": 2,
+      "edge": 15.9747583,
+      "edges": 73431,
+      "hash": 0.023081134,
+      "identity": "39e50ae6c4a39305",
+      "object": "000064f927b8b250",
+      "probe": 0.024240813,
+      "protected": 674,
+      "setup": 0.027592654,
+      "steps": 100089,
+      "total": 16.0395029,
+      "union": 0.012619004
+     },
+     "counts": {
+      "B": 1,
+      "E": 1,
+      "M": 2,
+      "O": 0,
+      "P": 2,
+      "W": 1
+     },
+     "decode_builds": 0,
+     "edge_split": {
+      "largest_group_s": 4.140496129,
+      "loop_s": 15.974758279,
+      "saving_s": 11.83426215
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.04784833,
+      "faces": 7.52529641,
+      "faces_count": 48954,
+      "features": 0.08915586,
+      "normalize": 0.810835221,
+      "resolve": 4.85163665,
+      "rest": 8.929000001600684e-06,
+      "total": 13.3247814,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.019614495000000003,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.268842308,
+      "loop_s": 7.524328808,
+      "saving_s": 6.2554865
+     },
+     "full_prepares": 1,
+     "output_lookups": 0,
+     "policy": {
+      "build": 16.0772625,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.080956101,
+      "coverage": 0.025817317,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "000064f927b8b250",
+      "recorded": "1",
+      "total": 16.1840202,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.06640419999999914,
+     "prepare_total": 29.5752058,
+     "timers": {
+      "H": 0,
+      "output": {
+       "output": 26.103532178000002
+      },
+      "prep": {
+       "geometry_preparation": 13.324954716,
+       "import": 7.363814420000156,
+       "mobility_policy": 16.333745012999998
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 0.986667957,
+      "loop_s": 5.662470092,
+      "saving_s": 4.6758021350000005
+     }
+    },
+    "3": {
+     "H": 2,
+     "H_reference": 2,
+     "build": {
+      "build_rest": 2.6100000027895476e-07,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001487828,
+      "corners_count": 2,
+      "edge": 15.9773373,
+      "edges": 73431,
+      "hash": 0.023267732,
+      "identity": "39e50ae6c4a39305",
+      "object": "00005bd3b20bb020",
+      "probe": 0.024232117,
+      "protected": 674,
+      "setup": 0.027167056,
+      "steps": 100089,
+      "total": 16.0407361,
+      "union": 0.011475923
+     },
+     "counts": {
+      "B": 1,
+      "E": 1,
+      "M": 2,
+      "O": 0,
+      "P": 2,
+      "W": 1
+     },
+     "decode_builds": 0,
+     "edge_split": {
+      "largest_group_s": 4.1445851860000005,
+      "loop_s": 15.977337303,
+      "saving_s": 11.832752117
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.047782424,
+      "faces": 7.58658389,
+      "faces_count": 48954,
+      "features": 0.088744056,
+      "normalize": 0.810567535,
+      "resolve": 4.87055297,
+      "rest": 2.9725000000979662e-05,
+      "total": 13.4042606,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.019754584,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.281878323,
+      "loop_s": 7.585607277,
+      "saving_s": 6.303728954
+     },
+     "full_prepares": 1,
+     "output_lookups": 0,
+     "policy": {
+      "build": 16.0795303,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.082380179,
+      "coverage": 0.025324998,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "00005bd3b20bb020",
+      "recorded": "1",
+      "total": 16.1872245,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.11136720000000011,
+     "prepare_total": 29.7028523,
+     "timers": {
+      "H": 2,
+      "output": {
+       "output": 26.104397610000003
+      },
+      "prep": {
+       "geometry_preparation": 13.404614492,
+       "import": 7.934514821999978,
+       "mobility_policy": 16.392752619000003
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 0.978565697,
+      "loop_s": 5.681120734,
+      "saving_s": 4.702555037000001
+     }
+    },
+    "4": {
+     "H": 0,
+     "H_reference": 0,
+     "build": {
+      "build_rest": 2.3099999779674363e-07,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001451927,
+      "corners_count": 2,
+      "edge": 15.9560384,
+      "edges": 73431,
+      "hash": 0.022689542,
+      "identity": "39e50ae6c4a39305",
+      "object": "0000603b83064460",
+      "probe": 0.023364444,
+      "protected": 674,
+      "setup": 0.027428349,
+      "steps": 100089,
+      "total": 16.0189466,
+      "union": 0.011338151
+     },
+     "counts": {
+      "B": 1,
+      "E": 1,
+      "M": 2,
+      "O": 0,
+      "P": 2,
+      "W": 1
+     },
+     "decode_builds": 0,
+     "edge_split": {
+      "largest_group_s": 4.134928851,
+      "loop_s": 15.956038396,
+      "saving_s": 11.821109545
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.050387185,
+      "faces": 7.53558251,
+      "faces_count": 48954,
+      "features": 0.087498028,
+      "normalize": 0.808161166,
+      "resolve": 4.88288646,
+      "rest": 9.151000000429121e-06,
+      "total": 13.3645245,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.019920103,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.268115419,
+      "loop_s": 7.534614901,
+      "saving_s": 6.266499482
+     },
+     "full_prepares": 1,
+     "output_lookups": 0,
+     "policy": {
+      "build": 16.054273,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.074813465,
+      "coverage": 0.022653392,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "0000603b83064460",
+      "recorded": "1",
+      "total": 16.1517354,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.06811780000000134,
+     "prepare_total": 29.5843777,
+     "timers": {
+      "H": 0,
+      "output": {
+       "output": 26.101572404000002
+      },
+      "prep": {
+       "geometry_preparation": 13.364809851,
+       "import": 6.990503775002548,
+       "mobility_policy": 16.308963953
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 0.980725627,
+      "loop_s": 5.691050067,
+      "saving_s": 4.71032444
+     }
+    },
+    "5": {
+     "H": 0,
+     "H_reference": 0,
+     "build": {
+      "build_rest": 9.000000034120603e-08,
+      "content": "4a9f0f04ae354a71",
+      "corners": 0.001499668,
+      "corners_count": 2,
+      "edge": 15.9572927,
+      "edges": 73431,
+      "hash": 0.022740481,
+      "identity": "39e50ae6c4a39305",
+      "object": "00005decb4f52af0",
+      "probe": 0.02334619,
+      "protected": 674,
+      "setup": 0.026739603,
+      "steps": 100089,
+      "total": 16.0191734,
+      "union": 0.010900858
+     },
+     "counts": {
+      "B": 1,
+      "E": 1,
+      "M": 2,
+      "O": 0,
+      "P": 2,
+      "W": 1
+     },
+     "decode_builds": 0,
+     "edge_split": {
+      "largest_group_s": 4.136634527,
+      "loop_s": 15.957292727,
+      "saving_s": 11.8206582
+     },
+     "entity": {
+      "chains": 674,
+      "copy": 0.04956612,
+      "faces": 7.49068028,
+      "faces_count": 48954,
+      "features": 0.091355448,
+      "normalize": 0.832576611,
+      "resolve": 4.99852885,
+      "rest": 2.1390999998871507e-05,
+      "total": 13.4627287,
+      "traces": 73431
+     },
+     "event_lookups": {
+      "count": 2,
+      "hits": 2,
+      "probe_s": 0.019654063,
+      "rebuild_s": 0,
+      "rebuilds": 0
+     },
+     "face_split": {
+      "largest_group_s": 1.264090317,
+      "loop_s": 7.489716983,
+      "saving_s": 6.225626666
+     },
+     "full_prepares": 1,
+     "output_lookups": 0,
+     "policy": {
+      "build": 16.0543217,
+      "content": "4a9f0f04ae354a71",
+      "copy": 0.074449982,
+      "coverage": 0.022411044,
+      "coverage_faces": "0",
+      "deadline": "0",
+      "memo_has_object": "1",
+      "object": "00005decb4f52af0",
+      "recorded": "1",
+      "total": 16.1511731,
+      "work": "174193"
+     },
+     "prepare_builds": 1,
+     "prepare_rest": 0.10860279999999989,
+     "prepare_total": 29.7225046,
+     "timers": {
+      "H": 0,
+      "output": {
+       "output": 26.103530365
+      },
+      "prep": {
+       "geometry_preparation": 13.463365435,
+       "import": 6.886736047999317,
+       "mobility_policy": 16.345972049
+      }
+     },
+     "trace_split": {
+      "largest_group_s": 1.003537548,
+      "loop_s": 5.831105476,
+      "saving_s": 4.827567928000001
+     }
+    }
+   },
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 371184,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 325.135744282,
+    "workers": 6
+   },
+   "sidecar_header": "SU2_NATIVE_REFERENCE_3D 9",
+   "sidecar_sha256": "25c0649268222ff8cbc64981a69d97d1b4fb4f52defd1ccc6df1132dfbd7d0f1"
+  }
+ }
+}
