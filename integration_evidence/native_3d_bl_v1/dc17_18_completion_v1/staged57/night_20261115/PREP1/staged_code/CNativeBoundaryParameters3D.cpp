@@ -237,17 +237,31 @@ void DecodeBoundaryAtlas(const std::vector<char>& bytes,BoundaryCoverage& covera
 }
 
 namespace {
+// The floating-point controls that the policy predicates read: the rounding direction, the SSE control (MXCSR without
+// its sticky flags) and, on x86, the x87 control word (precision and rounding control of the `long double` bounds;
+// PREP1, Codex PREP1 pass 1 blocker 3). Two ranks or two memo entries share a policy only with equal controls.
 struct PolicyEnvironment {
   int rounding;
   unsigned sse_control;
+  unsigned x87_control;
 };
+
+unsigned X87Control() {
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+  unsigned short word = 0;
+  __asm__ __volatile__("fnstcw %0" : "=m"(word));
+  return word;
+#else
+  return 0;
+#endif
+}
 
 PolicyEnvironment CurrentPolicyEnvironment() {
   unsigned sse_control = 0;
 #if defined(__SSE2__)
   sse_control = _mm_getcsr() & 0xFFC0u;
 #endif
-  return {std::fegetround(), sse_control};
+  return {std::fegetround(), sse_control, X87Control()};
 }
 
 struct PolicyMemoEntry {
@@ -256,12 +270,13 @@ struct PolicyMemoEntry {
   std::map<int, int> roles;
   int rounding;
   unsigned sse_control;
+  unsigned x87_control;
   std::vector<char> encoded;
   size_t work;
 
   bool Matches(const MappedFacetReference* authority, const MobilityPolicy& policy, PolicyEnvironment env) const {
     return object == authority && EqualDouble(angle, policy.angle) && roles == policy.roles &&
-           rounding == env.rounding && sse_control == env.sse_control;
+           rounding == env.rounding && sse_control == env.sse_control && x87_control == env.x87_control;
   }
 };
 
@@ -290,7 +305,7 @@ void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geo
   if (geometry.use_count() == 0) return;
   try {
     PolicyMemoEntry entry{geometry.get(), policy.angle, policy.roles, env.rounding, env.sse_control,
-                          EncodeBoundaryAtlas({}, policy), work};
+                          env.x87_control, EncodeBoundaryAtlas({}, policy), work};
     auto& memo = MobilityPolicyMemo();
     std::lock_guard<std::mutex> lock(memo.mutex);
     memo.PruneExpired();
@@ -367,89 +382,231 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
   return std::nullopt;
 }
 
-// PREP1: byte records of the shared preparation. Every rank reads the same gathered bytes, so a malformed record
-// stops every rank with the same exception.
+// ---- PREP1: the shared preparation over the ranks of one remesh job -----------------------------------------------
+// Each shared step (the policy edge loop; the entity traces and faces) runs three collective stages that every rank
+// reaches whatever happens on it (Codex PREP1 pass 1, blockers 1 and 2):
+//   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
+//      exception, std::bad_alloc included) is not ready; then every rank works alone;
+//   2. readiness election: each rank admits the transport buffers (its record, the send and receive slots of every
+//      rank, the decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN
+//      reduction of the outcome. Then the payload: one MAX reduction over fixed slots (each rank writes its record into
+//      its own slot, zeros elsewhere), which allocates nothing in this code;
+//   3. outcome election: each rank decodes and checks every record; one MIN reduction of the outcome.
+// Only a step that every rank completed is used; otherwise every rank runs the serial body, which gives the serial
+// result, failure and accounting. Every reduction is communication.
+
+// Tests only (InjectPreparationFault): the point and the rank where a test makes the shared preparation fail. No
+// production path sets them; the default (None) never matches.
+std::atomic<int> injected_point{int(PreparationFault::None)};
+std::atomic<int> injected_rank{-1};
+void Fault(PreparationFault point, const PreparationRanks& ranks) {
+  if (point != PreparationFault::None && injected_point.load() == int(point) && injected_rank.load() == ranks.rank)
+    throw std::bad_alloc();
+}
+
+// The byte record of one rank's block.
 struct RecordWriter {
   std::vector<char> bytes;
-  void Word(uint64_t value) {
-    const char* p = reinterpret_cast<const char*>(&value);
-    bytes.insert(bytes.end(), p, p + sizeof(value));
-  }
-  void Chars(const char* data, size_t n) {
-    Word(n);
-    bytes.insert(bytes.end(), data, data + n);
+  void Word(uint64_t value) { Raw(&value, sizeof(value)); }
+  void Raw(const void* data, size_t n) {
+    const char* p = static_cast<const char*>(data);
+    bytes.insert(bytes.end(), p, p + n);
   }
 };
+// A view of one gathered record; a short or malformed record throws (the outcome election then refuses the step).
 struct RecordReader {
-  const std::vector<char>& bytes;
+  const char* data;
+  size_t size;
   size_t at = 0;
   void Need(size_t n) const {
-    if (n > bytes.size() - at) throw std::length_error("Truncated shared preparation record.");
+    if (n > size - at) throw std::length_error("Truncated shared preparation record.");
   }
   uint64_t Word() {
-    Need(sizeof(uint64_t));
     uint64_t value;
-    std::memcpy(&value, bytes.data() + at, sizeof(value));
-    at += sizeof(value);
+    Raw(&value, sizeof(value));
     return value;
   }
-  template <class Container>
-  Container Chars() {
-    const auto n = Word();
+  void Raw(void* out, size_t n) {
     Need(n);
-    Container result(bytes.begin() + at, bytes.begin() + at + n);
+    if (n) std::memcpy(out, data + at, n);
     at += n;
-    return result;
+  }
+  bool End() const { return at == size; }
+};
+
+// The records of one step on every rank: slot r (slot words) holds the byte count and the bytes of rank r.
+struct Gathered {
+  std::vector<uint64_t> words;
+  size_t slot = 0;
+  size_t decoded_bound = 0;  // The largest decoded storage that any rank declared for its record.
+  RecordReader Record(int r) const {
+    const uint64_t* base = words.data() + size_t(r) * slot;
+    if (base[0] > (slot - 1) * sizeof(uint64_t)) throw std::length_error("Invalid shared preparation slot.");
+    return {reinterpret_cast<const char*>(base + 1), size_t(base[0])};
   }
 };
 
-// PREP1: one allgather of one record per rank, in rank order (communication).
-std::vector<std::vector<char>> GatherRecords(const RecordWriter& mine, const PreparationRanks& ranks) {
+// Collective: true on every rank when every rank passed true (one MIN reduction).
+bool AllRanks(bool ready, const PreparationRanks& ranks) {
   SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
-  std::vector<size_t> sizes;
-  const auto all = CPassiveComm::AllgathervRounds(mine.bytes.data(), mine.bytes.size(), &sizes, ranks.comm);
-  std::vector<std::vector<char>> records;
-  size_t offset = 0;
-  for (const auto n : sizes) {
-    records.emplace_back(all.begin() + offset, all.begin() + offset + n);
-    offset += n;
+  const uint64_t local = ready ? 1 : 0;
+  uint64_t agreed = 0;
+  CPassiveComm::Allreduce(&local, &agreed, 1, CPassiveComm::Op::MIN, ranks.comm);
+  return agreed != 0;
+}
+
+// Stages 1 and 2 and the payload. mine: this rank's record (nullptr: its block failed); decoded: the storage that
+// decoding this record allocates; admit(bytes): this rank's budget window takes `bytes` more. Empty on every rank, or
+// the records of every rank on every rank. Admit is a callable (a template, so that passing it allocates nothing
+// before the first election).
+template <class Admit>
+std::optional<Gathered> ExchangeRecords(const RecordWriter* mine, size_t decoded, const Admit& admit,
+                                        PreparationFault buffers, const PreparationRanks& ranks) {
+  using transfer_memory::Add;
+  using transfer_memory::Mul;
+  const size_t own_words = mine ? Add(transfer_memory::CeilDiv(mine->bytes.size(), sizeof(uint64_t)), 1) : 0;
+  const uint64_t local[3] = {mine ? 1u : 0u, UINT64_MAX - own_words, UINT64_MAX - (mine ? decoded : 0)};
+  uint64_t agreed[3] = {0, 0, 0};
+  {
+    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+    CPassiveComm::Allreduce(local, agreed, 3, CPassiveComm::Op::MIN, ranks.comm);
   }
-  return records;
+  if (!agreed[0]) return std::nullopt;  // Some rank has no record: every rank stops here.
+  Gathered gathered;
+  gathered.slot = UINT64_MAX - agreed[1];
+  gathered.decoded_bound = UINT64_MAX - agreed[2];
+  std::vector<uint64_t> send;
+  bool ready = false;
+  try {
+    const size_t total = Mul(gathered.slot, size_t(ranks.size));
+    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(total, 2 * sizeof(uint64_t)),
+                                 Mul(gathered.decoded_bound, size_t(ranks.size)));
+    ready = total <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX && admit(transport);
+    if (ready) {
+      Fault(buffers, ranks);
+      send.assign(total, 0);
+      gathered.words.assign(total, 0);
+      uint64_t* slot = send.data() + size_t(ranks.rank) * gathered.slot;
+      slot[0] = mine->bytes.size();
+      if (!mine->bytes.empty()) std::memcpy(slot + 1, mine->bytes.data(), mine->bytes.size());
+    }
+  } catch (...) {
+    ready = false;
+  }
+  if (!AllRanks(ready, ranks)) return std::nullopt;
+  {
+    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+    CPassiveComm::Allreduce(send.data(), gathered.words.data(), gathered.words.size(), CPassiveComm::Op::MAX,
+                            ranks.comm);
+  }
+  return std::optional<Gathered>(std::move(gathered));  // A move: nothing may throw between two elections.
+}
+
+// True when `bytes` more fit in the window that a step opens over `live` with this budget and ceiling (the AtlasStorage
+// rule: the scratch room above max(caller, live), up to the budget's limit and the ceiling). Nothing is charged: the
+// transport is checked against the serial limits, and the modeled peak stays the serial one.
+bool WindowAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes) {
+  if (budget.caller_bytes > budget.maximum_bytes) return false;
+  const auto next = std::max(budget.caller_bytes, live);
+  const auto cap = std::min(transfer_memory::Add(next, budget.maximum_bytes - budget.caller_bytes), ceiling);
+  const auto need = transfer_memory::Add(next, bytes);
+  return next != SIZE_MAX && need != SIZE_MAX && need <= cap;
 }
 
 void WriteEnvironment(RecordWriter& out, PolicyEnvironment env) {
   out.Word(uint64_t(int64_t(env.rounding)));
   out.Word(env.sse_control);
+  out.Word(env.x87_control);
 }
 bool SameEnvironment(RecordReader& in, PolicyEnvironment env) {
   const auto rounding = in.Word();
   const auto sse_control = in.Word();
-  return rounding == uint64_t(int64_t(env.rounding)) && sse_control == env.sse_control;
+  const auto x87_control = in.Word();
+  return rounding == uint64_t(int64_t(env.rounding)) && sse_control == env.sse_control &&
+         x87_control == env.x87_control;
 }
 
-// PREP1 edge record: environment, foreign-exception flag, then the block (failure, its charges and message, the
-// decisions and their work units).
-RecordWriter EdgeBlockRecord(const MappedFacetReference& geometry, double angle, const PreparationRanks& ranks,
-                             PolicyEnvironment env) {
-  RecordWriter out;
-  try {
-    const auto block = ranks.Block(geometry.MobilityEdgeCount());
-    const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
-    WriteEnvironment(out, env);
-    out.Word(0);
-    out.Word(decided.failed);
-    out.Word(decided.failed_units);
-    out.Chars(decided.message.data(), decided.message.size());
-    out.Chars(reinterpret_cast<const char*>(decided.protect.data()), decided.protect.size());
-    out.Chars(reinterpret_cast<const char*>(decided.units.data()), decided.units.size());
-  } catch (...) {
-    out.bytes.clear();
-    WriteEnvironment(out, env);
-    out.Word(1);
+// Trace record: per trace its edge, its storage (TraceBytes), the capacity and count of its pieces and, per piece, the
+// facet and the five ratios with the size and capacity of each limb array. The decoder restores every capacity, so
+// that the decoded trace has the serial resident bytes (Codex PREP1 pass 1, blocker 4); it checks them per trace.
+void WriteSharedRatio(RecordWriter& out, const ExactRatio& ratio) {
+  out.Word(ratio.negative);
+  for (const auto* limbs : {&ratio.numerator, &ratio.denominator}) {
+    out.Word(limbs->size());
+    out.Word(limbs->capacity());
+    out.Raw(limbs->data(), limbs->size() * sizeof(uint32_t));
   }
-  return out;
+}
+void ReadSharedRatio(RecordReader& in, ExactRatio& ratio, size_t& room) {
+  ratio.negative = in.Word() != 0;
+  for (auto* limbs : {&ratio.numerator, &ratio.denominator}) {
+    const auto size = in.Word(), capacity = in.Word();
+    const auto bytes = transfer_memory::Mul(capacity, sizeof(uint32_t));
+    if (size > capacity || bytes > room) throw std::length_error("Invalid shared trace limbs.");
+    room -= bytes;
+    in.Need(size * sizeof(uint32_t));
+    std::vector<uint32_t> fresh;
+    fresh.reserve(capacity);
+    fresh.resize(size);
+    in.Raw(fresh.data(), size * sizeof(uint32_t));
+    *limbs = std::move(fresh);
+  }
+}
+size_t TraceNodeBytes(const EdgeTrace& trace) {
+  return transfer_memory::Add(TraceBytes(trace), sizeof(std::pair<const Edge, EdgeTrace>) + 4 * sizeof(void*));
+}
+void WriteSharedTrace(RecordWriter& out, const Edge& edge, const EdgeTrace& trace) {
+  out.Word(edge[0]);
+  out.Word(edge[1]);
+  out.Word(TraceBytes(trace));
+  out.Word(trace.pieces.capacity());
+  out.Word(trace.pieces.size());
+  for (const auto& piece : trace.pieces) {
+    out.Word(piece.facet);
+    for (const auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
+      WriteSharedRatio(out, *ratio);
+  }
+}
+// False when the decoded trace does not have the recorded storage (then the step is not shared).
+bool ReadSharedTrace(RecordReader& in, Edge& edge, EdgeTrace& trace, size_t& room) {
+  edge = {Id(in.Word()), Id(in.Word())};
+  const auto recorded = in.Word(), capacity = in.Word(), count = in.Word();
+  const auto bytes = transfer_memory::Mul(capacity, sizeof(TracePiece));
+  if (count > capacity || bytes > room) throw std::length_error("Invalid shared trace pieces.");
+  room -= bytes;
+  trace.pieces.reserve(capacity);
+  for (uint64_t i = 0; i < count; ++i) {
+    TracePiece piece;
+    piece.facet = Id(in.Word());
+    for (auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
+      ReadSharedRatio(in, *ratio, room);
+    trace.pieces.push_back(std::move(piece));
+  }
+  return TraceBytes(trace) == recorded && trace.pieces.capacity() == capacity;
 }
 }  // namespace
+
+void InjectPreparationFault(PreparationFault point, int rank) {
+  injected_rank.store(rank);
+  injected_point.store(int(point));
+}
+
+bool RoundTripSharedTraces(const BoundaryCoverage& in, BoundaryCoverage& out) {
+  RecordWriter record;
+  size_t room = 0;
+  for (const auto& row : in.traces) {
+    WriteSharedTrace(record, row.first, row.second);
+    room = transfer_memory::Add(room, TraceNodeBytes(row.second));
+  }
+  RecordReader reader{record.bytes.data(), record.bytes.size()};
+  out = BoundaryCoverage{};
+  for (size_t i = 0; i < in.traces.size(); ++i) {
+    Edge key;
+    EdgeTrace trace;
+    if (!ReadSharedTrace(reader, key, trace, room) || !out.traces.emplace(key, std::move(trace)).second) return false;
+  }
+  return reader.End();
+}
 
 int AgreedPreparation(int code, const PreparationRanks& ranks) {
   if (!ranks.Shared()) return code;
@@ -462,43 +619,68 @@ int AgreedPreparation(int code, const PreparationRanks& ranks) {
 }
 
 std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetReference& geometry, double angle,
+                                                         const AtlasBudget& budget, size_t live, size_t ceiling,
                                                          const PreparationRanks& ranks) {
+  using transfer_memory::Add;
   const auto env = CurrentPolicyEnvironment();
-  const auto records = GatherRecords(EdgeBlockRecord(geometry, angle, ranks, env), ranks);
   const size_t edges = geometry.MobilityEdgeCount();
-  MobilityEdgeDecisions all;
-  all.protect.reserve(edges);
-  all.units.reserve(edges);
-  for (int r = 0; r < ranks.size; ++r) {
-    RecordReader in{records.at(size_t(r))};
-    // Another floating-point environment or a foreign exception: every rank decides all edges itself.
-    if (!SameEnvironment(in, env) || in.Word()) return std::nullopt;
-    const bool failed = in.Word();
-    const size_t failed_units = in.Word();
-    auto message = in.Chars<std::string>();
-    const auto protect = in.Chars<std::vector<uint8_t>>();
-    const auto units = in.Chars<std::vector<uint8_t>>();
-    const PreparationRanks owner{ranks.comm, r, ranks.size};
-    const auto block = owner.Block(edges);
-    if (protect.size() != units.size() || (!failed && protect.size() != block.second - block.first))
-      return std::nullopt;
-    all.protect.insert(all.protect.end(), protect.begin(), protect.end());
-    all.units.insert(all.units.end(), units.begin(), units.end());
-    if (failed) {
-      // The first failure in edge order ends the loop, as in the serial build.
-      all.failed = true;
-      all.failed_units = failed_units;
-      all.message = std::move(message);
-      break;
+  // This rank's block: environment, block length, the protect decisions and the work units (one byte per edge). A
+  // failed edge is not shared: the serial loop gives its failure and its charges.
+  std::optional<RecordWriter> mine;
+  size_t decoded = 0;
+  try {
+    Fault(PreparationFault::EdgeBlock, ranks);
+    const auto block = ranks.Block(edges);
+    const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
+    if (!decided.failed) {
+      RecordWriter out;
+      WriteEnvironment(out, env);
+      out.Word(decided.protect.size());
+      out.Raw(decided.protect.data(), decided.protect.size());
+      out.Raw(decided.units.data(), decided.units.size());
+      decoded = transfer_memory::Mul(decided.protect.size(), 2);
+      mine = std::move(out);
     }
+  } catch (...) {
+    mine.reset();
   }
-  return all;
+  // The transport and the assembled decisions sit beside the policy build's own storage in its window.
+  const auto admit = [&](size_t bytes) {
+    return WindowAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), bytes));
+  };
+  auto gathered = ExchangeRecords(mine ? &*mine : nullptr, decoded, admit, PreparationFault::EdgeBuffers, ranks);
+  mine.reset();
+  if (!gathered) return std::nullopt;
+  // Every rank assembles all blocks in rank order and checks them.
+  MobilityEdgeDecisions all;
+  bool assembled = false;
+  try {
+    Fault(PreparationFault::EdgeAssembly, ranks);
+    all.protect.resize(edges);
+    all.units.resize(edges);
+    assembled = true;
+    for (int r = 0; r < ranks.size && assembled; ++r) {
+      auto in = gathered->Record(r);
+      const auto block = PreparationRanks{ranks.comm, r, ranks.size}.Block(edges);
+      const size_t n = block.second - block.first;
+      assembled = SameEnvironment(in, env) && in.Word() == n;
+      if (!assembled) break;
+      in.Raw(all.protect.data() + block.first, n);
+      in.Raw(all.units.data() + block.first, n);
+      assembled = in.End();
+    }
+  } catch (...) {
+    assembled = false;
+  }
+  gathered.reset();
+  if (!AllRanks(assembled, ranks)) return std::nullopt;
+  // A move (no allocation): no rank may fail between the outcome election and the next step's first election.
+  return std::optional<MobilityEdgeDecisions>(std::move(all));
 }
 
 void AbsentFromSharedEntityGeometry(const PreparationRanks& ranks) {
-  RecordWriter absent;
-  absent.Word(0);
-  GatherRecords(absent, ranks);
+  // No record: the size election stops every rank, which then prepares alone.
+  ExchangeRecords(nullptr, 0, [](size_t) { return false; }, PreparationFault::EntityBuffers, ranks);
 }
 
 namespace {
@@ -674,27 +856,20 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::MigrateEntityGeo
     next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)),row.first);}
   next->ValidateEntityFeatures(budget);return next;
 }
-namespace {
-/*! PREP1 entity record of one rank: absent (0), or present (1) with the environment, the policy identity, the work of
- *  its block, the largest storage above its caller bytes in the block, and the encoded traces of its block. */
-struct EntityBlock {
-  bool present = false;
-  uint64_t identity = 0, work = 0, excess = 0;
-  std::vector<char> traces;
-};
-}  // namespace
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::SharedEntityGeometry(double tolerance,
     AtlasBudget& budget,size_t ceiling,size_t caller,const PreparationRanks& ranks)const {
   // Each rank resolves one contiguous block of the trace edges and checks one block of the surface faces on a copy of
-  // its budget, with the storage window of the serial body. Every rank reaches the one gather below. A rank whose
-  // block fails (or that cannot share) sends an absent record; then every rank runs the serial body, which gives the
-  // serial result and failure.
+  // its budget, with the storage window of the serial body, then the three stages of the shared protocol run. When
+  // any stage refuses on any rank, every rank runs the serial body, which gives the serial result and failure.
   const auto env=CurrentPolicyEnvironment();
-  RecordWriter out;
+  const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
+  // Record: environment, policy identity, work of the block, its largest storage above the caller bytes, the trace
+  // count and the traces (WriteSharedTrace).
+  std::optional<RecordWriter> mine;size_t decoded=0;
   try {
+    Fault(PreparationFault::EntityBlock,ranks);
     const bool valid=std::isfinite(tolerance)&&tolerance>=std::numeric_limits<double>::min()&&mobility.identity&&
         !EntityGeometry()&&!budget.within_time&&!budget.time_exhausted;
-    const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
     if(!valid||live==SIZE_MAX||live>ceiling)throw std::invalid_argument("Entity geometry is not shared.");
     AtlasBudget local=budget;
     AtlasStorage storage(&local,live,ceiling);
@@ -715,43 +890,52 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::SharedEntityGeom
       std::array<BoundaryPoint,3> p;for(unsigned k=0;k<3;++k)p[k]=records.at(face->second.v[k]).point;
       if(!ContainsEntityFace(face->second.facet,p))throw std::invalid_argument("Legacy face fails entity association/orientation migration.");
     }
-    const auto encoded=EncodeBoundaryAtlas(block,MobilityPolicy{});
-    out.Word(1);WriteEnvironment(out,env);out.Word(mobility.identity);
-    out.Word(local.work-work_before);out.Word(local.peak_bytes-local.caller_bytes);
-    out.Chars(encoded.data(),encoded.size());
+    RecordWriter out;WriteEnvironment(out,env);out.Word(mobility.identity);
+    out.Word(local.work-work_before);out.Word(local.peak_bytes-local.caller_bytes);out.Word(block.traces.size());
+    for(const auto& row:block.traces){WriteSharedTrace(out,row.first,row.second);decoded=transfer_memory::Add(decoded,TraceNodeBytes(row.second));}
+    mine=std::move(out);
   } catch(...) {
-    out.bytes.clear();out.Word(0);
+    mine.reset();
   }
-  const auto gathered=GatherRecords(out,ranks);
-  std::vector<EntityBlock> blocks;bool shared=true;
-  for(const auto& bytes:gathered) {
-    RecordReader in{bytes};EntityBlock block;block.present=in.Word();
-    if(!block.present||!SameEnvironment(in,env)){shared=false;break;}
-    block.identity=in.Word();block.work=in.Word();block.excess=in.Word();block.traces=in.Chars<std::vector<char>>();
-    blocks.push_back(std::move(block));
+  // The block's traces are freed; the transport and the decoded traces of all ranks must fit this rank's window.
+  const auto admit=[&](size_t bytes){return WindowAdmits(budget,live,ceiling,bytes);};
+  auto gathered=ExchangeRecords(mine?&*mine:nullptr,decoded,admit,PreparationFault::EntityBuffers,ranks);
+  mine.reset();
+  if(!gathered)return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
+  // Every rank decodes all blocks in rank order. The assembled charges must be admitted by this rank's own budget,
+  // and every decoded trace must have its recorded storage.
+  BoundaryCoverage fresh;uint64_t work=0,excess=0;bool assembled=false;
+  try {
+    Fault(PreparationFault::EntityAssembly,ranks);
+    assembled=true;
+    for(int r=0;r<ranks.size&&assembled;++r) {
+      auto in=gathered->Record(r);
+      assembled=SameEnvironment(in,env)&&in.Word()==mobility.identity;
+      if(!assembled)break;
+      work=transfer_memory::Add(work,in.Word());excess=std::max<uint64_t>(excess,in.Word());
+      size_t room=gathered->decoded_bound;
+      for(uint64_t count=in.Word();count&&assembled;--count) {
+        Edge key;EdgeTrace trace;
+        assembled=ReadSharedTrace(in,key,trace,room)&&fresh.traces.emplace(key,std::move(trace)).second;
+      }
+      assembled=assembled&&in.End();
+    }
+    const auto window=std::max(budget.caller_bytes,live),peak=transfer_memory::Add(window,excess);
+    assembled=assembled&&!budget.work_exhausted&&budget.work<=budget.maximum_work&&work<=budget.maximum_work-budget.work&&
+        peak!=SIZE_MAX&&peak<=budget.maximum_bytes&&peak<=ceiling;
+  } catch(...) {
+    assembled=false;
   }
-  if(shared)for(const auto& block:blocks)if(block.identity!=mobility.identity)
-    throw std::invalid_argument("Native3D shared geometry preparation found different mobility policies on the ranks.");
-  // The assembled charges must be admitted by this rank's own budget; otherwise the serial body finds the refusal.
-  uint64_t work=0,excess=0;
-  for(const auto& block:blocks){work=transfer_memory::Add(work,block.work);excess=std::max(excess,block.excess);}
-  const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
-  const auto window=std::max(budget.caller_bytes,live);
-  const auto peak=transfer_memory::Add(window,excess);
-  shared=shared&&!budget.work_exhausted&&budget.work<=budget.maximum_work&&work<=budget.maximum_work-budget.work&&
-      peak!=SIZE_MAX&&peak<=budget.maximum_bytes&&peak<=ceiling;
-  if(!shared)return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
-
+  gathered.reset();
+  if(!AllRanks(assembled,ranks)) {
+    fresh=BoundaryCoverage{};
+    return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
+  }
+  // From here on, as the serial body: the state, the charges of all blocks, the entity index and the feature checks.
   AtlasStorage storage(&budget,live,ceiling);auto next=std::make_shared<BoundaryParameterState>(*this);
   next->geometry_tolerance=tolerance;next->certificate_revision=0;next->geometry_certificates.clear();
   if(!budget.ChargeWork(work))throw std::logic_error("Shared entity geometry work was not admitted.");
-  budget.peak_bytes=std::max(budget.peak_bytes,peak);
-  BoundaryCoverage fresh;
-  for(const auto& block:blocks) {
-    BoundaryCoverage decoded;MobilityPolicy unused;DecodeBoundaryAtlas(block.traces,decoded,unused);
-    for(auto& row:decoded.traces)if(!fresh.traces.emplace(row.first,std::move(row.second)).second)
-      throw std::logic_error("Shared entity geometry repeats a trace.");
-  }
+  budget.peak_bytes=std::max(budget.peak_bytes,transfer_memory::Add(std::max(budget.caller_bytes,live),excess));
   next->coverage=std::move(fresh);next->facet_faces.clear();
   for(const auto& row:surface)next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)),row.first);
   next->ValidateEntityFeatures(budget);

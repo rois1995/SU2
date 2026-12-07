@@ -22,6 +22,17 @@
 # build_fp3.verify_order checks the same binding. Also before any copy: the scratch receipt (scratch_result.json,
 # written by scratch_chain.sh from any reviews/staged_code_scratchN.sha256) must carry the reviewed manifest's digest
 # and pins, and its replay launch digests and identity decisions must match the records on disk.
+# (Codex PREP1 pass 1, blocker 5) The review manifest reviews/staged_code_passN.sha256 has nine repository-relative
+# rows: <this folder>/production.diff and the eight <this folder>/staged_code/<name>. It is verified with sha256sum -c
+# from the repository root BEFORE anything is copied (step 3 writes production.diff again after the production commit,
+# so its row is checked only here; build_fp3.py never re-checks it). Everywhere else the script uses its normalized
+# eight rows {name: digest} (staged.py manifest_rows), and the scratch receipt is compared by those rows (its own
+# bare-name scratch manifest, whose bytes must hash to the receipt's manifest_sha256), never by the manifest bytes.
+# The verdict is bound to its actual digest: reviews/verdict_passN.sha256 and VERDICT_SHA in build_fp3.py are the
+# digest of reviews/codex_review_prep1_passN.md read once below (REVIEW_SHA), the file build_fp3.verify_order checks
+# as SOURCE_CHECK.
+# (Codex PREP1 pass 1, blocker 7) The scratch receipt must also carry the passed M6 memory record (the unit peak and the
+# sum of the rank peaks of the hidden [.][NativePrep1M6] runs at 2 and 4 ranks, each <= 19073 MiB).
 #   A. the checks above (nothing changes);
 #   B. commit the SURF1A build-698 baseline receipts when they are not yet committed (evidence-only commit);
 #   0. copy PREP1_PLAN.md (written in this folder) to inputs/PREP1_PLAN.md, the order that build_fp3.py pins;
@@ -51,11 +62,13 @@ staged_load || exit 2
 REVIEW=reviews/codex_review_prep1_pass$N.md
 MANIFEST=reviews/staged_code_pass$N.sha256
 DECISION=reviews/user_release_pass$N.txt
+# (Codex PREP1 pass 1, blocker 5) The verdict digest, read once; the verdict file and VERDICT_SHA are this value.
+REVIEW_SHA=$(sha256sum "$REVIEW" | cut -d' ' -f1) || { echo "cannot read $REVIEW"; exit 2; }
 if [ "$(tail -n 1 "$REVIEW" | tr -d '\r')" = "No blocker: release" ]; then
   RECORD=$REVIEW
 else
   [ -f "$DECISION" ] && [ "$(tail -n 1 "$DECISION" | tr -d '\r')" = "Release by user decision" ] \
-    && tr -d '\r' < "$DECISION" | grep -qx "codex_review: codex_review_prep1_pass$N.md sha256 $(sha256sum "$REVIEW" | cut -d' ' -f1)" \
+    && tr -d '\r' < "$DECISION" | grep -qx "codex_review: codex_review_prep1_pass$N.md sha256 $REVIEW_SHA" \
     || { echo "pass $N is not a release"; exit 2; }
   RECORD=$DECISION
 fi
@@ -67,11 +80,17 @@ MANIFEST_DIGEST=$(sha256sum "$MANIFEST" | cut -d' ' -f1)
 bound() { tr -d '\r' < "$RECORD" | grep -qxE "[[:space:]]*$1: $2[[:space:]]*"; }
 bound order_sha256 "$PLAN_SHA" && bound staged_manifest_sha256 "$MANIFEST_DIGEST" \
   || { echo "$RECORD is not bound to the live plan ($PLAN_SHA) and manifest ($MANIFEST_DIGEST)"; exit 2; }
-(cd staged_code && sha256sum -c --quiet "../$MANIFEST") || { echo "staged code changed after pass $N"; exit 2; }
-[ "$(ls staged_code | sort)" = "$(awk '{print $2}' "$MANIFEST" | sort)" ] \
-  || { echo "staged_code/ holds other files than $MANIFEST"; exit 2; }
+# (Codex PREP1 pass 1, blocker 5) The review manifest: exactly the nine rows of this folder (staged.py), verified from
+# the repository root (the eight staged files and production.diff), before anything is copied; then its normalized
+# eight rows {name: digest} are the reviewed set (REVIEWED).
+REVIEWED_ROWS=$(python3 -B staged.py --manifest review "$MANIFEST") \
+  || { echo "$MANIFEST is not the nine-row review manifest of this folder"; exit 2; }
+(cd "$REPO" && sha256sum -c --quiet "$P1/$MANIFEST") || { echo "staged code or production.diff changed after pass $N"; exit 2; }
 declare -A REVIEWED
-while read -r digest name; do REVIEWED[$name]=$digest; done < "$MANIFEST"
+while read -r digest name; do [ -n "$name" ] && REVIEWED[$name]=$digest; done <<< "$REVIEWED_ROWS"
+[ "${#REVIEWED[@]}" = "$STAGED_COUNT" ] || { echo "the normalized manifest does not hold $STAGED_COUNT rows"; exit 2; }
+[ "$(ls staged_code | sort)" = "$(printf '%s\n' "${!REVIEWED[@]}" | sort)" ] \
+  || { echo "staged_code/ holds other files than $MANIFEST"; exit 2; }
 # (Codex PORT1A pass 1, finding 1) The reviewed manifest holds exactly the file digests of the reviewed plan (section
 # 2.6 table of PREP1_PLAN.md), and the plan table's names and destinations are the rows of staged_files.txt.
 python3 - "$MANIFEST" "$PLAN_SHA" <<'PYEOF' || { echo "the manifest or staged_files.txt differs from the reviewed plan"; exit 2; }
@@ -84,7 +103,7 @@ raw = Path('PREP1_PLAN.md').read_bytes()
 assert hashlib.sha256(raw).hexdigest() == sys.argv[2], 'PREP1_PLAN.md changed after the binding check'
 rows = re.findall(r'^\| `([A-Za-z0-9_.]+)` \| `([^`]+)` \| `([0-9a-f]{64})` \|$', raw.decode(), re.M)
 table = {name: digest for name, _, digest in rows}
-manifest = {name: digest for digest, name in (line.split() for line in Path(sys.argv[1]).read_text().splitlines() if line.strip())}
+manifest = staged.manifest_rows(sys.argv[1], staged.REVIEW)  # the normalized eight rows (Codex PREP1 pass 1, blocker 5)
 assert rows and len(table) == len(rows) and manifest == table, (table, manifest)
 assert {name: destination for name, destination, _ in rows} == staged.table(), 'plan table != staged_files.txt'
 PYEOF
@@ -94,6 +113,8 @@ python3 - "$MANIFEST" "$PLAN_SHA" <<'PYEOF' || { echo "no passed scratch check f
 import hashlib, json, re, sys
 from pathlib import Path
 sys.dont_write_bytecode = True
+sys.path.insert(0, '.')
+import staged
 sha = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
 raw = Path('PREP1_PLAN.md').read_bytes()
 assert hashlib.sha256(raw).hexdigest() == sys.argv[2], 'PREP1_PLAN.md changed after the binding check'
@@ -101,13 +122,30 @@ plan = raw.decode()
 TODAY = re.search(r'EXPECTED_SCRATCH_MESH_TODAY=([0-9a-f]{64})', plan).group(1)
 CYL = re.search(r'EXPECTED_SCRATCH_MESH_CYL=([0-9a-f]{64})', plan).group(1)
 record = json.loads(Path('scratch_result.json').read_text())
-reviewed = Path(sys.argv[1]).read_bytes()
-rows = {name: digest for digest, name in (line.split() for line in reviewed.decode().splitlines() if line.strip())}
 labels = ['SC1', 'ST1']
-assert record['passed'] and record['item'] == 'PREP1' and Path(record['manifest']).read_bytes() == reviewed, record
-assert record['manifest_sha256'] == hashlib.sha256(reviewed).hexdigest(), 'the scratch build pinned another manifest'
+assert record['passed'] and record['item'] == 'PREP1', record
+# (Codex PREP1 pass 1, blocker 5) The scratch receipt against the normalized rows: the review manifest's eight staged
+# rows equal the receipt's pins and the rows of the scratch manifest the receipt names (a bare-name scratch manifest
+# whose bytes hash to the receipt's manifest_sha256), never a byte comparison of the two manifest files.
+rows = staged.manifest_rows(sys.argv[1], staged.REVIEW)
+scratch_manifest = record['manifest']
+assert re.fullmatch(r'reviews/staged_code_scratch[0-9A-Za-z_]+\.sha256', scratch_manifest), scratch_manifest
+assert sha(scratch_manifest) == record['manifest_sha256'], 'the scratch manifest on disk is not the one the scratch build pinned'
+assert staged.manifest_rows(scratch_manifest, staged.SCRATCH) == record['manifest_pins'], 'the scratch pins are not its manifest rows'
 assert record['manifest_pins'] == rows, 'the scratch pins are not the reviewed manifest rows'
 assert all(sha(Path('staged_code') / name) == digest for name, digest in rows.items()), 'a staged file is not pinned'
+# (Codex PREP1 pass 1, blocker 7) The hidden M6 runs at 2 and 4 ranks kept the job memory gate (19073 MiB): the unit
+# peak and the sum of the rank peaks, re-derived from the raw numbers of the receipt (run_fixtures.m6_memory_decision).
+from importlib.util import module_from_spec, spec_from_file_location
+_spec = spec_from_file_location('prep1_release_fixtures', Path('run_fixtures.py').resolve())
+fixtures = module_from_spec(_spec)
+_spec.loader.exec_module(fixtures)
+memory = record['m6_memory']
+assert sorted(memory) == ['2', '4'], sorted(memory)
+for ranks, row in memory.items():
+    again = fixtures.m6_memory_decision(int(ranks), {int(k): v for k, v in row['rank_peak_kib'].items()},
+                                        row['unit_peak_bytes'])
+    assert again == row and row['passed'], (ranks, row, again)
 assert record['replay_meshes'] == {'ST1': TODAY, 'SC1': CYL}, record['replay_meshes']
 assert record['expected_mesh_today_sha256'] == TODAY and record['expected_mesh_cyl_sha256'] == CYL, record
 assert sorted(record['replays']) == labels and all(row['accepted'] for row in record['replays'].values()), record
@@ -121,7 +159,6 @@ for label, digest in record['launch_sha256'].items():
     assert row['inputs']['sensor.bin'] == sensors[label], f'{launch}: not the recorded sensor'
     assert sha(f'run_{label}/frozen_geometry_accepted.su2') == record['replay_meshes'][label], label
     assert json.loads(Path(f'run_{label}/construction_result.json').read_text()) == record['replays'][label], label
-from importlib.util import module_from_spec, spec_from_file_location
 def load(name, path):
     spec = spec_from_file_location(name, Path(path).resolve())
     module = module_from_spec(spec)
@@ -184,7 +221,10 @@ mkdir -p inputs && cp PREP1_PLAN.md inputs/PREP1_PLAN.md
 ORDER_SHA=$(sha256sum inputs/PREP1_PLAN.md | cut -d' ' -f1)
 [ "$ORDER_SHA" = "$PLAN_SHA" ] || { echo "the copied order differs from the reviewed plan"; exit 2; }
 (cd "$REPO" && sha256sum "${P1#$REPO/}/inputs/PREP1_PLAN.md") > inputs/PREP1_PLAN.sha256
-sha256sum "$REVIEW" > "reviews/verdict_pass$N.sha256"
+# (Codex PREP1 pass 1, blocker 5) The verdict file names the digest read at the start; the review must not have changed.
+[ "$(sha256sum "$REVIEW" | cut -d' ' -f1)" = "$REVIEW_SHA" ] || { echo "$REVIEW changed during the release"; exit 2; }
+[ "$(sha256sum "$MANIFEST" | cut -d' ' -f1)" = "$MANIFEST_DIGEST" ] || { echo "$MANIFEST changed during the release"; exit 2; }
+printf '%s  %s\n' "$REVIEW_SHA" "$REVIEW" > "reviews/verdict_pass$N.sha256"
 cd "$REPO"
 [ "${#STAGED_TARGET[@]}" = "${#REVIEWED[@]}" ] || { echo "staged_files.txt and the reviewed manifest differ in size"; exit 2; }
 FILES=()
@@ -238,14 +278,20 @@ git -C "$REPO" diff --no-ext-diff "$BASE" -- Common SU2_CFD UnitTests TestCases 
 sed -i "s/^BASE = FILL_ME$/BASE = '$BASE'/" build_fp3.py
 PRODUCTION=$(git -C "$REPO" rev-parse HEAD)
 sed -i "s/^PRODUCTION_COMMIT = FILL_ME$/PRODUCTION_COMMIT = '$PRODUCTION'/" build_fp3.py
-sed -i "s/^MANIFEST_SHA = FILL_ME$/MANIFEST_SHA = '$(sha256sum reviews/staged_code_pass$N.sha256 | cut -d' ' -f1)'/" build_fp3.py
-sed -i "s/^VERDICT_SHA = FILL_ME$/VERDICT_SHA = '$(sha256sum "$REVIEW" | cut -d' ' -f1)'/" build_fp3.py
+sed -i "s/^MANIFEST_SHA = FILL_ME$/MANIFEST_SHA = '$MANIFEST_DIGEST'/" build_fp3.py
+sed -i "s/^VERDICT_SHA = FILL_ME$/VERDICT_SHA = '$REVIEW_SHA'/" build_fp3.py
 sed -i "s/^ORDER_SHA = 'FILL_ORDER_SHA'/ORDER_SHA = '$ORDER_SHA'/" build_fp3.py
 sed -i "s#^SOURCE_CHECK = HERE / 'reviews/FILL_RELEASE.md'#SOURCE_CHECK = HERE / 'reviews/codex_review_prep1_pass$N.md'#" build_fp3.py
 grep -n "^BASE = \|^SOURCE_CHECK = \|^ORDER_SHA = \|^PRODUCTION_COMMIT = \|^MANIFEST_SHA = \|^VERDICT_SHA = " build_fp3.py
 grep -q "^PRODUCTION_COMMIT = '$PRODUCTION'" build_fp3.py && ! grep -q '^[A-Z_]* = FILL_ME$' build_fp3.py || { echo "build_fp3.py constants not filled"; exit 2; }
 grep -q "^BASE = '$BASE'" build_fp3.py && grep -q "^ORDER_SHA = '$ORDER_SHA'" build_fp3.py \
   && grep -q "codex_review_prep1_pass$N.md" build_fp3.py || { echo "build_fp3.py not filled"; exit 2; }
+# (Codex PREP1 pass 1, blocker 5) One verdict digest everywhere: SOURCE_CHECK is $REVIEW, and VERDICT_SHA, the verdict
+# file (build_fp3.verdict_record) and the review file agree; MANIFEST_SHA is the digest of the verified manifest.
+grep -q "^SOURCE_CHECK = HERE / '$REVIEW'\( \|$\)" build_fp3.py && grep -qx "VERDICT_SHA = '$REVIEW_SHA'" build_fp3.py \
+  && grep -qx "MANIFEST_SHA = '$MANIFEST_DIGEST'" build_fp3.py \
+  && [ "$(cut -d' ' -f1 "reviews/verdict_pass$N.sha256")" = "$REVIEW_SHA" ] \
+  && [ "$(sha256sum "$REVIEW" | cut -d' ' -f1)" = "$REVIEW_SHA" ] || { echo "the verdict binding of build_fp3.py differs"; exit 2; }
 files=$(find . -type f ! -name '*.md' ! -path './run_*/*' ! -path './controls/*' ! -path './G5/*' \
         ! -path './build699/*' ! -path './CL14/run/*' ! -path './CL14/repeat_same/*' ! -path './CL14/reports/*' \
         ! -path '*/__pycache__/*' ! -name '*.log' -size -1000k | sort)

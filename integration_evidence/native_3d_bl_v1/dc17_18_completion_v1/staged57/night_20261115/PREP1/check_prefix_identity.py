@@ -13,8 +13,12 @@ PREP1-specific rules:
    timer calls of every other operation (mobility_policy and geometry_preparation included), integer rows, modelled
    bytes, decisions, `fixedstorage=4120`, non-clock floats.
 2. The rank-0 line `Native3D curved mobility: ... setup_work=<n>` (it carries the preparation work counter and is not a
-   NATIVE3D row) is identical in the two captures: the lines of rank 0 in order, compared up to the shorter list, at
-   least one on each side; no other rank prints one.
+   NATIVE3D row) is identical in the two captures: (Codex PREP1 pass 1, blocker 6) the complete lines of rank 0 (all
+   fields, setup_work included) inside the authenticated cutoff of each capture, in order, the same count on both
+   sides, at least one. The cutoff of a capture is the physical line of its last rank-0 row in the common prefix that
+   the strict comparison checked (the first min(reference rows, candidate rows) rank-0 rows); a missing or an extra
+   mobility line inside the cutoff fails; lines after it (the longer capture's tail) are a report. No other rank
+   prints one (anywhere in its stream).
 
 Both sealed receipts must be passed, and every rank stdout file read must match the pin in its receipt.
 Writes controls/build<label>/prefix_identity.json once; exit 0 only when both gates are identical.
@@ -28,6 +32,7 @@ import importlib.util
 import json
 from pathlib import Path
 import runpy
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 NIGHT = HERE.parent
@@ -73,16 +78,42 @@ def without_report(rows):
     return kept, removed
 
 
+def numbered_mobility(path):
+    """(Codex PREP1 pass 1, blocker 6) The `Native3D curved mobility:` lines of one stream with their physical line
+    numbers: prep_identity.mobility_of_stream applied to each physical line (the same prefix removal and the same cut
+    at a following NATIVE3D_ row start; that reader never joins two physical lines, so the lines are the same)."""
+    found = []
+    with Path(path).open(errors='replace') as stream:
+        for number, raw in enumerate(stream, 1):
+            if IDENTITY.MOBILITY not in IDENTITY.PREFIX.sub('', raw):  # a stamp may sit inside the line
+                continue
+            with tempfile.NamedTemporaryFile('w', suffix='.stdout') as one:
+                one.write(raw)
+                one.flush()
+                found += [(number, line) for line in IDENTITY.mobility_of_stream(one.name)]
+    return found
+
+
+def mobility_inside(path, cutoff):
+    """The mobility lines of a stream at or before physical line `cutoff` (inside the compared prefix), and the
+    count after it (a report)."""
+    lines = numbered_mobility(path)
+    return [line for number, line in lines if number <= cutoff], sum(number > cutoff for number, _ in lines)
+
+
 def compare_capture(gate, old_streams, new_streams):
     """The strict prefix comparison of two authenticated stream maps with the N22 part C report fields removed, the
     report of those fields, and the rank-0 mobility line check."""
     assert sorted(old_streams) == sorted(new_streams) == list(STRICT['RANKS'])
     result = {'label': gate, 'ranks': {}, 'first_difference': None, 'differences': 0, 'report_only': {}}
+    cutoff = None
     for rank in sorted(old_streams):
         old_rows, old_removed = without_report(STRICT['parse_stream'](old_streams[rank], rank))
         new_rows, new_removed = without_report(STRICT['parse_stream'](new_streams[rank], rank))
         failures = STRICT['compare_rank'](rank, old_rows, new_rows, prefix=True)
         shorter = min(len(old_rows), len(new_rows))
+        if rank == 0:  # (Codex PREP1 pass 1, blocker 6) the cutoff line of each capture: its last compared rank-0 row
+            cutoff = [rows[shorter - 1]['line'] if shorter else 0 for rows in (old_rows, new_rows)]
         tail = [row['tag'] for row in (old_rows if len(old_rows) > shorter else new_rows)[shorter:]]
         changed = {index: {'reference': old_removed.get(index), 'candidate': new_removed.get(index)}
                    for index in sorted(old_removed.keys() | new_removed.keys())
@@ -94,16 +125,18 @@ def compare_capture(gate, old_streams, new_streams):
         result['differences'] += len(failures)
         if failures and result['first_difference'] is None:
             result['first_difference'] = failures[0]
-    # The mobility line (setup_work): rank 0 only, identical up to the shorter list, at least one on each side.
-    old_lines = IDENTITY.mobility_of_stream(old_streams[0])
-    new_lines = IDENTITY.mobility_of_stream(new_streams[0])
+    # The mobility line (setup_work): rank 0 only. (Codex PREP1 pass 1, blocker 6) The complete lines inside the cutoff
+    # of each capture are equal (same count, at least one); a line after the cutoff is a report.
+    old_lines, old_after = mobility_inside(old_streams[0], cutoff[0])
+    new_lines, new_after = mobility_inside(new_streams[0], cutoff[1])
     others = {rank: len(IDENTITY.mobility_of_stream(new_streams[rank])) for rank in sorted(new_streams) if rank}
-    shorter = min(len(old_lines), len(new_lines))
-    mobility_ok = shorter > 0 and old_lines[:shorter] == new_lines[:shorter] and not any(others.values())
+    mobility_ok = bool(old_lines) and old_lines == new_lines and not any(others.values())
     result['mobility'] = {'reference': old_lines, 'candidate': new_lines, 'other_ranks': others,
+                          'cutoff_lines': cutoff, 'after_cutoff_report': [old_after, new_after],
                           'identical': mobility_ok}
     if not mobility_ok and result['first_difference'] is None:
-        result['first_difference'] = {'rank': 0, 'mobility': [old_lines, new_lines], 'other_ranks': others}
+        result['first_difference'] = {'rank': 0, 'mobility': [old_lines, new_lines], 'cutoff_lines': cutoff,
+                                      'other_ranks': others}
     result['identical'] = result['first_difference'] is None
     return result
 
@@ -167,12 +200,56 @@ def synthetic_check():
     assert STRICT['compare_rank'](0, kept, without_report(changed)[0], prefix=True), 'mobility_policy calls not exact'
 
 
+def mobility_check():
+    """(Codex PREP1 pass 1, blocker 6) The mobility rule on synthetic six-rank captures: identical lines pass, and a
+    mobility line after the cutoff of the longer capture is a report; an extra line inside the cutoff, a missing line,
+    another setup_work and a line on rank 3 fail."""
+    stamp = 'Sun Dec  6 19:30:43 2026<stdout>:'
+    line = 'Native3D curved mobility: protected_edges=674 corners=2 surface_points=23806 setup_work=181938600'
+
+    def capture(root, name, rows=4, mobility=(line,), extra_after=False, rank3=False):
+        folder = Path(root) / name
+        folder.mkdir()
+        streams = {}
+        for rank in STRICT['RANKS']:
+            text = [f'{stamp}NATIVE3D_PARTITION rank={rank} parts=6']
+            if rank == 0:
+                text += [f'{stamp}{value}' for value in mobility]
+            if rank == 3 and rank3:
+                text.append(f'{stamp}{line}')
+            text += [f'{stamp}NATIVE3D_STAGE rank={rank} stage=s{index} cells=10' for index in range(rows)]
+            if rank == 0 and extra_after:
+                text.append(f'{stamp}{line}')
+            streams[rank] = folder / f'rank{rank}.stdout'
+            streams[rank].write_text('\n'.join(text) + '\n')
+        return streams
+
+    with tempfile.TemporaryDirectory(prefix='prep1-mobility-') as temp:
+        reference = capture(temp, 'reference')
+        same = compare_capture('G2', reference, capture(temp, 'same'))
+        assert same['identical'], same['first_difference']
+        # the candidate stops later; its tail (beyond the reference's cutoff) holds a second mobility line: a report
+        tail = compare_capture('G2', reference, capture(temp, 'tail', rows=6, extra_after=True))
+        assert tail['identical'] and tail['mobility']['after_cutoff_report'] == [0, 1], tail['mobility']
+        negatives = {'extra line inside the cutoff': {'mobility': (line, line)},
+                     'missing line': {'mobility': ()},
+                     'another setup_work': {'mobility': (line.replace('181938600', '181938601'),)},
+                     'another field': {'mobility': (line.replace('corners=2', 'corners=3'),)},
+                     'a line on rank 3': {'rank3': True}}
+        for name, change in negatives.items():
+            result = compare_capture('G2', reference, capture(temp, name.replace(' ', '_'), **change))
+            assert not result['identical'] and result['first_difference'].get('mobility') is not None, name
+    print(f'mobility rule self-check: identical lines pass, a line after the cutoff is a report; {", ".join(negatives)} '
+          'fail.')
+
+
 def self_check():
     """Dry: the comparator self-check, the report filter, then the chain of committed captures under the SURF1A rule
     (ZR1 692 = ZR2 693 = QC1 696 = PORT1A 697 = SURF1A 698) and the PREP1 rule on PORT1A 697 = SURF1A 698 (mobility line
     included); the SURF1A record of its gate must be passed and name these captures."""
     STRICT['self_check']()
     synthetic_check()
+    mobility_check()
     chain = ((NIGHT / 'ZR1' / 'controls' / 'build692', 692, ZR2_CAPTURES, 693),
              (ZR2_CAPTURES, 693, QC1_CAPTURES, 696),
              (QC1_CAPTURES, 696, PORT1A_CAPTURES, 697),
@@ -188,6 +265,10 @@ def self_check():
             if new_build == REFERENCE_BUILD:
                 prep = compare_capture(gate, old_case, new_case)
                 assert prep['identical'], (gate, prep['first_difference'])
+                # (Codex PREP1 pass 1, blocker 6) the per-line reader gives the lines of prep_identity's stream reader
+                for streams in (old_case, new_case):
+                    assert [text for _, text in numbered_mobility(streams[0])] == \
+                        IDENTITY.mobility_of_stream(streams[0]), streams[0]
                 print(f"{gate}: PREP1 rule on build697 / build698: identical; mobility {prep['mobility']['candidate']}")
     surf1a = json.loads(BUILD['from_base'](REFERENCE / 'prefix_identity.json').read_text())
     assert surf1a['passed'] and surf1a['build'] == REFERENCE_BUILD and surf1a['reference_build'] == 697, surf1a['gates']

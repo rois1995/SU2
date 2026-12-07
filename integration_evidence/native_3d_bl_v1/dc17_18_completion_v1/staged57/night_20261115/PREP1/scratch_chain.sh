@@ -37,6 +37,12 @@
 # launch_guard.sh refuses only inside an su2-* unit, and its unit wait counts only su2-*.service units, so the chain's
 # own prep1-* unit is neither refused nor waited for. The capped units are named su2-prep1-s-*: another guarded
 # script sees them as live.
+# (Codex PREP1 pass 1, blocker 7) The two hidden M6 runs keep the standing job memory gate: their capped unit's shell
+# writes the unit's cgroup memory.peak before it ends (run_fixtures.UNIT_PEAK_WRAP), each rank runs under /usr/bin/time
+# (run_fixtures.RANK_PEAK_WRAP: maxrss KiB per rank), and run_fixtures.py --m6-memory decides: the sum of the rank peaks
+# <= 19073 MiB and the unit peak <= 19073 MiB; a miss or a missing number fails the chain. Both numbers per rank count
+# are in the M6 MEMORY log line and in scratch_result.json (m6_memory; release_steps.sh re-derives the decision).
+# The manifest argument is any reviews/staged_code_scratchN.sha256 (eight bare-name rows; staged.py checks the format).
 set -u
 MANIFEST=${1:?usage: scratch_chain.sh reviews/staged_code_scratchN.sha256}
 REPO=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated
@@ -68,8 +74,9 @@ staged_load || exit 2
 TRACKED="${STAGED_PATHS[*]}"
 applied=0
 PIN=
+M6MEM=
 restore() { if [ $applied = 1 ]; then (cd $REPO && git checkout -- $TRACKED) && applied=0; fi; true; }
-cleanup() { restore; [ -z "$PIN" ] || rm -f -- "$PIN"; }
+cleanup() { restore; [ -z "$PIN" ] || rm -f -- "$PIN"; [ -z "$M6MEM" ] || rm -rf -- "$M6MEM"; }
 trap cleanup EXIT
 . "$NIGHT/SURF1A/launch_guard.sh" || exit 2
 guard_refuse_inside_unit
@@ -83,6 +90,8 @@ declare -A PINNED
 while read -r digest name; do [ -n "$name" ] && PINNED[$name]=$digest; done < "$PIN"
 [ "${#PINNED[@]}" = $STAGED_COUNT ] && [ "$(grep -c . "$PIN")" = $STAGED_COUNT ] \
   || fail "the manifest must hold the $STAGED_COUNT staged files"
+# (Codex PREP1 pass 1, blocker 5) The pinned copy is the scratch format (eight bare names = the staged table).
+python3 -B $P/staged.py --manifest scratch "$PIN" > /dev/null || fail "$MANIFEST is not a scratch manifest of the staged table"
 echo "manifest $MANIFEST pinned: sha256 $MANIFEST_SHA"
 
 # ---- Preflight ------------------------------------------------------------------------------------------------------
@@ -110,6 +119,12 @@ PLAN_CYL=$(sed -n 's/.*EXPECTED_SCRATCH_MESH_CYL=\([0-9a-f]\{64\}\).*/\1/p' $P/P
 [ "$PLAN_TODAY" = "$EXPECTED_TODAY" ] && [ "$PLAN_CYL" = "$EXPECTED_CYL" ] \
   || fail "PREP1_PLAN.md must name EXPECTED_SCRATCH_MESH_TODAY=$EXPECTED_TODAY and EXPECTED_SCRATCH_MESH_CYL=$EXPECTED_CYL"
 echo "expected meshes: today ${EXPECTED_TODAY:0:12} cyl ${EXPECTED_CYL:0:12} (identity, no cyl rule)"
+# (Codex PREP1 pass 1, blocker 7) The two memory wraps of the M6 runs, from run_fixtures.py (one text for both chains),
+# and a private folder for their raw numbers (removed at exit; the numbers go into the receipt).
+UNIT_PEAK_WRAP=$(python3 -B -c "import sys; sys.path.insert(0, sys.argv[1]); import run_fixtures as r; print(r.UNIT_PEAK_WRAP)" "$P") \
+  && RANK_PEAK_WRAP=$(python3 -B -c "import sys; sys.path.insert(0, sys.argv[1]); import run_fixtures as r; print(r.RANK_PEAK_WRAP)" "$P") \
+  && [ -n "$UNIT_PEAK_WRAP" ] && [ -n "$RANK_PEAK_WRAP" ] || fail "cannot read the M6 memory wraps of run_fixtures.py"
+M6MEM=$(mktemp -d "$TMPDIR/prep1_scratch_m6_memory.XXXXXX") || fail "cannot create the M6 memory folder"
 # The identity references (SURF1A replays of the same inputs) are unchanged since they were sealed.
 python3 -B $P/prep_identity.py --self-check || fail "the identity references or the identity checker do not verify"
 cd $P/staged_code && sha256sum -c --quiet "$PIN" || fail "staged files differ from the pinned $MANIFEST"
@@ -164,8 +179,19 @@ for spec in "1 [NativePrep1]" "m1 [NativePrep1MPI]" "2 [NativePrep1MPI]" "4 [Nat
     env_args+=("${M6_ENV[@]}")
     exports+=(-x SU2_NATIVE_PREP1_REFERENCE -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD)
   fi
+  memory=
   if [ "$n" = 1 ]; then
     out=$(capped su2-prep1-s-test$test_no env "${env_args[@]}" timeout 3600 $DRIVER "$tag" 2>&1); trc=$?
+  elif [ "${m6:-}" = M6 ]; then
+    # (Codex PREP1 pass 1, blocker 7) The unit shell writes the unit peak; each rank writes its maxrss.
+    ranks=${n#m}
+    mem=$M6MEM/n$ranks
+    mkdir "$mem" || fail "M6 memory folder $mem exists"
+    out=$(capped su2-prep1-s-test$test_no sh -c "$UNIT_PEAK_WRAP" sh "$mem/unit_peak" \
+      env "${env_args[@]}" timeout 3600 mpirun --bind-to none -n $ranks "${exports[@]}" \
+      sh -c "$RANK_PEAK_WRAP" sh "$mem/rank" $DRIVER "$tag" 2>&1); trc=$?
+    memory=$(python3 -B $P/run_fixtures.py --m6-memory "$mem" $ranks); mrc=$?
+    echo "$memory" > "$M6MEM/n$ranks.json"
   else
     ranks=${n#m}
     out=$(capped su2-prep1-s-test$test_no env "${env_args[@]}" timeout 3600 mpirun --bind-to none -n $ranks "${exports[@]}" \
@@ -173,6 +199,10 @@ for spec in "1 [NativePrep1]" "m1 [NativePrep1MPI]" "2 [NativePrep1MPI]" "4 [Nat
   fi
   echo "$(date '+%T') TEST n=$n $tag ${m6:-} rc=$trc $(echo "$out" | grep -E 'All tests passed|test cases' | tail -1)"
   echo "$out" | grep -E 'PREP1_M6 |PREP1_FIXTURE|SURF1A_FIXTURE|PORT1A_FIXTURE|QC1_FIXTURE|FAILED|with expansion|REQUIRE|CHECK' | head -40
+  if [ "${m6:-}" = M6 ]; then  # (Codex PREP1 pass 1, blocker 7) the job memory gate of this run
+    echo "$(date '+%T') M6 MEMORY n=$ranks (limit 19073 MiB): ${memory:-refused (see the message above)}"
+    [ $mrc = 0 ] || fail "M6 memory n=$ranks: rc=$mrc (1: over 19073 MiB; 2: missing / malformed numbers) $memory"
+  fi
   [ $trc = 0 ] && echo "$out" | grep -q 'All tests passed' && ! echo "$out" | grep -q 'No test cases matched' \
     || fail "test n=$n $tag"
 done
@@ -203,14 +233,25 @@ for label in ST1 SC1; do
 import json,sys; d=json.load(open(sys.argv[1]))['preparation_seconds_report']['0']
 print(', '.join(f\"{k} {v['candidate']:.2f}/{v['reference']:.2f}\" for k, v in d.items()))" prep_identity_$label.json)"
 done
-python3 - "$MANIFEST" "$DRV" "$mt" "$mc" "$EXPECTED_TODAY" "$EXPECTED_CYL" "$SENSOR_TODAY" "$SENSOR_CYL" "$PIN" "$MANIFEST_SHA" <<'PYEOF' || fail "receipt"
+python3 - "$MANIFEST" "$DRV" "$mt" "$mc" "$EXPECTED_TODAY" "$EXPECTED_CYL" "$SENSOR_TODAY" "$SENSOR_CYL" "$PIN" "$MANIFEST_SHA" "$M6MEM" <<'PYEOF' || fail "receipt"
 import hashlib, json, sys
 from pathlib import Path
-manifest, driver, today, cyl, expected_today, expected_cyl, sensor_today, sensor_cyl, pin, pinned_sha = sys.argv[1:]
+sys.dont_write_bytecode = True
+sys.path.insert(0, '.')
+import run_fixtures, staged
+manifest, driver, today, cyl, expected_today, expected_cyl, sensor_today, sensor_cyl, pin, pinned_sha, m6mem = sys.argv[1:]
 assert today == expected_today and cyl == expected_cyl
 sha = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
 assert sha(pin) == pinned_sha, 'the private manifest copy changed'
-pins = {name: digest for digest, name in (line.split() for line in Path(pin).read_text().splitlines() if line.strip())}
+# (Codex PREP1 pass 1, blocker 5) The pins are the normalized rows of the scratch manifest (the form release_steps.sh
+# compares with the review manifest).
+pins = staged.manifest_rows(pin, staged.SCRATCH)
+# (Codex PREP1 pass 1, blocker 7) The M6 memory decisions, re-derived from the raw files of both rank counts.
+m6_memory = {}
+for ranks in (2, 4):
+    decision = run_fixtures.m6_memory(Path(m6mem) / f'n{ranks}', ranks)
+    assert decision['passed'] and json.loads(Path(m6mem, f'n{ranks}.json').read_text()) == decision, (ranks, decision)
+    m6_memory[str(ranks)] = decision
 labels = ('ST1', 'SC1')
 identity = {label: json.loads(Path(f'prep_identity_{label}.json').read_text()) for label in labels}
 assert all(row['passed'] and row['identical'] and row['label'] == label for label, row in identity.items()), identity
@@ -226,10 +267,12 @@ record = {'passed': True, 'item': 'PREP1', 'manifest': manifest, 'manifest_sha25
           'launch_sha256': {label: sha(f'run_{label}/launch.json') for label in labels},
           'replay_auth': {label: json.loads(Path(f'auth_{label}.json').read_text()) for label in labels},
           'prep_identity_sha256': {label: sha(f'prep_identity_{label}.json') for label in labels},
-          'reference_streams_sha256': sha('reference_streams.json')}
+          'reference_streams_sha256': sha('reference_streams.json'),
+          'm6_memory': m6_memory}
 assert record['replay_meshes'] == {'ST1': expected_today, 'SC1': expected_cyl}, record['replay_meshes']
 assert all(record['replay_auth'][label]['launch_sha256'] == record['launch_sha256'][label] for label in labels)
 assert all(json.loads(Path(f'run_{label}/launch.json').read_text())['driver_sha256'] == driver for label in labels)
 Path('scratch_result.json').write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
-print('SCRATCH PASSED today', today[:12], 'cyl', cyl[:12], 'preparation identity ST1 and SC1 against SURF1A')
+print('SCRATCH PASSED today', today[:12], 'cyl', cyl[:12], 'preparation identity ST1 and SC1 against SURF1A; M6 memory',
+      {ranks: (row['ranks_sum_mib'], row['unit_peak_mib']) for ranks, row in m6_memory.items()})
 PYEOF

@@ -161,6 +161,11 @@ def verify_order():
     # (Codex QC1 pass 9, blocker 5) The verdict file itself is bound by its committed digest.
     verdict = verdict_record()
     assert verdict.read_text().split()[0] == cut.sha(SOURCE_CHECK), f'{SOURCE_CHECK} differs from {verdict}'
+    # (Codex PREP1 pass 1, blocker 5) The verdict file names SOURCE_CHECK itself, and the filled VERDICT_SHA is the
+    # same digest (release_steps.sh writes both from one reading of the review file).
+    digest, name = verdict.read_text().split()
+    assert (HERE / name).resolve() == SOURCE_CHECK.resolve(), f'{verdict} names {name}, not {SOURCE_CHECK}'
+    assert VERDICT_SHA in (FILL_ME, digest), f'VERDICT_SHA differs from {verdict}'
     if base_filled():  # after the release: the digest is the committed one (Codex QC1 pass 10, blocker 7)
         assert verdict.read_bytes() == git('show', f'HEAD:{verdict.relative_to(cut.REPO)}'), verdict
 
@@ -196,9 +201,14 @@ def release_record():
 
 def staged_manifest():
     """(Codex QC1 pass 2, blocker 7) The sha256 of each reviewed staged file, written when the released pass started
-    (reviews/staged_code_passN.sha256): {file name: digest}."""
+    (reviews/staged_code_passN.sha256): {file name: digest}.
+    (Codex PREP1 pass 1, blocker 5) The manifest has nine repository-relative rows (the eight staged files and
+    production.diff of this folder); staged.manifest_rows checks that format and returns the normalized eight staged
+    rows. The production.diff row is verified only by release_steps.sh before the copy (sha256sum -c from the
+    repository root): step 3 writes production.diff again, so it is never re-checked here (verify_production compares
+    the regenerated production.diff with the production commit instead)."""
     path = SOURCE_CHECK.with_name(SOURCE_CHECK.name.replace('codex_review_prep1_', 'staged_code_')).with_suffix('.sha256')
-    rows = dict(reversed(line.split()) for line in path.read_text().splitlines() if line.strip())
+    rows = staged.manifest_rows(path, staged.REVIEW)
     # The file set is the section 2.6 table of the released order (names, destinations, digests), and its names and
     # destinations are the eight rows of staged_files.txt (the harness table), never a count written here.
     found = re.findall(r'^\| `([A-Za-z0-9_.]+)` \| `([^`]+)` \| `([0-9a-f]{64})` \|$', ORDER.read_text(), re.M)

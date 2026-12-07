@@ -132,7 +132,11 @@ std::optional<MobilitySetup> PlanMobility(const CConfig& config,const ReferenceS
 void RunMobility(MobilitySetup& setup,ReferenceState& state,size_t ceiling,const PreparationRanks* ranks) {
   auto& budget=setup.budget;const auto* accepted=setup.accepted;const auto& authority=accepted->Geometry();
   std::optional<SU2NativeGeometry::MobilityEdgeDecisions> decided;
-  if(ranks&&!accepted->Mobility().identity)decided=SharedMobilityEdges(authority,setup.angle,*ranks);
+  if(ranks&&!accepted->Mobility().identity) {
+    // The window of WithMobilityPolicy below (caller = baseline): the shared transport must fit in it.
+    const auto live=transfer_memory::Add(setup.baseline,authority.ResidentBytes(),accepted->ResidentBytes());
+    decided=SharedMobilityEdges(authority,setup.angle,budget,live,ceiling,*ranks);
+  }
   std::shared_ptr<BoundaryParameterState> mobility;
   try {
     if(!accepted->Mobility().identity)
@@ -142,6 +146,7 @@ void RunMobility(MobilitySetup& setup,ReferenceState& state,size_t ceiling,const
     if(ranks)AbsentFromSharedEntityGeometry(*ranks);
     throw;
   }
+  decided.reset();  // The gathered decisions are not needed after the policy build.
   const auto* active=mobility?mobility.get():accepted;
   auto prepared=active->WithEntityGeometry(setup.tolerance,budget,ceiling,
       transfer_memory::Add(setup.baseline,mobility?mobility->ResidentBytes():0),ranks);

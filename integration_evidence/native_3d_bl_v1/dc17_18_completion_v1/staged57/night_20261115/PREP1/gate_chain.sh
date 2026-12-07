@@ -127,6 +127,8 @@ else
 fi
 
 rc=0
+# (Codex PREP1 pass 1, blocker 7) run_fixtures.py starts each hidden M6 run in its own capped unit
+# su2-prep1-fixture-prep1_m6_<n> (unit peak and rank peaks recorded; both <= 19073 MiB or the step fails, rc 17).
 step su2-prep1-fixtures$LABEL "$P1" python3 -B run_fixtures.py $LABEL || rc=17
 [ $rc = 0 ] && { step su2-prep1-serial$LABEL "$P1" python3 -B check_serial_fixtures.py $LABEL || rc=18; }
 [ $rc = 0 ] && { step su2-prep1-scoped$LABEL "$P1" python3 -B run_controls_runtime.py $LABEL || rc=12; }

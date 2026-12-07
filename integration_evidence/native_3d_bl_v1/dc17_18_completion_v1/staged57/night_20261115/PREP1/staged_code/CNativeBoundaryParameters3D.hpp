@@ -29,13 +29,23 @@ struct PreparationRanks {
  * prepares alone). The agreement is communication. */
 int AgreedPreparation(int code, const PreparationRanks& ranks);
 /*! PREP1, collective over ranks: the policy edge decisions of all ranks, decided in blocks and gathered in rank order.
- * Empty when the ranks cannot share them (another floating-point environment, a foreign exception); then each rank
- * decides all edges itself. */
+ * Empty on every rank when any rank cannot share them (its block failed or threw, another floating-point environment,
+ * its transport does not fit the policy window over live with this budget and ceiling, a malformed record); then each
+ * rank decides all edges itself. Every rank returns after the same collectives, whatever fails on it. */
 std::optional<SU2NativeGeometry::MobilityEdgeDecisions> SharedMobilityEdges(
-    const SU2NativeGeometry::MappedFacetReference& geometry, double angle, const PreparationRanks& ranks);
+    const SU2NativeGeometry::MappedFacetReference& geometry, double angle, const SU2NativeGeometry::AtlasBudget& budget,
+    size_t live, size_t ceiling, const PreparationRanks& ranks);
 /*! PREP1, collective over ranks: the part of a shared entity-geometry preparation of a rank that has no state to
  * prepare (its policy setup failed). The other ranks then prepare alone. */
 void AbsentFromSharedEntityGeometry(const PreparationRanks& ranks);
+/*! PREP1 (tests only): the points of the shared preparation where a test makes one rank fail. */
+enum class PreparationFault { None = 0, EdgeBlock, EdgeBuffers, EdgeAssembly, EntityBlock, EntityBuffers, EntityAssembly };
+/*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
+ * production path calls this; the default matches nothing. */
+void InjectPreparationFault(PreparationFault point, int rank);
+/*! PREP1 (tests): the traces of `in` written as the shared entity record writes them and read back into `out` as every
+ * rank reads them. False when a decoded trace does not have its recorded storage (TraceBytes, capacities included). */
+bool RoundTripSharedTraces(const SU2NativeGeometry::BoundaryCoverage& in, SU2NativeGeometry::BoundaryCoverage& out);
 /*! Count of policy constructions in this process that were answered from the policy memo (tests only; no decision
  * reads it). */
 size_t MobilityPolicyReplays();
