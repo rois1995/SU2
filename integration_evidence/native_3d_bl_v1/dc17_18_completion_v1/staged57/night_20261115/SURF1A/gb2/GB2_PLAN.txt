@@ -1,0 +1,78 @@
+GB2 lab probe: the split of the collapse-bound WithinTolerance time (coordinator order 2026-12-07)
+=================================================================================================
+
+1. Question
+   GB1 / COLLAPSE_BOUND_STUDY: surface/collapse_bound:W costs 63.5 s on rank 0 (17800 calls, 17018 memo misses,
+   95.5 % through the support path). The study proposed C1 (lazy lower bounds with an exact fallback) and could not
+   size it. GB2 splits each call into its parts, gives each call's outcome, and measures the potential of a witness
+   shared per collapse fan and the cost of evictions.
+
+2. Replay
+   GT1 only: the frozen G5 event-1 replay on the S1 event-1 sensor (FP0/cases/B/sensor.bin; GB1_PLAN.txt section 2),
+   reference SURF1A/run_ST1. The mesh must stay 3ef2a8ae6d40. If it does not, GT0 (the same scratch driver with the
+   switch off) runs as a control.
+
+3. Probe (apply_gb2.py; HEAD production = build 698; print-only; scratch, never committed)
+   Active only with options.timings AND SU2_NATIVE_GB2=1, from the first core pass to the hand-over row, once per
+   process. No collective, no decision read, no timer operation, no field of a travelling row. Process-local
+   thread_local state.
+   Scope: the WithinTolerance calls made from CollapseSurface (Collapse.cpp, the Reason::Bound test).
+   Hooks (each adds to the open bound call and to the window totals of the SUM row):
+     EntityFaceError   direct path count; support search seconds and support facet count
+     BoundPhysicalSurface  support key = FNV of the facet list (the last union query of the call); memo hit count
+     QuerySurfaceUnion union seconds and count (all resolutions); RefineSurfaceTarget refinements
+     at resolution     prepared facet build seconds / count (a (facet, resolution) built before in this process is a
+                       rebuild: eviction or retention refusal); piece selection seconds; scope key = FNV of the
+                       selected pieces; scope hit count; witness (scope) build seconds / count (witness::Close and
+                       TriangleUnion; a scope key built before is a rebuild); traversal seconds; Distance seconds and
+                       count (the lower bounds, C1's target)
+     WithinTolerance   bound, allowed, the face corners (centroid, longest edge)
+     CollapseSurface   fan id (one per candidate), direction and child index of each call, the Reason of each tested
+                       direction, the final Reason at both returns (the returned value is unchanged)
+   Not covered: the uncached union path (curved_search absent) has no facet-build hook; its time stays in union_other.
+   Files (run folder = rank cwd), appended at each pass change and at the hand-over:
+     gb2_calls_r<rank>.txt  Q pass fan dir child seconds bound allowed passed cx cy cz longest
+                              union facet_build facet_rebuild selection scope_build scope_rebuild traversal distance
+                              support_search   (seconds)
+                              unions facet_builds facet_rebuilds scope_builds scope_rebuilds scope_hits distances
+                              refinements memo_hits direct_paths support_facets   (counts)
+                              support_key scope_key
+       passed = (bound <= allowed), -1 without a result (exception).
+     gb2_fans_r<rank>.txt   F pass fan reason first tested0 tested1 calls
+       reason / tested: SurfaceCollapseRefusal code (0 None ... 16 Bound); tested = -9 when that direction was not
+       tested by test_geometry; first = the direction tested first; calls = its bound calls. Only fans with a bound
+       call are written.
+   Row: NATIVE3D_GB2_SUM rank= calls= written= dropped= fans= fans_written= last_pass= all_<part>_s= all_<count>=
+        seen_facets= seen_scopes=   (the window totals over all geometry queries: the eviction cost of the core)
+
+4. Analysis (analyse_gb2.py -> results.txt / results.json)
+   1. Split, on each rank and over all ranks: support search | union = facet build (rebuild) + selection + witness
+      build (rebuild) + traversal [Distance] + union other | call rest (direct SurfaceError, setup).
+   2. Outcome: passed / failed calls; fans by final Reason with their bound calls and seconds.
+   3. C1: saving = the Distance seconds of the accepted calls; fallback = the union seconds of the refused calls (the
+      exact fallback reruns the present traversal); net.
+   4. Shared witness per fan: the calls that built a witness, grouped by support key inside each fan. Removable = all
+      but one build per group; removable seconds = all but the costliest build. Also scope keys built twice in one fan.
+   5. Eviction cost: facet and witness rebuilds (count, seconds) in the bound calls and in the whole window (SUM row);
+      the hand-over cache_evictions and evicted bytes (cumulative).
+   6. Regions (HP1 rule) and face size (longest / allowed) with the same split.
+   Checks (exit 0 only when all hold):
+   - the run is valid; mesh = 3ef2a8ae6d40; the run used the switch;
+   - a summary row on every rank, with dropped = 0 and written = calls; Q rows = written; F rows = fans_written;
+   - Q rows = the sum of c_bound_queries before the hand-over, and failed calls = the sum of c_refused_bound before the
+     hand-over (both per rank: the probe sees every bound call);
+   - every call has a bound; every Q fan has an F row; hand-over H = ST1.
+
+5. Run
+   cd <night>/SURF1A/gb2 && ./.go_gb2 &
+   Log gb2_chain.log; receipt gb2_result.json; redo the analysis only: ./finish_gb2.sh.
+   Cost: a scratch build of test_driver (-j 3), the restore build of SU2_CFD + test_driver (-j 3), one 6-rank replay
+   of about 5 min, nice 19.
+
+6. Limits
+   - The probe adds clock reads per Distance call and per union query, so the absolute seconds are somewhat high. The
+     split is compared within the run.
+   - The support key is the facet list of the call's last union query. A face whose direct path succeeded has no key
+     and builds no witness.
+   - "Removable" assumes that one witness built over the group's support could serve each member. Whether the result
+     would stay identical is a design question (COLLAPSE_BOUND_STUDY C2). This is a potential, not a saving.

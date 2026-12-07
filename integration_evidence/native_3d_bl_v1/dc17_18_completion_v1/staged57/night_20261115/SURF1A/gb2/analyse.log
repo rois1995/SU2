@@ -1,0 +1,126 @@
+GB2 results (analyse_gb2.py; plan GB2_PLAN.txt). Scope: the collapse-bound WithinTolerance calls.
+
+GT1: accepted=True seconds=313.581800231 final_cells=371184 mesh=3ef2a8ae6d40 env={'SU2_NATIVE_GB2': '1'}
+
+==== GT1 1. split of the call seconds
+
+  part         calls  seconds | support | union = facet_build (rebuild) + selection + scope_build (rebuild) + traversal [Distance s / n] + union_other | call_rest
+  rank 0       17800    66.33 |    2.69 |    63.20 =  11.38 (  0.00) +   1.04 +   24.44 (  0.21) +   24.33 [dist    0.42 /    26536] +   2.01 |   0.44 | unions 17018 memo_hits 6 direct 795 refinements 0 scope_builds 16745 scope_hits 273 facet_builds 16622
+  rank 1       15253    59.94 |    3.47 |    56.12 =   7.37 (  0.00) +   1.09 +   21.09 (  0.11) +   23.93 [dist    0.41 /    24978] +   2.64 |   0.34 | unions 15035 memo_hits 2 direct 230 refinements 0 scope_builds 14746 scope_hits 289 facet_builds 15571
+  rank 2        8447    40.06 |    1.24 |    38.63 =   8.13 (  0.00) +   0.55 +   14.71 (  0.04) +   14.27 [dist    0.15 /     9551] +   0.96 |   0.20 | unions 8191 memo_hits 1 direct 258 refinements 0 scope_builds 8006 scope_hits 185 facet_builds 10075
+  rank 3        6946    34.75 |    0.58 |    33.95 =   6.33 (  0.00) +   0.41 +   12.86 (  0.04) +   13.92 [dist    0.24 /    14714] +   0.43 |   0.22 | unions 6375 memo_hits 0 direct 607 refinements 0 scope_builds 6063 scope_hits 312 facet_builds 5795
+  rank 4       14125    40.25 |    3.86 |    36.11 =   8.51 (  0.00) +   0.90 +   12.33 (  0.05) +   11.50 [dist    0.08 /     5518] +   2.87 |   0.28 | unions 14036 memo_hits 0 direct 95 refinements 0 scope_builds 13747 scope_hits 289 facet_builds 13691
+  rank 5       13296    57.74 |    1.85 |    55.54 =  13.17 (  0.00) +   0.82 +   19.78 (  0.12) +   20.25 [dist    0.34 /    24576] +   1.51 |   0.34 | unions 12919 memo_hits 1 direct 412 refinements 0 scope_builds 12789 scope_hits 130 facet_builds 19686
+  all ranks    75867   299.07 |   13.70 |   283.55 =  54.89 (  0.00) +   4.81 +  105.22 (  0.58) +  108.20 [dist    1.64 /   105873] +  10.43 |   1.82 | unions 73574 memo_hits 10 direct 2397 refinements 0 scope_builds 72096 scope_hits 1478 facet_builds 81440
+
+==== GT1 2. outcome
+
+  rank  passed  failed  c_refused_bound  | fans by final Reason: fans / bound calls / seconds
+     0   17796       4                4  | None 5389/17796/66.20, Bound 4/4/0.12
+     1   15253       0                0  | None 4497/15253/59.94
+     2    8447       0                0  | None 2638/8447/40.06
+     3    6946       0                0  | None 2253/6946/34.75
+     4   14125       0                0  | None 4125/14125/40.25
+     5   13296       0                0  | None 4037/13296/57.74
+
+==== GT1 3. C1 (lazy lower bounds with exact fallback)
+
+  rank  saving_s(Distance in accepted calls)  fallback_s(union of refused calls)  net_s  accepted  refused
+     0                                  0.36                                0.12   0.23     17796        4
+     1                                  0.41                                0.00   0.41     15253        0
+     2                                  0.15                                0.00   0.15      8447        0
+     3                                  0.24                                0.00   0.24      6946        0
+     4                                  0.08                                0.00   0.08     14125        0
+     5                                  0.34                                0.00   0.34     13296        0
+   all                                  1.58                                0.12   1.46     75863        4
+
+==== GT1 4. shared witness per fan (identical support key)
+
+  rank  fans_with_builds  builds  build_s  removable_builds  removable_s  share_builds  fans_with_shared_key  same_scope_repeats  no_key  group sizes
+     0              5158   16745    24.44               939         2.61         0.056                   783                   0       0  {1: 14974, 2: 732, 3: 93, 4: 7}
+     1              4417   14746    21.09               636         1.62         0.043                   555                   0       0  {1: 13545, 2: 495, 3: 69, 4: 1}
+     2              2586    8006    14.71               183         0.53         0.023                   172                   0       0  {1: 7642, 2: 179, 3: 2}
+     3              2056    6063    12.86               484         1.41         0.080                   425                   0       0  {1: 5139, 2: 400, 3: 36, 4: 4}
+     4              4100   13747    12.33               313         0.44         0.023                   288                   0       0  {1: 13122, 2: 311, 3: 1}
+     5              3932   12789    19.78               630         1.68         0.049                   530                   0       0  {1: 11609, 2: 478, 3: 64, 4: 8}
+
+==== GT1 5. eviction cost
+
+  rank  bound calls: facet_rebuilds/s  scope_rebuilds/s | window (SUM): facet_builds rebuilds rebuild_s  scope_builds rebuilds rebuild_s | hand-over cache_evictions evicted_GB
+     0        0/0.00         165/0.21    |    16623        0     0.00    20343      519     1.17 | 19057 1.98
+     1        0/0.00         153/0.11    |    15754        0     0.00    16452      297     0.50 | 15293 1.51
+     2        0/0.00          34/0.04    |    10076        0     0.00     9088       50     0.10 | 8110 0.96
+     3        0/0.00          32/0.04    |     5860        0     0.00     7432       54     0.12 | 6272 0.84
+     4        0/0.00         107/0.05    |    13758        0     0.00    14501      127     0.07 | 12986 0.81
+     5        0/0.00          64/0.12    |    19996        0     0.00    15227      198     0.55 | 14053 1.51
+
+==== GT1 6. regions and face size (longest / tolerance), rank 0 and the other ranks
+
+  part         calls  seconds | support | union = facet_build (rebuild) + selection + scope_build (rebuild) + traversal [Distance s / n] + union_other | call_rest
+  rank 0:
+    LE            5545    39.61 |    0.28 |    39.14 =   7.53 (  0.00) +   0.41 +   15.28 (  0.14) +   15.69 [dist    0.25 /    17209] +   0.22 |   0.19 | unions 4772 memo_hits 2 direct 781 refinements 0 scope_builds 4706 scope_hits 66 facet_builds 1213
+    TE            7663    10.85 |    1.74 |     8.97 =   0.19 (  0.00) +   0.35 +    3.79 (  0.06) +    3.43 [dist    0.01 /      944] +   1.21 |   0.15 | unions 7662 memo_hits 1 direct 0 refinements 0 scope_builds 7479 scope_hits 183 facet_builds 8145
+    other         4592    15.86 |    0.67 |    15.10 =   3.66 (  0.00) +   0.28 +    5.37 (  0.01) +    5.21 [dist    0.15 /     8383] +   0.58 |   0.10 | unions 4584 memo_hits 3 direct 14 refinements 0 scope_builds 4560 scope_hits 24 facet_builds 7264
+    <10             46     0.04 |    0.00 |     0.03 =   0.00 (  0.00) +   0.00 +    0.01 (  0.00) +    0.02 [dist    0.00 /        0] +   0.00 |   0.00 | unions 46 memo_hits 0 direct 0 refinements 0 scope_builds 40 scope_hits 6 facet_builds 59
+    10-100        5767    13.69 |    0.61 |    12.92 =   4.69 (  0.00) +   0.20 +    4.05 (  0.04) +    3.57 [dist    0.08 /     5601] +   0.42 |   0.16 | unions 5070 memo_hits 1 direct 704 refinements 0 scope_builds 4946 scope_hits 124 facet_builds 5436
+    100-1e3      11876    52.36 |    2.06 |    50.02 =   6.68 (  0.00) +   0.84 +   20.27 (  0.17) +   20.65 [dist    0.34 /    20928] +   1.58 |   0.28 | unions 11791 memo_hits 5 direct 91 refinements 0 scope_builds 11648 scope_hits 143 facet_builds 10928
+    1e3-1e4        111     0.24 |    0.01 |     0.23 =   0.01 (  0.00) +   0.01 +    0.11 (  0.00) +    0.09 [dist    0.00 /        7] +   0.01 |   0.00 | unions 111 memo_hits 0 direct 0 refinements 0 scope_builds 111 scope_hits 0 facet_builds 199
+  rank 1:
+    LE            3390    33.12 |    0.22 |    32.80 =   4.15 (  0.00) +   0.31 +   11.59 (  0.03) +   16.56 [dist    0.41 /    24758] +   0.19 |   0.10 | unions 3173 memo_hits 1 direct 230 refinements 0 scope_builds 3125 scope_hits 48 facet_builds 857
+    TE            7888    12.05 |    2.26 |     9.63 =   0.15 (  0.00) +   0.43 +    4.06 (  0.07) +    3.40 [dist    0.00 /       10] +   1.60 |   0.15 | unions 7887 memo_hits 1 direct 0 refinements 0 scope_builds 7662 scope_hits 225 facet_builds 7061
+    other         3975    14.77 |    0.99 |    13.69 =   3.07 (  0.00) +   0.35 +    5.45 (  0.01) +    3.98 [dist    0.00 /      210] +   0.85 |   0.09 | unions 3975 memo_hits 0 direct 0 refinements 0 scope_builds 3959 scope_hits 16 facet_builds 7653
+    <10            314     0.29 |    0.02 |     0.27 =   0.02 (  0.00) +   0.01 +    0.12 (  0.01) +    0.12 [dist    0.00 /       10] +   0.01 |   0.00 | unions 314 memo_hits 0 direct 0 refinements 0 scope_builds 290 scope_hits 24 facet_builds 599
+    10-100        4940    12.26 |    0.92 |    11.24 =   3.31 (  0.00) +   0.21 +    3.44 (  0.05) +    3.65 [dist    0.09 /     6115] +   0.61 |   0.10 | unions 4761 memo_hits 0 direct 179 refinements 0 scope_builds 4631 scope_hits 130 facet_builds 4699
+    100-1e3       9968    46.96 |    2.51 |    44.20 =   3.95 (  0.00) +   0.86 +   17.37 (  0.05) +   20.03 [dist    0.32 /    18837] +   1.99 |   0.24 | unions 9929 memo_hits 2 direct 51 refinements 0 scope_builds 9795 scope_hits 134 facet_builds 9932
+    1e3-1e4         31     0.43 |    0.02 |     0.41 =   0.09 (  0.00) +   0.01 +    0.16 (  0.00) +    0.13 [dist    0.00 /       16] +   0.02 |   0.00 | unions 31 memo_hits 0 direct 0 refinements 0 scope_builds 30 scope_hits 1 facet_builds 341
+  rank 2:
+    LE             174     0.16 |    0.01 |     0.15 =   0.02 (  0.00) +   0.00 +    0.06 (  0.00) +    0.06 [dist    0.00 /        0] +   0.01 |   0.00 | unions 170 memo_hits 0 direct 4 refinements 0 scope_builds 170 scope_hits 0 facet_builds 889
+    tip           4306    31.88 |    0.44 |    31.32 =   6.07 (  0.00) +   0.36 +   12.22 (  0.03) +   12.29 [dist    0.15 /     9510] +   0.38 |   0.12 | unions 4099 memo_hits 1 direct 209 refinements 0 scope_builds 4030 scope_hits 69 facet_builds 2918
+    TE            3044     4.15 |    0.63 |     3.46 =   0.11 (  0.00) +   0.14 +    1.51 (  0.01) +    1.25 [dist    0.00 /        0] +   0.45 |   0.05 | unions 2999 memo_hits 0 direct 45 refinements 0 scope_builds 2886 scope_hits 113 facet_builds 4305
+    other          923     3.88 |    0.16 |     3.70 =   1.94 (  0.00) +   0.05 +    0.92 (  0.00) +    0.67 [dist    0.00 /       41] +   0.13 |   0.02 | unions 923 memo_hits 0 direct 0 refinements 0 scope_builds 920 scope_hits 3 facet_builds 1963
+    <10              2     0.00 |    0.00 |     0.00 =   0.00 (  0.00) +   0.00 +    0.00 (  0.00) +    0.00 [dist    0.00 /        0] +   0.00 |   0.00 | unions 2 memo_hits 0 direct 0 refinements 0 scope_builds 2 scope_hits 0 facet_builds 0
+    10-100        6324    24.75 |    0.94 |    23.67 =   5.29 (  0.00) +   0.38 +    9.18 (  0.03) +    8.12 [dist    0.08 /     5050] +   0.70 |   0.14 | unions 6117 memo_hits 1 direct 208 refinements 0 scope_builds 5966 scope_hits 151 facet_builds 6091
+    100-1e3       1640    14.94 |    0.28 |    14.62 =   2.79 (  0.00) +   0.17 +    5.40 (  0.01) +    6.01 [dist    0.07 /     4501] +   0.25 |   0.05 | unions 1640 memo_hits 0 direct 1 refinements 0 scope_builds 1609 scope_hits 31 facet_builds 1873
+    1e3-1e4        326     0.27 |    0.02 |     0.24 =   0.03 (  0.00) +   0.00 +    0.09 (  0.00) +    0.10 [dist    0.00 /        0] +   0.01 |   0.01 | unions 295 memo_hits 0 direct 31 refinements 0 scope_builds 295 scope_hits 0 facet_builds 1466
+    >=1e4          155     0.10 |    0.01 |     0.09 =   0.01 (  0.00) +   0.00 +    0.04 (  0.00) +    0.04 [dist    0.00 /        0] +   0.00 |   0.00 | unions 137 memo_hits 0 direct 18 refinements 0 scope_builds 134 scope_hits 3 facet_builds 645
+  rank 3:
+    LE            2671    20.40 |    0.17 |    20.15 =   2.71 (  0.00) +   0.21 +    7.69 (  0.02) +    9.40 [dist    0.17 /    10377] +   0.14 |   0.08 | unions 2603 memo_hits 0 direct 74 refinements 0 scope_builds 2502 scope_hits 101 facet_builds 1617
+    tip           2829    10.42 |    0.31 |    10.03 =   2.41 (  0.00) +   0.14 +    3.76 (  0.02) +    3.52 [dist    0.07 /     4261] +   0.20 |   0.08 | unions 2684 memo_hits 0 direct 175 refinements 0 scope_builds 2505 scope_hits 179 facet_builds 2207
+    TE             708     0.19 |    0.01 |     0.14 =   0.02 (  0.00) +   0.00 +    0.06 (  0.00) +    0.05 [dist    0.00 /        8] +   0.01 |   0.04 | unions 351 memo_hits 0 direct 357 refinements 0 scope_builds 319 scope_hits 32 facet_builds 849
+    other          738     3.75 |    0.09 |     3.63 =   1.20 (  0.00) +   0.06 +    1.34 (  0.00) +    0.95 [dist    0.00 /       68] +   0.08 |   0.02 | unions 737 memo_hits 0 direct 1 refinements 0 scope_builds 737 scope_hits 0 facet_builds 1122
+    <10           1241     1.73 |    0.12 |     1.59 =   0.07 (  0.00) +   0.04 +    0.82 (  0.01) +    0.59 [dist    0.00 /      130] +   0.07 |   0.02 | unions 1241 memo_hits 0 direct 0 refinements 0 scope_builds 1099 scope_hits 142 facet_builds 1159
+    10-100        2330    11.92 |    0.21 |    11.64 =   4.05 (  0.00) +   0.13 +    3.80 (  0.01) +    3.51 [dist    0.09 /     6188] +   0.14 |   0.07 | unions 2236 memo_hits 0 direct 127 refinements 0 scope_builds 2179 scope_hits 57 facet_builds 1474
+    100-1e3       2363    20.76 |    0.23 |    20.44 =   2.17 (  0.00) +   0.24 +    8.12 (  0.02) +    9.71 [dist    0.14 /     8388] +   0.21 |   0.08 | unions 2336 memo_hits 0 direct 30 refinements 0 scope_builds 2260 scope_hits 76 facet_builds 1404
+    >=1e4         1012     0.34 |    0.02 |     0.28 =   0.04 (  0.00) +   0.01 +    0.11 (  0.00) +    0.11 [dist    0.00 /        8] +   0.01 |   0.05 | unions 562 memo_hits 0 direct 450 refinements 0 scope_builds 525 scope_hits 37 facet_builds 1758
+  rank 4:
+    tip           1327    14.68 |    0.08 |    14.56 =   4.74 (  0.00) +   0.12 +    4.51 (  0.00) +    5.13 [dist    0.08 /     5406] +   0.06 |   0.04 | unions 1238 memo_hits 0 direct 95 refinements 0 scope_builds 1222 scope_hits 16 facet_builds 932
+    TE            9790    15.17 |    2.90 |    12.09 =   0.15 (  0.00) +   0.55 +    5.12 (  0.05) +    4.19 [dist    0.00 /        0] +   2.08 |   0.18 | unions 9790 memo_hits 0 direct 0 refinements 0 scope_builds 9527 scope_hits 263 facet_builds 7452
+    other         3008    10.40 |    0.88 |     9.46 =   3.61 (  0.00) +   0.23 +    2.71 (  0.00) +    2.18 [dist    0.00 /      112] +   0.73 |   0.06 | unions 3008 memo_hits 0 direct 0 refinements 0 scope_builds 2998 scope_hits 10 facet_builds 5307
+    10-100        8538    17.39 |    1.92 |    15.32 =   3.93 (  0.00) +   0.39 +    5.26 (  0.05) +    4.44 [dist    0.01 /      539] +   1.30 |   0.15 | unions 8452 memo_hits 0 direct 91 refinements 0 scope_builds 8218 scope_hits 234 facet_builds 7972
+    100-1e3       5582    22.71 |    1.93 |    20.64 =   4.49 (  0.00) +   0.51 +    7.05 (  0.00) +    7.03 [dist    0.08 /     4975] +   1.56 |   0.14 | unions 5579 memo_hits 0 direct 4 refinements 0 scope_builds 5524 scope_hits 55 facet_builds 5541
+    1e3-1e4          5     0.15 |    0.00 |     0.14 =   0.09 (  0.00) +   0.00 +    0.02 (  0.00) +    0.03 [dist    0.00 /        4] +   0.00 |   0.00 | unions 5 memo_hits 0 direct 0 refinements 0 scope_builds 5 scope_hits 0 facet_builds 178
+  rank 5:
+    LE            4090    30.61 |    0.22 |    30.25 =   7.44 (  0.00) +   0.30 +   10.75 (  0.09) +   11.58 [dist    0.20 /    12227] +   0.17 |   0.13 | unions 3718 memo_hits 1 direct 401 refinements 0 scope_builds 3661 scope_hits 57 facet_builds 1574
+    TE            4018     5.85 |    0.90 |     4.87 =   0.17 (  0.00) +   0.19 +    2.03 (  0.02) +    1.83 [dist    0.01 /      579] +   0.66 |   0.08 | unions 4018 memo_hits 0 direct 0 refinements 0 scope_builds 3964 scope_hits 54 facet_builds 7202
+    other         5188    21.28 |    0.73 |    20.42 =   5.56 (  0.00) +   0.33 +    7.01 (  0.01) +    6.84 [dist    0.14 /    11770] +   0.68 |   0.13 | unions 5183 memo_hits 0 direct 11 refinements 0 scope_builds 5164 scope_hits 19 facet_builds 10910
+    <10             80     0.07 |    0.00 |     0.07 =   0.01 (  0.00) +   0.00 +    0.03 (  0.00) +    0.03 [dist    0.00 /        0] +   0.00 |   0.00 | unions 80 memo_hits 0 direct 0 refinements 0 scope_builds 79 scope_hits 1 facet_builds 267
+    10-100        3892    11.40 |    0.42 |    10.88 =   3.89 (  0.00) +   0.15 +    3.31 (  0.03) +    3.23 [dist    0.08 /     5534] +   0.30 |   0.11 | unions 3552 memo_hits 0 direct 368 refinements 0 scope_builds 3517 scope_hits 35 facet_builds 4316
+    100-1e3       9012    45.19 |    1.38 |    43.58 =   9.09 (  0.00) +   0.65 +   16.06 (  0.09) +   16.63 [dist    0.26 /    19005] +   1.16 |   0.23 | unions 8975 memo_hits 1 direct 44 refinements 0 scope_builds 8884 scope_hits 91 facet_builds 13654
+    1e3-1e4        312     1.07 |    0.05 |     1.01 =   0.19 (  0.00) +   0.02 +    0.38 (  0.00) +    0.36 [dist    0.00 /       37] +   0.05 |   0.01 | unions 312 memo_hits 0 direct 0 refinements 0 scope_builds 309 scope_hits 3 facet_builds 1449
+GT0: absent
+
+Checks:
+  ok   GT1 valid
+  ok   GT1 mesh = ST1 (3ef2a8ae6d40)
+  ok   GT1 run with {'SU2_NATIVE_GB2': '1'}
+  ok   GT1 GB2 summary on every rank
+  ok   GT1 no dropped record
+  ok   GT1 written = calls
+  ok   GT1 Q rows = written
+  ok   GT1 F rows = fans_written
+  ok   GT1 Q rows = sum c_bound_queries before the hand-over
+  ok   GT1 failed calls = sum c_refused_bound before the hand-over
+  ok   GT1 every call has a bound
+  ok   GT1 every Q fan has an F row
+  ok   GT1 hand-over H = ST1
+
