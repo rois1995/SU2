@@ -1,0 +1,151 @@
+GB1 results (analyse_gb1.py; plan GB1_PLAN.txt).
+
+GT1: accepted=True seconds=310.12035037 final_cells=371184 mesh=3ef2a8ae6d40 env={'SU2_NATIVE_GB1': '1'}
+
+==== GT1 1. per rank (hand-over timer rows; coverage = probe seconds / timer exclusive)
+
+rank  probe_s   calls   timer_gb_s  incl_s(nonadd) timer_calls coverage  comm_s  handover_s  H  H_ref
+   0   105.62  145710      104.58          174.73      163720    1.010   23.37     231.96 6 6
+   1    86.12  105297       85.63          145.64      122448    1.006   48.37     231.96 0 0
+   2    53.25   84219       52.39           92.26       91066    1.016   83.36     231.96 0 0
+   3    48.90  126212       47.35           83.50      127449    1.033   69.81     231.96 2 2
+   4    51.86   79250       51.21           87.66       93615    1.013   92.05     231.96 0 0
+   5    87.04  102919       85.79          147.69      116280    1.015   59.02     231.96 0 0
+
+==== GT1 2. sites on the slowest rank 0 (largest timer geometry_bound), by seconds
+
+  seconds    calls  mean_ms   p90_ms    max_ms    hits  misses bypas  direct miss_s  rep_in  rep_in_s rep_acr rep_acr_s moved moved_s  site (path:entry)
+    63.50    17800    3.568    7.553    466.07       6   17018     0     795    60.57       0    0.00       6    0.00       0    0.00  surface/collapse_bound:W
+    20.79    12049    1.726    5.191     77.79    4180    5419     0    4629    20.26    4642    0.77     583    0.04       0    0.00  patch:E
+     9.73     5877    1.655    4.951     90.95    1694    2267     0    2268     9.41     270    0.01       7    0.00       0    0.00  patch/patch_new:W
+     3.85    21307    0.181    0.251      1.80       0       0     0       0     0.00     752    0.17     781    0.17       0    0.00  surface/collapse_samples:S
+     2.89    19843    0.146    0.251      0.50       0       0     0       0     0.00   12644    1.81    7074    1.08       0    0.00  patch/patch_seed/off:S
+     2.42    32748    0.074    0.227      0.34       0       0     0       0     0.00       0    0.00   12661    1.82       0    0.00  surface/D/distance_samples:S
+     0.83      525    1.576    5.348     22.53      59     155     0     351     0.79       0    0.00     107    0.00       0    0.00  -:E
+     0.53    11817    0.045    0.137      0.61       0       0     0       0     0.00   11816    0.53       1    0.00       0    0.00  patch/patch_old/off:S
+     0.42     9929    0.043    0.131      0.32       0       0     0       0     0.00    9929    0.42       0    0.00       0    0.00  patch/patch_old/excess:S
+     0.28     5518    0.052    0.106      0.27       0       0     0       0     0.00     239    0.02       9    0.00       0    0.00  patch/patch_new/off:S
+     0.24     5087    0.048    0.100      2.09       0       0     0       0     0.00    4793    0.23       2    0.00       0    0.00  patch/patch_new/excess:S
+     0.07     2449    0.028    0.037      0.51       0       0     0       0     0.00       0    0.00      39    0.00       0    0.00  surface/D/split_place:P
+     0.05      761    0.068    0.071      0.19       0       0     0       0     0.00       0    0.00     555    0.04       0    0.00  surface/D/distance_chord:C
+
+GT1 sites per pass, rank 0 (top 6 per pass by seconds):
+  pass 1: 52.38 s, 53300 calls
+        48.72    15214    3.202    6.423    466.07       0   14544     0     689    46.45       0    0.00       0    0.00       0    0.00  surface/collapse_bound:W
+         3.10    17299    0.179    0.248      1.80       0       0     0       0     0.00     533    0.12       0    0.00       0    0.00  surface/collapse_samples:S
+         0.49    18347    0.027    0.089      0.28       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/distance_samples:S
+         0.06     2261    0.028    0.032      0.51       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/split_place:P
+         0.01      179    0.067    0.070      0.17       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/distance_chord:C
+  pass 2: 26.87 s, 29978 calls
+        12.63     2268    5.569   14.261    245.93       1    2184     0      83    12.04       0    0.00       0    0.00       0    0.00  surface/collapse_bound:W
+         8.05     3253    2.474    7.969     45.39    1253    1908     0     956     7.91    1330    0.35       0    0.00       0    0.00  patch:E
+         3.75     1491    2.516    7.399     80.93     499     721     0     433     3.67      56    0.00       0    0.00       0    0.00  patch/patch_new:W
+         0.74     6199    0.120    0.243      0.34       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/distance_samples:S
+         0.63     4638    0.137    0.247      0.33       0       0     0       0     0.00    4638    0.63       0    0.00       0    0.00  patch/patch_seed/off:S
+         0.57     3017    0.189    0.261      0.45       0       0     0       0     0.00     188    0.04       0    0.00       0    0.00  surface/collapse_samples:S
+  pass 3: 7.36 s, 15455 calls
+         3.19     1796    1.776    4.736     38.60     310     607     0     970     3.09     627    0.04       0    0.00       0    0.00  patch:E
+         2.27     1026    2.208    6.574     90.95     156     427     0     485     2.19      62    0.00       0    0.00       0    0.00  patch/patch_new:W
+         0.55     3635    0.152    0.252      0.34       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/distance_samples:S
+         0.55     3606    0.153    0.253      0.35       0       0     0       0     0.00    3606    0.55       0    0.00       0    0.00  patch/patch_seed/off:S
+         0.49       51    9.620   21.762     51.31       2      49     0       0     0.48       0    0.00       0    0.00       0    0.00  surface/collapse_bound:W
+         0.08     1632    0.051    0.141      0.25       0       0     0       0     0.00    1632    0.08       0    0.00       0    0.00  patch/patch_old/off:S
+  pass 4: 13.42 s, 27351 calls
+         7.00     4481    1.562    4.843     77.79    1773    2034     0    1612     6.82    1782    0.28       0    0.00       0    0.00  patch:E
+         2.87     1913    1.501    4.784     81.36     601     726     0     675     2.77      64    0.00       0    0.00       0    0.00  patch/patch_new:W
+         1.66      267    6.223   17.537     57.96       3     241     0      23     1.61       0    0.00       0    0.00       0    0.00  surface/collapse_bound:W
+         0.63     4567    0.139    0.249      0.34       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  surface/D/distance_samples:S
+         0.62     4391    0.141    0.251      0.36       0       0     0       0     0.00    4391    0.62       0    0.00       0    0.00  patch/patch_seed/off:S
+         0.19     4154    0.045    0.136      0.27       0       0     0       0     0.00    4154    0.19       0    0.00       0    0.00  patch/patch_old/off:S
+  pass 5: 0.83 s, 5509 calls
+         0.54     3457    0.155    0.252      0.50       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  patch/patch_seed/off:S
+         0.20      628    0.315    0.717      6.95     269     133     0     226     0.18     309    0.01       0    0.00       0    0.00  patch:E
+         0.06      267    0.214    0.506     10.93     109      33     0     125     0.05       0    0.00       0    0.00       0    0.00  patch/patch_new:W
+         0.01      397    0.034    0.058      0.23       0       0     0       0     0.00     397    0.01       0    0.00       0    0.00  patch/patch_old/off:S
+         0.01      267    0.031    0.055      0.09       0       0     0       0     0.00       0    0.00       0    0.00       0    0.00  patch/patch_new/off:S
+         0.01      273    0.028    0.052      0.09       0       0     0       0     0.00     273    0.01       0    0.00       0    0.00  patch/patch_old/excess:S
+  pass 6: 3.93 s, 13592 calls
+         2.36     1891    1.246    4.047     23.04     575     737     0     865     2.27     594    0.09       0    0.00       0    0.00  patch:E
+         0.78     1180    0.664    2.012     15.34     329     360     0     550     0.73      88    0.00       0    0.00       0    0.00  patch/patch_new:W
+         0.55     3751    0.147    0.252      0.37       0       0     0       0     0.00       9    0.00       0    0.00       0    0.00  patch/patch_seed/off:S
+         0.08     2223    0.035    0.095      0.30       0       0     0       0     0.00    2222    0.08       0    0.00       0    0.00  patch/patch_old/off:S
+         0.07     2223    0.033    0.091      0.21       0       0     0       0     0.00    2223    0.07       0    0.00       0    0.00  patch/patch_old/excess:S
+         0.04     1180    0.037    0.086      2.09       0       0     0       0     0.00    1153    0.04       0    0.00       0    0.00  patch/patch_new/excess:S
+  pass post: 0.83 s, 525 calls
+         0.83      525    1.576    5.348     22.53      59     155     0     351     0.79       0    0.00       0    0.00       0    0.00  -:E
+
+GT1 the same sites on every rank (seconds):
+  site        0        1        2        3        4        5
+  surface/collapse_bound:W                        63.50    57.64    38.42    33.37    38.42    55.60
+  patch:E                                         20.79    11.56     4.93     5.07     2.24    13.84
+  patch/patch_new:W                                9.73     6.19     2.77     3.57     1.83     8.49
+  surface/collapse_samples:S                       3.85     4.30     2.08     1.13     4.49     2.65
+  patch/patch_seed/off:S                           2.89     2.37     2.03     1.93     2.01     2.38
+  surface/D/distance_samples:S                     2.42     1.96     1.63     1.60     1.58     1.92
+  -:E                                              0.83     0.43     0.91     1.65     0.76     1.12
+  patch/patch_old/off:S                            0.53     0.53     0.16     0.14     0.16     0.34
+  patch/patch_old/excess:S                         0.42     0.44     0.12     0.11     0.13     0.24
+  patch/patch_new/off:S                            0.28     0.33     0.08     0.08     0.10     0.19
+  patch/patch_new/excess:S                         0.24     0.29     0.07     0.08     0.10     0.16
+  surface/D/split_place:P                          0.07     0.04     0.03     0.05     0.02     0.06
+  surface/D/distance_chord:C                       0.05     0.03     0.01     0.05     0.03     0.04
+  surface/L/split_place:P                          0.00     0.00     0.01     0.07     0.00     0.00
+
+==== GT1 3. regions and face sizes of the queries (calls / seconds)
+
+rank                 LE               tip                TE             other           unknown
+   0    87844/72.56           0/0.00        34763/14.96       23103/18.10           0/0.00     
+   1    44404/51.73           0/0.00        41537/17.77       19356/16.63           0/0.00     
+   2     6752/0.51        44524/42.52       27188/5.98         5755/4.24            0/0.00     
+   3    32162/24.40       57790/19.21       31057/1.04         5203/4.24            0/0.00     
+   4        0/0.00        22955/19.87       43025/20.47       13270/11.53           0/0.00     
+   5    60650/55.43           0/0.00        17799/8.02        24470/23.59           0/0.00     
+
+rank                <10            10-100           100-1e3           1e3-1e4             >=1e4           unknown   (longest edge / tolerance)
+   0      669/0.07        67678/26.33       75936/78.80        1427/0.41            0/0.00            0/0.00     
+   1     1829/0.42        44238/19.85       58993/65.36         237/0.49            0/0.00            0/0.00     
+   2      588/0.02        48728/33.29       10900/18.60       15924/0.94         8079/0.40            0/0.00     
+   3     5139/2.11        31594/19.77       17018/24.85         143/0.00        72318/2.17            0/0.00     
+   4        0/0.00        52266/24.09       26943/27.62          41/0.16            0/0.00            0/0.00     
+   5      754/0.12        45675/24.78       54100/60.70        2390/1.44            0/0.00            0/0.00     
+
+==== GT1 4. imbalance: pass-mesh physical faces (A rows) and queries per face
+
+rank  LE_faces(p1) LE_share  tip  TE  other  all_faces(p1) border(p1)  calls/face(all passes) s/call_ms  LE_calls/LE_face  LE_s
+   0          591    0.147    0 5291   3541           9423        722                    4.77      0.725              9.18   72.56
+   1          516    0.128    0 5331   3184           9031        766                    4.21      0.818              7.42   51.73
+   2          650    0.162 1897 2689    804           6040        698                    2.93      0.632              1.75    0.51
+   3         1324    0.329 3735 855    780           6694        391                    2.45      0.387              2.92   24.40
+   4            0    0.000  504 6698   2432           9634        604                    3.58      0.654               nan    0.00
+   5          939    0.234    0 3115   4078           8132        753                    4.08      0.846              6.66   55.43
+
+==== GT1 5. repeated or avoidable work
+
+  slowest rank 0: largest repeated work at patch/patch_seed/off:S: 2.89 s (12644 repeats inside a pass, 1.81 s; 7074 from an earlier pass, 1.08 s) of 2.89 s at that site
+  all ranks, repeated seconds by site (inside pass / across passes / site total):
+        8.25     5.34     13.62  patch/patch_seed/off:S
+        0.00     8.49     11.12  surface/D/distance_samples:S
+        1.99     0.06     58.43  patch:E
+        1.86     0.00      1.86  patch/patch_old/off:S
+        1.02     0.82     18.50  surface/collapse_samples:S
+        1.46     0.00      1.46  patch/patch_old/excess:S
+        0.91     0.00      0.94  patch/patch_new/excess:S
+        0.00     0.15      0.21  surface/D/distance_chord:C
+        0.05     0.00      1.08  patch/patch_new/off:S
+        0.04     0.01     32.57  patch/patch_new:W
+  rank 0: computed memo misses 91.03 s of 105.62 s probe seconds; Samples (no memo) 10.65 s
+GC1: absent
+GT0: absent
+GC0: absent
+
+Checks:
+  ok   GT1 valid
+  ok   GT1 mesh = reference
+  ok   GT1 run with {'SU2_NATIVE_GB1': '1'}
+  ok   GT1 GB1 summary on every rank
+  ok   GT1 no dropped record
+  ok   GT1 written = calls
+  ok   GT1 Q rows = written
+  ok   GT1 A rows = face_rows
+  ok   GT1 Q rows from every rank
+  ok   GT1 hand-over H = reference

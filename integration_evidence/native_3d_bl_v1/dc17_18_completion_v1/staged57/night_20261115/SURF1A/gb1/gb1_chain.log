@@ -1,0 +1,50 @@
+01:58:27 PREFLIGHT load=0.34 0.35 1.02 MemAvailable: 52685316 kB replays: GT1
+the five replay inputs of both sensors match the D1 fixture digests
+01:58:30 start load=0.39 0.36 1.02 MemAvailable: 52582360 kB
+GB1 applied to /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated: 12 edited files + Common/include/adaptation/CNativeGB1Probe3D.hpp (header sha256 f18e159fa302f0db)
+  Common/src/adaptation/CNativeAffineReference.cpp sha256 6d033ea5acc38e80
+  Common/src/adaptation/CNativeBoundaryParameters3D.cpp sha256 8751c45045753763
+  Common/src/adaptation/CNativeEngine3D.cpp sha256 87a9b43d3a250191
+  Common/src/adaptation/CNativeRemesher3D.cpp sha256 7ef4bc08de551587
+  Common/src/adaptation/native_engine3d/EngineControl.cpp sha256 cb907bf145a9659d
+  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc sha256 8aef04a771bfd4a7
+  Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp sha256 4ffee909e476ff44
+  Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp sha256 66c46ac7eeef756e
+  Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp sha256 cc724e1fb4820bf4
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp sha256 c44693989188fa59
+  Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc sha256 615c5ec727edfba2
+  Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp sha256 a8ec6d29d50cd77d
+01:58:31 applied: 13 files; diff sha 5e259671dc61d0e9
+01:59:43 scratch build rc=0
+sources restored clean
+02:01:02 build-698 shas verified
+scratch test_driver 4c705bfaa2a53935f02ed26a3efb842aaf2a8399a46b7decc913d3a59e66f7b7
+02:01:02 start GT1 load=2.87 1.44 1.33 MemAvailable: 50294744 kB
+02:06:19 GT1 {"accepted":true,"seconds":310.12035036999998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=6.21
+        1.99     0.06     58.43  patch:E
+        1.86     0.00      1.86  patch/patch_old/off:S
+        1.02     0.82     18.50  surface/collapse_samples:S
+        1.46     0.00      1.46  patch/patch_old/excess:S
+        0.91     0.00      0.94  patch/patch_new/excess:S
+        0.00     0.15      0.21  surface/D/distance_chord:C
+        0.05     0.00      1.08  patch/patch_new/off:S
+        0.04     0.01     32.57  patch/patch_new:W
+  rank 0: computed memo misses 91.03 s of 105.62 s probe seconds; Samples (no memo) 10.65 s
+GC1: absent
+GT0: absent
+GC0: absent
+
+Checks:
+  ok   GT1 valid
+  ok   GT1 mesh = reference
+  ok   GT1 run with {'SU2_NATIVE_GB1': '1'}
+  ok   GT1 GB1 summary on every rank
+  ok   GT1 no dropped record
+  ok   GT1 written = calls
+  ok   GT1 Q rows = written
+  ok   GT1 A rows = face_rows
+  ok   GT1 Q rows from every rank
+  ok   GT1 hand-over H = reference
+
+GB1 PASSED {'GT1': (310.12035037, '3ef2a8ae6d40')}
+02:06:27 GB1 PASSED

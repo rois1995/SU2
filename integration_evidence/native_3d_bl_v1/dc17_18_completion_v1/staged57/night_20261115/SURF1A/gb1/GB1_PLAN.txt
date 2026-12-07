@@ -1,0 +1,77 @@
+GB1 lab probe: where the core's old-engine geometry query spends its time (coordinator order 2026-12-07)
+=====================================================================================================
+
+1. Question
+   PROFILE_698: construction|geometry_bound is 110.2 s (164,921 calls) on rank 0 in S1 event 1, and the other ranks
+   wait up to 95 s (construction|communication). Which caller sites pay this time, how much of it is repeated or
+   avoidable work, and why rank 0 gets so much more.
+
+2. Replay (which sensor and why)
+   GT1 = the frozen G5 event-1 replay on FP0/cases/B/sensor.bin. That sensor IS the S1 event-1 sensor:
+   FP0/prepare_inputs.py extracted it from the Metric_ fields of restart_flow_adap_00000.dat, which is byte-identical
+   to S1's (sha 61ebd3b0cd3a0088); m6.su2, native_ref and the seed are identical; the replay run.cfg is the ZR2 / S1
+   run.cfg. Reference replay: SURF1A/run_ST1, mesh 3ef2a8ae6d40, build 698.
+   The replay is not bitwise the workflow event (rank-0 pass-1 edge_removals 668 vs 673; hand-over cells 28704 vs
+   28671) but it reproduces the imbalance: ST1 construction|geometry_bound per rank (s / calls) 104.5 / 163720,
+   85.4 / 122448, 52.5 / 91066, 47.5 / 127449, 51.1 / 93615, 85.5 / 116280 (S1: 110.2 s / 164,921 on rank 0).
+   GC1 (--with-cyl): the cyl sensor (reference SURF1A/run_SC1, mesh a667a6c1e267), a second field for comparison.
+
+3. Probe (apply_gb1.py; HEAD production = build 698; print-only; scratch, never committed)
+   Active only with options.timings AND SU2_NATIVE_GB1=1, from the first core pass to the first
+   stage=length_collapse_exit row (the hand-over), once per process. No collective, no decision read, no timer
+   operation, no field of a travelling row. Process-local thread_local state (the core runs in the rank's thread).
+   Entries (one record per OUTERMOST open entry; a nested entry adds only its memo counts to the outer record):
+     S  StateSurfaceGeometry::Samples           (walker, 4 sample distances, no memo)
+     C  StateSurfaceGeometry::Chord
+     P  StateSurfaceGeometry::Place
+     W  StateSurfaceGeometry::WithinTolerance   (EntityFaceError, certificate)
+     B  MappedFacetReference::BoundPhysicalSurface  (outer only when no S / C / P / W / E is open, e.g. engine work)
+     E  EntityFaceError                          (outer only when no other entry is open)
+   Memo counts inside the record: hit (face memo), miss (computed QuerySurfaceUnion: count, seconds, atlas work),
+   bypass (the two memory bypasses), direct (EntityFaceError direct SurfaceError path).
+   Caller tags (stack, joined with '/'):
+     RunPass steps  flips, port1, quality, patch (patch-only branch); surface, length, quality, repair, patch, cap
+     SurfaceLength L, SurfaceDistance D; split_place (Place in SplitSurface), distance_samples, distance_chord
+     flip_far (SurfaceFlipSweep::Far)
+     collapse_samples, collapse_bound (Collapse.cpp)
+     patch_seed (HasOffFace), patch_old, patch_new, off (OffSurface), excess (SampledExcess)
+   Pass label: core pass 1, 2, ...; 99 = after the last core pass (surface install, engine) until the hand-over.
+   Files (run folder = rank cwd), appended at each pass change and at the hand-over:
+     gb1_calls_r<rank>.txt  Q pass entry path seconds work hit miss bypass direct miss_seconds miss_work
+                              id_key exact_key cx cy cz longest tolerance
+       id_key = FNV(entry, facet, sorted point ids) (0 for B / E: no ids); exact_key = id_key data + coordinate bits.
+       cx cy cz / longest: centroid and longest edge of the face (S / W) or edge (C / P) or triangle (B / E).
+     gb1_faces_r<rank>.txt  A pass id0 id1 id2 cx cy cz longest border   (physical faces of each pass mesh)
+   Row: NATIVE3D_GB1_SUM rank= calls= written= dropped= seconds= face_rows= last_pass= paths=
+   Overhead: two steady_clock reads and one record (~150 bytes) per outermost call; the records of one pass stay in
+   memory until the pass ends (~165k calls in total on rank 0).
+
+4. Analysis (analyse_gb1.py -> results.txt / results.json)
+   1. per rank: probe seconds and calls; timer geometry_bound at the hand-over (exclusive, inclusive, calls);
+      coverage = probe / timer exclusive (a report); communication.
+   2. sites (path:entry) ranked by seconds on the slowest rank: calls, seconds, mean / p90 / max ms, hits, misses,
+      bypasses, direct, miss seconds, repeats; per pass; the same sites on every rank.
+   3. regions (HP1 rule on the centroid: tip y > b - 0.01, LE xi < 0.05, TE xi > 0.95, else other) and face size
+      (longest / tolerance: <10, 10-100, 100-1e3, 1e3-1e4, >=1e4) per rank, calls / seconds.
+   4. imbalance: pass-1 physical faces per rank and region, the rank's share of all LE faces, queries per face over
+      all passes, ms per query, LE queries per LE face.
+   5. repeated or avoidable work: exact repeats inside a pass, exact repeats of a key seen in an earlier pass, the
+      same face (ids) with other coordinates; the largest repeated site on the slowest rank and over all ranks;
+      computed-miss seconds and Samples (no memo) seconds on the slowest rank.
+   Checks (exit 0 only when all hold): valid; mesh = reference (GT1 3ef2a8ae6d40, GC1 a667a6c1e267); run with the
+   switch; a GB1 summary on every rank; dropped = 0; written = calls; Q rows = written; A rows = face_rows; Q rows
+   from every rank; hand-over H per rank = the reference run's.
+   A probe mesh that differs from its reference starts the control GT0 / GC0 (same scratch driver, switch off).
+
+5. Run
+   cd <night>/SURF1A/gb1 && ./.go_gb1 &          (GT1 only; ./.go_gb1 --with-cyl & adds GC1)
+   Log gb1_chain.log; receipt gb1_result.json; redo analysis only: ./finish_gb1.sh [--with-cyl].
+   Cost: one scratch build of test_driver (-j 3), the restore build of SU2_CFD + test_driver (-j 3), one 6-rank replay
+   (about 5 min; ST1 took 309 s), nice 19, one systemd unit at a time.
+
+6. Limits
+   - Coverage is a report, not a check: an outermost call also holds nested non-geometry operations; engine
+     GeometryBound scopes (EngineSelectionQueues / EngineSetup / EngineTrial) that reach no probe entry are not
+     recorded.
+   - The probe clock adds a few seconds at most; seconds are compared within the run, not with ST1.
+   - The replay is the S1 event-1 sensor, not the bitwise S1 event (section 2).

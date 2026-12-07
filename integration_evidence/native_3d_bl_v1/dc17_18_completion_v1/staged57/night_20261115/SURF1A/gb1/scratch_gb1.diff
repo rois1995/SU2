@@ -1,0 +1,782 @@
+diff --git a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
+index af59b432a8..b96391f29e 100644
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -13,6 +13,7 @@
+ #include "../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../include/adaptation/CNativeD9Profile3D.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include "../../include/adt/CADTElemClass.hpp"
+ #include "../../include/option_structure.hpp"
+ #include <cstring>
+@@ -2774,6 +2775,9 @@ double MappedFacetReference::BoundPhysicalSurface(const std::vector<Id>& facets,
+   ConformingWitness();
+   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::GeometryBound);
+   const double tolerance = tolerances.limit;
++  SU2NativeGB1::Call gb1('B', &budget.work);  // GB1 probe (print-only, scratch): an entry only when none is open
++  if (gb1.outer) gb1.Coordinates(physical.empty() ? nullptr : &physical.front(), facets.empty() ? 0 : facets.front(),
++                                 tolerance);
+   const size_t extra_words = tolerance != tolerances.accuracy ? 2 : 0;
+   const bool limited=purpose==SurfaceBoundPurpose::ErrorLimit;
+   const bool magnitude=purpose==SurfaceBoundPurpose::ErrorMagnitude||limited;
+@@ -2807,6 +2811,7 @@ double MappedFacetReference::BoundPhysicalSurface(const std::vector<Id>& facets,
+       transfer_memory::GrowthBound(1,sizeof(std::array<Point,3>))) : 0;
+   if (transfer_memory::Add(budget.caller_bytes, canonical_bytes) > budget.maximum_bytes) {
+     SU2NativeD9::ObserveUnionBypass();
++    SU2NativeGB1::Note(SU2NativeGB1::Bypass);  // GB1 probe
+     return traced_result(
+         QuerySurfaceUnion(facets, physical, tolerances, budget, false, true, magnitude, stop_above).mesh_to_model,
+         "bypass");
+@@ -2831,6 +2836,7 @@ double MappedFacetReference::BoundPhysicalSurface(const std::vector<Id>& facets,
+   if (!face_memo || FaceMemo::UnionBytes(words) > face_memo->Capacity() ||
+       transfer_memory::Add(budget.caller_bytes, temporary) > budget.maximum_bytes) {
+     SU2NativeD9::ObserveUnionBypass();
++    SU2NativeGB1::Note(SU2NativeGB1::Bypass);  // GB1 probe
+     return traced_result(
+         QuerySurfaceUnion(facets, query, tolerances, budget, false, true, magnitude, stop_above).mesh_to_model,
+         "bypass");
+@@ -2861,11 +2867,14 @@ double MappedFacetReference::BoundPhysicalSurface(const std::vector<Id>& facets,
+       auto& x=geometry_stats->value;++x.upper_calls;x.upper_refusals+=cached>tolerance;
+       if(limited)++x.limit_calls;else if(magnitude)++x.magnitude_calls;else ++x.classification_calls;
+       SU2NativeD9::ObserveUnionHit(face_word, wanted);
++      SU2NativeGB1::Note(SU2NativeGB1::Hit);  // GB1 probe
+       return traced_result(cached,"hit");}}
+   const auto before = budget.work;
++  const auto gb1_miss = SU2NativeGB1::MissStart();  // GB1 probe
+   const auto union_start = SU2NativeD9::ObservingUnion() ? SU2NativeD9::Clock::now() : SU2NativeD9::Clock::time_point{};
+   const auto receipt = QuerySurfaceUnion(facets, query, tolerances, budget, false, true, magnitude, stop_above);
+   const auto result=receipt.mesh_to_model;
++  SU2NativeGB1::MissEnd(gb1_miss, budget.work - before);  // GB1 probe
+   if (SU2NativeD9::ObservingUnion()) {
+     const auto given = !limited || result <= stop_above ? wanted : Answer::CutOff;
+     SU2NativeD9::ObserveUnionMiss(face_word, wanted, given, budget.work - before, SU2NativeD9::Seconds(union_start));
+diff --git a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+index 893e673829..4aca159a84 100644
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -10,6 +10,7 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include "../../include/adaptation/CTransferMemory.hpp"
+ #include "CNativePredicates3D_internal.hpp"
+ #include <algorithm>
+@@ -519,8 +520,10 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
+         MappedFacetReference::SurfaceBoundPurpose::ErrorMagnitude;
+     return std::min(upper,g.BoundPhysicalSurface(support,{p},{limit, accuracy},*budget,purpose,need.stop_above));
+   };
++  SU2NativeGB1::Call gb1('E', budget ? &budget->work : nullptr);  // GB1 probe (an entry only when none is open)
++  if (gb1.outer) gb1.Coordinates(&p, facet, limit);
+   bool direct=true;for(const auto& b:binding)direct=direct&&g.Supports(facet,b);
+-  if(direct){const auto start=std::chrono::steady_clock::now();double result;
++  if(direct){SU2NativeGB1::Note(SU2NativeGB1::Direct);const auto start=std::chrono::steady_clock::now();double result;
+     try{result=std::max(maximum,g.SurfaceError(facet,binding,p));}
+     catch(...){g.RecordDirectQuery(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count(),0,true);throw;}
+     g.RecordDirectQuery(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count(),0,false);
+diff --git a/Common/src/adaptation/CNativeEngine3D.cpp b/Common/src/adaptation/CNativeEngine3D.cpp
+index 0f0f4a2c97..219516e316 100644
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -15,6 +15,7 @@
+ #include "../../include/adaptation/CNativePartition3D.hpp"
+ #include "../../include/adaptation/CNativeImport3D.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include "../../include/adaptation/CNativeD9Profile3D.hpp"
+ #include "../../include/adaptation/CNativeWallDiagnostics3D.hpp"
+ #include "../../include/adaptation/CNativeWallGeometryLaw3D.hpp"
+diff --git a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
+index f6dfb29261..6e757f7258 100644
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include "../../include/adaptation/CNativeRemesher3D.hpp"
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.cpp b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+index 494f85a7b4..bd0c4a1688 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -419,6 +419,8 @@ bool EngineControl::ObserveProgress(EngineContext& context, Owned& working,
+               << " caller_reservation_bytes=" << options.caller_bytes
+               << " native_peak_bytes=" << stats.maximum_work_bytes << '\n';
+     EngineReports::EmitStageRows(context, stage, p, state, atlas_budget);
++    // GB1 probe (print-only, scratch): at the hand-over row write the last records and the summary, once per process.
++    if (SU2NativeGB1::active && std::strcmp(stage, "length_collapse_exit") == 0) SU2NativeGB1::Finish(world.rank);
+   }
+   return NotifyStageObserver(context, stage, working);
+ }
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 85c81fe997..71bfa63918 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1217,6 +1217,7 @@ struct RemeshRun {
+     if (patch_enabled) options.patch_memo = &*patch_memo;
+     for (unsigned pass = 1; pass <= last; ++pass) {
+       const double begin = report ? workers.seconds() : 0;
++      SU2NativeGB1::SetPass(report, pass, workers.rank);  // GB1 probe (print-only, scratch): writes the last pass
+       // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
+       // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
+       options.patch_skip = patch_enabled && passes > 1 && pass == 1;
+@@ -1285,6 +1286,7 @@ struct RemeshRun {
+         core::Mesh pass_mesh(working, workers.size > 1);
+         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
+         pass_mesh.MarkBorderSurface(meeting);
++        SU2NativeGB1::DumpFaces(pass_mesh, core::Physical);  // GB1 probe (print-only, scratch)
+         if (report) {
+           try {
+             if (surface)
+@@ -1481,6 +1483,7 @@ struct RemeshRun {
+         error("Unknown shifted mesh probe error");
+       }
+     }
++    SU2NativeGB1::SetPass(report, 99, workers.rank);  // GB1 probe (print-only, scratch): post-core part
+     const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds, patch_enabled);
+     return {installed, options.surface_collapses};
+   }
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp
+index d8be55582d..72cef57d70 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+ #include "../../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <limits>
+@@ -472,6 +473,7 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
+     // Forward samples screen the whole child fan in the model tolerance.
+     const double first = clock();
+     const bool sampled = std::all_of(children.begin(), children.end(), [&](const auto& face) {
++      SU2NativeGB1::Tag gb1("collapse_samples");  // GB1 probe (print-only, scratch)
+       const auto samples = geometry.Samples(face);
+       const auto allowed = geometry.Limit(face);
+       return std::all_of(samples.distances.begin(), samples.distances.end(), [&](double distance) {
+@@ -491,6 +493,7 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
+     const double third = clock();
+     const bool bounded = std::all_of(children.begin(), children.end(), [&](const auto& face) {
+       if (report) ++counters.c_bound_queries;
++      SU2NativeGB1::Tag gb1("collapse_bound");  // GB1 probe (print-only, scratch)
+       return geometry.WithinTolerance(face);
+     });
+     if (report) counters.seconds_c_bound += clock() - third;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+index 97f7197bb1..02ad4d1b7f 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp
+@@ -5,6 +5,7 @@
+  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+  */
+ #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
++#include "../../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <ostream>
+ #include <tuple>
+@@ -529,21 +530,52 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
+     // first: surface flips -> splits -> quality sweep -> patches. On several ranks the flip cells are exchanged into
+     // the remote set right after the flips (plan 2.2b).
+     quality_start = ReportClock(stats);
+-    if (options.surface_flips && surface) cell_limit = SurfaceFlipStage(*surface, cell_limit, stats, remote, exchange);
+-    if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
+-    if (options.closure) QualityWork(point_ids, cell_limit, stats);
+-    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
++    // GB1 probe (print-only, scratch): each step is a caller tag of the geometry queries.
++    if (options.surface_flips && surface) {
++      SU2NativeGB1::Tag gb1("flips");
++      cell_limit = SurfaceFlipStage(*surface, cell_limit, stats, remote, exchange);
++    }
++    if (options.port1_split) {
++      SU2NativeGB1::Tag gb1("port1");
++      Port1Splits(point_ids, cell_limit, stats);
++    }
++    if (options.closure) {
++      SU2NativeGB1::Tag gb1("quality");
++      QualityWork(point_ids, cell_limit, stats);
++    }
++    if (patch) {
++      SU2NativeGB1::Tag gb1("patch");
++      PatchWork(*surface, point_ids, cell_limit, stats, remote);
++    }
+   } else {
+     // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
+-    if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+-    LengthWork(point_ids, cell_limit, stats);
++    if (options.surface_splits && surface) {
++      SU2NativeGB1::Tag gb1("surface");
++      SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
++    }
++    {
++      SU2NativeGB1::Tag gb1("length");
++      LengthWork(point_ids, cell_limit, stats);
++    }
+     quality_start = ReportClock(stats);
+-    QualityWork(point_ids, cell_limit, stats);
+-    if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
++    {
++      SU2NativeGB1::Tag gb1("quality");
++      QualityWork(point_ids, cell_limit, stats);
++    }
++    if (options.surface_splits && surface) {
++      SU2NativeGB1::Tag gb1("repair");
++      RepairRounds(point_ids, cell_limit, stats);
++    }
+     // Patches run before the cap repair, so CAP1 writes back its own last edits.
+-    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
++    if (patch) {
++      SU2NativeGB1::Tag gb1("patch");
++      PatchWork(*surface, point_ids, cell_limit, stats, remote);
++    }
+     // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
+-    if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
++    if (options.cap_repair) {
++      SU2NativeGB1::Tag gb1("cap");
++      CapWork(point_ids, cell_limit, stats);
++    }
+   }
+   const auto check_start = ReportClock(stats);
+   Check();
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+index 264025c111..62601840cb 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -21,6 +21,7 @@
+ #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+ #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include "../../../include/adaptation/CNativeOptimize3D.hpp"
+ #include "../../../include/adaptation/CNativeEngine3D.hpp"
+ #include "../../../include/adaptation/CNativeCavity3D.hpp"
+@@ -120,6 +121,7 @@ SurfaceFace Rotated(SurfaceFace face) {
+ }
+ 
+ bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face) {
++  SU2NativeGB1::Tag gb1("off");  // GB1 probe (print-only, scratch)
+   const auto samples = geometry.Samples(face);
+   const double allowed = geometry.Limit(face);
+   return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
+@@ -128,6 +130,7 @@ bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face) {
+ /*! QC1 2.3c: the largest sampled distance above the core limit (0 when every sample is inside; a sample that is not
+  *  a number counts as infinite). The same samples decide OffSurface, so a face is off exactly when this is above 0. */
+ double SampledExcess(SurfaceGeometry& geometry, const SurfaceFace& face) {
++  SU2NativeGB1::Tag gb1("excess");  // GB1 probe (print-only, scratch)
+   const auto samples = geometry.Samples(face);
+   const double allowed = geometry.Limit(face);
+   double excess = 0;
+@@ -473,6 +476,7 @@ std::vector<PatchRepair::Seed> PatchRepair::Seeds() {
+ 
+ bool PatchRepair::HasOffFace(Slot cell) {
+   const auto& row = mesh_.cells_[cell];
++  SU2NativeGB1::Tag gb1("patch_seed");  // GB1 probe (print-only, scratch)
+   for (unsigned k = 0; k < 4; ++k)
+     if (row.neighbors[k] == Physical && OffSurface(geometry_, Rotated(mesh_.SurfaceFaceAt({cell, k})))) return true;
+   return false;
+@@ -625,6 +629,7 @@ PatchRefusal PatchRepair::Copy(Attempt& patch) {
+       row.sensor[k] = donor.sensor[k] = point.tensor;
+       if (cells[slot].neighbors[k] != Physical) continue;
+       const auto face = Rotated(mesh_.SurfaceFaceAt({slot, k}));
++      SU2NativeGB1::Tag gb1("patch_old");  // GB1 probe (print-only, scratch)
+       patch.input.surface.push_back(face);
+       patch.old_faces.push_back({face.v, row.physical[k], OffSurface(geometry_, face)});
+       if (FarRule(patch)) patch.old_faces.back().excess = SampledExcess(geometry_, face);
+@@ -1011,6 +1016,7 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
+           const bool old = std::any_of(patch.old_faces.begin(), patch.old_faces.end(),
+                                        [&](const SkinFace& other) { return face.Same(other); });
+           if (old) continue;
++          SU2NativeGB1::Tag gb1("patch_new");  // GB1 probe (print-only, scratch)
+           const SurfaceFace query{face.ids, face.binding.facet};
+           const bool within = geometry_.WithinTolerance(query);
+           if ((!within && !far) || !geometry_.OnEntityFace(query)) {
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+index 8a871fa7ce..89b18917e6 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
++#include "../../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <exception>
+@@ -360,7 +361,10 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
+   const std::array<Node, 2> ends{a.node, b.node};
+   const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
+   const double place_start = ReportClock(report);
+-  auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++  auto placement = [&] {
++    SU2NativeGB1::Tag gb1("split_place");  // GB1 probe (print-only, scratch)
++    return geometry.Place(ends, old_faces, point_ids.Peek());
++  }();
+   if (report) {
+     stats.seconds_place += ReportClock(report) - place_start;
+     switch (placement.walk) {
+@@ -565,6 +569,7 @@ Mesh::LengthChoice Mesh::ChooseLengthEdge(Edge edge, const Ring& ring, const Sur
+ }
+ 
+ void Mesh::SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  SU2NativeGB1::Tag gb1_step("L");  // GB1 probe (print-only, scratch)
+   const auto begin = ReportClock(stats.report);
+   const bool work_list = options_.work_list && options_.memory;
+   std::vector<Edge> deferred;
+@@ -779,6 +784,7 @@ Mesh::DistanceChoice Mesh::ChooseDistanceEdge(PhysicalFace face, const SurfaceGe
+ }
+ 
+ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
++  SU2NativeGB1::Tag gb1_step("D");  // GB1 probe (print-only, scratch)
+   const auto begin = ReportClock(stats.report);
+   const double limit = geometry.Limit();
+   // At smallest principal radius R, the face and chord bounds are l^2/(6 R) and l^2/(4 R).
+@@ -791,7 +797,10 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+     auto [it, inserted] = samples.try_emplace(key);
+     if (inserted) {
+       const double start = ReportClock(stats.report);
+-      it->second.measured = geometry.Samples(face);
++      {
++        SU2NativeGB1::Tag gb1("distance_samples");  // GB1 probe
++        it->second.measured = geometry.Samples(face);
++      }
+       if (stats.report) {
+         stats.surface.seconds_samples += ReportClock(true) - start;
+         stats.surface.samples += 4;
+@@ -848,7 +857,10 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
+       if (!geometry.Feature(ids)) continue;
+       auto [where, inserted] = chords.try_emplace(ids);
+       if (inserted) {
+-        where->second = geometry.Chord({points_[use.edge[0]].node, points_[use.edge[1]].node});
++        {
++          SU2NativeGB1::Tag gb1("distance_chord");  // GB1 probe
++          where->second = geometry.Chord({points_[use.edge[0]].node, points_[use.edge[1]].node});
++        }
+         if (!where->second) stats.Increment(stats.surface.chord_unknown);
+       }
+       if (where->second && *where->second > SurfaceChordLimit(use.edge, use.cell, geometry, limit) &&
+diff --git a/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
+index 0a65d2b3bf..e20c51c684 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc
+@@ -673,6 +673,7 @@ double SurfaceFlipSweep::Altitude(const Face& face) const {
+ double SurfaceFlipSweep::Far(const Face& face, Id facet) {
+   // The largest sampled distance of the face (centroid and edge midpoints) over its face limit.
+   const auto surface = AsSurface(face, facet);
++  SU2NativeGB1::Tag gb1("flip_far");  // GB1 probe (print-only, scratch)
+   const auto samples = geometry_.Samples(surface);
+   double worst = 0;
+   for (const double distance : samples.distances)
+diff --git a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+index 2a9d94aa8b..007c5b63c3 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -12,6 +12,7 @@
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "../../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../../include/adaptation/CNativeGB1Probe3D.hpp"  // GB1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <cstring>
+@@ -760,6 +761,9 @@ void StateSurfaceGeometry::SetCallerBytes(size_t caller) {
+ 
+ SurfaceSamples StateSurfaceGeometry::Samples(const SurfaceFace& face) {
+   Scope timing(Operation::GeometryBound);
++  SU2NativeGB1::Call gb1('S', &impl_->budget.work);  // GB1 probe (print-only, scratch)
++  if (gb1.outer)
++    gb1.FaceIds(face.v, face.facet, [&](Id id) { return impl_->Find(id); }, [&] { return Tolerance(face.facet); });
+   impl_->budget.CheckTime();
+   const auto hits = impl_->walker.Samples(face, impl_->Corners(face));
+   SurfaceSamples samples;
+@@ -772,6 +776,8 @@ SurfaceSamples StateSurfaceGeometry::Samples(const SurfaceFace& face) {
+ 
+ std::optional<double> StateSurfaceGeometry::Chord(const std::array<Node, 2>& ends) {
+   Scope timing(Operation::GeometryBound);
++  SU2NativeGB1::Call gb1('C', &impl_->budget.work);  // GB1 probe (print-only, scratch)
++  if (gb1.outer) gb1.EdgeEnds(ends, 0, [&] { return Tolerance(); });
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+   const auto* trace = impl_->Trace(EdgeKey(ends[0].id, ends[1].id));
+@@ -785,6 +791,8 @@ std::optional<double> StateSurfaceGeometry::Chord(const std::array<Node, 2>& end
+ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
+                                                const std::array<SurfaceFace, 2>& parents, Id id) {
+   Scope timing(Operation::GeometryBound);
++  SU2NativeGB1::Call gb1('P', &impl_->budget.work);  // GB1 probe (print-only, scratch)
++  if (gb1.outer) gb1.EdgeEnds(ends, parents[0].facet, [&] { return Tolerance(parents[0].facet); });
+   const auto edge = EdgeKey(ends[0].id, ends[1].id);
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+@@ -938,6 +946,9 @@ bool StateSurfaceGeometry::OnEntityFace(const SurfaceFace& face) const {
+ 
+ bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
+   Scope timing(Operation::GeometryBound);
++  SU2NativeGB1::Call gb1('W', &impl_->budget.work);  // GB1 probe (print-only, scratch)
++  if (gb1.outer)
++    gb1.FaceIds(face.v, face.facet, [&](Id id) { return impl_->Find(id); }, [&] { return Tolerance(face.facet); });
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+   auto& state = impl_->state;
+diff --git a/Common/include/adaptation/CNativeGB1Probe3D.hpp b/Common/include/adaptation/CNativeGB1Probe3D.hpp
+new file mode 100644
+index 0000000000..30d4a2edb8
+--- /dev/null
++++ b/Common/include/adaptation/CNativeGB1Probe3D.hpp
+@@ -0,0 +1,353 @@
++/*!
++ * \file CNativeGB1Probe3D.hpp
++ * \brief GB1 print-only probe (scratch; written by N/SURF1A/gb1/apply_gb1.py, removed by gb1_chain.sh, never
++ *        committed). Active only with options.timings and SU2_NATIVE_GB1=1, from the first core pass to the hand-over
++ *        row (once per process).
++ *        One record per outermost geometry query call (entries S / C / P / W of the local surface geometry, B / E when
++ *        no other entry is open): pass, caller path (the tag stack), seconds, atlas work, memo hits / misses /
++ *        bypasses, direct face queries, the seconds and work of the computed misses, the face or edge keys, centroid,
++ *        longest edge and tolerance. SetPass writes the records of the previous pass to gb1_calls_r<rank>.txt;
++ *        DumpFaces writes the physical faces of each pass mesh to gb1_faces_r<rank>.txt.
++ *        No decision reads any value of this header; it adds no collective and no timer operation.
++ */
++#pragma once
++#include <algorithm>
++#include <array>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <iomanip>
++#include <iostream>
++#include <sstream>
++#include <string>
++#include <tuple>
++#include <utility>
++#include <vector>
++
++namespace SU2NativeGB1 {
++using Clock = std::chrono::steady_clock;
++using Corner = std::pair<uint64_t, std::array<double, 3>>;
++
++/*! The switch, read once per process (mpirun -x passes it to every rank). */
++inline bool Enabled() noexcept {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_GB1");
++    return value != nullptr && std::strcmp(value, "1") == 0;
++  }();
++  return on;
++}
++
++inline thread_local bool active = false;    // from the first SetPass to Finish
++inline thread_local bool finished = false;  // after the hand-over row
++inline thread_local unsigned pass = 0;      // core pass (1 ...), 99 = after the last pass until the hand-over
++inline thread_local int rank = 0;
++inline thread_local std::array<const char*, 8> tags{};
++inline thread_local unsigned tag_depth = 0;
++inline thread_local unsigned call_depth = 0;  // open entries; only the outermost one records
++enum Count : unsigned { Hit, Miss, Bypass, Direct, Counts };
++inline thread_local std::array<uint64_t, Counts> counts{};
++inline thread_local double miss_seconds = 0;
++inline thread_local uint64_t miss_work = 0;
++inline thread_local std::vector<std::string> paths;
++inline thread_local uint64_t recorded = 0, written = 0, dropped = 0, face_rows = 0;
++inline thread_local double recorded_seconds = 0;
++
++struct Record {
++  unsigned pass = 0;
++  char entry = '?';
++  uint16_t path = 0;
++  double seconds = 0, miss_seconds = 0;
++  uint64_t work = 0, miss_work = 0;
++  std::array<uint64_t, Counts> counts{};
++  uint64_t id_key = 0, exact_key = 0;
++  double cx = NAN, cy = NAN, cz = NAN, longest = NAN, tolerance = NAN;
++};
++inline thread_local std::vector<Record> records;
++
++inline uint64_t Bits(double value) noexcept {
++  uint64_t bits;
++  std::memcpy(&bits, &value, sizeof bits);
++  return bits;
++}
++
++inline void Mix(uint64_t& hash, uint64_t word) noexcept {
++  for (unsigned byte = 0; byte < 8; ++byte) {
++    hash ^= (word >> (8 * byte)) & 255;
++    hash *= 1099511628211ULL;
++  }
++}
++
++/*! The tag stack joined by '/', interned; "-" outside every tag. */
++inline uint16_t CurrentPath() {
++  std::string name;
++  for (unsigned i = 0; i < tag_depth; ++i) {
++    if (i) name += '/';
++    name += tags[i];
++  }
++  if (name.empty()) name = "-";
++  for (size_t i = 0; i < paths.size(); ++i)
++    if (paths[i] == name) return uint16_t(i);
++  paths.push_back(name);
++  return uint16_t(paths.size() - 1);
++}
++
++/*! A caller tag for the scope of this object (no effect when the probe is off). */
++class Tag {
++ public:
++  explicit Tag(const char* name) noexcept {
++    if (active && tag_depth < tags.size()) {
++      tags[tag_depth++] = name;
++      pushed_ = true;
++    }
++  }
++  ~Tag() {
++    if (pushed_) --tag_depth;
++  }
++  Tag(const Tag&) = delete;
++  Tag& operator=(const Tag&) = delete;
++
++ private:
++  bool pushed_ = false;
++};
++
++/*! Memo and path counts of the open outermost call. */
++inline void Note(Count count) noexcept {
++  if (call_depth) ++counts[count];
++}
++inline Clock::time_point MissStart() noexcept { return call_depth ? Clock::now() : Clock::time_point{}; }
++inline void MissEnd(Clock::time_point start, uint64_t work) noexcept {
++  if (!call_depth || start == Clock::time_point{}) return;
++  ++counts[Miss];
++  miss_seconds += std::chrono::duration<double>(Clock::now() - start).count();
++  miss_work += work;
++}
++
++/*! One query entry. The outermost open entry keeps one record; the clock starts after the probe's own lookups. */
++class Call {
++ public:
++  bool outer = false;
++
++  Call(char entry, const size_t* work) noexcept {
++    if (!active) return;
++    entered_ = true;
++    if (call_depth++ > 0) return;
++    try {
++      record_.pass = pass;
++      record_.entry = entry;
++      record_.path = CurrentPath();
++      outer = true;
++    } catch (...) {
++      ++dropped;
++      return;
++    }
++    work_ = work;
++    work_start_ = work ? *work : 0;
++    counts = {};
++    miss_seconds = 0;
++    miss_work = 0;
++    start_ = Clock::now();
++  }
++
++  ~Call() {
++    if (!entered_) return;
++    --call_depth;
++    if (!outer) return;
++    record_.seconds = std::chrono::duration<double>(Clock::now() - start_).count();
++    record_.work = work_ ? uint64_t(*work_ - work_start_) : 0;
++    record_.counts = counts;
++    record_.miss_seconds = miss_seconds;
++    record_.miss_work = miss_work;
++    try {
++      records.push_back(record_);
++      ++recorded;
++      recorded_seconds += record_.seconds;
++    } catch (...) {
++      ++dropped;
++    }
++  }
++  Call(const Call&) = delete;
++  Call& operator=(const Call&) = delete;
++
++  /*! A face given by three point ids; find(id) returns the point (node.p) or null. */
++  template <class Ids, class Find, class Tolerance>
++  void FaceIds(const Ids& ids, uint64_t facet, Find find, Tolerance tolerance) noexcept {
++    try {
++      std::array<Corner, 3> corners;
++      for (unsigned k = 0; k < 3; ++k) {
++        corners[k].first = uint64_t(ids[k]);
++        const auto* point = find(ids[k]);
++        corners[k].second = point ? std::array<double, 3>{point->node.p.x, point->node.p.y, point->node.p.z}
++                                  : std::array<double, 3>{NAN, NAN, NAN};
++      }
++      Describe(corners.data(), 3, facet, true);
++      record_.tolerance = tolerance();
++    } catch (...) {}
++    start_ = Clock::now();
++  }
++
++  /*! An edge given by its two end nodes (id, p). */
++  template <class Nodes, class Tolerance>
++  void EdgeEnds(const Nodes& ends, uint64_t facet, Tolerance tolerance) noexcept {
++    try {
++      std::array<Corner, 2> corners;
++      for (unsigned k = 0; k < 2; ++k)
++        corners[k] = {uint64_t(ends[k].id), {ends[k].p.x, ends[k].p.y, ends[k].p.z}};
++      Describe(corners.data(), 2, facet, true);
++      record_.tolerance = tolerance();
++    } catch (...) {}
++    start_ = Clock::now();
++  }
++
++  /*! A triangle given by coordinates only (no ids). */
++  template <class Points>
++  void Coordinates(const Points* points, uint64_t facet, double tolerance) noexcept {
++    try {
++      if (points) {
++        std::array<Corner, 3> corners;
++        for (unsigned k = 0; k < 3; ++k) corners[k] = {0, {(*points)[k].x, (*points)[k].y, (*points)[k].z}};
++        Describe(corners.data(), 3, facet, false);
++      }
++      record_.tolerance = tolerance;
++    } catch (...) {}
++    start_ = Clock::now();
++  }
++
++ private:
++  bool entered_ = false;
++  const size_t* work_ = nullptr;
++  size_t work_start_ = 0;
++  Clock::time_point start_{};
++  Record record_;
++
++  /*! Keys (by ids: entry, facet, sorted ids; exact: also the coordinate bits), centroid and longest edge. */
++  void Describe(Corner* corners, unsigned n, uint64_t facet, bool by_id) {
++    std::sort(corners, corners + n, [by_id](const Corner& a, const Corner& b) {
++      if (by_id) return a.first < b.first;
++      return std::make_tuple(Bits(a.second[0]), Bits(a.second[1]), Bits(a.second[2])) <
++             std::make_tuple(Bits(b.second[0]), Bits(b.second[1]), Bits(b.second[2]));
++    });
++    uint64_t id_key = 1469598103934665603ULL, exact_key = id_key;
++    Mix(id_key, uint64_t(record_.entry));
++    Mix(id_key, facet);
++    Mix(exact_key, uint64_t(record_.entry));
++    Mix(exact_key, facet);
++    std::array<double, 3> sum{0, 0, 0};
++    for (unsigned k = 0; k < n; ++k) {
++      Mix(id_key, corners[k].first);
++      Mix(exact_key, corners[k].first);
++      for (unsigned j = 0; j < 3; ++j) {
++        Mix(exact_key, Bits(corners[k].second[j]));
++        sum[j] += corners[k].second[j];
++      }
++    }
++    record_.id_key = by_id ? id_key : 0;
++    record_.exact_key = exact_key;
++    record_.cx = sum[0] / n;
++    record_.cy = sum[1] / n;
++    record_.cz = sum[2] / n;
++    double longest = 0;
++    for (unsigned a = 0; a < n; ++a)
++      for (unsigned b = a + 1; b < n; ++b)
++        longest = std::max(longest, std::hypot(corners[a].second[0] - corners[b].second[0],
++                                               corners[a].second[1] - corners[b].second[1],
++                                               corners[a].second[2] - corners[b].second[2]));
++    record_.longest = longest;
++  }
++};
++
++/*! Appends the records to gb1_calls_r<rank>.txt (Q rows; columns: GB1_PLAN.txt) and clears them. */
++inline void Flush() noexcept {
++  if (records.empty()) return;
++  char name[64];
++  std::snprintf(name, sizeof name, "gb1_calls_r%d.txt", rank);
++  std::FILE* file = std::fopen(name, "a");
++  if (!file) {
++    dropped += records.size();
++    records.clear();
++    return;
++  }
++  for (const auto& r : records) {
++    const char* path = r.path < paths.size() ? paths[r.path].c_str() : "?";
++    const int n = std::fprintf(
++        file, "Q %u %c %s %.6g %llu %llu %llu %llu %llu %.6g %llu %016llx %016llx %.9g %.9g %.9g %.6g %.6g\n", r.pass,
++        r.entry, path, r.seconds, (unsigned long long)r.work, (unsigned long long)r.counts[Hit],
++        (unsigned long long)r.counts[Miss], (unsigned long long)r.counts[Bypass], (unsigned long long)r.counts[Direct],
++        r.miss_seconds, (unsigned long long)r.miss_work, (unsigned long long)r.id_key,
++        (unsigned long long)r.exact_key, r.cx, r.cy, r.cz, r.longest, r.tolerance);
++    if (n > 0)
++      ++written;
++    else
++      ++dropped;
++  }
++  std::fclose(file);
++  records.clear();
++}
++
++/*! Start of a core pass (or 99: the post-core part); writes the records of the previous part. */
++inline void SetPass(bool report, unsigned core_pass, int core_rank) noexcept {
++  if (finished || !report || !Enabled()) return;
++  if (active) Flush();
++  active = true;
++  pass = core_pass;
++  rank = core_rank;
++}
++
++/*! The physical faces of a pass mesh (A rows: pass, sorted ids, centroid, longest edge, border flag). */
++template <class Mesh, class Neighbor>
++void DumpFaces(const Mesh& mesh, Neighbor physical) noexcept {
++  if (!active) return;
++  try {
++    char name[64];
++    std::snprintf(name, sizeof name, "gb1_faces_r%d.txt", rank);
++    std::FILE* file = std::fopen(name, "a");
++    if (!file) return;
++    const auto& points = mesh.Points();
++    for (const auto& cell : mesh.Cells()) {
++      if (!cell.live) continue;
++      for (unsigned k = 0; k < 4; ++k) {
++        if (cell.neighbors[k] != physical) continue;
++        std::array<Corner, 3> corners;
++        bool border = false;
++        unsigned n = 0;
++        for (unsigned j = 0; j < 4; ++j) {
++          if (j == k) continue;
++          const auto& point = points[cell.vertices[j]];
++          corners[n++] = {uint64_t(point.node.id), {point.node.p.x, point.node.p.y, point.node.p.z}};
++          border = border || point.border;
++        }
++        std::sort(corners.begin(), corners.end(), [](const Corner& a, const Corner& b) { return a.first < b.first; });
++        double longest = 0;
++        for (unsigned a = 0; a < 3; ++a)
++          for (unsigned b = a + 1; b < 3; ++b)
++            longest = std::max(longest, std::hypot(corners[a].second[0] - corners[b].second[0],
++                                                   corners[a].second[1] - corners[b].second[1],
++                                                   corners[a].second[2] - corners[b].second[2]));
++        std::fprintf(file, "A %u %llu %llu %llu %.9g %.9g %.9g %.6g %d\n", pass, (unsigned long long)corners[0].first,
++                     (unsigned long long)corners[1].first, (unsigned long long)corners[2].first,
++                     (corners[0].second[0] + corners[1].second[0] + corners[2].second[0]) / 3,
++                     (corners[0].second[1] + corners[1].second[1] + corners[2].second[1]) / 3,
++                     (corners[0].second[2] + corners[1].second[2] + corners[2].second[2]) / 3, longest, int(border));
++        ++face_rows;
++      }
++    }
++    std::fclose(file);
++  } catch (...) {}
++}
++
++/*! At the hand-over row: write the last records, print the summary row, stop recording (once per process). */
++inline void Finish(int world_rank) noexcept {
++  Flush();
++  active = false;
++  finished = true;
++  try {
++    std::ostringstream out;
++    out << "NATIVE3D_GB1_SUM rank=" << world_rank << " calls=" << recorded << " written=" << written
++        << " dropped=" << dropped << " seconds=" << std::setprecision(9) << recorded_seconds
++        << " face_rows=" << face_rows << " last_pass=" << pass << " paths=" << paths.size() << '\n';
++    std::cout << out.str() << std::flush;
++  } catch (...) {}
++}
++}  // namespace SU2NativeGB1

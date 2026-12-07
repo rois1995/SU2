@@ -1,0 +1,52 @@
+{
+ "analyse_gb1_sha256": "cc61536317ae18e63bf65bb1c1bd73deeafcbdfe1171ae177ac13f08d45f1320",
+ "analysis_rc": 0,
+ "apply_gb1_sha256": "fc846ea16cc5a9c26c1ea1dffa4208b62851f7ac633f1ca96b8cd59c4588dae3",
+ "checks": {
+  "GT1 A rows = face_rows": true,
+  "GT1 GB1 summary on every rank": true,
+  "GT1 Q rows = written": true,
+  "GT1 Q rows from every rank": true,
+  "GT1 hand-over H = reference": true,
+  "GT1 mesh = reference": true,
+  "GT1 no dropped record": true,
+  "GT1 run with {'SU2_NATIVE_GB1': '1'}": true,
+  "GT1 valid": true,
+  "GT1 written = calls": true
+ },
+ "passed": true,
+ "replay_failures": [],
+ "replays": {
+  "GT1": {
+   "launch_sha256": "6994dc9e258dcd02e125dcbf25d694a124886d772ebe9a247f5ef29dad06588a",
+   "mesh_sha256": "3ef2a8ae6d40b407b2b4224c9aff04863eead8e1f383db00908564f81caff7f9",
+   "result": {
+    "CFD_steps": 0,
+    "accepted": true,
+    "final_cells": 371184,
+    "initial_cells": 303359,
+    "normalization_accuracy_established": false,
+    "seconds": 310.12035037,
+    "workers": 6
+   }
+  }
+ },
+ "run_replay_sha256": "0037dfc30796fd1246dd47517b3ab36f3b65b4850890eb2d2bfeb5a1e8417eaa",
+ "scratch_diff_sha256": "5e259671dc61d0e9ac6395063bcd0590605332e3ef3d72adb81ba7f54eca9fba",
+ "scratch_test_driver_sha256": "4c705bfaa2a53935f02ed26a3efb842aaf2a8399a46b7decc913d3a59e66f7b7",
+ "scratch_tree": [
+  "6d033ea5acc38e80308f980d79abf5bcb151f3d63f107c8cd4b828bf26daca9f  Common/src/adaptation/CNativeAffineReference.cpp",
+  "8751c45045753763bda1286a7b300988788d5c19c860c1b6dcef4311fdbbff52  Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+  "87a9b43d3a250191527bac043cc643c9f303537ac2ba16c822cde1b20f1aa920  Common/src/adaptation/CNativeEngine3D.cpp",
+  "7ef4bc08de55158731820ef27f9ebd2cc7d9de71279eb03ff907656addff5f17  Common/src/adaptation/CNativeRemesher3D.cpp",
+  "cb907bf145a9659d249ac8a864b96861973d06a39311a7ddff960f28c3772217  Common/src/adaptation/native_engine3d/EngineControl.cpp",
+  "8aef04a771bfd4a7d00a9d0153e469785bab3d8ae578be3f07003a3e72e02721  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+  "4ffee909e476ff448d48785ad408895d8bacc1d8aca7573f79eb1528d3c93b12  Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp",
+  "66c46ac7eeef756e1e4b266e5a1be90b6ff199ed890091c64ca065e40d5e9b85  Common/src/adaptation/native_local/CNativeLocalCore3DPass.cpp",
+  "cc724e1fb4820bf4a0662fadf7e9407eb41c615cd88681d20ee6493c2665ab14  Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp",
+  "c44693989188fa596e7f1eed72bdbe3beb60b976c6152f4f5ec7d76a021759ad  Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp",
+  "615c5ec727edfba2312afe7d7e58bd3f934b7a4432a56e7c4fb09da022138797  Common/src/adaptation/native_local/CNativeLocalCore3DSurfaceFlips.inc",
+  "a8ec6d29d50cd77d0aabef0e04a97b62f684199b8fe6adfa9e97fd101d627f5a  Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp",
+  "f18e159fa302f0db8a41f2afc321f49347ca1bc81f82d088628722fd4636a95e  Common/include/adaptation/CNativeGB1Probe3D.hpp"
+ ]
+}
