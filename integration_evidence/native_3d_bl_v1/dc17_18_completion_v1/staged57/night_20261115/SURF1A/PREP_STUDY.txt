@@ -1,0 +1,131 @@
+PREP_STUDY: the preparation phase and the mesh-output policy rebuild (coordinator order 2026-12-07)
+=================================================================================================
+Read-only. Source HEAD 847f06fea2 (build-698 production); rows from
+G5/build698/S1/trial1/full698_run1/rank_output/1/rank.{0..5}/stdout (mpirun prefixes removed). Nothing was run.
+CR3 = Common/src/adaptation/CNativeRemesher3D.cpp, NRR = native_engine3d/NativeRemeshRun.inc,
+CBP = CNativeBoundaryParameters3D.cpp, CAR = CNativeAffineReference.cpp, RIO = CNativeReferenceIO3D.cpp.
+
+Rows (remesh root, phase preparation; event 1 / event 2; rank 0, with rank 3 where it differs)
+  mobility_policy       16.65 s (3 calls) / 0      every rank 16.59-16.65
+  geometry_preparation  13.21 s (1 call)  / 0      every rank 13.21-13.31
+  import                 7.79 s (16740)   / 1.99 s (6842); rank 3: 8.70 / 2.09
+  communication          8.34 s / 4.60 s; rank 3: 4.09 / 4.44 (waiting)
+  census                 0.46 s / 0.89 s; rank 3: 2.73 / 0.99
+  geometry_bound         0.58 s / 0.15 s
+  mesh_output root (outside the event clock), rank 0:
+    mobility_policy 17.47 / 17.44 s, output 7.69 / 7.13 s.
+    The other ranks show only output 25.17 / 24.56 s: they wait for rank 0.
+  Input sidecar m6.su2.native_ref:  "SU2_NATIVE_REFERENCE_3D 7" (curved, no persisted policy, no entity geometry),
+    48954 facets.
+  Event-1 output sidecar:           "SU2_NATIVE_REFERENCE_3D 9" (policy + entity geometry, tolerance 1e-4),
+    46.3 MB.
+  Rank-0 line: "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671
+    surface_points=23806 setup_work=181938600".
+  Memory (receipt, event 1): process peak per rank 1.23 / 1.28 / 1.62 / 2.19 / 1.20 / 1.26 GiB; job peak
+    8988 MiB of 19073 MiB.
+
+1. What each operation computes, and whether it is replicated
+   a. mobility_policy: PrepareMobility (CR3:89), called by Import (NRR:307), on EVERY rank.
+      - The early return (CR3:101-104) applies when the reference already holds a policy with the same angle and roles
+        AND an entity geometry with the same tolerance.
+      - Otherwise: BoundaryParameterState::WithMobilityPolicy (CBP:786), then MappedFacetReference::BuildMobilityPolicy
+        (CAR:2085). Inputs: the immutable authority (48954 reference facets, edges / edge_facets, curves, nodes, body
+        roots), ADAP_ANGLE and the marker roles.
+      - Work: for each reference edge, protect it when the marker differs or the cubic normals differ by more than the
+        angle (NormalAngleBound, bisection up to 64 steps per edge). Then union-find of the sheets, the corners at
+        feature vertices (tangents), the chains, and an FNV identity over all inputs and outputs.
+      - WithMobilityPolicy then checks the coverage of every non-original surface face. In event 1 every face is an
+        original facet, so the check is skipped.
+      - Result: identical on every rank (deterministic in authority content + angle + roles + FP environment, as
+        CBP:318-320 states). It is fully replicated.
+      - The 3 calls are PrepareMobility at NRR:307, BuildMobilityPolicy, and PrepareMobility at NRR:350, which returns
+        early.
+   b. geometry_preparation: BoundaryParameterState::WithEntityGeometry (CBP:481), from PrepareMobility, on EVERY rank.
+      - For every surface edge (edge_incident): ResolveTrace + NormalizeFeatureTrace; feature chains are kept as traces.
+      - For every surface face: ContainsEntityFace (admissibility, entity incidence, orientation).
+      - Then ValidateEntityFeatures and the facet_faces index.
+      - Result: identical on every rank (same inputs). Fully replicated.
+   c. import: in event 1 it contains three parts.
+      - The sidecar decode (LoadReference, NRR:276-282, named import in mode S): each rank parses the 7-version text of
+        48954 facets and curves, and builds the PlanarReference and MappedFacetReference. Replicated.
+      - ImportGeometry (CNativeImport3D.cpp:1017): builds the native cells from the rank's own CFD partition. Split by
+        rank, not replicated.
+      - The donor / census imports (16739 calls: EngineSetup, EngineCensus): split by rank.
+      The decode share is not separated in the rows. Event 2 has no decode and costs 1.99 s, so the event-1 decode is
+      about 5.8 s (7.79 - 1.99), an inference.
+   d. communication 8.3 s on rank 0 and census 0.5-2.7 s: waiting and a split census. Not replicated work.
+   e. mesh_output: WriteAdaptedMesh (CSinglezoneDriver.cpp:1824) calls WriteReference (RIO:414) on rank 0 ONLY, and
+      the other ranks wait at its CollectiveFailure.
+      - EncodeReference (RIO:98) writes version 9 and then VALIDATES the bytes with DecodeReferenceImpl (RIO:186).
+      - That builds a NEW MappedFacetReference object (RIO:286) and a BoundaryParameterState with the persisted policy
+        (RIO:292).
+      - The constructor (CBP:373-386) asks the process policy memo (FindMobilityPolicyReplay, CBP:322). The memo is
+        keyed by the authority OBJECT (a weak_ptr with owner_less), so a fresh decoded object always misses. It then
+        rebuilds BuildMobilityPolicy: 17.4 s on rank 0, while 5 ranks wait.
+
+2. What can be shared or split, byte-identically
+   - The policy (a) is small. The edge decisions are one bit for each of about 73k reference edges (about 9 KB); the
+     encoded policy (features, corners, a per-facet sheet map) is under 1 MB. Splitting the edge loop over the 6 ranks
+     and allgathering the protect bits gives the same policy bytes: each edge decision depends only on immutable inputs.
+     - The work counter: the policy's AtlasBudget is local to PrepareMobility. It feeds only the setup_work print and
+       the memo entry's work (charged again on replay). To keep both identical, allreduce the per-edge work and charge
+       the sum.
+     - Cost: one allgather of about 9 KB plus one allreduce; no memory beyond the bits.
+     - Union-find, corners, chains and the hash stay replicated (cheap).
+   - The entity geometry (b) could be split the same way: traces for 1/6 of the edges, faces for 1/6. It needs a
+     gather of the feature traces (about 670 chains, exact rationals; EncodeBoundaryAtlas can serialize traces) and a
+     collective failure for the face checks. PrepareMobility is already followed by parent.elect.
+   - Sharing a whole decoded state across ranks (shared memory) is not needed for this; the per-rank peaks (1.2-2.2
+     GiB) leave room.
+   - The decode (c) could be done once per host and broadcast as the 46 MB of bytes. Each rank still builds its own
+     objects, so the saving is only the text parse share. It is unmeasured.
+
+3. What event 2 reuses, and why event 1 cannot
+   Event 2 starts from the retained in-memory reference (pending->state = *reference, NRR:272). It already holds the
+   policy and the entity geometry at tolerance 1e-4, so PrepareMobility returns early (CR3:101-104) and there is no
+   decode (state.original is set).
+   Event 1 starts from the version-7 input sidecar, which has neither ("Configuration prepares mobility explicitly;
+   loading an old sidecar never changes its semantics", CR3:88), so every rank builds both.
+   A version-9 input sidecar would skip both builds. But its decode would rebuild the policy to validate it (the memo
+   misses on a fresh object, item 1e), and it would change a pinned input. Not an identical-results item.
+
+4. The 17.5 s mesh-output rebuild
+   Yes, it can reuse the event's policy with identical results. The memo already holds an entry for this policy: the
+   one recorded by WithMobilityPolicy in event 1 (CBP:797), keyed by the in-memory authority, which nativeReference3D
+   keeps alive. The validation decode misses only because its authority is a new object built from the same bytes.
+   Change: key the memo by the authority CONTENT as well as the object (a digest over everything BuildMobilityPolicy
+   reads), so that the decoded copy hits.
+   - Replay returns the stored encoded policy, compares it with the persisted one exactly as now, and charges the
+     recorded work and storage (ChargeMobilityPolicy, CAR:2159). The validation verdict, budget and failure paths stay
+     the same.
+   - The sidecar bytes are produced before the validation, so the G5 files are unchanged.
+   - The coordinates round-trip at setprecision(17), so the decoded content equals the original. The source check must
+     list every member BuildMobilityPolicy reads (facets, markers, coordinates, edges, edge_facets, curves, nodes,
+     body_roots, version, affine) and digest all of them.
+
+5. Best identical-results candidates
+   P1 (mesh output, item 4): content-keyed policy memo replay in the validation decode.
+      - Saving: about 17.4 s per event of job wall time (rank 0 works, ranks 1-5 wait), so about 35 s per two-event job.
+      - It is outside the event clock, so the 5400 s gate does not move.
+      - Gates: G5 six files byte-identical, run twice; the G2 / GQ prefix rows are unaffected (they are construction
+        rows); the event timer coverage is unaffected (mesh_output is its own root); R10: no Session / CellState / row
+        field, only a digest in the process memo entry.
+      - Print-only check first: at mesh output, the digest of the decoded authority equals that of the memo entry, and
+        the memo's encoded policy equals the persisted one (both on each event's output).
+      - Not known from the source read, and the same check must confirm it:
+        (i) the event-1 build is recorded at all. RecordMobilityPolicy runs only when the budget is NOT within_time
+            (CBP:797), and the PrepareMobility budget's within_time flag was not traced.
+        (ii) the recorded entry survives to mesh output. The memo keys on a weak_ptr, so the event-1 authority object
+            must still be alive in nativeReference3D after PromoteReference / WithParameterState.
+        If (i) fails, P1 also needs the record on that path. That is a production change beyond the memo key.
+   P2 (event 1, items 1a / 2): split BuildMobilityPolicy's per-edge loop over the ranks, allgather the protect bits,
+      and allreduce the work, inside the all-rank PrepareMobility only. The rank-0-only validation paths keep the
+      serial build.
+      - Saving: up to 5/6 of the edge-loop share of 16.6 s on every rank (at most about 13.8 s of the event-1 clock).
+      - Gates: G5 six files; G2 / GQ rows exact (mobility_policy calls stay 3; communication rows are report-only);
+        setup_work and the memo work identical; timer coverage >= 95 % (the gather is named communication); R10 none.
+      - Print-only check first: the seconds of the edge loop against corners / union-find / hash inside
+        BuildMobilityPolicy, and the parts of WithEntityGeometry (traces, face checks, ValidateEntityFeatures). The
+        rows do not split them.
+      Split WithEntityGeometry (13.2 s) the same way after it: more code (gather of the exact traces), for at most about
+      11 s.
