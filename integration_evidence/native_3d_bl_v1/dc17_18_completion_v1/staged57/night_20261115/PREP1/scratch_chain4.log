@@ -1,0 +1,17 @@
+manifest reviews/staged_code_scratch4.sha256 pinned: sha256 eb75ad677cf6b31feee7744eecd9a9eb22ad43fe296e8adf36d2dfdda2aa30ac
+20:56:19 PREFLIGHT load=3.43 4.18 4.46 MemAvailable: 55486124 kB
+the five replay inputs of both sensors match the D1 fixture digests
+expected meshes: today 3ef2a8ae6d40 cyl a667a6c1e267 (identity, no cyl rule)
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+20:56:23 start load=3.31 4.14 4.45 MemAvailable: 55352524 kB
+20:56:23 the 8 copied sources match the pinned manifest
+21:08:42 scratch build rc=0
+sources restored clean
+21:21:08 build-698 shas verified
+scratch test_driver aee9decbe9f8d7f31e440627f6f54413ad85fb0f35624202bee6eb9f1945ea8d
+21:21:13 TEST n=1 [NativePrep1]  rc=0 All tests passed (55 assertions in 4 test cases)
+21:21:31 TEST n=m1 [NativePrep1MPI]  rc=1 test cases:  7[0;37m | [0m[0;32m 6 passed[0m[0;37m | [0m[1;31m1 failed[0m
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp:3667: [0m[1;31mFAILED:
+[0m[0;36m  REQUIRE( decided )
+[0mwith expansion:
+SCRATCH FAILED: test n=m1 [NativePrep1MPI]

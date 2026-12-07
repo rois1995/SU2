@@ -399,8 +399,8 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
 }
 
 // ---- PREP1: the shared preparation over the ranks of one remesh job -----------------------------------------------
-// Each shared step (the policy edge loop; the entity traces and faces) runs three collective stages that every rank
-// reaches whatever happens on it (Codex PREP1 pass 1, blockers 1 and 2):
+// The shared step (the policy edge loop) runs three collective stages that every rank reaches whatever happens on it
+// (Codex PREP1 pass 1, blockers 1 and 2):
 //   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
 //      exception, std::bad_alloc included) is not ready; then every rank works alone;
 //   2. readiness election: each rank admits the transport buffers (its record, the send and receive slots of every
@@ -435,8 +435,8 @@ struct RecordWriter {
 
 // Tests only (PreparationStagingRefusals): local records that did not fit their window.
 std::atomic<size_t> staging_refusals{0};
-// The local staging of a shared step (its decisions or traces and its record) must fit the window before it is
-// allocated; a refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
+// The local staging of the shared step (its decisions and its record) must fit the window before it is allocated; a
+// refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
 bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes);
 // A view of one gathered record; a short or malformed record throws (the outcome election then refuses the step).
 struct RecordReader {
@@ -561,18 +561,16 @@ bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_
 // (Codex PREP1 pass 2, blocker 2). A rank uses another rank's record only when both signatures are equal.
 struct StepSignature {
   PolicyEnvironment env;
-  std::array<uint64_t, 5> inputs;  // Edge step: angle bits, authority digest. Entity step: identity, tolerance, ...
-  size_t used;                     // The number of words of `inputs` that the step uses.
-  static constexpr size_t kBytes = 8 * sizeof(uint64_t);
+  std::array<uint64_t, 2> inputs;  // The angle bits and the authority digest.
+  static constexpr size_t kBytes = 5 * sizeof(uint64_t);
 };
 void WriteSignature(RecordWriter& out, const StepSignature& signature) {
   WriteEnvironment(out, signature.env);
-  for (size_t i = 0; i < signature.inputs.size(); ++i) out.Word(i < signature.used ? signature.inputs[i] : 0);
+  for (const auto input : signature.inputs) out.Word(input);
 }
 bool SameSignature(RecordReader& in, const StepSignature& signature) {
   bool same = SameEnvironment(in, signature.env);
-  for (size_t i = 0; i < signature.inputs.size(); ++i)
-    same = in.Word() == (i < signature.used ? signature.inputs[i] : 0) && same;
+  for (const auto input : signature.inputs) same = in.Word() == input && same;
   return same;
 }
 uint64_t Bits(double value) {
@@ -581,101 +579,11 @@ uint64_t Bits(double value) {
   return bits;
 }
 
-// Trace record: per trace its edge, its storage (TraceBytes), the capacity and count of its pieces and, per piece, the
-// facet and the five ratios with the size and capacity of each limb array. The decoder restores every capacity, so
-// that the decoded trace has the serial resident bytes (Codex PREP1 pass 1, blocker 4); it checks them per trace.
-void WriteSharedRatio(RecordWriter& out, const ExactRatio& ratio) {
-  out.Word(ratio.negative);
-  for (const auto* limbs : {&ratio.numerator, &ratio.denominator}) {
-    out.Word(limbs->size());
-    out.Word(limbs->capacity());
-    out.Raw(limbs->data(), limbs->size() * sizeof(uint32_t));
-  }
-}
-void ReadSharedRatio(RecordReader& in, ExactRatio& ratio, size_t& room) {
-  ratio.negative = in.Word() != 0;
-  for (auto* limbs : {&ratio.numerator, &ratio.denominator}) {
-    const auto size = in.Word(), capacity = in.Word();
-    const auto bytes = transfer_memory::Mul(capacity, sizeof(uint32_t));
-    if (size > capacity || bytes > room) throw std::length_error("Invalid shared trace limbs.");
-    room -= bytes;
-    in.Need(size * sizeof(uint32_t));
-    std::vector<uint32_t> fresh;
-    fresh.reserve(capacity);
-    fresh.resize(size);
-    in.Raw(fresh.data(), size * sizeof(uint32_t));
-    *limbs = std::move(fresh);
-  }
-}
-// The record bytes of one ratio and of one trace, as WriteSharedRatio / WriteSharedTrace write them.
-size_t SharedRatioRecordBytes(const ExactRatio& ratio) {
-  const auto limbs = transfer_memory::Add(ratio.numerator.size(), ratio.denominator.size());
-  return transfer_memory::Add(5 * sizeof(uint64_t), transfer_memory::Mul(limbs, sizeof(uint32_t)));
-}
-size_t SharedTraceRecordBytes(const EdgeTrace& trace) {
-  size_t bytes = 5 * sizeof(uint64_t);
-  for (const auto& piece : trace.pieces) {
-    bytes = transfer_memory::Add(bytes, sizeof(uint64_t));
-    for (const auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
-      bytes = transfer_memory::Add(bytes, SharedRatioRecordBytes(*ratio));
-  }
-  return bytes;
-}
-size_t TraceNodeBytes(const EdgeTrace& trace) {
-  return transfer_memory::Add(TraceBytes(trace), sizeof(std::pair<const Edge, EdgeTrace>) + 4 * sizeof(void*));
-}
-void WriteSharedTrace(RecordWriter& out, const Edge& edge, const EdgeTrace& trace) {
-  out.Word(edge[0]);
-  out.Word(edge[1]);
-  out.Word(TraceBytes(trace));
-  out.Word(trace.pieces.capacity());
-  out.Word(trace.pieces.size());
-  for (const auto& piece : trace.pieces) {
-    out.Word(piece.facet);
-    for (const auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
-      WriteSharedRatio(out, *ratio);
-  }
-}
-// False when the decoded trace does not have the recorded storage (then the step is not shared).
-bool ReadSharedTrace(RecordReader& in, Edge& edge, EdgeTrace& trace, size_t& room) {
-  edge = {Id(in.Word()), Id(in.Word())};
-  const auto recorded = in.Word(), capacity = in.Word(), count = in.Word();
-  const auto bytes = transfer_memory::Mul(capacity, sizeof(TracePiece));
-  if (count > capacity || bytes > room) throw std::length_error("Invalid shared trace pieces.");
-  room -= bytes;
-  trace.pieces.reserve(capacity);
-  for (uint64_t i = 0; i < count; ++i) {
-    TracePiece piece;
-    piece.facet = Id(in.Word());
-    for (auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
-      ReadSharedRatio(in, *ratio, room);
-    trace.pieces.push_back(std::move(piece));
-  }
-  return TraceBytes(trace) == recorded && trace.pieces.capacity() == capacity;
-}
 }  // namespace
 
 void InjectPreparationFault(PreparationFault point, int rank) {
   injected_rank.store(rank);
   injected_point.store(int(point));
-}
-
-bool RoundTripSharedTraces(const BoundaryCoverage& in, BoundaryCoverage& out) {
-  size_t bytes = 0, room = 0;
-  for (const auto& row : in.traces) {
-    bytes = transfer_memory::Add(bytes, SharedTraceRecordBytes(row.second));
-    room = transfer_memory::Add(room, TraceNodeBytes(row.second));
-  }
-  RecordWriter record(bytes);
-  for (const auto& row : in.traces) WriteSharedTrace(record, row.first, row.second);
-  RecordReader reader{record.bytes.data(), record.bytes.size()};
-  out = BoundaryCoverage{};
-  for (size_t i = 0; i < in.traces.size(); ++i) {
-    Edge key;
-    EdgeTrace trace;
-    if (!ReadSharedTrace(reader, key, trace, room) || !out.traces.emplace(key, std::move(trace)).second) return false;
-  }
-  return reader.End();
 }
 
 uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
@@ -765,7 +673,7 @@ std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetRefere
                                                          const AtlasBudget& budget, size_t live, size_t ceiling,
                                                          const PreparationRanks& ranks) {
   using transfer_memory::Add;
-  const StepSignature signature{CurrentPolicyEnvironment(), {Bits(angle), geometry.MobilityInputsDigest()}, 2};
+  const StepSignature signature{CurrentPolicyEnvironment(), {Bits(angle), geometry.MobilityInputsDigest()}};
   const size_t edges = geometry.MobilityEdgeCount();
   std::optional<RecordWriter> mine;
   try {
@@ -795,15 +703,6 @@ std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetRefere
   return std::optional<MobilityEdgeDecisions>(std::move(all));
 }
 
-void AbsentFromSharedEntityGeometry(const PreparationRanks& ranks) {
-  // No record: the size election stops every rank, which then prepares alone.
-  ExchangeRecords(nullptr, 0, [](size_t) { return false; }, PreparationFault::EntityBuffers, ranks);
-}
-
-namespace {
-std::atomic<size_t> shared_entity_assemblies{0};
-}  // namespace
-size_t SharedEntityAssemblies() { return shared_entity_assemblies.load(); }
 size_t PreparationStagingRefusals() { return staging_refusals.load(); }
 
 size_t MobilityPolicyReplays() {
@@ -949,16 +848,9 @@ void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
   }
   if(!geometry->ValidateFeatureReplacement(uses,mobility,false,budget,reason))throw std::invalid_argument(reason);
 }
-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(
-    double tolerance, AtlasBudget& budget, size_t ceiling, size_t caller, const PreparationRanks* ranks) const {
+std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(double tolerance,
+    AtlasBudget& budget,size_t ceiling,size_t caller)const {
   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::GeometryPreparation);
-  if (ranks && ranks->Shared()) return SharedEntityGeometry(tolerance, budget, ceiling, caller, *ranks);
-  return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
-}
-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::MigrateEntityGeometry(double tolerance,
-                                                                                      AtlasBudget& budget,
-                                                                                      size_t ceiling,
-                                                                                      size_t caller) const {
   if(!(std::isfinite(tolerance)&&tolerance>=std::numeric_limits<double>::min())||!mobility.identity)
     throw std::invalid_argument("Entity geometry requires a physical mobility policy and absolute tolerance.");
   const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
@@ -977,155 +869,6 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::MigrateEntityGeo
     if(!next->ContainsEntityFace(row.second.facet,p))throw std::invalid_argument("Legacy face fails entity association/orientation migration.");
     next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)),row.first);}
   next->ValidateEntityFeatures(budget);return next;
-}
-namespace {
-// The signature of the entity step: the environment, the policy identity, the geometry tolerance bits, the marker
-// roles and tolerances that the build reads (active_marker_tolerance) and the authority digest (Codex PREP1 pass 2,
-// blocker 2).
-StepSignature EntityStepSignature(const BoundaryParameterState& state, double tolerance) {
-  const auto& policy = state.Mobility();
-  return {CurrentPolicyEnvironment(),
-          {policy.identity, Bits(tolerance), MarkerInputsDigest(policy.roles, active_marker_tolerance),
-           state.Geometry().MobilityInputsDigest()},
-          4};
-}
-
-// Every rank decodes the blocks of all ranks in rank order into `fresh`; false when a record has another signature,
-// a decoded trace has not its recorded storage, a trace repeats or a record does not end where it should.
-bool AssembleEntityBlocks(const Gathered& gathered, const StepSignature& signature, const PreparationRanks& ranks,
-                          BoundaryCoverage& fresh, uint64_t& work, uint64_t& excess) {
-  Fault(PreparationFault::EntityAssembly, ranks);
-  for (int r = 0; r < ranks.size; ++r) {
-    auto in = gathered.Record(r);
-    if (!SameSignature(in, signature)) return false;
-    work = transfer_memory::Add(work, in.Word());
-    excess = std::max<uint64_t>(excess, in.Word());
-    size_t room = gathered.decoded_bound;
-    for (uint64_t count = in.Word(); count; --count) {
-      Edge key;
-      EdgeTrace trace;
-      if (!ReadSharedTrace(in, key, trace, room) || !fresh.traces.emplace(key, std::move(trace)).second) return false;
-    }
-    if (!in.End()) return false;
-  }
-  return true;
-}
-
-// True when this rank's budget admits the summed work of all blocks and their largest storage above the window.
-bool AdmitsEntityCharges(const AtlasBudget& budget, size_t live, size_t ceiling, uint64_t work, uint64_t excess) {
-  const auto peak = transfer_memory::Add(std::max(budget.caller_bytes, live), excess);
-  return !budget.work_exhausted && budget.work <= budget.maximum_work && work <= budget.maximum_work - budget.work &&
-         peak != SIZE_MAX && peak <= budget.maximum_bytes && peak <= ceiling;
-}
-}  // namespace
-
-std::optional<std::vector<char>> BoundaryParameterState::SharedEntityBlock(double tolerance, const AtlasBudget& budget,
-                                                                           size_t live, size_t ceiling,
-                                                                           const PreparationRanks& ranks,
-                                                                           size_t& decoded) const {
-  using transfer_memory::Add;
-  using transfer_memory::Mul;
-  Fault(PreparationFault::EntityBlock, ranks);
-  const bool valid = std::isfinite(tolerance) && tolerance >= std::numeric_limits<double>::min() && mobility.identity &&
-                     !EntityGeometry() && !budget.within_time && !budget.time_exhausted;
-  if (!valid || live == SIZE_MAX || live > ceiling) return std::nullopt;
-  const auto signature = EntityStepSignature(*this, tolerance);
-  // The staging is admitted before it is allocated (Codex PREP1 pass 2, blocker 1): before the work, the record head
-  // and per trace edge of the block a map node and a trace head; then each kept trace's storage and piece records.
-  const auto traces = ranks.Block(edge_incident.size());
-  const size_t head = StepSignature::kBytes + 3 * sizeof(uint64_t), trace_head = 5 * sizeof(uint64_t);
-  const size_t node = sizeof(std::pair<const Edge, EdgeTrace>) + 4 * sizeof(void*);
-  size_t staged = Add(head, Mul(traces.second - traces.first, node + trace_head)), record = head;
-  if (!StagingAdmits(budget, live, ceiling, staged)) return std::nullopt;
-  AtlasBudget local = budget;
-  AtlasStorage storage(&local, live, ceiling);
-  const size_t work_before = local.work;
-  local.peak_bytes = local.caller_bytes;
-  BoundaryCoverage block;
-  std::string reason;
-  auto edge = std::next(edge_incident.begin(), traces.first);
-  for (size_t i = traces.first; i < traces.second; ++i, ++edge) {
-    EdgeTrace trace;
-    std::optional<Id> chain;
-    if (!ResolveTrace(edge->first, edge->second, trace, local, reason) ||
-        !NormalizeFeatureTrace(*geometry, mobility, trace, chain, local, reason))
-      return std::nullopt;
-    if (!chain) continue;
-    const size_t trace_record = SharedTraceRecordBytes(trace);
-    staged = Add(staged, TraceBytes(trace), trace_record - trace_head);
-    if (!StagingAdmits(budget, live, ceiling, staged)) return std::nullopt;
-    record = Add(record, trace_record);
-    decoded = Add(decoded, TraceNodeBytes(trace));
-    block.traces.emplace(edge->first, std::move(trace));
-  }
-  // ContainsEntityFace reads the geometry and the policy, which the migrated state shares with this one.
-  const auto faces = ranks.Block(surface.size());
-  auto face = std::next(surface.begin(), faces.first);
-  for (size_t i = faces.first; i < faces.second; ++i, ++face) {
-    std::array<BoundaryPoint, 3> points;
-    for (unsigned k = 0; k < 3; ++k) points[k] = records.at(face->second.v[k]).point;
-    if (!ContainsEntityFace(face->second.facet, points)) return std::nullopt;
-  }
-  RecordWriter out(record);
-  WriteSignature(out, signature);
-  out.Word(local.work - work_before);
-  out.Word(local.peak_bytes - local.caller_bytes);
-  out.Word(block.traces.size());
-  for (const auto& row : block.traces) WriteSharedTrace(out, row.first, row.second);
-  return std::optional<std::vector<char>>(std::move(out.bytes));
-}
-
-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::SharedEntityGeometry(
-    double tolerance, AtlasBudget& budget, size_t ceiling, size_t caller, const PreparationRanks& ranks) const {
-  // Each rank resolves one contiguous block of the trace edges and checks one block of the surface faces on a copy of
-  // its budget, with the storage window of the serial body (SharedEntityBlock); then the three stages of the shared
-  // protocol run. When any stage refuses on any rank, every rank runs the serial body, which gives the serial result
-  // and failure.
-  const auto live = transfer_memory::Add(caller, geometry->ResidentBytes(), transfer_memory::Mul(ResidentBytes(), 3));
-  std::optional<RecordWriter> mine;
-  size_t decoded = 0;
-  try {
-    auto bytes = SharedEntityBlock(tolerance, budget, live, ceiling, ranks, decoded);
-    if (bytes) {
-      mine.emplace(0);
-      mine->bytes = std::move(*bytes);
-    }
-  } catch (...) {
-    mine.reset();
-  }
-  // The block's traces are freed; the transport and the decoded traces of all ranks must fit this rank's window.
-  const auto admit = [&](size_t bytes) { return WindowAdmits(budget, live, ceiling, bytes); };
-  auto gathered = ExchangeRecords(mine ? &*mine : nullptr, decoded, admit, PreparationFault::EntityBuffers, ranks);
-  mine.reset();
-  if (!gathered) return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
-  BoundaryCoverage fresh;
-  uint64_t work = 0, excess = 0;
-  bool assembled = false;
-  try {
-    assembled = AssembleEntityBlocks(*gathered, EntityStepSignature(*this, tolerance), ranks, fresh, work, excess) &&
-                AdmitsEntityCharges(budget, live, ceiling, work, excess);
-  } catch (...) {
-    assembled = false;
-  }
-  gathered.reset();
-  if (!AllRanks(assembled, ranks)) {
-    fresh = BoundaryCoverage{};
-    return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
-  }
-  // From here on, as the serial body: the state, the charges of all blocks, the entity index and the feature checks.
-  AtlasStorage storage(&budget, live, ceiling);
-  auto next = std::make_shared<BoundaryParameterState>(*this);
-  next->geometry_tolerance = tolerance;
-  next->certificate_revision = 0;
-  next->geometry_certificates.clear();
-  if (!budget.ChargeWork(work)) throw std::logic_error("Shared entity geometry work was not admitted.");
-  budget.peak_bytes = std::max(budget.peak_bytes, transfer_memory::Add(std::max(budget.caller_bytes, live), excess));
-  next->coverage = std::move(fresh);
-  next->facet_faces.clear();
-  for (const auto& row : surface) next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)), row.first);
-  next->ValidateEntityFeatures(budget);
-  ++shared_entity_assemblies;
-  return next;
 }
 double BoundaryParameterState::EntityFaceError(Id facet,const std::array<SurfaceBinding,3>& binding,
     const std::array<Point,3>& p,AtlasBudget* budget,SurfaceQueryNeed need,double maximum)const {
@@ -1412,7 +1155,7 @@ const BoundaryParameterState::Certificates& BoundaryParameterState::AdoptModelPr
 
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(
     double angle, const std::map<int, int>& roles, AtlasBudget& reservation, size_t ceiling, size_t caller,
-    const MobilityEdgeDecisions* decided) const {
+    std::optional<MobilityEdgeDecisions> decided) const {
   if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
   if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
     throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
@@ -1421,8 +1164,9 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
   AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
   const auto env = CurrentPolicyEnvironment();
   const size_t before = reservation.work;
-  if (!geometry->BuildMobilityPolicy(angle, roles, policy, reservation, reason, decided))
+  if (!geometry->BuildMobilityPolicy(angle, roles, policy, reservation, reason, decided ? &*decided : nullptr))
     throw std::invalid_argument(reason);
+  decided.reset();  // The gathered decisions are released before the state copy (Codex PREP1 pass 3, blocker 2).
   if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
   if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
       !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||

@@ -101,36 +101,40 @@ struct MobilitySetup {
 std::optional<MobilitySetup> PlanMobility(const CConfig& config, const ReferenceState& state, size_t ceiling,
                                           size_t caller, const MarkerTolerance3D* tolerances) {
   if (!state.original || !state.original->Mapped()) return std::nullopt;
-  const auto* accepted=state.original->Parameters();const auto& authority=accepted->Geometry();
+  const auto* accepted = state.original->Parameters();
+  const auto& authority = accepted->Geometry();
   if (authority.Curves().empty()) return std::nullopt;
-  std::map<int,int> roles;
+  std::map<int, int> roles;
   for (size_t m = 0; m < state.marker_names.size(); ++m) {
     const int kind = config.GetMarker_CfgFile_KindBC(state.marker_names[m]) == SYMMETRY_PLANE ? 0 : 2;
     // Preserve the role kind in the low two bits for scalar and equal-list policies.
     roles.emplace(int(m), kind + (tolerances ? 4 * tolerances->Class(int(m)) : 0));
   }
-  const double angle=SU2_TYPE::GetValue(config.GetAdap_Angle());
-  if(accepted->Mobility().identity) {
-    if(accepted->Mobility().angle!=angle || accepted->Mobility().roles!=roles)
+  const double angle = SU2_TYPE::GetValue(config.GetAdap_Angle());
+  if (accepted->Mobility().identity) {
+    if (accepted->Mobility().angle != angle || accepted->Mobility().roles != roles)
       throw std::invalid_argument("Persisted curved mobility policy differs from ADAP_ANGLE/marker roles.");
     if (accepted->EntityGeometry() && accepted->GeometryTolerance() == SU2_TYPE::GetValue(config.GetAdap_Hausd()))
       return std::nullopt;
   }
-  const auto baseline=transfer_memory::Add(caller,state.original->ResidentBytes());
-  if(baseline==SIZE_MAX || baseline>=ceiling)throw std::length_error("Curved mobility setup exceeds storage admission.");
+  const auto baseline = transfer_memory::Add(caller, state.original->ResidentBytes());
+  if (baseline == SIZE_MAX || baseline >= ceiling)
+    throw std::length_error("Curved mobility setup exceeds storage admission.");
   SU2NativeGeometry::AtlasBudget budget;
-  budget.maximum_bytes=ceiling;budget.caller_bytes=baseline;
-  budget.maximum_integer_bits=transfer_memory::Mul(ceiling-baseline,8);
-  budget.maximum_work=transfer_memory::Mul(transfer_memory::Add(authority.Reference().Facets().size(),accepted->Surface().size()),
-      SU2NativeGeometry::MappedFacetReference::ClearanceWork);
-  if(budget.maximum_work==SIZE_MAX || budget.maximum_integer_bits==SIZE_MAX)
+  budget.maximum_bytes = ceiling;
+  budget.caller_bytes = baseline;
+  budget.maximum_integer_bits = transfer_memory::Mul(ceiling - baseline, 8);
+  budget.maximum_work =
+      transfer_memory::Mul(transfer_memory::Add(authority.Reference().Facets().size(), accepted->Surface().size()),
+                           SU2NativeGeometry::MappedFacetReference::ClearanceWork);
+  if (budget.maximum_work == SIZE_MAX || budget.maximum_integer_bits == SIZE_MAX)
     throw std::length_error("Curved mobility setup reservation overflows.");
   return MobilitySetup{accepted, std::move(roles), angle, SU2_TYPE::GetValue(config.GetAdap_Hausd()),
                        baseline, std::move(budget)};
 }
 
 // Builds the policy (unless the sidecar has one) and migrates to entity geometry. With ranks (PREP1), every rank of
-// the job runs this together: the policy edge loop, the trace resolve and the face checks are shared.
+// the job runs this together: the policy edge loop is shared.
 void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, const PreparationRanks* ranks) {
   auto& budget = setup.budget;
   const auto* accepted = setup.accepted;
@@ -141,29 +145,25 @@ void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, co
     const auto live = transfer_memory::Add(setup.baseline, authority.ResidentBytes(), accepted->ResidentBytes());
     decided = SharedMobilityEdges(authority, setup.angle, budget, live, ceiling, *ranks);
   }
+  // The decisions move into the policy build, which releases them before its state copy.
   std::shared_ptr<BoundaryParameterState> mobility;
-  try {
-    if (!accepted->Mobility().identity)
-      mobility = accepted->WithMobilityPolicy(setup.angle, setup.roles, budget, ceiling, setup.baseline,
-                                              decided ? &*decided : nullptr);
-  } catch (...) {
-    // The other ranks still gather the entity blocks once; they then prepare alone.
-    if (ranks) AbsentFromSharedEntityGeometry(*ranks);
-    throw;
+  if (!accepted->Mobility().identity)
+    mobility =
+        accepted->WithMobilityPolicy(setup.angle, setup.roles, budget, ceiling, setup.baseline, std::move(decided));
+  const auto* active = mobility ? mobility.get() : accepted;
+  auto prepared = active->WithEntityGeometry(
+      setup.tolerance, budget, ceiling, transfer_memory::Add(setup.baseline, mobility ? mobility->ResidentBytes() : 0));
+  if (!SU2_MPI::GetRank()) {
+    const auto& policy = prepared->Mobility();
+    std::array<size_t, 3> dimensions{};
+    for (const auto& row : accepted->Records())
+      ++dimensions.at(authority.MobilityDimension(row.second.point.binding, policy));
+    std::cout << "Native3D curved mobility: protected_edges=" << policy.features.size()
+              << " corners=" << policy.corners.size() << " fixed_points=" << dimensions[0]
+              << " curve_points=" << dimensions[1] << " surface_points=" << dimensions[2]
+              << " setup_work=" << budget.work << std::endl;
   }
-  decided.reset();  // The gathered decisions are not needed after the policy build.
-  const auto* active=mobility?mobility.get():accepted;
-  auto prepared =
-      active->WithEntityGeometry(setup.tolerance, budget, ceiling,
-                                 transfer_memory::Add(setup.baseline, mobility ? mobility->ResidentBytes() : 0), ranks);
-  if(!SU2_MPI::GetRank()) {
-    const auto& policy=prepared->Mobility();std::array<size_t,3> dimensions{};
-    for(const auto& row:accepted->Records())++dimensions.at(authority.MobilityDimension(row.second.point.binding,policy));
-    std::cout<<"Native3D curved mobility: protected_edges="<<policy.features.size()<<" corners="<<policy.corners.size()
-        <<" fixed_points="<<dimensions[0]<<" curve_points="<<dimensions[1]<<" surface_points="<<dimensions[2]
-        <<" setup_work="<<budget.work<<std::endl;
-  }
-  state.original=state.original->WithParameterState(std::move(prepared));
+  state.original = state.original->WithParameterState(std::move(prepared));
 }
 
 // Prepares the curved mobility policy and the entity geometry of the reference. With shared ranks (PREP1), every rank
