@@ -25,13 +25,28 @@ struct PreparationRanks {
     return {n * size_t(rank) / size_t(size), n * size_t(rank + 1) / size_t(size)};
   }
 };
-/*! PREP1, collective over ranks: code when every rank proposes the same positive code, otherwise 0 (then every rank
- * prepares alone). The agreement is communication. */
-int AgreedPreparation(int code, const PreparationRanks& ranks);
+class MarkerTolerance3D;
+/*! PREP1 (Codex PREP1 pass 2, blocker 2): the inputs of a preparation besides the floating-point environment: a digest
+ * of the authority (MobilityInputsDigest), the bit patterns of the feature angle (ADAP_ANGLE) and of the geometry
+ * tolerance (ADAP_HAUSD), and a digest of the marker roles with the bit patterns of the marker tolerances (TOL1). */
+struct PreparationInputs {
+  uint64_t authority = 0, angle = 0, tolerance = 0, markers = 0;
+};
+/*! The digest of the marker roles and, when `tolerances` is set, of its strict value and the value of each role's
+ * marker (bit patterns). */
+uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances);
+PreparationInputs PreparationInputsOf(const SU2NativeGeometry::MappedFacetReference& authority, double angle,
+                                      double tolerance, const std::map<int, int>& roles,
+                                      const MarkerTolerance3D* tolerances);
+/*! PREP1, collective over ranks: code when every rank proposes the same positive code with the same inputs, otherwise
+ * 0 (then every rank prepares alone). The agreement is communication. Without a complete floating-point environment
+ * (any target other than x86-64; Codex PREP1 pass 2, blocker 3) it is 0 on every rank and nothing is communicated. */
+int AgreedPreparation(int code, const PreparationInputs& inputs, const PreparationRanks& ranks);
 /*! PREP1, collective over ranks: the policy edge decisions of all ranks, decided in blocks and gathered in rank order.
  * Empty on every rank when any rank cannot share them (its block failed or threw, another floating-point environment,
- * its transport does not fit the policy window over live with this budget and ceiling, a malformed record); then each
- * rank decides all edges itself. Every rank returns after the same collectives, whatever fails on it. */
+ * angle or authority, its local record or its transport does not fit the policy window over live with this budget and
+ * ceiling, a malformed record); then each rank decides all edges itself. Every rank returns after the same
+ * collectives, whatever fails on it. */
 std::optional<SU2NativeGeometry::MobilityEdgeDecisions> SharedMobilityEdges(
     const SU2NativeGeometry::MappedFacetReference& geometry, double angle, const SU2NativeGeometry::AtlasBudget& budget,
     size_t live, size_t ceiling, const PreparationRanks& ranks);
@@ -39,7 +54,15 @@ std::optional<SU2NativeGeometry::MobilityEdgeDecisions> SharedMobilityEdges(
  * prepare (its policy setup failed). The other ranks then prepare alone. */
 void AbsentFromSharedEntityGeometry(const PreparationRanks& ranks);
 /*! PREP1 (tests only): the points of the shared preparation where a test makes one rank fail. */
-enum class PreparationFault { None = 0, EdgeBlock, EdgeBuffers, EdgeAssembly, EntityBlock, EntityBuffers, EntityAssembly };
+enum class PreparationFault {
+  None = 0,
+  EdgeBlock,
+  EdgeBuffers,
+  EdgeAssembly,
+  EntityBlock,
+  EntityBuffers,
+  EntityAssembly
+};
 /*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
  * production path calls this; the default matches nothing. */
 void InjectPreparationFault(PreparationFault point, int rank);
@@ -52,6 +75,9 @@ size_t MobilityPolicyReplays();
 /*! Count of entity-geometry preparations in this process that were assembled from shared rank blocks (tests only;
  * no decision reads it). */
 size_t SharedEntityAssemblies();
+/*! Count of shared preparation steps in this process that a rank refused because its local record did not fit its
+ * window (Codex PREP1 pass 2, blocker 1; tests only, no decision reads it). */
+size_t PreparationStagingRefusals();
 struct ModelShareBound {
   double model_to_mesh = 0;
   bool outside = false;
@@ -135,10 +161,12 @@ class BoundaryParameterState {
   /*! policy_source (PREP1): a live authority whose recorded policy may stand for this authority's policy when all
    *  policy inputs of the two are bitwise equal (MappedFacetReference::SameMobilityInputs). */
   BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry,
-      const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,
-      uint64_t revision=1,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-      const SU2NativeGeometry::BoundaryCoverage& coverage={},const SU2NativeGeometry::MobilityPolicy& mobility={},SU2NativeGeometry::AtlasBudget* reservation=nullptr,double geometry_tolerance=0,
-      const SU2NativeGeometry::MappedFacetReference* policy_source=nullptr);
+                         const BoundaryPoints& points, const std::vector<SurfaceFace>& surface, uint64_t revision = 1,
+                         size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+                         const SU2NativeGeometry::BoundaryCoverage& coverage = {},
+                         const SU2NativeGeometry::MobilityPolicy& mobility = {},
+                         SU2NativeGeometry::AtlasBudget* reservation = nullptr, double geometry_tolerance = 0,
+                         const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
   using EntityKey=std::tuple<Id,Id,int>;
   using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
   bool EntityGeometry()const{return geometry_tolerance>0;}
@@ -146,9 +174,9 @@ class BoundaryParameterState {
   EntityKey Entity(Id facet)const;
   bool ContainsEntityFace(Id facet,const std::array<BoundaryPoint,3>&)const;
   /*! With ranks (PREP1, collective over ranks), the trace and face checks are shared; the result is the same. */
-  std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance,
-      SU2NativeGeometry::AtlasBudget&,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-      const PreparationRanks* ranks=nullptr)const;
+  std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
+                                                             size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+                                                             const PreparationRanks* ranks = nullptr) const;
   /*! Rigorous whole-face mesh-to-model upper bound with current entity associations. */
   double EntityFaceError(Id facet,const std::array<SU2NativeGeometry::SurfaceBinding,3>&,
       const std::array<Point,3>&,SU2NativeGeometry::AtlasBudget*,SU2NativeGeometry::SurfaceQueryNeed need,double minimum_error=0)const;
@@ -194,9 +222,10 @@ class BoundaryParameterState {
   std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
   /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
   /*! With decided (PREP1), the policy edge loop replays the gathered edge decisions; the result is the same. */
-  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(double angle,const std::map<int,int>& roles,
-      SU2NativeGeometry::AtlasBudget& reservation,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-      const SU2NativeGeometry::MobilityEdgeDecisions* decided=nullptr)const;
+  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(
+      double angle, const std::map<int, int>& roles, SU2NativeGeometry::AtlasBudget& reservation,
+      size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+      const SU2NativeGeometry::MobilityEdgeDecisions* decided = nullptr) const;
   /*! Boundary-only transport, sharing already agreed immutable authority/indexes. */
   size_t PayloadBytes()const;
   std::vector<char> Payload()const;
@@ -237,11 +266,17 @@ class BoundaryParameterState {
                                                        const std::vector<double>* reverse_bounds) const;
   void ValidateEntityFeatures(SU2NativeGeometry::AtlasBudget&)const;
   /*! The entity-geometry preparation of one rank alone (the serial body of WithEntityGeometry). */
-  std::shared_ptr<BoundaryParameterState> MigrateEntityGeometry(double tolerance,SU2NativeGeometry::AtlasBudget&,
-      size_t ceiling,size_t caller_bytes)const;
+  std::shared_ptr<BoundaryParameterState> MigrateEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
+                                                                size_t ceiling, size_t caller_bytes) const;
   /*! PREP1: the same preparation with the trace and face checks shared over the ranks (collective). */
-  std::shared_ptr<BoundaryParameterState> SharedEntityGeometry(double tolerance,SU2NativeGeometry::AtlasBudget&,
-      size_t ceiling,size_t caller_bytes,const PreparationRanks& ranks)const;
+  std::shared_ptr<BoundaryParameterState> SharedEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
+                                                               size_t ceiling, size_t caller_bytes,
+                                                               const PreparationRanks& ranks) const;
+  /*! PREP1: this rank's block of the shared entity preparation, as a record (empty when the block failed or its local
+   *  record does not fit the window over live); decoded: the storage that decoding the record allocates. */
+  std::optional<std::vector<char>> SharedEntityBlock(double tolerance, const SU2NativeGeometry::AtlasBudget& budget,
+                                                     size_t live, size_t ceiling, const PreparationRanks& ranks,
+                                                     size_t& decoded) const;
   friend class Directory;
   void Commit(Publication&& publication)noexcept;
   std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry;

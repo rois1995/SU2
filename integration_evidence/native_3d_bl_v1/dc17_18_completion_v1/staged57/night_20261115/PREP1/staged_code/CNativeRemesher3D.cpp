@@ -90,7 +90,7 @@ void PrepareMarkerTolerance(const CConfig& config, const ReferenceState& state, 
 // The checked inputs of one mobility preparation (PREP1: planned before the ranks agree to share it).
 struct MobilitySetup {
   const BoundaryParameterState* accepted = nullptr;
-  std::map<int,int> roles;
+  std::map<int, int> roles;
   double angle = 0, tolerance = 0;
   size_t baseline = 0;
   SU2NativeGeometry::AtlasBudget budget;
@@ -98,11 +98,11 @@ struct MobilitySetup {
 
 // Configuration prepares mobility explicitly; loading an old sidecar never changes its semantics.
 // Empty when the state needs no preparation.
-std::optional<MobilitySetup> PlanMobility(const CConfig& config,const ReferenceState& state,size_t ceiling,size_t caller,
-                                          const MarkerTolerance3D* tolerances) {
-  if(!state.original || !state.original->Mapped())return std::nullopt;
+std::optional<MobilitySetup> PlanMobility(const CConfig& config, const ReferenceState& state, size_t ceiling,
+                                          size_t caller, const MarkerTolerance3D* tolerances) {
+  if (!state.original || !state.original->Mapped()) return std::nullopt;
   const auto* accepted=state.original->Parameters();const auto& authority=accepted->Geometry();
-  if(authority.Curves().empty())return std::nullopt;
+  if (authority.Curves().empty()) return std::nullopt;
   std::map<int,int> roles;
   for (size_t m = 0; m < state.marker_names.size(); ++m) {
     const int kind = config.GetMarker_CfgFile_KindBC(state.marker_names[m]) == SYMMETRY_PLANE ? 0 : 2;
@@ -113,7 +113,8 @@ std::optional<MobilitySetup> PlanMobility(const CConfig& config,const ReferenceS
   if(accepted->Mobility().identity) {
     if(accepted->Mobility().angle!=angle || accepted->Mobility().roles!=roles)
       throw std::invalid_argument("Persisted curved mobility policy differs from ADAP_ANGLE/marker roles.");
-    if(accepted->EntityGeometry()&&accepted->GeometryTolerance()==SU2_TYPE::GetValue(config.GetAdap_Hausd()))return std::nullopt;
+    if (accepted->EntityGeometry() && accepted->GeometryTolerance() == SU2_TYPE::GetValue(config.GetAdap_Hausd()))
+      return std::nullopt;
   }
   const auto baseline=transfer_memory::Add(caller,state.original->ResidentBytes());
   if(baseline==SIZE_MAX || baseline>=ceiling)throw std::length_error("Curved mobility setup exceeds storage admission.");
@@ -124,32 +125,37 @@ std::optional<MobilitySetup> PlanMobility(const CConfig& config,const ReferenceS
       SU2NativeGeometry::MappedFacetReference::ClearanceWork);
   if(budget.maximum_work==SIZE_MAX || budget.maximum_integer_bits==SIZE_MAX)
     throw std::length_error("Curved mobility setup reservation overflows.");
-  return MobilitySetup{accepted,std::move(roles),angle,SU2_TYPE::GetValue(config.GetAdap_Hausd()),baseline,std::move(budget)};
+  return MobilitySetup{accepted, std::move(roles), angle, SU2_TYPE::GetValue(config.GetAdap_Hausd()),
+                       baseline, std::move(budget)};
 }
 
 // Builds the policy (unless the sidecar has one) and migrates to entity geometry. With ranks (PREP1), every rank of
 // the job runs this together: the policy edge loop, the trace resolve and the face checks are shared.
-void RunMobility(MobilitySetup& setup,ReferenceState& state,size_t ceiling,const PreparationRanks* ranks) {
-  auto& budget=setup.budget;const auto* accepted=setup.accepted;const auto& authority=accepted->Geometry();
+void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, const PreparationRanks* ranks) {
+  auto& budget = setup.budget;
+  const auto* accepted = setup.accepted;
+  const auto& authority = accepted->Geometry();
   std::optional<SU2NativeGeometry::MobilityEdgeDecisions> decided;
-  if(ranks&&!accepted->Mobility().identity) {
+  if (ranks && !accepted->Mobility().identity) {
     // The window of WithMobilityPolicy below (caller = baseline): the shared transport must fit in it.
-    const auto live=transfer_memory::Add(setup.baseline,authority.ResidentBytes(),accepted->ResidentBytes());
-    decided=SharedMobilityEdges(authority,setup.angle,budget,live,ceiling,*ranks);
+    const auto live = transfer_memory::Add(setup.baseline, authority.ResidentBytes(), accepted->ResidentBytes());
+    decided = SharedMobilityEdges(authority, setup.angle, budget, live, ceiling, *ranks);
   }
   std::shared_ptr<BoundaryParameterState> mobility;
   try {
-    if(!accepted->Mobility().identity)
-      mobility=accepted->WithMobilityPolicy(setup.angle,setup.roles,budget,ceiling,setup.baseline,decided?&*decided:nullptr);
-  } catch(...) {
+    if (!accepted->Mobility().identity)
+      mobility = accepted->WithMobilityPolicy(setup.angle, setup.roles, budget, ceiling, setup.baseline,
+                                              decided ? &*decided : nullptr);
+  } catch (...) {
     // The other ranks still gather the entity blocks once; they then prepare alone.
-    if(ranks)AbsentFromSharedEntityGeometry(*ranks);
+    if (ranks) AbsentFromSharedEntityGeometry(*ranks);
     throw;
   }
   decided.reset();  // The gathered decisions are not needed after the policy build.
   const auto* active=mobility?mobility.get():accepted;
-  auto prepared=active->WithEntityGeometry(setup.tolerance,budget,ceiling,
-      transfer_memory::Add(setup.baseline,mobility?mobility->ResidentBytes():0),ranks);
+  auto prepared =
+      active->WithEntityGeometry(setup.tolerance, budget, ceiling,
+                                 transfer_memory::Add(setup.baseline, mobility ? mobility->ResidentBytes() : 0), ranks);
   if(!SU2_MPI::GetRank()) {
     const auto& policy=prepared->Mobility();std::array<size_t,3> dimensions{};
     for(const auto& row:accepted->Records())++dimensions.at(authority.MobilityDimension(row.second.point.binding,policy));
@@ -163,26 +169,32 @@ void RunMobility(MobilitySetup& setup,ReferenceState& state,size_t ceiling,const
 // Prepares the curved mobility policy and the entity geometry of the reference. With shared ranks (PREP1), every rank
 // of the job calls this at the same place; they agree first whether all of them have the same preparation to share.
 // One rank (the default) runs the serial preparation.
-void PrepareMobility(const CConfig& config,ReferenceState& state,size_t ceiling,size_t caller,
-                     const MarkerTolerance3D* tolerances = nullptr,const PreparationRanks& ranks = {}) {
+void PrepareMobility(const CConfig& config, ReferenceState& state, size_t ceiling, size_t caller,
+                     const MarkerTolerance3D* tolerances = nullptr, const PreparationRanks& ranks = {}) {
   SU2NativeTiming3D::Scope mobility_timer(SU2NativeTiming3D::Operation::MobilityPolicy);
   std::optional<MobilitySetup> setup;
-  bool shared=false;
-  if(!ranks.Shared()) {
-    setup=PlanMobility(config,state,ceiling,caller,tolerances);
+  bool shared = false;
+  if (!ranks.Shared()) {
+    setup = PlanMobility(config, state, ceiling, caller, tolerances);
   } else {
     std::exception_ptr error;
+    PreparationInputs inputs;
     try {
-      setup=PlanMobility(config,state,ceiling,caller,tolerances);
-    } catch(...) {
-      error=std::current_exception();
+      setup = PlanMobility(config, state, ceiling, caller, tolerances);
+      // The inputs that the shared steps read (Codex PREP1 pass 2, blocker 2): the ranks share only equal inputs.
+      if (setup)
+        inputs =
+            PreparationInputsOf(setup->accepted->Geometry(), setup->angle, setup->tolerance, setup->roles, tolerances);
+    } catch (...) {
+      error = std::current_exception();
+      setup.reset();
     }
     // 2: policy and migration, 1: migration only, 0: nothing to share (no setup, or a failed one).
-    const int code=!setup?0:setup->accepted->Mobility().identity?1:2;
-    shared=AgreedPreparation(code,ranks)>0;
-    if(error)std::rethrow_exception(error);
+    const int code = !setup ? 0 : setup->accepted->Mobility().identity ? 1 : 2;
+    shared = AgreedPreparation(code, inputs, ranks) > 0;
+    if (error) std::rethrow_exception(error);
   }
-  if(setup)RunMobility(*setup,state,ceiling,shared?&ranks:nullptr);
+  if (setup) RunMobility(*setup, state, ceiling, shared ? &ranks : nullptr);
 }
 }  // namespace
 void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& geometry) {

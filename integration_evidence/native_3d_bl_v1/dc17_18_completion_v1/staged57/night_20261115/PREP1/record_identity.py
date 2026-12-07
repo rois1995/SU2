@@ -11,7 +11,10 @@ identity (serial_fixtures.json, 698 vs 699); the scoped standing set (step1_scop
 ZR2 2.3 census; the G2 / GQ prefix identity (prefix_identity.json, against SURF1A build 698, PREP1 rule); the identity of
 the explicit-NO / witness-off / probe paths (no_identity.json, five pairs, 698 vs 699, saved cases unchanged); G5 OFF
 and CORE (identity with the FP2-P3 references in force, through run_full.workflow_expected); G5 S1 and S2 (passed, two
-distinct runs, payload files rehashed, each equal to the SURF1A S reference: the PREP1 gate).
+distinct runs, payload files rehashed, each equal to the SURF1A S reference: the PREP1 gate). (Codex PREP1 pass 2,
+blocker 4) Each of G5 OFF, CORE, S1 and S2 also needs its passed `mesh_output_by_event` record (run_full.py
+mesh_output_by_event_holds: the mesh_output mobility_policy rows as (event, rank, boundary, calls), the event bound by
+the NATIVE3D_PARTITION markers, recomputed from the run streams and equal to SURF1A's run of the same part).
 Report only (recorded, never required): the scratch receipt (scratch_result.json), the CL14 run (launch, validation,
 report label, binding; the CL step is a report for this identity item), and the PREP1 event-1 time rule of S1 / S2
 (a miss is OPEN for the user).
@@ -121,15 +124,19 @@ def receipts(build, expected):
         add(f'G5 {part}', path, lambda r, part=part, reference=reference: (
             r['status'] == 'passed' and r['part'] == part and r['mode'] == part and same(r) and adopt.pins_hold(r)
             and adopt.payloads_hold(r) and r['comparison']['equal'] and r['hashes'] == reference
-            and run_full.streams_sealed(r),
-            f"{r['status']}, part {part}, fingerprints, pins, sealed streams, six files equal to FP2-P3 {part}"))
+            and run_full.streams_sealed(r)
+            and run_full.mesh_output_by_event_holds(r, part),  # (Codex PREP1 pass 2, blocker 4)
+            f"{r['status']}, part {part}, fingerprints, pins, sealed streams, six files equal to FP2-P3 {part}, "
+            'mesh_output rows by event equal SURF1A'))
     summaries = {}
     for part in ('S1', 'S2'):
         path = HERE / f'G5/build{LABEL}/{part}/case_summary.json'
         add(f'G5 {part}', path, lambda r, part=part: (
             r['status'] == 'passed' and r['part'] == part and same(r) and adopt.pins_hold(r) and adopt.payloads_hold(r)
-            and r['hashes'] == expected and r['surf1a_comparison']['equal'],
-            f"{r['status']}, part {part}, fingerprints, pins, payload files, six files equal to SURF1A S"))
+            and r['hashes'] == expected and r['surf1a_comparison']['equal']
+            and run_full.mesh_output_by_event_holds(r, part),  # (Codex PREP1 pass 2, blocker 4)
+            f"{r['status']}, part {part}, fingerprints, pins, payload files, six files equal to SURF1A S, "
+            'mesh_output rows by event equal SURF1A'))
         if path.is_file():
             summaries[part] = read(path)
     rows.append(('G5 S1 / S2 distinct runs', HERE / f'G5/build{LABEL}', len(summaries) == 2 and
@@ -232,7 +239,49 @@ def self_check():
     else:
         print(f'record_identity self-check: SURF1A S reference ({len(expected)} files) verified; G5 build{LABEL} exists, '
               'the synthetic refusal check is skipped.')
+    mesh_output_requirement_self_check()
     return True
+
+
+def mesh_output_requirement_self_check():
+    """(Codex PREP1 pass 2, blocker 4) The G5 requirement on synthetic receipts (run_full's synthetic streams, against
+    the authenticated SURF1A S1 baseline: rank 0 one row in each of two events): a passed record on matching streams is
+    accepted; the record missing, not passed, or with an unbound tuple, and streams with the event-2 row moved into
+    event 1, a row missing or calls=2 behind a record copied from a passed run, are all refused."""
+    import tempfile
+    import run_full
+
+    def receipt(root, name, **change):
+        case = run_full.synthetic_mesh_output_case(root, name, **change)
+        run = Path(root) / f'{name}_run_receipt.json'
+        run.write_text(json.dumps({'case': str(case)}))
+        return {'run': {'path': str(run), 'sha256': sha(run)}}
+
+    def holds(summary):
+        try:
+            return run_full.mesh_output_by_event_holds(json.loads(json.dumps(summary)), 'S1')
+        except (KeyError, TypeError, AssertionError):  # exceptions that add() reads as a refusal
+            return False
+
+    with tempfile.TemporaryDirectory(prefix='prep1-record-mesh-output-') as temp:
+        good = receipt(temp, 'good')
+        good['mesh_output_by_event'] = run_full.mesh_output_gate('S1', run_full.run_case(good))
+        assert holds(good), 'a passed record on matching streams was refused'
+        refused = {'record missing': {'run': good['run']},
+                   'record not passed': {**good, 'mesh_output_by_event': {**good['mesh_output_by_event'],
+                                                                         'passed': False}},
+                   'tuple without event': {**good, 'mesh_output_by_event': {**good['mesh_output_by_event'],
+                                                                           'tuple': ['rank', 'boundary', 'calls']}}}
+        streams = {'event-2 row moved into event 1': {'rank0': (('1', '1'), ())},
+                   'event-2 row missing': {'rank0': (('1',), ())}, 'calls=2': {'rank0': (('1',), ('2',))}}
+        for index, (name, change) in enumerate(streams.items()):
+            forged = receipt(temp, f'forged{index}', **change)  # streams of a bad run behind a passed record
+            forged['mesh_output_by_event'] = good['mesh_output_by_event']
+            refused[name] = forged
+        for name, summary in refused.items():
+            assert not holds(summary), f'record_identity accepted: {name}'
+    print(f'record_identity mesh_output by event (Codex PREP1 pass 2, blocker 4): a passed record on matching streams '
+          f'is accepted; {", ".join(refused)} are refused.')
 
 
 if __name__ == '__main__':

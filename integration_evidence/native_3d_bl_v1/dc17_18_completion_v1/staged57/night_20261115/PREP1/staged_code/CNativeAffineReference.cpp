@@ -2083,83 +2083,154 @@ namespace {
 /*! One edge of the mobility policy: protected unless it has two sides with one marker whose normals stay within the
  *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step. */
 template <class Charge>
-bool ProtectedEdge(const MappedFacetReference& geometry,SU2Native3D::Edge edge,const std::vector<Id>& incident,
-                   Range cosine,Charge charge) {
-  bool protect=incident.size()!=2;
-  if(!protect)protect=geometry.Reference().Get(incident[0]).marker!=geometry.Reference().Get(incident[1]).marker;
-  if(!protect) {
-    std::vector<Range> pending{{0,1}};size_t edge_work=0;
-    while(!pending.empty()&&edge_work<64) {
-      charge();++edge_work;const auto t=pending.back();pending.pop_back();
-      if(NormalAngleBound(EdgeNormal(geometry,incident[0],edge,t),EdgeNormal(geometry,incident[1],edge,t),cosine))continue;
-      const auto middle=(t.lo+t.hi)/2;
-      if(!(middle>t.lo&&middle<t.hi)){protect=true;break;}
-      pending.push_back({t.lo,middle});pending.push_back({middle,t.hi});
+bool ProtectedEdge(const MappedFacetReference& geometry, SU2Native3D::Edge edge, const std::vector<Id>& incident,
+                   Range cosine, Charge charge) {
+  bool protect = incident.size() != 2;
+  if (!protect) protect = geometry.Reference().Get(incident[0]).marker != geometry.Reference().Get(incident[1]).marker;
+  if (!protect) {
+    std::vector<Range> pending{{0, 1}};
+    size_t edge_work = 0;
+    while (!pending.empty() && edge_work < 64) {
+      charge();
+      ++edge_work;
+      const auto t = pending.back();
+      pending.pop_back();
+      if (NormalAngleBound(EdgeNormal(geometry, incident[0], edge, t), EdgeNormal(geometry, incident[1], edge, t),
+                           cosine))
+        continue;
+      const auto middle = (t.lo + t.hi) / 2;
+      if (!(middle > t.lo && middle < t.hi)) {
+        protect = true;
+        break;
+      }
+      pending.push_back({t.lo, middle});
+      pending.push_back({middle, t.hi});
     }
-    protect=protect||!pending.empty();
+    protect = protect || !pending.empty();
   }
   return protect;
 }
 /*! PREP1: edge e from gathered decisions, with the work charges and the failure of the edge's own computation. */
-bool ReplayEdgeDecision(const MobilityEdgeDecisions& decided,size_t e,AtlasOps& op) {
-  if(e>=decided.protect.size()) {
-    if(!decided.failed || e!=decided.protect.size())throw std::logic_error("Incomplete mobility edge decisions.");
-    for(size_t u=0;u<decided.failed_units;++u)op.Work();
+bool ReplayEdgeDecision(const MobilityEdgeDecisions& decided, size_t e, AtlasOps& op) {
+  if (e >= decided.protect.size()) {
+    if (!decided.failed || e != decided.protect.size()) throw std::logic_error("Incomplete mobility edge decisions.");
+    for (size_t u = 0; u < decided.failed_units; ++u) op.Work();
     throw std::runtime_error(decided.message);
   }
-  for(unsigned u=0;u<decided.units.at(e);++u)op.Work();
-  return decided.protect[e]!=0;
+  for (unsigned u = 0; u < decided.units.at(e); ++u) op.Work();
+  return decided.protect[e] != 0;
 }
-bool SameBits(double a,double b){return std::memcmp(&a,&b,sizeof(double))==0;}
-bool SameBits(Point a,Point b){return SameBits(a.x,b.x)&&SameBits(a.y,b.y)&&SameBits(a.z,b.z);}
+bool SameBits(double a, double b) { return std::memcmp(&a, &b, sizeof(double)) == 0; }
+bool SameBits(Point a, Point b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
+
 }  // namespace
-MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle,size_t first,size_t last)const {
+MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle, size_t first, size_t last) const {
   MobilityEdgeDecisions block;
-  if(first>last || last>edges.size())throw std::invalid_argument("Invalid mobility edge block.");
-  block.protect.reserve(last-first);block.units.reserve(last-first);
-  size_t units=0;
+  if (first > last || last > edges.size()) throw std::invalid_argument("Invalid mobility edge block.");
+  block.protect.reserve(last - first);
+  block.units.reserve(last - first);
+  size_t units = 0;
   try {
-    const auto cosine=CosineDegrees(angle);
-    for(size_t e=first;e<last;++e) {
-      units=1;  // The loop's own charge before the edge.
-      const bool protect=ProtectedEdge(*this,edges[e],edge_facets[e],cosine,[&]{++units;});
-      block.protect.push_back(protect);block.units.push_back(uint8_t(units));
+    const auto cosine = CosineDegrees(angle);
+    for (size_t e = first; e < last; ++e) {
+      units = 1;  // The loop's own charge before the edge.
+      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; });
+      block.protect.push_back(protect);
+      block.units.push_back(uint8_t(units));
     }
-  } catch(const std::exception& error) {
-    block.failed=true;block.failed_units=units;block.message=error.what();
+  } catch (const std::exception& error) {
+    block.failed = true;
+    block.failed_units = units;
+    block.message = error.what();
   }
   return block;
 }
-bool MappedFacetReference::SameMobilityInputs(const MappedFacetReference& other)const {
-  if(this==&other)return true;
-  if(version!=other.version||edges!=other.edges||edge_facets!=other.edge_facets||body_roots!=other.body_roots)return false;
-  const auto same_nodes=std::equal(nodes.begin(),nodes.end(),other.nodes.begin(),other.nodes.end(),
-      [](const auto& a,const auto& b){return a.first==b.first&&SameBits(a.second,b.second);});
-  const auto same_curves=std::equal(curves.begin(),curves.end(),other.curves.begin(),other.curves.end(),
-      [](const auto& a,const auto& b){
-        if(a.first!=b.first)return false;
-        for(size_t q=0;q<a.second.size();++q)if(!SameBits(a.second[q],b.second[q]))return false;
-        return true;});
-  if(!same_nodes||!same_curves)return false;
-  const auto& facets=reference->Facets();const auto& others=other.reference->Facets();
-  const auto same_facets=std::equal(facets.begin(),facets.end(),others.begin(),others.end(),
-      [](const auto& a,const auto& b){
-        if(a.first!=b.first||a.second.id!=b.second.id||a.second.marker!=b.second.marker)return false;
-        for(unsigned k=0;k<3;++k)if(a.second.v[k].id!=b.second.v[k].id||!SameBits(a.second.v[k].p,b.second.v[k].p))return false;
-        return true;});
-  const auto& affine=reference->Affine();const auto& other_affine=other.reference->Affine();
-  const auto same_affine=std::equal(affine.begin(),affine.end(),other_affine.begin(),other_affine.end(),
-      [](const auto& a,const auto& b){
-        const auto& p=a.second;const auto& q=b.second;
-        return a.first==b.first&&p.identity==q.identity&&p.version==q.version&&p.dimension==q.dimension&&
-               SameBits(p.origin,q.origin)&&SameBits(p.normal,q.normal)&&SameBits(p.maximum_error,q.maximum_error);});
-  return same_facets&&same_affine;
+bool MappedFacetReference::SameMobilityInputs(const MappedFacetReference& other) const {
+  if (this == &other) return true;
+  if (version != other.version || edges != other.edges || edge_facets != other.edge_facets ||
+      body_roots != other.body_roots)
+    return false;
+  const auto same_nodes =
+      std::equal(nodes.begin(), nodes.end(), other.nodes.begin(), other.nodes.end(),
+                 [](const auto& a, const auto& b) { return a.first == b.first && SameBits(a.second, b.second); });
+  const auto same_curves = std::equal(curves.begin(), curves.end(), other.curves.begin(), other.curves.end(),
+                                      [](const auto& a, const auto& b) {
+                                        if (a.first != b.first) return false;
+                                        for (size_t q = 0; q < a.second.size(); ++q)
+                                          if (!SameBits(a.second[q], b.second[q])) return false;
+                                        return true;
+                                      });
+  if (!same_nodes || !same_curves) return false;
+  const auto& facets = reference->Facets();
+  const auto& others = other.reference->Facets();
+  const auto same_facets =
+      std::equal(facets.begin(), facets.end(), others.begin(), others.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first || a.second.id != b.second.id || a.second.marker != b.second.marker) return false;
+        for (unsigned k = 0; k < 3; ++k)
+          if (a.second.v[k].id != b.second.v[k].id || !SameBits(a.second.v[k].p, b.second.v[k].p)) return false;
+        return true;
+      });
+  const auto& affine = reference->Affine();
+  const auto& other_affine = other.reference->Affine();
+  const auto same_affine = std::equal(
+      affine.begin(), affine.end(), other_affine.begin(), other_affine.end(), [](const auto& a, const auto& b) {
+        const auto& p = a.second;
+        const auto& q = b.second;
+        return a.first == b.first && p.identity == q.identity && p.version == q.version && p.dimension == q.dimension &&
+               SameBits(p.origin, q.origin) && SameBits(p.normal, q.normal) &&
+               SameBits(p.maximum_error, q.maximum_error);
+      });
+  return same_facets && same_affine;
+}
+uint64_t MappedFacetReference::MobilityInputsDigest() const {
+  // The fields that SameMobilityInputs compares, in the same order (Codex PREP1 pass 2, blocker 2).
+  PreparationDigest digest;
+  digest.Add(uint64_t(version));
+  for (const auto& edge : edges)
+    for (const auto id : edge) digest.Add(uint64_t(id));
+  for (const auto& facets : edge_facets) {
+    digest.Add(uint64_t(facets.size()));
+    for (const auto id : facets) digest.Add(uint64_t(id));
+  }
+  for (const auto& root : body_roots) {
+    digest.Add(uint64_t(root.first));
+    digest.Add(uint64_t(root.second));
+  }
+  for (const auto& node : nodes) {
+    digest.Add(uint64_t(node.first));
+    digest.Add(node.second);
+  }
+  for (const auto& curve : curves) {
+    digest.Add(uint64_t(curve.first));
+    for (size_t q = 0; q < curve.second.size(); ++q) digest.Add(curve.second[q]);
+  }
+  for (const auto& facet : reference->Facets()) {
+    digest.Add(uint64_t(facet.first));
+    digest.Add(uint64_t(facet.second.id));
+    digest.Add(uint64_t(int64_t(facet.second.marker)));
+    for (unsigned k = 0; k < 3; ++k) {
+      digest.Add(uint64_t(facet.second.v[k].id));
+      digest.Add(facet.second.v[k].p);
+    }
+  }
+  for (const auto& chart : reference->Affine()) {
+    const auto& p = chart.second;
+    digest.Add(uint64_t(chart.first));
+    digest.Add(uint64_t(p.identity));
+    digest.Add(uint64_t(p.version));
+    digest.Add(uint64_t(p.dimension));
+    digest.Add(p.origin);
+    digest.Add(p.normal);
+    digest.Add(p.maximum_error);
+  }
+  return digest.word;
 }
 size_t MappedFacetReference::MobilityPolicyStorageBytes() const {
   return transfer_memory::Mul(reference->Facets().size() + edges.size(), 512);
 }
-bool MappedFacetReference::BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy& result,
-    AtlasBudget& budget,std::string& reason,const MobilityEdgeDecisions* decided)const {
+bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
+                                               AtlasBudget& budget, std::string& reason,
+                                               const MobilityEdgeDecisions* decided) const {
   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
   try {
     AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
@@ -2175,9 +2246,14 @@ bool MappedFacetReference::BuildMobilityPolicy(double angle,const std::map<int,i
     auto root=[](auto& roots,Id id){while(roots.at(id)!=id){roots[id]=roots.at(roots.at(id));id=roots.at(id);}return id;};
     std::map<Id,std::vector<size_t>> feature_vertices;
     for(size_t e=0;e<edges.size();++e) {
-      const auto& incident=edge_facets[e];bool protect;
-      if(decided)protect=ReplayEdgeDecision(*decided,e,op);
-      else{op.Work();protect=ProtectedEdge(*this,edges[e],incident,cosine,[&]{op.Work();});}
+      const auto& incident = edge_facets[e];
+      bool protect;
+      if (decided)
+        protect = ReplayEdgeDecision(*decided, e, op);
+      else {
+        op.Work();
+        protect = ProtectedEdge(*this, edges[e], incident, cosine, [&] { op.Work(); });
+      }
       if(protect) {
         policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
       } else {

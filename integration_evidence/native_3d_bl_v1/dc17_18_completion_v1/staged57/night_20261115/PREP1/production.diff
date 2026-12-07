@@ -1,7 +1,15 @@
 diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/include/adaptation/CNativeAffineReference.hpp
---- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 19:07:01.076910298 +0100
-+++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 19:07:01.077910297 +0100
-@@ -113,6 +113,18 @@
+--- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 20:00:28.269499757 +0100
++++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 20:00:28.270499757 +0100
+@@ -5,6 +5,7 @@
+  */
+ #pragma once
+ #include <algorithm>
++#include <cstring>
+ #include <functional>
+ #include <limits>
+ #include "CNativeCavity3D.hpp"
+@@ -113,6 +114,37 @@
    std::set<Id> corners;
    std::map<Id,Id> bodies,sheets;          // Original facet -> edge-connected root.
  };
@@ -13,34 +21,57 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
 +struct MobilityEdgeDecisions {
 +  std::vector<uint8_t> protect;
 +  std::vector<uint8_t> units;
-+  bool failed=false;
-+  size_t failed_units=0;
++  bool failed = false;
++  size_t failed_units = 0;
 +  std::string message;
++};
++/*! PREP1 (Codex PREP1 pass 2, blocker 2): a 64-bit FNV-1a digest of bit patterns, for the inputs signature of a
++ * shared preparation (equal inputs give equal digests; a digest only decides whether the ranks try to share). */
++struct PreparationDigest {
++  uint64_t word = 14695981039346656037ULL;
++  void Add(uint64_t value) {
++    for (unsigned byte = 0; byte < sizeof(value); ++byte)
++      word = (word ^ ((value >> (8 * byte)) & 255)) * 1099511628211ULL;
++  }
++  void Add(double value) {
++    uint64_t bits = 0;
++    std::memcpy(&bits, &value, sizeof(bits));
++    Add(bits);
++  }
++  void Add(const Point& point) {
++    Add(point.x);
++    Add(point.y);
++    Add(point.z);
++  }
 +};
  inline int RoleKind(int role) { return role % 4; }
  inline int RoleClass(int role) { return role / 4; }
  inline bool MixedRoleClasses(const MobilityPolicy& policy) {
-@@ -308,8 +320,15 @@
+@@ -308,8 +340,18 @@
    bool CertifyEmbedding(const std::vector<CoveragePiece>& region,Point normal,AtlasBudget&,
                          std::string& reason)const;
    size_t MobilityPolicyStorageBytes() const;
-+  /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
-   bool BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy&,
+-  bool BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy&,
 -                           AtlasBudget&,std::string& reason)const;
-+                           AtlasBudget&,std::string& reason,const MobilityEdgeDecisions* decided=nullptr)const;
++  /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
++  bool BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy&, AtlasBudget&,
++                           std::string& reason, const MobilityEdgeDecisions* decided = nullptr) const;
 +  /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
-+  MobilityEdgeDecisions DecideMobilityEdges(double angle,size_t first,size_t last)const;
-+  size_t MobilityEdgeCount()const{return edges.size();}
++  MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
++  size_t MobilityEdgeCount() const { return edges.size(); }
 +  /*! PREP1: true when every input of BuildMobilityPolicy is bitwise equal in the two authorities, so that both give
 +   *  the same policy and the same work for the same angle, roles and floating-point environment. */
-+  bool SameMobilityInputs(const MappedFacetReference& other)const;
++  bool SameMobilityInputs(const MappedFacetReference& other) const;
++  /*! PREP1 (Codex PREP1 pass 2, blocker 2): a digest of the inputs that SameMobilityInputs compares (bit patterns),
++   *  for the signature of a shared preparation; equal authorities give equal digests. */
++  uint64_t MobilityInputsDigest() const;
    bool ChargeMobilityPolicy(size_t work, AtlasBudget&, std::string& reason) const;
    unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
    bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;
 diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
---- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 19:07:01.080910295 +0100
-+++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 19:07:01.081910295 +0100
-@@ -5,11 +5,53 @@
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 20:00:28.276499758 +0100
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 20:00:28.277499758 +0100
+@@ -5,11 +5,79 @@
   */
  #pragma once
  #include "CNativeAffineReference.hpp"
@@ -64,13 +95,28 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 +    return {n * size_t(rank) / size_t(size), n * size_t(rank + 1) / size_t(size)};
 +  }
 +};
-+/*! PREP1, collective over ranks: code when every rank proposes the same positive code, otherwise 0 (then every rank
-+ * prepares alone). The agreement is communication. */
-+int AgreedPreparation(int code, const PreparationRanks& ranks);
++class MarkerTolerance3D;
++/*! PREP1 (Codex PREP1 pass 2, blocker 2): the inputs of a preparation besides the floating-point environment: a digest
++ * of the authority (MobilityInputsDigest), the bit patterns of the feature angle (ADAP_ANGLE) and of the geometry
++ * tolerance (ADAP_HAUSD), and a digest of the marker roles with the bit patterns of the marker tolerances (TOL1). */
++struct PreparationInputs {
++  uint64_t authority = 0, angle = 0, tolerance = 0, markers = 0;
++};
++/*! The digest of the marker roles and, when `tolerances` is set, of its strict value and the value of each role's
++ * marker (bit patterns). */
++uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances);
++PreparationInputs PreparationInputsOf(const SU2NativeGeometry::MappedFacetReference& authority, double angle,
++                                      double tolerance, const std::map<int, int>& roles,
++                                      const MarkerTolerance3D* tolerances);
++/*! PREP1, collective over ranks: code when every rank proposes the same positive code with the same inputs, otherwise
++ * 0 (then every rank prepares alone). The agreement is communication. Without a complete floating-point environment
++ * (any target other than x86-64; Codex PREP1 pass 2, blocker 3) it is 0 on every rank and nothing is communicated. */
++int AgreedPreparation(int code, const PreparationInputs& inputs, const PreparationRanks& ranks);
 +/*! PREP1, collective over ranks: the policy edge decisions of all ranks, decided in blocks and gathered in rank order.
 + * Empty on every rank when any rank cannot share them (its block failed or threw, another floating-point environment,
-+ * its transport does not fit the policy window over live with this budget and ceiling, a malformed record); then each
-+ * rank decides all edges itself. Every rank returns after the same collectives, whatever fails on it. */
++ * angle or authority, its local record or its transport does not fit the policy window over live with this budget and
++ * ceiling, a malformed record); then each rank decides all edges itself. Every rank returns after the same
++ * collectives, whatever fails on it. */
 +std::optional<SU2NativeGeometry::MobilityEdgeDecisions> SharedMobilityEdges(
 +    const SU2NativeGeometry::MappedFacetReference& geometry, double angle, const SU2NativeGeometry::AtlasBudget& budget,
 +    size_t live, size_t ceiling, const PreparationRanks& ranks);
@@ -78,7 +124,15 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 + * prepare (its policy setup failed). The other ranks then prepare alone. */
 +void AbsentFromSharedEntityGeometry(const PreparationRanks& ranks);
 +/*! PREP1 (tests only): the points of the shared preparation where a test makes one rank fail. */
-+enum class PreparationFault { None = 0, EdgeBlock, EdgeBuffers, EdgeAssembly, EntityBlock, EntityBuffers, EntityAssembly };
++enum class PreparationFault {
++  None = 0,
++  EdgeBlock,
++  EdgeBuffers,
++  EdgeAssembly,
++  EntityBlock,
++  EntityBuffers,
++  EntityAssembly
++};
 +/*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
 + * production path calls this; the default matches nothing. */
 +void InjectPreparationFault(PreparationFault point, int rank);
@@ -91,64 +145,80 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 +/*! Count of entity-geometry preparations in this process that were assembled from shared rank blocks (tests only;
 + * no decision reads it). */
 +size_t SharedEntityAssemblies();
++/*! Count of shared preparation steps in this process that a rank refused because its local record did not fit its
++ * window (Codex PREP1 pass 2, blocker 1; tests only, no decision reads it). */
++size_t PreparationStagingRefusals();
  struct ModelShareBound {
    double model_to_mesh = 0;
    bool outside = false;
-@@ -90,18 +132,23 @@
+@@ -90,18 +158,25 @@
      friend class BoundaryParameterState;
      const BoundaryParameterState* prepared_for=nullptr;
    };
 +  /*! policy_source (PREP1): a live authority whose recorded policy may stand for this authority's policy when all
 +   *  policy inputs of the two are bitwise equal (MappedFacetReference::SameMobilityInputs). */
    BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry,
-       const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,
-       uint64_t revision=1,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
+-      const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,
+-      uint64_t revision=1,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
 -      const SU2NativeGeometry::BoundaryCoverage& coverage={},const SU2NativeGeometry::MobilityPolicy& mobility={},SU2NativeGeometry::AtlasBudget* reservation=nullptr,double geometry_tolerance=0);
-+      const SU2NativeGeometry::BoundaryCoverage& coverage={},const SU2NativeGeometry::MobilityPolicy& mobility={},SU2NativeGeometry::AtlasBudget* reservation=nullptr,double geometry_tolerance=0,
-+      const SU2NativeGeometry::MappedFacetReference* policy_source=nullptr);
++                         const BoundaryPoints& points, const std::vector<SurfaceFace>& surface, uint64_t revision = 1,
++                         size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
++                         const SU2NativeGeometry::BoundaryCoverage& coverage = {},
++                         const SU2NativeGeometry::MobilityPolicy& mobility = {},
++                         SU2NativeGeometry::AtlasBudget* reservation = nullptr, double geometry_tolerance = 0,
++                         const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
    using EntityKey=std::tuple<Id,Id,int>;
    using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
    bool EntityGeometry()const{return geometry_tolerance>0;}
    double GeometryTolerance()const{return geometry_tolerance;}
    EntityKey Entity(Id facet)const;
    bool ContainsEntityFace(Id facet,const std::array<BoundaryPoint,3>&)const;
-+  /*! With ranks (PREP1, collective over ranks), the trace and face checks are shared; the result is the same. */
-   std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance,
+-  std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance,
 -      SU2NativeGeometry::AtlasBudget&,size_t ceiling=SIZE_MAX,size_t caller_bytes=0)const;
-+      SU2NativeGeometry::AtlasBudget&,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-+      const PreparationRanks* ranks=nullptr)const;
++  /*! With ranks (PREP1, collective over ranks), the trace and face checks are shared; the result is the same. */
++  std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
++                                                             size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
++                                                             const PreparationRanks* ranks = nullptr) const;
    /*! Rigorous whole-face mesh-to-model upper bound with current entity associations. */
    double EntityFaceError(Id facet,const std::array<SU2NativeGeometry::SurfaceBinding,3>&,
        const std::array<Point,3>&,SU2NativeGeometry::AtlasBudget*,SU2NativeGeometry::SurfaceQueryNeed need,double minimum_error=0)const;
-@@ -146,8 +193,10 @@
+@@ -146,8 +221,11 @@
    uint64_t Revision()const{return revision;}
    std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
    /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
-+  /*! With decided (PREP1), the policy edge loop replays the gathered edge decisions; the result is the same. */
-   std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(double angle,const std::map<int,int>& roles,
+-  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(double angle,const std::map<int,int>& roles,
 -      SU2NativeGeometry::AtlasBudget& reservation,size_t ceiling=SIZE_MAX,size_t caller_bytes=0)const;
-+      SU2NativeGeometry::AtlasBudget& reservation,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-+      const SU2NativeGeometry::MobilityEdgeDecisions* decided=nullptr)const;
++  /*! With decided (PREP1), the policy edge loop replays the gathered edge decisions; the result is the same. */
++  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(
++      double angle, const std::map<int, int>& roles, SU2NativeGeometry::AtlasBudget& reservation,
++      size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
++      const SU2NativeGeometry::MobilityEdgeDecisions* decided = nullptr) const;
    /*! Boundary-only transport, sharing already agreed immutable authority/indexes. */
    size_t PayloadBytes()const;
    std::vector<char> Payload()const;
-@@ -187,6 +236,12 @@
+@@ -187,6 +265,18 @@
    std::map<EntityKey, EntitySurface> CertificateSurfaces(SU2NativeGeometry::AtlasBudget&, bool complete,
                                                         const std::vector<double>* reverse_bounds) const;
    void ValidateEntityFeatures(SU2NativeGeometry::AtlasBudget&)const;
 +  /*! The entity-geometry preparation of one rank alone (the serial body of WithEntityGeometry). */
-+  std::shared_ptr<BoundaryParameterState> MigrateEntityGeometry(double tolerance,SU2NativeGeometry::AtlasBudget&,
-+      size_t ceiling,size_t caller_bytes)const;
++  std::shared_ptr<BoundaryParameterState> MigrateEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
++                                                                size_t ceiling, size_t caller_bytes) const;
 +  /*! PREP1: the same preparation with the trace and face checks shared over the ranks (collective). */
-+  std::shared_ptr<BoundaryParameterState> SharedEntityGeometry(double tolerance,SU2NativeGeometry::AtlasBudget&,
-+      size_t ceiling,size_t caller_bytes,const PreparationRanks& ranks)const;
++  std::shared_ptr<BoundaryParameterState> SharedEntityGeometry(double tolerance, SU2NativeGeometry::AtlasBudget&,
++                                                               size_t ceiling, size_t caller_bytes,
++                                                               const PreparationRanks& ranks) const;
++  /*! PREP1: this rank's block of the shared entity preparation, as a record (empty when the block failed or its local
++   *  record does not fit the window over live); decoded: the storage that decoding the record allocates. */
++  std::optional<std::vector<char>> SharedEntityBlock(double tolerance, const SU2NativeGeometry::AtlasBudget& budget,
++                                                     size_t live, size_t ceiling, const PreparationRanks& ranks,
++                                                     size_t& decoded) const;
    friend class Directory;
    void Commit(Publication&& publication)noexcept;
    std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry;
 diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
---- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 19:07:01.084910294 +0100
-+++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 19:07:01.085910293 +0100
-@@ -2079,11 +2079,87 @@
+--- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 20:00:28.280499759 +0100
++++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 20:00:28.281499759 +0100
+@@ -2079,11 +2079,158 @@
    CheckBinding(binding);if(!components)return binding.dimension<2;
    std::set<Id> roots;ForFacets(binding,[&](Id id){roots.insert(Canonical(id));});return roots.size()>1;
  }
@@ -156,88 +226,160 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
 +/*! One edge of the mobility policy: protected unless it has two sides with one marker whose normals stay within the
 + *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step. */
 +template <class Charge>
-+bool ProtectedEdge(const MappedFacetReference& geometry,SU2Native3D::Edge edge,const std::vector<Id>& incident,
-+                   Range cosine,Charge charge) {
-+  bool protect=incident.size()!=2;
-+  if(!protect)protect=geometry.Reference().Get(incident[0]).marker!=geometry.Reference().Get(incident[1]).marker;
-+  if(!protect) {
-+    std::vector<Range> pending{{0,1}};size_t edge_work=0;
-+    while(!pending.empty()&&edge_work<64) {
-+      charge();++edge_work;const auto t=pending.back();pending.pop_back();
-+      if(NormalAngleBound(EdgeNormal(geometry,incident[0],edge,t),EdgeNormal(geometry,incident[1],edge,t),cosine))continue;
-+      const auto middle=(t.lo+t.hi)/2;
-+      if(!(middle>t.lo&&middle<t.hi)){protect=true;break;}
-+      pending.push_back({t.lo,middle});pending.push_back({middle,t.hi});
++bool ProtectedEdge(const MappedFacetReference& geometry, SU2Native3D::Edge edge, const std::vector<Id>& incident,
++                   Range cosine, Charge charge) {
++  bool protect = incident.size() != 2;
++  if (!protect) protect = geometry.Reference().Get(incident[0]).marker != geometry.Reference().Get(incident[1]).marker;
++  if (!protect) {
++    std::vector<Range> pending{{0, 1}};
++    size_t edge_work = 0;
++    while (!pending.empty() && edge_work < 64) {
++      charge();
++      ++edge_work;
++      const auto t = pending.back();
++      pending.pop_back();
++      if (NormalAngleBound(EdgeNormal(geometry, incident[0], edge, t), EdgeNormal(geometry, incident[1], edge, t),
++                           cosine))
++        continue;
++      const auto middle = (t.lo + t.hi) / 2;
++      if (!(middle > t.lo && middle < t.hi)) {
++        protect = true;
++        break;
++      }
++      pending.push_back({t.lo, middle});
++      pending.push_back({middle, t.hi});
 +    }
-+    protect=protect||!pending.empty();
++    protect = protect || !pending.empty();
 +  }
 +  return protect;
 +}
 +/*! PREP1: edge e from gathered decisions, with the work charges and the failure of the edge's own computation. */
-+bool ReplayEdgeDecision(const MobilityEdgeDecisions& decided,size_t e,AtlasOps& op) {
-+  if(e>=decided.protect.size()) {
-+    if(!decided.failed || e!=decided.protect.size())throw std::logic_error("Incomplete mobility edge decisions.");
-+    for(size_t u=0;u<decided.failed_units;++u)op.Work();
++bool ReplayEdgeDecision(const MobilityEdgeDecisions& decided, size_t e, AtlasOps& op) {
++  if (e >= decided.protect.size()) {
++    if (!decided.failed || e != decided.protect.size()) throw std::logic_error("Incomplete mobility edge decisions.");
++    for (size_t u = 0; u < decided.failed_units; ++u) op.Work();
 +    throw std::runtime_error(decided.message);
 +  }
-+  for(unsigned u=0;u<decided.units.at(e);++u)op.Work();
-+  return decided.protect[e]!=0;
++  for (unsigned u = 0; u < decided.units.at(e); ++u) op.Work();
++  return decided.protect[e] != 0;
 +}
-+bool SameBits(double a,double b){return std::memcmp(&a,&b,sizeof(double))==0;}
-+bool SameBits(Point a,Point b){return SameBits(a.x,b.x)&&SameBits(a.y,b.y)&&SameBits(a.z,b.z);}
++bool SameBits(double a, double b) { return std::memcmp(&a, &b, sizeof(double)) == 0; }
++bool SameBits(Point a, Point b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
++
 +}  // namespace
-+MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle,size_t first,size_t last)const {
++MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle, size_t first, size_t last) const {
 +  MobilityEdgeDecisions block;
-+  if(first>last || last>edges.size())throw std::invalid_argument("Invalid mobility edge block.");
-+  block.protect.reserve(last-first);block.units.reserve(last-first);
-+  size_t units=0;
++  if (first > last || last > edges.size()) throw std::invalid_argument("Invalid mobility edge block.");
++  block.protect.reserve(last - first);
++  block.units.reserve(last - first);
++  size_t units = 0;
 +  try {
-+    const auto cosine=CosineDegrees(angle);
-+    for(size_t e=first;e<last;++e) {
-+      units=1;  // The loop's own charge before the edge.
-+      const bool protect=ProtectedEdge(*this,edges[e],edge_facets[e],cosine,[&]{++units;});
-+      block.protect.push_back(protect);block.units.push_back(uint8_t(units));
++    const auto cosine = CosineDegrees(angle);
++    for (size_t e = first; e < last; ++e) {
++      units = 1;  // The loop's own charge before the edge.
++      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; });
++      block.protect.push_back(protect);
++      block.units.push_back(uint8_t(units));
 +    }
-+  } catch(const std::exception& error) {
-+    block.failed=true;block.failed_units=units;block.message=error.what();
++  } catch (const std::exception& error) {
++    block.failed = true;
++    block.failed_units = units;
++    block.message = error.what();
 +  }
 +  return block;
 +}
-+bool MappedFacetReference::SameMobilityInputs(const MappedFacetReference& other)const {
-+  if(this==&other)return true;
-+  if(version!=other.version||edges!=other.edges||edge_facets!=other.edge_facets||body_roots!=other.body_roots)return false;
-+  const auto same_nodes=std::equal(nodes.begin(),nodes.end(),other.nodes.begin(),other.nodes.end(),
-+      [](const auto& a,const auto& b){return a.first==b.first&&SameBits(a.second,b.second);});
-+  const auto same_curves=std::equal(curves.begin(),curves.end(),other.curves.begin(),other.curves.end(),
-+      [](const auto& a,const auto& b){
-+        if(a.first!=b.first)return false;
-+        for(size_t q=0;q<a.second.size();++q)if(!SameBits(a.second[q],b.second[q]))return false;
-+        return true;});
-+  if(!same_nodes||!same_curves)return false;
-+  const auto& facets=reference->Facets();const auto& others=other.reference->Facets();
-+  const auto same_facets=std::equal(facets.begin(),facets.end(),others.begin(),others.end(),
-+      [](const auto& a,const auto& b){
-+        if(a.first!=b.first||a.second.id!=b.second.id||a.second.marker!=b.second.marker)return false;
-+        for(unsigned k=0;k<3;++k)if(a.second.v[k].id!=b.second.v[k].id||!SameBits(a.second.v[k].p,b.second.v[k].p))return false;
-+        return true;});
-+  const auto& affine=reference->Affine();const auto& other_affine=other.reference->Affine();
-+  const auto same_affine=std::equal(affine.begin(),affine.end(),other_affine.begin(),other_affine.end(),
-+      [](const auto& a,const auto& b){
-+        const auto& p=a.second;const auto& q=b.second;
-+        return a.first==b.first&&p.identity==q.identity&&p.version==q.version&&p.dimension==q.dimension&&
-+               SameBits(p.origin,q.origin)&&SameBits(p.normal,q.normal)&&SameBits(p.maximum_error,q.maximum_error);});
-+  return same_facets&&same_affine;
++bool MappedFacetReference::SameMobilityInputs(const MappedFacetReference& other) const {
++  if (this == &other) return true;
++  if (version != other.version || edges != other.edges || edge_facets != other.edge_facets ||
++      body_roots != other.body_roots)
++    return false;
++  const auto same_nodes =
++      std::equal(nodes.begin(), nodes.end(), other.nodes.begin(), other.nodes.end(),
++                 [](const auto& a, const auto& b) { return a.first == b.first && SameBits(a.second, b.second); });
++  const auto same_curves = std::equal(curves.begin(), curves.end(), other.curves.begin(), other.curves.end(),
++                                      [](const auto& a, const auto& b) {
++                                        if (a.first != b.first) return false;
++                                        for (size_t q = 0; q < a.second.size(); ++q)
++                                          if (!SameBits(a.second[q], b.second[q])) return false;
++                                        return true;
++                                      });
++  if (!same_nodes || !same_curves) return false;
++  const auto& facets = reference->Facets();
++  const auto& others = other.reference->Facets();
++  const auto same_facets =
++      std::equal(facets.begin(), facets.end(), others.begin(), others.end(), [](const auto& a, const auto& b) {
++        if (a.first != b.first || a.second.id != b.second.id || a.second.marker != b.second.marker) return false;
++        for (unsigned k = 0; k < 3; ++k)
++          if (a.second.v[k].id != b.second.v[k].id || !SameBits(a.second.v[k].p, b.second.v[k].p)) return false;
++        return true;
++      });
++  const auto& affine = reference->Affine();
++  const auto& other_affine = other.reference->Affine();
++  const auto same_affine = std::equal(
++      affine.begin(), affine.end(), other_affine.begin(), other_affine.end(), [](const auto& a, const auto& b) {
++        const auto& p = a.second;
++        const auto& q = b.second;
++        return a.first == b.first && p.identity == q.identity && p.version == q.version && p.dimension == q.dimension &&
++               SameBits(p.origin, q.origin) && SameBits(p.normal, q.normal) &&
++               SameBits(p.maximum_error, q.maximum_error);
++      });
++  return same_facets && same_affine;
++}
++uint64_t MappedFacetReference::MobilityInputsDigest() const {
++  // The fields that SameMobilityInputs compares, in the same order (Codex PREP1 pass 2, blocker 2).
++  PreparationDigest digest;
++  digest.Add(uint64_t(version));
++  for (const auto& edge : edges)
++    for (const auto id : edge) digest.Add(uint64_t(id));
++  for (const auto& facets : edge_facets) {
++    digest.Add(uint64_t(facets.size()));
++    for (const auto id : facets) digest.Add(uint64_t(id));
++  }
++  for (const auto& root : body_roots) {
++    digest.Add(uint64_t(root.first));
++    digest.Add(uint64_t(root.second));
++  }
++  for (const auto& node : nodes) {
++    digest.Add(uint64_t(node.first));
++    digest.Add(node.second);
++  }
++  for (const auto& curve : curves) {
++    digest.Add(uint64_t(curve.first));
++    for (size_t q = 0; q < curve.second.size(); ++q) digest.Add(curve.second[q]);
++  }
++  for (const auto& facet : reference->Facets()) {
++    digest.Add(uint64_t(facet.first));
++    digest.Add(uint64_t(facet.second.id));
++    digest.Add(uint64_t(int64_t(facet.second.marker)));
++    for (unsigned k = 0; k < 3; ++k) {
++      digest.Add(uint64_t(facet.second.v[k].id));
++      digest.Add(facet.second.v[k].p);
++    }
++  }
++  for (const auto& chart : reference->Affine()) {
++    const auto& p = chart.second;
++    digest.Add(uint64_t(chart.first));
++    digest.Add(uint64_t(p.identity));
++    digest.Add(uint64_t(p.version));
++    digest.Add(uint64_t(p.dimension));
++    digest.Add(p.origin);
++    digest.Add(p.normal);
++    digest.Add(p.maximum_error);
++  }
++  return digest.word;
 +}
  size_t MappedFacetReference::MobilityPolicyStorageBytes() const {
    return transfer_memory::Mul(reference->Facets().size() + edges.size(), 512);
  }
- bool MappedFacetReference::BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy& result,
+-bool MappedFacetReference::BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy& result,
 -    AtlasBudget& budget,std::string& reason)const {
-+    AtlasBudget& budget,std::string& reason,const MobilityEdgeDecisions* decided)const {
++bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
++                                               AtlasBudget& budget, std::string& reason,
++                                               const MobilityEdgeDecisions* decided) const {
    SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
    try {
      AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
-@@ -2099,19 +2175,9 @@
+@@ -2099,18 +2246,13 @@
      auto root=[](auto& roots,Id id){while(roots.at(id)!=id){roots[id]=roots.at(roots.at(id));id=roots.at(id);}return id;};
      std::map<Id,std::vector<size_t>> feature_vertices;
      for(size_t e=0;e<edges.size();++e) {
@@ -253,16 +395,19 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
 -          pending.push_back({t.lo,middle});pending.push_back({middle,t.hi});
 -        }
 -        protect=protect||!pending.empty();
--      }
-+      const auto& incident=edge_facets[e];bool protect;
-+      if(decided)protect=ReplayEdgeDecision(*decided,e,op);
-+      else{op.Work();protect=ProtectedEdge(*this,edges[e],incident,cosine,[&]{op.Work();});}
++      const auto& incident = edge_facets[e];
++      bool protect;
++      if (decided)
++        protect = ReplayEdgeDecision(*decided, e, op);
++      else {
++        op.Work();
++        protect = ProtectedEdge(*this, edges[e], incident, cosine, [&] { op.Work(); });
+       }
        if(protect) {
          policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
-       } else {
 diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
---- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 19:07:01.091910290 +0100
-+++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 19:07:01.092910290 +0100
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 20:00:28.284499759 +0100
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 20:00:28.285499760 +0100
 @@ -13,6 +13,7 @@
  #include "../../include/adaptation/CTransferMemory.hpp"
  #include "CNativePredicates3D_internal.hpp"
@@ -271,7 +416,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  #include <cfenv>
  #include <chrono>
  #include <functional>
-@@ -236,17 +237,31 @@
+@@ -236,17 +237,40 @@
  }
  
  namespace {
@@ -294,6 +439,15 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +#endif
 +}
 +
++// The controls above are the complete floating-point environment of the policy predicates only on x86-64 (Codex PREP1
++// pass 2, blocker 3). On any other target (ARM64 included: the FPCR flush-to-zero and default-NaN modes are not
++// captured) the ranks never share a preparation and the policy memo is never reused: every policy is built alone.
++#if defined(__x86_64__) && defined(__SSE2__) && (defined(__GNUC__) || defined(__clang__))
++constexpr bool kPolicyEnvironmentComplete = true;
++#else
++constexpr bool kPolicyEnvironmentComplete = false;
++#endif
++
  PolicyEnvironment CurrentPolicyEnvironment() {
    unsigned sse_control = 0;
  #if defined(__SSE2__)
@@ -304,7 +458,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  }
  
  struct PolicyMemoEntry {
-@@ -255,18 +270,20 @@
+@@ -255,18 +279,20 @@
    std::map<int, int> roles;
    int rounding;
    unsigned sse_control;
@@ -326,16 +480,27 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  
    void PruneExpired() {
      for (auto it = entries.begin(); it != entries.end();) {
-@@ -288,7 +305,7 @@
-   if (geometry.use_count() == 0) return;
+@@ -285,10 +311,16 @@
+ 
+ void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
+                           const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
+-  if (geometry.use_count() == 0) return;
++  if (!kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
    try {
-     PolicyMemoEntry entry{geometry.get(), policy.angle, policy.roles, env.rounding, env.sse_control,
+-    PolicyMemoEntry entry{geometry.get(), policy.angle, policy.roles, env.rounding, env.sse_control,
 -                          EncodeBoundaryAtlas({}, policy), work};
-+                          env.x87_control, EncodeBoundaryAtlas({}, policy), work};
++    PolicyMemoEntry entry{geometry.get(),
++                          policy.angle,
++                          policy.roles,
++                          env.rounding,
++                          env.sse_control,
++                          env.x87_control,
++                          EncodeBoundaryAtlas({}, policy),
++                          work};
      auto& memo = MobilityPolicyMemo();
      std::lock_guard<std::mutex> lock(memo.mutex);
      memo.PruneExpired();
-@@ -316,25 +333,47 @@
+@@ -316,25 +348,48 @@
    std::vector<char> encoded;
  };
  
@@ -360,6 +525,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 -                                                     const MobilityPolicy& policy, const AtlasBudget& budget) {
 +                                                     const MobilityPolicy& policy, const AtlasBudget& budget,
 +                                                     const MappedFacetReference* source = nullptr) {
++  if (!kPolicyEnvironmentComplete) return std::nullopt;
    auto& memo = MobilityPolicyMemo();
    std::lock_guard<std::mutex> lock(memo.mutex);
    memo.PruneExpired();
@@ -387,7 +553,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        } catch (const std::bad_alloc&) {
          return std::nullopt;
        }
-@@ -342,11 +381,323 @@
+@@ -342,12 +397,428 @@
    }
    return std::nullopt;
  }
@@ -414,15 +580,24 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +    throw std::bad_alloc();
 +}
 +
-+// The byte record of one rank's block.
++// The byte record of one rank's block. Its storage is reserved once at the admitted size; the record never grows
++// past it (Codex PREP1 pass 2, blocker 1).
 +struct RecordWriter {
 +  std::vector<char> bytes;
++  explicit RecordWriter(size_t capacity) { bytes.reserve(capacity); }
 +  void Word(uint64_t value) { Raw(&value, sizeof(value)); }
 +  void Raw(const void* data, size_t n) {
++    if (n > bytes.capacity() - bytes.size()) throw std::length_error("Shared preparation record exceeds its size.");
 +    const char* p = static_cast<const char*>(data);
 +    bytes.insert(bytes.end(), p, p + n);
 +  }
 +};
++
++// Tests only (PreparationStagingRefusals): local records that did not fit their window.
++std::atomic<size_t> staging_refusals{0};
++// The local staging of a shared step (its decisions or traces and its record) must fit the window before it is
++// allocated; a refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
++bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes);
 +// A view of one gathered record; a short or malformed record throws (the outcome election then refuses the step).
 +struct RecordReader {
 +  const char* data;
@@ -536,6 +711,36 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +         x87_control == env.x87_control;
 +}
 +
++bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes) {
++  if (bytes != SIZE_MAX && WindowAdmits(budget, live, ceiling, bytes)) return true;
++  ++staging_refusals;
++  return false;
++}
++
++// The signature of a shared step's record: the floating-point environment and the inputs that its predicates read
++// (Codex PREP1 pass 2, blocker 2). A rank uses another rank's record only when both signatures are equal.
++struct StepSignature {
++  PolicyEnvironment env;
++  std::array<uint64_t, 5> inputs;  // Edge step: angle bits, authority digest. Entity step: identity, tolerance, ...
++  size_t used;                     // The number of words of `inputs` that the step uses.
++  static constexpr size_t kBytes = 8 * sizeof(uint64_t);
++};
++void WriteSignature(RecordWriter& out, const StepSignature& signature) {
++  WriteEnvironment(out, signature.env);
++  for (size_t i = 0; i < signature.inputs.size(); ++i) out.Word(i < signature.used ? signature.inputs[i] : 0);
++}
++bool SameSignature(RecordReader& in, const StepSignature& signature) {
++  bool same = SameEnvironment(in, signature.env);
++  for (size_t i = 0; i < signature.inputs.size(); ++i)
++    same = in.Word() == (i < signature.used ? signature.inputs[i] : 0) && same;
++  return same;
++}
++uint64_t Bits(double value) {
++  uint64_t bits = 0;
++  std::memcpy(&bits, &value, sizeof(bits));
++  return bits;
++}
++
 +// Trace record: per trace its edge, its storage (TraceBytes), the capacity and count of its pieces and, per piece, the
 +// facet and the five ratios with the size and capacity of each limb array. The decoder restores every capacity, so
 +// that the decoded trace has the serial resident bytes (Codex PREP1 pass 1, blocker 4); it checks them per trace.
@@ -561,6 +766,20 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +    in.Raw(fresh.data(), size * sizeof(uint32_t));
 +    *limbs = std::move(fresh);
 +  }
++}
++// The record bytes of one ratio and of one trace, as WriteSharedRatio / WriteSharedTrace write them.
++size_t SharedRatioRecordBytes(const ExactRatio& ratio) {
++  const auto limbs = transfer_memory::Add(ratio.numerator.size(), ratio.denominator.size());
++  return transfer_memory::Add(5 * sizeof(uint64_t), transfer_memory::Mul(limbs, sizeof(uint32_t)));
++}
++size_t SharedTraceRecordBytes(const EdgeTrace& trace) {
++  size_t bytes = 5 * sizeof(uint64_t);
++  for (const auto& piece : trace.pieces) {
++    bytes = transfer_memory::Add(bytes, sizeof(uint64_t));
++    for (const auto* ratio : {&piece.first.u, &piece.first.v, &piece.last.u, &piece.last.v, &piece.end})
++      bytes = transfer_memory::Add(bytes, SharedRatioRecordBytes(*ratio));
++  }
++  return bytes;
 +}
 +size_t TraceNodeBytes(const EdgeTrace& trace) {
 +  return transfer_memory::Add(TraceBytes(trace), sizeof(std::pair<const Edge, EdgeTrace>) + 4 * sizeof(void*));
@@ -602,12 +821,13 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +}
 +
 +bool RoundTripSharedTraces(const BoundaryCoverage& in, BoundaryCoverage& out) {
-+  RecordWriter record;
-+  size_t room = 0;
++  size_t bytes = 0, room = 0;
 +  for (const auto& row : in.traces) {
-+    WriteSharedTrace(record, row.first, row.second);
++    bytes = transfer_memory::Add(bytes, SharedTraceRecordBytes(row.second));
 +    room = transfer_memory::Add(room, TraceNodeBytes(row.second));
 +  }
++  RecordWriter record(bytes);
++  for (const auto& row : in.traces) WriteSharedTrace(record, row.first, row.second);
 +  RecordReader reader{record.bytes.data(), record.bytes.size()};
 +  out = BoundaryCoverage{};
 +  for (size_t i = 0; i < in.traces.size(); ++i) {
@@ -618,39 +838,98 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  return reader.End();
 +}
 +
-+int AgreedPreparation(int code, const PreparationRanks& ranks) {
-+  if (!ranks.Shared()) return code;
-+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
-+  // The minima of code and -code give the smallest and the largest proposal in one reduction.
-+  const int local[2] = {code, -code};
-+  int agreed[2] = {0, 0};
-+  CPassiveComm::Allreduce(local, agreed, 2, CPassiveComm::Op::MIN, ranks.comm);
-+  return agreed[0] == -agreed[1] ? agreed[0] : 0;
++uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
++  SU2NativeGeometry::PreparationDigest digest;
++  digest.Add(uint64_t(roles.size()));
++  for (const auto& role : roles) {
++    digest.Add(uint64_t(int64_t(role.first)));
++    digest.Add(uint64_t(int64_t(role.second)));
++  }
++  digest.Add(uint64_t(tolerances ? 1 : 0));
++  if (tolerances) {
++    digest.Add(tolerances->Strict());
++    for (const auto& role : roles) digest.Add(tolerances->Marker(role.first));
++  }
++  return digest.word;
 +}
++
++PreparationInputs PreparationInputsOf(const MappedFacetReference& authority, double angle, double tolerance,
++                                      const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
++  return {authority.MobilityInputsDigest(), Bits(angle), Bits(tolerance), MarkerInputsDigest(roles, tolerances)};
++}
++
++int AgreedPreparation(int code, const PreparationInputs& inputs, const PreparationRanks& ranks) {
++  if (!ranks.Shared()) return code;
++  if (!kPolicyEnvironmentComplete) return 0;  // The same on every rank of one build: nothing is communicated.
++  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
++  // The minima of every word and of its complement give the smallest and the largest proposal in one reduction.
++  const uint64_t words[5] = {uint64_t(std::max(code, 0)), inputs.authority, inputs.angle, inputs.tolerance,
++                             inputs.markers};
++  uint64_t local[10], agreed[10];
++  for (size_t i = 0; i < 5; ++i) {
++    local[2 * i] = words[i];
++    local[2 * i + 1] = ~words[i];
++  }
++  CPassiveComm::Allreduce(local, agreed, 10, CPassiveComm::Op::MIN, ranks.comm);
++  for (size_t i = 0; i < 5; ++i)
++    if (agreed[2 * i] != ~agreed[2 * i + 1]) return 0;
++  return int(agreed[0]);
++}
++
++namespace {
++// This rank's block of the policy edge loop as a record: the signature (environment, angle bits, authority digest),
++// the block length, the protect decisions and the work units (one byte per edge). Empty when the block's decisions
++// and record do not fit the window, or when an edge of the block failed (the serial loop then gives the failure and
++// its charges). The staging is admitted before the decisions are allocated (Codex PREP1 pass 2, blocker 1).
++std::optional<RecordWriter> EdgeBlockRecord(const MappedFacetReference& geometry, const StepSignature& signature,
++                                            double angle, const AtlasBudget& budget, size_t live, size_t ceiling,
++                                            const PreparationRanks& ranks) {
++  using transfer_memory::Add;
++  using transfer_memory::Mul;
++  Fault(PreparationFault::EdgeBlock, ranks);
++  const auto block = ranks.Block(geometry.MobilityEdgeCount());
++  const size_t n = block.second - block.first;
++  const size_t record = Add(StepSignature::kBytes, sizeof(uint64_t), Mul(n, 2));
++  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), Mul(n, 2), record)))
++    return std::nullopt;
++  const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
++  if (decided.failed) return std::nullopt;
++  RecordWriter out(record);
++  WriteSignature(out, signature);
++  out.Word(n);
++  out.Raw(decided.protect.data(), n);
++  out.Raw(decided.units.data(), n);
++  return out;
++}
++
++// Every rank assembles the blocks of all ranks in rank order; false when a record has another signature or length.
++bool AssembleEdgeBlocks(const Gathered& gathered, const StepSignature& signature, size_t edges,
++                        const PreparationRanks& ranks, MobilityEdgeDecisions& all) {
++  Fault(PreparationFault::EdgeAssembly, ranks);
++  all.protect.resize(edges);
++  all.units.resize(edges);
++  for (int r = 0; r < ranks.size; ++r) {
++    auto in = gathered.Record(r);
++    const auto block = PreparationRanks{ranks.comm, r, ranks.size}.Block(edges);
++    const size_t n = block.second - block.first;
++    if (!SameSignature(in, signature) || in.Word() != n) return false;
++    in.Raw(all.protect.data() + block.first, n);
++    in.Raw(all.units.data() + block.first, n);
++    if (!in.End()) return false;
++  }
++  return true;
++}
++}  // namespace
 +
 +std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetReference& geometry, double angle,
 +                                                         const AtlasBudget& budget, size_t live, size_t ceiling,
 +                                                         const PreparationRanks& ranks) {
 +  using transfer_memory::Add;
-+  const auto env = CurrentPolicyEnvironment();
++  const StepSignature signature{CurrentPolicyEnvironment(), {Bits(angle), geometry.MobilityInputsDigest()}, 2};
 +  const size_t edges = geometry.MobilityEdgeCount();
-+  // This rank's block: environment, block length, the protect decisions and the work units (one byte per edge). A
-+  // failed edge is not shared: the serial loop gives its failure and its charges.
 +  std::optional<RecordWriter> mine;
-+  size_t decoded = 0;
 +  try {
-+    Fault(PreparationFault::EdgeBlock, ranks);
-+    const auto block = ranks.Block(edges);
-+    const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
-+    if (!decided.failed) {
-+      RecordWriter out;
-+      WriteEnvironment(out, env);
-+      out.Word(decided.protect.size());
-+      out.Raw(decided.protect.data(), decided.protect.size());
-+      out.Raw(decided.units.data(), decided.units.size());
-+      decoded = transfer_memory::Mul(decided.protect.size(), 2);
-+      mine = std::move(out);
-+    }
++    mine = EdgeBlockRecord(geometry, signature, angle, budget, live, ceiling, ranks);
 +  } catch (...) {
 +    mine.reset();
 +  }
@@ -658,27 +937,15 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  const auto admit = [&](size_t bytes) {
 +    return WindowAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), bytes));
 +  };
++  const auto block = ranks.Block(edges);
++  const size_t decoded = transfer_memory::Mul(block.second - block.first, 2);  // This block's assembled decisions.
 +  auto gathered = ExchangeRecords(mine ? &*mine : nullptr, decoded, admit, PreparationFault::EdgeBuffers, ranks);
 +  mine.reset();
 +  if (!gathered) return std::nullopt;
-+  // Every rank assembles all blocks in rank order and checks them.
 +  MobilityEdgeDecisions all;
 +  bool assembled = false;
 +  try {
-+    Fault(PreparationFault::EdgeAssembly, ranks);
-+    all.protect.resize(edges);
-+    all.units.resize(edges);
-+    assembled = true;
-+    for (int r = 0; r < ranks.size && assembled; ++r) {
-+      auto in = gathered->Record(r);
-+      const auto block = PreparationRanks{ranks.comm, r, ranks.size}.Block(edges);
-+      const size_t n = block.second - block.first;
-+      assembled = SameEnvironment(in, env) && in.Word() == n;
-+      if (!assembled) break;
-+      in.Raw(all.protect.data() + block.first, n);
-+      in.Raw(all.units.data() + block.first, n);
-+      assembled = in.End();
-+    }
++    assembled = AssembleEdgeBlocks(*gathered, signature, edges, ranks, all);
 +  } catch (...) {
 +    assembled = false;
 +  }
@@ -697,6 +964,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +std::atomic<size_t> shared_entity_assemblies{0};
 +}  // namespace
 +size_t SharedEntityAssemblies() { return shared_entity_assemblies.load(); }
++size_t PreparationStagingRefusals() { return staging_refusals.load(); }
 +
 +size_t MobilityPolicyReplays() {
 +  auto& memo = MobilityPolicyMemo();
@@ -705,14 +973,19 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  }
  
  BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> authority,
-     const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,uint64_t epoch,size_t ceiling,size_t caller,
+-    const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,uint64_t epoch,size_t ceiling,size_t caller,
 -    const BoundaryCoverage& descriptors,const MobilityPolicy& policy,AtlasBudget* reservation,double tolerance)
-+    const BoundaryCoverage& descriptors,const MobilityPolicy& policy,AtlasBudget* reservation,double tolerance,
-+    const MappedFacetReference* policy_source)
-     :geometry(std::move(authority)),geometry_tolerance(tolerance),revision(epoch) {
+-    :geometry(std::move(authority)),geometry_tolerance(tolerance),revision(epoch) {
++                                               const BoundaryPoints& points, const std::vector<SurfaceFace>& surface,
++                                               uint64_t epoch, size_t ceiling, size_t caller,
++                                               const BoundaryCoverage& descriptors, const MobilityPolicy& policy,
++                                               AtlasBudget* reservation, double tolerance,
++                                               const MappedFacetReference* policy_source)
++    : geometry(std::move(authority)), geometry_tolerance(tolerance), revision(epoch) {
    if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
    if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
-@@ -373,7 +724,7 @@
+     throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
+@@ -373,7 +844,7 @@
    if(mobility.identity) {
      auto& budget = *reservation;
      bool mismatch;
@@ -721,107 +994,174 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        mismatch = !geometry->ChargeMobilityPolicy(replay->work, budget, reason) ||
                   replay->encoded != EncodeBoundaryAtlas({}, mobility);
      } else {
-@@ -479,8 +830,13 @@
+@@ -478,9 +949,16 @@
+   }
    if(!geometry->ValidateFeatureReplacement(uses,mobility,false,budget,reason))throw std::invalid_argument(reason);
  }
- std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(double tolerance,
+-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(double tolerance,
 -    AtlasBudget& budget,size_t ceiling,size_t caller)const {
-+    AtlasBudget& budget,size_t ceiling,size_t caller,const PreparationRanks* ranks)const {
++std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(
++    double tolerance, AtlasBudget& budget, size_t ceiling, size_t caller, const PreparationRanks* ranks) const {
    SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::GeometryPreparation);
-+  if(ranks&&ranks->Shared())return SharedEntityGeometry(tolerance,budget,ceiling,caller,*ranks);
-+  return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
++  if (ranks && ranks->Shared()) return SharedEntityGeometry(tolerance, budget, ceiling, caller, *ranks);
++  return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
 +}
 +std::shared_ptr<BoundaryParameterState> BoundaryParameterState::MigrateEntityGeometry(double tolerance,
-+    AtlasBudget& budget,size_t ceiling,size_t caller)const {
++                                                                                      AtlasBudget& budget,
++                                                                                      size_t ceiling,
++                                                                                      size_t caller) const {
    if(!(std::isfinite(tolerance)&&tolerance>=std::numeric_limits<double>::min())||!mobility.identity)
      throw std::invalid_argument("Entity geometry requires a physical mobility policy and absolute tolerance.");
    const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
-@@ -500,6 +856,92 @@
+@@ -500,6 +978,155 @@
      next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)),row.first);}
    next->ValidateEntityFeatures(budget);return next;
  }
-+std::shared_ptr<BoundaryParameterState> BoundaryParameterState::SharedEntityGeometry(double tolerance,
-+    AtlasBudget& budget,size_t ceiling,size_t caller,const PreparationRanks& ranks)const {
++namespace {
++// The signature of the entity step: the environment, the policy identity, the geometry tolerance bits, the marker
++// roles and tolerances that the build reads (active_marker_tolerance) and the authority digest (Codex PREP1 pass 2,
++// blocker 2).
++StepSignature EntityStepSignature(const BoundaryParameterState& state, double tolerance) {
++  const auto& policy = state.Mobility();
++  return {CurrentPolicyEnvironment(),
++          {policy.identity, Bits(tolerance), MarkerInputsDigest(policy.roles, active_marker_tolerance),
++           state.Geometry().MobilityInputsDigest()},
++          4};
++}
++
++// Every rank decodes the blocks of all ranks in rank order into `fresh`; false when a record has another signature,
++// a decoded trace has not its recorded storage, a trace repeats or a record does not end where it should.
++bool AssembleEntityBlocks(const Gathered& gathered, const StepSignature& signature, const PreparationRanks& ranks,
++                          BoundaryCoverage& fresh, uint64_t& work, uint64_t& excess) {
++  Fault(PreparationFault::EntityAssembly, ranks);
++  for (int r = 0; r < ranks.size; ++r) {
++    auto in = gathered.Record(r);
++    if (!SameSignature(in, signature)) return false;
++    work = transfer_memory::Add(work, in.Word());
++    excess = std::max<uint64_t>(excess, in.Word());
++    size_t room = gathered.decoded_bound;
++    for (uint64_t count = in.Word(); count; --count) {
++      Edge key;
++      EdgeTrace trace;
++      if (!ReadSharedTrace(in, key, trace, room) || !fresh.traces.emplace(key, std::move(trace)).second) return false;
++    }
++    if (!in.End()) return false;
++  }
++  return true;
++}
++
++// True when this rank's budget admits the summed work of all blocks and their largest storage above the window.
++bool AdmitsEntityCharges(const AtlasBudget& budget, size_t live, size_t ceiling, uint64_t work, uint64_t excess) {
++  const auto peak = transfer_memory::Add(std::max(budget.caller_bytes, live), excess);
++  return !budget.work_exhausted && budget.work <= budget.maximum_work && work <= budget.maximum_work - budget.work &&
++         peak != SIZE_MAX && peak <= budget.maximum_bytes && peak <= ceiling;
++}
++}  // namespace
++
++std::optional<std::vector<char>> BoundaryParameterState::SharedEntityBlock(double tolerance, const AtlasBudget& budget,
++                                                                           size_t live, size_t ceiling,
++                                                                           const PreparationRanks& ranks,
++                                                                           size_t& decoded) const {
++  using transfer_memory::Add;
++  using transfer_memory::Mul;
++  Fault(PreparationFault::EntityBlock, ranks);
++  const bool valid = std::isfinite(tolerance) && tolerance >= std::numeric_limits<double>::min() && mobility.identity &&
++                     !EntityGeometry() && !budget.within_time && !budget.time_exhausted;
++  if (!valid || live == SIZE_MAX || live > ceiling) return std::nullopt;
++  const auto signature = EntityStepSignature(*this, tolerance);
++  // The staging is admitted before it is allocated (Codex PREP1 pass 2, blocker 1): before the work, the record head
++  // and per trace edge of the block a map node and a trace head; then each kept trace's storage and piece records.
++  const auto traces = ranks.Block(edge_incident.size());
++  const size_t head = StepSignature::kBytes + 3 * sizeof(uint64_t), trace_head = 5 * sizeof(uint64_t);
++  const size_t node = sizeof(std::pair<const Edge, EdgeTrace>) + 4 * sizeof(void*);
++  size_t staged = Add(head, Mul(traces.second - traces.first, node + trace_head)), record = head;
++  if (!StagingAdmits(budget, live, ceiling, staged)) return std::nullopt;
++  AtlasBudget local = budget;
++  AtlasStorage storage(&local, live, ceiling);
++  const size_t work_before = local.work;
++  local.peak_bytes = local.caller_bytes;
++  BoundaryCoverage block;
++  std::string reason;
++  auto edge = std::next(edge_incident.begin(), traces.first);
++  for (size_t i = traces.first; i < traces.second; ++i, ++edge) {
++    EdgeTrace trace;
++    std::optional<Id> chain;
++    if (!ResolveTrace(edge->first, edge->second, trace, local, reason) ||
++        !NormalizeFeatureTrace(*geometry, mobility, trace, chain, local, reason))
++      return std::nullopt;
++    if (!chain) continue;
++    const size_t trace_record = SharedTraceRecordBytes(trace);
++    staged = Add(staged, TraceBytes(trace), trace_record - trace_head);
++    if (!StagingAdmits(budget, live, ceiling, staged)) return std::nullopt;
++    record = Add(record, trace_record);
++    decoded = Add(decoded, TraceNodeBytes(trace));
++    block.traces.emplace(edge->first, std::move(trace));
++  }
++  // ContainsEntityFace reads the geometry and the policy, which the migrated state shares with this one.
++  const auto faces = ranks.Block(surface.size());
++  auto face = std::next(surface.begin(), faces.first);
++  for (size_t i = faces.first; i < faces.second; ++i, ++face) {
++    std::array<BoundaryPoint, 3> points;
++    for (unsigned k = 0; k < 3; ++k) points[k] = records.at(face->second.v[k]).point;
++    if (!ContainsEntityFace(face->second.facet, points)) return std::nullopt;
++  }
++  RecordWriter out(record);
++  WriteSignature(out, signature);
++  out.Word(local.work - work_before);
++  out.Word(local.peak_bytes - local.caller_bytes);
++  out.Word(block.traces.size());
++  for (const auto& row : block.traces) WriteSharedTrace(out, row.first, row.second);
++  return std::optional<std::vector<char>>(std::move(out.bytes));
++}
++
++std::shared_ptr<BoundaryParameterState> BoundaryParameterState::SharedEntityGeometry(
++    double tolerance, AtlasBudget& budget, size_t ceiling, size_t caller, const PreparationRanks& ranks) const {
 +  // Each rank resolves one contiguous block of the trace edges and checks one block of the surface faces on a copy of
-+  // its budget, with the storage window of the serial body, then the three stages of the shared protocol run. When
-+  // any stage refuses on any rank, every rank runs the serial body, which gives the serial result and failure.
-+  const auto env=CurrentPolicyEnvironment();
-+  const auto live=transfer_memory::Add(caller,geometry->ResidentBytes(),transfer_memory::Mul(ResidentBytes(),3));
-+  // Record: environment, policy identity, work of the block, its largest storage above the caller bytes, the trace
-+  // count and the traces (WriteSharedTrace).
-+  std::optional<RecordWriter> mine;size_t decoded=0;
++  // its budget, with the storage window of the serial body (SharedEntityBlock); then the three stages of the shared
++  // protocol run. When any stage refuses on any rank, every rank runs the serial body, which gives the serial result
++  // and failure.
++  const auto live = transfer_memory::Add(caller, geometry->ResidentBytes(), transfer_memory::Mul(ResidentBytes(), 3));
++  std::optional<RecordWriter> mine;
++  size_t decoded = 0;
 +  try {
-+    Fault(PreparationFault::EntityBlock,ranks);
-+    const bool valid=std::isfinite(tolerance)&&tolerance>=std::numeric_limits<double>::min()&&mobility.identity&&
-+        !EntityGeometry()&&!budget.within_time&&!budget.time_exhausted;
-+    if(!valid||live==SIZE_MAX||live>ceiling)throw std::invalid_argument("Entity geometry is not shared.");
-+    AtlasBudget local=budget;
-+    AtlasStorage storage(&local,live,ceiling);
-+    const size_t work_before=local.work;
-+    local.peak_bytes=local.caller_bytes;
-+    BoundaryCoverage block;std::string reason;
-+    const auto traces=ranks.Block(edge_incident.size());
-+    auto edge=std::next(edge_incident.begin(),traces.first);
-+    for(size_t i=traces.first;i<traces.second;++i,++edge) {
-+      EdgeTrace trace;if(!ResolveTrace(edge->first,edge->second,trace,local,reason))throw std::invalid_argument(reason);
-+      std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,mobility,trace,chain,local,reason))throw std::invalid_argument(reason);
-+      if(chain)block.traces.emplace(edge->first,std::move(trace));
++    auto bytes = SharedEntityBlock(tolerance, budget, live, ceiling, ranks, decoded);
++    if (bytes) {
++      mine.emplace(0);
++      mine->bytes = std::move(*bytes);
 +    }
-+    // ContainsEntityFace reads the geometry and the policy, which the migrated state shares with this one.
-+    const auto faces=ranks.Block(surface.size());
-+    auto face=std::next(surface.begin(),faces.first);
-+    for(size_t i=faces.first;i<faces.second;++i,++face) {
-+      std::array<BoundaryPoint,3> p;for(unsigned k=0;k<3;++k)p[k]=records.at(face->second.v[k]).point;
-+      if(!ContainsEntityFace(face->second.facet,p))throw std::invalid_argument("Legacy face fails entity association/orientation migration.");
-+    }
-+    RecordWriter out;WriteEnvironment(out,env);out.Word(mobility.identity);
-+    out.Word(local.work-work_before);out.Word(local.peak_bytes-local.caller_bytes);out.Word(block.traces.size());
-+    for(const auto& row:block.traces){WriteSharedTrace(out,row.first,row.second);decoded=transfer_memory::Add(decoded,TraceNodeBytes(row.second));}
-+    mine=std::move(out);
-+  } catch(...) {
++  } catch (...) {
 +    mine.reset();
 +  }
 +  // The block's traces are freed; the transport and the decoded traces of all ranks must fit this rank's window.
-+  const auto admit=[&](size_t bytes){return WindowAdmits(budget,live,ceiling,bytes);};
-+  auto gathered=ExchangeRecords(mine?&*mine:nullptr,decoded,admit,PreparationFault::EntityBuffers,ranks);
++  const auto admit = [&](size_t bytes) { return WindowAdmits(budget, live, ceiling, bytes); };
++  auto gathered = ExchangeRecords(mine ? &*mine : nullptr, decoded, admit, PreparationFault::EntityBuffers, ranks);
 +  mine.reset();
-+  if(!gathered)return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
-+  // Every rank decodes all blocks in rank order. The assembled charges must be admitted by this rank's own budget,
-+  // and every decoded trace must have its recorded storage.
-+  BoundaryCoverage fresh;uint64_t work=0,excess=0;bool assembled=false;
++  if (!gathered) return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
++  BoundaryCoverage fresh;
++  uint64_t work = 0, excess = 0;
++  bool assembled = false;
 +  try {
-+    Fault(PreparationFault::EntityAssembly,ranks);
-+    assembled=true;
-+    for(int r=0;r<ranks.size&&assembled;++r) {
-+      auto in=gathered->Record(r);
-+      assembled=SameEnvironment(in,env)&&in.Word()==mobility.identity;
-+      if(!assembled)break;
-+      work=transfer_memory::Add(work,in.Word());excess=std::max<uint64_t>(excess,in.Word());
-+      size_t room=gathered->decoded_bound;
-+      for(uint64_t count=in.Word();count&&assembled;--count) {
-+        Edge key;EdgeTrace trace;
-+        assembled=ReadSharedTrace(in,key,trace,room)&&fresh.traces.emplace(key,std::move(trace)).second;
-+      }
-+      assembled=assembled&&in.End();
-+    }
-+    const auto window=std::max(budget.caller_bytes,live),peak=transfer_memory::Add(window,excess);
-+    assembled=assembled&&!budget.work_exhausted&&budget.work<=budget.maximum_work&&work<=budget.maximum_work-budget.work&&
-+        peak!=SIZE_MAX&&peak<=budget.maximum_bytes&&peak<=ceiling;
-+  } catch(...) {
-+    assembled=false;
++    assembled = AssembleEntityBlocks(*gathered, EntityStepSignature(*this, tolerance), ranks, fresh, work, excess) &&
++                AdmitsEntityCharges(budget, live, ceiling, work, excess);
++  } catch (...) {
++    assembled = false;
 +  }
 +  gathered.reset();
-+  if(!AllRanks(assembled,ranks)) {
-+    fresh=BoundaryCoverage{};
-+    return MigrateEntityGeometry(tolerance,budget,ceiling,caller);
++  if (!AllRanks(assembled, ranks)) {
++    fresh = BoundaryCoverage{};
++    return MigrateEntityGeometry(tolerance, budget, ceiling, caller);
 +  }
 +  // From here on, as the serial body: the state, the charges of all blocks, the entity index and the feature checks.
-+  AtlasStorage storage(&budget,live,ceiling);auto next=std::make_shared<BoundaryParameterState>(*this);
-+  next->geometry_tolerance=tolerance;next->certificate_revision=0;next->geometry_certificates.clear();
-+  if(!budget.ChargeWork(work))throw std::logic_error("Shared entity geometry work was not admitted.");
-+  budget.peak_bytes=std::max(budget.peak_bytes,transfer_memory::Add(std::max(budget.caller_bytes,live),excess));
-+  next->coverage=std::move(fresh);next->facet_faces.clear();
-+  for(const auto& row:surface)next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)),row.first);
++  AtlasStorage storage(&budget, live, ceiling);
++  auto next = std::make_shared<BoundaryParameterState>(*this);
++  next->geometry_tolerance = tolerance;
++  next->certificate_revision = 0;
++  next->geometry_certificates.clear();
++  if (!budget.ChargeWork(work)) throw std::logic_error("Shared entity geometry work was not admitted.");
++  budget.peak_bytes = std::max(budget.peak_bytes, transfer_memory::Add(std::max(budget.caller_bytes, live), excess));
++  next->coverage = std::move(fresh);
++  next->facet_faces.clear();
++  for (const auto& row : surface) next->facet_faces.emplace(std::get<1>(next->Entity(row.second.facet)), row.first);
 +  next->ValidateEntityFeatures(budget);
 +  ++shared_entity_assemblies;
 +  return next;
@@ -829,27 +1169,31 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  double BoundaryParameterState::EntityFaceError(Id facet,const std::array<SurfaceBinding,3>& binding,
      const std::array<Point,3>& p,AtlasBudget* budget,SurfaceQueryNeed need,double maximum)const {
    if(!EntityGeometry())throw std::invalid_argument("Entity face error requires an absolute geometry tolerance.");
-@@ -784,7 +1226,7 @@
+@@ -783,8 +1410,9 @@
+   return geometry_certificates;
  }
  
- std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(double angle,const std::map<int,int>& roles,
+-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(double angle,const std::map<int,int>& roles,
 -    AtlasBudget& reservation,size_t ceiling,size_t caller)const {
-+    AtlasBudget& reservation,size_t ceiling,size_t caller,const MobilityEdgeDecisions* decided)const {
++std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(
++    double angle, const std::map<int, int>& roles, AtlasBudget& reservation, size_t ceiling, size_t caller,
++    const MobilityEdgeDecisions* decided) const {
    if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
    if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
      throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
-@@ -793,7 +1235,7 @@
+@@ -793,7 +1421,8 @@
    AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
    const auto env = CurrentPolicyEnvironment();
    const size_t before = reservation.work;
 -  if(!geometry->BuildMobilityPolicy(angle,roles,policy,reservation,reason))throw std::invalid_argument(reason);
-+  if(!geometry->BuildMobilityPolicy(angle,roles,policy,reservation,reason,decided))throw std::invalid_argument(reason);
++  if (!geometry->BuildMobilityPolicy(angle, roles, policy, reservation, reason, decided))
++    throw std::invalid_argument(reason);
    if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
    if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
        !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||
 diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptation/CNativeReferenceIO3D.cpp
---- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 19:07:01.100910286 +0100
-+++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 19:07:01.102910285 +0100
+--- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 20:00:28.291499761 +0100
++++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 20:00:28.292499761 +0100
 @@ -94,7 +94,10 @@
        Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
  }
@@ -857,38 +1201,43 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
 -static ReferenceState DecodeReferenceImpl(const std::string&,size_t,size_t&,size_t cache_cap=SIZE_MAX);
 +// policy_source (PREP1): the live authority that the bytes were encoded from, whose recorded mobility policy the
 +// decoded authority may reuse when their policy inputs are bitwise equal.
-+static ReferenceState DecodeReferenceImpl(const std::string&,size_t,size_t&,size_t cache_cap=SIZE_MAX,
-+                                          const SU2NativeGeometry::MappedFacetReference* policy_source=nullptr);
++static ReferenceState DecodeReferenceImpl(const std::string&, size_t, size_t&, size_t cache_cap = SIZE_MAX,
++                                          const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
  std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t caller_bytes) {
    if (!state.original || state.marker_names.empty() || state.facets.empty())
      throw std::invalid_argument("Cannot persist an uninitialized native3D reference.");
-@@ -183,11 +186,12 @@
+@@ -183,11 +186,14 @@
    if(bytes.size()>encoded_bound)throw std::logic_error("Native3D reference exceeds its serialization bound.");
    // The decoder's eight-wire-byte allowance also covers the encoder's live string buffers.
    // Temporary validation must not reserve another host geometry-cache share.
 -  size_t decoded_peak=0;DecodeReferenceImpl(bytes,ceiling-retained,decoded_peak,0);
 +  // PREP1: the validation decode reuses the policy recorded for the authority it validates (no second build).
-+  size_t decoded_peak=0;DecodeReferenceImpl(bytes,ceiling-retained,decoded_peak,0,parameters?&parameters->Geometry():nullptr);
++  size_t decoded_peak = 0;
++  DecodeReferenceImpl(bytes, ceiling - retained, decoded_peak, 0, parameters ? &parameters->Geometry() : nullptr);
    return bytes;
  }
- static ReferenceState DecodeReferenceImpl(const std::string& bytes,size_t ceiling,size_t& maximum_bytes,
+-static ReferenceState DecodeReferenceImpl(const std::string& bytes,size_t ceiling,size_t& maximum_bytes,
 -                                          size_t cache_cap) {
-+                                          size_t cache_cap,const SU2NativeGeometry::MappedFacetReference* policy_source) {
++static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceiling, size_t& maximum_bytes,
++                                          size_t cache_cap,
++                                          const SU2NativeGeometry::MappedFacetReference* policy_source) {
    if (transfer_memory::Mul(bytes.size(), 8) > ceiling)
      throw std::length_error("Native3D reference parsing exceeds storage budget.");
    std::istringstream in(bytes);
-@@ -288,7 +292,7 @@
+@@ -288,7 +294,9 @@
          transfer_memory::Mul(header.points,256),transfer_memory::Mul(header.surface,64));
      auto reservation=BoundaryAtlasBudget(header.version>=8?transfer_memory::Mul(header.atlas_words,8):0,ceiling,caller);
      try {
 -      auto parameters=std::make_shared<BoundaryParameterState>(mapped,points,surface,header.revision,ceiling,caller,coverage,mobility,header.version>=8?&reservation:nullptr,header.geometry_tolerance);
-+      auto parameters=std::make_shared<BoundaryParameterState>(mapped,points,surface,header.revision,ceiling,caller,coverage,mobility,header.version>=8?&reservation:nullptr,header.geometry_tolerance,policy_source);
++      auto parameters = std::make_shared<BoundaryParameterState>(
++          mapped, points, surface, header.revision, ceiling, caller, coverage, mobility,
++          header.version >= 8 ? &reservation : nullptr, header.geometry_tolerance, policy_source);
        result.original=PlanarReference::WithParameters(result.original,std::move(parameters));
      } catch(const std::exception& error) {
        maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);
 diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
---- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 19:07:01.096910288 +0100
-+++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 19:07:01.097910287 +0100
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 20:00:28.288499760 +0100
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 20:00:28.289499760 +0100
 @@ -18,6 +18,8 @@
  #include "../../include/linear_algebra/blas_structure.hpp"
  #include "../../include/geometry/CGeometry.hpp"
@@ -905,7 +1254,7 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
 +// The checked inputs of one mobility preparation (PREP1: planned before the ranks agree to share it).
 +struct MobilitySetup {
 +  const BoundaryParameterState* accepted = nullptr;
-+  std::map<int,int> roles;
++  std::map<int, int> roles;
 +  double angle = 0, tolerance = 0;
 +  size_t baseline = 0;
 +  SU2NativeGeometry::AtlasBudget budget;
@@ -917,62 +1266,68 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
 -  SU2NativeTiming3D::Scope mobility_timer(SU2NativeTiming3D::Operation::MobilityPolicy);
 -  if(!state.original || !state.original->Mapped())return;
 +// Empty when the state needs no preparation.
-+std::optional<MobilitySetup> PlanMobility(const CConfig& config,const ReferenceState& state,size_t ceiling,size_t caller,
-+                                          const MarkerTolerance3D* tolerances) {
-+  if(!state.original || !state.original->Mapped())return std::nullopt;
++std::optional<MobilitySetup> PlanMobility(const CConfig& config, const ReferenceState& state, size_t ceiling,
++                                          size_t caller, const MarkerTolerance3D* tolerances) {
++  if (!state.original || !state.original->Mapped()) return std::nullopt;
    const auto* accepted=state.original->Parameters();const auto& authority=accepted->Geometry();
 -  if(authority.Curves().empty())return;
-+  if(authority.Curves().empty())return std::nullopt;
++  if (authority.Curves().empty()) return std::nullopt;
    std::map<int,int> roles;
    for (size_t m = 0; m < state.marker_names.size(); ++m) {
      const int kind = config.GetMarker_CfgFile_KindBC(state.marker_names[m]) == SYMMETRY_PLANE ? 0 : 2;
-@@ -102,7 +113,7 @@
+@@ -102,7 +113,8 @@
    if(accepted->Mobility().identity) {
      if(accepted->Mobility().angle!=angle || accepted->Mobility().roles!=roles)
        throw std::invalid_argument("Persisted curved mobility policy differs from ADAP_ANGLE/marker roles.");
 -    if(accepted->EntityGeometry()&&accepted->GeometryTolerance()==SU2_TYPE::GetValue(config.GetAdap_Hausd()))return;
-+    if(accepted->EntityGeometry()&&accepted->GeometryTolerance()==SU2_TYPE::GetValue(config.GetAdap_Hausd()))return std::nullopt;
++    if (accepted->EntityGeometry() && accepted->GeometryTolerance() == SU2_TYPE::GetValue(config.GetAdap_Hausd()))
++      return std::nullopt;
    }
    const auto baseline=transfer_memory::Add(caller,state.original->ResidentBytes());
    if(baseline==SIZE_MAX || baseline>=ceiling)throw std::length_error("Curved mobility setup exceeds storage admission.");
-@@ -113,11 +124,32 @@
+@@ -113,11 +125,37 @@
        SU2NativeGeometry::MappedFacetReference::ClearanceWork);
    if(budget.maximum_work==SIZE_MAX || budget.maximum_integer_bits==SIZE_MAX)
      throw std::length_error("Curved mobility setup reservation overflows.");
 -  auto mobility=accepted->Mobility().identity?std::shared_ptr<BoundaryParameterState>{}:
 -      accepted->WithMobilityPolicy(angle,roles,budget,ceiling,baseline);
-+  return MobilitySetup{accepted,std::move(roles),angle,SU2_TYPE::GetValue(config.GetAdap_Hausd()),baseline,std::move(budget)};
++  return MobilitySetup{accepted, std::move(roles), angle, SU2_TYPE::GetValue(config.GetAdap_Hausd()),
++                       baseline, std::move(budget)};
 +}
 +
 +// Builds the policy (unless the sidecar has one) and migrates to entity geometry. With ranks (PREP1), every rank of
 +// the job runs this together: the policy edge loop, the trace resolve and the face checks are shared.
-+void RunMobility(MobilitySetup& setup,ReferenceState& state,size_t ceiling,const PreparationRanks* ranks) {
-+  auto& budget=setup.budget;const auto* accepted=setup.accepted;const auto& authority=accepted->Geometry();
++void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, const PreparationRanks* ranks) {
++  auto& budget = setup.budget;
++  const auto* accepted = setup.accepted;
++  const auto& authority = accepted->Geometry();
 +  std::optional<SU2NativeGeometry::MobilityEdgeDecisions> decided;
-+  if(ranks&&!accepted->Mobility().identity) {
++  if (ranks && !accepted->Mobility().identity) {
 +    // The window of WithMobilityPolicy below (caller = baseline): the shared transport must fit in it.
-+    const auto live=transfer_memory::Add(setup.baseline,authority.ResidentBytes(),accepted->ResidentBytes());
-+    decided=SharedMobilityEdges(authority,setup.angle,budget,live,ceiling,*ranks);
++    const auto live = transfer_memory::Add(setup.baseline, authority.ResidentBytes(), accepted->ResidentBytes());
++    decided = SharedMobilityEdges(authority, setup.angle, budget, live, ceiling, *ranks);
 +  }
 +  std::shared_ptr<BoundaryParameterState> mobility;
 +  try {
-+    if(!accepted->Mobility().identity)
-+      mobility=accepted->WithMobilityPolicy(setup.angle,setup.roles,budget,ceiling,setup.baseline,decided?&*decided:nullptr);
-+  } catch(...) {
++    if (!accepted->Mobility().identity)
++      mobility = accepted->WithMobilityPolicy(setup.angle, setup.roles, budget, ceiling, setup.baseline,
++                                              decided ? &*decided : nullptr);
++  } catch (...) {
 +    // The other ranks still gather the entity blocks once; they then prepare alone.
-+    if(ranks)AbsentFromSharedEntityGeometry(*ranks);
++    if (ranks) AbsentFromSharedEntityGeometry(*ranks);
 +    throw;
 +  }
 +  decided.reset();  // The gathered decisions are not needed after the policy build.
    const auto* active=mobility?mobility.get():accepted;
 -  auto prepared=active->WithEntityGeometry(SU2_TYPE::GetValue(config.GetAdap_Hausd()),budget,ceiling,
 -      transfer_memory::Add(baseline,mobility?mobility->ResidentBytes():0));
-+  auto prepared=active->WithEntityGeometry(setup.tolerance,budget,ceiling,
-+      transfer_memory::Add(setup.baseline,mobility?mobility->ResidentBytes():0),ranks);
++  auto prepared =
++      active->WithEntityGeometry(setup.tolerance, budget, ceiling,
++                                 transfer_memory::Add(setup.baseline, mobility ? mobility->ResidentBytes() : 0), ranks);
    if(!SU2_MPI::GetRank()) {
      const auto& policy=prepared->Mobility();std::array<size_t,3> dimensions{};
      for(const auto& row:accepted->Records())++dimensions.at(authority.MobilityDimension(row.second.point.binding,policy));
-@@ -127,6 +159,31 @@
+@@ -127,6 +165,37 @@
    }
    state.original=state.original->WithParameterState(std::move(prepared));
  }
@@ -980,33 +1335,39 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
 +// Prepares the curved mobility policy and the entity geometry of the reference. With shared ranks (PREP1), every rank
 +// of the job calls this at the same place; they agree first whether all of them have the same preparation to share.
 +// One rank (the default) runs the serial preparation.
-+void PrepareMobility(const CConfig& config,ReferenceState& state,size_t ceiling,size_t caller,
-+                     const MarkerTolerance3D* tolerances = nullptr,const PreparationRanks& ranks = {}) {
++void PrepareMobility(const CConfig& config, ReferenceState& state, size_t ceiling, size_t caller,
++                     const MarkerTolerance3D* tolerances = nullptr, const PreparationRanks& ranks = {}) {
 +  SU2NativeTiming3D::Scope mobility_timer(SU2NativeTiming3D::Operation::MobilityPolicy);
 +  std::optional<MobilitySetup> setup;
-+  bool shared=false;
-+  if(!ranks.Shared()) {
-+    setup=PlanMobility(config,state,ceiling,caller,tolerances);
++  bool shared = false;
++  if (!ranks.Shared()) {
++    setup = PlanMobility(config, state, ceiling, caller, tolerances);
 +  } else {
 +    std::exception_ptr error;
++    PreparationInputs inputs;
 +    try {
-+      setup=PlanMobility(config,state,ceiling,caller,tolerances);
-+    } catch(...) {
-+      error=std::current_exception();
++      setup = PlanMobility(config, state, ceiling, caller, tolerances);
++      // The inputs that the shared steps read (Codex PREP1 pass 2, blocker 2): the ranks share only equal inputs.
++      if (setup)
++        inputs =
++            PreparationInputsOf(setup->accepted->Geometry(), setup->angle, setup->tolerance, setup->roles, tolerances);
++    } catch (...) {
++      error = std::current_exception();
++      setup.reset();
 +    }
 +    // 2: policy and migration, 1: migration only, 0: nothing to share (no setup, or a failed one).
-+    const int code=!setup?0:setup->accepted->Mobility().identity?1:2;
-+    shared=AgreedPreparation(code,ranks)>0;
-+    if(error)std::rethrow_exception(error);
++    const int code = !setup ? 0 : setup->accepted->Mobility().identity ? 1 : 2;
++    shared = AgreedPreparation(code, inputs, ranks) > 0;
++    if (error) std::rethrow_exception(error);
 +  }
-+  if(setup)RunMobility(*setup,state,ceiling,shared?&ranks:nullptr);
++  if (setup) RunMobility(*setup, state, ceiling, shared ? &ranks : nullptr);
 +}
  }  // namespace
  void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& geometry) {
    SU2NativeTiming3D::Session timer_tree(config.GetWrt_Performance() || options.timings, "reference", SU2_MPI::GetRank(),
 diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
---- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 19:07:01.106910283 +0100
-+++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 19:07:01.108910282 +0100
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 20:00:28.295499761 +0100
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 20:00:28.296499761 +0100
 @@ -305,7 +305,8 @@
        PrepareTolerances(pending->state, transfer_memory::Add(retained, CertificateBytes()));
      try {
@@ -1028,8 +1389,8 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
        failure.Set(2, 0, e.what());
      }
 diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
---- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 19:07:01.114910279 +0100
-+++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 19:07:01.116910278 +0100
+--- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 20:00:28.300499762 +0100
++++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 20:00:28.301499762 +0100
 @@ -22,6 +22,10 @@
  #include <set>
  #include <map>
@@ -1054,16 +1415,15 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
        if(f.id<4)net[9].z-=bulge;
      }
 -    geometry=std::make_shared<MappedFacetReference>(std::make_shared<PlanarReference>(facets),errors,29,SIZE_MAX,false,controls,cache_bytes);
-+    definition=std::make_shared<PlanarReference>(facets);
-+    geometry=std::make_shared<MappedFacetReference>(definition,errors,29,SIZE_MAX,false,controls,cache_bytes);
++    definition = std::make_shared<PlanarReference>(facets);
++    geometry = std::make_shared<MappedFacetReference>(definition, errors, 29, SIZE_MAX, false, controls, cache_bytes);
    }
    FaceCoverage Cover(Id facet,AtlasBudget& budget)const {
      std::array<SurfaceBinding,3> binding;for(unsigned k=0;k<3;++k)binding[k]=geometry->Vertex(facets.at(facet).v[k].id);
-@@ -3356,3 +3362,410 @@
+@@ -3356,3 +3362,578 @@
      CHECK(std::any_of(children.begin(), children.end(), [p](const auto* child) { return P1CoveredFromAbove(p, *child); }));
    });
  }
-+
 +
 +// PREP1: shared policy edge loop, shared trace resolve and face checks, and the policy reuse of the output validation.
 +namespace {
@@ -1073,121 +1433,155 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +struct Prep1State {
 +  CurvedAtlasFixture fixture;
 +  std::shared_ptr<BoundaryParameterState> state;
-+  std::map<int,int> roles;
++  std::map<int, int> roles;
 +  Prep1State() {
 +    using namespace SU2Native3D;
-+    BoundaryPoints points;std::vector<SurfaceFace> skin;
-+    for(const auto& f:fixture.facets) {
-+      skin.push_back({{f.v[0].id,f.v[1].id,f.v[2].id},f.id});roles.emplace(f.marker,2);
-+      for(auto n:f.v)points.emplace(n.id,BoundaryPoint{n,fixture.geometry->Vertex(n.id)});
++    BoundaryPoints points;
++    std::vector<SurfaceFace> skin;
++    for (const auto& f : fixture.facets) {
++      skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
++      roles.emplace(f.marker, 2);
++      for (auto n : f.v) points.emplace(n.id, BoundaryPoint{n, fixture.geometry->Vertex(n.id)});
 +    }
-+    state=std::make_shared<BoundaryParameterState>(fixture.geometry,points,skin);
++    state = std::make_shared<BoundaryParameterState>(fixture.geometry, points, skin);
 +  }
 +};
 +
 +// The whole observable result of a preparation: payload, snapshot, atlas bytes, facet-face index, modeled resident
 +// bytes (capacities included: they enter every later storage admission) and budget.
 +struct Prep1Result {
-+  std::vector<char> payload,snapshot,atlas;
-+  std::vector<std::pair<SU2Native3D::Id,SU2Native3D::Face>> facet_faces;
-+  size_t resident=0,work=0,peak=0;
-+  bool operator==(const Prep1Result& other)const {
-+    return payload==other.payload&&snapshot==other.snapshot&&atlas==other.atlas&&facet_faces==other.facet_faces&&
-+           resident==other.resident&&work==other.work&&peak==other.peak;
++  std::vector<char> payload, snapshot, atlas;
++  std::vector<std::pair<SU2Native3D::Id, SU2Native3D::Face>> facet_faces;
++  size_t resident = 0, work = 0, peak = 0;
++  bool operator==(const Prep1Result& other) const {
++    return payload == other.payload && snapshot == other.snapshot && atlas == other.atlas &&
++           facet_faces == other.facet_faces && resident == other.resident && work == other.work && peak == other.peak;
 +  }
 +};
-+Prep1Result Prep1Observe(const BoundaryParameterState& state,const AtlasBudget& budget) {
++Prep1Result Prep1Observe(const BoundaryParameterState& state, const AtlasBudget& budget) {
 +  Prep1Result result;
-+  result.payload=state.Payload();result.snapshot=state.Snapshot();
-+  result.atlas=SU2Native3D::EncodeBoundaryAtlas(state.Coverage(),state.Mobility());
++  result.payload = state.Payload();
++  result.snapshot = state.Snapshot();
++  result.atlas = SU2Native3D::EncodeBoundaryAtlas(state.Coverage(), state.Mobility());
 +  // With entity geometry every facet of a surface entity maps to the entity key, so many facets return the SAME
 +  // range. Copy each key's range once: copying it per facet made the copy facets x faces long (M6: tens of GB).
 +  std::set<SU2Native3D::Id> copied;
-+  for(const auto& row:state.Geometry().Reference().Facets()) {
-+    const auto range=state.FacesOnOriginalFacet(row.first);
-+    if(range.first==range.second||!copied.insert(range.first->first).second)continue;
-+    for(auto it=range.first;it!=range.second;++it)result.facet_faces.push_back(*it);
++  for (const auto& row : state.Geometry().Reference().Facets()) {
++    const auto range = state.FacesOnOriginalFacet(row.first);
++    if (range.first == range.second || !copied.insert(range.first->first).second) continue;
++    for (auto it = range.first; it != range.second; ++it) result.facet_faces.push_back(*it);
 +  }
-+  result.resident=state.ResidentBytes();result.work=budget.work;result.peak=budget.peak_bytes;
++  result.resident = state.ResidentBytes();
++  result.work = budget.work;
++  result.peak = budget.peak_bytes;
 +  return result;
 +}
 +
 +// Decisions of all edges, decided in `parts` contiguous blocks as the ranks would, concatenated in order.
-+MobilityEdgeDecisions Prep1Blocks(const MappedFacetReference& geometry,double angle,int parts) {
++MobilityEdgeDecisions Prep1Blocks(const MappedFacetReference& geometry, double angle, int parts) {
 +  MobilityEdgeDecisions all;
-+  for(int r=0;r<parts;++r) {
-+    const PreparationRanks owner{{},r,parts};const auto block=owner.Block(geometry.MobilityEdgeCount());
-+    const auto part=geometry.DecideMobilityEdges(angle,block.first,block.second);
++  for (int r = 0; r < parts; ++r) {
++    const PreparationRanks owner{{}, r, parts};
++    const auto block = owner.Block(geometry.MobilityEdgeCount());
++    const auto part = geometry.DecideMobilityEdges(angle, block.first, block.second);
 +    REQUIRE_FALSE(part.failed);
-+    all.protect.insert(all.protect.end(),part.protect.begin(),part.protect.end());
-+    all.units.insert(all.units.end(),part.units.begin(),part.units.end());
++    all.protect.insert(all.protect.end(), part.protect.begin(), part.protect.end());
++    all.units.insert(all.units.end(), part.units.begin(), part.units.end());
 +  }
 +  return all;
 +}
 +PreparationRanks Prep1World() {
-+  const auto comm=SU2_MPI::GetComm();
-+  return {comm,CPassiveComm::Rank(comm),CPassiveComm::Size(comm)};
++  const auto comm = SU2_MPI::GetComm();
++  return {comm, CPassiveComm::Rank(comm), CPassiveComm::Size(comm)};
 +}
 +// The shared edge decisions of the fixture, with the window of WithMobilityPolicy(caller 0, ceiling SIZE_MAX).
-+std::optional<MobilityEdgeDecisions> Prep1Edges(const Prep1State& fixture,const AtlasBudget& budget,
++std::optional<MobilityEdgeDecisions> Prep1Edges(const Prep1State& fixture, const AtlasBudget& budget,
 +                                                const PreparationRanks& ranks) {
-+  const auto live=transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(),fixture.state->ResidentBytes());
-+  return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry,60,budget,live,SIZE_MAX,ranks);
++  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
++  return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, SIZE_MAX, ranks);
 +}
++// The inputs of the agreement for this fixture (roles of the fixture, no marker tolerance table).
++SU2Native3D::PreparationInputs Prep1Inputs(const Prep1State& fixture, double angle, double tolerance) {
++  return SU2Native3D::PreparationInputsOf(*fixture.fixture.geometry, angle, tolerance, fixture.roles, nullptr);
++}
++// The ranks agree to share only where the floating-point environment is complete (x86-64; Codex PREP1 pass 2,
++// blocker 3); the same condition as the production switch.
++#if defined(__x86_64__) && defined(__SSE2__) && (defined(__GNUC__) || defined(__clang__))
++constexpr bool kPrep1Shares = true;
++#else
++constexpr bool kPrep1Shares = false;
++#endif
++// The policy memo answers only where the environment is complete (the same switch).
++constexpr size_t kPrep1Memo = kPrep1Shares ? 1 : 0;
 +// The x87 control word (precision and rounding control of `long double`), where the platform has one.
 +#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
-+constexpr bool kPrep1X87=true;
-+unsigned short Prep1X87(){unsigned short word=0;__asm__ __volatile__("fnstcw %0":"=m"(word));return word;}
-+void Prep1SetX87(unsigned short word){__asm__ __volatile__("fldcw %0"::"m"(word));}
++constexpr bool kPrep1X87 = true;
++unsigned short Prep1X87() {
++  unsigned short word = 0;
++  __asm__ __volatile__("fnstcw %0" : "=m"(word));
++  return word;
++}
++void Prep1SetX87(unsigned short word) { __asm__ __volatile__("fldcw %0" ::"m"(word)); }
 +#else
-+constexpr bool kPrep1X87=false;
-+unsigned short Prep1X87(){return 0;}
-+void Prep1SetX87(unsigned short){}
++constexpr bool kPrep1X87 = false;
++unsigned short Prep1X87() { return 0; }
++void Prep1SetX87(unsigned short) {}
 +#endif
 +// The x87 control word with 53-bit (double) precision instead of the current precision control.
-+unsigned short Prep1DoublePrecision(unsigned short word){return (unsigned short)((word&~0x0300u)|0x0200u);}
++unsigned short Prep1DoublePrecision(unsigned short word) { return (unsigned short)((word & ~0x0300u) | 0x0200u); }
 +}  // namespace
 +
 +TEST_CASE("PREP1 replayed edge decisions give the serial policy, work and failures", "[NativePrep1]") {
 +  Prep1State fixture;
-+  auto serial_budget=GeometryAtlasBudget();
-+  const auto serial=fixture.state->WithMobilityPolicy(60,fixture.roles,serial_budget);
-+  const auto expected=Prep1Observe(*serial,serial_budget);
-+  REQUIRE(fixture.fixture.geometry->MobilityEdgeCount()>4);
-+  for(const int parts:{1,2,3,4,7}) {
-+    INFO("parts="<<parts);
-+    const auto decided=Prep1Blocks(*fixture.fixture.geometry,60,parts);
-+    REQUIRE(decided.protect.size()==fixture.fixture.geometry->MobilityEdgeCount());
-+    auto budget=GeometryAtlasBudget();
-+    const auto replayed=fixture.state->WithMobilityPolicy(60,fixture.roles,budget,SIZE_MAX,0,&decided);
-+    CHECK(Prep1Observe(*replayed,budget)==expected);
++  auto serial_budget = GeometryAtlasBudget();
++  const auto serial = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
++  const auto expected = Prep1Observe(*serial, serial_budget);
++  REQUIRE(fixture.fixture.geometry->MobilityEdgeCount() > 4);
++  for (const int parts : {1, 2, 3, 4, 7}) {
++    INFO("parts=" << parts);
++    const auto decided = Prep1Blocks(*fixture.fixture.geometry, 60, parts);
++    REQUIRE(decided.protect.size() == fixture.fixture.geometry->MobilityEdgeCount());
++    auto budget = GeometryAtlasBudget();
++    const auto replayed = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, &decided);
++    CHECK(Prep1Observe(*replayed, budget) == expected);
 +  }
-+  const auto decided=Prep1Blocks(*fixture.fixture.geometry,60,3);
++  const auto decided = Prep1Blocks(*fixture.fixture.geometry, 60, 3);
 +  // Work exhaustion stops the replay at the same charge and with the same reason as the serial loop.
-+  const size_t full=serial_budget.work-GeometryAtlasBudget().work;
-+  for(const size_t short_by:{size_t(1),full/2}) {
-+    auto serial_short=GeometryAtlasBudget();serial_short.maximum_work=serial_short.work+full-short_by;
-+    auto replay_short=serial_short;
-+    MobilityPolicy a,b;std::string serial_reason,replay_reason;
-+    CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60,fixture.roles,a,serial_short,serial_reason));
-+    CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60,fixture.roles,b,replay_short,replay_reason,&decided));
-+    CHECK(replay_reason==serial_reason);
-+    CHECK(replay_short.work==serial_short.work);
-+    CHECK(replay_short.work_exhausted==serial_short.work_exhausted);
++  const size_t full = serial_budget.work - GeometryAtlasBudget().work;
++  for (const size_t short_by : {size_t(1), full / 2}) {
++    auto serial_short = GeometryAtlasBudget();
++    serial_short.maximum_work = serial_short.work + full - short_by;
++    auto replay_short = serial_short;
++    MobilityPolicy a, b;
++    std::string serial_reason, replay_reason;
++    CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, a, serial_short, serial_reason));
++    CHECK_FALSE(
++        fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, b, replay_short, replay_reason, &decided));
++    CHECK(replay_reason == serial_reason);
++    CHECK(replay_short.work == serial_short.work);
++    CHECK(replay_short.work_exhausted == serial_short.work_exhausted);
 +  }
 +  // A recorded failure is thrown at its edge after its own charges.
-+  auto failing=decided;const size_t at=failing.protect.size()/2;
-+  size_t before=0;for(size_t e=0;e<at;++e)before+=failing.units[e];
-+  failing.protect.resize(at);failing.units.resize(at);failing.failed=true;failing.failed_units=2;
-+  failing.message="PREP1 recorded edge failure.";
-+  auto budget=GeometryAtlasBudget();const size_t start=budget.work;MobilityPolicy policy;std::string reason;
-+  CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60,fixture.roles,policy,budget,reason,&failing));
-+  CHECK(reason==failing.message);
-+  CHECK(budget.work-start==before+2);
++  auto failing = decided;
++  const size_t at = failing.protect.size() / 2;
++  size_t before = 0;
++  for (size_t e = 0; e < at; ++e) before += failing.units[e];
++  failing.protect.resize(at);
++  failing.units.resize(at);
++  failing.failed = true;
++  failing.failed_units = 2;
++  failing.message = "PREP1 recorded edge failure.";
++  auto budget = GeometryAtlasBudget();
++  const size_t start = budget.work;
++  MobilityPolicy policy;
++  std::string reason;
++  CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, policy, budget, reason, &failing));
++  CHECK(reason == failing.message);
++  CHECK(budget.work - start == before + 2);
 +}
 +
 +TEST_CASE("PREP1 policy inputs compare bitwise", "[NativePrep1]") {
-+  CurvedAtlasFixture first,same,other(0,.031);
++  CurvedAtlasFixture first, same, other(0, .031);
 +  CHECK(first.geometry->SameMobilityInputs(*first.geometry));
 +  CHECK(first.geometry->SameMobilityInputs(*same.geometry));
 +  CHECK_FALSE(first.geometry->SameMobilityInputs(*other.geometry));
@@ -1195,59 +1589,62 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +
 +TEST_CASE("PREP1 the output validation decode reuses the recorded policy", "[NativePrep1]") {
 +  using namespace SU2Native3D;
-+  Prep1State fixture;auto budget=GeometryAtlasBudget();
-+  auto state=fixture.state->WithMobilityPolicy(60,fixture.roles,budget);
-+  state=state->WithEntityGeometry(.1,budget);
++  Prep1State fixture;
++  auto budget = GeometryAtlasBudget();
++  auto state = fixture.state->WithMobilityPolicy(60, fixture.roles, budget);
++  state = state->WithEntityGeometry(.1, budget);
 +  ReferenceState archive;
-+  archive.original=PlanarReference::WithParameters(fixture.fixture.definition,state);
-+  archive.facets=fixture.fixture.facets;archive.marker_names={"body"};
-+  const size_t before=MobilityPolicyReplays();
-+  const auto encoded=EncodeReference(archive);
-+  REQUIRE(encoded.find("SU2_NATIVE_REFERENCE_3D 9\n")==0);
++  archive.original = PlanarReference::WithParameters(fixture.fixture.definition, state);
++  archive.facets = fixture.fixture.facets;
++  archive.marker_names = {"body"};
++  const size_t before = MobilityPolicyReplays();
++  const auto encoded = EncodeReference(archive);
++  REQUIRE(encoded.find("SU2_NATIVE_REFERENCE_3D 9\n") == 0);
 +  // The validation decode inside EncodeReference builds a new authority with the same inputs: one memo answer.
-+  CHECK(MobilityPolicyReplays()==before+1);
++  CHECK(MobilityPolicyReplays() == before + kPrep1Memo);
 +  // A plain decode has no source authority: it builds the policy (no memo answer), with the same bytes.
-+  const auto decoded=DecodeReference(encoded);
-+  CHECK(MobilityPolicyReplays()==before+1);
-+  CHECK(EncodeReference(decoded)==encoded);
-+  CHECK(MobilityPolicyReplays()==before+2);
++  const auto decoded = DecodeReference(encoded);
++  CHECK(MobilityPolicyReplays() == before + kPrep1Memo);
++  CHECK(EncodeReference(decoded) == encoded);
++  CHECK(MobilityPolicyReplays() == before + 2 * kPrep1Memo);
 +}
 +
 +TEST_CASE("PREP1 shared preparation equals the serial preparation", "[NativePrep1MPI]") {
-+  const auto ranks=Prep1World();
++  const auto ranks = Prep1World();
 +  Prep1State fixture;
-+  auto serial_budget=GeometryAtlasBudget();
-+  const auto serial_policy=fixture.state->WithMobilityPolicy(60,fixture.roles,serial_budget);
-+  const auto policy_expected=Prep1Observe(*serial_policy,serial_budget);
-+  const auto serial=serial_policy->WithEntityGeometry(.1,serial_budget);
-+  const auto expected=Prep1Observe(*serial,serial_budget);
++  auto serial_budget = GeometryAtlasBudget();
++  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
++  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
++  const auto serial = serial_policy->WithEntityGeometry(.1, serial_budget);
++  const auto expected = Prep1Observe(*serial, serial_budget);
 +
-+  CHECK(SU2Native3D::AgreedPreparation(2,ranks)==2);
-+  CHECK(SU2Native3D::AgreedPreparation(ranks.rank==0?1:2,ranks)==(ranks.Shared()?0:1));
++  const auto inputs = Prep1Inputs(fixture, 60, .1);
++  CHECK(SU2Native3D::AgreedPreparation(2, inputs, ranks) == (ranks.Shared() && !kPrep1Shares ? 0 : 2));
++  CHECK(SU2Native3D::AgreedPreparation(ranks.rank == 0 ? 1 : 2, inputs, ranks) == (ranks.Shared() ? 0 : 1));
 +
-+  auto budget=GeometryAtlasBudget();
-+  const auto decided=Prep1Edges(fixture,budget,ranks);
++  auto budget = GeometryAtlasBudget();
++  const auto decided = Prep1Edges(fixture, budget, ranks);
 +  REQUIRE(decided);
 +  CHECK_FALSE(decided->failed);
-+  const auto policy=fixture.state->WithMobilityPolicy(60,fixture.roles,budget,SIZE_MAX,0,&*decided);
-+  CHECK(Prep1Observe(*policy,budget)==policy_expected);
-+  const size_t assembled=SU2Native3D::SharedEntityAssemblies();
-+  const auto shared=policy->WithEntityGeometry(.1,budget,SIZE_MAX,0,&ranks);
-+  CHECK(Prep1Observe(*shared,budget)==expected);
-+  CHECK(SU2Native3D::SharedEntityAssemblies()==assembled+(ranks.Shared()?1:0));
++  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, &*decided);
++  CHECK(Prep1Observe(*policy, budget) == policy_expected);
++  const size_t assembled = SU2Native3D::SharedEntityAssemblies();
++  const auto shared = policy->WithEntityGeometry(.1, budget, SIZE_MAX, 0, &ranks);
++  CHECK(Prep1Observe(*shared, budget) == expected);
++  CHECK(SU2Native3D::SharedEntityAssemblies() == assembled + (ranks.Shared() ? 1 : 0));
 +
 +  // A rank without a state to prepare: the others prepare alone, with the serial result.
-+  if(ranks.Shared()) {
-+    auto policy_budget=GeometryAtlasBudget();
-+    const auto again=fixture.state->WithMobilityPolicy(60,fixture.roles,policy_budget);
-+    const size_t before=SU2Native3D::SharedEntityAssemblies();
-+    if(ranks.rank==0) {
++  if (ranks.Shared()) {
++    auto policy_budget = GeometryAtlasBudget();
++    const auto again = fixture.state->WithMobilityPolicy(60, fixture.roles, policy_budget);
++    const size_t before = SU2Native3D::SharedEntityAssemblies();
++    if (ranks.rank == 0) {
 +      SU2Native3D::AbsentFromSharedEntityGeometry(ranks);
 +    } else {
-+      const auto alone=again->WithEntityGeometry(.1,policy_budget,SIZE_MAX,0,&ranks);
-+      CHECK(Prep1Observe(*alone,policy_budget)==expected);
++      const auto alone = again->WithEntityGeometry(.1, policy_budget, SIZE_MAX, 0, &ranks);
++      CHECK(Prep1Observe(*alone, policy_budget) == expected);
 +    }
-+    CHECK(SU2Native3D::SharedEntityAssemblies()==before);
++    CHECK(SU2Native3D::SharedEntityAssemblies() == before);
 +  }
 +}
 +
@@ -1255,111 +1652,205 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +// the serial path of that step; no rank waits in a collective that another rank does not reach.
 +TEST_CASE("PREP1 a failing rank makes every rank prepare alone", "[NativePrep1MPI]") {
 +  using SU2Native3D::PreparationFault;
-+  const auto ranks=Prep1World();
-+  if(!ranks.Shared()){SUCCEED("one rank: no shared step");return;}
++  const auto ranks = Prep1World();
++  if (!ranks.Shared()) {
++    SUCCEED("one rank: no shared step");
++    return;
++  }
 +  Prep1State fixture;
-+  auto serial_budget=GeometryAtlasBudget();
-+  const auto serial_policy=fixture.state->WithMobilityPolicy(60,fixture.roles,serial_budget);
-+  const auto policy_expected=Prep1Observe(*serial_policy,serial_budget);
-+  const auto expected=Prep1Observe(*serial_policy->WithEntityGeometry(.1,serial_budget),serial_budget);
-+  for(const auto point:{PreparationFault::EdgeBlock,PreparationFault::EdgeBuffers,PreparationFault::EdgeAssembly,
-+                        PreparationFault::EntityBlock,PreparationFault::EntityBuffers,PreparationFault::EntityAssembly}) {
-+    INFO("fault point "<<int(point)<<" on rank "<<ranks.size-1);
-+    const bool edge_fault=point==PreparationFault::EdgeBlock||point==PreparationFault::EdgeBuffers||
-+                          point==PreparationFault::EdgeAssembly;
-+    SU2Native3D::InjectPreparationFault(point,ranks.size-1);
-+    auto budget=GeometryAtlasBudget();
-+    const auto decided=Prep1Edges(fixture,budget,ranks);
-+    CHECK(bool(decided)==!edge_fault);
-+    const auto policy=fixture.state->WithMobilityPolicy(60,fixture.roles,budget,SIZE_MAX,0,decided?&*decided:nullptr);
-+    CHECK(Prep1Observe(*policy,budget)==policy_expected);
-+    const size_t before=SU2Native3D::SharedEntityAssemblies();
-+    const auto prepared=policy->WithEntityGeometry(.1,budget,SIZE_MAX,0,&ranks);
-+    SU2Native3D::InjectPreparationFault(PreparationFault::None,-1);
-+    CHECK(Prep1Observe(*prepared,budget)==expected);
-+    CHECK(SU2Native3D::SharedEntityAssemblies()==before+(edge_fault?1:0));
++  auto serial_budget = GeometryAtlasBudget();
++  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
++  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
++  const auto expected = Prep1Observe(*serial_policy->WithEntityGeometry(.1, serial_budget), serial_budget);
++  for (const auto point :
++       {PreparationFault::EdgeBlock, PreparationFault::EdgeBuffers, PreparationFault::EdgeAssembly,
++        PreparationFault::EntityBlock, PreparationFault::EntityBuffers, PreparationFault::EntityAssembly}) {
++    INFO("fault point " << int(point) << " on rank " << ranks.size - 1);
++    const bool edge_fault = point == PreparationFault::EdgeBlock || point == PreparationFault::EdgeBuffers ||
++                            point == PreparationFault::EdgeAssembly;
++    SU2Native3D::InjectPreparationFault(point, ranks.size - 1);
++    auto budget = GeometryAtlasBudget();
++    const auto decided = Prep1Edges(fixture, budget, ranks);
++    CHECK(bool(decided) == !edge_fault);
++    const auto policy =
++        fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, decided ? &*decided : nullptr);
++    CHECK(Prep1Observe(*policy, budget) == policy_expected);
++    const size_t before = SU2Native3D::SharedEntityAssemblies();
++    const auto prepared = policy->WithEntityGeometry(.1, budget, SIZE_MAX, 0, &ranks);
++    SU2Native3D::InjectPreparationFault(PreparationFault::None, -1);
++    CHECK(Prep1Observe(*prepared, budget) == expected);
++    CHECK(SU2Native3D::SharedEntityAssemblies() == before + (edge_fault ? 1 : 0));
 +  }
 +}
 +
 +// Rev 2 (Codex PREP1 pass 1, blocker 2): a rank whose budget window cannot take the transport makes every rank work
 +// alone, with the serial result.
 +TEST_CASE("PREP1 a transport that does not fit one rank's window is not shared", "[NativePrep1MPI]") {
-+  const auto ranks=Prep1World();
-+  if(!ranks.Shared()){SUCCEED("one rank: no shared step");return;}
++  const auto ranks = Prep1World();
++  if (!ranks.Shared()) {
++    SUCCEED("one rank: no shared step");
++    return;
++  }
 +  Prep1State fixture;
-+  auto serial_budget=GeometryAtlasBudget();
-+  const auto serial_policy=fixture.state->WithMobilityPolicy(60,fixture.roles,serial_budget);
-+  const auto expected=Prep1Observe(*serial_policy->WithEntityGeometry(.1,serial_budget),serial_budget);
-+  // The last rank's window: the live bytes of the edge step leave no room above the policy storage.
-+  auto budget=GeometryAtlasBudget();
-+  const auto live=transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(),fixture.state->ResidentBytes());
-+  const size_t ceiling=ranks.rank==ranks.size-1?
-+      transfer_memory::Add(live,fixture.fixture.geometry->MobilityPolicyStorageBytes()):SIZE_MAX;
-+  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry,60,budget,live,ceiling,ranks));
++  auto serial_budget = GeometryAtlasBudget();
++  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
++  const auto expected = Prep1Observe(*serial_policy->WithEntityGeometry(.1, serial_budget), serial_budget);
++  // The last rank's window: the live bytes of the edge step leave no room above the policy storage. Since rev 3 the
++  // refusal comes at the first admission that fails, the local record's (Codex PREP1 pass 2, blocker 1) or the
++  // transport's; either makes every rank work alone.
++  auto budget = GeometryAtlasBudget();
++  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
++  const size_t ceiling = ranks.rank == ranks.size - 1
++                             ? transfer_memory::Add(live, fixture.fixture.geometry->MobilityPolicyStorageBytes())
++                             : SIZE_MAX;
++  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
 +  // The entity step: the last rank's ceiling is its live bytes, so its window has no room for the transport. That
 +  // rank gives what its serial body gives (the serial result, or the serial refusal); every other rank prepares
 +  // alone, with the serial result.
-+  auto policy_budget=GeometryAtlasBudget();
-+  const auto policy=fixture.state->WithMobilityPolicy(60,fixture.roles,policy_budget);
-+  const auto entity_live=transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(),
-+                                              transfer_memory::Mul(policy->ResidentBytes(),3));
-+  const size_t before=SU2Native3D::SharedEntityAssemblies();
-+  if(ranks.rank==ranks.size-1) {
++  auto policy_budget = GeometryAtlasBudget();
++  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, policy_budget);
++  const auto entity_live =
++      transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), transfer_memory::Mul(policy->ResidentBytes(), 3));
++  const size_t before = SU2Native3D::SharedEntityAssemblies();
++  if (ranks.rank == ranks.size - 1) {
 +    try {
-+      const auto prepared=policy->WithEntityGeometry(.1,policy_budget,entity_live,0,&ranks);
-+      CHECK(Prep1Observe(*prepared,policy_budget)==expected);
-+    } catch(const std::exception& error) {
-+      SUCCEED("serial refusal: "<<error.what());
++      const auto prepared = policy->WithEntityGeometry(.1, policy_budget, entity_live, 0, &ranks);
++      CHECK(Prep1Observe(*prepared, policy_budget) == expected);
++    } catch (const std::exception& error) {
++      SUCCEED("serial refusal: " << error.what());
 +    }
 +  } else {
-+    const auto prepared=policy->WithEntityGeometry(.1,policy_budget,SIZE_MAX,0,&ranks);
-+    CHECK(Prep1Observe(*prepared,policy_budget)==expected);
++    const auto prepared = policy->WithEntityGeometry(.1, policy_budget, SIZE_MAX, 0, &ranks);
++    CHECK(Prep1Observe(*prepared, policy_budget) == expected);
 +  }
-+  CHECK(SU2Native3D::SharedEntityAssemblies()==before);
++  CHECK(SU2Native3D::SharedEntityAssemblies() == before);
 +}
 +
 +// Rev 2 (Codex PREP1 pass 1, blocker 3): another x87 precision control on one rank selects the serial work.
 +TEST_CASE("PREP1 another x87 control word on one rank selects the serial work", "[NativePrep1MPI]") {
-+  const auto ranks=Prep1World();
-+  if(!kPrep1X87||!ranks.Shared()){SUCCEED("no x87 control word or one rank");return;}
++  const auto ranks = Prep1World();
++  if (!kPrep1X87 || !ranks.Shared()) {
++    SUCCEED("no x87 control word or one rank");
++    return;
++  }
 +  Prep1State fixture;
-+  auto policy_budget=GeometryAtlasBudget();
-+  const auto policy=fixture.state->WithMobilityPolicy(60,fixture.roles,policy_budget);
-+  const unsigned short saved=Prep1X87();
-+  if(ranks.rank==ranks.size-1)Prep1SetX87(Prep1DoublePrecision(saved));
-+  auto edge_budget=GeometryAtlasBudget();
-+  const auto decided=Prep1Edges(fixture,edge_budget,ranks);
-+  const size_t before=SU2Native3D::SharedEntityAssemblies();
++  auto policy_budget = GeometryAtlasBudget();
++  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, policy_budget);
++  const unsigned short saved = Prep1X87();
++  if (ranks.rank == ranks.size - 1) Prep1SetX87(Prep1DoublePrecision(saved));
++  auto edge_budget = GeometryAtlasBudget();
++  const auto decided = Prep1Edges(fixture, edge_budget, ranks);
++  const size_t before = SU2Native3D::SharedEntityAssemblies();
 +  try {
-+    auto budget=policy_budget;policy->WithEntityGeometry(.1,budget,SIZE_MAX,0,&ranks);
-+  } catch(const std::exception&) {
++    auto budget = policy_budget;
++    policy->WithEntityGeometry(.1, budget, SIZE_MAX, 0, &ranks);
++  } catch (const std::exception&) {
 +    // A serial failure under the other precision is not this test's subject; every rank left the shared step.
 +  }
 +  Prep1SetX87(saved);
 +  CHECK_FALSE(decided);
-+  CHECK(SU2Native3D::SharedEntityAssemblies()==before);
++  CHECK(SU2Native3D::SharedEntityAssemblies() == before);
++}
++
++// Codex PREP1 pass 2, blocker 2: another feature angle or geometry tolerance on one rank selects the serial work.
++TEST_CASE("PREP1 another angle or tolerance on one rank selects the serial work", "[NativePrep1MPI]") {
++  const auto ranks = Prep1World();
++  if (!ranks.Shared()) {
++    SUCCEED("one rank: no shared step");
++    return;
++  }
++  Prep1State fixture;
++  const bool last = ranks.rank == ranks.size - 1;
++  const double angle = last ? 61 : 60, tolerance = last ? .2 : .1;
++  // The agreement: the same code with another angle, or another tolerance, is not shared.
++  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, angle, .1), ranks) == 0);
++  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, tolerance), ranks) == 0);
++  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, .1), ranks) == (kPrep1Shares ? 2 : 0));
++  // The edge records: the last rank decides its block with another angle; no rank assembles the decisions.
++  auto budget = GeometryAtlasBudget();
++  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
++  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, angle, budget, live, SIZE_MAX, ranks));
++  // The entity records: the last rank prepares with another tolerance; every rank gives its serial result.
++  auto policy_budget = GeometryAtlasBudget();
++  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, policy_budget);
++  auto serial_budget = policy_budget;
++  const auto expected = Prep1Observe(*policy->WithEntityGeometry(tolerance, serial_budget), serial_budget);
++  const size_t before = SU2Native3D::SharedEntityAssemblies();
++  const auto prepared = policy->WithEntityGeometry(tolerance, policy_budget, SIZE_MAX, 0, &ranks);
++  CHECK(Prep1Observe(*prepared, policy_budget) == expected);
++  CHECK(SU2Native3D::SharedEntityAssemblies() == before);
++}
++
++// Codex PREP1 pass 2, blocker 1: a rank whose local record does not fit its window refuses before the work.
++TEST_CASE("PREP1 a local record that does not fit one rank's window is refused before the work", "[NativePrep1MPI]") {
++  const auto ranks = Prep1World();
++  if (!ranks.Shared()) {
++    SUCCEED("one rank: no shared step");
++    return;
++  }
++  Prep1State fixture;
++  const bool last = ranks.rank == ranks.size - 1;
++  // Edge step: one byte above the policy storage, below any record.
++  auto budget = GeometryAtlasBudget();
++  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
++  const size_t ceiling =
++      last ? transfer_memory::Add(live, fixture.fixture.geometry->MobilityPolicyStorageBytes(), 1) : SIZE_MAX;
++  size_t refusals = SU2Native3D::PreparationStagingRefusals();
++  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
++  CHECK(SU2Native3D::PreparationStagingRefusals() == refusals + (last ? 1 : 0));
++  // Entity step: one byte above the live bytes of the step, below the record head.
++  auto policy_budget = GeometryAtlasBudget();
++  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, policy_budget);
++  auto serial_budget = policy_budget;
++  const auto expected = Prep1Observe(*policy->WithEntityGeometry(.1, serial_budget), serial_budget);
++  const auto entity_live =
++      transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), transfer_memory::Mul(policy->ResidentBytes(), 3));
++  const size_t assembled = SU2Native3D::SharedEntityAssemblies();
++  refusals = SU2Native3D::PreparationStagingRefusals();
++  if (last) {
++    try {
++      const auto prepared = policy->WithEntityGeometry(.1, policy_budget, entity_live + 1, 0, &ranks);
++      CHECK(Prep1Observe(*prepared, policy_budget) == expected);
++    } catch (const std::exception& error) {
++      SUCCEED("serial refusal: " << error.what());
++    }
++  } else {
++    const auto prepared = policy->WithEntityGeometry(.1, policy_budget, SIZE_MAX, 0, &ranks);
++    CHECK(Prep1Observe(*prepared, policy_budget) == expected);
++  }
++  CHECK(SU2Native3D::PreparationStagingRefusals() == refusals + (last ? 1 : 0));
++  CHECK(SU2Native3D::SharedEntityAssemblies() == assembled);
 +}
 +
 +TEST_CASE("PREP1 the policy memo key holds the x87 control word", "[NativePrep1]") {
 +  using namespace SU2Native3D;
-+  if(!kPrep1X87){SUCCEED("no x87 control word");return;}
-+  Prep1State fixture;auto budget=GeometryAtlasBudget();
-+  auto state=fixture.state->WithMobilityPolicy(60,fixture.roles,budget);
-+  state=state->WithEntityGeometry(.1,budget);
++  if (!kPrep1X87) {
++    SUCCEED("no x87 control word");
++    return;
++  }
++  Prep1State fixture;
++  auto budget = GeometryAtlasBudget();
++  auto state = fixture.state->WithMobilityPolicy(60, fixture.roles, budget);
++  state = state->WithEntityGeometry(.1, budget);
 +  ReferenceState archive;
-+  archive.original=PlanarReference::WithParameters(fixture.fixture.definition,state);
-+  archive.facets=fixture.fixture.facets;archive.marker_names={"body"};
-+  const unsigned short saved=Prep1X87();
-+  const size_t before=MobilityPolicyReplays();
++  archive.original = PlanarReference::WithParameters(fixture.fixture.definition, state);
++  archive.facets = fixture.fixture.facets;
++  archive.marker_names = {"body"};
++  const unsigned short saved = Prep1X87();
++  const size_t before = MobilityPolicyReplays();
 +  Prep1SetX87(Prep1DoublePrecision(saved));
-+  bool encoded=true;
-+  try{EncodeReference(archive);}catch(const std::exception&){encoded=false;}
++  bool encoded = true;
++  try {
++    EncodeReference(archive);
++  } catch (const std::exception&) {
++    encoded = false;
++  }
 +  Prep1SetX87(saved);
 +  CHECK(encoded);
 +  // The policy was recorded under the other control word: the validation decode builds it (no memo answer).
-+  CHECK(MobilityPolicyReplays()==before);
++  CHECK(MobilityPolicyReplays() == before);
 +  EncodeReference(archive);
-+  CHECK(MobilityPolicyReplays()==before+1);
++  CHECK(MobilityPolicyReplays() == before + 1);
 +}
 +
 +// Rev 2 (Codex PREP1 pass 1, blocker 4): a feature trace over three original edges of lengths 3/4, 1 and 1/4 (total
@@ -1368,51 +1859,84 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +// tight for the serial coverage.
 +TEST_CASE("PREP1 shared traces keep their resident bytes", "[NativePrep1]") {
 +  using namespace SU2Native3D;
-+  auto budget=GeometryAtlasBudget();std::string reason;
-+  const auto integer=[&](int64_t value){ExactRatio r;REQUIRE(ExactInteger(value,r,budget,reason));return r;};
-+  const auto divide=[&](const ExactRatio& a,const ExactRatio& b){ExactRatio r;REQUIRE(ExactDivide(a,b,r,budget,reason));return r;};
-+  const auto add=[&](const ExactRatio& a,const ExactRatio& b){ExactRatio r;REQUIRE(ExactAdd(a,b,r,budget,reason));return r;};
-+  const auto four=integer(4);
-+  const std::vector<ExactRatio> lengths{divide(integer(3),four),integer(1),divide(integer(1),four)};
-+  ExactRatio total=integer(0);for(const auto& length:lengths)total=add(total,length);
-+  const auto make_trace=[&](size_t reserve) {
-+    EdgeTrace trace;trace.pieces.reserve(reserve);ExactRatio accumulated=integer(0);
-+    for(size_t i=0;i<lengths.size();++i) {
-+      accumulated=add(accumulated,lengths[i]);
-+      TracePiece piece;piece.facet=Id(i);piece.first={integer(0),integer(0)};piece.last={divide(integer(1),integer(2)),integer(0)};
-+      piece.end=divide(accumulated,total);trace.pieces.push_back(std::move(piece));
++  auto budget = GeometryAtlasBudget();
++  std::string reason;
++  const auto integer = [&](int64_t value) {
++    ExactRatio r;
++    REQUIRE(ExactInteger(value, r, budget, reason));
++    return r;
++  };
++  const auto divide = [&](const ExactRatio& a, const ExactRatio& b) {
++    ExactRatio r;
++    REQUIRE(ExactDivide(a, b, r, budget, reason));
++    return r;
++  };
++  const auto add = [&](const ExactRatio& a, const ExactRatio& b) {
++    ExactRatio r;
++    REQUIRE(ExactAdd(a, b, r, budget, reason));
++    return r;
++  };
++  const auto four = integer(4);
++  const std::vector<ExactRatio> lengths{divide(integer(3), four), integer(1), divide(integer(1), four)};
++  ExactRatio total = integer(0);
++  for (const auto& length : lengths) total = add(total, length);
++  const auto make_trace = [&](size_t reserve) {
++    EdgeTrace trace;
++    trace.pieces.reserve(reserve);
++    ExactRatio accumulated = integer(0);
++    for (size_t i = 0; i < lengths.size(); ++i) {
++      accumulated = add(accumulated, lengths[i]);
++      TracePiece piece;
++      piece.facet = Id(i);
++      piece.first = {integer(0), integer(0)};
++      piece.last = {divide(integer(1), integer(2)), integer(0)};
++      piece.end = divide(accumulated, total);
++      trace.pieces.push_back(std::move(piece));
 +    }
 +    return trace;
 +  };
 +  BoundaryCoverage in;
-+  in.traces.emplace(Edge{1,2},make_trace(3));
-+  in.traces.emplace(Edge{2,5},make_trace(8));  // spare piece capacity
-+  const auto& first_end=in.traces.begin()->second.pieces.front().end;
-+  INFO("3/8 denominator: size "<<first_end.denominator.size()<<" capacity "<<first_end.denominator.capacity());
++  in.traces.emplace(Edge{1, 2}, make_trace(3));
++  in.traces.emplace(Edge{2, 5}, make_trace(8));  // spare piece capacity
++  const auto& first_end = in.traces.begin()->second.pieces.front().end;
++  INFO("3/8 denominator: size " << first_end.denominator.size() << " capacity " << first_end.denominator.capacity());
 +  BoundaryCoverage out;
-+  REQUIRE(RoundTripSharedTraces(in,out));
-+  REQUIRE(out.traces.size()==in.traces.size());
-+  for(const auto& row:in.traces)CHECK(EdgeTraceBytes(out.traces.at(row.first))==EdgeTraceBytes(row.second));
-+  CHECK(BoundaryCoverageBytes(out)==BoundaryCoverageBytes(in));
-+  CHECK(EncodeBoundaryAtlas(out,{})==EncodeBoundaryAtlas(in,{}));
++  REQUIRE(RoundTripSharedTraces(in, out));
++  REQUIRE(out.traces.size() == in.traces.size());
++  for (const auto& row : in.traces) CHECK(EdgeTraceBytes(out.traces.at(row.first)) == EdgeTraceBytes(row.second));
++  CHECK(BoundaryCoverageBytes(out) == BoundaryCoverageBytes(in));
++  CHECK(EncodeBoundaryAtlas(out, {}) == EncodeBoundaryAtlas(in, {}));
 +  // The tight admission of the atlas encoder decides the same for both. The encoder's first rule (caller + coverage
 +  // bytes + encoded size <= ceiling) is followed by the limits of its ratio-check budget, so the smallest admitting
 +  // ceiling is found by search (R3, scratch 2: the first rule alone is not tight): from the first rule's need, double
 +  // the step until `in` is encoded, then bisect. 0: encoded, 1: length_error, 2: another exception.
-+  const auto outcome=[](const BoundaryCoverage& coverage,size_t ceiling) {
-+    try{EncodeBoundaryAtlas(coverage,{},ceiling,0);return 0;}
-+    catch(const std::length_error&){return 1;}catch(const std::exception&){return 2;}
++  const auto outcome = [](const BoundaryCoverage& coverage, size_t ceiling) {
++    try {
++      EncodeBoundaryAtlas(coverage, {}, ceiling, 0);
++      return 0;
++    } catch (const std::length_error&) {
++      return 1;
++    } catch (const std::exception&) {
++      return 2;
++    }
 +  };
-+  const size_t first_rule=BoundaryCoverageBytes(in)+BoundaryAtlasBytes(in,{});
-+  REQUIRE(outcome(in,first_rule-1)!=0);
-+  size_t refused=first_rule-1,admitted=first_rule;
-+  for(size_t step=1;outcome(in,admitted)!=0;step*=2){REQUIRE(step<(size_t(1)<<40));refused=admitted;admitted=first_rule+step;}
-+  while(admitted-refused>1){const size_t middle=refused+(admitted-refused)/2;(outcome(in,middle)==0?admitted:refused)=middle;}
-+  INFO("smallest admitting ceiling "<<admitted<<" (first rule "<<first_rule<<")");
-+  CHECK(outcome(in,admitted)==0);
-+  CHECK(outcome(out,admitted)==0);
-+  CHECK(outcome(in,admitted-1)!=0);
-+  CHECK(outcome(out,admitted-1)==outcome(in,admitted-1));
++  const size_t first_rule = BoundaryCoverageBytes(in) + BoundaryAtlasBytes(in, {});
++  REQUIRE(outcome(in, first_rule - 1) != 0);
++  size_t refused = first_rule - 1, admitted = first_rule;
++  for (size_t step = 1; outcome(in, admitted) != 0; step *= 2) {
++    REQUIRE(step < (size_t(1) << 40));
++    refused = admitted;
++    admitted = first_rule + step;
++  }
++  while (admitted - refused > 1) {
++    const size_t middle = refused + (admitted - refused) / 2;
++    (outcome(in, middle) == 0 ? admitted : refused) = middle;
++  }
++  INFO("smallest admitting ceiling " << admitted << " (first rule " << first_rule << ")");
++  CHECK(outcome(in, admitted) == 0);
++  CHECK(outcome(out, admitted) == 0);
++  CHECK(outcome(in, admitted - 1) != 0);
++  CHECK(outcome(out, admitted - 1) == outcome(in, admitted - 1));
 +}
 +
 +// Hidden: the M6 sidecar (SU2_NATIVE_PREP1_REFERENCE; SU2_NATIVE_PREP1_ANGLE, SU2_NATIVE_PREP1_HAUSD). The shared
@@ -1420,53 +1944,58 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +// comparison needs equal roles in both preparations, not the roles of a configuration).
 +TEST_CASE("PREP1 shared M6 preparation equals the serial preparation", "[.][NativePrep1M6]") {
 +  using namespace SU2Native3D;
-+  const char* path=std::getenv("SU2_NATIVE_PREP1_REFERENCE");
++  const char* path = std::getenv("SU2_NATIVE_PREP1_REFERENCE");
 +  REQUIRE(path);
-+  const double angle=std::getenv("SU2_NATIVE_PREP1_ANGLE")?std::atof(std::getenv("SU2_NATIVE_PREP1_ANGLE")):60;
-+  const double hausd=std::getenv("SU2_NATIVE_PREP1_HAUSD")?std::atof(std::getenv("SU2_NATIVE_PREP1_HAUSD")):1e-4;
-+  const auto ranks=Prep1World();
-+  std::ifstream file(path,std::ios::binary);REQUIRE(file);
-+  const std::string text((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
-+  const auto reference=DecodeReference(text);
++  const double angle = std::getenv("SU2_NATIVE_PREP1_ANGLE") ? std::atof(std::getenv("SU2_NATIVE_PREP1_ANGLE")) : 60;
++  const double hausd = std::getenv("SU2_NATIVE_PREP1_HAUSD") ? std::atof(std::getenv("SU2_NATIVE_PREP1_HAUSD")) : 1e-4;
++  const auto ranks = Prep1World();
++  std::ifstream file(path, std::ios::binary);
++  REQUIRE(file);
++  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
++  const auto reference = DecodeReference(text);
 +  REQUIRE(reference.original->Parameters());
-+  const auto* accepted=reference.original->Parameters();
-+  std::map<int,int> roles;
-+  for(size_t m=0;m<reference.marker_names.size();++m) {
-+    std::string name=reference.marker_names[m];
-+    std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return char(std::tolower(c));});
-+    roles.emplace(int(m),name.find("sym")!=std::string::npos?0:2);
++  const auto* accepted = reference.original->Parameters();
++  std::map<int, int> roles;
++  for (size_t m = 0; m < reference.marker_names.size(); ++m) {
++    std::string name = reference.marker_names[m];
++    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
++    roles.emplace(int(m), name.find("sym") != std::string::npos ? 0 : 2);
 +  }
-+  const size_t ceiling=size_t(8)<<30;
-+  const auto make_budget=[&] {
-+    AtlasBudget budget;budget.maximum_bytes=ceiling;budget.caller_bytes=0;budget.maximum_integer_bits=ceiling*8;
-+    budget.maximum_work=(accepted->Geometry().Reference().Facets().size()+accepted->Surface().size())*
-+                        MappedFacetReference::ClearanceWork;
++  const size_t ceiling = size_t(8) << 30;
++  const auto make_budget = [&] {
++    AtlasBudget budget;
++    budget.maximum_bytes = ceiling;
++    budget.caller_bytes = 0;
++    budget.maximum_integer_bits = ceiling * 8;
++    budget.maximum_work = (accepted->Geometry().Reference().Facets().size() + accepted->Surface().size()) *
++                          MappedFacetReference::ClearanceWork;
 +    return budget;
 +  };
-+  const bool build=!accepted->Mobility().identity;
-+  const auto prepare=[&](AtlasBudget& budget,const PreparationRanks* shared) {
++  const bool build = !accepted->Mobility().identity;
++  const auto prepare = [&](AtlasBudget& budget, const PreparationRanks* shared) {
 +    std::optional<MobilityEdgeDecisions> decided;
-+    if(shared&&build) {
-+      const auto live=transfer_memory::Add(accepted->Geometry().ResidentBytes(),accepted->ResidentBytes());
-+      decided=SharedMobilityEdges(accepted->Geometry(),angle,budget,live,ceiling,*shared);
++    if (shared && build) {
++      const auto live = transfer_memory::Add(accepted->Geometry().ResidentBytes(), accepted->ResidentBytes());
++      decided = SharedMobilityEdges(accepted->Geometry(), angle, budget, live, ceiling, *shared);
 +    }
 +    std::shared_ptr<BoundaryParameterState> policy;
-+    if(build)policy=accepted->WithMobilityPolicy(angle,roles,budget,ceiling,0,decided?&*decided:nullptr);
-+    const auto* active=policy?policy.get():accepted;
-+    return active->WithEntityGeometry(hausd,budget,ceiling,policy?policy->ResidentBytes():0,shared);
++    if (build) policy = accepted->WithMobilityPolicy(angle, roles, budget, ceiling, 0, decided ? &*decided : nullptr);
++    const auto* active = policy ? policy.get() : accepted;
++    return active->WithEntityGeometry(hausd, budget, ceiling, policy ? policy->ResidentBytes() : 0, shared);
 +  };
-+  auto serial_budget=make_budget(),shared_budget=make_budget();
-+  const auto started=std::chrono::steady_clock::now();
-+  const auto serial=prepare(serial_budget,nullptr);
-+  const auto middle=std::chrono::steady_clock::now();
-+  const size_t assembled=SharedEntityAssemblies();
-+  const auto shared=prepare(shared_budget,&ranks);
-+  const auto finished=std::chrono::steady_clock::now();
-+  CHECK(Prep1Observe(*shared,shared_budget)==Prep1Observe(*serial,serial_budget));
-+  CHECK(SharedEntityAssemblies()==assembled+(ranks.Shared()?1:0));
-+  if(ranks.rank==0)
-+    std::cout<<"PREP1_M6 ranks="<<ranks.size<<" serial_s="<<std::chrono::duration<double>(middle-started).count()
-+             <<" shared_s="<<std::chrono::duration<double>(finished-middle).count()<<" work="<<serial_budget.work
-+             <<" protected_edges="<<serial->Mobility().features.size()<<" traces="<<serial->Coverage().traces.size()
-+             <<std::endl;
++  auto serial_budget = make_budget(), shared_budget = make_budget();
++  const auto started = std::chrono::steady_clock::now();
++  const auto serial = prepare(serial_budget, nullptr);
++  const auto middle = std::chrono::steady_clock::now();
++  const size_t assembled = SharedEntityAssemblies();
++  const auto shared = prepare(shared_budget, &ranks);
++  const auto finished = std::chrono::steady_clock::now();
++  CHECK(Prep1Observe(*shared, shared_budget) == Prep1Observe(*serial, serial_budget));
++  CHECK(SharedEntityAssemblies() == assembled + (ranks.Shared() ? 1 : 0));
++  if (ranks.rank == 0)
++    std::cout << "PREP1_M6 ranks=" << ranks.size
++              << " serial_s=" << std::chrono::duration<double>(middle - started).count()
++              << " shared_s=" << std::chrono::duration<double>(finished - middle).count()
++              << " work=" << serial_budget.work << " protected_edges=" << serial->Mobility().features.size()
++              << " traces=" << serial->Coverage().traces.size() << std::endl;
 +}
