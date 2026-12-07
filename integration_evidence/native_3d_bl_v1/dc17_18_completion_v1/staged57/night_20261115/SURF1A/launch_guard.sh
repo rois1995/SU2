@@ -19,7 +19,9 @@
 # Rev 5 (pass 4, blocker 6): a standalone CL13 launch takes the lock, then runs its controller and ranks in the unit
 # su2-surf1a-cl13-698[-repeat] (holder marker = its own PID) and waits for it; the strict query sees that unit.
 # Usage: source launch_guard.sh; guard_refuse_inside_unit; guard_lock; ...; guard_wait_units; <launch>
-GATED=('su2-*')
+# 2026-12-07: services only. A waiting timer (su2-writer-study.timer of the user's writer study) is not a job; when
+# its oneshot service runs, the service unit is live and gated.
+GATED=('su2-*.service')
 GUARD_LOCK=/run/user/$(id -u)/su2-surf1a-launch-guard.lock
 [ -d "/run/user/$(id -u)" ] || GUARD_LOCK=/tmp/su2-surf1a-launch-guard-$(id -u).lock
 GUARD_UNITS=
