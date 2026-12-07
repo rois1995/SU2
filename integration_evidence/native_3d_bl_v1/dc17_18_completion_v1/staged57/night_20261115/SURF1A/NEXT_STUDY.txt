@@ -1,0 +1,81 @@
+NEXT_STUDY - where the 28 hand-over geometry cells of the SURF1A cyl run are, and what blocks them. Read-only.
+2026-12-07. Author: Claude. No build, no run, no tree edit, no commit.
+Data: N/SURF1A/run_SC1 (scratch 10b, cyl, mesh a667a6c1e267; H 28, U 6438, S 2363), its six rank streams
+(rank_output/1/rank.<r>/stdout; long rows are wrapped by --timestamp-output and were re-joined), the H definition of
+N/GQA/analyse_gqa.py (geometry_bad of the first stage=length_collapse_exit row), N/GQA/NEAR_STUDY.txt, and the code
+(EngineSelectionCensus.cpp:540-572, CNativeLocalCore3DPass.cpp:267-296, CNativeLocalCore3DSurface.cpp:983-990,
+CNativeLocalCore3DSurfaceFlips.inc header, CNativeLocalCore3DMesh.cpp:348-357).
+
+======================================================================================================================
+1. WHERE THE 28 H CELLS ARE
+======================================================================================================================
+Ranks: rank 0 = 14, rank 1 = 6, rank 2 = 8; ranks 3, 4, 5 = 0. These are exactly the ranks that keep long surface
+edges (stage row unique_long_surface = 20 global; SURF1 long_after 10 / 4 / 6 on ranks 0 / 1 / 2).
+Surface or volume: SURFACE, by definition. geometry_bad counts cells with a physical face whose model deviation is
+above its tolerance (EngineSelectionCensus.cpp:554-572). No volume cell can be in H.
+LE / tip / TE: NOT printed. No row of this run gives the position of an H cell. Indirect evidence only, from the
+points that the core rows print per rank (LOCAL_SHORT surface ends, LOCAL_CAP, LOCAL_NEAR), classified with the M6
+planform (LE sweep 30 deg, TE sweep 15.8 deg, root chord 0.8059, semispan 1.1963; xi < 0.05 LE, > 0.95 TE, y > 1.19 tip):
+  rank 0: y 0.25 .. 0.89, all printed points on the LE (52 of 52), 5 caps on the LE  -> H 14 most likely inboard/mid LE
+  rank 1: y 0.44 .. 1.21, LE 16, TE 26, tip 8                                         -> H 6 not placeable
+  rank 2: y 1.03 .. 1.22, tip 32, LE 10, TE 4                                          -> H 8 most likely tip region
+Later census (quality_entry, after the engine's split stages, 24 geometry-bad cells on ranks 0/3/4/5 = 6/3/10/5):
+all on parameter-curve facets (authority type 6); excess over tolerance: 19 cells in 1x..10x, 5 cells in 0.1x..1x,
+none above 10x. No such histogram exists at the hand-over itself.
+Border: no surface edge of ranks 0-2 was left for a border reason in the last surface pass (left_border = 0 in pass 4)
+and no flip was refused border / end_border. 8 of the 20 refused flips are remote_gap (the flip wedge box meets a
+physical face of another rank): those 8 edges are near another rank's surface (rank 0: 3, rank 1: 2, rank 2: 3).
+Which H cells touch them is not printed.
+
+======================================================================================================================
+2. WHAT THE CELLS STILL CARRY (existing counters, sums over ranks)
+======================================================================================================================
+Long surface edges after the flips: 20 (rank 0: 10, rank 1: 4, rank 2: 6). SURF1 (pass 6): tried 37, flipped 17,
+refused 20; long_before 37 -> long_after 20; refused per rank 10 / 4 / 6 = long_after per rank, so each of the 20
+remaining long edges is exactly one refused flip.
+Flip refusals (20): LOCAL 12 = progress 3, topology 3, entity 3, bad 3; REMOTE 8 = remote_gap 8.
+  rank 0: progress 1, topology 2, entity 1, bad 3, remote_gap 3
+  rank 1: progress 1, topology 1, remote_gap 2
+  rank 2: progress 1, entity 2, remote_gap 3
+  (height 0, contact 0, orientation 0, oversize 0: the same as the ORD1 lab baseline, remote_gap 8.)
+Out-of-limit faces at the last surface pass (pass 4, distance step; passes 5-6 change no surface face):
+  left_distance 54 (28 / 16 / 10), all refused: near 36 (20 / 11 / 5), validity 14 (6 / 4 / 4), entity 4 (3 / 1 / 0).
+  metric floor (d_refused_metric) = 0 after pass 1 -> every "near" here is rule 2 (a child below the 0.7e-4
+  resolution), as in NEAR_STUDY for cyl. outward 0.
+PORT1 split rows (pass 6; long = metric length > LongEdge; CNativeLocalCore3DPass.cpp:284-295, first reason wins):
+  left physical 20 (10 / 4 / 6)  = the 20 long surface edges above; PORT1 never splits a physical edge (engine work)
+  left border   26 (12 / 2 / 1 / 8 / 3 on ranks 0/1/2/3/5) interior long edges whose ring touches the rank border
+  left blocked 324 (225 / 65 / 34) interior long edges whose ring has an unresolved point (MarkUnresolved: the end
+                    points of the long surface edges, 30 points after the flips = 16 / 6 / 8; border points stay marked)
+  left refused 520 (453 / 60 / 7) interior long edges with a closed, local, unblocked ring whose split was refused;
+                    the step's refusals are all spoke (size rule) 1295, positivity 0, other 0.
+  border, blocked and refused are VOLUME edges: they are U / S debt, not H. The 324 blocked edges wait for the same
+  20 long surface edges (same ranks, same proportions).
+
+======================================================================================================================
+3. ONE BLOCKING RULE PER H CELL
+======================================================================================================================
+The counters do NOT allow it. They are per-rank sums; the distance refusals count faces, H counts cells; the 17 flips
+change faces after pass 4; no row links a cell to its face's last refusal or to a long edge.
+What the counters do support, by group (face level, pass 4, 54 out-of-limit faces; H is a subset at the census
+tolerance):
+  A  near / rule 2 (thin child)       36 faces (67 %)   ranks 0 / 1 / 2: 20 / 11 / 5
+  B  validity (ring cell inverts)     14 faces (26 %)                    6 / 4 / 4
+  C  entity                            4 faces  (7 %)                    3 / 1 / 0
+Proportional estimate for the 28 H cells (NOT proven): A ~19, B ~7, C ~2.
+Separate axis, the 20 long surface edges (exact, one rule each): remote_gap 8, progress 3, topology 3, entity 3, bad 3.
+
+======================================================================================================================
+4. RANKING AND ONE CANDIDATE
+======================================================================================================================
+Ranking: A near (rule 2) > B validity > C entity. For the long edges: remote_gap 8 > progress = topology = entity = bad 3.
+Candidate for A, in 3 lines:
+  SURF1B: in the closure pass, give the flip sweep also the longest edge of each out-of-limit face whose distance
+  split was refused "near" on a sliver parent (near_flat), with the same 2-2 flip tests, so that the next distance
+  split sees a thick parent; the validity-refused chord edges (group B, NEAR_STUDY root) stay for a later item.
+Proof: the existing counters do NOT prove that A is the cause of the H cells. NEAR_STUDY found that on cyl most "near"
+faces are slivers made beside a chord edge refused for VALIDITY, so B may be the root. A print-only probe is needed
+first: one row per hand-over geometry-bad cell (rank, face centroid, LE/TE/tip, border flag, error / limit, own
+smallest altitude / resolution, the face's last distance-step refusal, whether an edge is one of the 20 long edges
+and its flip refusal). The GQC_P1 face rows and the GQA census (lab code, N/GQC and N/GQA staged code) already print
+most of these and can be the template.
