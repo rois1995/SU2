@@ -435,6 +435,8 @@ struct RecordWriter {
 
 // Tests only (PreparationStagingRefusals): local records that did not fit their window.
 std::atomic<size_t> staging_refusals{0};
+// Tests only (MobilityDecisionsAtCopy): policy state copies that started while gathered decisions were allocated.
+std::atomic<size_t> decisions_at_copy{0};
 // The local staging of the shared step (its decisions and its record) must fit the window before it is allocated; a
 // refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
 bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes);
@@ -638,8 +640,9 @@ std::optional<RecordWriter> EdgeBlockRecord(const MappedFacetReference& geometry
   const auto block = ranks.Block(geometry.MobilityEdgeCount());
   const size_t n = block.second - block.first;
   const size_t record = Add(StepSignature::kBytes, sizeof(uint64_t), Mul(n, 2));
-  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), Mul(n, 2), record)))
-    return std::nullopt;
+  // The decisions, the bisection scratch and the record (Codex PREP1 pass 4, blocker 1), beside the policy storage.
+  const size_t staging = Add(Mul(n, 2), MappedFacetReference::MobilityEdgeScratchBytes(), record);
+  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), staging))) return std::nullopt;
   const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
   if (decided.failed) return std::nullopt;
   RecordWriter out(record);
@@ -704,6 +707,7 @@ std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetRefere
 }
 
 size_t PreparationStagingRefusals() { return staging_refusals.load(); }
+size_t MobilityDecisionsAtCopy() { return decisions_at_copy.load(); }
 
 size_t MobilityPolicyReplays() {
   auto& memo = MobilityPolicyMemo();
@@ -1201,6 +1205,8 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
   const auto peak=transfer_memory::Add(live,PolicyBytes(policy),ResidentBytes());
   if(peak==SIZE_MAX||peak>ceiling)throw std::length_error("Boundary mobility policy copy exceeds storage admission.");
   reservation.peak_bytes=std::max(reservation.peak_bytes,peak);
+  // Tests only (MobilityDecisionsAtCopy; Codex PREP1 pass 4, blocker 2): decision arrays still allocated here.
+  if (decided && (decided->protect.capacity() || decided->units.capacity())) ++decisions_at_copy;
   auto migrated=std::make_shared<BoundaryParameterState>(*this);migrated->mobility=std::move(policy);return migrated;
 }
 bool BoundaryParameterState::ResolveCoverage(const SurfaceFace& face,FaceCoverage& out,AtlasBudget& budget,std::string& reason)const {

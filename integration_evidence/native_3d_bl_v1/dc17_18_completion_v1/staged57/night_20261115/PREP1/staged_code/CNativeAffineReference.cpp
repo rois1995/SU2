@@ -2080,15 +2080,23 @@ bool MappedFacetReference::PhysicalSupport(const SurfaceBinding& binding)const {
   std::set<Id> roots;ForFacets(binding,[&](Id id){roots.insert(Canonical(id));});return roots.size()>1;
 }
 namespace {
+/*! The pending intervals of one edge never exceed 65: each of at most 64 bisection steps takes one interval and adds
+ *  at most two, starting from one (Codex PREP1 pass 4, blocker 1). */
+constexpr size_t kMaxPendingRanges = 65;
 /*! One edge of the mobility policy: protected unless it has two sides with one marker whose normals stay within the
- *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step. */
+ *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step.
+ *  scratch (the shared block only): the pending intervals in a vector reserved once at kMaxPendingRanges, so the
+ *  bisection allocates nothing; without it (the serial loop) the intervals grow in a local vector as before. */
 template <class Charge>
 bool ProtectedEdge(const MappedFacetReference& geometry, SU2Native3D::Edge edge, const std::vector<Id>& incident,
-                   Range cosine, Charge charge) {
+                   Range cosine, Charge charge, std::vector<Range>* scratch = nullptr) {
   bool protect = incident.size() != 2;
   if (!protect) protect = geometry.Reference().Get(incident[0]).marker != geometry.Reference().Get(incident[1]).marker;
   if (!protect) {
-    std::vector<Range> pending{{0, 1}};
+    std::vector<Range> local;
+    auto& pending = scratch ? *scratch : local;
+    pending.clear();
+    pending.push_back({0, 1});
     size_t edge_work = 0;
     while (!pending.empty() && edge_work < 64) {
       charge();
@@ -2124,17 +2132,20 @@ bool SameBits(double a, double b) { return std::memcmp(&a, &b, sizeof(double)) =
 bool SameBits(Point a, Point b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
 
 }  // namespace
+size_t MappedFacetReference::MobilityEdgeScratchBytes() { return kMaxPendingRanges * sizeof(Range); }
 MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle, size_t first, size_t last) const {
   MobilityEdgeDecisions block;
   if (first > last || last > edges.size()) throw std::invalid_argument("Invalid mobility edge block.");
   block.protect.reserve(last - first);
   block.units.reserve(last - first);
+  std::vector<Range> pending;  // The bisection scratch of every edge of the block (MobilityEdgeScratchBytes).
+  pending.reserve(kMaxPendingRanges);
   size_t units = 0;
   try {
     const auto cosine = CosineDegrees(angle);
     for (size_t e = first; e < last; ++e) {
       units = 1;  // The loop's own charge before the edge.
-      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; });
+      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; }, &pending);
       block.protect.push_back(protect);
       block.units.push_back(uint8_t(units));
     }

@@ -1,6 +1,6 @@
 diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/include/adaptation/CNativeAffineReference.hpp
---- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 21:22:43.634034234 +0100
-+++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 21:22:43.635034233 +0100
+--- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 22:17:09.121213446 +0100
++++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 22:17:09.122213448 +0100
 @@ -5,6 +5,7 @@
   */
  #pragma once
@@ -47,7 +47,7 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
  inline int RoleKind(int role) { return role % 4; }
  inline int RoleClass(int role) { return role / 4; }
  inline bool MixedRoleClasses(const MobilityPolicy& policy) {
-@@ -308,8 +340,18 @@
+@@ -308,8 +340,20 @@
    bool CertifyEmbedding(const std::vector<CoveragePiece>& region,Point normal,AtlasBudget&,
                          std::string& reason)const;
    size_t MobilityPolicyStorageBytes() const;
@@ -59,6 +59,8 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
 +  /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
 +  MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
 +  size_t MobilityEdgeCount() const { return edges.size(); }
++  /*! PREP1 (Codex PREP1 pass 4, blocker 1): the bisection scratch that DecideMobilityEdges allocates once per block. */
++  static size_t MobilityEdgeScratchBytes();
 +  /*! PREP1: true when every input of BuildMobilityPolicy is bitwise equal in the two authorities, so that both give
 +   *  the same policy and the same work for the same angle, roles and floating-point environment. */
 +  bool SameMobilityInputs(const MappedFacetReference& other) const;
@@ -69,9 +71,9 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
    unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
    bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;
 diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
---- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 21:22:43.638034232 +0100
-+++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 21:22:43.638034232 +0100
-@@ -5,11 +5,61 @@
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 22:17:09.125213453 +0100
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 22:17:09.127213457 +0100
+@@ -5,11 +5,64 @@
   */
  #pragma once
  #include "CNativeAffineReference.hpp"
@@ -130,10 +132,13 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 +/*! Count of shared preparation steps in this process that a rank refused because its local record did not fit its
 + * window (Codex PREP1 pass 2, blocker 1; tests only, no decision reads it). */
 +size_t PreparationStagingRefusals();
++/*! Count of policy state copies in this process that started while the gathered edge decisions were still allocated
++ * (Codex PREP1 pass 4, blocker 2; tests only, no decision reads it). Production releases them before the copy. */
++size_t MobilityDecisionsAtCopy();
  struct ModelShareBound {
    double model_to_mesh = 0;
    bool outside = false;
-@@ -90,10 +140,15 @@
+@@ -90,10 +143,15 @@
      friend class BoundaryParameterState;
      const BoundaryParameterState* prepared_for=nullptr;
    };
@@ -152,7 +157,7 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    using EntityKey=std::tuple<Id,Id,int>;
    using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
    bool EntityGeometry()const{return geometry_tolerance>0;}
-@@ -146,8 +201,12 @@
+@@ -146,8 +204,12 @@
    uint64_t Revision()const{return revision;}
    std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
    /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
@@ -168,22 +173,30 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    size_t PayloadBytes()const;
    std::vector<char> Payload()const;
 diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
---- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 21:22:43.642034230 +0100
-+++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 21:22:43.643034229 +0100
-@@ -2079,11 +2079,158 @@
+--- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 22:17:09.132213465 +0100
++++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 22:17:09.133213467 +0100
+@@ -2079,11 +2079,169 @@
    CheckBinding(binding);if(!components)return binding.dimension<2;
    std::set<Id> roots;ForFacets(binding,[&](Id id){roots.insert(Canonical(id));});return roots.size()>1;
  }
 +namespace {
++/*! The pending intervals of one edge never exceed 65: each of at most 64 bisection steps takes one interval and adds
++ *  at most two, starting from one (Codex PREP1 pass 4, blocker 1). */
++constexpr size_t kMaxPendingRanges = 65;
 +/*! One edge of the mobility policy: protected unless it has two sides with one marker whose normals stay within the
-+ *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step. */
++ *  feature angle along the whole edge (interval bisection, at most 64 steps). charge() is called before each step.
++ *  scratch (the shared block only): the pending intervals in a vector reserved once at kMaxPendingRanges, so the
++ *  bisection allocates nothing; without it (the serial loop) the intervals grow in a local vector as before. */
 +template <class Charge>
 +bool ProtectedEdge(const MappedFacetReference& geometry, SU2Native3D::Edge edge, const std::vector<Id>& incident,
-+                   Range cosine, Charge charge) {
++                   Range cosine, Charge charge, std::vector<Range>* scratch = nullptr) {
 +  bool protect = incident.size() != 2;
 +  if (!protect) protect = geometry.Reference().Get(incident[0]).marker != geometry.Reference().Get(incident[1]).marker;
 +  if (!protect) {
-+    std::vector<Range> pending{{0, 1}};
++    std::vector<Range> local;
++    auto& pending = scratch ? *scratch : local;
++    pending.clear();
++    pending.push_back({0, 1});
 +    size_t edge_work = 0;
 +    while (!pending.empty() && edge_work < 64) {
 +      charge();
@@ -219,17 +232,20 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
 +bool SameBits(Point a, Point b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
 +
 +}  // namespace
++size_t MappedFacetReference::MobilityEdgeScratchBytes() { return kMaxPendingRanges * sizeof(Range); }
 +MobilityEdgeDecisions MappedFacetReference::DecideMobilityEdges(double angle, size_t first, size_t last) const {
 +  MobilityEdgeDecisions block;
 +  if (first > last || last > edges.size()) throw std::invalid_argument("Invalid mobility edge block.");
 +  block.protect.reserve(last - first);
 +  block.units.reserve(last - first);
++  std::vector<Range> pending;  // The bisection scratch of every edge of the block (MobilityEdgeScratchBytes).
++  pending.reserve(kMaxPendingRanges);
 +  size_t units = 0;
 +  try {
 +    const auto cosine = CosineDegrees(angle);
 +    for (size_t e = first; e < last; ++e) {
 +      units = 1;  // The loop's own charge before the edge.
-+      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; });
++      const bool protect = ProtectedEdge(*this, edges[e], edge_facets[e], cosine, [&] { ++units; }, &pending);
 +      block.protect.push_back(protect);
 +      block.units.push_back(uint8_t(units));
 +    }
@@ -331,7 +347,7 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
    SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
    try {
      AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
-@@ -2099,18 +2246,13 @@
+@@ -2099,18 +2257,13 @@
      auto root=[](auto& roots,Id id){while(roots.at(id)!=id){roots[id]=roots.at(roots.at(id));id=roots.at(id);}return id;};
      std::map<Id,std::vector<size_t>> feature_vertices;
      for(size_t e=0;e<edges.size();++e) {
@@ -358,8 +374,8 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
        if(protect) {
          policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
 diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
---- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 21:22:43.646034227 +0100
-+++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 21:22:43.647034226 +0100
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 22:17:09.136213472 +0100
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 22:17:09.137213474 +0100
 @@ -13,6 +13,7 @@
  #include "../../include/adaptation/CTransferMemory.hpp"
  #include "CNativePredicates3D_internal.hpp"
@@ -505,7 +521,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        } catch (const std::bad_alloc&) {
          return std::nullopt;
        }
-@@ -342,12 +397,327 @@
+@@ -342,12 +397,331 @@
    }
    return std::nullopt;
  }
@@ -547,6 +563,8 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +
 +// Tests only (PreparationStagingRefusals): local records that did not fit their window.
 +std::atomic<size_t> staging_refusals{0};
++// Tests only (MobilityDecisionsAtCopy): policy state copies that started while gathered decisions were allocated.
++std::atomic<size_t> decisions_at_copy{0};
 +// The local staging of the shared step (its decisions and its record) must fit the window before it is allocated; a
 +// refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
 +bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes);
@@ -750,8 +768,9 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  const auto block = ranks.Block(geometry.MobilityEdgeCount());
 +  const size_t n = block.second - block.first;
 +  const size_t record = Add(StepSignature::kBytes, sizeof(uint64_t), Mul(n, 2));
-+  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), Mul(n, 2), record)))
-+    return std::nullopt;
++  // The decisions, the bisection scratch and the record (Codex PREP1 pass 4, blocker 1), beside the policy storage.
++  const size_t staging = Add(Mul(n, 2), MappedFacetReference::MobilityEdgeScratchBytes(), record);
++  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), staging))) return std::nullopt;
 +  const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
 +  if (decided.failed) return std::nullopt;
 +  RecordWriter out(record);
@@ -816,6 +835,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +}
 +
 +size_t PreparationStagingRefusals() { return staging_refusals.load(); }
++size_t MobilityDecisionsAtCopy() { return decisions_at_copy.load(); }
 +
 +size_t MobilityPolicyReplays() {
 +  auto& memo = MobilityPolicyMemo();
@@ -836,7 +856,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
    if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
      throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
-@@ -373,7 +743,7 @@
+@@ -373,7 +747,7 @@
    if(mobility.identity) {
      auto& budget = *reservation;
      bool mismatch;
@@ -845,7 +865,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        mismatch = !geometry->ChargeMobilityPolicy(replay->work, budget, reason) ||
                   replay->encoded != EncodeBoundaryAtlas({}, mobility);
      } else {
-@@ -783,8 +1153,9 @@
+@@ -783,8 +1157,9 @@
    return geometry_certificates;
  }
  
@@ -857,7 +877,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
    if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
      throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
-@@ -793,7 +1164,9 @@
+@@ -793,7 +1168,9 @@
    AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
    const auto env = CurrentPolicyEnvironment();
    const size_t before = reservation.work;
@@ -868,9 +888,18 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
    if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
        !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||
+@@ -828,6 +1205,8 @@
+   const auto peak=transfer_memory::Add(live,PolicyBytes(policy),ResidentBytes());
+   if(peak==SIZE_MAX||peak>ceiling)throw std::length_error("Boundary mobility policy copy exceeds storage admission.");
+   reservation.peak_bytes=std::max(reservation.peak_bytes,peak);
++  // Tests only (MobilityDecisionsAtCopy; Codex PREP1 pass 4, blocker 2): decision arrays still allocated here.
++  if (decided && (decided->protect.capacity() || decided->units.capacity())) ++decisions_at_copy;
+   auto migrated=std::make_shared<BoundaryParameterState>(*this);migrated->mobility=std::move(policy);return migrated;
+ }
+ bool BoundaryParameterState::ResolveCoverage(const SurfaceFace& face,FaceCoverage& out,AtlasBudget& budget,std::string& reason)const {
 diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptation/CNativeReferenceIO3D.cpp
---- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 21:22:43.655034222 +0100
-+++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 21:22:43.656034221 +0100
+--- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 22:17:09.144213486 +0100
++++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 22:17:09.145213488 +0100
 @@ -94,7 +94,10 @@
        Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
  }
@@ -913,8 +942,8 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
      } catch(const std::exception& error) {
        maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);
 diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
---- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 21:22:43.650034225 +0100
-+++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 21:22:43.652034223 +0100
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 22:17:09.140213479 +0100
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 22:17:09.141213481 +0100
 @@ -18,6 +18,8 @@
  #include "../../include/linear_algebra/blas_structure.hpp"
  #include "../../include/geometry/CGeometry.hpp"
@@ -1070,8 +1099,8 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
  }  // namespace
  void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& geometry) {
 diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
---- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 21:22:43.658034220 +0100
-+++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 21:22:43.659034219 +0100
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 22:17:09.148213493 +0100
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 22:17:09.149213495 +0100
 @@ -305,7 +305,8 @@
        PrepareTolerances(pending->state, transfer_memory::Add(retained, CertificateBytes()));
      try {
@@ -1093,8 +1122,8 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
        failure.Set(2, 0, e.what());
      }
 diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
---- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 21:22:43.663034217 +0100
-+++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 21:22:43.663034217 +0100
+--- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 22:17:09.152213500 +0100
++++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 22:17:09.153213501 +0100
 @@ -22,6 +22,10 @@
  #include <set>
  #include <map>
@@ -1124,7 +1153,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
    }
    FaceCoverage Cover(Id facet,AtlasBudget& budget)const {
      std::array<SurfaceBinding,3> binding;for(unsigned k=0;k<3;++k)binding[k]=geometry->Vertex(facets.at(facet).v[k].id);
-@@ -3356,3 +3362,456 @@
+@@ -3356,3 +3362,453 @@
      CHECK(std::any_of(children.begin(), children.end(), [p](const auto* child) { return P1CoveredFromAbove(p, *child); }));
    });
  }
@@ -1396,20 +1425,23 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +  CHECK(SU2Native3D::PreparationStagingRefusals() == refusals + (last ? 1 : 0));
 +}
 +
-+// Codex PREP1 pass 3, blocker 2: the gathered decisions are released before the policy state copy. The window is the
-+// larger of two ceilings found by bisection (no byte formula is assumed; rev 4b): the smallest at which the serial
-+// policy build succeeds and the smallest at which the shared edge step admits its decisions. At that window the shared
-+// decisions give the serial policy; one byte less gives the serial outcome. The decisions are not charged to the
-+// budget (the modeled counters stay serial); the release keeps them out of the state copy's peak.
++// Codex PREP1 pass 3 blocker 2 and pass 4 blocker 2: the gathered decisions are released before the policy state copy.
++// The window is the larger of two ceilings found by bisection (no byte formula is assumed): the smallest at which the
++// serial policy build succeeds and the smallest at which the shared edge step shares. At that window and one byte
++// below, a fresh gather at that ceiling is moved into the policy build as production does; the result (or refusal) is
++// the serial one, and the tests-only hook MobilityDecisionsAtCopy shows that no decision array is allocated when the
++// state copy starts (moving the release after the copy makes the hook count and this test fail).
 +TEST_CASE("PREP1 the decisions and the policy copy share one window one after the other", "[NativePrep1MPI]") {
 +  const auto ranks = Prep1World();
 +  Prep1State fixture;
 +  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
-+  // 0: built, 1: length_error, 2: another exception.
-+  const auto serial = [&](size_t ceiling) {
++  // 0: built (then observed), 1: length_error, 2: another exception.
++  const auto build = [&](size_t ceiling, std::optional<MobilityEdgeDecisions> decided,
++                         std::optional<Prep1Result>& seen) {
 +    auto budget = GeometryAtlasBudget();
 +    try {
-+      fixture.state->WithMobilityPolicy(60, fixture.roles, budget, ceiling, 0);
++      const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, ceiling, 0, std::move(decided));
++      seen = Prep1Observe(*policy, budget);
 +      return 0;
 +    } catch (const std::length_error&) {
 +      return 1;
@@ -1418,9 +1450,9 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +    }
 +  };
 +  // Collective: every rank gets the same answer (the outcome election), so every rank bisects in step.
-+  const auto shares = [&](size_t ceiling) {
++  const auto gather = [&](size_t ceiling) {
 +    auto budget = GeometryAtlasBudget();
-+    return bool(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
++    return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks);
 +  };
 +  const auto smallest = [&](const auto& passes) {
 +    size_t refused = live, admitted = size_t(1) << 40;
@@ -1432,28 +1464,22 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +    }
 +    return admitted;
 +  };
-+  const size_t build = smallest([&](size_t ceiling) { return serial(ceiling) == 0; });
-+  const size_t share = smallest(shares);
-+  const size_t window = std::max(build, share);
-+  INFO("serial build from " << build << ", shared step from " << share << ", live " << live);
-+  auto serial_budget = GeometryAtlasBudget();
-+  const auto expected =
-+      Prep1Observe(*fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget, window, 0), serial_budget);
-+  auto budget = GeometryAtlasBudget();
-+  auto decided = SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, window, ranks);
-+  REQUIRE(decided);
-+  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, window, 0, decided);
-+  CHECK(Prep1Observe(*policy, budget) == expected);
-+  auto short_budget = GeometryAtlasBudget();
-+  int outcome = 0;
-+  try {
-+    fixture.state->WithMobilityPolicy(60, fixture.roles, short_budget, window - 1, 0, std::move(decided));
-+  } catch (const std::length_error&) {
-+    outcome = 1;
-+  } catch (const std::exception&) {
-+    outcome = 2;
++  std::optional<Prep1Result> unused;
++  const size_t serial_from = smallest([&](size_t ceiling) { return build(ceiling, std::nullopt, unused) == 0; });
++  const size_t shared_from = smallest([&](size_t ceiling) { return bool(gather(ceiling)); });
++  const size_t window = std::max(serial_from, shared_from);
++  INFO("serial build from " << serial_from << ", shared step from " << shared_from << ", live " << live);
++  for (const size_t ceiling : {window, window - 1}) {
++    INFO("ceiling " << ceiling);
++    std::optional<Prep1Result> serial_seen, shared_seen;
++    const int serial_outcome = build(ceiling, std::nullopt, serial_seen);
++    auto decided = gather(ceiling);  // A fresh gather at this ceiling.
++    if (ceiling == window) CHECK(decided);
++    const size_t before = SU2Native3D::MobilityDecisionsAtCopy();
++    CHECK(build(ceiling, std::move(decided), shared_seen) == serial_outcome);
++    CHECK(SU2Native3D::MobilityDecisionsAtCopy() == before);
++    CHECK(shared_seen == serial_seen);
 +  }
-+  CHECK(outcome == serial(window - 1));
 +}
 +
 +// Rev 2 (Codex PREP1 pass 1, blocker 3): another x87 precision control on one rank selects the serial work.

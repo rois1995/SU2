@@ -60,6 +60,9 @@ size_t MobilityPolicyReplays();
 /*! Count of shared preparation steps in this process that a rank refused because its local record did not fit its
  * window (Codex PREP1 pass 2, blocker 1; tests only, no decision reads it). */
 size_t PreparationStagingRefusals();
+/*! Count of policy state copies in this process that started while the gathered edge decisions were still allocated
+ * (Codex PREP1 pass 4, blocker 2; tests only, no decision reads it). Production releases them before the copy. */
+size_t MobilityDecisionsAtCopy();
 struct ModelShareBound {
   double model_to_mesh = 0;
   bool outside = false;

@@ -152,6 +152,8 @@ DRV=
 [ $rc = 0 ] && cp $B/UnitTests/test_driver $DRIVER && DRV=$(sha256sum $DRIVER | cut -d' ' -f1)
 restore
 clean && echo "sources restored clean" || fail "restore"
+# R1: sample the host load and the available memory immediately before the restore build (Codex PREP1 pass 4, blocker 3).
+echo "$(date '+%T') restore build start $(host)"
 capped su2-prep1-s-restore $NINJA -C $B -j 3 SU2_CFD/src/SU2_CFD UnitTests/test_driver > $P/scratch_restore.log 2>&1 \
   || fail "restore build"
 t=$(sha256sum $B/UnitTests/test_driver | cut -d' ' -f1); s=$(sha256sum $B/SU2_CFD/src/SU2_CFD | cut -d' ' -f1)

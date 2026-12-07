@@ -346,6 +346,8 @@ class MappedFacetReference {
   /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
   MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
   size_t MobilityEdgeCount() const { return edges.size(); }
+  /*! PREP1 (Codex PREP1 pass 4, blocker 1): the bisection scratch that DecideMobilityEdges allocates once per block. */
+  static size_t MobilityEdgeScratchBytes();
   /*! PREP1: true when every input of BuildMobilityPolicy is bitwise equal in the two authorities, so that both give
    *  the same policy and the same work for the same angle, roles and floating-point environment. */
   bool SameMobilityInputs(const MappedFacetReference& other) const;

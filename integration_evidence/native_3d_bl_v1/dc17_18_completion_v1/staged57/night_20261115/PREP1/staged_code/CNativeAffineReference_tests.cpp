@@ -3630,20 +3630,23 @@ TEST_CASE("PREP1 a local record that does not fit one rank's window is refused b
   CHECK(SU2Native3D::PreparationStagingRefusals() == refusals + (last ? 1 : 0));
 }
 
-// Codex PREP1 pass 3, blocker 2: the gathered decisions are released before the policy state copy. The window is the
-// larger of two ceilings found by bisection (no byte formula is assumed; rev 4b): the smallest at which the serial
-// policy build succeeds and the smallest at which the shared edge step admits its decisions. At that window the shared
-// decisions give the serial policy; one byte less gives the serial outcome. The decisions are not charged to the
-// budget (the modeled counters stay serial); the release keeps them out of the state copy's peak.
+// Codex PREP1 pass 3 blocker 2 and pass 4 blocker 2: the gathered decisions are released before the policy state copy.
+// The window is the larger of two ceilings found by bisection (no byte formula is assumed): the smallest at which the
+// serial policy build succeeds and the smallest at which the shared edge step shares. At that window and one byte
+// below, a fresh gather at that ceiling is moved into the policy build as production does; the result (or refusal) is
+// the serial one, and the tests-only hook MobilityDecisionsAtCopy shows that no decision array is allocated when the
+// state copy starts (moving the release after the copy makes the hook count and this test fail).
 TEST_CASE("PREP1 the decisions and the policy copy share one window one after the other", "[NativePrep1MPI]") {
   const auto ranks = Prep1World();
   Prep1State fixture;
   const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
-  // 0: built, 1: length_error, 2: another exception.
-  const auto serial = [&](size_t ceiling) {
+  // 0: built (then observed), 1: length_error, 2: another exception.
+  const auto build = [&](size_t ceiling, std::optional<MobilityEdgeDecisions> decided,
+                         std::optional<Prep1Result>& seen) {
     auto budget = GeometryAtlasBudget();
     try {
-      fixture.state->WithMobilityPolicy(60, fixture.roles, budget, ceiling, 0);
+      const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, ceiling, 0, std::move(decided));
+      seen = Prep1Observe(*policy, budget);
       return 0;
     } catch (const std::length_error&) {
       return 1;
@@ -3652,9 +3655,9 @@ TEST_CASE("PREP1 the decisions and the policy copy share one window one after th
     }
   };
   // Collective: every rank gets the same answer (the outcome election), so every rank bisects in step.
-  const auto shares = [&](size_t ceiling) {
+  const auto gather = [&](size_t ceiling) {
     auto budget = GeometryAtlasBudget();
-    return bool(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
+    return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks);
   };
   const auto smallest = [&](const auto& passes) {
     size_t refused = live, admitted = size_t(1) << 40;
@@ -3666,28 +3669,22 @@ TEST_CASE("PREP1 the decisions and the policy copy share one window one after th
     }
     return admitted;
   };
-  const size_t build = smallest([&](size_t ceiling) { return serial(ceiling) == 0; });
-  const size_t share = smallest(shares);
-  const size_t window = std::max(build, share);
-  INFO("serial build from " << build << ", shared step from " << share << ", live " << live);
-  auto serial_budget = GeometryAtlasBudget();
-  const auto expected =
-      Prep1Observe(*fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget, window, 0), serial_budget);
-  auto budget = GeometryAtlasBudget();
-  auto decided = SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, window, ranks);
-  REQUIRE(decided);
-  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, window, 0, decided);
-  CHECK(Prep1Observe(*policy, budget) == expected);
-  auto short_budget = GeometryAtlasBudget();
-  int outcome = 0;
-  try {
-    fixture.state->WithMobilityPolicy(60, fixture.roles, short_budget, window - 1, 0, std::move(decided));
-  } catch (const std::length_error&) {
-    outcome = 1;
-  } catch (const std::exception&) {
-    outcome = 2;
+  std::optional<Prep1Result> unused;
+  const size_t serial_from = smallest([&](size_t ceiling) { return build(ceiling, std::nullopt, unused) == 0; });
+  const size_t shared_from = smallest([&](size_t ceiling) { return bool(gather(ceiling)); });
+  const size_t window = std::max(serial_from, shared_from);
+  INFO("serial build from " << serial_from << ", shared step from " << shared_from << ", live " << live);
+  for (const size_t ceiling : {window, window - 1}) {
+    INFO("ceiling " << ceiling);
+    std::optional<Prep1Result> serial_seen, shared_seen;
+    const int serial_outcome = build(ceiling, std::nullopt, serial_seen);
+    auto decided = gather(ceiling);  // A fresh gather at this ceiling.
+    if (ceiling == window) CHECK(decided);
+    const size_t before = SU2Native3D::MobilityDecisionsAtCopy();
+    CHECK(build(ceiling, std::move(decided), shared_seen) == serial_outcome);
+    CHECK(SU2Native3D::MobilityDecisionsAtCopy() == before);
+    CHECK(shared_seen == serial_seen);
   }
-  CHECK(outcome == serial(window - 1));
 }
 
 // Rev 2 (Codex PREP1 pass 1, blocker 3): another x87 precision control on one rank selects the serial work.
