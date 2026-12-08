@@ -3295,3 +3295,8 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   equal files = SURF1A S reference); PREP1/accepted_reference.json recorded. CL14 report: payloads equal to CL13.
   Time rule (report): S1 event 1 358.4 s vs SURF1A 342.2 s, S2 346.2 vs 341.8 (other days; OPEN for the user).
   Next: back-to-back A/B 698 vs 699 (unit prep1-ab, ab_prep1.sh, about 60 min).
+
+- 2026-12-08 20:26 PREP1 A/B 698 vs 699 (back to back, PREP1/AB_PREP1.txt): today -16.7 s (329.8 -> 313.1 s, -5.1 %),
+  cyl -7.6 s (416.8 -> 409.2 s, -1.8 %); meshes identical. PREP1 ACCEPTED (identity item, all gates passed, build 699).
+  OPEN: MPI shutdown fault (pre-existing), pass-7 script finding (script only, fixed once), entity cost (~11 s).
+  Next: construction geometry_bound load imbalance (rank 0).

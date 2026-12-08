@@ -1,0 +1,5 @@
+PREP1 time A/B, build 698 (A) vs build 699 (B), back to back, 2026-12-08 19:25-20:26 (ab_prep1.sh, unit prep1-ab)
+today sensor (A B B A A B): A 337.3 326.3 325.7 (mean 329.8 s); B 313.1 313.0 313.3 (mean 313.1 s): -16.7 s (-5.1 %)
+cyl sensor (A B B A):       A 416.8 416.8 (mean 416.8 s);       B 412.2 406.2 (mean 409.2 s): -7.6 s (-1.8 %)
+meshes: A = B on each sensor (today 3ef2a8ae6d40, 371184 cells; cyl a667a6c1e267, 545708 cells); all accepted.
+host load during the sequence about 6 (the user's programs); A and B saw the same load.
