@@ -1,0 +1,472 @@
+diff --git a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+index c51e74058b..a837bd2a0b 100644
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+@@ -177,8 +177,10 @@ class BoundaryParameterState {
+                                              SU2NativeGeometry::ProofShare) const;
+   const Certificates& AdoptModelProof(const std::vector<double>& reverse_bounds,
+                                       const std::vector<ModelShareBound>& joined, Certificates* complete_proof = nullptr) const;
+-  /*! Mesh-to-model bounds for the given owned faces, in canonical entity-key order. */
+-  std::vector<double> OwnedFaceReverseBounds(const std::vector<SurfaceFace>&,SU2NativeGeometry::AtlasBudget&)const;
++  /*! Mesh-to-model bounds for the given owned faces, in canonical entity-key order. `held` (design F1), when given,
++   *  has one value per owned face: a step-C bound of the face's exact query held on some rank, or +inf. */
++  std::vector<double> OwnedFaceReverseBounds(const std::vector<SurfaceFace>&, SU2NativeGeometry::AtlasBudget&,
++                                             const std::vector<double>* held = nullptr) const;
+   const Entries& Records()const{return records;}
+   const std::map<Face,SurfaceFace>& Surface()const{return surface;}
+   const SU2NativeGeometry::BoundaryCoverage& Coverage()const{return coverage;}
+diff --git a/Common/include/adaptation/CNativeGeometryCertificates3D.hpp b/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
+index b773a88f37..a039f89094 100644
+--- a/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
++++ b/Common/include/adaptation/CNativeGeometryCertificates3D.hpp
+@@ -10,11 +10,13 @@
+ #include "CNativeMarkerTolerance3D.hpp"
+ #include "CNativeTimerTree3D.hpp"
+ #include "CTransferMemory.hpp"
++#include <algorithm>
+ #include <chrono>
+ #include <cmath>
+ #include <cstring>
+ #include <limits>
+ #include <memory>
++#include <new>
+ #include <type_traits>
+ 
+ namespace SU2Native3D::geometry_certificates {
+@@ -50,8 +52,9 @@ struct Key {
+   bool operator==(const Key& other) const { return face == other.face && vertices == other.vertices; }
+ };
+ 
+-inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
+-                   const std::array<Point, 3>& points) {
++/*! The words of FaceKey with the vertices in the given (query) order. */
++inline Key OrderedFaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
++                          const std::array<Point, 3>& points) {
+   const auto [body, sheet, marker] = state.Entity(facet);
+   Key key;
+   key.face = {state.Geometry().Canonical(facet), facet, body, sheet, uint64_t(marker),
+@@ -61,6 +64,12 @@ inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::arr
+     const auto& b = bindings[i];
+     key.vertices[i] = {Bits(p.x), Bits(p.y), Bits(p.z), b.feature, b.version, b.dimension, Bits(b.u), Bits(b.v)};
+   }
++  return key;
++}
++
++inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
++                   const std::array<Point, 3>& points) {
++  auto key = OrderedFaceKey(state, facet, bindings, points);
+   std::sort(key.vertices.begin(), key.vertices.end());
+   return key;
+ }
+@@ -327,7 +336,109 @@ struct Event {
+   }
+ };
+ 
++/*! The complete inputs of one whole-face bound query (design F1): the FaceKey words with the vertices in query order
++ *  (the query's support depends on its first vertex) and the bits of the query accuracy (the state's geometry
++ *  tolerance). Within one certificate stage (one authority and policy), equal inputs give the bound of the same face.
++ */
++struct BoundQuery {
++  Key words;
++  uint64_t accuracy = 0;
++  bool operator<(const BoundQuery& other) const {
++    return std::tie(words, accuracy) < std::tie(other.words, other.accuracy);
++  }
++  bool operator==(const BoundQuery& other) const { return words == other.words && accuracy == other.accuracy; }
++};
++
++inline BoundQuery MakeBoundQuery(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
++                                 const std::array<Point, 3>& points) {
++  return {OrderedFaceKey(state, facet, bindings, points), Bits(state.GeometryTolerance())};
++}
++
++/*! The query of a published state face as the reverse proof makes it (its stored vertex order and facet). */
++inline BoundQuery StateFaceQuery(const BoundaryParameterState& state, const SurfaceFace& face) {
++  std::array<Binding, 3> bindings;
++  std::array<Point, 3> points;
++  for (unsigned k = 0; k < 3; ++k) {
++    const auto& point = state.Records().at(face.v[k]).point;
++    points[k] = point.node.p;
++    bindings[k] = point.binding;
++  }
++  return MakeBoundQuery(state, face.facet, bindings, points);
++}
++
++/*! Step-C bounds of the current stage, kept on this rank until the final reverse proof (design F1).
++ *  Rank-local and transient: never gathered, published or persisted. Each row is a qualified bound that step C
++ *  computed with the row's exact query inputs, so it stays valid for that query when its face is later removed.
++ *  The rows are admitted against the caller's storage window but not charged (identity item: the modelled bytes stay
++ *  the present ones); a refused admission or allocation only stops the collection (a later miss computes the bound). */
++class HeldBounds {
++ public:
++  void Add(const BoundQuery& query, double bound, size_t live, size_t ceiling) {
++    if (closed_) return;
++    try {
++      if (rows_.size() == rows_.capacity() && !Grow(live, ceiling)) return;
++      rows_.push_back({query, bound});
++      sealed_ = false;
++    } catch (const std::bad_alloc&) {
++      closed_ = true;
++    }
++  }
++
++  /*! Sort by query; a query held with different bound bits is dropped (it is computed again by the proof). */
++  void Seal() {
++    if (sealed_) return;
++    std::sort(rows_.begin(), rows_.end(), [](const Row& a, const Row& b) { return a.query < b.query; });
++    size_t kept = 0;
++    for (size_t first = 0, last = 0; first < rows_.size(); first = last) {
++      bool agree = true;
++      for (last = first + 1; last < rows_.size() && rows_[last].query == rows_[first].query; ++last)
++        agree = agree && Bits(rows_[last].bound) == Bits(rows_[first].bound);
++      if (agree) rows_[kept++] = rows_[first];
++    }
++    rows_.resize(kept);
++    sealed_ = true;
++  }
++
++  /*! The held bound of the query, or nullptr. Requires Seal(). */
++  const double* Find(const BoundQuery& query) const {
++    const auto found = std::lower_bound(rows_.begin(), rows_.end(), query,
++                                        [](const Row& row, const BoundQuery& value) { return row.query < value; });
++    return found != rows_.end() && found->query == query ? &found->bound : nullptr;
++  }
++
++  size_t Bytes() const { return transfer_memory::Bytes(rows_); }
++
++  /*! The proof has taken its values: free the rows and refuse later additions. */
++  void Release() {
++    std::vector<Row>().swap(rows_);
++    closed_ = true;
++  }
++
++ private:
++  struct Row {
++    BoundQuery query;
++    double bound;
++  };
++
++  // Admit the old and the new allocation together (vector growth), as Event::Reserve does.
++  bool Grow(size_t live, size_t ceiling) {
++    const auto count = std::max<size_t>(8, transfer_memory::Add(rows_.size(), rows_.size() / 2 + 1));
++    const auto bytes = transfer_memory::Add(live, Bytes(), transfer_memory::Mul(count, sizeof(Row)));
++    if (bytes == SIZE_MAX || bytes > ceiling) {
++      closed_ = true;
++      return false;
++    }
++    rows_.reserve(count);
++    return true;
++  }
++
++  std::vector<Row> rows_;
++  bool closed_ = false, sealed_ = true;
++};
++
+ inline thread_local Event* active = nullptr;
++// The step-C bounds of the bound stage (design F1); set beside `active` by the remesh run.
++inline thread_local HeldBounds* held_bounds = nullptr;
+ inline thread_local const double* reader_tolerance = nullptr;
+ inline thread_local bool collect_commit = false;
+ 
+diff --git a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+index 76519d2c2d..a1a2491d11 100644
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -10,6 +10,32 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include <cstdlib>
++#include <iostream>
++// F1 scratch verify (never committed): held step-C bound vs the build-699 computation of the same face.
++namespace F1Verify {
++inline bool Switch() {
++  static const bool on = [] { const char* v = std::getenv("SU2_NATIVE_F1_VERIFY"); return v && v[0] == '1'; }();
++  return on;
++}
++struct Counts { long long step_c = 0, equal = 0, differ = 0, first = -1; };
++inline thread_local Counts counts;
++template <class F> void Check(bool step_c, double held, size_t index, F compute) {
++  if (!step_c) return;
++  ++counts.step_c;
++  if (!Switch()) return;
++  const double value = compute();
++  if (::SU2Native3D::geometry_certificates::Bits(value) == ::SU2Native3D::geometry_certificates::Bits(held)) ++counts.equal;
++  else { ++counts.differ; if (counts.first < 0) counts.first = (long long)index; }
++}
++inline void Report(size_t faces, bool shared) {
++  if (SU2NativeTiming3D::current_frame != nullptr)
++    std::cerr << "NATIVE3D_F1_VERIFY switch=" << int(Switch()) << " faces=" << faces << " shared=" << int(shared)
++              << " step_c=" << counts.step_c << " equal=" << counts.equal << " differ=" << counts.differ
++              << " first_differ_face=" << counts.first << std::endl;
++  counts = {};
++}
++}  // namespace F1Verify
+ #include "../../include/adaptation/CTransferMemory.hpp"
+ #include "CNativePredicates3D_internal.hpp"
+ #include <algorithm>
+@@ -975,8 +1001,11 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
+   return std::max(maximum,query(candidates));
+ }
+ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
+-                                                                   AtlasBudget& budget) const {
++                                                                   AtlasBudget& budget,
++                                                                   const std::vector<double>* held) const {
+   if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
++  if (held && held->size() != owned_faces.size())
++    throw std::invalid_argument("Held face bounds do not match the faces.");
+   AtlasStorage storage(
+       &budget,
+       transfer_memory::Add(budget.caller_bytes, transfer_memory::Mul(geometry->Reference().Facets().size(), 256)),
+@@ -997,7 +1026,8 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
+   }
+   std::map<EntityKey, double> bounds;
+   for (const auto& row : geometry->Reference().Facets()) bounds.emplace(Entity(row.first), 0);
+-  for (const auto& owned : owned_faces) {
++  for (size_t index = 0; index < owned_faces.size(); ++index) {
++    const auto& owned = owned_faces[index];
+     budget.CheckTime();
+     // Use the accepted canonical ordering so partitioning cannot change query inputs.
+     const auto& face = surface.at(FaceKey(owned.v));
+@@ -1020,10 +1050,17 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
+       key = cert::FaceKey(*this, face.facet, bindings, points);
+       reused = certificates->ReusableProof(*key, limit);
+     }
+-    const double bound = reused ? reused->bound
+-        : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
++    // Design F1: otherwise a step-C bound of this exact query from this event, held on some rank.
++    const bool step_c = certificates && !reused && held && cert::Qualified((*held)[index], limit);
++    const double bound =
++        reused   ? reused->bound
++        : step_c ? (*held)[index]
++                 : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
++    F1Verify::Check(step_c, bound, index, [&] {  // F1 scratch verify
++      return EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
++    });
+     if (certificates) {
+-      if (reused) {
++      if (reused || step_c) {
+         ++certificates->proof_reused;
+         if (limit > geometry_tolerance) ++certificates->proof_reused_loose;
+       } else {
+@@ -1036,6 +1073,7 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
+     }
+     reverse = std::isfinite(bound) && bound >= 0 ? std::max(reverse, bound) : INFINITY;
+   }
++  F1Verify::Report(owned_faces.size(), held != nullptr);  // F1 scratch verify
+   std::vector<double> result;
+   result.reserve(bounds.size());
+   for (const auto& row : bounds) result.push_back(row.second);
+diff --git a/Common/src/adaptation/CNativeEngine3D.cpp b/Common/src/adaptation/CNativeEngine3D.cpp
+index 0f0f4a2c97..67bc0b8123 100644
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -24,12 +24,15 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "native_engine3d/EngineQualityStall.hpp"
++#include <algorithm>
++#include <array>
+ #include <cassert>
+ #include <chrono>
+ #include <cmath>
+ #include <cstring>
+ #include <cstdio>
+ #include <cstdlib>
++#include <limits>
+ #include <unordered_map>
+ #include <ctime>
+ #include <set>
+@@ -356,20 +359,137 @@ struct ProofStorage {
+   }
+   ~ProofStorage() { budget.caller_bytes = caller; }
+ };
++/*! Direct array collective (design F1): named as communication, without changing World's legacy counters. */
++template <class T>
++void TimedAllreduceArray(const T* send, T* receive, size_t count, CPassiveComm::Op operation,
++                         CPassiveComm::Communicator communicator) {
++  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
++  CPassiveComm::Allreduce(send, receive, count, operation, communicator);
++}
++
++namespace held_proof {
++namespace cert = ::SU2Native3D::geometry_certificates;
++constexpr double kNotHeld = std::numeric_limits<double>::infinity();
++// Per state face: this rank's two-half column, the reduced column, MPI's temporary (2 doubles each), the shared value,
++// the owned-face order (32 bytes) and the owned-face value; admitted beside the proof window, not charged (identity
++// item, PREP1 R4-9 precedent).
++constexpr size_t kBytesPerFace = 12 * sizeof(double);
++
++void AddQueryDigest(uint64_t& digest, const cert::BoundQuery& query) {
++  for (const auto word : query.words.face) cert::AddDigestWord(digest, word);
++  for (const auto& vertex : query.words.vertices)
++    for (const auto word : vertex) cert::AddDigestWord(digest, word);
++  cert::AddDigestWord(digest, query.accuracy);
++}
++
++/*! This rank's column in state-surface order: position i holds the held bound b of state face i, position n + i
++ *  holds -b (+inf in both when not held), so that one MIN reduction gives the smallest and minus the largest held
++ *  value of each face. Also the digest of every face query in that order (equal digests on all ranks: the same faces
++ *  and queries at every position). */
++std::vector<double> LocalColumn(const BoundaryParameterState& state, cert::HeldBounds& held, uint64_t& digest) {
++  const size_t faces = state.Surface().size();
++  std::vector<double> column(2 * faces, kNotHeld);
++  digest = 1469598103934665603ULL;
++  cert::AddDigestWord(digest, faces);
++  held.Seal();
++  size_t position = 0;
++  for (const auto& row : state.Surface()) {
++    const auto query = cert::StateFaceQuery(state, row.second);
++    AddQueryDigest(digest, query);
++    if (const auto* bound = held.Find(query)) {
++      column[position] = *bound;
++      column[faces + position] = -*bound;
++    }
++    ++position;
++  }
++  return column;
++}
++
++/*! The value of each face from the reduced column: the held bound when every holding rank has the same bits, else
++ *  +inf (a face held with different bits is computed again by the proof, as in HeldBounds::Seal). `values` has its
++ *  capacity reserved before the collectives, so nothing is allocated after them. */
++void AgreedValues(const std::vector<double>& reduced, std::vector<double>& values) {
++  const size_t faces = reduced.size() / 2;
++  values.assign(faces, kNotHeld);
++  for (size_t i = 0; i < faces; ++i)
++    if (cert::Bits(reduced[i]) == cert::Bits(-reduced[faces + i])) values[i] = reduced[i];
++}
++
++/*! Design F1: every rank offers its step-C bounds of the state faces; one agreement (all ranks ready, equal face and
++ *  query digests: MAX of {not ready, digest, ~digest}) and one MIN Allreduce give each rank the held bound of every
++ *  state face, in state-surface order (+inf when not held or held with different bits). Empty when F1 does not apply
++ *  or the agreement fails (the proof then computes every bound, as before). Collective on every rank of a multi-rank
++ *  eligible stage; it never throws. */
++std::vector<double> ShareHeldBounds(World& world, const BoundaryParameterState& state,
++                                    const SU2NativeGeometry::AtlasBudget& budget, size_t proof_bytes) {
++  const auto* event = cert::active;
++  auto* held = cert::held_bounds;
++  if (world.size == 1 || !event || !event->eligible || !held) return {};
++  std::vector<double> column, reduced, shared;
++  uint64_t digest = 0;
++  bool ready = false;
++  try {
++    const auto live = transfer_memory::Add(budget.caller_bytes, proof_bytes, event->ProofHoldBytes(), held->Bytes(),
++                                           transfer_memory::Mul(state.Surface().size(), kBytesPerFace));
++    if (event->SameStage(state) && live != SIZE_MAX && live <= budget.maximum_bytes) {
++      column = LocalColumn(state, *held, digest);
++      reduced.resize(column.size());
++      shared.reserve(column.size() / 2);
++      ready = true;
++    }
++  } catch (const std::exception&) {
++    ready = false;
++  }
++  held->Release();
++  const std::array<uint64_t, 3> local{ready ? 0u : 1u, digest, ~digest};
++  std::array<uint64_t, 3> agreed{};
++  TimedAllreduceArray(local.data(), agreed.data(), local.size(), CPassiveComm::Op::MAX, world.comm);
++  if (agreed[0] != 0 || agreed[1] != ~agreed[2]) return {};
++  TimedAllreduceArray(column.data(), reduced.data(), column.size(), CPassiveComm::Op::MIN, world.comm);
++  AgreedValues(reduced, shared);
++  return shared;
++}
++
++/*! The shared value of each owned face (same order as `faces`): one ordered walk of the state surface. */
++std::vector<double> OwnedHeldBounds(const BoundaryParameterState& state, const std::vector<SurfaceFace>& faces,
++                                    const std::vector<double>& shared) {
++  if (shared.empty()) return {};
++  std::vector<std::pair<Face, size_t>> order(faces.size());
++  for (size_t index = 0; index < faces.size(); ++index) {
++    order[index] = {faces[index].v, index};
++    std::sort(order[index].first.begin(), order[index].first.end());  // the state-surface key of the face
++  }
++  std::sort(order.begin(), order.end());
++  std::vector<double> owned(faces.size(), kNotHeld);
++  auto row = state.Surface().begin();
++  size_t position = 0;
++  for (const auto& [key, index] : order) {
++    for (; row != state.Surface().end() && row->first < key; ++row) ++position;
++    if (row != state.Surface().end() && row->first == key) owned[index] = shared[position];
++  }
++  return owned;
++}
++}  // namespace held_proof
++
+ std::vector<double> ProveOwnedFaceReverse(World& world, const Owned& working, const BoundaryParameterState& state,
+     SU2NativeGeometry::AtlasBudget& budget, EngineStats& stats, std::vector<SurfaceFace>& faces,
+     std::optional<ProofStorage>& storage, std::optional<ProofStorage>& certificate_hold) {
+   std::vector<double> bounds;
++  const auto proof_bytes =
++      transfer_memory::Add(transfer_memory::Mul(working.size(), 8 * sizeof(SurfaceFace)),
++                           transfer_memory::Mul(state.Geometry().Reference().Facets().size(), 2 * sizeof(double)));
++  // Design F1: collective on every rank before the failure election below; it never throws.
++  const auto shared = held_proof::ShareHeldBounds(world, state, budget, proof_bytes);
+   CLocalFailure failure;
+   try {
+-    storage.emplace(budget, transfer_memory::Add(transfer_memory::Mul(working.size(), 8 * sizeof(SurfaceFace)),
+-        transfer_memory::Mul(state.Geometry().Reference().Facets().size(), 2 * sizeof(double))));
++    storage.emplace(budget, proof_bytes);
+     for (const auto& row : working) {
+       const auto cell_faces = Faces(row.second.cell);
+       for (unsigned i = 0; i < 4; ++i)
+         if (row.second.physical[i].present) faces.push_back({cell_faces[i], row.second.physical[i].facet});
+     }
+-    bounds = state.OwnedFaceReverseBounds(faces, budget);
++    const auto held = held_proof::OwnedHeldBounds(state, faces, shared);
++    bounds = state.OwnedFaceReverseBounds(faces, budget, held.empty() ? nullptr : &held);
+     // The certificate records keep their capacity through the forward proof, so they stay charged (design FP4).
+     if (const auto* event = ::SU2Native3D::geometry_certificates::active; event && event->eligible)
+       certificate_hold.emplace(budget, event->ProofHoldBytes());
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index c619bdc038..6dd71e7d25 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -803,6 +803,8 @@ struct RemeshRun {
+         ~RestoreShape() { SetShapeAdmission(previous); }
+       } restore_shape;
+       SetShapeAdmission(ShapeAdmission::ValidityOnly);
++      // Design F1: the step-C bounds of this stage, rank-local until the final reverse proof of this stage.
++      cert::HeldBounds stage_held_bounds;
+       const auto begin = workers.seconds();
+       std::vector<DonorCell> stage_source;
+       WorkerTrial trial{workers, kernel, worker_seconds, worker_start, valid, detail, stage_source, begin};
+@@ -835,6 +837,9 @@ struct RemeshRun {
+                 worker_source == &imported.original ? 0 : transfer_memory::Bytes(*worker_source));
+           }
+           cert::ScopedValue<cert::Event*> bind_certificates(cert::active, stage_certificates);
++          // Design F1 shares held bounds between ranks; a single rank runs the present proof.
++          const bool hold_bounds = stage_certificates && workers.size > 1;
++          cert::ScopedValue<cert::HeldBounds*> bind_held(cert::held_bounds, hold_bounds ? &stage_held_bounds : nullptr);
+           const auto outcome = RunLocalCore(mesh, trial, preparation, enable_surface);
+           kernel.close_construction_collapse = outcome.step_c_completed &&
+               SU2NativeLocal3D::FP3Probe() != SU2NativeLocal3D::CollapseProbe::Engine;
+@@ -874,6 +879,8 @@ struct RemeshRun {
+       }
+       cert::ScopedValue<cert::Event*> bind_engine(cert::active,
+           certificates && certificates->eligible ? certificates : nullptr);
++      cert::ScopedValue<cert::HeldBounds*> bind_engine_held(
++          cert::held_bounds, certificates && certificates->eligible && workers.size > 1 ? &stage_held_bounds : nullptr);
+       if (valid) ApplyMetric(preparation, input, mesh, trial);
+     } catch (const CElectedFailure& e) {
+       valid = false;
+diff --git a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+index 2a9d94aa8b..e5a4ebdcb2 100644
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -958,8 +958,13 @@ bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
+   namespace cert = SU2Native3D::geometry_certificates;
+   if (auto* event = cert::active; event && event->SameStage(state) && cert::Qualified(bound, allowed)) {
+     Scope staging(Operation::Topology);
+-    event->Push(event->core, {cert::FaceKey(state, facet, bindings, points), cert::Origin::StepC},
+-                Add(impl_->budget.caller_bytes, event->core_live_extra), impl_->budget.maximum_bytes);
++    const auto live = Add(impl_->budget.caller_bytes, event->core_live_extra);
++    event->Push(event->core, {cert::FaceKey(state, facet, bindings, points), cert::Origin::StepC}, live,
++                impl_->budget.maximum_bytes);
++    // Design F1: keep the bound with its exact query (vertex order of this call) for the final reverse proof.
++    if (auto* held = cert::held_bounds)
++      held->Add(cert::MakeBoundQuery(state, facet, bindings, points), bound,
++                Add(live, transfer_memory::Bytes(event->core)), impl_->budget.maximum_bytes);
+   }
+   return bound <= allowed;
+ }

@@ -1,0 +1,252 @@
+== FT1: seconds 283.38455152100005 (control 318.51107124299995, NP1 318.421051849) mesh 3ef2a8ae6d40
+  rank reverse_s F1 / PREP1 / NP1 | proof_reused proof_computed | final_proof geometry_bound calls F1/control, communication calls F1/control
+     0     5.79 /    39.65 /    39.83 |   5249    825 | 157/5344 (0.30/13.72 s), 21/19
+     1     5.79 /    39.65 /    39.83 |    899   1898 | 171/858 (0.68/6.28 s), 21/19
+     2     5.79 /    39.65 /    39.83 |   2577   1498 | 239/2739 (5.60/39.11 s), 21/19
+     3     5.79 /    39.65 /    39.83 |   1140   2679 | 244/1061 (1.19/6.92 s), 21/19
+     4     5.79 /    39.65 /    39.83 |   3895   1071 | 420/4269 (4.05/23.04 s), 21/19
+     5     5.79 /    39.65 /    39.83 |    841   2902 | 160/827 (0.66/3.31 s), 21/19
+  max reverse_seconds over ranks: F1 5.79 s, PREP1 control 39.65 s
+  strict row changes against the PREP1 control (tag | phase/operation | field: rank-rows):
+    NATIVE3D |  | geometry_distinct_facets: 6
+    NATIVE3D |  | geometry_distinct_scope_keys: 6
+    NATIVE3D |  | geometry_prepared_facet_mean_bytes: 6
+    NATIVE3D_DETAIL |  | atlas_arithmetic_work: 6
+    NATIVE3D_DETAIL |  | atlas_peak_bytes: 5
+    NATIVE3D_DETAIL |  | native_bound: 13
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_computed: 6
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_reused: 6
+    NATIVE3D_M27_QUERY |  | hits: 6
+    NATIVE3D_M27_QUERY |  | miss_new: 6
+    NATIVE3D_M27_QUERY |  | queries: 6
+    NATIVE3D_M27_QUERY |  | work_new: 6
+    NATIVE3D_M27_TABLE |  | estimated_bytes: 6
+    NATIVE3D_M27_TABLE |  | faces: 6
+    NATIVE3D_M27_TABLE |  | from_earlier_event: 5
+    NATIVE3D_STAGE | improvement | atlas_bytes: 5
+    NATIVE3D_STAGE | improvement | atlas_work: 6
+    NATIVE3D_STAGE | improvement | cache_evicted_bytes: 6
+    NATIVE3D_STAGE | improvement | cache_evictions: 6
+    NATIVE3D_STAGE | improvement | classification_calls: 6
+    NATIVE3D_STAGE | improvement | classification_work: 6
+    NATIVE3D_STAGE | improvement | direct_calls: 6
+    NATIVE3D_STAGE | improvement | distinct_facets: 6
+    NATIVE3D_STAGE | improvement | distinct_scope_keys: 6
+    NATIVE3D_STAGE | improvement | facet_build_work: 6
+    NATIVE3D_STAGE | improvement | facet_bytes: 6
+    NATIVE3D_STAGE | improvement | facet_entries: 6
+    NATIVE3D_STAGE | improvement | facet_hits: 6
+    NATIVE3D_STAGE | improvement | facet_misses: 6
+    NATIVE3D_STAGE | improvement | memo_bytes: 6
+    NATIVE3D_STAGE | improvement | memo_direct_entries: 6
+    NATIVE3D_STAGE | improvement | memo_direct_hits: 5
+    NATIVE3D_STAGE | improvement | memo_direct_misses: 6
+    NATIVE3D_STAGE | improvement | memo_evicted_bytes: 3
+    NATIVE3D_STAGE | improvement | memo_evictions: 3
+    NATIVE3D_STAGE | improvement | memo_maintenance_work: 3
+    NATIVE3D_STAGE | improvement | memo_retention_refusals: 1
+    NATIVE3D_STAGE | improvement | memo_stores: 6
+    NATIVE3D_STAGE | improvement | memo_union_entries: 6
+    NATIVE3D_STAGE | improvement | memo_union_hits: 6
+    NATIVE3D_STAGE | improvement | memo_union_misses: 6
+    NATIVE3D_STAGE | improvement | piece_selection_work: 6
+    NATIVE3D_STAGE | improvement | prepared_bytes: 6
+    NATIVE3D_STAGE | improvement | prepared_facet_builds: 6
+    NATIVE3D_STAGE | improvement | prepared_facet_mean_bytes: 6
+    NATIVE3D_STAGE | improvement | retention_refusals: 1
+    NATIVE3D_STAGE | improvement | scope_attempts: 6
+    NATIVE3D_STAGE | improvement | scope_build_work: 6
+    NATIVE3D_STAGE | improvement | scope_builds: 6
+    NATIVE3D_STAGE | improvement | scope_bytes: 6
+    NATIVE3D_STAGE | improvement | scope_entries: 6
+    NATIVE3D_STAGE | improvement | scope_hits: 6
+    NATIVE3D_STAGE | improvement | scope_misses: 6
+    NATIVE3D_STAGE | improvement | selected_pieces: 6
+    NATIVE3D_STAGE | improvement | support_calls: 6
+    NATIVE3D_STAGE | improvement | support_facets: 6
+    NATIVE3D_STAGE | improvement | support_pieces: 6
+    NATIVE3D_STAGE | improvement | traversal_work: 6
+    NATIVE3D_STAGE | improvement | upper_calls: 6
+    NATIVE3D_STAGE | improvement | upper_work: 6
+    NATIVE3D_STORAGE |  | authority_plus_memo_bytes: 6
+    NATIVE3D_STORAGE |  | facet_live_bytes: 6
+    NATIVE3D_STORAGE |  | native_peak_bytes: 1
+    NATIVE3D_STORAGE |  | scope_live_bytes: 6
+    NATIVE3D_TIMER | final_proof/communication | calls: 12
+    NATIVE3D_TIMER | final_proof/geometry_bound | calls: 12
+== FC1: seconds 398.82130610900003 (control 414.774013949, NP1 409.719067876) mesh a667a6c1e267
+  rank reverse_s F1 / PREP1 / NP1 | proof_reused proof_computed | final_proof geometry_bound calls F1/control, communication calls F1/control
+     0     5.86 /    18.45 /    18.58 |   2687   1338 | 709/3298 (3.36/13.95 s), 21/19
+     1     5.86 /    18.45 /    18.58 |   2285   3224 | 656/2766 (5.52/17.91 s), 21/19
+     2     5.86 /    18.45 /    18.58 |   1017   3534 | 201/822 (2.86/5.81 s), 21/19
+     3     5.86 /    18.45 /    18.58 |    623   2632 | 24/534 (0.00/0.02 s), 21/19
+     4     5.86 /    18.45 /    18.58 |   4083   1584 | 708/4736 (3.39/15.35 s), 21/19
+     5     5.86 /    18.45 /    18.58 |   4998   1021 | 460/5409 (0.38/12.62 s), 21/19
+  max reverse_seconds over ranks: F1 5.86 s, PREP1 control 18.45 s
+  strict row changes against the PREP1 control (tag | phase/operation | field: rank-rows):
+    NATIVE3D |  | geometry_distinct_facets: 6
+    NATIVE3D |  | geometry_distinct_scope_keys: 6
+    NATIVE3D |  | geometry_prepared_facet_mean_bytes: 6
+    NATIVE3D_DETAIL |  | atlas_arithmetic_work: 6
+    NATIVE3D_DETAIL |  | atlas_peak_bytes: 5
+    NATIVE3D_DETAIL |  | native_bound: 16
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_computed: 6
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_reused: 6
+    NATIVE3D_M27_QUERY |  | hits: 6
+    NATIVE3D_M27_QUERY |  | miss_new: 6
+    NATIVE3D_M27_QUERY |  | queries: 6
+    NATIVE3D_M27_QUERY |  | work_new: 6
+    NATIVE3D_M27_TABLE |  | estimated_bytes: 6
+    NATIVE3D_M27_TABLE |  | faces: 6
+    NATIVE3D_M27_TABLE |  | from_earlier_event: 4
+    NATIVE3D_STAGE | improvement | atlas_bytes: 5
+    NATIVE3D_STAGE | improvement | atlas_work: 6
+    NATIVE3D_STAGE | improvement | cache_evicted_bytes: 6
+    NATIVE3D_STAGE | improvement | cache_evictions: 6
+    NATIVE3D_STAGE | improvement | classification_calls: 6
+    NATIVE3D_STAGE | improvement | classification_work: 6
+    NATIVE3D_STAGE | improvement | direct_calls: 6
+    NATIVE3D_STAGE | improvement | distinct_facets: 6
+    NATIVE3D_STAGE | improvement | distinct_scope_keys: 6
+    NATIVE3D_STAGE | improvement | facet_build_work: 6
+    NATIVE3D_STAGE | improvement | facet_bytes: 6
+    NATIVE3D_STAGE | improvement | facet_entries: 6
+    NATIVE3D_STAGE | improvement | facet_hits: 6
+    NATIVE3D_STAGE | improvement | facet_misses: 6
+    NATIVE3D_STAGE | improvement | memo_bytes: 6
+    NATIVE3D_STAGE | improvement | memo_direct_entries: 5
+    NATIVE3D_STAGE | improvement | memo_direct_hits: 4
+    NATIVE3D_STAGE | improvement | memo_direct_misses: 5
+    NATIVE3D_STAGE | improvement | memo_evicted_bytes: 1
+    NATIVE3D_STAGE | improvement | memo_evictions: 1
+    NATIVE3D_STAGE | improvement | memo_maintenance_work: 1
+    NATIVE3D_STAGE | improvement | memo_stores: 6
+    NATIVE3D_STAGE | improvement | memo_union_entries: 6
+    NATIVE3D_STAGE | improvement | memo_union_hits: 6
+    NATIVE3D_STAGE | improvement | memo_union_misses: 6
+    NATIVE3D_STAGE | improvement | piece_selection_work: 6
+    NATIVE3D_STAGE | improvement | prepared_bytes: 6
+    NATIVE3D_STAGE | improvement | prepared_facet_builds: 6
+    NATIVE3D_STAGE | improvement | prepared_facet_mean_bytes: 6
+    NATIVE3D_STAGE | improvement | scope_attempts: 6
+    NATIVE3D_STAGE | improvement | scope_build_work: 6
+    NATIVE3D_STAGE | improvement | scope_builds: 6
+    NATIVE3D_STAGE | improvement | scope_bytes: 6
+    NATIVE3D_STAGE | improvement | scope_entries: 6
+    NATIVE3D_STAGE | improvement | scope_hits: 5
+    NATIVE3D_STAGE | improvement | scope_misses: 6
+    NATIVE3D_STAGE | improvement | selected_pieces: 6
+    NATIVE3D_STAGE | improvement | support_calls: 6
+    NATIVE3D_STAGE | improvement | support_facets: 6
+    NATIVE3D_STAGE | improvement | support_pieces: 6
+    NATIVE3D_STAGE | improvement | traversal_work: 6
+    NATIVE3D_STAGE | improvement | upper_calls: 6
+    NATIVE3D_STAGE | improvement | upper_work: 6
+    NATIVE3D_STORAGE |  | authority_plus_memo_bytes: 6
+    NATIVE3D_STORAGE |  | facet_live_bytes: 6
+    NATIVE3D_STORAGE |  | native_peak_bytes: 4
+    NATIVE3D_STORAGE |  | scope_live_bytes: 6
+    NATIVE3D_TIMER | final_proof/communication | calls: 12
+    NATIVE3D_TIMER | final_proof/geometry_bound | calls: 12
+== FT2: seconds 320.83449848600003 (control 318.51107124299995, NP1 318.421051849) mesh 3ef2a8ae6d40
+  rank reverse_s F1 / PREP1 / NP1 | proof_reused proof_computed | final_proof geometry_bound calls F1/control, communication calls F1/control
+     0    39.35 /    39.65 /    39.83 |   5249    825 | 5344/5344 (13.45/13.72 s), 21/19
+     1    39.35 /    39.65 /    39.83 |    899   1898 | 858/858 (6.15/6.28 s), 21/19
+     2    39.35 /    39.65 /    39.83 |   2577   1498 | 2739/2739 (38.76/39.11 s), 21/19
+     3    39.35 /    39.65 /    39.83 |   1140   2679 | 1061/1061 (6.60/6.92 s), 21/19
+     4    39.36 /    39.65 /    39.83 |   3895   1071 | 4269/4269 (22.65/23.04 s), 21/19
+     5    39.36 /    39.65 /    39.83 |    841   2902 | 827/827 (3.21/3.31 s), 21/19
+  max reverse_seconds over ranks: F1 39.36 s, PREP1 control 39.65 s
+  strict row changes against the PREP1 control (tag | phase/operation | field: rank-rows):
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_computed: 6
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_reused: 6
+    NATIVE3D_TIMER | final_proof/communication | calls: 12
+== FC2: seconds 414.022146243 (control 414.774013949, NP1 409.719067876) mesh a667a6c1e267
+  rank reverse_s F1 / PREP1 / NP1 | proof_reused proof_computed | final_proof geometry_bound calls F1/control, communication calls F1/control
+     0    18.53 /    18.45 /    18.58 |   2687   1338 | 3298/3298 (13.79/13.95 s), 21/19
+     1    18.53 /    18.45 /    18.58 |   2285   3224 | 2766/2766 (17.92/17.91 s), 21/19
+     2    18.53 /    18.45 /    18.58 |   1017   3534 | 822/822 (5.69/5.81 s), 21/19
+     3    18.53 /    18.45 /    18.58 |    623   2632 | 534/534 (0.02/0.02 s), 21/19
+     4    18.53 /    18.45 /    18.58 |   4083   1584 | 4736/4736 (15.09/15.35 s), 21/19
+     5    18.53 /    18.45 /    18.58 |   4998   1021 | 5409/5409 (12.38/12.62 s), 21/19
+  max reverse_seconds over ranks: F1 18.53 s, PREP1 control 18.45 s
+  strict row changes against the PREP1 control (tag | phase/operation | field: rank-rows):
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_computed: 6
+    NATIVE3D_GEOMETRY_CERTIFICATES |  | proof_reused: 6
+    NATIVE3D_TIMER | final_proof/communication | calls: 12
+Checks:
+  ok   FT1 accepted
+  ok   FT1 mesh = 3ef2a8ae6d40
+  ok   FT1 rank-0 FINAL_CERT rows equal to the control (4 rows)
+  ok   FT1 rank 0 certificate records / bytes equal to the control
+  ok   FT1 rank 0 proof faces equal to the control
+  ok   FT1 rank 1 certificate records / bytes equal to the control
+  ok   FT1 rank 1 proof faces equal to the control
+  ok   FT1 rank 2 certificate records / bytes equal to the control
+  ok   FT1 rank 2 proof faces equal to the control
+  ok   FT1 rank 3 certificate records / bytes equal to the control
+  ok   FT1 rank 3 proof faces equal to the control
+  ok   FT1 rank 4 certificate records / bytes equal to the control
+  ok   FT1 rank 4 proof faces equal to the control
+  ok   FT1 rank 5 certificate records / bytes equal to the control
+  ok   FT1 rank 5 proof faces equal to the control
+  ok   FC1 accepted
+  ok   FC1 mesh = a667a6c1e267
+  ok   FC1 rank-0 FINAL_CERT rows equal to the control (4 rows)
+  ok   FC1 rank 0 certificate records / bytes equal to the control
+  ok   FC1 rank 0 proof faces equal to the control
+  ok   FC1 rank 1 certificate records / bytes equal to the control
+  ok   FC1 rank 1 proof faces equal to the control
+  ok   FC1 rank 2 certificate records / bytes equal to the control
+  ok   FC1 rank 2 proof faces equal to the control
+  ok   FC1 rank 3 certificate records / bytes equal to the control
+  ok   FC1 rank 3 proof faces equal to the control
+  ok   FC1 rank 4 certificate records / bytes equal to the control
+  ok   FC1 rank 4 proof faces equal to the control
+  ok   FC1 rank 5 certificate records / bytes equal to the control
+  ok   FC1 rank 5 proof faces equal to the control
+  ok   FT2 accepted
+  ok   FT2 mesh = 3ef2a8ae6d40
+  ok   FT2 rank-0 FINAL_CERT rows equal to the control (4 rows)
+  ok   FT2 rank 0 certificate records / bytes equal to the control
+  ok   FT2 rank 0 proof faces equal to the control
+  ok   FT2 rank 0 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 rank 1 certificate records / bytes equal to the control
+  ok   FT2 rank 1 proof faces equal to the control
+  ok   FT2 rank 1 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 rank 2 certificate records / bytes equal to the control
+  ok   FT2 rank 2 proof faces equal to the control
+  ok   FT2 rank 2 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 rank 3 certificate records / bytes equal to the control
+  ok   FT2 rank 3 proof faces equal to the control
+  ok   FT2 rank 3 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 rank 4 certificate records / bytes equal to the control
+  ok   FT2 rank 4 proof faces equal to the control
+  ok   FT2 rank 4 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 rank 5 certificate records / bytes equal to the control
+  ok   FT2 rank 5 proof faces equal to the control
+  ok   FT2 rank 5 verify row: every held value bit-equal to the build-699 computation
+  ok   FT2 held values used: 14601
+  ok   FC2 accepted
+  ok   FC2 mesh = a667a6c1e267
+  ok   FC2 rank-0 FINAL_CERT rows equal to the control (4 rows)
+  ok   FC2 rank 0 certificate records / bytes equal to the control
+  ok   FC2 rank 0 proof faces equal to the control
+  ok   FC2 rank 0 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 1 certificate records / bytes equal to the control
+  ok   FC2 rank 1 proof faces equal to the control
+  ok   FC2 rank 1 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 2 certificate records / bytes equal to the control
+  ok   FC2 rank 2 proof faces equal to the control
+  ok   FC2 rank 2 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 3 certificate records / bytes equal to the control
+  ok   FC2 rank 3 proof faces equal to the control
+  ok   FC2 rank 3 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 4 certificate records / bytes equal to the control
+  ok   FC2 rank 4 proof faces equal to the control
+  ok   FC2 rank 4 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 5 certificate records / bytes equal to the control
+  ok   FC2 rank 5 proof faces equal to the control
+  ok   FC2 rank 5 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 held values used: 15693
+F1 analysis PASSED

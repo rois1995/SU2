@@ -1,0 +1,8 @@
+manifest reviews/staged_code_scratch1.sha256 pinned: sha256 f75124e3fe7a09cbfdd0b2f5bc8bcf8021667d4ca42f73e1418909e32ee2e0f2
+21:46:11 PREFLIGHT load=1.44 1.13 1.66 MemAvailable: 54764756 kB
+apply_verify: anchors found in the staged copy
+21:46:14 apply load=1.44 1.13 1.66 MemAvailable: 54696384 kB
+apply_verify: Common/src/adaptation/CNativeBoundaryParameters3D.cpp patched
+21:46:15 applied: production diff sha ce3341393ae7b0c5, scratch diff sha 2b29d1efa5d2bc2f
+21:46:15 scratch build start load=1.44 1.13 1.66 MemAvailable: 54746540 kB
+2026-12-08 21:49:00 scratch 1 stopped by me during its build (before any test): the staged code was re-formatted on its changed lines (clang-format, whitespace only, verified by a whitespace-stripped comparison); the EXIT trap restored the tree (git diff clean). Scratch 2 runs the formatted code.

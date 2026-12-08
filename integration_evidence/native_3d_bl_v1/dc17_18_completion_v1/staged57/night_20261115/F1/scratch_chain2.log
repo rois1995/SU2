@@ -1,0 +1,34 @@
+manifest reviews/staged_code_scratch2.sha256 pinned: sha256 e556c5e97457f4c3269fea505e169cf5688bcda51a24712e6007974d96cd190f
+21:49:00 PREFLIGHT load=3.66 2.36 2.05 MemAvailable: 54874460 kB
+apply_verify: anchors found in the staged copy
+21:49:03 apply load=3.45 2.34 2.05 MemAvailable: 54829512 kB
+apply_verify: Common/src/adaptation/CNativeBoundaryParameters3D.cpp patched
+21:49:04 applied: production diff sha fa78f9ca36c94c53, scratch diff sha 51550a015e5aa448
+21:49:04 scratch build start load=3.45 2.34 2.05 MemAvailable: 54895676 kB
+21:59:05 scratch build rc=0
+21:59:08 sources restored clean
+21:59:08 restore build start load=1.76 2.64 2.48 MemAvailable: 53798028 kB
+22:09:14 build-699 shas verified (SU2_CFD 7c23785eca918ae4, test_driver 71397067032633d7)
+scratch test_driver 8daacdc5b14858c82482a50290572804112fe29ba1ea82459a39a7ea5b6ea972
+22:09:14 start FT1 load=1.82 2.78 2.76 MemAvailable: 54015884 kB
+22:14:06 FT1 {"accepted":true,"seconds":283.38455152100005,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=6.12
+22:14:06 start FC1 load=6.12 5.19 3.85 MemAvailable: 55133824 kB
+22:20:56 FC1 {"accepted":true,"seconds":398.82130610900003,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=6.77
+22:20:56 start FT2 load=6.77 6.38 4.89 MemAvailable: 54799256 kB
+22:26:26 FT2 {"accepted":true,"seconds":320.83449848600003,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=6.29
+22:26:26 start FC2 load=6.29 6.74 5.57 MemAvailable: 54932256 kB
+22:33:29 FC2 {"accepted":true,"seconds":414.02214624300001,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=7.13
+  ok   FC2 rank 2 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 3 certificate records / bytes equal to the control
+  ok   FC2 rank 3 proof faces equal to the control
+  ok   FC2 rank 3 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 4 certificate records / bytes equal to the control
+  ok   FC2 rank 4 proof faces equal to the control
+  ok   FC2 rank 4 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 rank 5 certificate records / bytes equal to the control
+  ok   FC2 rank 5 proof faces equal to the control
+  ok   FC2 rank 5 verify row: every held value bit-equal to the build-699 computation
+  ok   FC2 held values used: 15693
+F1 analysis PASSED
+22:33:35 analysis rc=0 replay failures: none manifest sha256 e556c5e97457f4c3269fea505e169cf5688bcda51a24712e6007974d96cd190f driver 8daacdc5b14858c82482a50290572804112fe29ba1ea82459a39a7ea5b6ea972
+22:33:35 F1 SCRATCH PASSED

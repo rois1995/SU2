@@ -1,0 +1,9 @@
+# F1 staged files: the ONE table of the harness (file name, repository destination folder). Every F1 script reads it
+# (bash: staged_files.sh; python: staged.py). All six are tracked at HEAD; F1 adds no production file.
+# It must equal the section 3 table of F1_PLAN.md (names and destinations).
+CNativeGeometryCertificates3D.hpp Common/include/adaptation
+CNativeBoundaryParameters3D.hpp Common/include/adaptation
+CNativeBoundaryParameters3D.cpp Common/src/adaptation
+CNativeEngine3D.cpp Common/src/adaptation
+CNativeLocalSurfaceGeometry3D.cpp Common/src/adaptation/native_local
+NativeRemeshRun.inc Common/src/adaptation/native_engine3d

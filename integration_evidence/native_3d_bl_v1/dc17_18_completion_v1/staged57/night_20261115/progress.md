@@ -3312,3 +3312,13 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   writes the bound into Record::bound, one MIN Allreduce over state faces, the reverse proof reuses a finite value <= limit
   (~20-27 s if hits are even; 5-10 s if misses are the LE/tip faces). Lever F2: sort owned faces for locality (<= 5.9 s).
   Next: print-only probe NP1 (N/NP1) for F1 hit share / bit equality and GB scope-build / traversal split.
+
+- 2026-12-08 22:33 NP1 probe (64e7ed44e2): final proof held faces 14592/25474, all bound bits equal; rank-2 reverse
+  39.8 s -> 1.8 s if held faces free (cyl 18.6 -> 3.0). GB: scope build ~26 s r0 (BuildPlanes/PlanarReference), traversal
+  plane bound ~19 s r0; no single big lever.
+  F1 (share step-C bounds for the event-1 reverse proof; identity item; Codex suspended, self-review by Claude):
+  production.diff +273/-20 (6 files): HeldBounds rank-local store keyed by the ordered query (FaceKey words in query
+  order + accuracy bits), one agreement + one MIN Allreduce before the reverse proof, reuse counted in proof_reused.
+  Scratch 2 PASSED: FT1 today 3ef2a8ae6d40 283.4 s (PREP1 control 318.5), FC1 cyl a667a6c1e267 398.8 s; FT2/FC2 verify
+  every held value bit-equal, certificate records/bytes and proof faces equal to control. Tree clean, build 699 restored.
+  Next: F1 gate harness (build 700), release, gate chain, A/B.
