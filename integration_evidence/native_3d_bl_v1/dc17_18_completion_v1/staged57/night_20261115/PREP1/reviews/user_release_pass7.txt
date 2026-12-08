@@ -1,0 +1,16 @@
+PREP1 release by user decision
+date: 2026-12-08
+rule: the user's stop rule (answer "2", 2026-12-03): after Codex accepts the production code, script-only findings are
+      fixed once and logged as OPEN, script only; no further review round. Codex pass 7 accepts the production code
+      (rev 6b); its one blocker is SCRIPT. The user chose release (answer "1", 2026-12-08).
+codex_review: codex_review_prep1_pass7.md sha256 8bb98040ef9b9312a50c525e4fde61dea5cd4a40f24b9531afd27d222e50152b
+order: PREP1_PLAN.md rev 6b sha256 850a53b20cb96b2637d26d075e29e3ba2868a01ba2ab6905cbbca4f3e964819d
+order_sha256: 850a53b20cb96b2637d26d075e29e3ba2868a01ba2ab6905cbbca4f3e964819d
+staged_manifest_sha256: 8dbd4a4390c2fa160118e67db61b25a2bf88fa52ad024cf2728fb1fc3d18f771
+staged_code: staged_code_pass7.sha256 = staged_code_pass6b.sha256 (byte-identical alias); scratch 6b passed:
+      today 3ef2a8ae6d40, cyl a667a6c1e267
+order record: order_pass7.sha256 = order_pass6b.sha256 (byte-identical alias)
+findings of pass 7 (fixed in the harness, not reviewed by Codex: OPEN, script only (fixed once)):
+P7-1 fixed: pass-7 aliases of the rev 6b order record and staged manifest (reviews/pass7_script_fix.txt); dry release
+      checks (reviews/release_dry7.sh) passed.
+Release by user decision

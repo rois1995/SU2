@@ -297,6 +297,7 @@ def unit_argv(action, repeat, holder):
     env = {key: value for key, value in os.environ.items() if key.startswith(UNIT_ENV_PREFIXES)}
     env.update(OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1')
     argv = ['systemd-run', '--user', '--wait', '--collect', f'--unit={unit_name(repeat)}', f'--working-directory={HERE}']
+    argv += ['-p', 'MemoryMax=19G', '-p', 'MemorySwapMax=0']  # memory incident 2026-12-07: every heavy unit capped
     argv += [f'--setenv={key}={value}' for key, value in sorted(env.items())]
     argv += [f'--setenv={GUARD_HOLDER}={holder}', '/usr/bin/nice', '-n', '19', sys.executable, '-B',
              str(Path(__file__).resolve()), action, *(['--repeat'] if repeat else [])]

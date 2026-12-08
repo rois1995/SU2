@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launcher of the PREP1 scratch chain for manifest scratch3 (rev 3). Start it in a user unit, never under setsid/nohup:
+#   systemd-run --user --unit=prep1-scratch3 --collect --nice=19 -p MemoryMax=19G -p WorkingDirectory=<PREP1> <PREP1>/.go_s3
+cd "$(dirname "$0")" || exit 2
+exec ./scratch_chain.sh reviews/staged_code_scratch3.sha256 >> scratch_chain3.log 2>&1

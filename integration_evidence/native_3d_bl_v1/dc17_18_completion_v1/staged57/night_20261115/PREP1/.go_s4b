@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launcher of the PREP1 scratch chain for manifest scratch4b (rev 4b). Start it in a user unit, never under setsid/nohup:
+#   systemd-run --user --unit=prep1-scratch4b --collect --nice=19 -p MemoryMax=19G -p WorkingDirectory=<PREP1> <PREP1>/.go_s4b
+cd "$(dirname "$0")" || exit 2
+exec ./scratch_chain.sh reviews/staged_code_scratch4b.sha256 >> scratch_chain4b.log 2>&1

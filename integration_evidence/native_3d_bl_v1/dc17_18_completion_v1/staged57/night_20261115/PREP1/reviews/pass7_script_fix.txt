@@ -1,0 +1,11 @@
+Codex PREP1 pass 7, blocker 1 (SCRIPT): OPEN, script only (fixed once), 2026-12-08.
+Cause: release_steps.sh and build_fp3.py use one suffix N for the verdict, the order record and the staged manifest; the
+pass-7 verdict had no pass-7 order record or manifest (the reviewed artifacts are rev 6b's).
+Fix: pass-7 aliases, byte-identical copies: reviews/order_pass7.sha256 = order_pass6b.sha256 (PREP1_PLAN.md 850a53b2...),
+reviews/staged_code_pass7.sha256 = staged_code_pass6b.sha256 (8dbd4a43...). No script, plan or staged file changed.
+Dry check (reviews/release_dry7.sh, the release_steps.sh checks only; no lock, no release record, no copy, no commit):
+plan = order_pass7 field 1, nine-row review manifest verified from the repository root, staged_code/ = manifest, plan
+table = manifest = staged_files.txt, scratch receipt (scratch6b: ST1 3ef2a8ae6d40, SC1 a667a6c1e267, M6 memory, replay
+auth, preparation identity re-derived), production tree clean: passed. build_fp3.py with SOURCE_CHECK = pass 7 resolves
+order_pass7.sha256 (field 1 = plan) and staged_code_pass7.sha256 (8 rows). Not checked: the release-record binding
+(no pass-7 release record exists; the user decides).

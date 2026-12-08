@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launcher of the PREP1 gate chain (memory incident 2026-12-07: start it in a user unit):
+#   systemd-run --user --unit=prep1-gate --collect --nice=19 -p MemoryMax=19G -p WorkingDirectory=<PREP1> <PREP1>/.go_gate
+cd "$(dirname "$0")" || exit 2
+exec ./gate_chain.sh >> gate_chain.log 2>&1

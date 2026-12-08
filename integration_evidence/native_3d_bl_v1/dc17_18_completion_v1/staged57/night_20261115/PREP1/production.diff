@@ -1,6 +1,7 @@
-diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/include/adaptation/CNativeAffineReference.hpp
---- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-08 09:55:58.601361896 +0100
-+++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-08 09:55:58.603361894 +0100
+diff --git a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/include/adaptation/CNativeAffineReference.hpp
+index f66eabe0db..ea9ae8c003 100644
+--- a/Common/include/adaptation/CNativeAffineReference.hpp
++++ b/Common/include/adaptation/CNativeAffineReference.hpp
 @@ -5,6 +5,7 @@
   */
  #pragma once
@@ -9,7 +10,7 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
  #include <functional>
  #include <limits>
  #include "CNativeCavity3D.hpp"
-@@ -113,6 +114,37 @@
+@@ -113,6 +114,37 @@ struct MobilityPolicy {
    std::set<Id> corners;
    std::map<Id,Id> bodies,sheets;          // Original facet -> edge-connected root.
  };
@@ -47,7 +48,7 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
  inline int RoleKind(int role) { return role % 4; }
  inline int RoleClass(int role) { return role / 4; }
  inline bool MixedRoleClasses(const MobilityPolicy& policy) {
-@@ -308,8 +340,20 @@
+@@ -308,8 +340,20 @@ class MappedFacetReference {
    bool CertifyEmbedding(const std::vector<CoveragePiece>& region,Point normal,AtlasBudget&,
                          std::string& reason)const;
    size_t MobilityPolicyStorageBytes() const;
@@ -70,9 +71,10 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
    bool ChargeMobilityPolicy(size_t work, AtlasBudget&, std::string& reason) const;
    unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
    bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;
-diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
---- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-08 09:55:58.609361889 +0100
-+++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-08 09:55:58.611361887 +0100
+diff --git a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
+index 05fde90186..c51e74058b 100644
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
 @@ -5,11 +5,69 @@
   */
  #pragma once
@@ -143,7 +145,7 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
  struct ModelShareBound {
    double model_to_mesh = 0;
    bool outside = false;
-@@ -90,10 +148,15 @@
+@@ -90,10 +148,15 @@ class BoundaryParameterState {
      friend class BoundaryParameterState;
      const BoundaryParameterState* prepared_for=nullptr;
    };
@@ -162,7 +164,7 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    using EntityKey=std::tuple<Id,Id,int>;
    using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
    bool EntityGeometry()const{return geometry_tolerance>0;}
-@@ -146,8 +209,12 @@
+@@ -146,8 +209,12 @@ class BoundaryParameterState {
    uint64_t Revision()const{return revision;}
    std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
    /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
@@ -177,10 +179,11 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    /*! Boundary-only transport, sharing already agreed immutable authority/indexes. */
    size_t PayloadBytes()const;
    std::vector<char> Payload()const;
-diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
---- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-08 09:55:58.617361882 +0100
-+++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-08 09:55:58.619361881 +0100
-@@ -2079,11 +2079,169 @@
+diff --git a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
+index af59b432a8..f5a25e2cfe 100644
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -2079,11 +2079,169 @@ bool MappedFacetReference::PhysicalSupport(const SurfaceBinding& binding)const {
    CheckBinding(binding);if(!components)return binding.dimension<2;
    std::set<Id> roots;ForFacets(binding,[&](Id id){roots.insert(Canonical(id));});return roots.size()>1;
  }
@@ -352,7 +355,7 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
    SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
    try {
      AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
-@@ -2099,18 +2257,13 @@
+@@ -2099,18 +2257,13 @@ bool MappedFacetReference::BuildMobilityPolicy(double angle,const std::map<int,i
      auto root=[](auto& roots,Id id){while(roots.at(id)!=id){roots[id]=roots.at(roots.at(id));id=roots.at(id);}return id;};
      std::map<Id,std::vector<size_t>> feature_vertices;
      for(size_t e=0;e<edges.size();++e) {
@@ -378,9 +381,10 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
        }
        if(protect) {
          policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
-diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
---- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-08 09:55:58.622361878 +0100
-+++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-08 09:55:58.623361877 +0100
+diff --git a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+index 893e673829..76519d2c2d 100644
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
 @@ -13,6 +13,7 @@
  #include "../../include/adaptation/CTransferMemory.hpp"
  #include "CNativePredicates3D_internal.hpp"
@@ -389,7 +393,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  #include <cfenv>
  #include <chrono>
  #include <functional>
-@@ -236,17 +237,40 @@
+@@ -236,17 +237,40 @@ void DecodeBoundaryAtlas(const std::vector<char>& bytes,BoundaryCoverage& covera
  }
  
  namespace {
@@ -431,7 +435,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  }
  
  struct PolicyMemoEntry {
-@@ -255,18 +279,20 @@
+@@ -255,18 +279,20 @@ struct PolicyMemoEntry {
    std::map<int, int> roles;
    int rounding;
    unsigned sse_control;
@@ -453,7 +457,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  
    void PruneExpired() {
      for (auto it = entries.begin(); it != entries.end();) {
-@@ -285,10 +311,16 @@
+@@ -285,10 +311,16 @@ PolicyMemo& MobilityPolicyMemo() {
  
  void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
                            const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
@@ -473,7 +477,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
      auto& memo = MobilityPolicyMemo();
      std::lock_guard<std::mutex> lock(memo.mutex);
      memo.PruneExpired();
-@@ -316,25 +348,48 @@
+@@ -316,25 +348,48 @@ struct PolicyReplay {
    std::vector<char> encoded;
  };
  
@@ -526,7 +530,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        } catch (const std::bad_alloc&) {
          return std::nullopt;
        }
-@@ -342,12 +397,384 @@
+@@ -342,12 +397,384 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
    }
    return std::nullopt;
  }
@@ -914,7 +918,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
    if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
      throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
-@@ -373,7 +800,7 @@
+@@ -373,7 +800,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
    if(mobility.identity) {
      auto& budget = *reservation;
      bool mismatch;
@@ -923,7 +927,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        mismatch = !geometry->ChargeMobilityPolicy(replay->work, budget, reason) ||
                   replay->encoded != EncodeBoundaryAtlas({}, mobility);
      } else {
-@@ -783,8 +1210,9 @@
+@@ -783,8 +1210,9 @@ const BoundaryParameterState::Certificates& BoundaryParameterState::AdoptModelPr
    return geometry_certificates;
  }
  
@@ -935,7 +939,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
    if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
      throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
-@@ -793,7 +1221,9 @@
+@@ -793,7 +1221,9 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
    AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
    const auto env = CurrentPolicyEnvironment();
    const size_t before = reservation.work;
@@ -946,7 +950,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
    if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
        !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||
-@@ -828,6 +1258,8 @@
+@@ -828,6 +1258,8 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
    const auto peak=transfer_memory::Add(live,PolicyBytes(policy),ResidentBytes());
    if(peak==SIZE_MAX||peak>ceiling)throw std::length_error("Boundary mobility policy copy exceeds storage admission.");
    reservation.peak_bytes=std::max(reservation.peak_bytes,peak);
@@ -955,10 +959,11 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    auto migrated=std::make_shared<BoundaryParameterState>(*this);migrated->mobility=std::move(policy);return migrated;
  }
  bool BoundaryParameterState::ResolveCoverage(const SurfaceFace& face,FaceCoverage& out,AtlasBudget& budget,std::string& reason)const {
-diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptation/CNativeReferenceIO3D.cpp
---- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-08 09:55:58.630361872 +0100
-+++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-08 09:55:58.631361871 +0100
-@@ -94,7 +94,10 @@
+diff --git a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptation/CNativeReferenceIO3D.cpp
+index 9d4736163f..403f804d3c 100644
+--- a/Common/src/adaptation/CNativeReferenceIO3D.cpp
++++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp
+@@ -94,7 +94,10 @@ size_t EncodedBytesBound(const ReferenceState& state) {
        Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
  }
  }  // namespace
@@ -970,7 +975,7 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
  std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t caller_bytes) {
    if (!state.original || state.marker_names.empty() || state.facets.empty())
      throw std::invalid_argument("Cannot persist an uninitialized native3D reference.");
-@@ -183,11 +186,14 @@
+@@ -183,11 +186,14 @@ std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t ca
    if(bytes.size()>encoded_bound)throw std::logic_error("Native3D reference exceeds its serialization bound.");
    // The decoder's eight-wire-byte allowance also covers the encoder's live string buffers.
    // Temporary validation must not reserve another host geometry-cache share.
@@ -988,7 +993,7 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
    if (transfer_memory::Mul(bytes.size(), 8) > ceiling)
      throw std::length_error("Native3D reference parsing exceeds storage budget.");
    std::istringstream in(bytes);
-@@ -288,7 +294,9 @@
+@@ -288,7 +294,9 @@ static ReferenceState DecodeReferenceImpl(const std::string& bytes,size_t ceilin
          transfer_memory::Mul(header.points,256),transfer_memory::Mul(header.surface,64));
      auto reservation=BoundaryAtlasBudget(header.version>=8?transfer_memory::Mul(header.atlas_words,8):0,ceiling,caller);
      try {
@@ -999,9 +1004,10 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
        result.original=PlanarReference::WithParameters(result.original,std::move(parameters));
      } catch(const std::exception& error) {
        maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);
-diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
---- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-08 09:55:58.626361875 +0100
-+++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-08 09:55:58.627361874 +0100
+diff --git a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
+index f6dfb29261..72ab4d52cb 100644
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp
 @@ -18,6 +18,8 @@
  #include "../../include/linear_algebra/blas_structure.hpp"
  #include "../../include/geometry/CGeometry.hpp"
@@ -1011,7 +1017,7 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
  #include <unistd.h>
  #include <sys/resource.h>
  #include <ctime>
-@@ -85,47 +87,114 @@
+@@ -85,47 +87,114 @@ void PrepareMarkerTolerance(const CConfig& config, const ReferenceState& state,
    table.emplace(configured, state.marker_names, maximum);
  }
  
@@ -1156,10 +1162,11 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
  }
  }  // namespace
  void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& geometry) {
-diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
---- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-08 09:55:58.634361868 +0100
-+++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-08 09:55:58.634361868 +0100
-@@ -305,7 +305,8 @@
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 85c81fe997..c619bdc038 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -305,7 +305,8 @@ struct RemeshRun {
        PrepareTolerances(pending->state, transfer_memory::Add(retained, CertificateBytes()));
      try {
        PrepareMobility(config, pending->state, control.memory_ceiling,
@@ -1169,7 +1176,7 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
      } catch (const std::exception& e) {
        failure.Set(2, 0, e.what());
      }
-@@ -348,7 +349,8 @@
+@@ -348,7 +349,8 @@ struct RemeshRun {
      PrepareTolerances(pending->state, imported_bytes);
      try {
        PrepareMobility(config, pending->state, control.memory_ceiling,
@@ -1179,9 +1186,10 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
      } catch (const std::exception& e) {
        failure.Set(2, 0, e.what());
      }
-diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
---- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-08 09:55:58.638361865 +0100
-+++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-08 09:55:58.639361864 +0100
+diff --git a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
+index 07d5d62716..d1f8992f21 100644
+--- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
 @@ -22,6 +22,10 @@
  #include <set>
  #include <map>
@@ -1193,7 +1201,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
  using namespace SU2NativeGeometry;
  namespace {
  AffineAuthority Authority(unsigned dimension) {
-@@ -843,6 +847,7 @@
+@@ -843,6 +847,7 @@ ExactRatio GeometryRatio(double x,AtlasBudget& budget) {
  }
  struct CurvedAtlasFixture {
    std::vector<SU2Native3D::Facet> facets;
@@ -1201,7 +1209,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
    std::shared_ptr<MappedFacetReference> geometry;
    explicit CurvedAtlasFixture(double height=0,double bulge=.03,size_t cache_bytes=SIZE_MAX) {
      using namespace SU2Native3D;auto cube=ComponentCube(false);const Node middle{8,{.5,.5,height}};
-@@ -858,7 +863,8 @@
+@@ -858,7 +863,8 @@ struct CurvedAtlasFixture {
        for(unsigned q=0;q<10;++q){long double x=0,y=0,z=0;for(unsigned k=0;k<3;++k){x+=powers[q][k]*(long double)f.v[k].p.x;y+=powers[q][k]*(long double)f.v[k].p.y;z+=powers[q][k]*(long double)f.v[k].p.z;}net[q]={double(x/3),double(y/3),double(z/3)};}
        if(f.id<4)net[9].z-=bulge;
      }
@@ -1211,7 +1219,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
    }
    FaceCoverage Cover(Id facet,AtlasBudget& budget)const {
      std::array<SurfaceBinding,3> binding;for(unsigned k=0;k<3;++k)binding[k]=geometry->Vertex(facets.at(facet).v[k].id);
-@@ -3356,3 +3362,495 @@
+@@ -3356,3 +3362,495 @@ TEST_CASE("FP2-P2 witness child errors cover a curved analytic graph in both dir
      CHECK(std::any_of(children.begin(), children.end(), [p](const auto* child) { return P1CoveredFromAbove(p, *child); }));
    });
  }
