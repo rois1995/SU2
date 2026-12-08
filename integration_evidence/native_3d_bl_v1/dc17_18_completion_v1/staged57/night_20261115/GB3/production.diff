@@ -1,0 +1,1683 @@
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -7,6 +7,8 @@
+ #include "CNativePredicates3D_internal.hpp"
+ #include "CNativeConformingWitness.hpp"
+ #include "CNativeAdjacent_internal.hpp"
++#include "CNativePlaneLift_internal.hpp"
++#include "CNativePlanarPatch_internal.hpp"
+ #include "../../include/adaptation/CNativeBoundary3D.hpp"
+ #include "../../include/adaptation/CNativeGeometryValidation2D.hpp"
+ #include "../../include/adaptation/CTransferMemory.hpp"
+@@ -991,6 +993,16 @@
+         std::array<Range,N> residual;
+         long double vertical=0;for(size_t i=0;i<N;++i){residual[i]=DotBox(Difference(source(i),Exact(face.origin)),normal);
+           vertical=std::max(vertical,std::max(std::abs(residual[i].lo),std::abs(residual[i].hi)));}
++        // This face's contribution to `bound` for a residual height v (formerly evaluated once, at the end).
++        const auto nx = std::max(std::abs(normal[x].lo), std::abs(normal[x].hi)),
++                   ny = std::max(std::abs(normal[y].lo), std::abs(normal[y].hi));
++        const auto dz = DividePositive(Add(Multiply({dx, dx}, nx), Multiply({dy, dy}, ny)), denominator);
++        const Box shift{{{0, dx}, {0, dy}, {0, std::max(std::abs(dz.lo), std::abs(dz.hi))}}};
++        const double slack = NormBound(shift);
++        auto face_bound = [&](long double v) {
++          return std::nextafter(
++              double(Add(Add(DividePositive({0, v}, denominator), {face.error, face.error}), {0, slack}).hi), INFINITY);
++        };
+         if constexpr(N==3) {
+           if(std::all_of(residual.begin(),residual.end(),[](Range value){return std::isfinite(value.lo)&&std::isfinite(value.hi);})) {
+             // Restrict the source simplex to weights that can meet this target piece.
+@@ -1023,44 +1035,18 @@
+                 if(lower[i]>upper[i])return;
+               }
+             }
+-            // A simplex-box dual bound: for any pivot t, sum(lambda*c) <=
+-            // t + sum max_[L,U](lambda*(c-t)), since sum(lambda)=1.
+-            auto maximum=[&](bool negate) {
+-              op.Work(3);std::array<long double,3> c;
+-              for(unsigned i=0;i<3;++i)c[i]=negate?-residual[i].lo:residual[i].hi;
+-              long double best=INFINITY;
+-              for(auto pivot:c) {
+-                Range value{pivot,pivot};for(unsigned i=0;i<3;++i)
+-                  value=Add(value,Multiply({lower[i],upper[i]},Subtract({c[i],c[i]},{pivot,pivot})));
+-                best=std::min(best,value.hi);
+-              }
+-              if(best>owner->accuracy*denominator) {
+-                // Any nonnegative multipliers give c.lambda <= max_i(c_i + sum mu_e*a_ei).
+-                auto certify=[&](unsigned e,long double mu,unsigned f,long double nu) {
+-                  if(!std::isfinite(mu)||!std::isfinite(nu)||mu<0||nu<0)return;
+-                  op.Work();long double bound=-INFINITY;
+-                  for(unsigned i=0;i<3;++i) {
+-                    const auto value=Add(Add({c[i],c[i]},Multiply({mu,mu},constraints[e][i])),Multiply({nu,nu},constraints[f][i]));
+-                    if(!std::isfinite(value.hi))return;
+-                    bound=std::max(bound,value.hi);
+-                  }
+-                  best=std::min(best,bound);
+-                };
+-                for(unsigned e=0;e<3;++e) {
+-                  for(unsigned i=0;i<3;++i)for(unsigned j=i+1;j<3;++j) {
+-                    const auto d=constraints[e][i]-constraints[e][j];
+-                    if(d!=0)certify(e,(c[j]-c[i])/d,e,0);
+-                  }
+-                  for(unsigned f=e+1;f<3;++f) {
+-                    const auto a=constraints[e][0]-constraints[e][1],b=constraints[f][0]-constraints[f][1],
+-                        d=constraints[e][0]-constraints[e][2],e2=constraints[f][0]-constraints[f][2];
+-                    const auto determinant=a*e2-d*b;
+-                    if(determinant!=0)certify(e,((c[1]-c[0])*e2-(c[2]-c[0])*b)/determinant,
+-                        f,(a*(c[2]-c[0])-d*(c[1]-c[0]))/determinant);
+-                  }
+-                }
+-              }
+-              return best;
++            // GB3 P2: face_bound is nondecreasing in v for finite inputs (outward interval steps and roundings are
++            // monotone; GB3_PLAN.md 2.2) and the refinement below can only lower `vertical`. When even the unrefined
++            // height cannot raise `bound`, the certificates cannot change the result: their work is still charged,
++            // their interval operations are skipped.
++            const bool settled = std::isfinite(Adjacent(1 / denominator, true)) && std::isfinite(face.error) &&
++                                 std::isfinite(slack) && face_bound(vertical) <= bound;
++            // A simplex-box dual bound (plane_lift::SimplexMaximum, moved there unchanged).
++            auto maximum = [&](bool negate) {
++              std::array<long double, 3> c;
++              for (unsigned i = 0; i < 3; ++i) c[i] = negate ? -residual[i].lo : residual[i].hi;
++              return plane_lift::SimplexMaximum<Range>(c, constraints, lower, upper, owner->accuracy * denominator,
++                                                       !settled, [&](size_t count) { op.Work(count); });
+             };
+             // A signed residual that is nonpositive over the whole hull cannot raise the absolute bound.
+             const bool positive=std::any_of(residual.begin(),residual.end(),[](Range value){return value.hi>0;});
+@@ -1069,10 +1055,7 @@
+           }
+         }
+         found=true;
+-        const auto nx=std::max(std::abs(normal[x].lo),std::abs(normal[x].hi)),ny=std::max(std::abs(normal[y].lo),std::abs(normal[y].hi));
+-        const auto dz=DividePositive(Add(Multiply({dx,dx},nx),Multiply({dy,dy},ny)),denominator);
+-        const Box shift{{{0,dx},{0,dy},{0,std::max(std::abs(dz.lo),std::abs(dz.hi))}}};
+-        bound=std::max(bound,std::nextafter(double(Add(Add(DividePositive({0,vertical},denominator),{face.error,face.error}),{0,NormBound(shift)}).hi),INFINITY));
++        bound = std::max(bound, face_bound(vertical));
+       };
+       if(owner->index && faces.size()>16) {
+         su2double low[3],high[3];low[x]=a[0];high[x]=b[0];low[y]=a[1];high[y]=b[1];
+@@ -4277,31 +4260,75 @@
+   std::sort(found.begin(),found.end());return found;
+ }
+ size_t FiniteLineReference::ResidentBytes()const{return transfer_memory::Add(sizeof(*this),transfer_memory::Bytes(intervals));}
++namespace {
++/*! GB3 C4: the first vertex position (3 * facet + corner, in input order) whose id was met before at other coordinates,
++ * or SIZE_MAX. This is where the former map `physical` (std::map::emplace keeps the first coordinates of an id) threw
++ * "Inconsistent shared finite plane vertex coordinates"; the comparison is the same Values(first) != Values(this). */
++size_t FirstInconsistentVertex(const std::vector<SU2Native3D::Facet>& facets) {
++  std::vector<std::pair<Id, size_t>> uses;  // (vertex id, position)
++  uses.reserve(3 * facets.size());
++  for (size_t i = 0; i < facets.size(); ++i)
++    for (size_t k = 0; k < 3; ++k) uses.push_back({facets[i].v[k].id, 3 * i + k});
++  std::sort(uses.begin(), uses.end());  // by id, then position: a run starts with the id's first use
++  const auto point = [&](size_t position) { return Values(facets[position / 3].v[position % 3].p); };
++  size_t first = SIZE_MAX;
++  SU2Native3D::planar_patch::ForEachRun(
++      uses.begin(), uses.end(), [](const std::pair<Id, size_t>& use) { return use.first; },
++      [&](auto begin, auto end) {
++        const auto kept = point(begin->second);
++        for (auto use = std::next(begin); use != end; ++use)
++          if (kept != point(use->second)) {
++            first = std::min(first, use->second);
++            break;
++          }
++      });
++  return first;
++}
++}  // namespace
+ FinitePlaneReference::FinitePlaneReference(AffineAuthority authority,const std::vector<SU2Native3D::Facet>& facets,size_t ceiling):chart(authority) {
+   using namespace SU2Native3D;
+   if(authority.dimension!=3 || facets.empty())throw std::invalid_argument("Finite plane reference requires 3D facets.");
+   const auto preparation=transfer_memory::Add(PlanarReference::ConstructionBytes(facets.size()),transfer_memory::Mul(facets.size(),4096));
+   if(preparation==SIZE_MAX || preparation>ceiling)throw std::invalid_argument("Finite plane preparation exceeds storage budget.");
+-  auto flat=facets;std::map<Edge,std::vector<Edge>> uses;std::map<Id,Point> physical;
++  // GB3 C4: flat arrays replace the local maps `physical` and `uses`; the checks run at the same positions.
++  auto flat = facets;
++  const size_t inconsistent = FirstInconsistentVertex(facets);
++  std::vector<planar_patch::OrientedEdge> uses;
++  uses.reserve(3 * flat.size());
++  size_t position = 0;
+   for(auto& f:flat) {
+     f.marker=0; // Geometry components do not depend on boundary-condition labels.
+     for(auto& n:f.v){if(chart.ErrorBound(n.p)>authority.maximum_error)throw std::invalid_argument("Finite plane vertex leaves its declared authority.");
+-      const auto original=physical.emplace(n.id,n.p);
+-      if(!original.second && Values(original.first->second)!=Values(n.p))throw std::invalid_argument("Inconsistent shared finite plane vertex coordinates.");
++      if (position++ == inconsistent)
++        throw std::invalid_argument("Inconsistent shared finite plane vertex coordinates.");
+       n.p=chart.Coordinates(n.p);const auto old=nodes.emplace(n.id,n.p);if(!old.second && Values(old.first->second)!=Values(n.p))throw std::invalid_argument("Inconsistent finite plane vertex.");}
+     if(Orientation(f.v[0].p,f.v[1].p,f.v[2].p,{0,0,1})==0)throw std::invalid_argument("Degenerate finite plane facet.");
+-    for(unsigned k=0;k<3;++k){Edge edge{f.v[k].id,f.v[(k+1)%3].id},key=edge;std::sort(key.begin(),key.end());uses[key].push_back(edge);}
++    for (unsigned k = 0; k < 3; ++k) {
++      const Edge edge{f.v[k].id, f.v[(k + 1) % 3].id};
++      uses.push_back({{std::min(edge[0], edge[1]), std::max(edge[0], edge[1])}, edge});
++    }
+   }
+   std::vector<SU2NativeBoundary2D::PolylineReference::Face> boundary;
+   int orientation=0;
+   for(const auto& f:flat){const int sign=Orientation(f.v[0].p,f.v[1].p,f.v[2].p,{0,0,1})>0?1:-1;
+     if(orientation && sign!=orientation)throw std::invalid_argument("Inconsistent finite plane facet orientation.");orientation=sign;}
+-  for(const auto& row:uses) {
+-    if(row.second.size()==1){auto edge=row.second[0];borders.push_back(edge);if(orientation<0)std::swap(edge[0],edge[1]);
+-      boundary.push_back({{edge[0],Flat(nodes.at(edge[0]))},{edge[1],Flat(nodes.at(edge[1]))},0});}
+-    else if(row.second.size()!=2 || row.second[0][0]!=row.second[1][1] || row.second[0][1]!=row.second[1][0])
+-      throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
+-  }
++  // The keys in increasing order, the uses of one key in insertion order: the iteration of the former map.
++  std::stable_sort(
++      uses.begin(), uses.end(),
++      [](const planar_patch::OrientedEdge& a, const planar_patch::OrientedEdge& b) { return a.key < b.key; });
++  planar_patch::ForEachRun(
++      uses.begin(), uses.end(), [](const planar_patch::OrientedEdge& use) { return use.key; },
++      [&](auto first, auto last) {
++        if (last - first == 1) {
++          auto edge = first->oriented;
++          borders.push_back(edge);
++          if (orientation < 0) std::swap(edge[0], edge[1]);
++          boundary.push_back({{edge[0], Flat(nodes.at(edge[0]))}, {edge[1], Flat(nodes.at(edge[1]))}, 0});
++        } else if (last - first != 2 || first->oriented[0] != std::next(first)->oriented[1] ||
++                   first->oriented[1] != std::next(first)->oriented[0]) {
++          throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
++        }
++      });
+   SU2NativeBoundary2D::ValidatePhysicalGraph(boundary);
+   reference=std::make_shared<PlanarReference>(std::move(flat),ceiling);
+   std::set<Id> roots;for(const auto& f:facets)roots.insert(reference->Canonical(f.id));components.assign(roots.begin(),roots.end());
+--- a/Common/include/adaptation/CNativeAffineReference.hpp
++++ b/Common/include/adaptation/CNativeAffineReference.hpp
+@@ -478,6 +478,7 @@
+   size_t Components()const{return components.size();}
+   size_t ResidentBytes()const;
+  private:
++  friend struct FinitePlaneReferenceTestAccess;  // unit tests: the borders and components (GB3)
+   AffineChart chart;
+   std::shared_ptr<const SU2Native3D::PlanarReference> reference;
+   std::vector<Id> components;
+--- a/Common/src/adaptation/CNativeBoundary3D.cpp
++++ b/Common/src/adaptation/CNativeBoundary3D.cpp
+@@ -5,6 +5,7 @@
+  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+  */
+ #include "../../include/adaptation/CNativeBoundary3D.hpp"
++#include "CNativePlanarPatch_internal.hpp"
+ #include "../../include/adaptation/CNativeCurvedAtlas3D.hpp"
+ #include "../../include/adaptation/CTransferMemory.hpp"
+ #include "../../include/adaptation/CNativeMetric3D.hpp"
+@@ -825,15 +826,93 @@
+   }
+   return sign;
+ }
++namespace {
++Edge SortedEdge(Id a, Id b) { return {std::min(a, b), std::max(a, b)}; }
++
++/*! GB3 C2: the component search's per-facet marks, by position in the sorted facet ids (was the std::set<Id> `seen`
++ * and the analytic / affine map lookups). Every queried id is a facet: a root of `facets` or an edge owner. */
++class FacetMarks {
++ public:
++  FacetMarks(const std::map<Id, Facet>& facets, const std::map<Id, AnalyticSurface>& analytic,
++             const std::map<Id, SU2NativeGeometry::AffineAuthority>& affine) {
++    ids_.reserve(facets.size());
++    declared_.reserve(facets.size());
++    for (const auto& row : facets) {
++      ids_.push_back(row.first);
++      declared_.push_back(analytic.count(row.first) || affine.count(row.first));
++    }
++    seen_.assign(ids_.size(), false);
++  }
++  /*! Already in a component, or declared analytic / affine geometry (never a planar component). */
++  bool Taken(Id id) const {
++    const size_t at = Position(id);
++    return seen_[at] || declared_[at];
++  }
++  void See(Id id) { seen_[Position(id)] = true; }
++
++ private:
++  size_t Position(Id id) const { return size_t(std::lower_bound(ids_.begin(), ids_.end(), id) - ids_.begin()); }
++  std::vector<Id> ids_;
++  std::vector<bool> declared_, seen_;
++};
++
++/*! GB3 C2: the coordinate test of a component (was a std::set<std::array<double, 3>>): no two vertices at one point.
++ * The coordinates are finite (the first loop of the constructor rejects nonfinite ones), see DistinctPoints. */
++bool DistinctCoordinates(const std::vector<Id>& vertices, const std::map<Id, Node>& nodes) {
++  std::vector<std::array<double, 3>> points;
++  points.reserve(vertices.size());
++  for (Id id : vertices) {
++    const auto p = nodes.at(id).p;
++    points.push_back({p.x, p.y, p.z});
++  }
++  return planar_patch::DistinctPoints(std::move(points));
++}
++
++/*! The pair test of the border cross-check: two border edges (ids a, b; projected points ab, rt) cross properly, or an
++ * endpoint of one that is not an endpoint of the other lies on the other. Pairs with disjoint boxes do not meet. */
++bool BorderPairContact(const Edge& a, const std::array<Point, 2>& ab, const Edge& b, const std::array<Point, 2>& rt) {
++  const auto p = ab[0], q = ab[1], r = rt[0], t = rt[1];
++  if (std::max(p.x, q.x) < std::min(r.x, t.x) || std::max(r.x, t.x) < std::min(p.x, q.x) ||
++      std::max(p.y, q.y) < std::min(r.y, t.y) || std::max(r.y, t.y) < std::min(p.y, q.y))
++    return false;
++  auto opposite = [](long double x, long double y) { return (x < 0 && y > 0) || (x > 0 && y < 0); };
++  bool contact = opposite(Projected(p, q, r, 2, nullptr), Projected(p, q, t, 2, nullptr)) &&
++                 opposite(Projected(r, t, p, 2, nullptr), Projected(r, t, q, 2, nullptr));
++  for (unsigned k = 0; k < 2; ++k) {
++    if (a[k] != b[0] && a[k] != b[1] && OnEdge(r, t, k ? q : p, nullptr)) contact = true;
++    if (b[k] != a[0] && b[k] != a[1] && OnEdge(p, q, k ? t : r, nullptr)) contact = true;
++  }
++  return contact;
++}
++
++/*! GB3 C3a: true when two edges of a nonconvex border meet (BorderPairContact) in the projection on `axis`. The double
++ * loop over all pairs (i > j) skipped the pairs whose x ranges are disjoint; the sweep of
++ * planar_patch::ForEachOverlappingPair visits exactly the other pairs, with the same (i, j). The test is pure (finite
++ * coordinates: Projected does not throw), so only the visit order changes, not the verdict. */
++bool BorderSelfContact(const std::vector<Edge>& border, const std::map<Id, Node>& nodes, size_t axis) {
++  std::vector<std::array<Point, 2>> flat;
++  std::vector<std::array<double, 2>> spans;
++  flat.reserve(border.size());
++  spans.reserve(border.size());
++  for (const auto& edge : border) {
++    const auto p = PlaneCoordinates(nodes.at(edge[0]).p, axis), q = PlaneCoordinates(nodes.at(edge[1]).p, axis);
++    flat.push_back({p, q});
++    spans.push_back({std::min(p.x, q.x), std::max(p.x, q.x)});
++  }
++  bool contact = false;
++  planar_patch::ForEachOverlappingPair(spans, [&](size_t i, size_t j) {
++    if (!contact) contact = BorderPairContact(border[i], flat[i], border[j], flat[j]);
++  });
++  return contact;
++}
++}  // namespace
+ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::map<Id, AnalyticSurface> curved,
+                                  std::map<Id,SU2NativeGeometry::AffineAuthority> planes)
+     : analytic(std::move(curved)),affine(std::move(planes)) {
+   const size_t bytes = ConstructionBytes(input.size(), analytic.size(),affine.size());
+   if (bytes == SIZE_MAX || bytes > ceiling) throw std::invalid_argument("Native 3D reference construction exceeds storage budget.");
+   for (const auto& f : input) {
+-    std::set<Id> ids;
+     for (auto n : f.v) {
+-      ids.insert(n.id);
+       const auto old = nodes.emplace(n.id, n);
+       if (!old.second &&
+           (old.first->second.p.x != n.p.x || old.first->second.p.y != n.p.y || old.first->second.p.z != n.p.z))
+@@ -841,7 +920,9 @@
+     }
+     bool area = false;
+     for (size_t axis = 0; axis < 3; ++axis) area = Projected(f.v[0].p, f.v[1].p, f.v[2].p, axis, nullptr) != 0 || area;
+-    if (ids.size() != 3 || !area || !facets.emplace(f.id, f).second)
++    // GB3 C1: three distinct vertex ids (was the size of a per-facet std::set<Id>).
++    const bool distinct = f.v[0].id != f.v[1].id && f.v[0].id != f.v[2].id && f.v[1].id != f.v[2].id;
++    if (!distinct || !area || !facets.emplace(f.id, f).second)
+       throw std::invalid_argument("Native 3D reference has a duplicate or degenerate facet.");
+   }
+   for (const auto& row : analytic) {
+@@ -884,33 +965,30 @@
+           throw std::invalid_argument("Original native3D vertex leaves declared bump.");
+     }
+   }
+-  std::map<Edge, std::vector<Id>> owners;
++  // GB3 C2: the facets of each edge as sorted rows (was std::map<Edge, std::vector<Id>>; same owners, same order).
++  planar_patch::EdgeOwners owners;
++  owners.Reserve(3 * facets.size());
+   for (const auto& row : facets) {
+     canonical.emplace(row.first, row.first);
+-    for (size_t i = 0; i < 3; ++i) {
+-      Edge edge{row.second.v[i].id, row.second.v[(i + 1) % 3].id};
+-      std::sort(edge.begin(), edge.end());
+-      owners[edge].push_back(row.first);
+-    }
++    for (size_t i = 0; i < 3; ++i) owners.Add(SortedEdge(row.second.v[i].id, row.second.v[(i + 1) % 3].id), row.first);
+   }
+-  std::set<Id> seen;
++  owners.Seal();
++  FacetMarks marks(facets, analytic, affine);
+   for (const auto& root : facets) {
+-    if (seen.count(root.first) || analytic.count(root.first) || affine.count(root.first)) continue;
++    if (marks.Taken(root.first)) continue;
+     const auto& reference = root.second;
+     size_t axis = 0;
+     while (Projected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis, nullptr) == 0) ++axis;
+     const auto sign = Projected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis, nullptr);
+     std::vector<Id> component{root.first};
+-    seen.insert(root.first);
++    marks.See(root.first);
+     for (size_t j = 0; j < component.size(); ++j) {
+       const auto& f = Get(component[j]);
+       for (size_t i = 0; i < 3; ++i) {
+-        Edge edge{f.v[i].id, f.v[(i + 1) % 3].id};
+-        std::sort(edge.begin(), edge.end());
+-        const auto& adjacent = owners.at(edge);
++        const auto adjacent = owners.Of(SortedEdge(f.v[i].id, f.v[(i + 1) % 3].id));
+         if (adjacent.size() != 2) continue;
+         for (Id id : adjacent) {
+-          if (seen.count(id) || analytic.count(id) || affine.count(id)) continue;
++          if (marks.Taken(id)) continue;
+           const auto& next = Get(id);
+           if (next.marker != reference.marker) continue;
+           bool coplanar = true;
+@@ -919,45 +997,34 @@
+           const auto area = Projected(next.v[0].p, next.v[1].p, next.v[2].p, axis, nullptr);
+           if (coplanar && ((sign > 0 && area > 0) || (sign < 0 && area < 0))) {
+             component.push_back(id);
+-            seen.insert(id);
++            marks.See(id);
+           }
+         }
+       }
+     }
+     if (component.size() == 1) continue;
++    // GB3 C2: flat arrays for the component's triangles, oriented edges and vertices (were std::map / std::set).
+     std::vector<Face> triangles;
+-    std::map<Edge, std::vector<Edge>> edges;
+-    std::set<Id> vertices;
++    std::vector<planar_patch::OrientedEdge> edges;
++    std::vector<Id> vertices;
++    triangles.reserve(component.size());
++    edges.reserve(3 * component.size());
++    vertices.reserve(3 * component.size());
+     for (Id id : component) {
+       const auto& f = Get(id);
+       triangles.push_back({f.v[0].id, f.v[1].id, f.v[2].id});
+       for (size_t i = 0; i < 3; ++i) {
+-        vertices.insert(f.v[i].id);
++        vertices.push_back(f.v[i].id);
+         const Edge oriented{f.v[i].id, f.v[(i + 1) % 3].id};
+-        auto key = oriented;
+-        std::sort(key.begin(), key.end());
+-        edges[key].push_back(oriented);
++        edges.push_back({SortedEdge(oriented[0], oriented[1]), oriented});
+       }
+     }
+-    bool valid = true;
+-    try {
+-      ValidateSurfaceTopology(triangles, false, SIZE_MAX,nullptr,true);
+-    } catch (const std::invalid_argument&) {
+-      valid = false;
+-    }
+-    std::set<std::array<double, 3>> coordinates;
+-    for (Id id : vertices) {
+-      const auto p = nodes.at(id).p;
+-      valid = coordinates.insert({p.x, p.y, p.z}).second && valid;
+-    }
+-    std::vector<Edge> border;
+-    for (const auto& entry : edges) {
+-      const auto& uses = entry.second;
+-      if (uses.size() == 1)
+-        border.push_back(uses[0]);
+-      else if (uses.size() != 2 || uses[0][0] != uses[1][1] || uses[0][1] != uses[1][0])
+-        valid = false;
+-    }
++    std::sort(vertices.begin(), vertices.end());  // the order of the former std::set<Id>
++    vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
++    // The verdict of ValidateSurfaceTopology(triangles, false, SIZE_MAX, nullptr, true) not throwing (only it is used).
++    bool valid = planar_patch::OpenPatchTopologyValid(triangles);
++    valid = DistinctCoordinates(vertices, nodes) && valid;
++    std::vector<Edge> border = planar_patch::ComponentBorder(std::move(edges), valid);
+     if (valid) border = StraightBorders(border, nodes);
+     bool convex=true;
+     for (auto edge : border) {
+@@ -967,20 +1034,7 @@
+       }
+       if(!convex)break;
+     }
+-    if(!convex && valid)for(size_t i=0;i<border.size();++i)for(size_t j=0;j<i;++j) {
+-      const auto a=border[i],b=border[j];
+-      const auto p=PlaneCoordinates(nodes.at(a[0]).p,axis),q=PlaneCoordinates(nodes.at(a[1]).p,axis);
+-      const auto r=PlaneCoordinates(nodes.at(b[0]).p,axis),t=PlaneCoordinates(nodes.at(b[1]).p,axis);
+-      if(std::max(p.x,q.x)<std::min(r.x,t.x) || std::max(r.x,t.x)<std::min(p.x,q.x) ||
+-         std::max(p.y,q.y)<std::min(r.y,t.y) || std::max(r.y,t.y)<std::min(p.y,q.y))continue;
+-      auto opposite=[](long double x,long double y){return (x<0 && y>0)||(x>0 && y<0);};
+-      if(opposite(Projected(p,q,r,2,nullptr),Projected(p,q,t,2,nullptr)) &&
+-         opposite(Projected(r,t,p,2,nullptr),Projected(r,t,q,2,nullptr)))valid=false;
+-      for(unsigned k=0;k<2;++k) {
+-        if(a[k]!=b[0] && a[k]!=b[1] && OnEdge(r,t,k?q:p,nullptr))valid=false;
+-        if(b[k]!=a[0] && b[k]!=a[1] && OnEdge(p,q,k?t:r,nullptr))valid=false;
+-      }
+-    }
++    if (!convex && valid && BorderSelfContact(border, nodes, axis)) valid = false;
+     if (!valid) continue;
+     if(!convex)nonconvex.insert(root.first);
+     boundaries.emplace(root.first, std::move(border));
+@@ -1032,8 +1086,12 @@
+     std::vector<Id> component{root};curved_seen.insert(root);
+     for(size_t j=0;j<component.size();++j) {
+       const auto& f=Get(component[j]);
+-      for(size_t i=0;i<3;++i)for(Id id:owners.at(Edge{std::min(f.v[i].id,f.v[(i+1)%3].id),std::max(f.v[i].id,f.v[(i+1)%3].id)}))
+-        if(!curved_seen.count(id) && analytic.count(id) && definition(id)==definition(root)) {component.push_back(id);curved_seen.insert(id);}
++      for (size_t i = 0; i < 3; ++i)
++        for (Id id : owners.Of(SortedEdge(f.v[i].id, f.v[(i + 1) % 3].id)))
++          if (!curved_seen.count(id) && analytic.count(id) && definition(id) == definition(root)) {
++            component.push_back(id);
++            curved_seen.insert(id);
++          }
+     }
+     std::vector<Face> triangles;std::map<Edge,std::vector<Edge>> uses;std::set<Id> vertices;
+     bool valid=true;int direction=0;
+--- a/Common/include/adaptation/CNativeBoundary3D.hpp
++++ b/Common/include/adaptation/CNativeBoundary3D.hpp
+@@ -124,6 +124,7 @@
+   Node BindMovedPoint(Id old,Node point,const std::set<Id>& incident)const;
+ 
+  private:
++  friend struct PlanarReferenceTestAccess;  // unit tests: the construction's components and borders (GB3)
+   struct ParameterView;
+   PlanarReference(std::shared_ptr<const PlanarReference> definition,std::shared_ptr<ParameterView> view);
+   SU2NativeGeometry::SurfaceBinding ProposedBinding(Point point,const std::set<Id>& incident,
+--- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
+@@ -3854,3 +3854,885 @@
+               << " work=" << serial_budget.work << " protected_edges=" << serial->Mobility().features.size()
+               << " traces=" << serial->Coverage().traces.size() << std::endl;
+ }
++
++// ======================================================================================================================
++// GB3 (identity item): the flat planar-reference construction (C1, C2, C3a, C4) and the plane-lift shortcuts (P1, P2)
++// against test-only copies of the former code (build 700, source f35680f9aa). Random cases, fixed contact cases and,
++// in a hidden test, the recorded groups of the M6 reference. Results must be equal: verdicts, exception texts, border
++// arrays, components, bound bits and the sequence of work charges.
++// ======================================================================================================================
++#include "../../../Common/src/adaptation/CNativePlanarPatch_internal.hpp"
++#include "../../../Common/src/adaptation/CNativePlaneLift_internal.hpp"
++#include "../../../Common/include/adaptation/CNativeGeometryValidation2D.hpp"
++#include <cstring>
++#include <random>
++#include <type_traits>
++
++namespace SU2Native3D {
++/*! Read access to the construction results of a PlanarReference (a friend of the class). */
++struct PlanarReferenceTestAccess {
++  static const std::map<Id, std::vector<Edge>>& Boundaries(const PlanarReference& r) { return r.boundaries; }
++  static const std::set<Id>& Nonconvex(const PlanarReference& r) { return r.nonconvex; }
++  static const std::map<Id, Id>& Canonical(const PlanarReference& r) { return r.canonical; }
++  static const auto& AffineDomains(const PlanarReference& r) { return r.affine_domains; }
++};
++}  // namespace SU2Native3D
++namespace SU2NativeGeometry {
++/*! Read access to the borders and components of a FinitePlaneReference (a friend of the class). */
++struct FinitePlaneReferenceTestAccess {
++  static const std::vector<SU2Native3D::Edge>& Borders(const FinitePlaneReference& r) { return r.borders; }
++  static const std::vector<Id>& Components(const FinitePlaneReference& r) { return r.components; }
++};
++}  // namespace SU2NativeGeometry
++
++namespace gb3 {
++using SU2Native3D::Edge;
++using SU2Native3D::Face;
++using SU2Native3D::Facet;
++using SU2Native3D::Node;
++using SU2Native3D::PlanarReference;
++using SU2Native3D::PlanarReferenceTestAccess;
++using SU2NativeGeometry::FinitePlaneReferenceTestAccess;
++
++// ---- Test-only copies of the former helpers of CNativeBoundary3D.cpp (anonymous there) ---------------------------
++long double OldProjected(Point a, Point b, Point c, size_t axis) {
++  auto project = [axis](Point p) {
++    return axis == 0 ? Point{p.y, p.z, 0} : axis == 1 ? Point{p.x, p.z, 0} : Point{p.x, p.y, 0};
++  };
++  return SU2Native3D::Orientation(project(a), project(b), project(c), {0, 0, 1}, nullptr);
++}
++bool OldOnEdge(Point a, Point b, Point p) {
++  if (!(p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) &&
++        p.y <= std::max(a.y, b.y) && p.z >= std::min(a.z, b.z) && p.z <= std::max(a.z, b.z)))
++    return false;
++  for (size_t axis = 0; axis < 3; ++axis)
++    if (OldProjected(a, b, p, axis) != 0) return false;
++  return true;
++}
++Point OldPlaneCoordinates(Point p, size_t axis) {
++  return axis == 0 ? Point{p.y, p.z, 0} : axis == 1 ? Point{p.x, p.z, 0} : Point{p.x, p.y, 0};
++}
++std::vector<Edge> OldStraightBorders(const std::vector<Edge>& border, const std::map<Id, Node>& nodes) {
++  std::map<Id, Id> next, previous;
++  for (auto edge : border)
++    if (!next.emplace(edge[0], edge[1]).second || !previous.emplace(edge[1], edge[0]).second) return border;
++  std::set<Id> corners;
++  for (const auto& edge : next) {
++    const auto before = previous.find(edge.first);
++    if (before == previous.end()) return border;
++    if (!OldOnEdge(nodes.at(before->second).p, nodes.at(edge.second).p, nodes.at(edge.first).p))
++      corners.insert(edge.first);
++  }
++  std::vector<Edge> result;
++  size_t walked = 0;
++  for (Id first : corners) {
++    Id last = first;
++    do {
++      if (++walked > border.size()) return border;
++      last = next.at(last);
++    } while (!corners.count(last));
++    result.push_back({first, last});
++  }
++  return walked == border.size() ? result : border;
++}
++
++/*! The construction results that GB3 changes: the planar components (canonical roots of the facets that are not
++ * declared), their borders and the nonconvex roots. */
++struct PlanarResult {
++  std::map<Id, std::vector<Edge>> boundaries;
++  std::set<Id> nonconvex;
++  std::map<Id, Id> canonical;
++  bool operator==(const PlanarResult& other) const {
++    return boundaries == other.boundaries && nonconvex == other.nonconvex && canonical == other.canonical;
++  }
++};
++
++/*! Test-only copy of the former PlanarReference constructor (build 700): its first loop and its planar component
++ * search. Facets in `declared` (analytic / affine geometry) are skipped as there; the later steps do not touch the
++ * planar results. */
++PlanarResult OldPlanarConstruction(const std::vector<Facet>& input, const std::set<Id>& declared) {
++  std::map<Id, Node> nodes;
++  std::map<Id, Facet> facets;
++  for (const auto& f : input) {
++    std::set<Id> ids;
++    for (auto n : f.v) {
++      ids.insert(n.id);
++      const auto old = nodes.emplace(n.id, n);
++      if (!old.second &&
++          (old.first->second.p.x != n.p.x || old.first->second.p.y != n.p.y || old.first->second.p.z != n.p.z))
++        throw std::invalid_argument("Inconsistent native 3D reference node coordinates.");
++    }
++    bool area = false;
++    for (size_t axis = 0; axis < 3; ++axis) area = OldProjected(f.v[0].p, f.v[1].p, f.v[2].p, axis) != 0 || area;
++    if (ids.size() != 3 || !area || !facets.emplace(f.id, f).second)
++      throw std::invalid_argument("Native 3D reference has a duplicate or degenerate facet.");
++  }
++  PlanarResult result;
++  std::map<Edge, std::vector<Id>> owners;
++  for (const auto& row : facets) {
++    result.canonical.emplace(row.first, row.first);
++    for (size_t i = 0; i < 3; ++i) {
++      Edge edge{row.second.v[i].id, row.second.v[(i + 1) % 3].id};
++      std::sort(edge.begin(), edge.end());
++      owners[edge].push_back(row.first);
++    }
++  }
++  std::set<Id> seen;
++  for (const auto& root : facets) {
++    if (seen.count(root.first) || declared.count(root.first)) continue;
++    const auto& reference = root.second;
++    size_t axis = 0;
++    while (OldProjected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis) == 0) ++axis;
++    const auto sign = OldProjected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis);
++    std::vector<Id> component{root.first};
++    seen.insert(root.first);
++    for (size_t j = 0; j < component.size(); ++j) {
++      const auto& f = facets.at(component[j]);
++      for (size_t i = 0; i < 3; ++i) {
++        Edge edge{f.v[i].id, f.v[(i + 1) % 3].id};
++        std::sort(edge.begin(), edge.end());
++        const auto& adjacent = owners.at(edge);
++        if (adjacent.size() != 2) continue;
++        for (Id id : adjacent) {
++          if (seen.count(id) || declared.count(id)) continue;
++          const auto& next = facets.at(id);
++          if (next.marker != reference.marker) continue;
++          bool coplanar = true;
++          for (auto n : next.v)
++            coplanar =
++                coplanar && SU2Native3D::Orientation(reference.v[0].p, reference.v[1].p, reference.v[2].p, n.p) == 0;
++          const auto area = OldProjected(next.v[0].p, next.v[1].p, next.v[2].p, axis);
++          if (coplanar && ((sign > 0 && area > 0) || (sign < 0 && area < 0))) {
++            component.push_back(id);
++            seen.insert(id);
++          }
++        }
++      }
++    }
++    if (component.size() == 1) continue;
++    std::vector<Face> triangles;
++    std::map<Edge, std::vector<Edge>> edges;
++    std::set<Id> vertices;
++    for (Id id : component) {
++      const auto& f = facets.at(id);
++      triangles.push_back({f.v[0].id, f.v[1].id, f.v[2].id});
++      for (size_t i = 0; i < 3; ++i) {
++        vertices.insert(f.v[i].id);
++        const Edge oriented{f.v[i].id, f.v[(i + 1) % 3].id};
++        auto key = oriented;
++        std::sort(key.begin(), key.end());
++        edges[key].push_back(oriented);
++      }
++    }
++    bool valid = true;
++    try {
++      SU2Native3D::ValidateSurfaceTopology(triangles, false, SIZE_MAX, nullptr, true);
++    } catch (const std::invalid_argument&) {
++      valid = false;
++    }
++    std::set<std::array<double, 3>> coordinates;
++    for (Id id : vertices) {
++      const auto p = nodes.at(id).p;
++      valid = coordinates.insert({p.x, p.y, p.z}).second && valid;
++    }
++    std::vector<Edge> border;
++    for (const auto& entry : edges) {
++      const auto& uses = entry.second;
++      if (uses.size() == 1)
++        border.push_back(uses[0]);
++      else if (uses.size() != 2 || uses[0][0] != uses[1][1] || uses[0][1] != uses[1][0])
++        valid = false;
++    }
++    if (valid) border = OldStraightBorders(border, nodes);
++    bool convex = true;
++    for (auto edge : border) {
++      for (Id id : vertices) {
++        const auto side = OldProjected(nodes.at(edge[0]).p, nodes.at(edge[1]).p, nodes.at(id).p, axis);
++        if ((sign > 0 && side < 0) || (sign < 0 && side > 0)) {
++          convex = false;
++          break;
++        }
++      }
++      if (!convex) break;
++    }
++    if (!convex && valid)
++      for (size_t i = 0; i < border.size(); ++i)
++        for (size_t j = 0; j < i; ++j) {
++          const auto a = border[i], b = border[j];
++          const auto p = OldPlaneCoordinates(nodes.at(a[0]).p, axis), q = OldPlaneCoordinates(nodes.at(a[1]).p, axis);
++          const auto r = OldPlaneCoordinates(nodes.at(b[0]).p, axis), t = OldPlaneCoordinates(nodes.at(b[1]).p, axis);
++          if (std::max(p.x, q.x) < std::min(r.x, t.x) || std::max(r.x, t.x) < std::min(p.x, q.x) ||
++              std::max(p.y, q.y) < std::min(r.y, t.y) || std::max(r.y, t.y) < std::min(p.y, q.y))
++            continue;
++          auto opposite = [](long double x, long double y) { return (x < 0 && y > 0) || (x > 0 && y < 0); };
++          if (opposite(OldProjected(p, q, r, 2), OldProjected(p, q, t, 2)) &&
++              opposite(OldProjected(r, t, p, 2), OldProjected(r, t, q, 2)))
++            valid = false;
++          for (unsigned k = 0; k < 2; ++k) {
++            if (a[k] != b[0] && a[k] != b[1] && OldOnEdge(r, t, k ? q : p)) valid = false;
++            if (b[k] != a[0] && b[k] != a[1] && OldOnEdge(p, q, k ? t : r)) valid = false;
++          }
++        }
++    if (!valid) continue;
++    if (!convex) result.nonconvex.insert(root.first);
++    result.boundaries.emplace(root.first, std::move(border));
++    for (Id id : component) result.canonical.at(id) = root.first;
++  }
++  for (Id id : declared) result.canonical.erase(id);
++  return result;
++}
++
++/*! The same results of a constructed (new) PlanarReference. */
++PlanarResult NewPlanarConstruction(const PlanarReference& reference, const std::set<Id>& declared) {
++  PlanarResult result{PlanarReferenceTestAccess::Boundaries(reference), PlanarReferenceTestAccess::Nonconvex(reference),
++                      PlanarReferenceTestAccess::Canonical(reference)};
++  for (Id id : declared) result.canonical.erase(id);
++  return result;
++}
++
++/*! Old and new construction of one input: the same exception text, or the same results (and `stats` counts). */
++struct PlanarStats {
++  size_t cases = 0, thrown = 0, components = 0, nonconvex = 0, invalid_components = 0;
++};
++void ComparePlanar(const std::vector<Facet>& input, PlanarStats& stats) {
++  ++stats.cases;
++  std::string old_error, new_error;
++  PlanarResult before, after;
++  try {
++    before = OldPlanarConstruction(input, {});
++  } catch (const std::invalid_argument& e) {
++    old_error = e.what();
++  }
++  try {
++    const PlanarReference reference(input);
++    after = NewPlanarConstruction(reference, {});
++  } catch (const std::invalid_argument& e) {
++    new_error = e.what();
++  }
++  CHECK(old_error == new_error);
++  stats.thrown += !old_error.empty();
++  if (!old_error.empty() || !new_error.empty()) return;
++  CHECK(before == after);
++  stats.components += before.boundaries.size();
++  stats.nonconvex += before.nonconvex.size();
++  std::set<Id> roots;
++  for (const auto& row : before.canonical) roots.insert(row.second);
++  stats.invalid_components += roots.size() - before.boundaries.size();
++}
++
++// ---- Random planar inputs ------------------------------------------------------------------------------------------
++using Random = std::mt19937_64;
++int Uniform(Random& random, int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(random); }
++bool Chance(Random& random, double p) { return std::uniform_real_distribution<double>(0, 1)(random) < p; }
++
++/*! Triangles with positive orientation (in the xy projection) between consecutive rungs {inner, outer} of a strip. */
++std::vector<Facet> Strip(const std::vector<std::array<Node, 2>>& rungs) {
++  std::vector<Facet> facets;
++  auto add = [&](Node a, Node b, Node c) {
++    if (OldProjected(a.p, b.p, c.p, 2) < 0) std::swap(b, c);
++    facets.push_back({Id(facets.size()), 0, {a, b, c}});
++  };
++  for (size_t k = 0; k + 1 < rungs.size(); ++k) {
++    add(rungs[k][0], rungs[k][1], rungs[k + 1][1]);
++    add(rungs[k][0], rungs[k + 1][1], rungs[k + 1][0]);
++  }
++  return facets;
++}
++
++/*! A strip around the square hole [1, 3] x [1, 3] that ends in the cell above its start. The last rung is at height
++ * `end_y`: 1 makes its points touch the first cell's border edge, 1.25 leaves a gap, 0.5 overlaps the first cell. */
++std::vector<Facet> RingStrip(double end_y) {
++  Id next = 0;
++  auto node = [&](double x, double y) { return Node{next++, Point{x, y, 0}}; };
++  std::vector<std::array<Node, 2>> rungs{{node(0, 1), node(0, 0)}, {node(1, 1), node(1, 0)},
++                                         {node(2, 1), node(2, 0)}, {node(3, 1), node(4, 0)},
++                                         {node(3, 2), node(4, 2)}, {node(3, 3), node(4, 4)},
++                                         {node(2, 3), node(2, 4)}, {node(1, 3), node(0, 4)},
++                                         {node(1, 2), node(0, 2)}, {node(0.75, end_y), node(0.25, end_y)}};
++  return Strip(rungs);
++}
++
++/*! A spiral strip of `turns` turns (radius growth `growth` per turn, width 0.5): overlapping when growth < 0.5. */
++std::vector<Facet> SpiralStrip(double turns, double growth) {
++  std::vector<std::array<Node, 2>> rungs;
++  const int steps = int(24 * turns);
++  for (int k = 0; k <= steps; ++k) {
++    const double angle = 2 * std::acos(-1.0) * k / 24, radius = 1 + growth * k / 24;
++    rungs.push_back(
++        {Node{Id(2 * k), Point{radius * std::cos(angle), radius * std::sin(angle), 0}},
++         Node{Id(2 * k + 1), Point{(radius + 0.5) * std::cos(angle), (radius + 0.5) * std::sin(angle), 0}}});
++  }
++  return Strip(rungs);
++}
++
++/*! A grid patch on the plane z = a x + b y (integer points, exact): random diagonals, holes, relabelled and flipped
++ * triangles, an optional slit (duplicated points of different ids), a lifted vertex and a nonmanifold fin. */
++std::vector<Facet> GridPatch(Random& random) {
++  const int nx = Uniform(random, 1, 6), ny = Uniform(random, 1, 6), a = Uniform(random, -1, 2),
++            b = Uniform(random, -1, 1);
++  std::vector<Id> ids((nx + 1) * (ny + 1));
++  for (size_t k = 0; k < ids.size(); ++k) ids[k] = 7 * Id(k) + 3;
++  std::shuffle(ids.begin(), ids.end(), random);
++  auto node = [&](int i, int j) {
++    return Node{ids[j * (nx + 1) + i], Point{double(i), double(j), double(a * i + b * j)}};
++  };
++  const double hole = std::uniform_real_distribution<double>(0, 0.35)(random);
++  std::vector<Facet> facets;
++  Id next_facet = Id(Uniform(random, 0, 40));
++  for (int i = 0; i < nx; ++i)
++    for (int j = 0; j < ny; ++j) {
++      const auto p = node(i, j), q = node(i + 1, j), r = node(i + 1, j + 1), s = node(i, j + 1);
++      const bool diagonal = Chance(random, 0.5);
++      const std::array<std::array<Node, 3>, 2> halves{
++          diagonal ? std::array<Node, 3>{p, q, r} : std::array<Node, 3>{p, q, s},
++          diagonal ? std::array<Node, 3>{p, r, s} : std::array<Node, 3>{q, r, s}};
++      for (const auto& t : halves) {
++        if (Chance(random, hole)) continue;
++        Facet f{next_facet, Chance(random, 0.05) ? 1 : 0, t};
++        next_facet += Id(Uniform(random, 1, 3));
++        if (Chance(random, 0.03)) std::swap(f.v[1], f.v[2]);
++        facets.push_back(f);
++      }
++    }
++  if (ny >= 2 && Chance(random, 0.25)) {  // a slit along row `row` between the columns `from` and `to`
++    const int row = Uniform(random, 1, ny - 1), from = Uniform(random, 0, nx - 1), to = Uniform(random, from + 1, nx);
++    for (auto& f : facets) {
++      bool above = true;
++      for (const auto& n : f.v) above = above && n.p.y >= row && n.p.x >= from && n.p.x <= to;
++      if (!above) continue;
++      for (auto& n : f.v)
++        if (n.p.y == row && n.p.x > from && n.p.x < to) n.id += 1000000;
++    }
++  }
++  if (!facets.empty() && Chance(random, 0.1)) {  // lift one vertex out of the plane, consistently
++    const Id lifted = facets[Uniform(random, 0, int(facets.size()) - 1)].v[0].id;
++    for (auto& f : facets)
++      for (auto& n : f.v)
++        if (n.id == lifted) n.p.z += 1;
++  }
++  if (!facets.empty() && Chance(random, 0.1)) {  // a fin on an existing edge: three owners or a non-coplanar neighbour
++    const auto f = facets[Uniform(random, 0, int(facets.size()) - 1)];
++    facets.push_back({next_facet++, 0, {f.v[1], f.v[0], Node{999999, Point{f.v[0].p.x, f.v[0].p.y, f.v[0].p.z + 5}}}});
++  }
++  // Rare invalid inputs: the first loop's exceptions.
++  if (!facets.empty() && Chance(random, 0.02)) facets[0].v[2] = facets[0].v[0];
++  if (facets.size() > 1 && Chance(random, 0.02)) facets[1].id = facets[0].id;
++  if (facets.size() > 1 && Chance(random, 0.02)) facets.back().v[0].p.x += 0.5;
++  std::shuffle(facets.begin(), facets.end(), random);
++  return facets;
++}
++
++/*! Random relabelling of the vertex and facet ids of fixed cases, and a random lift onto z = a x + b y. */
++std::vector<Facet> Relabel(std::vector<Facet> facets, Random& random) {
++  std::map<Id, Id> renamed;
++  const int a = Uniform(random, -1, 1), b = Uniform(random, -1, 1);
++  for (auto& f : facets) {
++    f.id = 3 * f.id + Id(Uniform(random, 0, 2));
++    for (auto& n : f.v) {
++      const auto inserted = renamed.emplace(n.id, Id(Uniform(random, 0, 1 << 20)) * 4096 + renamed.size());
++      n.id = inserted.first->second;
++      n.p.z = a * n.p.x + b * n.p.y;
++    }
++  }
++  std::shuffle(facets.begin(), facets.end(), random);
++  return facets;
++}
++
++// ---- Copy of the interval arithmetic of CNativeAffineReference.cpp (anonymous there) -------------------------------
++namespace interval {
++using SU2NativeGeometry::detail::Adjacent;
++struct Range {
++  long double lo = 0, hi = 0;
++};
++Range Add(Range a, Range b) {
++  if (a.lo == 0 && a.hi == 0) return b;
++  if (b.lo == 0 && b.hi == 0) return a;
++  return {Adjacent(a.lo + b.lo, false), Adjacent(a.hi + b.hi, true)};
++}
++Range Multiply(Range a, long double b) {
++  if (b == 1) return a;
++  if (b == -1) return {-a.hi, -a.lo};
++  if ((b == 0 || (a.lo == 0 && a.hi == 0)) && std::isfinite(a.lo) && std::isfinite(a.hi) && std::isfinite(b)) return {};
++  return b >= 0 ? Range{Adjacent(a.lo * b, false), Adjacent(a.hi * b, true)}
++                : Range{Adjacent(a.hi * b, false), Adjacent(a.lo * b, true)};
++}
++Range Subtract(Range a, Range b) { return Add(a, {-b.hi, -b.lo}); }
++Range Multiply(Range a, Range b) {
++  if (a.lo == a.hi && std::isfinite(a.lo)) return Multiply(b, a.lo);
++  if (b.lo == b.hi && std::isfinite(b.lo)) return Multiply(a, b.lo);
++  const long double p[] = {a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi};
++  return {Adjacent(*std::min_element(p, p + 4), false), Adjacent(*std::max_element(p, p + 4), true)};
++}
++Range DividePositive(Range a, long double d) {
++  return Multiply(a, Range{Adjacent(1 / d, false), Adjacent(1 / d, true)});
++}
++
++using SU2NativeGeometry::plane_lift::Row;
++/*! Test-only copy of the former `maximum` lambda of the lift (build 700); `charges` records its op.Work calls. */
++long double OldMaximum(const Row& c, const std::array<Row, 3>& constraints, const Row& lower, const Row& upper,
++                       long double threshold, std::vector<size_t>& charges) {
++  charges.push_back(3);
++  long double best = INFINITY;
++  for (auto pivot : c) {
++    Range value{pivot, pivot};
++    for (unsigned i = 0; i < 3; ++i)
++      value = Add(value, Multiply({lower[i], upper[i]}, Subtract({c[i], c[i]}, {pivot, pivot})));
++    best = std::min(best, value.hi);
++  }
++  if (best > threshold) {
++    auto certify = [&](unsigned e, long double mu, unsigned f, long double nu) {
++      if (!std::isfinite(mu) || !std::isfinite(nu) || mu < 0 || nu < 0) return;
++      charges.push_back(1);
++      long double bound = -INFINITY;
++      for (unsigned i = 0; i < 3; ++i) {
++        const auto value =
++            Add(Add({c[i], c[i]}, Multiply({mu, mu}, constraints[e][i])), Multiply({nu, nu}, constraints[f][i]));
++        if (!std::isfinite(value.hi)) return;
++        bound = std::max(bound, value.hi);
++      }
++      best = std::min(best, bound);
++    };
++    for (unsigned e = 0; e < 3; ++e) {
++      for (unsigned i = 0; i < 3; ++i)
++        for (unsigned j = i + 1; j < 3; ++j) {
++          const auto d = constraints[e][i] - constraints[e][j];
++          if (d != 0) certify(e, (c[j] - c[i]) / d, e, 0);
++        }
++      for (unsigned f = e + 1; f < 3; ++f) {
++        const auto a = constraints[e][0] - constraints[e][1], b = constraints[f][0] - constraints[f][1],
++                   d = constraints[e][0] - constraints[e][2], e2 = constraints[f][0] - constraints[f][2];
++        const auto determinant = a * e2 - d * b;
++        if (determinant != 0)
++          certify(e, ((c[1] - c[0]) * e2 - (c[2] - c[0]) * b) / determinant, f,
++                  (a * (c[2] - c[0]) - d * (c[1] - c[0])) / determinant);
++      }
++    }
++  }
++  return best;
++}
++/*! The lift's contribution of one face for a residual height v (the same expression as the lift's face_bound). */
++double FaceBound(long double v, long double denominator, double error, double slack) {
++  return std::nextafter(double(Add(Add(DividePositive({0, v}, denominator), {error, error}), {0, slack}).hi), INFINITY);
++}
++}  // namespace interval
++
++template <class T>
++bool SameBits(T a, T b) {
++  const size_t bytes =
++      std::is_same<T, long double>::value && std::numeric_limits<long double>::digits == 64 ? 10 : sizeof(T);
++  return std::memcmp(&a, &b, bytes) == 0;
++}
++
++/*! Old copy of the FinitePlaneReference constructor (build 700): its borders and components, or its exception. */
++struct FinitePlaneResult {
++  std::vector<Edge> borders;
++  std::vector<Id> components;
++};
++FinitePlaneResult OldFinitePlane(const SU2NativeGeometry::AffineAuthority& authority,
++                                 const std::vector<Facet>& facets) {
++  using SU2NativeGeometry::AffineChart;
++  const AffineChart chart(authority);
++  auto values = [](Point p) { return std::array<double, 3>{p.x, p.y, p.z}; };
++  auto flat_point = [](Point p) { return SU2Native2D::Point{p.x, p.y}; };
++  if (authority.dimension != 3 || facets.empty())
++    throw std::invalid_argument("Finite plane reference requires 3D facets.");
++  FinitePlaneResult result;
++  std::map<Id, Point> nodes;
++  auto flat = facets;
++  std::map<Edge, std::vector<Edge>> uses;
++  std::map<Id, Point> physical;
++  for (auto& f : flat) {
++    f.marker = 0;
++    for (auto& n : f.v) {
++      if (chart.ErrorBound(n.p) > authority.maximum_error)
++        throw std::invalid_argument("Finite plane vertex leaves its declared authority.");
++      const auto original = physical.emplace(n.id, n.p);
++      if (!original.second && values(original.first->second) != values(n.p))
++        throw std::invalid_argument("Inconsistent shared finite plane vertex coordinates.");
++      n.p = chart.Coordinates(n.p);
++      const auto old = nodes.emplace(n.id, n.p);
++      if (!old.second && values(old.first->second) != values(n.p))
++        throw std::invalid_argument("Inconsistent finite plane vertex.");
++    }
++    if (SU2Native3D::Orientation(f.v[0].p, f.v[1].p, f.v[2].p, {0, 0, 1}) == 0)
++      throw std::invalid_argument("Degenerate finite plane facet.");
++    for (unsigned k = 0; k < 3; ++k) {
++      Edge edge{f.v[k].id, f.v[(k + 1) % 3].id}, key = edge;
++      std::sort(key.begin(), key.end());
++      uses[key].push_back(edge);
++    }
++  }
++  std::vector<SU2NativeBoundary2D::PolylineReference::Face> boundary;
++  int orientation = 0;
++  for (const auto& f : flat) {
++    const int sign = SU2Native3D::Orientation(f.v[0].p, f.v[1].p, f.v[2].p, {0, 0, 1}) > 0 ? 1 : -1;
++    if (orientation && sign != orientation) throw std::invalid_argument("Inconsistent finite plane facet orientation.");
++    orientation = sign;
++  }
++  for (const auto& row : uses) {
++    if (row.second.size() == 1) {
++      auto edge = row.second[0];
++      result.borders.push_back(edge);
++      if (orientation < 0) std::swap(edge[0], edge[1]);
++      boundary.push_back({{edge[0], flat_point(nodes.at(edge[0]))}, {edge[1], flat_point(nodes.at(edge[1]))}, 0});
++    } else if (row.second.size() != 2 || row.second[0][0] != row.second[1][1] || row.second[0][1] != row.second[1][0])
++      throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
++  }
++  SU2NativeBoundary2D::ValidatePhysicalGraph(boundary);
++  const auto reference = std::make_shared<PlanarReference>(std::move(flat));
++  std::set<Id> roots;
++  for (const auto& f : facets) roots.insert(reference->Canonical(f.id));
++  result.components.assign(roots.begin(), roots.end());
++  return result;
++}
++
++/*! Old and new FinitePlaneReference of one input: the same exception text or the same borders and components. */
++bool CompareFinitePlane(const SU2NativeGeometry::AffineAuthority& authority, const std::vector<Facet>& facets) {
++  std::string old_error, new_error;
++  FinitePlaneResult before, after;
++  try {
++    before = OldFinitePlane(authority, facets);
++  } catch (const std::invalid_argument& e) {
++    old_error = e.what();
++  }
++  try {
++    const SU2NativeGeometry::FinitePlaneReference plane(authority, facets);
++    after = {FinitePlaneReferenceTestAccess::Borders(plane), FinitePlaneReferenceTestAccess::Components(plane)};
++  } catch (const std::invalid_argument& e) {
++    new_error = e.what();
++  }
++  CHECK(old_error == new_error);
++  if (old_error.empty() && new_error.empty()) {
++    CHECK(before.borders == after.borders);
++    CHECK(before.components == after.components);
++  }
++  return !old_error.empty();
++}
++}  // namespace gb3
++
++TEST_CASE("GB3 flat topology verdict equals ValidateSurfaceTopology on random triangle sets", "[GB3]") {
++  gb3::Random random(20261208);
++  size_t valid = 0, invalid = 0;
++  for (int trial = 0; trial < 40000; ++trial) {
++    std::vector<SU2Native3D::Face> triangles;
++    const int vertices = gb3::Uniform(random, 3, 9), count = gb3::Uniform(random, 0, 9);
++    for (int k = 0; k < count; ++k) {
++      SU2Native3D::Face t{};
++      do {
++        for (auto& id : t) id = Id(gb3::Uniform(random, 0, vertices - 1));
++      } while (t[0] == t[1] || t[0] == t[2] || t[1] == t[2]);
++      triangles.push_back(t);
++    }
++    if (trial % 4 == 0) {  // a fan around vertex 0, open or closed (often valid), possibly broken
++      triangles.clear();
++      const int spokes = gb3::Uniform(random, 1, 7);
++      const bool closed = spokes > 2 && gb3::Chance(random, 0.5);
++      for (int k = 0; k < spokes; ++k) {
++        const Id next = closed ? Id(1 + (k + 1) % spokes) : Id(2 + k);
++        triangles.push_back({0, Id(1 + k), next});
++      }
++      if (gb3::Chance(random, 0.3)) triangles.erase(triangles.begin() + gb3::Uniform(random, 0, spokes - 1));
++      if (gb3::Chance(random, 0.2)) triangles.push_back({Id(1), Id(2), Id(spokes + 2)});
++      if (!triangles.empty() && gb3::Chance(random, 0.2)) std::swap(triangles[0][1], triangles[0][2]);
++    }
++    bool before = true;
++    try {
++      SU2Native3D::ValidateSurfaceTopology(triangles, false, SIZE_MAX, nullptr, true);
++    } catch (const std::invalid_argument&) {
++      before = false;
++    }
++    const bool after = SU2Native3D::planar_patch::OpenPatchTopologyValid(triangles);
++    CHECK(before == after);
++    (before ? valid : invalid)++;
++  }
++  CHECK(valid > 1000);
++  CHECK(invalid > 1000);
++}
++
++TEST_CASE("GB3 flat edge owners, borders, distinct points and overlap pairs equal the map versions", "[GB3]") {
++  using namespace SU2Native3D;
++  gb3::Random random(7);
++  for (int trial = 0; trial < 3000; ++trial) {
++    // Edge owners: facet ids increasing, three distinct edges per facet.
++    std::map<Edge, std::vector<Id>> owners;
++    planar_patch::EdgeOwners flat;
++    Id facet = 0;
++    const int faces = gb3::Uniform(random, 0, 12), vertices = gb3::Uniform(random, 3, 8);
++    for (int k = 0; k < faces; ++k) {
++      facet += Id(gb3::Uniform(random, 1, 4));
++      Face t{};
++      do {
++        for (auto& id : t) id = Id(gb3::Uniform(random, 0, vertices - 1));
++      } while (t[0] == t[1] || t[0] == t[2] || t[1] == t[2]);
++      for (size_t i = 0; i < 3; ++i) {
++        const Edge key{std::min(t[i], t[(i + 1) % 3]), std::max(t[i], t[(i + 1) % 3])};
++        owners[key].push_back(facet);
++        flat.Add(key, facet);
++      }
++    }
++    flat.Seal();
++    for (Id a = 0; a < Id(vertices); ++a)
++      for (Id b = a + 1; b < Id(vertices); ++b) {
++        const auto found = owners.find({a, b});
++        std::vector<Id> listed;
++        for (Id id : flat.Of({a, b})) listed.push_back(id);
++        CHECK(listed == (found == owners.end() ? std::vector<Id>{} : found->second));
++      }
++    // Oriented edge groups and the border.
++    std::map<Edge, std::vector<Edge>> uses;
++    std::vector<planar_patch::OrientedEdge> edges;
++    const int count = gb3::Uniform(random, 0, 14);
++    for (int k = 0; k < count; ++k) {
++      Edge oriented{Id(gb3::Uniform(random, 0, 5)), Id(gb3::Uniform(random, 0, 5))};
++      if (oriented[0] == oriented[1]) continue;
++      Edge key = oriented;
++      std::sort(key.begin(), key.end());
++      uses[key].push_back(oriented);
++      edges.push_back({key, oriented});
++    }
++    bool old_valid = true, new_valid = true;
++    std::vector<Edge> old_border;
++    for (const auto& entry : uses) {
++      const auto& u = entry.second;
++      if (u.size() == 1)
++        old_border.push_back(u[0]);
++      else if (u.size() != 2 || u[0][0] != u[1][1] || u[0][1] != u[1][0])
++        old_valid = false;
++    }
++    CHECK(planar_patch::ComponentBorder(edges, new_valid) == old_border);
++    CHECK(old_valid == new_valid);
++    // Distinct points: the std::set insertion test, with -0 and +0.
++    std::vector<std::array<double, 3>> points;
++    std::set<std::array<double, 3>> set;
++    bool distinct = true;
++    const int n = gb3::Uniform(random, 0, 10);
++    for (int k = 0; k < n; ++k) {
++      std::array<double, 3> p{};
++      for (auto& x : p) x = gb3::Uniform(random, -1, 1) * (gb3::Chance(random, 0.5) ? 0.5 : 1.0);
++      if (p[0] == 0 && gb3::Chance(random, 0.5)) p[0] = -0.0;
++      points.push_back(p);
++      distinct = set.insert(p).second && distinct;
++    }
++    CHECK(planar_patch::DistinctPoints(points) == distinct);
++    // Overlapping pairs of closed intervals: the sweep against the double loop.
++    std::vector<std::array<double, 2>> spans;
++    const int m = gb3::Uniform(random, 0, 16);
++    for (int k = 0; k < m; ++k) {
++      const double lo = gb3::Uniform(random, 0, 10) * 0.5, length = gb3::Uniform(random, 0, 4) * 0.5;
++      spans.push_back({lo, lo + length});
++    }
++    std::set<std::pair<size_t, size_t>> expected, visited;
++    for (size_t i = 0; i < spans.size(); ++i)
++      for (size_t j = 0; j < i; ++j)
++        if (!(spans[i][1] < spans[j][0] || spans[j][1] < spans[i][0])) expected.insert({i, j});
++    size_t visits = 0;
++    planar_patch::ForEachOverlappingPair(spans, [&](size_t i, size_t j) {
++      CHECK(i > j);
++      visited.insert({i, j});
++      ++visits;
++    });
++    CHECK(visited == expected);
++    CHECK(visits == expected.size());
++  }
++}
++
++TEST_CASE("GB3 PlanarReference components and borders equal the former construction", "[GB3]") {
++  gb3::Random random(20261209);
++  gb3::PlanarStats stats;
++  for (int trial = 0; trial < 3000; ++trial) gb3::ComparePlanar(gb3::GridPatch(random), stats);
++  // Fixed contact cases (and their relabelled copies): touching, separated and overlapping strip ends; spirals.
++  const std::vector<std::vector<SU2Native3D::Facet>> fixed{gb3::RingStrip(1),          gb3::RingStrip(1.25),
++                                                           gb3::RingStrip(0.5),        gb3::SpiralStrip(0.8, 0.3),
++                                                           gb3::SpiralStrip(1.5, 0.3), gb3::SpiralStrip(1.5, 0.7)};
++  for (const auto& facets : fixed) {
++    gb3::ComparePlanar(facets, stats);
++    for (int copy = 0; copy < 20; ++copy) gb3::ComparePlanar(gb3::Relabel(facets, random), stats);
++  }
++  // The fixed cases decide as designed (one component each, or rejected by the cross-check).
++  auto components = [](const std::vector<SU2Native3D::Facet>& facets) {
++    return gb3::OldPlanarConstruction(facets, {}).boundaries.size();
++  };
++  CHECK(components(gb3::RingStrip(1)) == 0);
++  CHECK(components(gb3::RingStrip(1.25)) == 1);
++  CHECK(components(gb3::RingStrip(0.5)) == 0);
++  CHECK(components(gb3::SpiralStrip(0.8, 0.3)) == 1);
++  CHECK(components(gb3::SpiralStrip(1.5, 0.3)) == 0);
++  CHECK(components(gb3::SpiralStrip(1.5, 0.7)) == 1);
++  INFO("cases " << stats.cases << " thrown " << stats.thrown << " components " << stats.components << " nonconvex "
++                << stats.nonconvex << " rejected " << stats.invalid_components);
++  CHECK(stats.thrown > 20);
++  CHECK(stats.components > 1000);
++  CHECK(stats.nonconvex > 300);
++  CHECK(stats.invalid_components > 100);
++}
++
++TEST_CASE("GB3 FinitePlaneReference borders, components and exceptions equal the former construction", "[GB3]") {
++  gb3::Random random(11);
++  size_t thrown = 0, built = 0;
++  for (const auto& definition : Definitions()) {
++    if (definition.dimension != 3) continue;
++    const AffineChart chart(definition);
++    for (int trial = 0; trial < 400; ++trial) {
++      const int nx = gb3::Uniform(random, 1, 5), ny = gb3::Uniform(random, 1, 5);
++      std::vector<Id> ids((nx + 1) * (ny + 1));
++      for (size_t k = 0; k < ids.size(); ++k) ids[k] = 5 * Id(k) + 1;
++      std::shuffle(ids.begin(), ids.end(), random);
++      auto node = [&](int i, int j) {
++        return SU2Native3D::Node{ids[j * (nx + 1) + i], chart.Lift({double(i), double(j), 0})};
++      };
++      std::vector<SU2Native3D::Facet> facets;
++      const double hole = std::uniform_real_distribution<double>(0, 0.3)(random);
++      for (int i = 0; i < nx; ++i)
++        for (int j = 0; j < ny; ++j) {
++          const auto p = node(i, j), q = node(i + 1, j), r = node(i + 1, j + 1), s = node(i, j + 1);
++          for (const auto& t : {std::array<SU2Native3D::Node, 3>{p, q, r}, std::array<SU2Native3D::Node, 3>{p, r, s}})
++            if (!gb3::Chance(random, hole))
++              facets.push_back({Id(facets.size() * 2 + 1), gb3::Uniform(random, 0, 2), t});
++        }
++      if (facets.empty()) continue;
++      auto pick = [&] { return gb3::Uniform(random, 0, int(facets.size()) - 1); };
++      // Faults, several per case at random positions: the first in input order must decide the exception.
++      if (gb3::Chance(random, 0.3)) facets[pick()].v[gb3::Uniform(random, 0, 2)].p = chart.Lift({0.5, 0.25, 0});
++      if (gb3::Chance(random, 0.15)) facets[pick()].v[gb3::Uniform(random, 0, 2)].p.z += 1e-5;
++      if (gb3::Chance(random, 0.15)) {
++        auto& f = facets[pick()];
++        const auto a = chart.Coordinates(f.v[0].p), b = chart.Coordinates(f.v[1].p);
++        f.v[2] = {777777, chart.Lift({(a.x + b.x) / 2, (a.y + b.y) / 2, 0})};
++      }
++      if (gb3::Chance(random, 0.15)) {
++        auto& f = facets[pick()];
++        std::swap(f.v[1], f.v[2]);
++      }
++      if (gb3::Chance(random, 0.1)) facets.push_back(facets[pick()]);
++      if (gb3::Chance(random, 0.1)) facets[pick()].v[0].p = chart.Lift({-0.5, -0.5, 0});
++      std::shuffle(facets.begin(), facets.end(), random);
++      (gb3::CompareFinitePlane(definition, facets) ? thrown : built)++;
++    }
++  }
++  CHECK(thrown > 100);
++  CHECK(built > 100);
++}
++
++TEST_CASE("GB3 plane-lift maximum: same bound bits and work charges as the former lambda", "[GB3]") {
++  using gb3::interval::FaceBound;
++  using gb3::interval::OldMaximum;
++  using Range = gb3::interval::Range;
++  using Row = SU2NativeGeometry::plane_lift::Row;
++  using SU2NativeGeometry::detail::Adjacent;
++  using SU2NativeGeometry::plane_lift::SimplexMaximum;
++  gb3::Random random(42);
++  std::uniform_real_distribution<double> unit(-1, 1), share(0, 1), exponent(-12, 0);
++  size_t settled_cases = 0, refined_cases = 0, certified = 0;
++  for (int trial = 0; trial < 200000; ++trial) {
++    Row lower{}, upper{};
++    std::array<Row, 3> constraints{};
++    std::array<Range, 3> residual{};
++    const double scale = std::pow(10.0, exponent(random));
++    long double vertical = 0;
++    for (unsigned i = 0; i < 3; ++i) {
++      const double a = unit(random) * scale, b = unit(random) * scale;
++      residual[i] = {std::min(a, b), std::max(a, b)};
++      vertical = std::max(vertical, std::max(std::abs(residual[i].lo), std::abs(residual[i].hi)));
++      lower[i] = share(random) * 0.5;
++      upper[i] = gb3::Chance(random, 0.2) ? lower[i] : lower[i] + share(random) * (1 - lower[i]);
++      for (auto& row : constraints) row[i] = gb3::Chance(random, 0.1) ? 0 : unit(random);
++    }
++    const long double denominator = 0.05 + share(random), threshold = std::pow(10.0, exponent(random)) * scale;
++    const double error = gb3::Chance(random, 0.3) ? 0 : std::pow(10.0, -16 + 6 * share(random)) * scale;
++    const double slack = std::pow(10.0, -16 + 8 * share(random)) * scale;
++    const double unrefined = FaceBound(vertical, denominator, error, slack);
++    const int choice = gb3::Uniform(random, 0, 5);
++    const double bound = choice == 0   ? 0.0
++                         : choice == 1 ? unrefined
++                         : choice == 2 ? std::nextafter(unrefined, 0.0)
++                         : choice == 3 ? unrefined * (1 + share(random))
++                         : choice == 4 ? unrefined * share(random)
++                                       : INFINITY;
++    // The former lift: both maxima refined; then the face's update of `bound`.
++    std::vector<size_t> old_charges, new_charges;
++    const bool positive = std::any_of(residual.begin(), residual.end(), [](Range r) { return r.hi > 0; });
++    const bool negative = std::any_of(residual.begin(), residual.end(), [](Range r) { return r.lo < 0; });
++    auto values = [&](bool negate) {
++      Row v;
++      for (unsigned i = 0; i < 3; ++i) v[i] = negate ? -residual[i].lo : residual[i].hi;
++      return v;
++    };
++    auto old_maximum = [&](bool negate) {
++      return OldMaximum(values(negate), constraints, lower, upper, threshold, old_charges);
++    };
++    const long double old_vertical =
++        std::min(vertical, std::max({0.L, positive ? old_maximum(false) : 0.L, negative ? old_maximum(true) : 0.L}));
++    const double old_bound = std::max(bound, FaceBound(old_vertical, denominator, error, slack));
++    // The new lift (P1 always, P2 when settled), as in the production code.
++    const bool settled = std::isfinite(Adjacent(1 / denominator, true)) && std::isfinite(error) &&
++                         std::isfinite(slack) && unrefined <= bound;
++    auto new_maximum = [&](bool negate) {
++      return SimplexMaximum<Range>(values(negate), constraints, lower, upper, threshold, !settled,
++                                   [&](size_t n) { new_charges.push_back(n); });
++    };
++    const long double new_vertical =
++        std::min(vertical, std::max({0.L, positive ? new_maximum(false) : 0.L, negative ? new_maximum(true) : 0.L}));
++    const double new_bound = std::max(bound, FaceBound(new_vertical, denominator, error, slack));
++    CHECK(gb3::SameBits(old_bound, new_bound));
++    CHECK(old_charges == new_charges);
++    if (!settled) {  // P1 alone: the refined height itself is bit-identical
++      CHECK(gb3::SameBits(old_vertical, new_vertical));
++      ++refined_cases;
++    } else {
++      ++settled_cases;
++    }
++    // P1 at the kernel level, both signs: identical result bits and charges with refine = true.
++    for (bool negate : {false, true}) {
++      std::vector<size_t> a, b;
++      const auto x = OldMaximum(values(negate), constraints, lower, upper, threshold, a);
++      const auto y = SimplexMaximum<Range>(values(negate), constraints, lower, upper, threshold, true,
++                                           [&](size_t n) { b.push_back(n); });
++      CHECK(gb3::SameBits(x, y));
++      CHECK(a == b);
++      certified += a.size() > 1;
++    }
++  }
++  CHECK(settled_cases > 10000);
++  CHECK(refined_cases > 10000);
++  CHECK(certified > 10000);
++}
++
++// Hidden: the recorded groups of a reference sidecar (SU2_NATIVE_GB3_REFERENCE, e.g. the M6 m6.su2.native_ref of the
++// G5 replays): the planar components of the whole reference and every affine plane group against the former code.
++TEST_CASE("GB3 recorded M6 planar groups equal the former construction", "[.][GB3M6]") {
++  using namespace SU2Native3D;
++  const char* path = std::getenv("SU2_NATIVE_GB3_REFERENCE");
++  REQUIRE(path);
++  std::ifstream file(path, std::ios::binary);
++  REQUIRE(file);
++  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
++  const auto state = DecodeReference(text);
++  const auto definition = state.original->DefinitionHandle() ? state.original->DefinitionHandle() : state.original;
++  std::set<Id> declared;
++  for (const auto& row : definition->Analytic()) declared.insert(row.first);
++  for (const auto& row : definition->Affine()) declared.insert(row.first);
++  const auto before = gb3::OldPlanarConstruction(state.facets, declared);
++  const auto after = gb3::NewPlanarConstruction(*definition, declared);
++  CHECK(before == after);
++  // The affine plane groups, in the constructor's order: (identity, marker) keys, facets in facet-id order.
++  std::map<std::pair<Id, int>, std::vector<Facet>> groups;
++  std::map<Id, SU2NativeGeometry::AffineAuthority> definitions;
++  for (const auto& row : definition->Affine()) {
++    definitions.emplace(row.second.identity, row.second);
++    const auto& f = definition->Get(row.first);
++    groups[{row.second.identity, f.marker}].push_back(f);
++  }
++  const auto& domains = PlanarReferenceTestAccess::AffineDomains(*definition);
++  REQUIRE(domains.size() == groups.size());
++  size_t slot = 0, borders = 0;
++  for (const auto& group : groups) {
++    const auto old = gb3::OldFinitePlane(definitions.at(group.first.first), group.second);
++    CHECK(old.borders == FinitePlaneReferenceTestAccess::Borders(*domains[slot]));
++    CHECK(old.components == FinitePlaneReferenceTestAccess::Components(*domains[slot]));
++    borders += old.borders.size();
++    ++slot;
++  }
++  std::cout << "GB3_M6 facets=" << state.facets.size() << " declared=" << declared.size()
++            << " planar_components=" << after.boundaries.size() << " nonconvex=" << after.nonconvex.size()
++            << " plane_groups=" << groups.size() << " plane_borders=" << borders << std::endl;
++}
+--- /dev/null
++++ b/Common/src/adaptation/CNativePlanarPatch_internal.hpp
+@@ -0,0 +1,253 @@
++/*!
++ * \file CNativePlanarPatch_internal.hpp
++ * \brief Flat (sorted-array) helpers of the planar reference construction (PlanarReference), shared with the tests.
++ *
++ * Each helper gives exactly the result of the map/set code it replaces in PlanarReference::PlanarReference (GB3):
++ * the same verdicts, the same element order, the same visited pairs. They only use less allocation.
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++#pragma once
++#include "../../include/adaptation/CNativeTopology3D.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cstddef>
++#include <iterator>
++#include <numeric>
++#include <utility>
++#include <vector>
++
++namespace SU2Native3D::planar_patch {
++
++/*! Union-find over 0..count-1 (path halving); Components() counts the roots. */
++class DisjointSets {
++ public:
++  explicit DisjointSets(size_t count) : parent_(count) { std::iota(parent_.begin(), parent_.end(), size_t(0)); }
++  size_t Root(size_t i) {
++    while (parent_[i] != i) i = parent_[i] = parent_[parent_[i]];
++    return i;
++  }
++  void Join(size_t a, size_t b) {
++    a = Root(a);
++    b = Root(b);
++    if (a != b) parent_[std::max(a, b)] = std::min(a, b);
++  }
++  size_t Components() {
++    size_t roots = 0;
++    for (size_t i = 0; i < parent_.size(); ++i) roots += Root(i) == i;
++    return roots;
++  }
++
++ private:
++  std::vector<size_t> parent_;
++};
++
++/*! Calls visit(begin, end) for each run of equal keys of a sorted range (key(element) gives the compared value). */
++template <class Iterator, class Key, class Visit>
++void ForEachRun(Iterator first, Iterator last, Key&& key, Visit&& visit) {
++  while (first != last) {
++    auto end = std::next(first);
++    while (end != last && key(*end) == key(*first)) ++end;
++    visit(first, end);
++    first = end;
++  }
++}
++
++/*! The facets of each undirected edge: the std::map<Edge, std::vector<Id>> that the constructor filled in increasing
++ * facet-id order, as rows sorted by (edge, facet). A facet has three distinct vertex ids, so its three edges are
++ * distinct and no row repeats; Of(edge) therefore lists the owners in the order of the map's vector. */
++class EdgeOwners {
++ public:
++  using Row = std::pair<Edge, Id>;
++  /*! The owners of one edge (a run of rows); iterates the facet ids. */
++  class View {
++   public:
++    class Iterator {
++     public:
++      explicit Iterator(const Row* row) : row_(row) {}
++      Id operator*() const { return row_->second; }
++      Iterator& operator++() {
++        ++row_;
++        return *this;
++      }
++      bool operator!=(const Iterator& other) const { return row_ != other.row_; }
++
++     private:
++      const Row* row_;
++    };
++    View(const Row* first, const Row* last) : first_(first), last_(last) {}
++    size_t size() const { return size_t(last_ - first_); }
++    Iterator begin() const { return Iterator(first_); }
++    Iterator end() const { return Iterator(last_); }
++
++   private:
++    const Row* first_;
++    const Row* last_;
++  };
++
++  void Reserve(size_t rows) { rows_.reserve(rows); }
++  /*! key: the edge with sorted endpoints. */
++  void Add(const Edge& key, Id facet) { rows_.emplace_back(key, facet); }
++  /*! Call once after the last Add and before the first Of. */
++  void Seal() { std::sort(rows_.begin(), rows_.end()); }
++  /*! The owners of an edge key (empty for an unknown key). */
++  View Of(const Edge& key) const {
++    const auto first = std::lower_bound(rows_.begin(), rows_.end(), key,
++                                        [](const Row& row, const Edge& edge) { return row.first < edge; });
++    auto last = first;
++    while (last != rows_.end() && last->first == key) ++last;
++    return View(rows_.data() + (first - rows_.begin()), rows_.data() + (last - rows_.begin()));
++  }
++
++ private:
++  std::vector<Row> rows_;
++};
++
++/*! One oriented edge of a component triangle with its undirected key (sorted endpoints). */
++struct OrientedEdge {
++  Edge key;
++  Edge oriented;
++};
++
++/*! The border of a component from its oriented triangle edges, as the constructor's std::map<Edge,
++ * std::vector<Edge>> gave it: keys in increasing order; a key used once contributes its oriented edge; a key used
++ * twice must be used in opposite directions; any other use clears `valid`. A stable sort keeps the insertion order of
++ * the uses of one key, as the map's push_back did. */
++inline std::vector<Edge> ComponentBorder(std::vector<OrientedEdge> edges, bool& valid) {
++  std::stable_sort(edges.begin(), edges.end(),
++                   [](const OrientedEdge& a, const OrientedEdge& b) { return a.key < b.key; });
++  std::vector<Edge> border;
++  ForEachRun(
++      edges.begin(), edges.end(), [](const OrientedEdge& edge) { return edge.key; },
++      [&](auto first, auto last) {
++        const auto uses = last - first;
++        if (uses == 1) {
++          border.push_back(first->oriented);
++        } else {
++          const auto& a = first->oriented;
++          const auto& b = std::next(first)->oriented;
++          if (uses != 2 || a[0] != b[1] || a[1] != b[0]) valid = false;
++        }
++      });
++  return border;
++}
++
++/*! True when no two points are equal: the std::set<std::array<double, 3>>::insert test of the constructor. Equality is
++ * the set's equivalence under the lexicographic operator< (so -0 and +0 are equal). The points must be finite: the
++ * constructor's first loop rejects a facet with a nonfinite coordinate (Orientation throws), so std::sort sees a
++ * strict weak order and equivalent points end up adjacent. */
++inline bool DistinctPoints(std::vector<std::array<double, 3>> points) {
++  std::sort(points.begin(), points.end());
++  const auto equal = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
++    return !(a < b) && !(b < a);
++  };
++  return std::adjacent_find(points.begin(), points.end(), equal) == points.end();
++}
++
++namespace detail {
++/*! Each value's number of occurrences must be one or two; returns the count of values seen once, or -1. */
++inline long CountSingles(std::vector<Id>& values) {
++  std::sort(values.begin(), values.end());
++  long singles = 0;
++  bool branched = false;
++  ForEachRun(
++      values.begin(), values.end(), [](Id value) { return value; },
++      [&](auto first, auto last) {
++        const auto uses = last - first;
++        singles += uses == 1;
++        branched = branched || uses > 2;
++      });
++  return branched ? -1 : singles;
++}
++
++/*! Link of one vertex: the multigraph with an edge (b, c) for each triangle corner (vertex, b, c). Surface() requires
++ * every link vertex on one or two link edges, `closed ? 0 : 2` link vertices on one edge, and one connected link. */
++inline bool LinkIsCurve(const std::array<Id, 3>* first, const std::array<Id, 3>* last, bool closed) {
++  std::vector<Id> ends;
++  ends.reserve(2 * size_t(last - first));
++  for (auto corner = first; corner != last; ++corner) {
++    ends.push_back((*corner)[1]);
++    ends.push_back((*corner)[2]);
++  }
++  const long singles = CountSingles(ends);  // sorts `ends`
++  if (singles < 0 || singles != (closed ? 0 : 2)) return false;
++  ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
++  const auto index = [&](Id value) { return size_t(std::lower_bound(ends.begin(), ends.end(), value) - ends.begin()); };
++  DisjointSets link(ends.size());
++  for (auto corner = first; corner != last; ++corner) link.Join(index((*corner)[1]), index((*corner)[2]));
++  return link.Components() == 1;
++}
++}  // namespace detail
++
++/*! The verdict of ValidateSurfaceTopology(triangles, false, SIZE_MAX, nullptr, true) (CNativeCavity3D.cpp: Surface()
++ * with cavity = true and multiple boundary loops): true exactly when that call does not throw std::invalid_argument.
++ * Surface() rejects (1) no triangle, (2) an edge of three or more triangles, (3) triangles not connected through their
++ * two-triangle edges, (4) no border edge (one triangle) or a border vertex not on exactly two border edges, and (5) a
++ * vertex link that is not a connected curve (a path with two ends at a border vertex, a cycle elsewhere). The checks
++ * are independent, so their order does not change the verdict. Sorted arrays replace its maps and graphs. */
++inline bool OpenPatchTopologyValid(const std::vector<Face>& triangles) {
++  const size_t count = triangles.size();
++  if (count == 0) return false;
++  // (2), (3), (4): undirected edges with their triangles.
++  std::vector<std::pair<Edge, size_t>> edges;
++  edges.reserve(3 * count);
++  for (size_t i = 0; i < count; ++i)
++    for (size_t j = 0; j < 3; ++j) {
++      const Id a = triangles[i][j], b = triangles[i][(j + 1) % 3];
++      edges.push_back({Edge{std::min(a, b), std::max(a, b)}, i});
++    }
++  std::sort(edges.begin(), edges.end());
++  DisjointSets faces(count);
++  std::vector<Id> border_ends;  // the endpoints of the border edges, with multiplicity
++  bool manifold = true;
++  ForEachRun(
++      edges.begin(), edges.end(), [](const std::pair<Edge, size_t>& row) { return row.first; },
++      [&](auto first, auto last) {
++        const auto owners = last - first;
++        if (owners == 1) {
++          border_ends.push_back(first->first[0]);
++          border_ends.push_back(first->first[1]);
++        } else if (owners == 2) {
++          faces.Join(first->second, std::next(first)->second);
++        } else {
++          manifold = false;
++        }
++      });
++  if (!manifold || faces.Components() != 1 || border_ends.empty()) return false;
++  if (detail::CountSingles(border_ends) != 0) return false;  // every border vertex on exactly two border edges
++  border_ends.erase(std::unique(border_ends.begin(), border_ends.end()), border_ends.end());
++  // (5): the link of every vertex, from its corners (vertex, next, previous).
++  std::vector<std::array<Id, 3>> corners;
++  corners.reserve(3 * count);
++  for (const auto& t : triangles)
++    for (size_t j = 0; j < 3; ++j) corners.push_back({t[j], t[(j + 1) % 3], t[(j + 2) % 3]});
++  std::sort(corners.begin(), corners.end());
++  bool curves = true;
++  ForEachRun(
++      corners.begin(), corners.end(), [](const std::array<Id, 3>& corner) { return corner[0]; },
++      [&](auto first, auto last) {
++        if (!curves) return;
++        const bool closed = !std::binary_search(border_ends.begin(), border_ends.end(), (*first)[0]);
++        curves = detail::LinkIsCurve(&*first, &*first + (last - first), closed);
++      });
++  return curves;
++}
++
++/*! Calls visit(i, j), i > j, once for every pair of the closed intervals spans[k] = {lo, hi} (finite, lo <= hi) that
++ * intersect. These are the pairs that the double loop `for i, for j < i` keeps after skipping hi_i < lo_j or
++ * hi_j < lo_i. Sweep: sorted by lo, the partners of an interval that come later are the next ones with lo <= its hi
++ * (for lo_u <= lo_v, the intervals intersect exactly when lo_v <= hi_u). Only the order of the visits differs. */
++template <class Visit>
++void ForEachOverlappingPair(const std::vector<std::array<double, 2>>& spans, Visit&& visit) {
++  std::vector<size_t> order(spans.size());
++  std::iota(order.begin(), order.end(), size_t(0));
++  std::sort(order.begin(), order.end(),
++            [&](size_t a, size_t b) { return spans[a][0] < spans[b][0] || (spans[a][0] == spans[b][0] && a < b); });
++  for (size_t k = 0; k < order.size(); ++k) {
++    const double reach = spans[order[k]][1];
++    for (size_t m = k + 1; m < order.size() && spans[order[m]][0] <= reach; ++m)
++      visit(std::max(order[k], order[m]), std::min(order[k], order[m]));
++  }
++}
++
++}  // namespace SU2Native3D::planar_patch
+--- /dev/null
++++ b/Common/src/adaptation/CNativePlaneLift_internal.hpp
+@@ -0,0 +1,74 @@
++/*!
++ * \file CNativePlaneLift_internal.hpp
++ * \brief The simplex-box maximum of the graph-plane lift (TriangleUnion::PlaneUnion::Upper in
++ *        CNativeAffineReference.cpp), shared with its unit tests.
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstddef>
++#include <limits>
++
++namespace SU2NativeGeometry::plane_lift {
++
++using Row = std::array<long double, 3>;
++
++/*! An upper bound of max c.lambda over the source simplex (sum lambda = 1) restricted to lower <= lambda <= upper and
++ * to the caller's relaxed edge constraints (constraints[e] . lambda <= 0). This is the former `maximum` lambda of the
++ * lift, moved unchanged (GB3) apart from the two marked steps. Range is the caller's outward interval type; Add,
++ * Multiply and Subtract are found by argument-dependent lookup. Work: charge(3) first, then charge(1) for each
++ * certificate with finite nonnegative multipliers, in the order of the former lambda.
++ *  - Pivot bound: for any pivot t, c.lambda <= t + sum max_[L,U](lambda (c - t)), since sum(lambda) = 1.
++ *  - Certificates (only while the pivot bound exceeds `threshold`): any multipliers mu, nu >= 0 on two constraint
++ *    rows give c.lambda <= max_i(c_i + mu a_ei + nu a_fi).
++ * GB3 P1: a certificate stops at the first term that reaches `best`: its maximum can no longer lower `best`.
++ * GB3 P2: with refine = false every certificate is still charged, but its 12 interval operations are skipped; the
++ * caller passes false only when no value of the result can change its bound. */
++template <class Range, class Charge>
++long double SimplexMaximum(const Row& c, const std::array<Row, 3>& constraints, const Row& lower, const Row& upper,
++                           long double threshold, bool refine, Charge&& charge) {
++  constexpr long double infinity = std::numeric_limits<long double>::infinity();
++  charge(3);
++  long double best = infinity;
++  for (auto pivot : c) {
++    Range value{pivot, pivot};
++    for (unsigned i = 0; i < 3; ++i)
++      value = Add(value, Multiply(Range{lower[i], upper[i]}, Subtract(Range{c[i], c[i]}, Range{pivot, pivot})));
++    best = std::min(best, value.hi);
++  }
++  if (!(best > threshold)) return best;
++  auto certify = [&](unsigned e, long double mu, unsigned f, long double nu) {
++    if (!std::isfinite(mu) || !std::isfinite(nu) || mu < 0 || nu < 0) return;
++    charge(1);
++    if (!refine) return;  // GB3 P2
++    long double bound = -infinity;
++    for (unsigned i = 0; i < 3; ++i) {
++      const auto value = Add(Add(Range{c[i], c[i]}, Multiply(Range{mu, mu}, constraints[e][i])),
++                             Multiply(Range{nu, nu}, constraints[f][i]));
++      if (!std::isfinite(value.hi)) return;
++      bound = std::max(bound, value.hi);
++      if (bound >= best) return;  // GB3 P1: min(best, bound) stays best
++    }
++    best = std::min(best, bound);
++  };
++  for (unsigned e = 0; e < 3; ++e) {
++    for (unsigned i = 0; i < 3; ++i)
++      for (unsigned j = i + 1; j < 3; ++j) {
++        const auto d = constraints[e][i] - constraints[e][j];
++        if (d != 0) certify(e, (c[j] - c[i]) / d, e, 0);
++      }
++    for (unsigned f = e + 1; f < 3; ++f) {
++      const auto a = constraints[e][0] - constraints[e][1], b = constraints[f][0] - constraints[f][1],
++                 d = constraints[e][0] - constraints[e][2], e2 = constraints[f][0] - constraints[f][2];
++      const auto determinant = a * e2 - d * b;
++      if (determinant != 0)
++        certify(e, ((c[1] - c[0]) * e2 - (c[2] - c[0]) * b) / determinant, f,
++                (a * (c[2] - c[0]) - d * (c[1] - c[0])) / determinant);
++    }
++  }
++  return best;
++}
++
++}  // namespace SU2NativeGeometry::plane_lift

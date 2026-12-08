@@ -1,0 +1,10 @@
+# GB3 staged files: the ONE table of the harness (file name, repository destination folder, tracked | new).
+# tracked: a full copy of the file at HEAD (438a82dad9, production f35680f9aa = build 700), edited.
+# new: a file that GB3 adds (restore = delete it). Read by staged_files.sh, format_check.py and make_diff.sh.
+CNativeAffineReference.cpp Common/src/adaptation tracked
+CNativeAffineReference.hpp Common/include/adaptation tracked
+CNativeBoundary3D.cpp Common/src/adaptation tracked
+CNativeBoundary3D.hpp Common/include/adaptation tracked
+CNativeAffineReference_tests.cpp UnitTests/Common/adaptation tracked
+CNativePlanarPatch_internal.hpp Common/src/adaptation new
+CNativePlaneLift_internal.hpp Common/src/adaptation new
