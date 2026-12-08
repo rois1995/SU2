@@ -958,8 +958,13 @@ bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
   namespace cert = SU2Native3D::geometry_certificates;
   if (auto* event = cert::active; event && event->SameStage(state) && cert::Qualified(bound, allowed)) {
     Scope staging(Operation::Topology);
-    event->Push(event->core, {cert::FaceKey(state, facet, bindings, points), cert::Origin::StepC},
-                Add(impl_->budget.caller_bytes, event->core_live_extra), impl_->budget.maximum_bytes);
+    const auto live = Add(impl_->budget.caller_bytes, event->core_live_extra);
+    event->Push(event->core, {cert::FaceKey(state, facet, bindings, points), cert::Origin::StepC}, live,
+                impl_->budget.maximum_bytes);
+    // Design F1: keep the bound with its exact query (vertex order of this call) for the final reverse proof.
+    if (auto* held = cert::held_bounds)
+      held->Add(cert::MakeBoundQuery(state, facet, bindings, points), bound,
+                Add(live, transfer_memory::Bytes(event->core)), impl_->budget.maximum_bytes);
   }
   return bound <= allowed;
 }

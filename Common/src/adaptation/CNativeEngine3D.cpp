@@ -24,12 +24,15 @@
 #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
 #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
 #include "native_engine3d/EngineQualityStall.hpp"
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <unordered_map>
 #include <ctime>
 #include <set>
@@ -356,20 +359,137 @@ struct ProofStorage {
   }
   ~ProofStorage() { budget.caller_bytes = caller; }
 };
+/*! Direct array collective (design F1): named as communication, without changing World's legacy counters. */
+template <class T>
+void TimedAllreduceArray(const T* send, T* receive, size_t count, CPassiveComm::Op operation,
+                         CPassiveComm::Communicator communicator) {
+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+  CPassiveComm::Allreduce(send, receive, count, operation, communicator);
+}
+
+namespace held_proof {
+namespace cert = ::SU2Native3D::geometry_certificates;
+constexpr double kNotHeld = std::numeric_limits<double>::infinity();
+// Per state face: this rank's two-half column, the reduced column, MPI's temporary (2 doubles each), the shared value,
+// the owned-face order (32 bytes) and the owned-face value; admitted beside the proof window, not charged (identity
+// item, PREP1 R4-9 precedent).
+constexpr size_t kBytesPerFace = 12 * sizeof(double);
+
+void AddQueryDigest(uint64_t& digest, const cert::BoundQuery& query) {
+  for (const auto word : query.words.face) cert::AddDigestWord(digest, word);
+  for (const auto& vertex : query.words.vertices)
+    for (const auto word : vertex) cert::AddDigestWord(digest, word);
+  cert::AddDigestWord(digest, query.accuracy);
+}
+
+/*! This rank's column in state-surface order: position i holds the held bound b of state face i, position n + i
+ *  holds -b (+inf in both when not held), so that one MIN reduction gives the smallest and minus the largest held
+ *  value of each face. Also the digest of every face query in that order (equal digests on all ranks: the same faces
+ *  and queries at every position). */
+std::vector<double> LocalColumn(const BoundaryParameterState& state, cert::HeldBounds& held, uint64_t& digest) {
+  const size_t faces = state.Surface().size();
+  std::vector<double> column(2 * faces, kNotHeld);
+  digest = 1469598103934665603ULL;
+  cert::AddDigestWord(digest, faces);
+  held.Seal();
+  size_t position = 0;
+  for (const auto& row : state.Surface()) {
+    const auto query = cert::StateFaceQuery(state, row.second);
+    AddQueryDigest(digest, query);
+    if (const auto* bound = held.Find(query)) {
+      column[position] = *bound;
+      column[faces + position] = -*bound;
+    }
+    ++position;
+  }
+  return column;
+}
+
+/*! The value of each face from the reduced column: the held bound when every holding rank has the same bits, else
+ *  +inf (a face held with different bits is computed again by the proof, as in HeldBounds::Seal). `values` has its
+ *  capacity reserved before the collectives, so nothing is allocated after them. */
+void AgreedValues(const std::vector<double>& reduced, std::vector<double>& values) {
+  const size_t faces = reduced.size() / 2;
+  values.assign(faces, kNotHeld);
+  for (size_t i = 0; i < faces; ++i)
+    if (cert::Bits(reduced[i]) == cert::Bits(-reduced[faces + i])) values[i] = reduced[i];
+}
+
+/*! Design F1: every rank offers its step-C bounds of the state faces; one agreement (all ranks ready, equal face and
+ *  query digests: MAX of {not ready, digest, ~digest}) and one MIN Allreduce give each rank the held bound of every
+ *  state face, in state-surface order (+inf when not held or held with different bits). Empty when F1 does not apply
+ *  or the agreement fails (the proof then computes every bound, as before). Collective on every rank of a multi-rank
+ *  eligible stage; it never throws. */
+std::vector<double> ShareHeldBounds(World& world, const BoundaryParameterState& state,
+                                    const SU2NativeGeometry::AtlasBudget& budget, size_t proof_bytes) {
+  const auto* event = cert::active;
+  auto* held = cert::held_bounds;
+  if (world.size == 1 || !event || !event->eligible || !held) return {};
+  std::vector<double> column, reduced, shared;
+  uint64_t digest = 0;
+  bool ready = false;
+  try {
+    const auto live = transfer_memory::Add(budget.caller_bytes, proof_bytes, event->ProofHoldBytes(), held->Bytes(),
+                                           transfer_memory::Mul(state.Surface().size(), kBytesPerFace));
+    if (event->SameStage(state) && live != SIZE_MAX && live <= budget.maximum_bytes) {
+      column = LocalColumn(state, *held, digest);
+      reduced.resize(column.size());
+      shared.reserve(column.size() / 2);
+      ready = true;
+    }
+  } catch (const std::exception&) {
+    ready = false;
+  }
+  held->Release();
+  const std::array<uint64_t, 3> local{ready ? 0u : 1u, digest, ~digest};
+  std::array<uint64_t, 3> agreed{};
+  TimedAllreduceArray(local.data(), agreed.data(), local.size(), CPassiveComm::Op::MAX, world.comm);
+  if (agreed[0] != 0 || agreed[1] != ~agreed[2]) return {};
+  TimedAllreduceArray(column.data(), reduced.data(), column.size(), CPassiveComm::Op::MIN, world.comm);
+  AgreedValues(reduced, shared);
+  return shared;
+}
+
+/*! The shared value of each owned face (same order as `faces`): one ordered walk of the state surface. */
+std::vector<double> OwnedHeldBounds(const BoundaryParameterState& state, const std::vector<SurfaceFace>& faces,
+                                    const std::vector<double>& shared) {
+  if (shared.empty()) return {};
+  std::vector<std::pair<Face, size_t>> order(faces.size());
+  for (size_t index = 0; index < faces.size(); ++index) {
+    order[index] = {faces[index].v, index};
+    std::sort(order[index].first.begin(), order[index].first.end());  // the state-surface key of the face
+  }
+  std::sort(order.begin(), order.end());
+  std::vector<double> owned(faces.size(), kNotHeld);
+  auto row = state.Surface().begin();
+  size_t position = 0;
+  for (const auto& [key, index] : order) {
+    for (; row != state.Surface().end() && row->first < key; ++row) ++position;
+    if (row != state.Surface().end() && row->first == key) owned[index] = shared[position];
+  }
+  return owned;
+}
+}  // namespace held_proof
+
 std::vector<double> ProveOwnedFaceReverse(World& world, const Owned& working, const BoundaryParameterState& state,
     SU2NativeGeometry::AtlasBudget& budget, EngineStats& stats, std::vector<SurfaceFace>& faces,
     std::optional<ProofStorage>& storage, std::optional<ProofStorage>& certificate_hold) {
   std::vector<double> bounds;
+  const auto proof_bytes =
+      transfer_memory::Add(transfer_memory::Mul(working.size(), 8 * sizeof(SurfaceFace)),
+                           transfer_memory::Mul(state.Geometry().Reference().Facets().size(), 2 * sizeof(double)));
+  // Design F1: collective on every rank before the failure election below; it never throws.
+  const auto shared = held_proof::ShareHeldBounds(world, state, budget, proof_bytes);
   CLocalFailure failure;
   try {
-    storage.emplace(budget, transfer_memory::Add(transfer_memory::Mul(working.size(), 8 * sizeof(SurfaceFace)),
-        transfer_memory::Mul(state.Geometry().Reference().Facets().size(), 2 * sizeof(double))));
+    storage.emplace(budget, proof_bytes);
     for (const auto& row : working) {
       const auto cell_faces = Faces(row.second.cell);
       for (unsigned i = 0; i < 4; ++i)
         if (row.second.physical[i].present) faces.push_back({cell_faces[i], row.second.physical[i].facet});
     }
-    bounds = state.OwnedFaceReverseBounds(faces, budget);
+    const auto held = held_proof::OwnedHeldBounds(state, faces, shared);
+    bounds = state.OwnedFaceReverseBounds(faces, budget, held.empty() ? nullptr : &held);
     // The certificate records keep their capacity through the forward proof, so they stay charged (design FP4).
     if (const auto* event = ::SU2Native3D::geometry_certificates::active; event && event->eligible)
       certificate_hold.emplace(budget, event->ProofHoldBytes());

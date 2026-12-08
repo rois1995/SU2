@@ -975,8 +975,11 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
   return std::max(maximum,query(candidates));
 }
 std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
-                                                                   AtlasBudget& budget) const {
+                                                                   AtlasBudget& budget,
+                                                                   const std::vector<double>* held) const {
   if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
+  if (held && held->size() != owned_faces.size())
+    throw std::invalid_argument("Held face bounds do not match the faces.");
   AtlasStorage storage(
       &budget,
       transfer_memory::Add(budget.caller_bytes, transfer_memory::Mul(geometry->Reference().Facets().size(), 256)),
@@ -997,7 +1000,8 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
   }
   std::map<EntityKey, double> bounds;
   for (const auto& row : geometry->Reference().Facets()) bounds.emplace(Entity(row.first), 0);
-  for (const auto& owned : owned_faces) {
+  for (size_t index = 0; index < owned_faces.size(); ++index) {
+    const auto& owned = owned_faces[index];
     budget.CheckTime();
     // Use the accepted canonical ordering so partitioning cannot change query inputs.
     const auto& face = surface.at(FaceKey(owned.v));
@@ -1020,10 +1024,14 @@ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::ve
       key = cert::FaceKey(*this, face.facet, bindings, points);
       reused = certificates->ReusableProof(*key, limit);
     }
-    const double bound = reused ? reused->bound
-        : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
+    // Design F1: otherwise a step-C bound of this exact query from this event, held on some rank.
+    const bool step_c = certificates && !reused && held && cert::Qualified((*held)[index], limit);
+    const double bound =
+        reused   ? reused->bound
+        : step_c ? (*held)[index]
+                 : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
     if (certificates) {
-      if (reused) {
+      if (reused || step_c) {
         ++certificates->proof_reused;
         if (limit > geometry_tolerance) ++certificates->proof_reused_loose;
       } else {

@@ -10,11 +10,13 @@
 #include "CNativeMarkerTolerance3D.hpp"
 #include "CNativeTimerTree3D.hpp"
 #include "CTransferMemory.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <type_traits>
 
 namespace SU2Native3D::geometry_certificates {
@@ -50,8 +52,9 @@ struct Key {
   bool operator==(const Key& other) const { return face == other.face && vertices == other.vertices; }
 };
 
-inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
-                   const std::array<Point, 3>& points) {
+/*! The words of FaceKey with the vertices in the given (query) order. */
+inline Key OrderedFaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
+                          const std::array<Point, 3>& points) {
   const auto [body, sheet, marker] = state.Entity(facet);
   Key key;
   key.face = {state.Geometry().Canonical(facet), facet, body, sheet, uint64_t(marker),
@@ -61,6 +64,12 @@ inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::arr
     const auto& b = bindings[i];
     key.vertices[i] = {Bits(p.x), Bits(p.y), Bits(p.z), b.feature, b.version, b.dimension, Bits(b.u), Bits(b.v)};
   }
+  return key;
+}
+
+inline Key FaceKey(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
+                   const std::array<Point, 3>& points) {
+  auto key = OrderedFaceKey(state, facet, bindings, points);
   std::sort(key.vertices.begin(), key.vertices.end());
   return key;
 }
@@ -327,7 +336,109 @@ struct Event {
   }
 };
 
+/*! The complete inputs of one whole-face bound query (design F1): the FaceKey words with the vertices in query order
+ *  (the query's support depends on its first vertex) and the bits of the query accuracy (the state's geometry
+ *  tolerance). Within one certificate stage (one authority and policy), equal inputs give the bound of the same face.
+ */
+struct BoundQuery {
+  Key words;
+  uint64_t accuracy = 0;
+  bool operator<(const BoundQuery& other) const {
+    return std::tie(words, accuracy) < std::tie(other.words, other.accuracy);
+  }
+  bool operator==(const BoundQuery& other) const { return words == other.words && accuracy == other.accuracy; }
+};
+
+inline BoundQuery MakeBoundQuery(const BoundaryParameterState& state, Id facet, const std::array<Binding, 3>& bindings,
+                                 const std::array<Point, 3>& points) {
+  return {OrderedFaceKey(state, facet, bindings, points), Bits(state.GeometryTolerance())};
+}
+
+/*! The query of a published state face as the reverse proof makes it (its stored vertex order and facet). */
+inline BoundQuery StateFaceQuery(const BoundaryParameterState& state, const SurfaceFace& face) {
+  std::array<Binding, 3> bindings;
+  std::array<Point, 3> points;
+  for (unsigned k = 0; k < 3; ++k) {
+    const auto& point = state.Records().at(face.v[k]).point;
+    points[k] = point.node.p;
+    bindings[k] = point.binding;
+  }
+  return MakeBoundQuery(state, face.facet, bindings, points);
+}
+
+/*! Step-C bounds of the current stage, kept on this rank until the final reverse proof (design F1).
+ *  Rank-local and transient: never gathered, published or persisted. Each row is a qualified bound that step C
+ *  computed with the row's exact query inputs, so it stays valid for that query when its face is later removed.
+ *  The rows are admitted against the caller's storage window but not charged (identity item: the modelled bytes stay
+ *  the present ones); a refused admission or allocation only stops the collection (a later miss computes the bound). */
+class HeldBounds {
+ public:
+  void Add(const BoundQuery& query, double bound, size_t live, size_t ceiling) {
+    if (closed_) return;
+    try {
+      if (rows_.size() == rows_.capacity() && !Grow(live, ceiling)) return;
+      rows_.push_back({query, bound});
+      sealed_ = false;
+    } catch (const std::bad_alloc&) {
+      closed_ = true;
+    }
+  }
+
+  /*! Sort by query; a query held with different bound bits is dropped (it is computed again by the proof). */
+  void Seal() {
+    if (sealed_) return;
+    std::sort(rows_.begin(), rows_.end(), [](const Row& a, const Row& b) { return a.query < b.query; });
+    size_t kept = 0;
+    for (size_t first = 0, last = 0; first < rows_.size(); first = last) {
+      bool agree = true;
+      for (last = first + 1; last < rows_.size() && rows_[last].query == rows_[first].query; ++last)
+        agree = agree && Bits(rows_[last].bound) == Bits(rows_[first].bound);
+      if (agree) rows_[kept++] = rows_[first];
+    }
+    rows_.resize(kept);
+    sealed_ = true;
+  }
+
+  /*! The held bound of the query, or nullptr. Requires Seal(). */
+  const double* Find(const BoundQuery& query) const {
+    const auto found = std::lower_bound(rows_.begin(), rows_.end(), query,
+                                        [](const Row& row, const BoundQuery& value) { return row.query < value; });
+    return found != rows_.end() && found->query == query ? &found->bound : nullptr;
+  }
+
+  size_t Bytes() const { return transfer_memory::Bytes(rows_); }
+
+  /*! The proof has taken its values: free the rows and refuse later additions. */
+  void Release() {
+    std::vector<Row>().swap(rows_);
+    closed_ = true;
+  }
+
+ private:
+  struct Row {
+    BoundQuery query;
+    double bound;
+  };
+
+  // Admit the old and the new allocation together (vector growth), as Event::Reserve does.
+  bool Grow(size_t live, size_t ceiling) {
+    const auto count = std::max<size_t>(8, transfer_memory::Add(rows_.size(), rows_.size() / 2 + 1));
+    const auto bytes = transfer_memory::Add(live, Bytes(), transfer_memory::Mul(count, sizeof(Row)));
+    if (bytes == SIZE_MAX || bytes > ceiling) {
+      closed_ = true;
+      return false;
+    }
+    rows_.reserve(count);
+    return true;
+  }
+
+  std::vector<Row> rows_;
+  bool closed_ = false, sealed_ = true;
+};
+
 inline thread_local Event* active = nullptr;
+// The step-C bounds of the bound stage (design F1); set beside `active` by the remesh run.
+inline thread_local HeldBounds* held_bounds = nullptr;
 inline thread_local const double* reader_tolerance = nullptr;
 inline thread_local bool collect_commit = false;
 

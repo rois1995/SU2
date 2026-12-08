@@ -803,6 +803,8 @@ struct RemeshRun {
         ~RestoreShape() { SetShapeAdmission(previous); }
       } restore_shape;
       SetShapeAdmission(ShapeAdmission::ValidityOnly);
+      // Design F1: the step-C bounds of this stage, rank-local until the final reverse proof of this stage.
+      cert::HeldBounds stage_held_bounds;
       const auto begin = workers.seconds();
       std::vector<DonorCell> stage_source;
       WorkerTrial trial{workers, kernel, worker_seconds, worker_start, valid, detail, stage_source, begin};
@@ -835,6 +837,9 @@ struct RemeshRun {
                 worker_source == &imported.original ? 0 : transfer_memory::Bytes(*worker_source));
           }
           cert::ScopedValue<cert::Event*> bind_certificates(cert::active, stage_certificates);
+          // Design F1 shares held bounds between ranks; a single rank runs the present proof.
+          const bool hold_bounds = stage_certificates && workers.size > 1;
+          cert::ScopedValue<cert::HeldBounds*> bind_held(cert::held_bounds, hold_bounds ? &stage_held_bounds : nullptr);
           const auto outcome = RunLocalCore(mesh, trial, preparation, enable_surface);
           kernel.close_construction_collapse = outcome.step_c_completed &&
               SU2NativeLocal3D::FP3Probe() != SU2NativeLocal3D::CollapseProbe::Engine;
@@ -874,6 +879,8 @@ struct RemeshRun {
       }
       cert::ScopedValue<cert::Event*> bind_engine(cert::active,
           certificates && certificates->eligible ? certificates : nullptr);
+      cert::ScopedValue<cert::HeldBounds*> bind_engine_held(
+          cert::held_bounds, certificates && certificates->eligible && workers.size > 1 ? &stage_held_bounds : nullptr);
       if (valid) ApplyMetric(preparation, input, mesh, trial);
     } catch (const CElectedFailure& e) {
       valid = false;

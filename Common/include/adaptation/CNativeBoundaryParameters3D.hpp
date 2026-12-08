@@ -177,8 +177,10 @@ class BoundaryParameterState {
                                              SU2NativeGeometry::ProofShare) const;
   const Certificates& AdoptModelProof(const std::vector<double>& reverse_bounds,
                                       const std::vector<ModelShareBound>& joined, Certificates* complete_proof = nullptr) const;
-  /*! Mesh-to-model bounds for the given owned faces, in canonical entity-key order. */
-  std::vector<double> OwnedFaceReverseBounds(const std::vector<SurfaceFace>&,SU2NativeGeometry::AtlasBudget&)const;
+  /*! Mesh-to-model bounds for the given owned faces, in canonical entity-key order. `held` (design F1), when given,
+   *  has one value per owned face: a step-C bound of the face's exact query held on some rank, or +inf. */
+  std::vector<double> OwnedFaceReverseBounds(const std::vector<SurfaceFace>&, SU2NativeGeometry::AtlasBudget&,
+                                             const std::vector<double>* held = nullptr) const;
   const Entries& Records()const{return records;}
   const std::map<Face,SurfaceFace>& Surface()const{return surface;}
   const SU2NativeGeometry::BoundaryCoverage& Coverage()const{return coverage;}
