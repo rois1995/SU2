@@ -1,0 +1,29 @@
+21:05:38 syntax start load=0.16 0.46 0.97 MemAvailable: 54548580 kB
+Running as unit: su2-np1-syntax.service; invocation ID: 7aa337b5083e4ddbb440ffdfeac93c1c
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 29.081s
+CPU time consumed: 27.330s
+Memory peak: 292.0K
+Memory swap peak: 0B
+rc=0
+NP1 applied to /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/np1_dry: 8 edited files + 2 headers
+  Common/src/adaptation/CNativeAffineReference.cpp sha256 a802c2a160e8b264
+  Common/src/adaptation/CNativeBoundary3D.cpp sha256 8ebde2de3ba41146
+  Common/src/adaptation/CNativeBoundaryParameters3D.cpp sha256 e7f326b8e9be5e71
+  Common/src/adaptation/CNativeEngine3D.cpp sha256 85e2d336a5e5db49
+  Common/src/adaptation/CNativeRemesher3D.cpp sha256 f21c5929d485712e
+  Common/src/adaptation/native_engine3d/NativeRemeshRun.inc sha256 8db7393559b65858
+  Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp sha256 998e594fcb0a9efc
+  Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp sha256 6d14bc8ed50c1635
+  Common/include/adaptation/CNativeNP1Probe3D.hpp sha256 90016a86edc9d812
+  Common/include/adaptation/CNativeNP1ProofProbe3D.hpp sha256 e50ae936957d3a79
+7 translation units depend on the 8 edited files
+ok   Common/src/adaptation/CNativeAffineReference.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_CNativeAffineReference.cpp.o)
+ok   Common/src/adaptation/CNativeBoundary3D.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundary3D.cpp.o)
+ok   Common/src/adaptation/CNativeBoundaryParameters3D.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundaryParameters3D.cpp.o)
+ok   Common/src/adaptation/CNativeEngine3D.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_CNativeEngine3D.cpp.o)
+ok   Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalCore3DCollapse.cpp.o)
+ok   Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp (Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalSurfaceGeometry3D.cpp.o)
+ok   Common/src/adaptation/CNativeRemesher3D.cpp (Common/src/libSU2Common.a.p/adaptation_CNativeRemesher3D.cpp.o)
+su2-np1-syntax.service: Consumed 27.330s CPU time, 292.0K memory peak, 0B memory swap peak.

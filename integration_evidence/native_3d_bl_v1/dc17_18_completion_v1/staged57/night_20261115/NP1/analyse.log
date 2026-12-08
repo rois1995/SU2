@@ -1,0 +1,180 @@
+== GT1: accepted=True seconds=318.4 mesh=3ef2a8ae6d40 env={'SU2_NATIVE_NP1': '1'}
+A(a) core step-C records after FinishCore (last CORE row of each rank):
+  rank stage eligible records      bytes record_B pushes distinct conflicts missing dup_hash
+     0     0        1   18698    5395712      256  23314    21887         0       0        0
+     1     0        1   15658    5395712      256  18823    17257         0       0        0
+     2     0        1    8574    2397952      256  10036     9455         0       0        0
+     3     0        1    7148    2397952      256   8482     8106         0       0        0
+     4     0        1   14255    5395712      256  15718    14966         0       0        0
+     5     0        1   13852    3597056      256  16985    15998         0       0        0
+  all ranks: core records 78185, distinct keys 78185, keys on several ranks 0, bit conflicts 0
+A(b) final-proof faces (owned state faces) held by a step-C record:
+  rank faces skipped computed | held_any held_owner nonowner_only | canon_any canon_owner canon_only
+     0  6074       0     6074 |     5244       2696          2548 |      5244        2696          0
+     1  2797       0     2797 |      895          0           895 |       895           0          0
+     2  4075       0     4075 |     2577        278          2299 |      2577         278          0
+     3  3819       0     3819 |     1140        573           567 |      1140         573          0
+     4  4966       0     4966 |     3895       1622          2273 |      3895        1622          0
+     5  3743       0     3743 |      841        209           632 |       841         209          0
+   all 25474       0    25474 |    14592       5378          9214 |     14592        5378          0
+A(c) proof seconds per rank (face_s = sum of the computed bounds; function_s = whole reverse loop):
+  rank function_s face_s held_any_s held_owner_s nonowner_only_s notheld_any_s notheld_owner_s | timer final_proof certification / geometry_bound
+     0      15.53  15.46      15.19         0.66           14.53          0.26           14.80 | 49.35 / 13.79
+     1       6.66   6.63       6.08         0.00            6.08          0.55            6.63 | 49.79 / 6.42
+     2      39.81  39.76      38.12         0.02           38.10          1.64           39.74 | 49.62 / 39.26
+     3       7.13   7.09       5.99         0.01            5.98          1.10            7.07 | 50.22 / 6.89
+     4      24.54  24.48      22.75         0.73           22.02          1.73           23.75 | 49.57 / 23.34
+     5       3.61   3.58       2.87         0.01            2.86          0.70            3.56 | 50.11 / 3.32
+  max over ranks: reverse loop now 39.81 s; if held faces (any rank) were free 1.79 s; if only owner-held faces were free 39.79 s
+A(d) held (any rank) computed faces: core step-C bound bits vs the proof bound bits:
+  equal 14592, different 0 (core lower 0, core higher 0), proof over limit 0, core bits missing 0; held on several ranks 0 (bit conflict 0)
+  rank 0: equal 5244 (15.19 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 1: equal 895 (6.08 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 2: equal 2577 (38.12 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 3: equal 1140 (5.99 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 4: equal 3895 (22.75 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 5: equal 841 (2.87 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+B(a) scope-witness builds in the collapse-bound WithinTolerance calls (bucket collapse_bound, at=proof):
+  rank   wt_s wt_calls | scope_s builds | close_s (in->out tris) | union_ctor_s tree_s planes_s fpr_s vpg_s pr_ctor_s pr_valid_s pr_convex_s pr_nonconvex_s | groups accepted invalid trimmed pr_comp convex_work nonconvex_runs nonconvex_pairs
+     0  69.23    17800 |   26.25  16745 |   3.03 (1261949->1298715) |  21.82   0.35  20.90  18.37   2.08  12.48   5.35   0.21   1.27 | 17561 17559 2 132 17559 36100587 17520 7284680
+     1  63.00    15253 |   22.62  14746 |   2.74 (1055687->1106519) |  18.77   0.30  17.98  15.81   1.83  10.69   4.56   0.18   1.11 | 15529 15529 0 153 15529 29789461 15524 6138305
+     2  41.96     8447 |   16.02   8006 |   1.96 (765576->804632) |  13.24   0.21  12.68  11.11   1.11   7.61   3.26   0.09   0.74 | 8838 8737 2 137 8737 23491343 8387 4454521
+     3  36.12     6946 |   13.85   6063 |   1.74 (654949->698453) |  11.46   0.18  10.98   9.60   0.99   6.54   2.80   0.09   0.64 | 7145 7065 2 243 7065 20451375 6860 4077326
+     4  42.88    14125 |   13.26  13747 |   1.58 (622563->646814) |  11.13   0.18  10.67   9.36   1.33   6.12   2.59   0.12   0.77 | 14160 14136 0 144 14136 15257352 13875 3574244
+     5  60.41    13296 |   21.49  12789 |   2.54 (1022720->1062024) |  17.79   0.28  17.05  14.97   1.64  10.19   4.35   0.16   1.00 | 13284 13274 1 161 13274 28332318 13243 5710610
+B(b) traversal in the collapse-bound calls (bucket collapse_bound, at=proof):
+  rank trav_s travs nodes | upper_s upper_calls | seed_up_s seed_dist_s | cand_up_s cand_dist_s cand_results | plane_s plane_calls | dist_lb_s dist_lb_calls | tdist_upper tdist_dist | memo_calls distinct repeat% overflow | witness_rest_s
+     0  24.24 17018   120582 |  23.42    120582 |   0.26   0.06 |   0.05   0.02     2578417 |  18.99   105997 |   0.46   26536 |    1574734     127361 |    1702095    1215875  28.6 0 |   4.12
+     1  23.86 15035   114947 |  23.06    114947 |   0.30   0.07 |   0.05   0.02     2523693 |  18.45    96005 |   0.45   24978 |    1591066     118791 |    1709857    1218935  28.7 0 |   4.26
+     2  14.20  8191    46395 |  13.87     46395 |   0.13   0.03 |   0.03   0.01     1488814 |  11.21    40662 |   0.16    9551 |     896431      42636 |     939067     739097  21.3 0 |   2.49
+     3  13.95  6375    65231 |  13.49     65231 |   0.17   0.04 |   0.04   0.01     1548478 |  10.40    58724 |   0.26   14714 |    1070153      68050 |    1138203     849603  25.4 0 |   2.89
+     4  11.40 14036    36108 |  11.16     36108 |   0.09   0.01 |   0.02   0.00     1045668 |   9.78    35887 |   0.09    5518 |     451712      24900 |     476612     367728  22.8 0 |   1.27
+     5  20.27 12919   111223 |  19.56    111223 |   0.22   0.05 |   0.04   0.01     2275682 |  15.74    95193 |   0.37   24576 |    1333982     102473 |    1436455     976734  32.0 0 |   3.55
+B other buckets (at=proof): wt / scope / traversal / upper seconds and counts:
+  patch_bound              rank 0: wt 10.68/5877 proof_face 0.00/0 scope 3.77/1535 close 0.41 tree 0.05/1487 planes 2.98/1535 pr 1.80/1822 (convex 0.03, nonconvex 0.17) traversal 6.26/2267 upper 5.73/72851 seed 0.18 cand 0.04 plane 3.78 dist_lb 0.36 memo 844617/477011 (43.5 % repeat)
+  patch_bound              rank 1: wt 6.78/3665 proof_face 0.00/0 scope 2.25/824 close 0.26 tree 0.03/787 planes 1.77/824 pr 1.08/942 (convex 0.02, nonconvex 0.11) traversal 3.42/1360 upper 3.20/23888 seed 0.07 cand 0.01 plane 2.37 dist_lb 0.15 memo 337683/214045 (36.6 % repeat)
+  patch_bound              rank 2: wt 3.06/1643 proof_face 0.00/0 scope 1.34/481 close 0.15 tree 0.02/466 planes 1.07/481 pr 0.65/585 (convex 0.01, nonconvex 0.06) traversal 1.57/633 upper 1.46/10893 seed 0.03 cand 0.01 plane 1.08 dist_lb 0.08 memo 156456/100819 (35.6 % repeat)
+  patch_bound              rank 3: wt 3.91/1767 proof_face 0.00/0 scope 1.50/572 close 0.18 tree 0.02/567 planes 1.18/572 pr 0.71/671 (convex 0.01, nonconvex 0.07) traversal 2.20/896 upper 2.03/14540 seed 0.04 cand 0.01 plane 1.43 dist_lb 0.13 memo 249848/174812 (30.0 % repeat)
+  patch_bound              rank 4: wt 2.03/1745 proof_face 0.00/0 scope 0.75/377 close 0.08 tree 0.01/365 planes 0.59/377 pr 0.35/452 (convex 0.00, nonconvex 0.04) traversal 1.01/553 upper 0.93/8517 seed 0.02 cand 0.01 plane 0.66 dist_lb 0.05 memo 116550/74312 (36.2 % repeat)
+  patch_bound              rank 5: wt 9.35/3980 proof_face 0.00/0 scope 3.09/1106 close 0.35 tree 0.04/1097 planes 2.44/1106 pr 1.47/1376 (convex 0.02, nonconvex 0.14) traversal 5.75/1499 upper 5.12/68023 seed 0.17 cand 0.04 plane 3.11 dist_lb 0.45 memo 877728/495507 (43.5 % repeat)
+  proof                    rank 0: wt 0.00/0 proof_face 15.46/6074 scope 4.24/2501 close 0.48 tree 0.05/2386 planes 3.35/2501 pr 2.01/2578 (convex 0.02, nonconvex 0.20) traversal 3.95/2555 upper 3.82/19887 seed 0.05 cand 0.01 plane 3.11 dist_lb 0.07 memo 263258/180646 (31.4 % repeat)
+  proof                    rank 1: wt 0.00/0 proof_face 6.63/2797 scope 2.33/735 close 0.25 tree 0.03/498 planes 1.84/735 pr 1.15/822 (convex 0.02, nonconvex 0.11) traversal 2.85/746 upper 2.68/21518 seed 0.05 cand 0.01 plane 1.84 dist_lb 0.11 memo 330773/211417 (36.1 % repeat)
+  proof                    rank 2: wt 0.00/0 proof_face 39.76/4075 scope 9.13/2418 close 1.09 tree 0.12/2384 planes 7.16/2418 pr 4.42/2591 (convex 0.04, nonconvex 0.43) traversal 11.36/2437 upper 11.01/54317 seed 0.15 cand 0.03 plane 8.66 dist_lb 0.22 memo 873141/618420 (29.2 % repeat)
+  proof                    rank 3: wt 0.00/0 proof_face 7.09/3819 scope 2.98/658 close 0.34 tree 0.04/656 planes 2.29/658 pr 1.42/902 (convex 0.01, nonconvex 0.13) traversal 2.94/672 upper 2.84/14800 seed 0.04 cand 0.01 plane 2.12 dist_lb 0.05 memo 264487/195178 (26.2 % repeat)
+  proof                    rank 4: wt 0.00/0 proof_face 24.48/4966 scope 8.48/2544 close 1.00 tree 0.12/2528 planes 6.68/2544 pr 4.07/3059 (convex 0.04, nonconvex 0.40) traversal 9.48/2577 upper 9.16/45181 seed 0.13 cand 0.03 plane 6.91 dist_lb 0.18 memo 824999/601934 (27.0 % repeat)
+  proof                    rank 5: wt 0.00/0 proof_face 3.58/3743 scope 1.15/470 close 0.13 tree 0.01/233 planes 0.90/470 pr 0.56/549 (convex 0.01, nonconvex 0.05) traversal 1.20/496 upper 1.15/5760 seed 0.02 cand 0.00 plane 0.86 dist_lb 0.02 memo 103816/79075 (23.8 % repeat)
+  other                    rank 0: wt 0.00/0 proof_face 0.00/0 scope 6.31/2170 close 0.70 tree 0.08/2151 planes 4.95/2170 pr 3.02/2495 (convex 0.05, nonconvex 0.29) traversal 16.83/5867 upper 15.33/134051 seed 0.36 cand 0.09 plane 10.85 dist_lb 1.15 memo 1985755/1270933 (36.0 % repeat)
+  other                    rank 1: wt 0.00/0 proof_face 0.00/0 scope 3.85/1275 close 0.46 tree 0.05/1252 planes 3.04/1275 pr 1.84/1430 (convex 0.03, nonconvex 0.19) traversal 11.10/3475 upper 10.15/86507 seed 0.27 cand 0.06 plane 7.29 dist_lb 0.73 memo 1242295/764167 (38.5 % repeat)
+  other                    rank 2: wt 0.00/0 proof_face 0.00/0 scope 2.15/685 close 0.24 tree 0.03/685 planes 1.72/685 pr 1.04/835 (convex 0.01, nonconvex 0.10) traversal 4.51/1392 upper 4.18/33028 seed 0.09 cand 0.02 plane 3.03 dist_lb 0.26 memo 482738/320050 (33.7 % repeat)
+  other                    rank 3: wt 0.00/0 proof_face 0.00/0 scope 2.21/905 close 0.26 tree 0.03/898 planes 1.74/905 pr 1.03/1126 (convex 0.01, nonconvex 0.10) traversal 5.32/1949 upper 4.82/37829 seed 0.12 cand 0.03 plane 3.13 dist_lb 0.40 memo 716291/506638 (29.3 % repeat)
+  other                    rank 4: wt 0.00/0 proof_face 0.00/0 scope 0.82/390 close 0.09 tree 0.01/384 planes 0.65/390 pr 0.38/527 (convex 0.01, nonconvex 0.04) traversal 2.34/923 upper 2.15/25139 seed 0.06 cand 0.02 plane 1.31 dist_lb 0.13 memo 344682/207407 (39.8 % repeat)
+  other                    rank 5: wt 0.00/0 proof_face 0.00/0 scope 4.50/1564 close 0.49 tree 0.06/1536 planes 3.57/1564 pr 2.19/1830 (convex 0.03, nonconvex 0.21) traversal 13.66/3483 upper 12.22/179679 seed 0.42 cand 0.10 plane 7.22 dist_lb 1.02 memo 2162080/1197185 (44.6 % repeat)
+  construct_outside_scope  rank 0: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.07/1854 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 1: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.05/1266 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 2: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.13/3983 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 3: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.05/1372 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 4: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.07/2354 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 5: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.06/1434 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+Reference timer rows (boundary=exit): construction geometry_bound inclusive / exclusive; final_proof geometry_bound inclusive:
+  rank 0: construction 189.01 / 113.11 (163720 calls); final_proof 13.79 (5344 calls)
+  rank 1: construction 157.60 / 92.80 (122459 calls); final_proof 6.42 (858 calls)
+  rank 2: construction 99.93 / 56.68 (91066 calls); final_proof 39.26 (2739 calls)
+  rank 3: construction 89.94 / 50.94 (127452 calls); final_proof 6.89 (1061 calls)
+  rank 4: construction 96.05 / 56.23 (93615 calls); final_proof 23.34 (4269 calls)
+  rank 5: construction 159.70 / 92.77 (116280 calls); final_proof 3.32 (827 calls)
+
+== GC1: accepted=True seconds=409.7 mesh=a667a6c1e267 env={'SU2_NATIVE_NP1': '1'}
+A(a) core step-C records after FinishCore (last CORE row of each rank):
+  rank stage eligible records      bytes record_B pushes distinct conflicts missing dup_hash
+     0     0        1   13566    3597056      256  14596    14270         0       0        0
+     1     0        1   14311    5395712      256  15420    15106         0       0        0
+     2     0        1    8994    2397952      256  10179     9569         0       0        0
+     3     0        1    6845    2397952      256   7447     7209         0       0        0
+     4     0        1   12291    3597056      256  12571    12539         0       0        0
+     5     0        1   11469    3597056      256  11845    11730         0       0        0
+  all ranks: core records 67476, distinct keys 67476, keys on several ranks 0, bit conflicts 0
+A(b) final-proof faces (owned state faces) held by a step-C record:
+  rank faces skipped computed | held_any held_owner nonowner_only | canon_any canon_owner canon_only
+     0  4025       0     4025 |     2687       1190          1497 |      2687        1190          0
+     1  5509       0     5509 |     2285          0          2285 |      2285           0          0
+     2  4551       0     4551 |     1011          0          1011 |      1011           0          0
+     3  3255       0     3255 |      623        604            19 |       623         604          0
+     4  5667       0     5667 |     4083       2197          1886 |      4083        2197          0
+     5  6019       0     6019 |     4991       1928          3063 |      4991        1928          0
+   all 29026       0    29026 |    15680       5919          9761 |     15680        5919          0
+A(c) proof seconds per rank (face_s = sum of the computed bounds; function_s = whole reverse loop):
+  rank function_s face_s held_any_s held_owner_s nonowner_only_s notheld_any_s notheld_owner_s | timer final_proof certification / geometry_bound
+     0      14.67  14.61      12.10         0.16           11.94          2.51           14.45 | 27.76 / 14.22
+     1      18.55  18.48      15.55         0.00           15.55          2.93           18.48 | 27.85 / 18.03
+     2       6.21   6.16       5.05         0.00            5.05          1.10            6.16 | 27.86 / 5.82
+     3       0.20   0.17       0.04         0.02            0.02          0.13            0.15 | 28.20 / 0.02
+     4      16.55  16.48      14.20         0.51           13.68          2.28           15.97 | 27.73 / 15.49
+     5      14.34  14.26      13.73         0.44           13.29          0.54           13.83 | 27.65 / 12.64
+  max over ranks: reverse loop now 18.55 s; if held faces (any rank) were free 3.00 s; if only owner-held faces were free 18.55 s
+A(d) held (any rank) computed faces: core step-C bound bits vs the proof bound bits:
+  equal 15680, different 0 (core lower 0, core higher 0), proof over limit 0, core bits missing 0; held on several ranks 0 (bit conflict 0)
+  rank 0: equal 2687 (12.10 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 1: equal 2285 (15.55 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 2: equal 1011 (5.05 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 3: equal 623 (0.04 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 4: equal 4083 (14.20 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+  rank 5: equal 4991 (13.73 s), diff 0 (0.00 s; core lower 0, higher 0), over 0 (0.00 s), missing 0
+B(a) scope-witness builds in the collapse-bound WithinTolerance calls (bucket collapse_bound, at=proof):
+  rank   wt_s wt_calls | scope_s builds | close_s (in->out tris) | union_ctor_s tree_s planes_s fpr_s vpg_s pr_ctor_s pr_valid_s pr_convex_s pr_nonconvex_s | groups accepted invalid trimmed pr_comp convex_work nonconvex_runs nonconvex_pairs
+     0  49.62    13383 |   16.68  12938 |   2.01 (796797->833617) |  13.89   0.22  13.33  11.71   1.46   7.81   3.28   0.15   0.82 | 13396 13396 0 143 13396 18466935 13370 4126275
+     1  44.11    14069 |   14.44  13633 |   1.73 (680596->710542) |  12.08   0.20  11.60  10.20   1.40   6.71   2.83   0.13   0.78 | 14023 14012 0 189 14012 15310835 13953 3654762
+     2  39.81     8853 |   14.37   8458 |   1.73 (685553->718432) |  11.97   0.19  11.48  10.06   1.12   6.80   2.91   0.10   0.69 | 9673 9487 6 180 9487 18757891 9188 3914449
+     3  17.27     6715 |    5.87   5788 |   0.68 (326078->334389) |   4.97   0.08   4.77   4.14   0.58   2.69   1.10   0.07   0.32 | 6074 6067 0 56 6067 7165515 5948 1573689
+     4  46.58    12196 |   16.65  11890 |   1.97 (776697->806096) |  13.83   0.22  13.25  11.64   1.42   7.81   3.37   0.11   0.91 | 12694 12628 0 139 12628 23981052 12152 5059248
+     5  40.30    11395 |   12.78  11148 |   1.53 (626947->653779) |  10.68   0.17  10.25   9.00   1.17   5.94   2.48   0.12   0.65 | 11435 11435 0 154 11435 13761815 11406 3132975
+B(b) traversal in the collapse-bound calls (bucket collapse_bound, at=proof):
+  rank trav_s travs nodes | upper_s upper_calls | seed_up_s seed_dist_s | cand_up_s cand_dist_s cand_results | plane_s plane_calls | dist_lb_s dist_lb_calls | tdist_upper tdist_dist | memo_calls distinct repeat% overflow | witness_rest_s
+     0  14.02 13142    73478 |  13.60     73478 |   0.16   0.03 |   0.02   0.01     1665037 |  11.35    63545 |   0.23   15084 |     791369      62971 |     854340     580961  32.0 0 |   2.07
+     1  11.83 13941    38569 |  11.60     38569 |   0.11   0.02 |   0.01   0.00     1274040 |  10.08    37890 |   0.11    6157 |     495556      28299 |     523855     406166  22.5 0 |   1.40
+     2  12.89  8731    62815 |  12.44     62815 |   0.16   0.04 |   0.03   0.01     1413547 |   9.75    48850 |   0.23   13521 |     926809      59858 |     986667     704989  28.5 0 |   2.50
+     3   5.43  6030    29582 |   5.27     29582 |   0.06   0.01 |   0.01   0.00      547747 |   4.32    26172 |   0.09    5888 |     345765      24613 |     370378     261523  29.4 0 |   0.89
+     4  15.40 12101    58789 |  14.99     58789 |   0.15   0.03 |   0.03   0.01     1446433 |  12.32    55491 |   0.19   11672 |     864113      50703 |     914816     672535  26.5 0 |   2.50
+     5  11.11 11287    67843 |  10.75     67843 |   0.12   0.02 |   0.02   0.01     1295832 |   8.96    58106 |   0.20   14139 |     637394      54990 |     692384     437472  36.8 0 |   1.65
+B other buckets (at=proof): wt / scope / traversal / upper seconds and counts:
+  patch_bound              rank 0: wt 1.09/1216 proof_face 0.00/0 scope 0.46/340 close 0.06 tree 0.01/318 planes 0.36/340 pr 0.21/371 (convex 0.00, nonconvex 0.02) traversal 0.44/487 upper 0.41/2247 seed 0.01 cand 0.00 plane 0.35 dist_lb 0.01 memo 28806/21063 (26.9 % repeat)
+  patch_bound              rank 1: wt 2.56/1351 proof_face 0.00/0 scope 0.82/428 close 0.10 tree 0.01/415 planes 0.65/428 pr 0.39/492 (convex 0.01, nonconvex 0.04) traversal 1.19/657 upper 1.13/8937 seed 0.02 cand 0.00 plane 0.84 dist_lb 0.04 memo 113675/75598 (33.5 % repeat)
+  patch_bound              rank 2: wt 1.65/1423 proof_face 0.00/0 scope 0.82/309 close 0.09 tree 0.01/308 planes 0.65/309 pr 0.39/376 (convex 0.01, nonconvex 0.04) traversal 0.72/371 upper 0.70/2923 seed 0.01 cand 0.00 plane 0.56 dist_lb 0.01 memo 53815/42588 (20.9 % repeat)
+  patch_bound              rank 3: wt 0.55/732 proof_face 0.00/0 scope 0.26/185 close 0.03 tree 0.00/176 planes 0.21/185 pr 0.12/202 (convex 0.00, nonconvex 0.01) traversal 0.22/255 upper 0.21/1723 seed 0.00 cand 0.00 plane 0.17 dist_lb 0.01 memo 18176/11256 (38.1 % repeat)
+  patch_bound              rank 4: wt 0.48/375 proof_face 0.00/0 scope 0.14/137 close 0.02 tree 0.00/124 planes 0.11/137 pr 0.06/146 (convex 0.00, nonconvex 0.01) traversal 0.21/209 upper 0.19/2921 seed 0.01 cand 0.00 plane 0.13 dist_lb 0.01 memo 27662/13566 (51.0 % repeat)
+  patch_bound              rank 5: wt 0.31/450 proof_face 0.00/0 scope 0.09/73 close 0.01 tree 0.00/73 planes 0.07/73 pr 0.04/80 (convex 0.00, nonconvex 0.00) traversal 0.11/131 upper 0.10/1159 seed 0.00 cand 0.00 plane 0.07 dist_lb 0.00 memo 12342/7721 (37.4 % repeat)
+  proof                    rank 0: wt 0.00/0 proof_face 14.61/4025 scope 5.81/1794 close 0.70 tree 0.07/1794 planes 4.53/1794 pr 2.78/2110 (convex 0.03, nonconvex 0.24) traversal 5.44/1815 upper 5.25/25631 seed 0.08 cand 0.02 plane 4.04 dist_lb 0.11 memo 441030/332854 (24.5 % repeat)
+  proof                    rank 1: wt 0.00/0 proof_face 18.48/5509 scope 5.93/2686 close 0.67 tree 0.08/2490 planes 4.69/2686 pr 2.85/2941 (convex 0.05, nonconvex 0.25) traversal 4.77/2695 upper 4.59/30843 seed 0.07 cand 0.01 plane 3.61 dist_lb 0.11 memo 384060/262539 (31.6 % repeat)
+  proof                    rank 2: wt 0.00/0 proof_face 6.16/4551 scope 1.71/776 close 0.18 tree 0.02/578 planes 1.36/776 pr 0.83/846 (convex 0.01, nonconvex 0.07) traversal 1.38/793 upper 1.32/8549 seed 0.02 cand 0.00 plane 0.97 dist_lb 0.03 memo 131289/95657 (27.1 % repeat)
+  proof                    rank 3: wt 0.00/0 proof_face 0.17/3255 scope 0.01/19 close 0.00 tree 0.00/9 planes 0.01/19 pr 0.00/19 (convex 0.00, nonconvex 0.00) traversal 0.01/23 upper 0.01/23 seed 0.00 cand 0.00 plane 0.01 dist_lb 0.00 memo 69/69 (0.0 % repeat)
+  proof                    rank 4: wt 0.00/0 proof_face 16.48/5667 scope 5.97/2187 close 0.69 tree 0.08/2155 planes 4.70/2187 pr 2.85/2591 (convex 0.03, nonconvex 0.28) traversal 5.77/2208 upper 5.52/36756 seed 0.10 cand 0.02 plane 4.04 dist_lb 0.14 memo 559976/381317 (31.9 % repeat)
+  proof                    rank 5: wt 0.00/0 proof_face 14.26/6019 scope 3.98/3064 close 0.45 tree 0.05/2951 planes 3.17/3064 pr 1.86/3148 (convex 0.03, nonconvex 0.20) traversal 3.10/3124 upper 3.02/14496 seed 0.03 cand 0.01 plane 2.60 dist_lb 0.04 memo 159689/108775 (31.9 % repeat)
+  other                    rank 0: wt 0.00/0 proof_face 0.00/0 scope 3.97/1721 close 0.45 tree 0.05/1711 planes 3.12/1721 pr 1.88/1916 (convex 0.04, nonconvex 0.17) traversal 7.40/4313 upper 6.88/50177 seed 0.15 cand 0.03 plane 5.35 dist_lb 0.38 memo 665011/432930 (34.9 % repeat)
+  other                    rank 1: wt 0.00/0 proof_face 0.00/0 scope 2.22/1005 close 0.26 tree 0.03/999 planes 1.76/1005 pr 1.04/1212 (convex 0.02, nonconvex 0.11) traversal 3.47/2145 upper 3.33/22557 seed 0.06 cand 0.01 plane 2.57 dist_lb 0.08 memo 295634/211827 (28.3 % repeat)
+  other                    rank 2: wt 0.00/0 proof_face 0.00/0 scope 2.88/1226 close 0.33 tree 0.04/1224 planes 2.28/1226 pr 1.36/1426 (convex 0.02, nonconvex 0.13) traversal 4.33/2258 upper 4.12/23670 seed 0.07 cand 0.01 plane 3.18 dist_lb 0.13 memo 366738/276276 (24.7 % repeat)
+  other                    rank 3: wt 0.00/0 proof_face 0.00/0 scope 2.09/1103 close 0.23 tree 0.03/1102 planes 1.64/1103 pr 0.98/1173 (convex 0.02, nonconvex 0.09) traversal 2.64/1953 upper 2.50/18753 seed 0.05 cand 0.01 plane 1.89 dist_lb 0.10 memo 249042/168414 (32.4 % repeat)
+  other                    rank 4: wt 0.00/0 proof_face 0.00/0 scope 2.67/1067 close 0.29 tree 0.04/1054 planes 2.12/1067 pr 1.28/1298 (convex 0.02, nonconvex 0.13) traversal 5.08/2108 upper 4.71/41764 seed 0.11 cand 0.03 plane 3.36 dist_lb 0.27 memo 559032/364558 (34.8 % repeat)
+  other                    rank 5: wt 0.00/0 proof_face 0.00/0 scope 2.59/1321 close 0.27 tree 0.03/1304 planes 2.06/1321 pr 1.25/1425 (convex 0.03, nonconvex 0.11) traversal 3.22/2916 upper 3.10/15408 seed 0.05 cand 0.01 plane 2.49 dist_lb 0.08 memo 234246/174608 (25.5 % repeat)
+  construct_outside_scope  rank 0: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.07/1914 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 1: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.08/2038 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 2: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.07/2264 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 3: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.04/909 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 4: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.05/1838 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+  construct_outside_scope  rank 5: wt 0.00/0 proof_face 0.00/0 scope 0.00/0 close 0.00 tree 0.07/1642 planes 0.00/0 pr 0.00/0 (convex 0.00, nonconvex 0.00) traversal 0.00/0 upper 0.00/0 seed 0.00 cand 0.00 plane 0.00 dist_lb 0.00 memo 0/0 (0.0 % repeat)
+Reference timer rows (boundary=exit): construction geometry_bound inclusive / exclusive; final_proof geometry_bound inclusive:
+  rank 0: construction 115.22 / 67.88 (152039 calls); final_proof 14.22 (3298 calls)
+  rank 1: construction 103.70 / 61.90 (121531 calls); final_proof 18.03 (2766 calls)
+  rank 2: construction 94.54 / 54.90 (89904 calls); final_proof 5.82 (822 calls)
+  rank 3: construction 43.25 / 26.31 (147164 calls); final_proof 0.02 (534 calls)
+  rank 4: construction 100.74 / 57.63 (84645 calls); final_proof 15.49 (4736 calls)
+  rank 5: construction 87.59 / 49.67 (94689 calls); final_proof 12.64 (5409 calls)
+
+Checks:
+  ok   GT1 accepted
+  ok   GT1 mesh = 3ef2a8ae6d40
+  ok   GT1 NP1 rows on every rank (6 ranks)
+  ok   GT1 no dropped proof row, every face has a key
+  ok   GC1 accepted
+  ok   GC1 mesh = a667a6c1e267
+  ok   GC1 NP1 rows on every rank (6 ranks)
+  ok   GC1 no dropped proof row, every face has a key
+NP1 analysis PASSED

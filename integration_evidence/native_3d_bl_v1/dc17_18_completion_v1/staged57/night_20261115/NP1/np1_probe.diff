@@ -1,0 +1,945 @@
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -13,6 +13,7 @@
+ #include "../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../include/adaptation/CNativeD9Profile3D.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeNP1Probe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include "../../include/adt/CADTElemClass.hpp"
+ #include "../../include/option_structure.hpp"
+ #include <cstring>
+@@ -879,9 +880,9 @@
+         connectivity.push_back(connectivity.size());connectivity.push_back(connectivity.size());ids.push_back(ids.size());
+       }
+       std::vector<unsigned short> types(count,LINE),markers(count,0);
+-      index=std::make_unique<CADTElemClass>(3,coordinates,connectivity,types,markers,ids,false);
+-    }
+-    op.budget.caller_bytes=transfer_memory::Add(op.budget.caller_bytes,scratch);if(footprints)BuildPlanes(op);
++      {SU2NativeNP1::Span np1_tree(SU2NativeNP1::Tree,SU2NativeNP1::Trees,true);index=std::make_unique<CADTElemClass>(3,coordinates,connectivity,types,markers,ids,false);}  /* NP1 probe */
++    }
++    op.budget.caller_bytes=transfer_memory::Add(op.budget.caller_bytes,scratch);if(footprints){SU2NativeNP1::PlanesScope np1_planes;BuildPlanes(op);}  /* NP1 probe */
+   }
+   const Box& Bounds()const{return bounds;}
+   std::vector<size_t> Nearby(const Box& box,double distance,AtlasOps& op) {
+@@ -903,11 +904,13 @@
+       // Remaining maxima cannot make this triangle improve the caller's witness.
+       if(b>=cutoff)return INFINITY;
+     }return b;};
++    SU2NativeNP1::UpperScope np1_upper;  /* NP1 probe */
+     if(++visit==0){std::fill(visited.begin(),visited.end(),0);visit=1;}
+     // A convex triangle witness can certify small domains before expensive finite-footprint coverage.
+     const auto seed=Seed(box,op);double best=witness(seed,INFINITY);if(best<=accuracy)return best;
+     auto plane_bound=[&](size_t i)->double{const auto group=triangle_plane[i];if(group==SIZE_MAX||visited[group]==visit)return INFINITY;
+-      visited[group]=visit;op.Work();return planes[group].Upper(hull,op,best);};
++      visited[group]=visit;op.Work();SU2NativeNP1::Span np1_plane(SU2NativeNP1::PlaneBound,SU2NativeNP1::PlaneBoundCalls);  /* NP1 probe */
++      return planes[group].Upper(hull,op,best);};
+     best=std::min(best,plane_bound(seed));if(best<=accuracy)return best;
+     // A passing witness must intersect the hull's tolerance neighbourhood; retain the seed's valid upper bound.
+     Candidates(box,std::min(best,accuracy),op);
+@@ -1181,21 +1184,25 @@
+     }
+     if (AtlasOps::Trace()) TraceSurface("planes", [&] { TraceSurfacePlanes(trace_groups, groups, projection, ids); });
+     if(AtlasOps::Trace())std::fprintf(stderr,"NATIVE_SURFACE_PLANES triangles=%zu groups=%zu accepted=%zu invalid=%zu storage_refused=%zu boundary_trimmed=%zu trimmed_triangles=%zu\n",count,groups.size(),planes.size(),invalid,refused,trimmed,trimmed_faces);
++    SU2NativeNP1::OnPlanes(groups.size(),planes.size(),invalid,refused,trimmed);  // NP1 probe (print-only, scratch)
+     visited.resize(planes.size());op.budget.caller_bytes=transfer_memory::Add(op.budget.caller_bytes,retained);
+   }
+   const std::vector<UnionTriangle>& triangles;Box bounds;
+   std::unique_ptr<CADTElemClass> index;std::vector<unsigned long> candidates,graph_candidates;
+   TriangleDistanceBounds Distance(const Box& p,size_t i,AtlasOps& op,bool lower_bound=true) {
++    SU2NativeNP1::OnTriangleDistance(p,&triangles[i]);  /* NP1 probe */
+     auto b=TriangleDistance(p,triangles[i].points,op,lower_bound);const double e=triangles[i].error;
+     b.lower=std::max(0.,std::nextafter(double(Subtract(b.lower,e).lo),-INFINITY));
+     b.upper=std::nextafter(double(Add({b.upper,b.upper},{e,e}).hi),INFINITY);return b;
+   }
+   size_t Seed(const Box& box,AtlasOps& op) {
+     if(!index)return 0;
++    SU2NativeNP1::SeedScope np1_seed;  /* NP1 probe */
+     op.Work();const auto p=Values(BoxMiddle(box));const su2double x[]={p[0],p[1],p[2]};su2double distance=0;unsigned short marker=0;unsigned long id=0;int rank=0;
+     index->DetermineNearestElement(x,distance,marker,id,rank);return id;
+   }
+   void Candidates(const Box& box,double distance,AtlasOps& op) {
++    SU2NativeNP1::CandScope<decltype(candidates)> np1_cand(candidates);  /* NP1 probe */
+     candidates.clear();if(!index){for(size_t i=0;i<triangles.size();++i)candidates.push_back(i);return;}
+     op.Work();if(!std::isfinite(distance))throw std::invalid_argument("Unrepresentable surface-union distance.");
+     su2double lo[3],hi[3];for(unsigned d=0;d<3;++d){lo[d]=std::nextafter(double(Subtract(box[d],{distance,distance}).lo),-INFINITY);hi[d]=std::nextafter(double(Add(box[d],{distance,distance}).hi),INFINITY);}
+@@ -3297,6 +3304,7 @@
+         ~BuildReceipt(){std::lock_guard<std::mutex> lock(stats.mutex);auto& x=stats.value;++x.scope_attempts;x.scope_builds+=success;
+           x.scope_build_work+=budget.work-work;x.scope_build_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();}
+       } receipt{*geometry_stats,budget,budget.work,std::chrono::steady_clock::now()};
++      SU2NativeNP1::ScopeBuild np1_scope;  // NP1 probe (print-only, scratch)
+       const auto caller=budget.caller_bytes;
+       op.Storage(transfer_memory::Add(sizeof(CurvedSearch::PreparedFacet),transfer_memory::Mul(selected.size(),sizeof(UnionTriangle))));
+       prepared_model=std::make_shared<CurvedSearch::PreparedFacet>();prepared_model->triangles.reserve(selected.size());
+@@ -3304,13 +3312,17 @@
+       budget.caller_bytes=transfer_memory::Add(budget.caller_bytes,transfer_memory::Mul(prepared_model->triangles.capacity(),sizeof(UnionTriangle)));
+       if (AtlasOps::Trace()) TraceSurface("witness", [&] { TraceSurfaceWitness(this, resolution, facets, selected); });
+       if (ConformingWitness()) {
++        const auto np1_close = SU2NativeNP1::Now();  // NP1 probe (print-only, scratch)
+         auto closed = witness::Close(prepared_model->triangles, resolution, budget);
++        SU2NativeNP1::OnClose(np1_close, prepared_model->triangles.size(), closed.chords.size());  // NP1 probe (print-only, scratch)
+         if (AtlasOps::Trace()) TraceSurface("closed", [&] { TraceClosedWitness(prepared_model->triangles, closed, resolution); });
+         prepared_model->triangles = std::move(closed.chords);
+         budget.caller_bytes = transfer_memory::Add(caller,
+             transfer_memory::Mul(prepared_model->triangles.capacity(), sizeof(UnionTriangle)));
+       }
++      const auto np1_union = SU2NativeNP1::Now();  // NP1 probe (print-only, scratch)
+       prepared_model->target=std::make_unique<TriangleUnion>(prepared_model->triangles,op,tolerance);
++      SU2NativeNP1::OnUnionCtor(np1_union, prepared_model->triangles.size());  // NP1 probe (print-only, scratch)
+       budget.caller_bytes=caller;
+       const auto bytes=transfer_memory::Add(prepared_model->Bytes(),transfer_memory::Mul(scope.capacity(),2*sizeof(uint64_t)),256);op.Storage(bytes);
+       const bool retain=curved_search->scopes.Retain(scope,prepared_model,bytes,budget.work-receipt.work,
+@@ -3338,7 +3350,7 @@
+     size_t traced_work=budget.work;
+     auto prepare=[&](const UnionDomain& domain) {
+       const auto upper_work=budget.work;
+-      op.Work();double upper=0,diameter=0;
++      SU2NativeNP1::Bump(SU2NativeNP1::Nodes);op.Work();double upper=0,diameter=0;  /* NP1 probe */
+       if(from_model) {
+         const auto controls=net(domain);op.Work(10);const auto chord=UnionChord(controls);upper=INFINITY;
+         if(chord.error<=tolerance) {
+@@ -3354,7 +3366,8 @@
+           diameter=std::max(diameter,NormBound(Difference(points[k],points[(k+1)%3])));}
+       const auto distance_work=budget.work;
+       if(upper>tolerance) {
+-        const auto distance=target.Distance(sample(domain,from_model),op);lower=std::max(lower,distance.lower);
++        const auto distance=[&]{SU2NativeNP1::Span np1_distance(SU2NativeNP1::DistanceLB,SU2NativeNP1::DistanceLBCalls);  /* NP1 probe */
++          return target.Distance(sample(domain,from_model),op);}();lower=std::max(lower,distance.lower);
+         // Distance is 1-Lipschitz; the physical child diameter covers every point from its enclosed sample.
+         if(magnitude&&!from_model)upper=std::min(upper,std::nextafter(double(
+             Add({distance.upper,distance.upper},{diameter,diameter}).hi),INFINITY));
+@@ -3416,6 +3429,7 @@
+     ~TraversalReceipt(){std::lock_guard<std::mutex> lock(stats.mutex);stats.value.traversal_work+=budget.work-work;
+       stats.value.traversal_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();}
+   } traversal{*geometry_stats,budget,budget.work,std::chrono::steady_clock::now()};
++  SU2NativeNP1::TraversalScope np1_traversal;  // NP1 probe (print-only, scratch)
+   SurfaceUnionBounds result;const auto forward=include_model?directed(true,*mesh_union):std::make_tuple(0.,size_t(0),false);
+   const auto reverse=include_mesh?(prepared_model?directed(false,forest):directed(false,*model_union)):std::make_tuple(0.,size_t(0),false);
+   result.model_to_mesh=std::get<0>(forward);result.mesh_to_model=std::get<0>(reverse);
+@@ -4278,6 +4292,7 @@
+ }
+ size_t FiniteLineReference::ResidentBytes()const{return transfer_memory::Add(sizeof(*this),transfer_memory::Bytes(intervals));}
+ FinitePlaneReference::FinitePlaneReference(AffineAuthority authority,const std::vector<SU2Native3D::Facet>& facets,size_t ceiling):chart(authority) {
++  SU2NativeNP1::Span np1_fpr(SU2NativeNP1::Fpr,SU2NativeNP1::FprCalls,true,true);  // NP1 probe (print-only, scratch)
+   using namespace SU2Native3D;
+   if(authority.dimension!=3 || facets.empty())throw std::invalid_argument("Finite plane reference requires 3D facets.");
+   const auto preparation=transfer_memory::Add(PlanarReference::ConstructionBytes(facets.size()),transfer_memory::Mul(facets.size(),4096));
+@@ -4302,7 +4317,7 @@
+     else if(row.second.size()!=2 || row.second[0][0]!=row.second[1][1] || row.second[0][1]!=row.second[1][0])
+       throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
+   }
+-  SU2NativeBoundary2D::ValidatePhysicalGraph(boundary);
++  {SU2NativeNP1::Span np1_vpg(SU2NativeNP1::Vpg,-1,true,true);SU2NativeBoundary2D::ValidatePhysicalGraph(boundary);}  // NP1 probe (print-only, scratch)
+   reference=std::make_shared<PlanarReference>(std::move(flat),ceiling);
+   std::set<Id> roots;for(const auto& f:facets)roots.insert(reference->Canonical(f.id));components.assign(roots.begin(),roots.end());
+ }
+--- a/Common/src/adaptation/CNativeBoundary3D.cpp
++++ b/Common/src/adaptation/CNativeBoundary3D.cpp
+@@ -9,6 +9,7 @@
+ #include "../../include/adaptation/CTransferMemory.hpp"
+ #include "../../include/adaptation/CNativeMetric3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
++#include "../../include/adaptation/CNativeNP1Probe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include "../../include/adaptation/CConvexClipping.hpp"
+ #include "../../include/adt/CADTElemClass.hpp"
+ #include "../../include/option_structure.hpp"
+@@ -828,6 +829,7 @@
+ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::map<Id, AnalyticSurface> curved,
+                                  std::map<Id,SU2NativeGeometry::AffineAuthority> planes)
+     : analytic(std::move(curved)),affine(std::move(planes)) {
++  SU2NativeNP1::Span np1_pr(SU2NativeNP1::PrCtor,SU2NativeNP1::PrCalls,true,true);  // NP1 probe (print-only, scratch)
+   const size_t bytes = ConstructionBytes(input.size(), analytic.size(),affine.size());
+   if (bytes == SIZE_MAX || bytes > ceiling) throw std::invalid_argument("Native 3D reference construction exceeds storage budget.");
+   for (const auto& f : input) {
+@@ -939,6 +941,7 @@
+         edges[key].push_back(oriented);
+       }
+     }
++    const auto np1_validate = SU2NativeNP1::Now();  // NP1 probe (print-only, scratch)
+     bool valid = true;
+     try {
+       ValidateSurfaceTopology(triangles, false, SIZE_MAX,nullptr,true);
+@@ -959,6 +962,8 @@
+         valid = false;
+     }
+     if (valid) border = StraightBorders(border, nodes);
++    SU2NativeNP1::OnValidate(np1_validate);  // NP1 probe (print-only, scratch)
++    const auto np1_convex = SU2NativeNP1::Now();
+     bool convex=true;
+     for (auto edge : border) {
+       for (Id id : vertices) {
+@@ -967,6 +972,9 @@
+       }
+       if(!convex)break;
+     }
++    SU2NativeNP1::OnConvex(np1_convex, border.size(), vertices.size());  // NP1 probe (print-only, scratch)
++    const auto np1_nonconvex = SU2NativeNP1::Now();
++    const bool np1_nonconvex_runs = !convex && valid;
+     if(!convex && valid)for(size_t i=0;i<border.size();++i)for(size_t j=0;j<i;++j) {
+       const auto a=border[i],b=border[j];
+       const auto p=PlaneCoordinates(nodes.at(a[0]).p,axis),q=PlaneCoordinates(nodes.at(a[1]).p,axis);
+@@ -981,6 +989,7 @@
+         if(b[k]!=a[0] && b[k]!=a[1] && OnEdge(p,q,k?t:r,nullptr))valid=false;
+       }
+     }
++    SU2NativeNP1::OnNonconvex(np1_nonconvex, np1_nonconvex_runs, border.size());  // NP1 probe (print-only, scratch)
+     if (!valid) continue;
+     if(!convex)nonconvex.insert(root.first);
+     boundaries.emplace(root.first, std::move(border));
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -12,6 +12,7 @@
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "../../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../../include/adaptation/CNativeNP1ProofProbe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <cstring>
+@@ -938,6 +939,7 @@
+ 
+ bool StateSurfaceGeometry::WithinTolerance(const SurfaceFace& face) {
+   Scope timing(Operation::GeometryBound);
++  SU2NativeNP1::BoundScope np1_bound;  // NP1 probe (print-only, scratch)
+   impl_->BeginQuery();
+   const QueryPeak query_peak(impl_->budget);
+   auto& state = impl_->state;
+@@ -960,6 +962,7 @@
+     Scope staging(Operation::Topology);
+     event->Push(event->core, {cert::FaceKey(state, facet, bindings, points), cert::Origin::StepC},
+                 Add(impl_->budget.caller_bytes, event->core_live_extra), impl_->budget.maximum_bytes);
++    SU2NativeNP1::OnStepC(event->core.back().key, bound);  // NP1 probe (print-only, scratch): the bound bits of this record
+   }
+   return bound <= allowed;
+ }
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCollapse.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+ #include "../../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../../include/adaptation/CNativeNP1Probe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include <algorithm>
+ #include <cmath>
+ #include <limits>
+@@ -491,6 +492,7 @@
+     const double third = clock();
+     const bool bounded = std::all_of(children.begin(), children.end(), [&](const auto& face) {
+       if (report) ++counters.c_bound_queries;
++      SU2NativeNP1::CollapseSite np1_site;  // NP1 probe (print-only, scratch)
+       return geometry.WithinTolerance(face);
+     });
+     if (report) counters.seconds_c_bound += clock() - third;
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -10,6 +10,7 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeCurvedReference.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
++#include "../../include/adaptation/CNativeNP1ProofProbe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include "../../include/adaptation/CTransferMemory.hpp"
+ #include "CNativePredicates3D_internal.hpp"
+ #include <algorithm>
+@@ -977,6 +978,7 @@
+ std::vector<double> BoundaryParameterState::OwnedFaceReverseBounds(const std::vector<SurfaceFace>& owned_faces,
+                                                                    AtlasBudget& budget) const {
+   if (!EntityGeometry()) throw std::invalid_argument("Owned face proof requires entity geometry.");
++  SU2NativeNP1::ProofScope np1_proof;  // NP1 probe (print-only, scratch)
+   AtlasStorage storage(
+       &budget,
+       transfer_memory::Add(budget.caller_bytes, transfer_memory::Mul(geometry->Reference().Facets().size(), 256)),
+@@ -1005,6 +1007,28 @@
+     if (entity != Entity(owned.facet)) throw std::invalid_argument("Owned face entity differs from state.");
+     auto& reverse = bounds.at(entity);
+     const double limit = MarkerTolerance(std::get<2>(entity), geometry_tolerance);
++    // NP1 probe (print-only, scratch): the face row with the key the proof builds, before the skip.
++    const bool np1_on = SU2NativeNP1::On();
++    SU2NativeNP1::FaceRow np1_row;
++    if (np1_on) {
++      try {
++        std::array<Point, 3> np1_points;
++        std::array<SurfaceBinding, 3> np1_bindings;
++        for (unsigned k = 0; k < 3; ++k) {
++          const auto& point = records.at(face.v[k]).point;
++          np1_points[k] = point.node.p;
++          np1_bindings[k] = point.binding;
++        }
++        np1_row.key = SU2NativeNP1::KeyHash(cert::FaceKey(*this, face.facet, np1_bindings, np1_points));
++        np1_row.canon = SU2NativeNP1::KeyHash(
++            cert::FaceKey(*this, Geometry().Canonical(face.facet), np1_bindings, np1_points));
++      } catch (...) {
++        np1_row.key = np1_row.canon = 0;
++      }
++      np1_row.limit = limit;
++      np1_row.skipped = geometry->ReferenceComponents() || reverse > limit;
++      if (np1_row.skipped) SU2NativeNP1::PushRow(np1_row);
++    }
+     if (geometry->ReferenceComponents() || reverse > limit) continue;
+     std::array<Point, 3> points;
+     std::array<SurfaceBinding, 3> bindings;
+@@ -1020,8 +1044,16 @@
+       key = cert::FaceKey(*this, face.facet, bindings, points);
+       reused = certificates->ReusableProof(*key, limit);
+     }
++    const auto np1_start = SU2NativeNP1::Now();  // NP1 probe (print-only, scratch)
+     const double bound = reused ? reused->bound
+         : EntityFaceError(face.facet, bindings, points, &budget, SurfaceQueryNeed::Magnitude().ForMarker());
++    if (np1_on) {  // NP1 probe (print-only, scratch)
++      np1_row.seconds = SU2NativeNP1::Since(np1_start);
++      np1_row.bits = cert::Bits(bound);
++      np1_row.reused = reused != nullptr;
++      np1_row.computed = reused == nullptr;
++      SU2NativeNP1::PushRow(np1_row);
++    }
+     if (certificates) {
+       if (reused) {
+         ++certificates->proof_reused;
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp
+@@ -8,6 +8,7 @@
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
+ #include "../../include/adaptation/CNativeRemesher3D.hpp"
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../include/adaptation/CNativeNP1ProofProbe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "../../include/adaptation/CNativeLocalCore3D.hpp"
+ #include "../../include/adaptation/CNativeMetricTransport3D.hpp"
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -841,6 +841,7 @@
+           if (stage_certificates) {
+             SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
+             stage_certificates->FinishCore(kernel.close_construction_collapse);
++            if (control.timings) SU2NativeNP1::OnFinishCore(*stage_certificates, workers.rank);  // NP1 probe (print-only, scratch)
+             if (stage_certificates->eligible) {
+               CLocalFailure failure;
+               try {
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -22,6 +22,7 @@
+ #include "../../include/adaptation/CNativeRuntimeProfile3D.hpp"
+ #include "../../include/adaptation/CNativeLocalCore3D.hpp"
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
++#include "../../include/adaptation/CNativeNP1ProofProbe3D.hpp"  // NP1 probe (print-only, scratch)
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "native_engine3d/EngineQualityStall.hpp"
+ #include <cassert>
+@@ -404,6 +405,7 @@
+     report.reference_facets = state.Geometry().Reference().Facets().size();
+     report.reverse_seconds = std::chrono::duration<double>(Clock::now() - start).count();
+   }
++  if (timings) SU2NativeNP1::Report(world);  // NP1 probe (print-only, scratch); collective on every rank
+   std::optional<ProofStorage> complete_storage;
+   std::optional<BoundaryParameterState::Certificates> complete_proof;
+   if (active_marker_tolerance) {
+--- /dev/null
++++ b/Common/include/adaptation/CNativeNP1Probe3D.hpp
+@@ -0,0 +1,327 @@
++/*!
++ * \file CNativeNP1Probe3D.hpp
++ * \brief NP1 print-only probe, geometry part (scratch; copied into Common/include/adaptation by N/NP1/apply_np1.py and
++ *        removed by np1_chain.sh, never committed).
++ *        Records only when SU2_NATIVE_NP1=1 AND a timer session is live on this thread (options.timings: the timer
++ *        tree keeps current_frame null when timings are off). No decision reads any value of this header; it adds no
++ *        timer operation and no field to a travelling row; all state is thread_local.
++ *        Buckets: the context of the geometry query (collapse-bound WithinTolerance, patch WithinTolerance, final
++ *        proof, other). Constructions (ADT tree, BuildPlanes, FinitePlaneReference, PlanarReference) made OUTSIDE a
++ *        scope-witness build go to the bucket construct_outside_scope.
++ */
++#pragma once
++#include "CNativeTimerTree3D.hpp"
++#include <array>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <exception>
++#include <iostream>
++#include <sstream>
++#include <string>
++#include <unordered_set>
++
++namespace SU2NativeNP1 {
++using Clock = std::chrono::steady_clock;
++
++/*! The switch, read once per process (mpirun -x passes it to every rank). */
++inline bool Switch() noexcept {
++  static const bool on = [] {
++    const char* value = std::getenv("SU2_NATIVE_NP1");
++    return value != nullptr && std::strcmp(value, "1") == 0;
++  }();
++  return on;
++}
++/*! Recording needs the switch and a live timer session on this thread (options.timings). */
++inline bool On() noexcept { return Switch() && SU2NativeTiming3D::current_frame != nullptr; }
++inline double Since(Clock::time_point start) noexcept {
++  return std::chrono::duration<double>(Clock::now() - start).count();
++}
++inline Clock::time_point Now() noexcept { return On() ? Clock::now() : Clock::time_point{}; }
++
++enum Bucket : unsigned { Other, CollapseBound, PatchBound, Proof, OutsideScope, Buckets };
++inline const char* const bucket_names[Buckets] = {"other", "collapse_bound", "patch_bound", "proof",
++                                                  "construct_outside_scope"};
++
++enum Part : unsigned {
++  WtTotal, ProofFace, ScopeTotal, Close, UnionCtor, Tree, Planes, Fpr, Vpg, PrCtor, PrValidate, PrConvex, PrNonconvex,
++  TraversalTotal, Upper, SeedUpper, SeedDistance, SeedOther, CandUpper, CandDistance, CandOther, PlaneBound,
++  DistanceLB, Parts};
++inline const char* const part_names[Parts] = {
++  "wt", "proof_face", "scope_build", "close", "union_ctor", "tree", "build_planes", "fpr_ctor", "vpg", "pr_ctor",
++  "pr_validate", "pr_convex", "pr_nonconvex", "traversal", "upper", "seed_upper", "seed_distance", "seed_other",
++  "cand_upper", "cand_distance", "cand_other", "plane_bound", "distance_lb"};
++enum Count : unsigned {
++  WtCalls, ProofFaces, ScopeBuilds, CloseIn, CloseOut, UnionCtors, UnionTriangles, Trees, PlanesCalls, PlaneGroups,
++  PlaneAccepted, PlaneInvalid, PlaneRefused, PlaneTrimmed, FprCalls, FprThrows, PrCalls, PrComponents, PrConvexWork,
++  PrNonconvexRuns, PrNonconvexPairs, Traversals, Nodes, UpperCalls, SeedUpperCalls, SeedDistanceCalls, SeedOtherCalls,
++  CandUpperCalls, CandDistanceCalls, CandOtherCalls, CandResults, PlaneBoundCalls, TdUpper, TdDistance, TdOther,
++  MemoCalls, MemoDistinct, MemoOverflow, DistanceLBCalls, Counts};
++inline const char* const count_names[Counts] = {
++  "wt_calls", "proof_faces", "scope_builds", "close_in", "close_out", "union_ctors", "union_triangles", "trees",
++  "build_planes_calls", "plane_groups", "plane_accepted", "plane_invalid", "plane_refused", "plane_trimmed",
++  "fpr_calls", "fpr_throws", "pr_calls", "pr_components", "pr_convex_work", "pr_nonconvex_runs",
++  "pr_nonconvex_pairs", "traversals", "nodes", "upper_calls", "seed_upper_calls", "seed_distance_calls",
++  "seed_other_calls", "cand_upper_calls", "cand_distance_calls", "cand_other_calls", "cand_results",
++  "plane_bound_calls", "tdist_upper", "tdist_distance", "tdist_other", "memo_calls", "memo_distinct", "memo_overflow",
++  "distance_lb_calls"};
++
++inline thread_local unsigned context = Other;
++inline thread_local bool collapse_site = false, in_scope = false, in_planes = false, in_traversal = false,
++                         in_upper = false;
++inline thread_local std::array<std::array<double, Parts>, Buckets> seconds{};
++inline thread_local std::array<std::array<uint64_t, Counts>, Buckets> counts{};
++inline thread_local std::unordered_set<uint64_t> memo;
++constexpr size_t memo_cap = size_t(1) << 22;
++
++inline unsigned BucketOf(bool construction) noexcept { return construction && !in_scope ? OutsideScope : context; }
++inline void Bump(Count count, uint64_t n = 1, bool construction = false) noexcept {
++  if (On()) counts[BucketOf(construction)][count] += n;
++}
++
++/*! Restores a thread_local flag or value at scope exit. */
++template <class T>
++class Keep {
++ public:
++  Keep(T& slot, T value) noexcept : slot_(slot), saved_(slot) { slot_ = value; }
++  ~Keep() { slot_ = saved_; }
++  Keep(const Keep&) = delete;
++  Keep& operator=(const Keep&) = delete;
++
++ private:
++  T& slot_;
++  T saved_;
++};
++
++/*! Times a scope as one part (and one count) in the bucket of its start. */
++class Span {
++ public:
++  explicit Span(Part part, int count = -1, bool construction = false, bool planes_only = false) noexcept {
++    if (!On() || (planes_only && !in_planes)) return;
++    on_ = true;
++    part_ = part;
++    count_ = count;
++    bucket_ = BucketOf(construction);
++    exceptions_ = std::uncaught_exceptions();
++    start_ = Clock::now();
++  }
++  ~Span() {
++    if (!on_) return;
++    seconds[bucket_][part_] += Since(start_);
++    if (count_ >= 0) ++counts[bucket_][count_];
++    if (part_ == Fpr && std::uncaught_exceptions() > exceptions_) ++counts[bucket_][FprThrows];
++  }
++  Span(const Span&) = delete;
++  Span& operator=(const Span&) = delete;
++
++ private:
++  bool on_ = false;
++  Part part_ = WtTotal;
++  int count_ = -1, exceptions_ = 0;
++  unsigned bucket_ = Other;
++  Clock::time_point start_{};
++};
++
++/*! The collapse call site of WithinTolerance (CNativeLocalCore3DCollapse.cpp). */
++class CollapseSite {
++ public:
++  CollapseSite() noexcept : keep_(collapse_site, true) {}
++
++ private:
++  Keep<bool> keep_;
++};
++
++/*! One StateSurfaceGeometry::WithinTolerance call: its context and its time. */
++class BoundScope {
++ public:
++  BoundScope() noexcept : keep_(context, collapse_site ? unsigned(CollapseBound) : unsigned(PatchBound)),
++                          span_(WtTotal, WtCalls) {}
++
++ private:
++  Keep<unsigned> keep_;
++  Span span_;
++};
++
++/*! One scope-witness build (witness::Close, TriangleUnion with its tree and planes). */
++class ScopeBuild {
++ public:
++  ScopeBuild() noexcept : keep_(in_scope, true), span_(ScopeTotal, ScopeBuilds) {}
++
++ private:
++  Keep<bool> keep_;
++  Span span_;
++};
++
++/*! TriangleUnion::BuildPlanes. */
++class PlanesScope {
++ public:
++  PlanesScope() noexcept : span_(Planes, PlanesCalls, true), keep_(in_planes, true) {}
++
++ private:
++  Span span_;
++  Keep<bool> keep_;
++};
++
++/*! One traversal (the two directed bound searches of one union query at one resolution). */
++class TraversalScope {
++ public:
++  TraversalScope() noexcept : keep_(in_traversal, true), span_(TraversalTotal, Traversals) {
++    on_ = On();
++    if (on_) Reset();
++  }
++  ~TraversalScope() {
++    if (!on_) return;
++    counts[context][MemoDistinct] += memo.size();
++    Reset();
++  }
++  TraversalScope(const TraversalScope&) = delete;
++  TraversalScope& operator=(const TraversalScope&) = delete;
++
++ private:
++  static void Reset() noexcept {
++    if (memo.bucket_count() > (size_t(1) << 16)) std::unordered_set<uint64_t>().swap(memo);
++    else memo.clear();
++  }
++  Keep<bool> keep_;
++  Span span_;
++  bool on_ = false;
++};
++
++/*! TriangleUnion::Upper (the witness upper bound of one domain hull). */
++class UpperScope {
++ public:
++  UpperScope() noexcept : keep_(in_upper, true), span_(Upper, UpperCalls) {}
++
++ private:
++  Keep<bool> keep_;
++  Span span_;
++};
++
++/*! TriangleUnion::Seed (one nearest-element tree query). */
++class SeedScope {
++ public:
++  SeedScope() noexcept
++      : span_(!in_traversal ? SeedOther : in_upper ? SeedUpper : SeedDistance,
++              !in_traversal ? SeedOtherCalls : in_upper ? SeedUpperCalls : SeedDistanceCalls) {}
++
++ private:
++  Span span_;
++};
++
++/*! TriangleUnion::Candidates (one box tree query); adds the candidate count at exit. */
++template <class Vector>
++class CandScope {
++ public:
++  explicit CandScope(const Vector& found) noexcept
++      : found_(found), span_(!in_traversal ? CandOther : in_upper ? CandUpper : CandDistance,
++                             !in_traversal ? CandOtherCalls : in_upper ? CandUpperCalls : CandDistanceCalls) {}
++  ~CandScope() {
++    if (On()) counts[context][CandResults] += found_.size();
++  }
++  CandScope(const CandScope&) = delete;
++  CandScope& operator=(const CandScope&) = delete;
++
++ private:
++  const Vector& found_;
++  Span span_;
++};
++
++inline uint64_t Mix(uint64_t hash, uint64_t word) noexcept {
++  uint64_t z = hash ^ (word + 0x9E3779B97F4A7C15ULL + (hash << 6) + (hash >> 2));
++  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
++  return z ^ (z >> 31);
++}
++/*! The 80 significant bits of an x87 long double (the padding bytes are not part of the value). */
++inline uint64_t MixLong(uint64_t hash, long double value) noexcept {
++  static_assert(sizeof(long double) >= 10, "x87 extended long double expected");
++  unsigned char bytes[16] = {};
++  std::memcpy(bytes, &value, 10);
++  uint64_t low = 0, high = 0;
++  std::memcpy(&low, bytes, 8);
++  std::memcpy(&high, bytes + 8, 2);
++  return Mix(Mix(hash, low), high);
++}
++
++/*! One TriangleDistance call: its count by caller and, inside a traversal, its (point bits, triangle) pair. */
++template <class Box>
++void OnTriangleDistance(const Box& point, const void* triangle) noexcept {
++  if (!On()) return;
++  auto& row = counts[context];
++  if (!in_traversal) {
++    ++row[TdOther];
++    return;
++  }
++  ++row[in_upper ? TdUpper : TdDistance];
++  ++row[MemoCalls];
++  if (memo.size() >= memo_cap) {
++    ++row[MemoOverflow];
++    return;
++  }
++  uint64_t hash = Mix(0x243F6A8885A308D3ULL, reinterpret_cast<uintptr_t>(triangle));
++  for (const auto& range : point) hash = MixLong(MixLong(hash, range.lo), range.hi);
++  try {
++    memo.insert(hash);
++  } catch (...) {
++    ++row[MemoOverflow];
++  }
++}
++
++inline void AddPart(Part part, Clock::time_point start, bool construction = false, bool planes_only = false) noexcept {
++  if (!On() || (planes_only && !in_planes)) return;
++  seconds[BucketOf(construction)][part] += Since(start);
++}
++inline void OnClose(Clock::time_point start, size_t input, size_t output) noexcept {
++  if (!On()) return;
++  AddPart(Close, start, true);
++  Bump(CloseIn, input, true);
++  Bump(CloseOut, output, true);
++}
++inline void OnUnionCtor(Clock::time_point start, size_t triangles) noexcept {
++  if (!On()) return;
++  AddPart(UnionCtor, start, true);
++  Bump(UnionCtors, 1, true);
++  Bump(UnionTriangles, triangles, true);
++}
++inline void OnPlanes(size_t groups, size_t accepted, size_t invalid, size_t refused, size_t trimmed) noexcept {
++  if (!On()) return;
++  Bump(PlaneGroups, groups, true);
++  Bump(PlaneAccepted, accepted, true);
++  Bump(PlaneInvalid, invalid, true);
++  Bump(PlaneRefused, refused, true);
++  Bump(PlaneTrimmed, trimmed, true);
++}
++/*! PlanarReference constructor segments (recorded only inside BuildPlanes). */
++inline void OnValidate(Clock::time_point start) noexcept { AddPart(PrValidate, start, true, true); }
++inline void OnConvex(Clock::time_point start, size_t border, size_t vertices) noexcept {
++  if (!On() || !in_planes) return;
++  AddPart(PrConvex, start, true, true);
++  Bump(PrComponents, 1, true);
++  Bump(PrConvexWork, uint64_t(border) * vertices, true);
++}
++inline void OnNonconvex(Clock::time_point start, bool ran, size_t border) noexcept {
++  if (!On() || !in_planes) return;
++  AddPart(PrNonconvex, start, true, true);
++  if (!ran) return;
++  Bump(PrNonconvexRuns, 1, true);
++  Bump(PrNonconvexPairs, uint64_t(border) * (border > 0 ? border - 1 : 0) / 2, true);
++}
++
++/*! One NATIVE3D_NP1_GEOM row per bucket with every part and count (cumulative from the process start). */
++inline void PrintGeometry(int rank, const char* at) noexcept {
++  if (!On()) return;
++  try {
++    std::ostringstream out;
++    out.precision(9);
++    for (unsigned b = 0; b < Buckets; ++b) {
++      out << "NATIVE3D_NP1_GEOM rank=" << rank << " at=" << at << " bucket=" << bucket_names[b];
++      for (unsigned p = 0; p < Parts; ++p) out << ' ' << part_names[p] << "_s=" << seconds[b][p];
++      for (unsigned c = 0; c < Counts; ++c) out << ' ' << count_names[c] << '=' << counts[b][c];
++      out << '\n';
++    }
++    std::cout << out.str() << std::flush;
++  } catch (...) {}
++}
++}  // namespace SU2NativeNP1
+--- /dev/null
++++ b/Common/include/adaptation/CNativeNP1ProofProbe3D.hpp
+@@ -0,0 +1,279 @@
++/*!
++ * \file CNativeNP1ProofProbe3D.hpp
++ * \brief NP1 print-only probe, final-proof part (scratch; copied into Common/include/adaptation by N/NP1/apply_np1.py
++ *        and removed by np1_chain.sh, never committed). Same activation as CNativeNP1Probe3D.hpp.
++ *        Step C: the bound bits of every step-C certificate push (key hash -> bits; Record::bound stays NaN in the
++ *        production record). FinishCore: a sorted snapshot (key hash, bits) of the final core records.
++ *        Final proof: one row per owned face (key as the proof builds it, the key with the canonical facet, skipped /
++ *        reused / computed, seconds of the bound, bound bits, limit). Report: a print-only Allgatherv of the core
++ *        snapshots of all ranks, the held / not-held split and the bit comparison; NATIVE3D_NP1_CORE / _PROOF /
++ *        _PROOF_ALL rows and np1_proof_r<rank>.txt in the rank folder. No decision reads any of it.
++ */
++#pragma once
++#include "CNativeNP1Probe3D.hpp"
++#include "CNativeGeometryCertificates3D.hpp"
++#include <algorithm>
++#include <cstdio>
++#include <limits>
++#include <unordered_map>
++#include <vector>
++
++namespace SU2NativeNP1 {
++namespace cert = ::SU2Native3D::geometry_certificates;
++
++constexpr uint64_t missing_bits = 0x7FF8DEADBEEF0001ULL;  // a NaN payload: no step-C push recorded for the key
++
++inline uint64_t KeyHash(const cert::Key& key) noexcept {
++  uint64_t hash = 0x13198A2E03707344ULL;
++  for (const auto word : key.face) hash = Mix(hash, word);
++  for (const auto& vertex : key.vertices)
++    for (const auto word : vertex) hash = Mix(hash, word);
++  return hash == 0 ? 1 : hash;  // 0 marks a face whose key could not be built
++}
++inline double FromBits(uint64_t bits) noexcept {
++  double value;
++  std::memcpy(&value, &bits, sizeof value);
++  return value;
++}
++
++inline thread_local std::unordered_map<uint64_t, uint64_t> step_c_bits;
++inline thread_local uint64_t step_c_pushes = 0, step_c_conflicts = 0;
++
++/*! A step-C certificate push (CNativeLocalSurfaceGeometry3D.cpp WithinTolerance): the bound of its key. */
++inline void OnStepC(const cert::Key& key, double bound) noexcept {
++  if (!On()) return;
++  try {
++    ++step_c_pushes;
++    const auto bits = cert::Bits(bound);
++    const auto inserted = step_c_bits.emplace(KeyHash(key), bits);
++    if (!inserted.second && inserted.first->second != bits) {
++      ++step_c_conflicts;
++      inserted.first->second = bits;  // the latest push
++    }
++  } catch (...) {}
++}
++
++struct CoreEntry {
++  uint64_t key, bits;
++};
++inline thread_local std::vector<CoreEntry> core_snapshot;  // sorted by key
++
++/*! After Event::FinishCore: the core record count and bytes, and the snapshot of the final core keys. */
++inline void OnFinishCore(const cert::Event& event, int rank) noexcept {
++  if (!On()) return;
++  try {
++    core_snapshot.clear();
++    core_snapshot.reserve(event.core.size());
++    uint64_t missing = 0;
++    for (const auto& record : event.core) {
++      const auto key = KeyHash(record.key);
++      const auto found = step_c_bits.find(key);
++      if (found == step_c_bits.end()) ++missing;
++      core_snapshot.push_back({key, found == step_c_bits.end() ? missing_bits : found->second});
++    }
++    std::sort(core_snapshot.begin(), core_snapshot.end(),
++              [](const CoreEntry& a, const CoreEntry& b) { return a.key < b.key; });
++    uint64_t duplicate_hashes = 0;
++    for (size_t i = 1; i < core_snapshot.size(); ++i) duplicate_hashes += core_snapshot[i].key == core_snapshot[i - 1].key;
++    std::ostringstream out;
++    out << "NATIVE3D_NP1_CORE rank=" << rank << " stage=" << event.stage << " eligible=" << int(event.eligible)
++        << " records=" << event.core.size() << " bytes=" << transfer_memory::Bytes(event.core)
++        << " record_bytes=" << sizeof(cert::Record) << " capacity=" << event.core.capacity()
++        << " pushes=" << step_c_pushes << " distinct_pushed=" << step_c_bits.size()
++        << " push_conflicts=" << step_c_conflicts << " missing_bits=" << missing
++        << " duplicate_hashes=" << duplicate_hashes << " event_bytes=" << event.Bytes() << '\n';
++    std::cout << out.str() << std::flush;
++    std::unordered_map<uint64_t, uint64_t>().swap(step_c_bits);
++    step_c_pushes = step_c_conflicts = 0;
++  } catch (...) {}
++  PrintGeometry(rank, "core_end");
++}
++
++struct FaceRow {
++  uint64_t key = 0, canon = 0, bits = 0;
++  double limit = 0, seconds = 0;
++  bool skipped = false, reused = false, computed = false;
++};
++inline thread_local std::vector<FaceRow> proof_rows;
++inline thread_local double proof_function_seconds = 0;
++inline thread_local uint64_t proof_dropped = 0;
++
++inline void PushRow(const FaceRow& row) noexcept {
++  if (!On()) return;
++  try {
++    proof_rows.push_back(row);
++  } catch (...) {
++    ++proof_dropped;
++  }
++  if (row.computed) {
++    seconds[Proof][ProofFace] += row.seconds;
++    ++counts[Proof][ProofFaces];
++  }
++}
++
++/*! BoundaryParameterState::OwnedFaceReverseBounds: context Proof, the rows and the function time. */
++class ProofScope {
++ public:
++  ProofScope() noexcept : keep_(context, unsigned(Proof)) {
++    on_ = On();
++    if (!on_) return;
++    proof_rows.clear();
++    proof_dropped = 0;
++    start_ = Clock::now();
++  }
++  ~ProofScope() {
++    if (on_) proof_function_seconds = Since(start_);
++  }
++  ProofScope(const ProofScope&) = delete;
++  ProofScope& operator=(const ProofScope&) = delete;
++
++ private:
++  Keep<unsigned> keep_;
++  bool on_ = false;
++  Clock::time_point start_{};
++};
++
++/*! After the reverse proof on every rank (ProveOwnedSurface, collective: every rank has the same switch and timings).
++ *  Gathers the core snapshots (print-only Allgatherv), classifies each proof face and prints the rows. */
++template <class W>
++void Report(W& world) {
++  if (!Switch()) return;
++  const auto start = Clock::now();
++  std::vector<uint64_t> local;
++  local.reserve(2 * core_snapshot.size());
++  for (const auto& entry : core_snapshot) {
++    local.push_back(entry.key);
++    local.push_back(entry.bits);
++  }
++  std::vector<int> sizes(world.size, 0), offsets(world.size, 0);
++  const int size = int(local.size());
++#ifdef HAVE_MPI
++  MPI_Allgather(&size, 1, MPI_INT, sizes.data(), 1, MPI_INT, world.comm);
++#else
++  sizes[0] = size;
++#endif
++  size_t total = 0;
++  for (int r = 0; r < world.size; ++r) {
++    offsets[r] = int(total);
++    total += size_t(sizes[r]);
++  }
++  std::vector<uint64_t> all(total);
++#ifdef HAVE_MPI
++  MPI_Allgatherv(local.data(), size, MPI_UINT64_T, all.data(), sizes.data(), offsets.data(), MPI_UINT64_T, world.comm);
++#else
++  all = local;
++#endif
++  const double gather_seconds = Since(start);
++
++  // Global holders: key -> bits of the lowest holding rank, holder mask, bit conflict between holders.
++  struct Holder {
++    uint64_t bits = 0, mask = 0;
++    unsigned holders = 0;
++    bool conflict = false;
++  };
++  std::unordered_map<uint64_t, Holder> global;
++  global.reserve(total / 2 + 1);
++  for (int r = 0; r < world.size; ++r)
++    for (int i = 0; i + 1 < sizes[r]; i += 2) {
++      const auto key = all[size_t(offsets[r]) + i], bits = all[size_t(offsets[r]) + i + 1];
++      auto& holder = global[key];
++      if (holder.holders == 0) holder.bits = bits;
++      else if (holder.bits != bits) holder.conflict = true;
++      ++holder.holders;
++      if (r < 64) holder.mask |= uint64_t(1) << r;
++    }
++  uint64_t multi = 0, multi_conflict = 0;
++  for (const auto& row : global) {
++    multi += row.second.holders > 1;
++    multi_conflict += row.second.conflict;
++  }
++  auto on_owner = [](uint64_t key) {
++    return key && std::binary_search(core_snapshot.begin(), core_snapshot.end(), CoreEntry{key, 0},
++                                     [](const CoreEntry& a, const CoreEntry& b) { return a.key < b.key; });
++  };
++  auto owner_bits = [](uint64_t key) {
++    const auto found = std::lower_bound(core_snapshot.begin(), core_snapshot.end(), CoreEntry{key, 0},
++                                        [](const CoreEntry& a, const CoreEntry& b) { return a.key < b.key; });
++    return found->bits;
++  };
++
++  uint64_t faces = proof_rows.size(), skipped = 0, reused = 0, computed = 0, no_key = 0;
++  uint64_t held_any = 0, held_owner = 0, held_other_only = 0, canon_any = 0, canon_owner = 0, canon_only = 0;
++  double s_all = 0, s_any = 0, s_owner = 0, s_other_only = 0, s_canon_any = 0;
++  uint64_t d_equal = 0, d_diff = 0, d_over = 0, d_core_lower = 0, d_core_higher = 0, d_core_missing = 0,
++           d_multi = 0, d_multi_conflict = 0;
++  double s_equal = 0, s_diff = 0, s_over = 0;
++  char name[64];
++  std::snprintf(name, sizeof name, "np1_proof_r%d.txt", world.rank);
++  std::FILE* file = std::fopen(name, "w");
++  for (const auto& row : proof_rows) {
++    skipped += row.skipped;
++    reused += row.reused;
++    computed += row.computed;
++    no_key += row.key == 0;
++    const auto found = row.key ? global.find(row.key) : global.end();
++    const bool any = found != global.end(), owner = on_owner(row.key);
++    const auto found_canon = row.canon ? global.find(row.canon) : global.end();
++    const bool c_any = found_canon != global.end(), c_owner = on_owner(row.canon);
++    held_any += any;
++    held_owner += owner;
++    held_other_only += any && !owner;
++    canon_any += c_any;
++    canon_owner += c_owner;
++    canon_only += c_any && !any;
++    const double s = row.computed ? row.seconds : 0;
++    s_all += s;
++    if (any) s_any += s;
++    if (owner) s_owner += s;
++    if (any && !owner) s_other_only += s;
++    if (c_any || any) s_canon_any += s;
++    uint64_t core = missing_bits;
++    if (any) core = owner ? owner_bits(row.key) : found->second.bits;
++    if (any && row.computed) {
++      if (found->second.holders > 1) ++d_multi;
++      if (found->second.conflict) ++d_multi_conflict;
++      const double proof = FromBits(row.bits), held = FromBits(core);
++      if (!(std::isfinite(proof) && proof >= 0 && proof <= row.limit)) {
++        ++d_over;
++        s_over += s;
++      } else if (core == missing_bits) {
++        ++d_core_missing;
++      } else if (core == row.bits) {
++        ++d_equal;
++        s_equal += s;
++      } else {
++        ++d_diff;
++        s_diff += s;
++        if (held < proof) ++d_core_lower;
++        else if (held > proof) ++d_core_higher;
++      }
++    }
++    if (file)
++      std::fprintf(file, "P %016llx %016llx %d %d %d %d %d %d %d %.6g %.17g %.17g %.17g\n",
++                   (unsigned long long)row.key, (unsigned long long)row.canon, int(owner), int(any), int(c_owner),
++                   int(c_any), int(row.skipped), int(row.reused), int(row.computed), row.seconds,
++                   row.computed || row.reused ? FromBits(row.bits) : NAN, any ? FromBits(core) : NAN, row.limit);
++  }
++  if (file) std::fclose(file);
++  std::ostringstream out;
++  out.precision(9);
++  out << "NATIVE3D_NP1_PROOF rank=" << world.rank << " faces=" << faces << " skipped=" << skipped
++      << " reused=" << reused << " computed=" << computed << " no_key=" << no_key << " dropped=" << proof_dropped
++      << " core_snapshot=" << core_snapshot.size() << " held_any=" << held_any << " held_owner=" << held_owner
++      << " held_nonowner_only=" << held_other_only << " canon_held_any=" << canon_any
++      << " canon_held_owner=" << canon_owner << " canon_only=" << canon_only << " function_s=" << proof_function_seconds
++      << " face_s=" << s_all << " held_any_s=" << s_any << " held_owner_s=" << s_owner
++      << " held_nonowner_only_s=" << s_other_only << " notheld_any_s=" << s_all - s_any
++      << " notheld_owner_s=" << s_all - s_owner << " held_any_or_canon_s=" << s_canon_any
++      << " d_equal=" << d_equal << " d_diff=" << d_diff << " d_over_limit=" << d_over
++      << " d_core_lower=" << d_core_lower << " d_core_higher=" << d_core_higher
++      << " d_core_missing=" << d_core_missing << " d_multi_holder=" << d_multi
++      << " d_multi_conflict=" << d_multi_conflict << " d_equal_s=" << s_equal << " d_diff_s=" << s_diff
++      << " d_over_s=" << s_over << " gather_s=" << gather_seconds << '\n';
++  out << "NATIVE3D_NP1_PROOF_ALL rank=" << world.rank << " core_records_all=" << total / 2
++      << " distinct_keys=" << global.size() << " keys_on_several_ranks=" << multi
++      << " keys_bit_conflict=" << multi_conflict << " report_s=" << Since(start) << '\n';
++  std::cout << out.str() << std::flush;
++  PrintGeometry(world.rank, "proof");
++}
++}  // namespace SU2NativeNP1
