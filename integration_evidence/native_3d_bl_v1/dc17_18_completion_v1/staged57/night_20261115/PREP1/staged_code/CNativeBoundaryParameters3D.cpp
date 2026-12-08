@@ -404,7 +404,7 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
 //   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
 //      exception, std::bad_alloc included) is not ready; then every rank works alone;
 //   2. readiness election: each rank admits the transport buffers (its live record, the send chunk, the receive chunk
-//      and the temporary that MPI allocates inside one reduction of a chunk, the gathered slots of every rank, the
+//      and the temporaries that MPI allocates inside one reduction of a chunk, the gathered slots of every rank, the
 //      decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN reduction
 //      of the outcome. Then the payload: MAX reductions over fixed slots (each rank writes its record into its own
 //      slot, zeros elsewhere), in rounds of at most one chunk (Codex PREP1 pass 5, blocker 2). The round count follows
@@ -414,10 +414,14 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
 // Only a step that every rank completed is used; otherwise every rank runs the serial body, which gives the serial
 // result, failure and accounting. Every reduction is communication.
 
-// The payload of the shared step goes in rounds of at most this many words (64 KiB): the temporary that MPI allocates
-// inside a reduction (Open MPI's recursive doubling holds one buffer of the message size) is then bounded by one chunk,
-// which the readiness election admits (Codex PREP1 pass 5, blocker 2).
+// The payload of the shared step goes in rounds of at most this many words (64 KiB), so the temporaries that MPI
+// allocates inside one reduction are bounded by chunks, which the readiness election admits (Codex PREP1 pass 5,
+// blocker 2).
 constexpr size_t kPayloadChunkWords = (size_t(64) << 10) / sizeof(uint64_t);
+// The chunk-sized temporaries that one MPI_Allreduce of a chunk may hold on one rank (Codex PREP1 pass 6, blocker 1).
+// Open MPI 4.1.6 allreduce algorithms checked: recursive doubling holds 1; nonoverlapping (reduce with an unsegmented
+// binomial tree, then broadcast) holds up to 3 on a non-root tree rank with several children. The largest is admitted.
+constexpr size_t kMpiAllreduceTemporaries = 3;
 // Tests only (SetPreparationChunkWords): a smaller chunk, so that a small fixture runs several rounds; 0 = the default.
 std::atomic<size_t> chunk_words_override{0};
 size_t PayloadChunkWords() {
@@ -555,9 +559,11 @@ std::optional<Gathered> ExchangeRecords(const RecordWriter* mine, size_t decoded
   try {
     const size_t total = Mul(gathered.slot, size_t(ranks.size));
     const size_t chunk = std::min(total, PayloadChunkWords());
-    // The live record, the send, receive and MPI chunks, the gathered slots and the decoded storage of every record.
-    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(chunk, 3 * sizeof(uint64_t)),
-                                 Mul(total, sizeof(uint64_t)), Mul(gathered.decoded_bound, size_t(ranks.size)));
+    // The live record, the send and receive chunks and the MPI temporaries of one round, the gathered slots and the
+    // decoded storage of every record.
+    const size_t transport =
+        Add(Mul(own_words, sizeof(uint64_t)), Mul(chunk, (2 + kMpiAllreduceTemporaries) * sizeof(uint64_t)),
+            Mul(total, sizeof(uint64_t)), Mul(gathered.decoded_bound, size_t(ranks.size)));
     ready = total != SIZE_MAX && chunk <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX &&
             admit(transport);
     if (ready) {
