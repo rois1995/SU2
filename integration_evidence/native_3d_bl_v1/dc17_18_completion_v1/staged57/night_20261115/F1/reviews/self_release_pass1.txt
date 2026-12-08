@@ -1,0 +1,18 @@
+F1 release record, pass 1 (self review). The Codex review is suspended by the user (2026-12-08); there is no Codex
+verdict. Night order of 2026-12-08 (the coordinator, Claude main session).
+date: 2026-12-08
+reviewer: Claude main session self-review of production.diff (sha256 fa78f9ca36c94c5389545c2f32a5e7632a0480078f732f68bc2438d5ce06f422; the six staged files of
+  reviews/staged_code_pass1.sha256, F1_PLAN.md section 3)
+soundness: ordered query key (OrderedFaceKey / BoundQuery: stored vertex order, facet, entity, marker tolerance and
+  accuracy bits, vertex coordinates and bindings; a held value is used only for an equal query of the same stage and
+  only when qualified); collectives uniform (ShareHeldBounds: the same early return on every rank from stage-global
+  state, then one agreement MAX Allreduce of {not ready, digest, ~digest} on every rank, and the MIN Allreduce only
+  when every rank is ready with the same digest); failure path = old computation (any refusal, exception or digest
+  disagreement returns no shared values and the proof computes every bound as build 699 does; never throws)
+scratch: results.json passed (FT1 / FT2 mesh 3ef2a8ae6d40, FC1 / FC2 mesh a667a6c1e267, FINAL_CERT rows and
+  certificate records / bytes equal to the PREP1 build-699 replays, held bounds bit-equal in FT2 / FC2)
+readings: F1_PLAN.md R4-1 .. R4-8 and F1_READINGS.txt R4-9 .. R4-15 (no gate change)
+order_sha256: 84df5bdc3ad5f8a1905d2d1b668242a0417d4c8d25482666085503c1f1a84454
+staged_manifest_sha256: 003a24c4cc5301eec90e1de7214299f6ce87cf0cd1f023a243026b27b511a4d8
+readings_sha256: ec157b83af00fd0544e83c78e8fe61023bd242e3a9ba59aa923d1ac8ef223f84
+Release by self review (Codex review suspended by the user 2026-12-08; night order 2026-12-08)

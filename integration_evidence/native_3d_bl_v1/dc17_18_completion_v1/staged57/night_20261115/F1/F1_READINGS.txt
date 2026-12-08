@@ -1,0 +1,63 @@
+F1 release readings (R4 of work order 3; additions to F1_PLAN.md section 2, R4-1 .. R4-8). 2026-12-08.
+Written by the Claude main session for the self-review release (the Codex review is suspended by the user,
+2026-12-08). No gate, budget, tolerance or limit changes. F1 is an identity item.
+
+R4-9 (reading used: print-only counters of the final proof; extends R4-7 to the rows the scratch comparison shows).
+  The strict comparison of the F1 scratch replays against the PREP1 build-699 replays of the same inputs
+  (FT1 vs PREP1/run_ST1, FC1 vs PREP1/run_SC1; F1/check_no_identity.py f1_rule_self_check) finds these rows changed,
+  all at or after the first `NATIVE3D_TIMER phase=final_proof` row of the event:
+  - NATIVE3D_TIMER phase=final_proof operation=geometry_bound / communication / certification: calls and seconds;
+  - NATIVE3D_STAGE stage=exit: the geometry authority statistics (GeometryStats: query, work, cache, eviction and memo
+    counters of the geometry queries; 45 of them change on FT1, 43 on FC1);
+  - NATIVE3D_STORAGE stage=exit: authority_plus_memo_bytes, facet_live_bytes, scope_live_bytes (cache bytes);
+  - NATIVE3D_M27_QUERY stage=final_proof part=g: every count (rank, stage, part exact);
+  - NATIVE3D_M27_TABLE: faces, from_earlier_event, estimated_bytes (observer_failed exact);
+  - bare NATIVE3D per-rank rows: geometry_distinct_facets, geometry_distinct_scope_keys,
+    geometry_prepared_facet_mean_bytes;
+  - NATIVE3D_DETAIL: atlas_arithmetic_work, atlas_peak_bytes (and native_bound, R4-10).
+  They count the work of the reverse proof (fewer geometry queries) and are printed under options.timings (R11); no
+  decision reads them. Reading used: in the pairs NO and WOFF of check_no_identity.py (ordinary S event-1 replays with
+  F1 active) these fields are a report, only in rows at or after the first final_proof timer row of their event.
+  Every other row and field stays exact; PRB2-4 (no certificates, F1 inactive) and every other reader stay strict.
+
+R4-10 (reading used: measured memory statistic). NATIVE3D_STORAGE native_peak_bytes and NATIVE3D_DETAIL native_bound
+  are stats.maximum_*_bytes, which includes the MEASURED atlas peak of the geometry queries (EngineControl.cpp,
+  NativeRemeshReporting.inc), so fewer proof queries can lower them. They are statistics, not modelled bytes: the
+  modelled rows of NATIVE3D_STORAGE (private_cells, selection, directory, metric_source, parameter,
+  caller_reservation, prepared_reserved), `fixedstorage=4120` and the R10 sizes stay exact. The ceiling guard that
+  reads the native maximum (CNativeImport3D.cpp) can only see a lower or equal value; its OUTCOME is exact through
+  the accept / reject decision, the rows and the output bytes. The job memory gate (19073 MiB) is unchanged.
+
+R4-11 (strengthening, not a relaxation). The F1 copy of check_no_identity.py also compares exactly, in every pair:
+  the NATIVE3D_FINAL_CERT rows of every rank (rank 0 must have at least one; the proof bounds of every entity, both
+  directions, as printed), and proof_reused + proof_computed of NATIVE3D_GEOMETRY_CERTIFICATES (`proof_total`);
+  records= and bytes= stay exact. record_identity.py requires final_cert.equal in every pair.
+
+R4-12 (reading used: gate readers that F1 does not reach). Checked against the PREP1 build-699 captures and runs:
+  - G2 / GQ (check_prefix_identity.py): the PREP1 captures hold no final_proof row and no certificate row (asserted in
+    the dry self-check): the PREP1 rule against PREP1 699 is unchanged.
+  - run_full.py mesh_output gate (root=mesh_output phase=output operation=mobility_policy by event): F1 does not touch
+    these rows; the baseline is now PREP1's run of the same part (S1, S2, OFF, CORE), each with 2 event markers.
+  - run_full.py FP4 check (R4-4): unchanged (event-2 proof_reused > 0 on some rank); it now also counts F1 hits.
+    F1 makes event-1 proof_reused > 0 (PREP1's runs: 0 on every rank): a report (f1_event1_proof_reused), no gate.
+    The phase-defer check and proof_reuse() delimit events by the certificate rows, whose count F1 does not change.
+  - Timer coverage (95 % on each rank, AGENTS.md 2a) stays a gate. F1 removes named time (final_proof geometry_bound,
+    about 34 s per rank in event 1 on FT1); the unattributed time does not grow, so the coverage share can fall
+    slightly. Risk, not a reading: a miss fails G5 and is reported, never relaxed.
+  - Time rule (report, OPEN for the user on a miss): event-1 native seconds of G5 S1 / S2 against PREP1's same part,
+    expected fall 25 to 45 s (scratch FT1 318.5 -> 283.4 s; FC1 414.8 -> 398.8 s).
+
+R4-13 (harness reading: no Codex verdict). The release record is reviews/self_release_passN.txt; it binds
+  order_sha256 (F1_PLAN.md), staged_manifest_sha256 (reviews/staged_code_passN.sha256) and readings_sha256 (this file)
+  exactly as the PREP1 release records bind theirs, and ends with the self-review release line. build_fp3.py and
+  release_steps.sh accept only that record.
+
+R4-14 (harness reading: baseline). The baseline of every F1 identity check is PREP1 build 699 (receipts committed by
+  PREP1: build699/build_status.json, source_pins.json, controls/build699, G5/build699, accepted_reference.json). The
+  A control driver is zr_drv/test_driver_prep1_699 (sha 71397067... = the PREP1 build-699 receipt). runtime_pins.py,
+  prep_identity.py and the runtime manifest runtime_20261208 are PREP1's files, read by path.
+
+R4-15 (harness reading: CL step). CL15 (F1/CL15, build 700) is a REPORT of the gate chain, as CL14 was for PREP1: its
+  payloads beside CL14 (PREP1 build 699; equality expected), never a gate. CL14's report is sealed in
+  CL15/cl14_report_sealed.json (the rule that reproduces PREP1/CL14/cl13_report_sealed.json byte for byte); the
+  release commits gzip copies of CL14_699.json and the CL14 rank-0 log.
