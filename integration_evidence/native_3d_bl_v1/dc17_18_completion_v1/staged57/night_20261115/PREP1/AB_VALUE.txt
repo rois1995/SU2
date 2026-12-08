@@ -1,0 +1,42 @@
+PREP1 value question, 2026-12-07 23:10-23:32 (read-only on the source tree; harness ab_value.sh, log ab_value.log)
+
+1. Back-to-back ST1 (today's sensor, frozen G5 event 1, 6 ranks), each replay in its own unit su2-prep1-V<n><A|B>
+   (run_replay.py: MemoryMax=19G, no swap, nice 19); host sampled before each, no other heavy process (heavy=0).
+   A = installed build-698 test_driver (sha e0847573... = SURF1A build-698 receipt); B = scratch-5 driver
+   zr_drv/test_driver_prep1s (sha 127144a4... = scratch_chain5.log). The user's pointwise GUI was running (about 6-14 %
+   of one core), the same for all four runs.
+     V1A 325.6 s   V2B 312.9 s   V3A 325.3 s   V4B 314.7 s   all accepted, 371184 cells, mesh 3ef2a8ae6d40 (identical)
+   B - A = -11.6 s (mean 313.8 vs 325.45 s, -3.6 %); the spread inside each version is 0.3 / 1.8 s.
+
+   The earlier "no gain" came from comparing runs on different days. SURF1A ran on 6 Dec at 19:30 (308.6 s); scratch 4b and
+   scratch 5 ran on 7 Dec after 20:18, when the machine was about 5 % slower in phases that PREP1 does not touch (metric 2.10 ->
+   2.42 s, construction 195.8 -> 206-207 s, identical calls). Tonight's build-698 runs take 325 s on the same machine.
+   Scratch 1b (286 s) ran at 18:03 on the faster machine and still had the entity sharing (geometry_preparation 13.2 -> 2.2 s).
+
+2. Per-rank NATIVE3D timers, boundary=final, exclusive seconds, A (V1A/V3A) vs B (V2B/V4B):
+   - root at length_collapse_exit 243.2 -> 231.1/232.6; the saving is all before the collapse exit, and the later phases add nothing.
+   - preparation, every rank: 47.9/48.9 -> 36.8/36.4 (-11.8 s). Other phases are equal within 0.3-1.3 s: construction 207-208,
+     final_proof, quality 17.0-17.3, metric 2.43, transfer 4.4-4.5.
+   - preparation mobility_policy: 16.3-16.9 on all ranks -> ranks 0,2,4,5 2.4-2.5 s, ranks 1,3 4.7-4.8 s, so the block split is
+     uneven in cost. The other ranks wait in preparation communication for ranks 1 and 3: ranks 0,2,4,5 8.9->11.1, 7.5->9.8,
+     9.0->11.2, 8.9->11.0 (+2.2 s), ranks 1 and 3 unchanged. The calls go 279 -> 285 (+6 collectives of the elections and the
+     payload). So of the 14 s saved, about 2.2 s goes to waiting for the slowest block and about 11.8 s is the real gain.
+   - P1 is not visible in ST1: the replay has no mesh_output root (only root=remesh rows). Its cost is in the G5 workflow.
+     In SURF1A/CL13 (build 698, 4 events), on rank 0, mesh_output mobility_policy takes 17.45/17.47/17.46/17.51 s, in every
+     event. mesh_output root takes 24.9-25.5 s on ALL six ranks (they wait for rank 0), so this time is wall time. PP1 showed it
+     is a rebuild whose bytes equal the cached policy. preparation mobility_policy (P2's target) appears in event 1 only (calls=3,
+     16.7 s); the later events reuse the memo.
+
+3. Expected real gain per G5 run (2 events; CL13 has 4):
+   (a) rev 5 as is: event 1 -11.6 s (measured, ST1 A/B above) + P1 about -17.5 s per event at the output (expected from the
+       CL13 rows + PP1; not measured with the PREP1 code in a full run) = about -47 s per 2-event G5, about -82 s per 4-event loop.
+       Cost: the 4 open pass-5 blockers (2 CODE: the MPI-internal Allreduce workspace, the M6 fixture serial fallback;
+       2 SCRIPT), the +6 collectives in the timer gates, the 1248-line diff.
+   (b) P1 only: about -17.5 s per event, about -35 s per 2-event G5, about -70 s per 4-event loop. This is expected, not
+       measured: the [NativePrep1] fixture proves the memo hit and that the work charged is the cached work. With no new
+       collective, pass-5 blockers 1 (the comparator would see no change in the communication calls), 2 and 3 (P2 only) fall
+       away; blocker 4 (the R1 host sample) is a harness fix. Then P2 would bring only 11.6 s of event 1.
+   (c) nothing: 0 s.
+   Open: neither (a) nor (b) has been measured in a full G5 run; the P1 figure assumes that the memo hits at the output in every
+   event (as PP1 showed for event 1). The edge-block imbalance (ranks 1,3 about 2.3 s slower) could be cut by cost-weighted
+   blocks, if P2 is kept.
