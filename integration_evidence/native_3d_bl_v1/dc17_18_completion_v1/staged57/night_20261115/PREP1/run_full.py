@@ -9,7 +9,8 @@ SURF1A/run_full.py (PORT1A's and QC1's with every check kept); changed:
 - the time report adds SURF1A 698 (S1, S2) and the PREP1 event-1 rule (report; a miss is OPEN for the user, never a
   revert or a gate): event-1 native seconds of this part minus SURF1A's same part (SURF1A/G5/build698/<part>) is
   expected to fall by about 15 to 25 s (`prep1_event1` in the summary: the difference and 'in range' / 'OPEN');
-- runtime_pins.py is SURF1A's (reused by path, unchanged);
+- runtime_pins.py is PREP1's (SURF1A's with the cumulative manifest PREP1/runtime_20261208 of the libicu74 upgrade of
+  2026-12-08 06:41; see runtime_20261208/NOTE.txt);
 - report rows of PREP1 (no gate; `prep1_rows` in the summary, beside SURF1A's run of the same part): per event the
   rank-0 row NATIVE3D_TIMER root=mesh_output phase=output operation=mobility_policy (calls expected to stay 1, flagged
   `mesh_output_calls_one`; exclusive seconds expected to fall from about 17.5 s to under 1 s), and per rank the calls of
@@ -361,7 +362,7 @@ def load_by_path(name, path):
 
 # The runtime-library manifest in force since 2026-12-02 (ZR1, libudev1 update) and the CL9 row parser (with the R3
 # stamp fix), both committed and authenticated at the ZR2 base.
-runtime_pins = load_by_path('runtime_pins', SURF1A / 'runtime_pins.py')  # CO1 cumulative manifest (runtime_20261202b)
+runtime_pins = load_by_path('runtime_pins', HERE / 'runtime_pins.py')  # PREP1 cumulative manifest (runtime_20261208)
 rows_parser = load_by_path('zr2_cl9_cap_checks', tol2_build.from_base(CL9_CHECKS))
 
 

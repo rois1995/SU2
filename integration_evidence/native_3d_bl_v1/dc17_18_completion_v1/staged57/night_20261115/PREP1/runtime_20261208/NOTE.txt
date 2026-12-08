@@ -1,0 +1,36 @@
+PREP1 runtime manifest runtime_20261208 (2026-12-08). Test-script change only (R3); no production code, gate,
+tolerance or limit changed.
+
+Cause
+  The unattended upgrade of 2026-12-08 06:41 (/var/log/dpkg.log) replaced libicu74:amd64 74.2-1ubuntu3.2 -> 3.3
+  (06:41:18). Two pinned runtime libraries changed: /usr/lib/x86_64-linux-gnu/libicudata.so.74.2 and libicuuc.so.74.2.
+  The PREP1 gate chain stopped in its preflight at 15:12:32 (gate_chain.log): run_controls_runtime.py --self-check ->
+  SURF1A/runtime_pins.py verify() -> "runtime dependency changed after QC1/runtime_20261204/change_record.json".
+  No PREP1 gate step had started (no build 699, no control run). The other packages of the same upgrade (harfbuzz,
+  zstd, libpq, parted, taglib, expat, libvisio, eog, openjp2, mysqlclient) own no pinned file: all other 191 pins hold.
+
+Fix (the QC1 precedent of 2026-12-04, libuuid1, and CO1 of 2026-12-02, libevent / libicu)
+  - runtime_20261208/loaded_runtime_pins.json: QC1/runtime_20261204/loaded_runtime_pins.json with the two libicu
+    digests of the files on disk now (same 193 keys, same order).
+  - runtime_20261208/change_record.json: cumulative against the sealed 2026-11-13 manifest (runtime_20261113_474), as
+    verify() requires (old_sha256 = sealed value). The two libicu rows also carry superseded_sha256 (the CO1 / QC1
+    value) and both dpkg.log upgrade lines. The other four rows are QC1's unchanged.
+  - PREP1/runtime_pins.py: SURF1A's with NEW, RECORD_NAME, NEW_SHA, RECORD_SHA changed and a first paragraph.
+  - run_controls_runtime.py and run_full.py load PREP1/runtime_pins.py (was SURF1A's); gate_chain.sh preflight
+    requires the PREP1 runtime_pins.py and runtime_20261208 files committed (was SURF1A's and QC1's).
+  SURF1A, QC1, CO1 and ZR1 files are not edited.
+
+Baselines that ran before the upgrade (libicu 74.2-1ubuntu3.2)
+  The SURF1A build-698 receipts used as PREP1 baselines ran on 2026-12-06 / 07: controls/build698 (scoped set,
+  no_identity.json, prefix_identity.json), the replays run_NO698 / WOFF698 / PRB2-4698, G5/build698 OFF, CORE, S1, S2,
+  and the archived test driver zr_drv/test_driver_surf1a_698 (a byte copy; its digest is the build-698 receipt's and
+  does not depend on the host library).
+  QC1 precedent: QC1 reran only its OWN candidate-side checks that pinned the old runtime_pins.py (its build-696
+  scoped results, kept as controls/build696_pre_libuuid, were repeated as controls/build696). Its baselines that ran
+  before the upgrade (CO2 build 695, the run_*695 replays of 2026-12-03, the earlier S references) were reused as
+  committed evidence, not rerun; the run_*695/696 replay pairs of 2026-12-03 were also reused for the post-upgrade
+  no_identity record.
+  PREP1: no PREP1 candidate check ran before the upgrade, so nothing needs a rerun; the SURF1A build-698 baselines are
+  reused as committed evidence (as QC1 did). The identity comparisons (698 vs 699) thus compare runs on libicu 3.2
+  (baseline) against runs on libicu 3.3 (candidate); a difference that the identity checks find would have to be
+  diagnosed against this library change before it is attributed to PREP1.

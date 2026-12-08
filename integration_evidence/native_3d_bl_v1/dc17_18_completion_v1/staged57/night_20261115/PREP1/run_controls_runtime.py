@@ -1,11 +1,12 @@
 """PREP1 scoped standing set (PREP1_PLAN.md, the QC1 gate 3) for build 699. Copied from
 SURF1A/run_controls_runtime.py (PORT1A's and QC1's relabelled); changed: the labels (build 699 through this folder's
-build module, G3 case name PREP1_G3), and runtime_pins.py and zr2_config.py are SURF1A's files, loaded by path under
-their module names (unchanged; no PREP1 copy). Everything else is QC1's (itself CO2's and CO1's): the ZR2 scoped set (G1
+build module, G3 case name PREP1_G3), zr2_config.py is SURF1A's file, loaded by path under its module name (unchanged;
+no PREP1 copy), and runtime_pins.py is PREP1's (PREP1/runtime_pins.py: SURF1A's with the manifest of the libicu74
+upgrade of 2026-12-08, PREP1/runtime_20261208; see runtime_20261208/NOTE.txt). Everything else is QC1's (itself CO2's and CO1's): the ZR2 scoped set (G1
 at 1 / 2 / 4 ranks, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4) with the existing
 comparators, references and admission rules (the standing references of AGENTS.md 2a; the same set and rules that
-passed for SURF1A build 698), the cumulative runtime manifest QC1/runtime_20261204 (read by path through
-SURF1A/runtime_pins.py), and the ZR2 rule 2.3 (SURF1A/zr2_config.py).
+passed for SURF1A build 698), the cumulative runtime manifest PREP1/runtime_20261208 (QC1/runtime_20261204 plus the
+libicu74 update of 2026-12-08 06:41; read through PREP1/runtime_pins.py), and the ZR2 rule 2.3 (SURF1A/zr2_config.py).
 Output: controls/build699.
 """
 
@@ -19,7 +20,7 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 SELF = Path(__file__).resolve()
 ZR1 = HERE.parent / 'ZR1'
-SURF1A = HERE.parent / 'SURF1A'  # runtime_pins.py and zr2_config.py are read from here (reused by path)
+SURF1A = HERE.parent / 'SURF1A'  # zr2_config.py is read from here (reused by path); runtime_pins.py is PREP1's
 INHERITED = ('run_controls.py', 'run_controls_runtime.py', 'runtime_pins.py')
 # ZR1's second runtime rebinding (G3: the N14 fixture pins accept exactly the recorded libudev change). Pinned by its
 # digest; a launch also needs it committed at HEAD (a dry --self-check accepts the pinned working-tree file).
@@ -60,8 +61,8 @@ G3_COMMITTED = authenticate_g3_rebinding()
 # 2. The ZR1 controls under their own names: ZR1/run_controls_runtime.py imports run_controls and runtime_pins by name,
 #    and ZR1/run_controls_runtime_g3.py imports run_controls_runtime and runtime_pins by name, so each is registered
 #    once (a second import would wrap the DEF1 scope twice).
-# The CO1 cumulative runtime manifest (CO1/runtime_20261202b; libevent / libicu update of 2026-12-02 06:15).
-runtime_pins = load('runtime_pins', SURF1A / 'runtime_pins.py')  # SURF1A's (reused by path)
+# The PREP1 cumulative runtime manifest (PREP1/runtime_20261208: QC1's plus the libicu74 update of 2026-12-08 06:41).
+runtime_pins = load('runtime_pins', HERE / 'runtime_pins.py')  # PREP1's (SURF1A's with the new manifest)
 base = load('run_controls', ZR1 / 'run_controls.py')
 zr1_runtime = load('run_controls_runtime', ZR1 / 'run_controls_runtime.py')
 _path = list(sys.path)

@@ -78,7 +78,7 @@ for need in "$P1/build_fp3.py" "$P1/staged.py" "$P1/staged_files.txt" "$P1/stage
             "$P1/check_no_identity.py" "$P1/run_replay.py" "$P1/record_identity.py" \
             "$P1/CL14/run_cl14.py" "$P1/CL14/finish_cl14.py" "$P1/CL14/cl13_report_sealed.json" \
             "$S1A/launch_guard.sh" "$S1A/compare_rows_strict.py" "$S1A/clock_fields_learned.json" \
-            "$S1A/zr2_config.py" "$S1A/runtime_pins.py" "$S1A/identity_selfcheck.json" "$S1A/adopt_reference.py" \
+            "$S1A/zr2_config.py" "$P1/runtime_pins.py" "$S1A/identity_selfcheck.json" "$S1A/adopt_reference.py" \
             "$S1A/CL13/cap_checks.py" "$S1A/CL13/run/run.cfg" "$S1A/CL13/run/launch.json" \
             "$S1A/build698/build_status.json" "$S1A/build698/source_pins.json" \
             "$S1A/controls/build698/no_identity.json" "$S1A/controls/build698/prefix_identity.json" \
@@ -86,7 +86,7 @@ for need in "$P1/build_fp3.py" "$P1/staged.py" "$P1/staged_files.txt" "$P1/stage
             "$S1A/accepted_reference.json" "$S1A/scratch_result.json" \
             "$S1A/G5/build698/S1/case_summary.json" "$S1A/G5/build698/S2/case_summary.json" \
             "$S1A/G5/build698/S1/trial1/collection.json" "$S1A/G5/build698/S2/trial1/collection.json" \
-            "$NIGHT/QC1/runtime_20261204/loaded_runtime_pins.json" "$NIGHT/QC1/runtime_20261204/change_record.json" \
+            "$P1/runtime_20261208/loaded_runtime_pins.json" "$P1/runtime_20261208/change_record.json" \
             "$NIGHT/QC1/scratch_counters.json" "$NIGHT/PORT1A/CL12/cl11_report_sealed.json" \
             "$NIGHT/FP2_P3/accepted_reference.json" "$NIGHT/FP2_P3/build673/build_status.json" \
             "$NIGHT/ZR1/run_controls_runtime_g3.py"; do

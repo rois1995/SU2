@@ -1,0 +1,112 @@
+{
+ "purpose": "PREP1 runtime manifest in force after the unattended upgrade of 2026-12-08 06:41 (libicu74 74.2-1ubuntu3.2 -> 74.2-1ubuntu3.3: libicudata, libicuuc) on top of the 2026-11-30 (libudev1), 2026-12-02 (libevent, libicu) and 2026-12-04 (libuuid1) updates. Cumulative against the sealed 2026-11-13 manifest (old_sha256 = the sealed value, new_sha256 = the file on disk now, superseded_sha256 = the QC1 manifest value); the QC1, CO1 and ZR1 manifests and records stay sealed evidence and are not edited.",
+ "old_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/runtime_20261113_474/loaded_runtime_pins.json",
+  "sha256": "e2daaed3b3b33a648db277ce13f2172d51eb919f5f36e1c95456fe42af6357d7",
+  "entries": 193
+ },
+ "superseded_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/loaded_runtime_pins.json",
+  "sha256": "0643330b06c401c87c685076f0379a0a03464e0c2e39b52f0c89d963d31ec755",
+  "record": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/change_record.json"
+ },
+ "new_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/runtime_20261208/loaded_runtime_pins.json",
+  "sha256": "c59d914fae050dd9b631cddfd885611216e40fbe7660e85884dc637b9337147c",
+  "entries": 193
+ },
+ "changed": [
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "old_sha256": "7fa4592ebaec38a7c1ce665c29244fbaae249cab6c1dbdd5024418dcdfd4898e",
+   "new_sha256": "91ac4e048eb731011a8b5e73e158f74ab7b68d7c02a33f1b5cbd983a841dd3f2",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 215216,
+   "dpkg_owner": "libevent-core-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "package": "libevent-core-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-core-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "old_sha256": "e386329c9c16032b489bebbd545750f35eafc0f50ab88ef0c986a31acb4b47a2",
+   "new_sha256": "910f669f12ca93dad24f827fca6f5ff05c2ff1f261e5de1bc20af5167c8a43b7",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 14256,
+   "dpkg_owner": "libevent-pthreads-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "package": "libevent-pthreads-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-pthreads-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "old_sha256": "ddbb3718b8bd9cbd780e5ab08b4503c30a6c4fa0706ebe5d074ed6b596c1714e",
+   "new_sha256": "e0d2bcedfdcc59a2e8e1fd6391b3a5b25b23ee9a42141d920feb9dd1d625c3ec",
+   "superseded_sha256": "bcc988c2d953e23b782e6d4d3945e8fea71810b3dfbf9902ac2671360aad80ed",
+   "recorded_in": "this record (PREP1, 2026-12-08 06:41 update); the superseded digest is the CO1 / QC1 one (2026-12-02 06:15 update, CO1/runtime_20261202b and QC1/runtime_20261204)",
+   "ctime_local": "2026-12-08 06:41:18 +0100",
+   "mtime_local": "2026-12-06 02:43:48 +0100",
+   "size_bytes": 30795392,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2",
+    "2026-12-08 06:41:18 upgrade libicu74:amd64 74.2-1ubuntu3.2 74.2-1ubuntu3.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "old_sha256": "7560aadde38e5f4237a47a1ddd5891f9b36768a77a60faae30beee003ac01901",
+   "new_sha256": "9ccc3a068a5324d6c937f6846dc7d593446eeea73396bfa505e98af0619258d9",
+   "superseded_sha256": "ddc5bb9c75554ca3ab7c5dab7f837f276d7914ebc33683ef0a541eb3d9620b4d",
+   "recorded_in": "this record (PREP1, 2026-12-08 06:41 update); the superseded digest is the CO1 / QC1 one (2026-12-02 06:15 update, CO1/runtime_20261202b and QC1/runtime_20261204)",
+   "ctime_local": "2026-12-08 06:41:18 +0100",
+   "mtime_local": "2026-12-06 02:43:48 +0100",
+   "size_bytes": 2140336,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2",
+    "2026-12-08 06:41:18 upgrade libicu74:amd64 74.2-1ubuntu3.2 74.2-1ubuntu3.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "old_sha256": "0d6934adafb2ef3c640382440c14d6bd60f391e688c000796ffcea0c72849269",
+   "new_sha256": "c9ec54d4aac342ad4e068de632dd8a9451a8d7302b7d4756b29c985989f2c02d",
+   "recorded_in": "ZR1/runtime_20261202/change_record.json",
+   "ctime_local": "2026-11-30 09:59:49 +0100",
+   "mtime_local": "2026-10-15 17:58:12 +0200",
+   "size_bytes": 207288,
+   "dpkg_owner": "libudev1:amd64: /usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "package": "libudev1:amd64",
+   "package_version_now": "255.4-1ubuntu8.19",
+   "dpkg_log_upgrade": []
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libuuid.so.1.3.0",
+   "old_sha256": "78d7f4d6f27b7dffc1c84dfe2f83e84aefa6f6ceeffc6ac4bc41f9fbc61cb84e",
+   "new_sha256": "1f948265b4fb93282cf6cc720a61779cf14a6a063d1e275564589f15dc0bd33b",
+   "recorded_in": "this record (QC1, 2026-12-04 06:32 update)",
+   "ctime_local": "2026-12-04 06:32:04 +0100",
+   "mtime_local": "2026-11-23 20:53:04 +0100",
+   "size_bytes": 35032,
+   "dpkg_owner": "libuuid1:amd64: /usr/lib/x86_64-linux-gnu/libuuid.so.1.3.0",
+   "package": "libuuid1:amd64",
+   "package_version_now": "2.39.3-9ubuntu6.7",
+   "dpkg_log_upgrade": [
+    "2026-12-04 06:32:04 upgrade libuuid1:amd64 2.39.3-9ubuntu6.6 2.39.3-9ubuntu6.7"
+   ]
+  }
+ ]
+}
