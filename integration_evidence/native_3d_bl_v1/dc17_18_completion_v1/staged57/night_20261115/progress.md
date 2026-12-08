@@ -3300,3 +3300,15 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   cyl -7.6 s (416.8 -> 409.2 s, -1.8 %); meshes identical. PREP1 ACCEPTED (identity item, all gates passed, build 699).
   OPEN: MPI shutdown fault (pre-existing), pass-7 script finding (script only, fixed once), entity cost (~11 s).
   Next: construction geometry_bound load imbalance (rank 0).
+
+- 2026-12-08 21:00 Night order (user, away): the two other large costs, no questions, no Codex review (suspended by the
+  user 2026-12-08). Read-only studies:
+  GB (geometry_bound): rank-0-only cut capped ~12 s (passes are synchronised; per-pass max sum 118.6 s vs mean 72.1 s);
+  facet cache never evicts; levers: L1 faster scope build bit-identical (~8-12 s), L2 traversal reuse (parent candidate
+  filter + per-traversal triangle distance memo, ~5-10 s), L3 lazy support facets (0-11 s, touches atlas_work), L4 remote
+  bound evaluation (high risk, closed for now).
+  FP (event-1 final proof, 52 s on rank 2): the ownership exchange moves core-certified faces to other ranks; rank 2
+  rebuilds 10,273 facets in the proof; step-C records store no value (Record::bound NaN) and stay local. Lever F1: core
+  writes the bound into Record::bound, one MIN Allreduce over state faces, the reverse proof reuses a finite value <= limit
+  (~20-27 s if hits are even; 5-10 s if misses are the LE/tip faces). Lever F2: sort owned faces for locality (<= 5.9 s).
+  Next: print-only probe NP1 (N/NP1) for F1 hit share / bit equality and GB scope-build / traversal split.
