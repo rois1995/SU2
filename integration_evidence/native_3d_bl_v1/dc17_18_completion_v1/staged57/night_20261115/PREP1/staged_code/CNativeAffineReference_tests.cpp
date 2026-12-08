@@ -3518,6 +3518,19 @@ TEST_CASE("PREP1 replayed edge decisions give the serial policy, work and failur
   CHECK(budget.work - start == before + 2);
 }
 
+// Rev 6 (PREP1_PLAN.md, supported scope): more than 64 ranks prepare alone; nothing is communicated for them.
+TEST_CASE("PREP1 more than 64 ranks prepare alone", "[NativePrep1]") {
+  using SU2Native3D::PreparationRanks;
+  CHECK_FALSE(PreparationRanks{{}, 0, 1}.Shared());
+  CHECK(PreparationRanks{{}, 0, 2}.Shared());
+  CHECK(PreparationRanks{{}, 63, 64}.Shared());
+  CHECK_FALSE(PreparationRanks{{}, 0, 65}.Shared());
+  CHECK_FALSE(PreparationRanks{{}, 255, 256}.Shared());
+  // Not shared: the proposal is returned without a collective (the serial path of PrepareMobility).
+  Prep1State fixture;
+  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, .1), PreparationRanks{{}, 0, 65}) == 2);
+}
+
 TEST_CASE("PREP1 policy inputs compare bitwise", "[NativePrep1]") {
   CurvedAtlasFixture first, same, other(0, .031);
   CHECK(first.geometry->SameMobilityInputs(*first.geometry));
@@ -3564,6 +3577,27 @@ TEST_CASE("PREP1 shared preparation equals the serial preparation", "[NativePrep
   CHECK_FALSE(decided->failed);
   const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
   CHECK(Prep1Observe(*policy, budget) == policy_expected);
+}
+
+// Rev 6 (Codex PREP1 pass 5, blocker 2): the payload goes in rounds of a fixed chunk. Chunks of 1 to 7 words cut the
+// slots of the fixture (at least 8 words each) at many positions, so a round holds parts of one or two records; the
+// gathered decisions give the serial policy. Every rank sets the same chunk.
+TEST_CASE("PREP1 the payload in small rounds gives the serial preparation", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  Prep1State fixture;
+  auto serial_budget = GeometryAtlasBudget();
+  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
+  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
+  for (const size_t chunk : {1, 2, 3, 5, 7}) {
+    INFO("chunk " << chunk << " words");
+    SU2Native3D::SetPreparationChunkWords(chunk);
+    auto budget = GeometryAtlasBudget();
+    auto decided = Prep1Edges(fixture, budget, ranks);
+    SU2Native3D::SetPreparationChunkWords(0);
+    REQUIRE(decided);
+    const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
+    CHECK(Prep1Observe(*policy, budget) == policy_expected);
+  }
 }
 
 // Rev 2 (Codex PREP1 pass 1, blocker 1): one failing rank, at any stage of the shared step, makes every rank take the
@@ -3787,11 +3821,13 @@ TEST_CASE("PREP1 shared M6 preparation equals the serial preparation", "[.][Nati
     return budget;
   };
   const bool build = !accepted->Mobility().identity;
+  bool gathered = false;  // The shared run's edge step gave decisions (no serial fallback).
   const auto prepare = [&](AtlasBudget& budget, const PreparationRanks* shared) {
     std::optional<MobilityEdgeDecisions> decided;
     if (shared && build) {
       const auto live = transfer_memory::Add(accepted->Geometry().ResidentBytes(), accepted->ResidentBytes());
       decided = SharedMobilityEdges(accepted->Geometry(), angle, budget, live, ceiling, *shared);
+      gathered = decided.has_value();
     }
     std::shared_ptr<BoundaryParameterState> policy;
     if (build) policy = accepted->WithMobilityPolicy(angle, roles, budget, ceiling, 0, std::move(decided));
@@ -3804,6 +3840,12 @@ TEST_CASE("PREP1 shared M6 preparation equals the serial preparation", "[.][Nati
   const auto middle = std::chrono::steady_clock::now();
   const auto shared = prepare(shared_budget, &ranks);
   const auto finished = std::chrono::steady_clock::now();
+  // Rev 6 (Codex PREP1 pass 5, blocker 3): on the supported shared runs (x86-64, 2 to 64 ranks) the M6 sidecar has a
+  // policy to build and the comparison must be of the gathered decisions, not of a serial fallback.
+  if (kPrep1Shares && ranks.Shared()) {
+    REQUIRE(build);
+    REQUIRE(gathered);
+  }
   CHECK(Prep1Observe(*shared, shared_budget) == Prep1Observe(*serial, serial_budget));
   if (ranks.rank == 0)
     std::cout << "PREP1_M6 ranks=" << ranks.size

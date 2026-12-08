@@ -52,7 +52,8 @@ STEP_SETENV=()
 step() {
   local unit=$1 dir=$2; shift 2
   wait_units
-  log "START $unit: $*"
+  # R1 (Codex PREP1 pass 5, blocker 4): the host load and the available memory just before each step's launch.
+  log "START $unit: $* load=$(cut -d' ' -f1-3 /proc/loadavg) $(grep MemAvailable /proc/meminfo | tr -s ' ')"
   systemd-run --user --wait --collect --nice=19 -p MemoryMax=19G -p MemorySwapMax=0 --unit="$unit" \
     --working-directory="$dir" "${STEP_SETENV[@]}" /usr/bin/nice -n 19 "$@"
   local rc=$?

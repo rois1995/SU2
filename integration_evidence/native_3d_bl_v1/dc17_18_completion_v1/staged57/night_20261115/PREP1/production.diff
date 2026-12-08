@@ -1,6 +1,6 @@
 diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/include/adaptation/CNativeAffineReference.hpp
---- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 22:17:09.121213446 +0100
-+++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-07 22:17:09.122213448 +0100
+--- a/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-08 08:20:24.438393828 +0100
++++ b/Common/include/adaptation/CNativeAffineReference.hpp	2026-12-08 08:20:24.439393829 +0100
 @@ -5,6 +5,7 @@
   */
  #pragma once
@@ -71,9 +71,9 @@ diff -ruN a/Common/include/adaptation/CNativeAffineReference.hpp b/Common/includ
    unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
    bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;
 diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp
---- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 22:17:09.125213453 +0100
-+++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-07 22:17:09.127213457 +0100
-@@ -5,11 +5,64 @@
+--- a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-08 08:20:24.442393829 +0100
++++ b/Common/include/adaptation/CNativeBoundaryParameters3D.hpp	2026-12-08 08:20:24.443393829 +0100
+@@ -5,11 +5,69 @@
   */
  #pragma once
  #include "CNativeAffineReference.hpp"
@@ -88,9 +88,11 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 + * contiguous block of the policy edges; the blocks are gathered in rank order and every rank assembles the same
 + * decisions as the serial loop. The default (one rank) is the serial preparation. */
 +struct PreparationRanks {
++  /*! The supported scope of the shared preparation (PREP1 rev 6): up to 64 ranks. More ranks prepare alone. */
++  static constexpr int kMaxSharedRanks = 64;
 +  CPassiveComm::Communicator comm{};
 +  int rank = 0, size = 1;
-+  bool Shared() const { return size > 1; }
++  bool Shared() const { return size > 1 && size <= kMaxSharedRanks; }
 +  /*! The contiguous block [first, last) of n items that this rank works on. */
 +  std::pair<size_t, size_t> Block(size_t n) const {
 +    return {n * size_t(rank) / size_t(size), n * size_t(rank + 1) / size_t(size)};
@@ -126,6 +128,9 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
 +/*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
 + * production path calls this; the default matches nothing. */
 +void InjectPreparationFault(PreparationFault point, int rank);
++/*! Tests only: the shared payload goes in rounds of `words` words (0: the default of 64 KiB); every rank must set the
++ * same value. No production path calls this. */
++void SetPreparationChunkWords(size_t words);
 +/*! Count of policy constructions in this process that were answered from the policy memo (tests only; no decision
 + * reads it). */
 +size_t MobilityPolicyReplays();
@@ -138,7 +143,7 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
  struct ModelShareBound {
    double model_to_mesh = 0;
    bool outside = false;
-@@ -90,10 +143,15 @@
+@@ -90,10 +148,15 @@
      friend class BoundaryParameterState;
      const BoundaryParameterState* prepared_for=nullptr;
    };
@@ -157,7 +162,7 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    using EntityKey=std::tuple<Id,Id,int>;
    using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
    bool EntityGeometry()const{return geometry_tolerance>0;}
-@@ -146,8 +204,12 @@
+@@ -146,8 +209,12 @@
    uint64_t Revision()const{return revision;}
    std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
    /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
@@ -173,8 +178,8 @@ diff -ruN a/Common/include/adaptation/CNativeBoundaryParameters3D.hpp b/Common/i
    size_t PayloadBytes()const;
    std::vector<char> Payload()const;
 diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adaptation/CNativeAffineReference.cpp
---- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 22:17:09.132213465 +0100
-+++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-07 22:17:09.133213467 +0100
+--- a/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-08 08:20:24.446393830 +0100
++++ b/Common/src/adaptation/CNativeAffineReference.cpp	2026-12-08 08:20:24.448393830 +0100
 @@ -2079,11 +2079,169 @@
    CheckBinding(binding);if(!components)return binding.dimension<2;
    std::set<Id> roots;ForFacets(binding,[&](Id id){roots.insert(Canonical(id));});return roots.size()>1;
@@ -374,8 +379,8 @@ diff -ruN a/Common/src/adaptation/CNativeAffineReference.cpp b/Common/src/adapta
        if(protect) {
          policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
 diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
---- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 22:17:09.136213472 +0100
-+++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-07 22:17:09.137213474 +0100
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-08 08:20:24.451393830 +0100
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp	2026-12-08 08:20:24.452393831 +0100
 @@ -13,6 +13,7 @@
  #include "../../include/adaptation/CTransferMemory.hpp"
  #include "CNativePredicates3D_internal.hpp"
@@ -521,7 +526,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        } catch (const std::bad_alloc&) {
          return std::nullopt;
        }
-@@ -342,12 +397,331 @@
+@@ -342,12 +397,378 @@
    }
    return std::nullopt;
  }
@@ -531,13 +536,27 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +// (Codex PREP1 pass 1, blockers 1 and 2):
 +//   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
 +//      exception, std::bad_alloc included) is not ready; then every rank works alone;
-+//   2. readiness election: each rank admits the transport buffers (its record, the send and receive slots of every
-+//      rank, the decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN
-+//      reduction of the outcome. Then the payload: one MAX reduction over fixed slots (each rank writes its record into
-+//      its own slot, zeros elsewhere), which allocates nothing in this code;
++//   2. readiness election: each rank admits the transport buffers (its live record, the send chunk, the receive chunk
++//      and the temporary that MPI allocates inside one reduction of a chunk, the gathered slots of every rank, the
++//      decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN reduction
++//      of the outcome. Then the payload: MAX reductions over fixed slots (each rank writes its record into its own
++//      slot, zeros elsewhere), in rounds of at most one chunk (Codex PREP1 pass 5, blocker 2). The round count follows
++//      from the slot size of the size election, so every rank runs the same rounds; the rounds allocate nothing in
++//      this code;
 +//   3. outcome election: each rank decodes and checks every record; one MIN reduction of the outcome.
 +// Only a step that every rank completed is used; otherwise every rank runs the serial body, which gives the serial
 +// result, failure and accounting. Every reduction is communication.
++
++// The payload of the shared step goes in rounds of at most this many words (64 KiB): the temporary that MPI allocates
++// inside a reduction (Open MPI's recursive doubling holds one buffer of the message size) is then bounded by one chunk,
++// which the readiness election admits (Codex PREP1 pass 5, blocker 2).
++constexpr size_t kPayloadChunkWords = (size_t(64) << 10) / sizeof(uint64_t);
++// Tests only (SetPreparationChunkWords): a smaller chunk, so that a small fixture runs several rounds; 0 = the default.
++std::atomic<size_t> chunk_words_override{0};
++size_t PayloadChunkWords() {
++  const size_t words = chunk_words_override.load();
++  return words ? words : kPayloadChunkWords;
++}
 +
 +// Tests only (InjectPreparationFault): the point and the rank where a test makes the shared preparation fail. No
 +// production path sets them; the default (None) never matches.
@@ -610,6 +629,40 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  return agreed != 0;
 +}
 +
++// Writes the words [first, first + count) of the slot image of a record into `out` (zeroed by the caller): word 0 is
++// the record's byte count, the next words hold its bytes (the last one zero-padded).
++void CopySlotWords(const RecordWriter& record, size_t first, size_t count, uint64_t* out) {
++  const uint64_t header = record.bytes.size();
++  const size_t begin = first * sizeof(uint64_t), end = (first + count) * sizeof(uint64_t);
++  char* destination = reinterpret_cast<char*>(out);
++  if (begin < sizeof(header))
++    std::memcpy(destination, reinterpret_cast<const char*>(&header) + begin, std::min(end, sizeof(header)) - begin);
++  const size_t body_begin = std::max(begin, sizeof(header));
++  const size_t body_end = std::min(end, sizeof(header) + record.bytes.size());
++  if (body_begin < body_end)
++    std::memcpy(destination + (body_begin - begin), record.bytes.data() + (body_begin - sizeof(header)),
++                body_end - body_begin);
++}
++
++// The payload: every rank's record lands in its slot of gathered.words on every rank, in rounds of `chunk` words. Each
++// round reduces the words [first, first + count) of all slots; this rank contributes the part of its own slot that the
++// round covers, zeros elsewhere. Every rank runs the same rounds (the slot size is the agreed one). One communication
++// scope for all rounds.
++void ReduceSlotsInRounds(const RecordWriter& mine, size_t own_words, std::vector<uint64_t>& send,
++                         std::vector<uint64_t>& receive, Gathered& gathered, const PreparationRanks& ranks) {
++  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
++  const size_t total = gathered.words.size(), chunk = send.size();
++  const size_t own_first = size_t(ranks.rank) * gathered.slot, own_end = own_first + own_words;
++  for (size_t first = 0; first < total; first += chunk) {
++    const size_t count = std::min(chunk, total - first);
++    std::fill(send.begin(), send.begin() + count, 0);
++    const size_t lo = std::max(first, own_first), hi = std::min(first + count, own_end);
++    if (lo < hi) CopySlotWords(mine, lo - own_first, hi - lo, send.data() + (lo - first));
++    CPassiveComm::Allreduce(send.data(), receive.data(), count, CPassiveComm::Op::MAX, ranks.comm);
++    std::copy(receive.begin(), receive.begin() + count, gathered.words.begin() + first);
++  }
++}
++
 +// Stages 1 and 2 and the payload. mine: this rank's record (nullptr: its block failed); decoded: the storage that
 +// decoding this record allocates; admit(bytes): this rank's budget window takes `bytes` more. Empty on every rank, or
 +// the records of every rank on every rank. Admit is a callable (a template, so that passing it allocates nothing
@@ -630,30 +683,27 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  Gathered gathered;
 +  gathered.slot = UINT64_MAX - agreed[1];
 +  gathered.decoded_bound = UINT64_MAX - agreed[2];
-+  std::vector<uint64_t> send;
++  std::vector<uint64_t> send, receive;
 +  bool ready = false;
 +  try {
 +    const size_t total = Mul(gathered.slot, size_t(ranks.size));
-+    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(total, 2 * sizeof(uint64_t)),
-+                                 Mul(gathered.decoded_bound, size_t(ranks.size)));
-+    ready = total <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX && admit(transport);
++    const size_t chunk = std::min(total, PayloadChunkWords());
++    // The live record, the send, receive and MPI chunks, the gathered slots and the decoded storage of every record.
++    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(chunk, 3 * sizeof(uint64_t)),
++                                 Mul(total, sizeof(uint64_t)), Mul(gathered.decoded_bound, size_t(ranks.size)));
++    ready = total != SIZE_MAX && chunk <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX &&
++            admit(transport);
 +    if (ready) {
 +      Fault(buffers, ranks);
-+      send.assign(total, 0);
++      send.assign(chunk, 0);
++      receive.assign(chunk, 0);
 +      gathered.words.assign(total, 0);
-+      uint64_t* slot = send.data() + size_t(ranks.rank) * gathered.slot;
-+      slot[0] = mine->bytes.size();
-+      if (!mine->bytes.empty()) std::memcpy(slot + 1, mine->bytes.data(), mine->bytes.size());
 +    }
 +  } catch (...) {
 +    ready = false;
 +  }
 +  if (!AllRanks(ready, ranks)) return std::nullopt;
-+  {
-+    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
-+    CPassiveComm::Allreduce(send.data(), gathered.words.data(), gathered.words.size(), CPassiveComm::Op::MAX,
-+                            ranks.comm);
-+  }
++  ReduceSlotsInRounds(*mine, own_words, send, receive, gathered, ranks);
 +  return std::optional<Gathered>(std::move(gathered));  // A move: nothing may throw between two elections.
 +}
 +
@@ -715,6 +765,8 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
 +  injected_rank.store(rank);
 +  injected_point.store(int(point));
 +}
++
++void SetPreparationChunkWords(size_t words) { chunk_words_override.store(words); }
 +
 +uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
 +  SU2NativeGeometry::PreparationDigest digest;
@@ -856,7 +908,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
    if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
      throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
-@@ -373,7 +747,7 @@
+@@ -373,7 +794,7 @@
    if(mobility.identity) {
      auto& budget = *reservation;
      bool mismatch;
@@ -865,7 +917,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
        mismatch = !geometry->ChargeMobilityPolicy(replay->work, budget, reason) ||
                   replay->encoded != EncodeBoundaryAtlas({}, mobility);
      } else {
-@@ -783,8 +1157,9 @@
+@@ -783,8 +1204,9 @@
    return geometry_certificates;
  }
  
@@ -877,7 +929,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
    if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
      throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
-@@ -793,7 +1168,9 @@
+@@ -793,7 +1215,9 @@
    AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
    const auto env = CurrentPolicyEnvironment();
    const size_t before = reservation.work;
@@ -888,7 +940,7 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
    if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
    if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
        !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||
-@@ -828,6 +1205,8 @@
+@@ -828,6 +1252,8 @@
    const auto peak=transfer_memory::Add(live,PolicyBytes(policy),ResidentBytes());
    if(peak==SIZE_MAX||peak>ceiling)throw std::length_error("Boundary mobility policy copy exceeds storage admission.");
    reservation.peak_bytes=std::max(reservation.peak_bytes,peak);
@@ -898,8 +950,8 @@ diff -ruN a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp b/Common/src/a
  }
  bool BoundaryParameterState::ResolveCoverage(const SurfaceFace& face,FaceCoverage& out,AtlasBudget& budget,std::string& reason)const {
 diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptation/CNativeReferenceIO3D.cpp
---- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 22:17:09.144213486 +0100
-+++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-07 22:17:09.145213488 +0100
+--- a/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-08 08:20:24.464393832 +0100
++++ b/Common/src/adaptation/CNativeReferenceIO3D.cpp	2026-12-08 08:20:24.467393833 +0100
 @@ -94,7 +94,10 @@
        Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
  }
@@ -942,8 +994,8 @@ diff -ruN a/Common/src/adaptation/CNativeReferenceIO3D.cpp b/Common/src/adaptati
      } catch(const std::exception& error) {
        maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);
 diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
---- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 22:17:09.140213479 +0100
-+++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-07 22:17:09.141213481 +0100
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-08 08:20:24.459393832 +0100
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp	2026-12-08 08:20:24.461393832 +0100
 @@ -18,6 +18,8 @@
  #include "../../include/linear_algebra/blas_structure.hpp"
  #include "../../include/geometry/CGeometry.hpp"
@@ -1099,8 +1151,8 @@ diff -ruN a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/
  }  // namespace
  void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& geometry) {
 diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
---- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 22:17:09.148213493 +0100
-+++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-07 22:17:09.149213495 +0100
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-08 08:20:24.475393834 +0100
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc	2026-12-08 08:20:24.476393834 +0100
 @@ -305,7 +305,8 @@
        PrepareTolerances(pending->state, transfer_memory::Add(retained, CertificateBytes()));
      try {
@@ -1122,8 +1174,8 @@ diff -ruN a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/s
        failure.Set(2, 0, e.what());
      }
 diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp
---- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 22:17:09.152213500 +0100
-+++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-07 22:17:09.153213501 +0100
+--- a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-08 08:20:24.481393835 +0100
++++ b/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp	2026-12-08 08:20:24.486393836 +0100
 @@ -22,6 +22,10 @@
  #include <set>
  #include <map>
@@ -1153,7 +1205,7 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
    }
    FaceCoverage Cover(Id facet,AtlasBudget& budget)const {
      std::array<SurfaceBinding,3> binding;for(unsigned k=0;k<3;++k)binding[k]=geometry->Vertex(facets.at(facet).v[k].id);
-@@ -3356,3 +3362,453 @@
+@@ -3356,3 +3362,495 @@
      CHECK(std::any_of(children.begin(), children.end(), [p](const auto* child) { return P1CoveredFromAbove(p, *child); }));
    });
  }
@@ -1313,6 +1365,19 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +  CHECK(budget.work - start == before + 2);
 +}
 +
++// Rev 6 (PREP1_PLAN.md, supported scope): more than 64 ranks prepare alone; nothing is communicated for them.
++TEST_CASE("PREP1 more than 64 ranks prepare alone", "[NativePrep1]") {
++  using SU2Native3D::PreparationRanks;
++  CHECK_FALSE(PreparationRanks{{}, 0, 1}.Shared());
++  CHECK(PreparationRanks{{}, 0, 2}.Shared());
++  CHECK(PreparationRanks{{}, 63, 64}.Shared());
++  CHECK_FALSE(PreparationRanks{{}, 0, 65}.Shared());
++  CHECK_FALSE(PreparationRanks{{}, 255, 256}.Shared());
++  // Not shared: the proposal is returned without a collective (the serial path of PrepareMobility).
++  Prep1State fixture;
++  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, .1), PreparationRanks{{}, 0, 65}) == 2);
++}
++
 +TEST_CASE("PREP1 policy inputs compare bitwise", "[NativePrep1]") {
 +  CurvedAtlasFixture first, same, other(0, .031);
 +  CHECK(first.geometry->SameMobilityInputs(*first.geometry));
@@ -1359,6 +1424,27 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +  CHECK_FALSE(decided->failed);
 +  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
 +  CHECK(Prep1Observe(*policy, budget) == policy_expected);
++}
++
++// Rev 6 (Codex PREP1 pass 5, blocker 2): the payload goes in rounds of a fixed chunk. Chunks of 1 to 7 words cut the
++// slots of the fixture (at least 8 words each) at many positions, so a round holds parts of one or two records; the
++// gathered decisions give the serial policy. Every rank sets the same chunk.
++TEST_CASE("PREP1 the payload in small rounds gives the serial preparation", "[NativePrep1MPI]") {
++  const auto ranks = Prep1World();
++  Prep1State fixture;
++  auto serial_budget = GeometryAtlasBudget();
++  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
++  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
++  for (const size_t chunk : {1, 2, 3, 5, 7}) {
++    INFO("chunk " << chunk << " words");
++    SU2Native3D::SetPreparationChunkWords(chunk);
++    auto budget = GeometryAtlasBudget();
++    auto decided = Prep1Edges(fixture, budget, ranks);
++    SU2Native3D::SetPreparationChunkWords(0);
++    REQUIRE(decided);
++    const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
++    CHECK(Prep1Observe(*policy, budget) == policy_expected);
++  }
 +}
 +
 +// Rev 2 (Codex PREP1 pass 1, blocker 1): one failing rank, at any stage of the shared step, makes every rank take the
@@ -1582,11 +1668,13 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +    return budget;
 +  };
 +  const bool build = !accepted->Mobility().identity;
++  bool gathered = false;  // The shared run's edge step gave decisions (no serial fallback).
 +  const auto prepare = [&](AtlasBudget& budget, const PreparationRanks* shared) {
 +    std::optional<MobilityEdgeDecisions> decided;
 +    if (shared && build) {
 +      const auto live = transfer_memory::Add(accepted->Geometry().ResidentBytes(), accepted->ResidentBytes());
 +      decided = SharedMobilityEdges(accepted->Geometry(), angle, budget, live, ceiling, *shared);
++      gathered = decided.has_value();
 +    }
 +    std::shared_ptr<BoundaryParameterState> policy;
 +    if (build) policy = accepted->WithMobilityPolicy(angle, roles, budget, ceiling, 0, std::move(decided));
@@ -1599,6 +1687,12 @@ diff -ruN a/UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp b/UnitT
 +  const auto middle = std::chrono::steady_clock::now();
 +  const auto shared = prepare(shared_budget, &ranks);
 +  const auto finished = std::chrono::steady_clock::now();
++  // Rev 6 (Codex PREP1 pass 5, blocker 3): on the supported shared runs (x86-64, 2 to 64 ranks) the M6 sidecar has a
++  // policy to build and the comparison must be of the gathered decisions, not of a serial fallback.
++  if (kPrep1Shares && ranks.Shared()) {
++    REQUIRE(build);
++    REQUIRE(gathered);
++  }
 +  CHECK(Prep1Observe(*shared, shared_budget) == Prep1Observe(*serial, serial_budget));
 +  if (ranks.rank == 0)
 +    std::cout << "PREP1_M6 ranks=" << ranks.size

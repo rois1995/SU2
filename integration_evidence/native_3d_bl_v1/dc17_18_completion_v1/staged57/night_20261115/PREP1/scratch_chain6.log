@@ -1,0 +1,197 @@
+manifest reviews/staged_code_scratch6.sha256 pinned: sha256 ace1212171b53ea51d370cd4fd6bc49d4b1e88c36a55ead4c5666a9529a9a67a
+08:23:03 PREFLIGHT load=1.13 1.44 1.02 MemAvailable: 55145728 kB
+the five replay inputs of both sensors match the D1 fixture digests
+expected meshes: today 3ef2a8ae6d40 cyl a667a6c1e267 (identity, no cyl rule)
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+08:23:08 start load=1.12 1.44 1.02 MemAvailable: 55197684 kB
+08:23:08 the 8 copied sources match the pinned manifest
+08:34:36 scratch build rc=0
+sources restored clean
+08:35:14 restore build start load=1.82 2.42 2.02 MemAvailable: 55293472 kB
+08:45:22 build-698 shas verified
+scratch test_driver cf6b135cab9ce3e05dcd19a5bfdab7590b79fe4f8fd34128baf9bde5564bc88d
+08:45:22 test 1 start n=1 [NativePrep1]  load=1.84 2.89 2.62 MemAvailable: 54055112 kB
+08:45:27 TEST n=1 [NativePrep1]  rc=0 All tests passed (61 assertions in 5 test cases)
+08:45:27 test 2 start n=m1 [NativePrep1MPI]  load=1.77 2.86 2.61 MemAvailable: 54164020 kB
+08:46:00 TEST n=m1 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (31 assertions in 8 test cases)
+08:46:00 test 3 start n=2 [NativePrep1MPI]  load=1.75 2.74 2.58 MemAvailable: 54828312 kB
+08:46:31 TEST n=2 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (40 assertions in 8 test cases)
+08:46:31 test 4 start n=4 [NativePrep1MPI]  load=1.96 2.70 2.57 MemAvailable: 55303600 kB
+08:46:59 TEST n=4 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (40 assertions in 8 test cases)
+08:46:59 test 5 start n=2 [.][NativePrep1M6] M6 load=2.94 2.87 2.63 MemAvailable: 55433576 kB
+08:47:54 TEST n=2 [.][NativePrep1M6] M6 rc=0 [1;32mAll tests passed[0m (6 assertions in 1 test case)
+[0mPREP1_M6 ranks=2 serial_s=28.2403 shared_s=20.4263 work=181938600 protected_edges=674 traces=674
+08:47:54 M6 MEMORY n=2 (limit 19073 MiB): {"limit_mib": 19073, "passed": true, "rank_peak_kib": {"0": 438128, "1": 438392}, "ranks": 2, "ranks_sum_kib": 876520, "ranks_sum_mib": 855.977, "unit_peak_bytes": 850534400, "unit_peak_mib": 811.133}
+08:47:54 test 6 start n=4 [.][NativePrep1M6] M6 load=7.50 4.19 3.10 MemAvailable: 55076312 kB
+08:48:48 TEST n=4 [.][NativePrep1M6] M6 rc=0 [1;32mAll tests passed[0m (6 assertions in 1 test case)
+[0mPREP1_M6 ranks=4 serial_s=28.5834 shared_s=18.047 work=181938600 protected_edges=674 traces=674
+08:48:48 M6 MEMORY n=4 (limit 19073 MiB): {"limit_mib": 19073, "passed": true, "rank_peak_kib": {"0": 438612, "1": 438600, "2": 438692, "3": 439052}, "ranks": 4, "ranks_sum_kib": 1754956, "ranks_sum_mib": 1713.824, "unit_peak_bytes": 1696215040, "unit_peak_mib": 1617.637}
+08:48:48 test 7 start n=1 [.][NativeFX2Memo]  load=10.05 5.45 3.59 MemAvailable: 54983812 kB
+08:48:49 TEST n=1 [.][NativeFX2Memo]  rc=0 All tests passed (121 assertions in 4 test cases)
+08:48:49 test 8 start n=1 [NativeLocalSurf1]  load=10.05 5.45 3.59 MemAvailable: 54990364 kB
+08:48:49 TEST n=1 [NativeLocalSurf1]  rc=0 All tests passed (364 assertions in 6 test cases)
+SURF1A_FIXTURE accept sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=5.1967e-05 refusals=-
+SURF1A_FIXTURE feature sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.509e-06 refusals=feature:1
+SURF1A_FIXTURE progress sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.676e-06 refusals=progress:1
+SURF1A_FIXTURE far sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=1.0234e-05 refusals=far:1
+SURF1A_FIXTURE entity sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=7.9e-06 refusals=entity:1
+SURF1A_FIXTURE bad sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=8.811e-06 refusals=bad:1
+SURF1A_FIXTURE contact sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=3 cells_after=3 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.000518297 refusals=contact:1
+SURF1A_FIXTURE remote_near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=1.8646e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_far sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=1.9339e-05 refusals=-
+SURF1A_FIXTURE remote_deep sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0.2 orientation_fans=0 seconds=1.6672e-05 refusals=-
+SURF1A_FIXTURE remote_deep near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0 orientation_fans=0 seconds=1.2471e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_high sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.2 drift_max=0 orientation_fans=0 seconds=1.1912e-05 refusals=height:1
+SURF1A_FIXTURE orientation sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=8.065e-06 refusals=orientation:1
+08:48:49 test 9 start n=2 [NativeLocalSurf1MPI]  load=10.05 5.45 3.59 MemAvailable: 55017880 kB
+08:48:49 TEST n=2 [NativeLocalSurf1MPI]  rc=0 [1;32mAll tests passed[0m (114 assertions in 1 test case)
+[0mSURF1A_FIXTURE mpi case=0 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=1 exchange_sent=2 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=7.3287e-05 refusals=-
+[0mSURF1A_FIXTURE mpi case=0 rank=1 probe_before=1 probe_after=0 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=1 exchange_sent=0 exchange_rows=2 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=1.1158e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=7.342e-06 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=1 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=7.25e-06 refusals=feature:1
+SURF1A_FIXTURE mpi case=2 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=2 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=4.1795e-05 refusals=-
+SURF1A_FIXTURE mpi case=2 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=0 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+08:48:49 test 10 start n=1 [NativeLocalCoreSurfaceA]  load=10.05 5.45 3.59 MemAvailable: 55034292 kB
+08:48:50 TEST n=1 [NativeLocalCoreSurfaceA]  rc=0 All tests passed (797 assertions in 4 test cases)
+08:48:50 test 11 start n=1 [NativeLocalCoreSurfaceB]  load=10.05 5.45 3.59 MemAvailable: 55043928 kB
+08:48:50 TEST n=1 [NativeLocalCoreSurfaceB]  rc=0 All tests passed (351 assertions in 7 test cases)
+08:48:50 test 12 start n=1 [NativeFineBeforeCleanup3D]  load=10.05 5.45 3.59 MemAvailable: 55049948 kB
+08:48:51 TEST n=1 [NativeFineBeforeCleanup3D]  rc=0 All tests passed (60 assertions in 2 test cases)
+08:48:51 test 13 start n=2 [NativeFineBeforeCleanup3D]  load=10.05 5.45 3.59 MemAvailable: 55041708 kB
+08:48:52 TEST n=2 [NativeFineBeforeCleanup3D]  rc=0 [1;32mAll tests passed[0m (671 assertions in 2 test cases)
+08:48:52 test 14 start n=1 [NativeMetricCleanupPhase3D]  load=10.20 5.56 3.64 MemAvailable: 55071148 kB
+08:48:53 TEST n=1 [NativeMetricCleanupPhase3D]  rc=0 All tests passed (76 assertions in 1 test case)
+08:48:53 test 15 start n=2 [NativeLocalPort1Split]  load=10.20 5.56 3.64 MemAvailable: 55089544 kB
+08:48:53 TEST n=2 [NativeLocalPort1Split]  rc=0 [1;32mAll tests passed[0m (149205 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=2 moved=192 long_marked=64
+PORT1A_FIXTURE splits ranks=2 closed_rings=127
+08:48:53 test 16 start n=4 [NativeLocalPort1Split]  load=10.20 5.56 3.64 MemAvailable: 55117916 kB
+08:48:54 TEST n=4 [NativeLocalPort1Split]  rc=0 [1;32mAll tests passed[0m (148971 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=4 moved=576 long_marked=192
+PORT1A_FIXTURE splits ranks=4 closed_rings=127
+08:48:54 test 17 start n=1 [NativeLocalPatch3D]  load=10.20 5.56 3.64 MemAvailable: 55130984 kB
+08:48:59 TEST n=1 [NativeLocalPatch3D]  rc=0 All tests passed (718 assertions in 8 test cases)
+QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00354075 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.0034929 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00353173 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00373208 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0
+QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00469908 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0
+08:48:59 test 18 start n=2 [NativeLocalPatch3DMPI]  load=10.19 5.63 3.67 MemAvailable: 55150860 kB
+08:49:00 TEST n=2 [NativeLocalPatch3DMPI]  rc=0 [1;32mAll tests passed[0m (129 assertions in 2 test cases)
+08:49:00 test 19 start n=2 [NativeLocalCore3DShift]  load=10.19 5.63 3.67 MemAvailable: 55114584 kB
+08:49:01 TEST n=2 [NativeLocalCore3DShift]  rc=0 [1;32mAll tests passed[0m (117514 assertions in 2 test cases)
+08:49:01 test 20 start n=4 [NativeLocalCore3DShift]  load=10.19 5.63 3.67 MemAvailable: 55127204 kB
+08:49:01 TEST n=4 [NativeLocalCore3DShift]  rc=0 [1;32mAll tests passed[0m (116982 assertions in 2 test cases)
+08:49:01 test 21 start n=2 [NativeLocalFocusShift]  load=10.19 5.63 3.67 MemAvailable: 55165816 kB
+08:49:01 TEST n=2 [NativeLocalFocusShift]  rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=2 moved=96
+08:49:01 test 22 start n=4 [NativeLocalFocusShift]  load=10.19 5.63 3.67 MemAvailable: 55160840 kB
+08:49:02 TEST n=4 [NativeLocalFocusShift]  rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=4 moved=96
+08:49:02 start ST1 load=9.93 5.65 3.69 MemAvailable: 55186784 kB
+08:54:38 ST1 {"accepted":true,"seconds":326.84830639799998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=12.41
+08:54:38 start SC1 load=12.41 8.09 5.22 MemAvailable: 54739808 kB
+SCRATCH FAILED: replay SC1 launch
+manifest reviews/staged_code_scratch6.sha256 pinned: sha256 ace1212171b53ea51d370cd4fd6bc49d4b1e88c36a55ead4c5666a9529a9a67a
+09:05:13 PREFLIGHT load=5.48 10.33 8.81 MemAvailable: 54418768 kB
+the five replay inputs of both sensors match the D1 fixture digests
+expected meshes: today 3ef2a8ae6d40 cyl a667a6c1e267 (identity, no cyl rule)
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+09:07:00 start load=3.64 8.22 8.21 MemAvailable: 54266844 kB
+09:07:01 the 8 copied sources match the pinned manifest
+09:18:32 scratch build rc=0
+sources restored clean
+09:19:10 restore build start load=1.77 3.42 5.58 MemAvailable: 54954292 kB
+09:29:33 build-698 shas verified
+scratch test_driver cf6b135cab9ce3e05dcd19a5bfdab7590b79fe4f8fd34128baf9bde5564bc88d
+09:29:33 test 1 start n=1 [NativePrep1]  load=3.88 3.61 4.62 MemAvailable: 53958616 kB
+09:29:39 TEST n=1 [NativePrep1]  rc=0 All tests passed (61 assertions in 5 test cases)
+09:29:39 test 2 start n=m1 [NativePrep1MPI]  load=4.29 3.70 4.64 MemAvailable: 54005924 kB
+09:30:12 TEST n=m1 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (31 assertions in 8 test cases)
+09:30:12 test 3 start n=2 [NativePrep1MPI]  load=8.34 4.72 4.95 MemAvailable: 54474996 kB
+09:30:44 TEST n=2 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (40 assertions in 8 test cases)
+09:30:44 test 4 start n=4 [NativePrep1MPI]  load=9.46 5.44 5.19 MemAvailable: 54773308 kB
+09:31:11 TEST n=4 [NativePrep1MPI]  rc=0 [1;32mAll tests passed[0m (40 assertions in 8 test cases)
+09:31:11 test 5 start n=2 [.][NativePrep1M6] M6 load=10.47 6.00 5.38 MemAvailable: 54794572 kB
+09:32:07 TEST n=2 [.][NativePrep1M6] M6 rc=0 [1;32mAll tests passed[0m (6 assertions in 1 test case)
+[0mPREP1_M6 ranks=2 serial_s=28.3924 shared_s=20.3605 work=181938600 protected_edges=674 traces=674
+09:32:07 M6 MEMORY n=2 (limit 19073 MiB): {"limit_mib": 19073, "passed": true, "rank_peak_kib": {"0": 438892, "1": 438268}, "ranks": 2, "ranks_sum_kib": 877160, "ranks_sum_mib": 856.602, "unit_peak_bytes": 850690048, "unit_peak_mib": 811.281}
+09:32:07 test 6 start n=4 [.][NativePrep1M6] M6 load=12.64 7.35 5.88 MemAvailable: 54709020 kB
+09:33:00 TEST n=4 [.][NativePrep1M6] M6 rc=0 [1;32mAll tests passed[0m (6 assertions in 1 test case)
+[0mPREP1_M6 ranks=4 serial_s=28.4952 shared_s=18.1838 work=181938600 protected_edges=674 traces=674
+09:33:00 M6 MEMORY n=4 (limit 19073 MiB): {"limit_mib": 19073, "passed": true, "rank_peak_kib": {"0": 438684, "1": 438264, "2": 438720, "3": 438736}, "ranks": 4, "ranks_sum_kib": 1754404, "ranks_sum_mib": 1713.285, "unit_peak_bytes": 1695936512, "unit_peak_mib": 1617.371}
+09:33:00 test 7 start n=1 [.][NativeFX2Memo]  load=7.49 6.80 5.77 MemAvailable: 54636180 kB
+09:33:01 TEST n=1 [.][NativeFX2Memo]  rc=0 All tests passed (121 assertions in 4 test cases)
+09:33:01 test 8 start n=1 [NativeLocalSurf1]  load=7.49 6.80 5.77 MemAvailable: 54655784 kB
+09:33:01 TEST n=1 [NativeLocalSurf1]  rc=0 All tests passed (364 assertions in 6 test cases)
+SURF1A_FIXTURE accept sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.0001593 refusals=-
+SURF1A_FIXTURE feature sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=1.8518e-05 refusals=feature:1
+SURF1A_FIXTURE progress sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=1.6184e-05 refusals=progress:1
+SURF1A_FIXTURE far sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.2604e-05 refusals=far:1
+SURF1A_FIXTURE entity sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.6854e-05 refusals=entity:1
+SURF1A_FIXTURE bad sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.8114e-05 refusals=bad:1
+SURF1A_FIXTURE contact sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=3 cells_after=3 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.00214281 refusals=contact:1
+SURF1A_FIXTURE remote_near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=9.6997e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_far sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=8.0437e-05 refusals=-
+SURF1A_FIXTURE remote_deep sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0.2 orientation_fans=0 seconds=6.9953e-05 refusals=-
+SURF1A_FIXTURE remote_deep near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0 orientation_fans=0 seconds=5.3576e-05 refusals=remote_gap:1
+SURF1A_FIXTURE remote_high sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.2 drift_max=0 orientation_fans=0 seconds=5.0047e-05 refusals=height:1
+SURF1A_FIXTURE orientation sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.2736e-05 refusals=orientation:1
+09:33:01 test 9 start n=2 [NativeLocalSurf1MPI]  load=7.49 6.80 5.77 MemAvailable: 54651176 kB
+09:33:02 TEST n=2 [NativeLocalSurf1MPI]  rc=0 [1;32mAll tests passed[0m (114 assertions in 1 test case)
+[0mSURF1A_FIXTURE mpi case=0 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=1 exchange_sent=2 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=0.000199507 refusals=-
+[0mSURF1A_FIXTURE mpi case=0 rank=1 probe_before=1 probe_after=0 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=1 exchange_sent=0 exchange_rows=2 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=4.4333e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=2.2103e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=1 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=2.1687e-05 refusals=feature:1
+SURF1A_FIXTURE mpi case=2 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=2 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=5.4036e-05 refusals=-
+SURF1A_FIXTURE mpi case=2 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=0 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+09:33:02 test 10 start n=1 [NativeLocalCoreSurfaceA]  load=7.49 6.80 5.77 MemAvailable: 54670732 kB
+09:33:02 TEST n=1 [NativeLocalCoreSurfaceA]  rc=0 All tests passed (797 assertions in 4 test cases)
+09:33:02 test 11 start n=1 [NativeLocalCoreSurfaceB]  load=6.89 6.69 5.74 MemAvailable: 54687196 kB
+09:33:03 TEST n=1 [NativeLocalCoreSurfaceB]  rc=0 All tests passed (351 assertions in 7 test cases)
+09:33:03 test 12 start n=1 [NativeFineBeforeCleanup3D]  load=6.89 6.69 5.74 MemAvailable: 54692632 kB
+09:33:03 TEST n=1 [NativeFineBeforeCleanup3D]  rc=0 All tests passed (60 assertions in 2 test cases)
+09:33:03 test 13 start n=2 [NativeFineBeforeCleanup3D]  load=6.89 6.69 5.74 MemAvailable: 54703732 kB
+09:33:05 TEST n=2 [NativeFineBeforeCleanup3D]  rc=0 [1;32mAll tests passed[0m (671 assertions in 2 test cases)
+09:33:05 test 14 start n=1 [NativeMetricCleanupPhase3D]  load=6.89 6.69 5.74 MemAvailable: 54728712 kB
+09:33:05 TEST n=1 [NativeMetricCleanupPhase3D]  rc=0 All tests passed (76 assertions in 1 test case)
+09:33:05 test 15 start n=2 [NativeLocalPort1Split]  load=6.89 6.69 5.74 MemAvailable: 54747180 kB
+09:33:06 TEST n=2 [NativeLocalPort1Split]  rc=0 [1;32mAll tests passed[0m (149205 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=2 moved=192 long_marked=64
+PORT1A_FIXTURE splits ranks=2 closed_rings=127
+09:33:06 test 16 start n=4 [NativeLocalPort1Split]  load=6.89 6.69 5.74 MemAvailable: 54741752 kB
+09:33:06 TEST n=4 [NativeLocalPort1Split]  rc=0 [1;32mAll tests passed[0m (148971 assertions in 2 test cases)
+[0mPORT1A_FIXTURE focus ranks=4 moved=576 long_marked=192
+PORT1A_FIXTURE splits ranks=4 closed_rings=127
+09:33:06 test 17 start n=1 [NativeLocalPatch3D]  load=6.89 6.69 5.74 MemAvailable: 54785436 kB
+09:33:11 TEST n=1 [NativeLocalPatch3D]  rc=0 All tests passed (718 assertions in 8 test cases)
+QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00340919 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00340604 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00374597 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00340139 debt_accepted=0 far_faces=0 far_refused=0
+QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0
+QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00390417 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0
+09:33:11 test 18 start n=2 [NativeLocalPatch3DMPI]  load=6.42 6.59 5.72 MemAvailable: 54788980 kB
+09:33:12 TEST n=2 [NativeLocalPatch3DMPI]  rc=0 [1;32mAll tests passed[0m (129 assertions in 2 test cases)
+09:33:12 test 19 start n=2 [NativeLocalCore3DShift]  load=6.14 6.53 5.70 MemAvailable: 54795336 kB
+09:33:13 TEST n=2 [NativeLocalCore3DShift]  rc=0 [1;32mAll tests passed[0m (117282 assertions in 2 test cases)
+09:33:13 test 20 start n=4 [NativeLocalCore3DShift]  load=6.14 6.53 5.70 MemAvailable: 54803780 kB
+09:33:13 TEST n=4 [NativeLocalCore3DShift]  rc=0 [1;32mAll tests passed[0m (116160 assertions in 2 test cases)
+09:33:13 test 21 start n=2 [NativeLocalFocusShift]  load=6.14 6.53 5.70 MemAvailable: 54806040 kB
+09:33:14 TEST n=2 [NativeLocalFocusShift]  rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=2 moved=96
+09:33:14 test 22 start n=4 [NativeLocalFocusShift]  load=6.14 6.53 5.70 MemAvailable: 54813608 kB
+09:33:14 TEST n=4 [NativeLocalFocusShift]  rc=0 [1;32mAll tests passed[0m (43788 assertions in 2 test cases)
+[0mQC1_FIXTURE focus ranks=4 moved=96
+09:33:14 start ST1 load=6.14 6.53 5.70 MemAvailable: 54839344 kB
+09:38:43 ST1 {"accepted":true,"seconds":320.88880678500004,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.66
+09:38:43 start SC1 load=7.66 7.48 6.37 MemAvailable: 53826484 kB
+09:45:51 SC1 {"accepted":true,"seconds":417.91305936600003,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=9.38
+09:45:53 prep identity ST1: identical; preparation seconds rank 0 (PREP1 vs SURF1A): communication 11.03/7.68, geometry_preparation 13.74/13.23, mobility_policy 2.45/16.44
+09:45:55 prep identity SC1: identical; preparation seconds rank 0 (PREP1 vs SURF1A): communication 12.06/8.57, geometry_preparation 13.91/13.29, mobility_policy 2.45/16.63
+SCRATCH PASSED today 3ef2a8ae6d40 cyl a667a6c1e267 preparation identity ST1 and SC1 against SURF1A; M6 memory {'2': (856.602, 811.281), '4': (1713.285, 1617.371)}

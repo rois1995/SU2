@@ -182,6 +182,8 @@ for spec in "1 [NativePrep1]" "m1 [NativePrep1MPI]" "2 [NativePrep1MPI]" "4 [Nat
     exports+=(-x SU2_NATIVE_PREP1_REFERENCE -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD)
   fi
   memory=
+  # R1 (Codex PREP1 pass 5, blocker 4): the host load and the available memory just before each test launch.
+  echo "$(date '+%T') test $test_no start n=$n $tag ${m6:-} $(host)"
   if [ "$n" = 1 ]; then
     out=$(capped su2-prep1-s-test$test_no env "${env_args[@]}" timeout 3600 $DRIVER "$tag" 2>&1); trc=$?
   elif [ "${m6:-}" = M6 ]; then

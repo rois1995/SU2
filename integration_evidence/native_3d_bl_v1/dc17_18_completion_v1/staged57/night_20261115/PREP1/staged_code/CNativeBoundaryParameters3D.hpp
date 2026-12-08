@@ -16,9 +16,11 @@ class Directory;
  * contiguous block of the policy edges; the blocks are gathered in rank order and every rank assembles the same
  * decisions as the serial loop. The default (one rank) is the serial preparation. */
 struct PreparationRanks {
+  /*! The supported scope of the shared preparation (PREP1 rev 6): up to 64 ranks. More ranks prepare alone. */
+  static constexpr int kMaxSharedRanks = 64;
   CPassiveComm::Communicator comm{};
   int rank = 0, size = 1;
-  bool Shared() const { return size > 1; }
+  bool Shared() const { return size > 1 && size <= kMaxSharedRanks; }
   /*! The contiguous block [first, last) of n items that this rank works on. */
   std::pair<size_t, size_t> Block(size_t n) const {
     return {n * size_t(rank) / size_t(size), n * size_t(rank + 1) / size_t(size)};
@@ -54,6 +56,9 @@ enum class PreparationFault { None = 0, EdgeBlock, EdgeBuffers, EdgeAssembly };
 /*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
  * production path calls this; the default matches nothing. */
 void InjectPreparationFault(PreparationFault point, int rank);
+/*! Tests only: the shared payload goes in rounds of `words` words (0: the default of 64 KiB); every rank must set the
+ * same value. No production path calls this. */
+void SetPreparationChunkWords(size_t words);
 /*! Count of policy constructions in this process that were answered from the policy memo (tests only; no decision
  * reads it). */
 size_t MobilityPolicyReplays();

@@ -403,13 +403,27 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
 // (Codex PREP1 pass 1, blockers 1 and 2):
 //   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
 //      exception, std::bad_alloc included) is not ready; then every rank works alone;
-//   2. readiness election: each rank admits the transport buffers (its record, the send and receive slots of every
-//      rank, the decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN
-//      reduction of the outcome. Then the payload: one MAX reduction over fixed slots (each rank writes its record into
-//      its own slot, zeros elsewhere), which allocates nothing in this code;
+//   2. readiness election: each rank admits the transport buffers (its live record, the send chunk, the receive chunk
+//      and the temporary that MPI allocates inside one reduction of a chunk, the gathered slots of every rank, the
+//      decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN reduction
+//      of the outcome. Then the payload: MAX reductions over fixed slots (each rank writes its record into its own
+//      slot, zeros elsewhere), in rounds of at most one chunk (Codex PREP1 pass 5, blocker 2). The round count follows
+//      from the slot size of the size election, so every rank runs the same rounds; the rounds allocate nothing in
+//      this code;
 //   3. outcome election: each rank decodes and checks every record; one MIN reduction of the outcome.
 // Only a step that every rank completed is used; otherwise every rank runs the serial body, which gives the serial
 // result, failure and accounting. Every reduction is communication.
+
+// The payload of the shared step goes in rounds of at most this many words (64 KiB): the temporary that MPI allocates
+// inside a reduction (Open MPI's recursive doubling holds one buffer of the message size) is then bounded by one chunk,
+// which the readiness election admits (Codex PREP1 pass 5, blocker 2).
+constexpr size_t kPayloadChunkWords = (size_t(64) << 10) / sizeof(uint64_t);
+// Tests only (SetPreparationChunkWords): a smaller chunk, so that a small fixture runs several rounds; 0 = the default.
+std::atomic<size_t> chunk_words_override{0};
+size_t PayloadChunkWords() {
+  const size_t words = chunk_words_override.load();
+  return words ? words : kPayloadChunkWords;
+}
 
 // Tests only (InjectPreparationFault): the point and the rank where a test makes the shared preparation fail. No
 // production path sets them; the default (None) never matches.
@@ -482,6 +496,40 @@ bool AllRanks(bool ready, const PreparationRanks& ranks) {
   return agreed != 0;
 }
 
+// Writes the words [first, first + count) of the slot image of a record into `out` (zeroed by the caller): word 0 is
+// the record's byte count, the next words hold its bytes (the last one zero-padded).
+void CopySlotWords(const RecordWriter& record, size_t first, size_t count, uint64_t* out) {
+  const uint64_t header = record.bytes.size();
+  const size_t begin = first * sizeof(uint64_t), end = (first + count) * sizeof(uint64_t);
+  char* destination = reinterpret_cast<char*>(out);
+  if (begin < sizeof(header))
+    std::memcpy(destination, reinterpret_cast<const char*>(&header) + begin, std::min(end, sizeof(header)) - begin);
+  const size_t body_begin = std::max(begin, sizeof(header));
+  const size_t body_end = std::min(end, sizeof(header) + record.bytes.size());
+  if (body_begin < body_end)
+    std::memcpy(destination + (body_begin - begin), record.bytes.data() + (body_begin - sizeof(header)),
+                body_end - body_begin);
+}
+
+// The payload: every rank's record lands in its slot of gathered.words on every rank, in rounds of `chunk` words. Each
+// round reduces the words [first, first + count) of all slots; this rank contributes the part of its own slot that the
+// round covers, zeros elsewhere. Every rank runs the same rounds (the slot size is the agreed one). One communication
+// scope for all rounds.
+void ReduceSlotsInRounds(const RecordWriter& mine, size_t own_words, std::vector<uint64_t>& send,
+                         std::vector<uint64_t>& receive, Gathered& gathered, const PreparationRanks& ranks) {
+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+  const size_t total = gathered.words.size(), chunk = send.size();
+  const size_t own_first = size_t(ranks.rank) * gathered.slot, own_end = own_first + own_words;
+  for (size_t first = 0; first < total; first += chunk) {
+    const size_t count = std::min(chunk, total - first);
+    std::fill(send.begin(), send.begin() + count, 0);
+    const size_t lo = std::max(first, own_first), hi = std::min(first + count, own_end);
+    if (lo < hi) CopySlotWords(mine, lo - own_first, hi - lo, send.data() + (lo - first));
+    CPassiveComm::Allreduce(send.data(), receive.data(), count, CPassiveComm::Op::MAX, ranks.comm);
+    std::copy(receive.begin(), receive.begin() + count, gathered.words.begin() + first);
+  }
+}
+
 // Stages 1 and 2 and the payload. mine: this rank's record (nullptr: its block failed); decoded: the storage that
 // decoding this record allocates; admit(bytes): this rank's budget window takes `bytes` more. Empty on every rank, or
 // the records of every rank on every rank. Admit is a callable (a template, so that passing it allocates nothing
@@ -502,30 +550,27 @@ std::optional<Gathered> ExchangeRecords(const RecordWriter* mine, size_t decoded
   Gathered gathered;
   gathered.slot = UINT64_MAX - agreed[1];
   gathered.decoded_bound = UINT64_MAX - agreed[2];
-  std::vector<uint64_t> send;
+  std::vector<uint64_t> send, receive;
   bool ready = false;
   try {
     const size_t total = Mul(gathered.slot, size_t(ranks.size));
-    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(total, 2 * sizeof(uint64_t)),
-                                 Mul(gathered.decoded_bound, size_t(ranks.size)));
-    ready = total <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX && admit(transport);
+    const size_t chunk = std::min(total, PayloadChunkWords());
+    // The live record, the send, receive and MPI chunks, the gathered slots and the decoded storage of every record.
+    const size_t transport = Add(Mul(own_words, sizeof(uint64_t)), Mul(chunk, 3 * sizeof(uint64_t)),
+                                 Mul(total, sizeof(uint64_t)), Mul(gathered.decoded_bound, size_t(ranks.size)));
+    ready = total != SIZE_MAX && chunk <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX &&
+            admit(transport);
     if (ready) {
       Fault(buffers, ranks);
-      send.assign(total, 0);
+      send.assign(chunk, 0);
+      receive.assign(chunk, 0);
       gathered.words.assign(total, 0);
-      uint64_t* slot = send.data() + size_t(ranks.rank) * gathered.slot;
-      slot[0] = mine->bytes.size();
-      if (!mine->bytes.empty()) std::memcpy(slot + 1, mine->bytes.data(), mine->bytes.size());
     }
   } catch (...) {
     ready = false;
   }
   if (!AllRanks(ready, ranks)) return std::nullopt;
-  {
-    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
-    CPassiveComm::Allreduce(send.data(), gathered.words.data(), gathered.words.size(), CPassiveComm::Op::MAX,
-                            ranks.comm);
-  }
+  ReduceSlotsInRounds(*mine, own_words, send, receive, gathered, ranks);
   return std::optional<Gathered>(std::move(gathered));  // A move: nothing may throw between two elections.
 }
 
@@ -587,6 +632,8 @@ void InjectPreparationFault(PreparationFault point, int rank) {
   injected_rank.store(rank);
   injected_point.store(int(point));
 }
+
+void SetPreparationChunkWords(size_t words) { chunk_words_override.store(words); }
 
 uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
   SU2NativeGeometry::PreparationDigest digest;

@@ -17,7 +17,10 @@ build-698 relaunch here):
        probe also disables patches; ZR2 2.3 inserts NO).
 Gate for each pair:
 both accepted, the same output mesh bytes (frozen_geometry_accepted.su2 and its .native_ref when present), every rank
-row identical under CO1's strict comparator (compare_rows_strict.py), and no QC1, PORT1A or SURF1A row in either run
+row identical under CO1's strict comparator (compare_rows_strict.py) with the PREP1 report rule (rev 6, Codex PREP1
+pass 5, blocker 1; PREP1_PLAN.md 2.3: the calls and seconds of the `communication` timer rows of phase `preparation` are
+a report, every other field stays exact), the `Native3D curved mobility:` lines of every rank equal (setup_work
+included), and no QC1, PORT1A or SURF1A row in either run
 (no NATIVE3D_LOCAL_PATCH, NATIVE3D_LOCAL_FOCUS, NATIVE3D_LOCAL_PORT1, NATIVE3D_LOCAL_SURF1 row). Resumable: a finished
 replay folder is reused after its checks. Output: controls/build699/no_identity.json (all five pairs).
 
@@ -213,14 +216,109 @@ def check_case(case, driver_sha, compare_rows):
             'evidence': {path: hashlib.sha256(data).hexdigest() for path, data in evidence.items()}}
 
 
+# (Codex PREP1 pass 5, blocker 1) PREP1 adds collectives in the preparation phase (the agreement and the elections of
+# the shared edge step; PREP1_PLAN.md 2.3): the calls and seconds of the `communication` timer rows of phase
+# `preparation` are a report. The rows keep their place and every other field of them and of every other row is exact.
+REPORT_PHASE, REPORT_OPERATION = 'preparation', 'communication'
+REPORT_FIELDS = ('calls', 'inclusive_call_seconds', 'exclusive_seconds')
+
+
+def split_report(rows):
+    """The parsed rows of one stream with the report fields removed from the preparation communication timer rows, and
+    those fields (with the row's boundary) in stream order."""
+    kept, report = [], []
+    for row in rows:
+        fields = row['fields']
+        if (row['tag'] == 'NATIVE3D_TIMER' and fields.get('phase') == REPORT_PHASE
+                and fields.get('operation') == REPORT_OPERATION):
+            report.append({key: fields.get(key) for key in ('boundary', *REPORT_FIELDS)})
+            row = {**row, 'fields': {key: value for key, value in fields.items() if key not in REPORT_FIELDS}}
+        kept.append(row)
+    return kept, report
+
+
+PREP_IDENTITY = []  # prep_identity.py, loaded by path on first use
+
+
+def mobility_lines(path):
+    """The `Native3D curved mobility:` lines of one stream (prep_identity.mobility_of_stream, read by path)."""
+    if not PREP_IDENTITY:
+        PREP_IDENTITY.append(load('prep1_identity_lines', HERE / 'prep_identity.py'))
+    return PREP_IDENTITY[0].mobility_of_stream(path)
+
+
+def compare_streams_prep1(compare_rows, label, old_streams, new_streams):
+    """compare_rows.compare_streams with the PREP1 report rule: the same row-by-row comparison (compare_rank) of every
+    rank, after split_report on both sides; the mobility lines of every rank must be equal. The report fields are
+    returned beside the decision."""
+    assert sorted(old_streams) == sorted(new_streams) == list(compare_rows.RANKS), (sorted(old_streams),
+                                                                                    sorted(new_streams))
+    result = {'label': label, 'reference': {r: str(p) for r, p in old_streams.items()},
+              'candidate': {r: str(p) for r, p in new_streams.items()}, 'ranks': {}, 'report': {},
+              'first_difference': None, 'differences': 0}
+    for rank in sorted(old_streams):
+        old_rows, old_report = split_report(compare_rows.parse_stream(old_streams[rank], rank))
+        new_rows, new_report = split_report(compare_rows.parse_stream(new_streams[rank], rank))
+        failures = compare_rows.compare_rank(rank, old_rows, new_rows)
+        old_lines, new_lines = mobility_lines(old_streams[rank]), mobility_lines(new_streams[rank])
+        if old_lines != new_lines:
+            failures.append({'rank': rank, 'mobility_lines': [old_lines, new_lines]})
+        result['ranks'][rank] = {'rows': [len(old_rows), len(new_rows)], 'differences': len(failures)}
+        result['report'][rank] = {'reference': old_report, 'candidate': new_report}
+        result['differences'] += len(failures)
+        if failures and result['first_difference'] is None:
+            result['first_difference'] = failures[0]
+    result['identical'] = result['first_difference'] is None
+    return result
+
+
+def report_rule_self_check(compare_rows, case):
+    """(Codex PREP1 pass 5, blocker 1) The report rule on edited copies of the six streams of `case`: +6 calls on every
+    preparation communication row pass (and fail under the plain strict comparator); a changed setup_work, a changed
+    preparation import call count or +6 construction communication calls fail. setup_work is not in a NATIVE3D row:
+    the plain comparator does not see it, the mobility-line check of the rule does."""
+    streams = compare_rows.rank_streams(case)
+    prep_comm = re.compile(r'(phase=preparation operation=communication calls=)(\d+)')
+    # name: (edit of one rank's text, verdict with the rule, verdict of the plain strict comparator)
+    edits = {
+        'plus6': (lambda rank, text: prep_comm.sub(lambda m: m[1] + str(int(m[2]) + 6), text), True, False),
+        'setup_work': (lambda rank, text: re.sub(r'(setup_work=)(\d+)', lambda m: m[1] + str(int(m[2]) + 1), text)
+                       if rank == 0 else text, False, True),
+        'import': (lambda rank, text: re.sub(r'(phase=preparation operation=import calls=)(\d+)',
+                                             lambda m: m[1] + str(int(m[2]) + 1), text, count=1), False, False),
+        'construction': (lambda rank, text: re.sub(r'(phase=construction operation=communication calls=)(\d+)',
+                                                   lambda m: m[1] + str(int(m[2]) + 6), text), False, False),
+    }
+    with tempfile.TemporaryDirectory(prefix='prep1-report-') as temp:
+        for name, (edit, passes, plain_passes) in edits.items():
+            edited = {}
+            for rank, path in streams.items():
+                text = path.read_text(errors='replace')
+                target = Path(temp) / name / f'rank.{rank}' / 'stdout'
+                target.parent.mkdir(parents=True)
+                target.write_text(edit(rank, text))
+                edited[rank] = target
+            assert any(edited[r].read_text() != streams[r].read_text(errors='replace') for r in streams), name
+            result = compare_streams_prep1(compare_rows, name, streams, edited)
+            assert result['identical'] == passes, (name, result['first_difference'])
+            plain = compare_rows.compare_streams(name, streams, edited)
+            assert plain['identical'] == plain_passes, name
+            if name == 'plus6':
+                for rank in streams:
+                    old, new = (result['report'][rank][side] for side in ('reference', 'candidate'))
+                    assert old and [int(r['calls']) + 6 for r in old] == [int(r['calls']) for r in new], rank
+    return sorted(edits)
+
+
 def compare(name, first, second, compare_rows):
     a, b = check_case(*first, compare_rows), check_case(*second, compare_rows)
     streams_a, streams_b = compare_rows.rank_streams(first[0]), compare_rows.rank_streams(second[0])
     # The comparator reads exactly the streams that were checked and pinned.
     assert sorted(map(str, streams_a.values())) == sorted(a['streams']), first[0]
     assert sorted(map(str, streams_b.values())) == sorted(b['streams']), second[0]
-    rows = compare_rows.compare_streams(f'{name}, build {A_LABEL} vs {LABEL}', streams_a, streams_b)
-    record = {'A': a, 'B': b, 'rows': {key: rows.get(key) for key in ('identical', 'first_difference', 'differences')},
+    rows = compare_streams_prep1(compare_rows, f'{name}, build {A_LABEL} vs {LABEL}', streams_a, streams_b)
+    record = {'A': a, 'B': b, 'rows': {key: rows.get(key) for key in ('identical', 'first_difference', 'differences',
+                                                                      'report')},
               'same_outputs': OUTPUTS[0] in a['outputs'] and a['outputs'] == b['outputs'] and a['inputs'] == b['inputs'],
               'no_patch_rows': not a['patch_or_focus_rows'] and not b['patch_or_focus_rows']}
     record['passed'] = bool(record['rows']['identical'] and record['same_outputs'] and record['no_patch_rows'])
@@ -257,6 +355,19 @@ def self_check():
     other = compare_rows.compare_streams('FAB4A vs FAB2B', compare_rows.rank_streams(q / 'run_FAB4A'),
                                          compare_rows.rank_streams(q / 'run_FAB2B'))
     assert same['identical'] and not other['identical'], (same.get('first_difference'), other.get('first_difference'))
+    # (Codex PREP1 pass 5, blocker 1) The PREP1 report rule: the same decisions on these pairs, then the edited copies.
+    assert compare_streams_prep1(compare_rows, 'FAB2B vs FAB3B', compare_rows.rank_streams(q / 'run_FAB2B'),
+                                 compare_rows.rank_streams(q / 'run_FAB3B'))['identical']
+    assert not compare_streams_prep1(compare_rows, 'FAB4A vs FAB2B', compare_rows.rank_streams(q / 'run_FAB4A'),
+                                     compare_rows.rank_streams(q / 'run_FAB2B'))['identical']
+    edits = report_rule_self_check(compare_rows, q / 'run_FAB2B')
+    # Where present (not committed): the PREP1 value A/B pair, build 698 vs the scratch-5 code on ST1 (same inputs).
+    ab = (HERE / 'run_V1A', HERE / 'run_V2B')
+    ab_checked = all((case / 'rank_output').is_dir() for case in ab)
+    if ab_checked:
+        pair = [compare_rows.rank_streams(case) for case in ab]
+        assert compare_streams_prep1(compare_rows, 'V1A vs V2B', *pair)['identical']
+        assert not compare_rows.compare_streams('V1A vs V2B', *pair)['identical']
     # The replay meshes are not committed (17 MB): their digests are sealed in identity_selfcheck.json and re-derived
     # when the meshes exist (Codex QC1 pass 9, blocker 4).
     meshes = json.loads(SELFCHECK_MESHES.read_text())['meshes']
@@ -306,6 +417,8 @@ def self_check():
     for name, case in reused.items():
         streams = sorted(case.glob('rank_output/*/rank.*/stdout'))
         assert not any(QC1_ROWS.search(path.read_text(errors='replace')) for path in streams), case
+    print(f'PREP1 report rule: edited FAB2B copies {edits} decide as planned (plus6 passes, the others fail); '
+          f'value pair V1A/V2B {"identical with the rule, different without" if ab_checked else "absent (not checked)"}')
     print('PREP1 identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes '
           f'agree; the QC1 / PORT1A / SURF1A row detector finds the patch rows, the PORT1 row and the SURF1 row; sealed '
           f'inputs hold; {len(PAIRS)} pairs: {sorted(PAIRS)}; the build-698 side reuses '
