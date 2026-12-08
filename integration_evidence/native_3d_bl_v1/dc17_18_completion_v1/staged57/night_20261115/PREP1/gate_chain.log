@@ -1,0 +1,235 @@
+2026-12-08 15:12:23 PREFLIGHT (unit prep1-gate.service)
+2026-12-08 15:12:28 archived the build-698 test driver as /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_surf1a_698
+2026-12-08 15:12:30 DRY build_fp3.py 699 --check
+PREP1 build699 inputs authenticated: base fd2dcfc2db (fd2dcfc2db; HEAD^ is d61ff5305e), baseline build698 (ecf24bbce5), 8 changed files, 2491 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114; binary users now: 0.
+2026-12-08 15:12:30 DRY staged.py --self-check
+staged table self-check passed: 8 files (CNativeAffineReference.hpp, CNativeBoundaryParameters3D.hpp, CNativeAffineReference.cpp, CNativeBoundaryParameters3D.cpp, CNativeRemesher3D.cpp, CNativeReferenceIO3D.cpp, NativeRemeshRun.inc, CNativeAffineReference_tests.cpp); duplicate, foreign root, one-column and empty tables refused. Manifests: the review (9 rows under integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1) and scratch (8 bare names) formats normalize to the same rows; 15 malformed manifests refused.
+2026-12-08 15:12:30 DRY prep_identity.py --self-check
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+2026-12-08 15:12:31 DRY run_fixtures.py --self-check
+prep1        /driver [NativePrep1]
+prep1_mpi1   mpirun --bind-to none -n 1 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_m6_2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_2/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+prep1_m6_4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_4/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+fx2_memo     /driver [.][NativeFX2Memo]
+surf1        /driver [NativeLocalSurf1]
+surf1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalSurf1MPI]
+surfaceA     /driver [NativeLocalCoreSurfaceA]
+surfaceB     /driver [NativeLocalCoreSurfaceB]
+serial       /driver [NativeLocalPatch3D]
+patch_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPatch3DMPI]
+shift2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+shift4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+focus2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+focus4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+port1a2      mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+port1a4      mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+ord1         /driver [NativeFineBeforeCleanup3D]
+ord1_mpi2    mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeFineBeforeCleanup3D]
+M6 memory decision: 8 synthetic cases (pass, limit, rank sum over, unit peak over, missing / extra / unreadable files refused).
+run_fixtures self-check passed: 21 runs; M6 env exported; -n 1 under mpirun; no leaked variable; the 2 M6 runs capped with the 19073 MiB memory gate.
+2026-12-08 15:12:31 DRY run_controls_runtime.py --self-check
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/run_controls_runtime.py", line 215, in <module>
+    self_check()
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/run_controls_runtime.py", line 119, in self_check
+    runtime_pins.self_check()
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/runtime_pins.py", line 130, in self_check
+    new = verify()
+          ^^^^^^^^
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/runtime_pins.py", line 84, in verify
+    raise RuntimeError(f'runtime dependency changed after {RECORD}: {stale}')
+RuntimeError: runtime dependency changed after /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/runtime_20261204/change_record.json: ['/usr/lib/x86_64-linux-gnu/libicudata.so.74.2', '/usr/lib/x86_64-linux-gnu/libicuuc.so.74.2']
+2026-12-08 15:12:32 PREFLIGHT FAILED: run_controls_runtime.py --self-check
+2026-12-08 15:16:59 PREFLIGHT (unit prep1-gate.service)
+2026-12-08 15:17:04 DRY build_fp3.py 699 --check
+PREP1 build699 inputs authenticated: base fd2dcfc2db (fd2dcfc2db; HEAD^ is 75bfb994fc), baseline build698 (ecf24bbce5), 8 changed files, 2491 pins, 3 workers in /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114; binary users now: 0.
+2026-12-08 15:17:04 DRY staged.py --self-check
+staged table self-check passed: 8 files (CNativeAffineReference.hpp, CNativeBoundaryParameters3D.hpp, CNativeAffineReference.cpp, CNativeBoundaryParameters3D.cpp, CNativeRemesher3D.cpp, CNativeReferenceIO3D.cpp, NativeRemeshRun.inc, CNativeAffineReference_tests.cpp); duplicate, foreign root, one-column and empty tables refused. Manifests: the review (9 rows under integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1) and scratch (8 bare names) formats normalize to the same rows; 15 malformed manifests refused.
+2026-12-08 15:17:05 DRY prep_identity.py --self-check
+prep identity self-check passed: stamped / glued synthetic streams compare identical; setup_work (a), mobility calls (b) and hand-over geometry_bad (c) differences fail; a seconds change is a report only; a missing operation, hand-over row, setup_work field or stream refuses. Sealed references: verified (ST1, SC1 against scratch_result.json 377c79b3a95e).
+2026-12-08 15:17:05 DRY run_fixtures.py --self-check
+prep1        /driver [NativePrep1]
+prep1_mpi1   mpirun --bind-to none -n 1 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_m6_2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_2/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+prep1_m6_4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_4/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+fx2_memo     /driver [.][NativeFX2Memo]
+surf1        /driver [NativeLocalSurf1]
+surf1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalSurf1MPI]
+surfaceA     /driver [NativeLocalCoreSurfaceA]
+surfaceB     /driver [NativeLocalCoreSurfaceB]
+serial       /driver [NativeLocalPatch3D]
+patch_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPatch3DMPI]
+shift2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+shift4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+focus2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+focus4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+port1a2      mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+port1a4      mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+ord1         /driver [NativeFineBeforeCleanup3D]
+ord1_mpi2    mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeFineBeforeCleanup3D]
+M6 memory decision: 8 synthetic cases (pass, limit, rank sum over, unit peak over, missing / extra / unreadable files refused).
+run_fixtures self-check passed: 21 runs; M6 env exported; -n 1 under mpirun; no leaked variable; the 2 M6 runs capped with the 19073 MiB memory gate.
+2026-12-08 15:17:05 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/runtime_20261208/loaded_runtime_pins.json (193 pins, all hold now; change record 6d838b65c3e0).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+PREP1 scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order PREP1_PLAN.md, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-08 15:17:07 DRY run_full.py 699 --self-check
+PREP1 mesh_output gate self-check (by event, marker NATIVE3D_PARTITION, tuple ('event', 'rank', 'boundary', 'calls')): equal rows (other seconds) pass; event-2 row moved into event 1, missing event-2 row, missing event-1 row, calls=2, extra row on rank 0, extra row on rank 3, missing event marker on rank 2, missing stream fail.
+PREP1 mesh_output gate baseline SURF1A S1: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+PREP1 mesh_output gate baseline SURF1A S2: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+PREP1 mesh_output gate baseline SURF1A OFF: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+PREP1 mesh_output gate baseline SURF1A CORE: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/runtime_20261208/loaded_runtime_pins.json (193 pins, all hold now; change record 6d838b65c3e0).
+PREP1 OFF / CORE: FP2-P3 references authenticated; legacy derivations and generated controllers / restart wrappers checked without starting a solver.
+PREP1 S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+PREP1 report rows on SURF1A S1 (against itself): mesh_output mobility_policy rank 0 [('1', '17.473122296'), ('1', '17.436752926')]; preparation communication rows per rank {'0': 10, '1': 10, '2': 10, '3': 10, '4': 10, '5': 10}.
+PREP1 report rows on SURF1A S2 (against itself): mesh_output mobility_policy rank 0 [('1', '17.512867201000002'), ('1', '17.450450665000002')]; preparation communication rows per rank {'0': 10, '1': 10, '2': 10, '3': 10, '4': 10, '5': 10}.
+PREP1 identity gate: SURF1A S reference (6 files) equals the SURF1A S1 / S2 runs; event-1 rule checked on the SURF1A times (fall 0 s: OPEN; fall 20 s: in range).
+stream seal check passed (sealed; changed, removed, unpinned, five-stream and missing records refused)
+Schedule gate: ZR2 S1 (no closure) fails on all 12 rank-events; the synthetic QC1 sequence passes, 6 broken ones fail; with the PORT1A and SURF1A rows the synthetic stream still passes (event 1/2: PORT1 rows 6, split_tried 42, split_done 18, focus long_marked 60; SURF1 rows 6, tried 36, flipped 24, long 42 -> 18); the QC1 build-696 S1 run passes on every rank-event: yes; the PORT1A build-697 S1 run (PORT1 rows, no SURF1 row) passes: yes. fixedstorage gate: ZR2 S1 108 summary rows in 6 streams, all 4120.
+PREP1 scratch replay ST1 (report): port1_rows=6; split_tried=31; split_done=31; left_physical=0; left_border=0; left_blocked=0; left_refused=0; spoke=0; positivity=0; split_other=0; focus_long_marked=90; surf1_rows=6; sweeps=0; tried=0; flipped=0; refused=0; unresolved_before=0; unresolved_after=0; long_before=0; long_after=0; cells_before=370718; cells_after=370718; seconds_max=0.0147398; refusals={}; surf1_passes=['6']; missing_fields=0
+PREP1 scratch replay SC1 (report): port1_rows=6; split_tried=2704; split_done=1409; left_physical=20; left_border=26; left_blocked=324; left_refused=520; spoke=1295; positivity=0; split_other=0; focus_long_marked=373; surf1_rows=6; sweeps=7; tried=37; flipped=17; refused=20; unresolved_before=52; unresolved_after=30; long_before=37; long_after=20; cells_before=519766; cells_after=519766; seconds_max=0.112972; refusals={'progress': 3, 'topology': 3, 'entity': 3, 'bad': 3, 'remote_gap': 8}; surf1_passes=['6']; missing_fields=0
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; ZR2 (build 693, S reference before QC1): S1 [501.1, 145.9], S2 [507.5, 145.5]; CO2 (build 695, same files as ZR2): S1 [567.9, 161.6], S2 [459.7, 120.8]; QC1 (build 696, S reference before PORT1A): S1 [452.4, 139.8], S2 [487.0, 184.1]; PORT1A (build 697, S reference before SURF1A): S1 [346.4, 120.2], S2 [345.9, 120.8]; SURF1A (build 698, S reference in force): S1 [342.2, 118.5], S2 [341.8, 118.6]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+2026-12-08 15:17:20 DRY check_prefix_identity.py --self-check
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+mobility rule self-check: identical lines pass, a line after the cutoff is a report; extra line inside the cutoff, missing line, another setup_work, another field, a line on rank 3 fail.
+G2: build692 and build693 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build692 and build693 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+G2: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build697 and build698 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+G2: PREP1 rule on build697 / build698: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']
+GQ: build697 and build698 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 0, 3: 1, 4: 0, 5: 0}.
+GQ: PREP1 rule on build697 / build698: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']
+SURF1A record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/prefix_identity.json: passed against PORT1A build 697; build 698 is the PREP1 reference.
+2026-12-08 15:17:23 DRY check_no_identity.py --self-check
+PREP1 report rule: edited FAB2B copies ['construction', 'import', 'plus6', 'setup_work'] decide as planned (plus6 passes, the others fail); value pair V1A/V2B identical with the rule, different without
+PREP1 identity self-check: comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B; output meshes agree; the QC1 / PORT1A / SURF1A row detector finds the patch rows, the PORT1 row and the SURF1 row; sealed inputs hold; 5 pairs: ['NO', 'PRB2', 'PRB3', 'PRB4', 'WOFF']; the build-698 side reuses run_NO698, run_WOFF698, run_PRB2698, run_PRB3698, run_PRB4698 (digests equal to no_identity.json of SURF1A, no QC1 / PORT1A / SURF1A row).
+2026-12-08 15:17:31 DRY record_identity.py --self-check
+record_identity self-check passed: SURF1A S reference (6 files, equal to its S1 / S2); 11 required rows, all refused without receipts; record text carries the SURF1A hashes.
+record_identity mesh_output by event (Codex PREP1 pass 2, blocker 4): a passed record on matching streams is accepted; record missing, record not passed, tuple without event, event-2 row moved into event 1, event-2 row missing, calls=2 are refused.
+2026-12-08 15:17:33 START su2-prep1-build699: python3 -B build_fp3.py 699 load=1.70 1.54 1.04 MemAvailable: 55038080 kB
+Running as unit: su2-prep1-build699.service; invocation ID: 98b58c48a7384800adc911ca3ff6efe2
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 11min 3.718s
+CPU time consumed: 27min 47.224s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-08 15:28:36 END su2-prep1-build699 rc=0
+2026-12-08 15:28:36 START su2-prep1-fixtures699: python3 -B run_fixtures.py 699 load=1.91 2.88 2.21 MemAvailable: 53996680 kB
+Running as unit: su2-prep1-fixtures699.service; invocation ID: 8c3007b6b4fa4224b9ee2c3a274e3050
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 4min 9.385s
+CPU time consumed: 3min 46.315s
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-08 15:32:46 END su2-prep1-fixtures699 rc=0
+2026-12-08 15:32:46 START su2-prep1-serial699: python3 -B check_serial_fixtures.py 699 load=3.02 2.80 2.31 MemAvailable: 55128980 kB
+Running as unit: su2-prep1-serial699.service; invocation ID: 363658c63aed4770a84fca0c3403950d
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 13.938s
+CPU time consumed: 11.682s
+Memory peak: 292.0K
+Memory swap peak: 0B
+2026-12-08 15:33:00 END su2-prep1-serial699 rc=0
+2026-12-08 15:33:00 START su2-prep1-scoped699: python3 -B run_controls_runtime.py 699 load=2.64 2.73 2.30 MemAvailable: 54520272 kB
+Running as unit: su2-prep1-scoped699.service; invocation ID: 37ac3b8e9607437eb0e01956dde2fba9
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 48min 49.274s
+CPU time consumed: 1h 57min 30.695s
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-08 16:21:49 END su2-prep1-scoped699 rc=0
+2026-12-08 16:21:49 START su2-prep1-prefix699: python3 -B check_prefix_identity.py 699 load=1.15 1.21 1.86 MemAvailable: 54701020 kB
+Running as unit: su2-prep1-prefix699.service; invocation ID: 40b99b779f0f4d7faf90b65f8fd45cf2
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 680ms
+CPU time consumed: 681ms
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-08 16:21:50 END su2-prep1-prefix699 rc=0
+2026-12-08 16:21:50 START su2-prep1-noid699: python3 -B check_no_identity.py 699 load=1.15 1.21 1.86 MemAvailable: 54686740 kB
+Running as unit: su2-prep1-noid699.service; invocation ID: 14dcf77b53194c6c911971c1e649141f
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 32min 4.846s
+CPU time consumed: 30.845s
+Memory peak: 256.0K
+Memory swap peak: 0B
+2026-12-08 16:53:55 END su2-prep1-noid699 rc=0
+2026-12-08 16:53:55 START su2-prep1-g5off-699: python3 -B run_full.py 699 OFF load=6.27 6.21 5.70 MemAvailable: 54730676 kB
+Running as unit: su2-prep1-g5off-699.service; invocation ID: 108a01849c3c451580287eda9aa0f4b4
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 40min 52.771s
+CPU time consumed: 3h 45min 21.403s
+Memory peak: 292.0K
+Memory swap peak: 0B
+2026-12-08 17:34:48 END su2-prep1-g5off-699 rc=0
+2026-12-08 17:34:48 START su2-prep1-g5core-699: python3 -B run_full.py 699 CORE load=3.77 5.47 5.97 MemAvailable: 54462916 kB
+Running as unit: su2-prep1-g5core-699.service; invocation ID: d83ad73337e64ca8b98ece8e22890a72
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 31min 27.744s
+CPU time consumed: 2h 53min 53.308s
+Memory peak: 328.0K
+Memory swap peak: 0B
+2026-12-08 18:06:15 END su2-prep1-g5core-699 rc=0
+2026-12-08 18:06:15 START su2-prep1-g5s1-699: python3 -B run_full.py 699 S1 load=4.85 5.85 6.16 MemAvailable: 54461808 kB
+Running as unit: su2-prep1-g5s1-699.service; invocation ID: ba57dc31bd1e428998e364fefbdbbb31
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 11min 45.744s
+CPU time consumed: 1h 2min 17.415s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-08 18:18:01 END su2-prep1-g5s1-699 rc=0
+2026-12-08 18:18:01 START su2-prep1-g5s2-699: python3 -B run_full.py 699 S2 load=4.60 5.87 6.16 MemAvailable: 54536240 kB
+Running as unit: su2-prep1-g5s2-699.service; invocation ID: bf779da5d24f4339b3f0e222fe4e8402
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 11min 40.171s
+CPU time consumed: 1h 1min 20.341s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-08 18:29:41 END su2-prep1-g5s2-699 rc=0
+2026-12-08 18:29:41 time rule (report) S1: {'kind': 'report (PREP1 time rule; not a gate)', 'part': 'S1', 'this_run_event1_seconds': 358.35844664599995, 'surf1a_event1_seconds': 342.240028216, 'fall_seconds': -16.118, 'expected_fall_seconds': [15.0, 25.0], 'status': 'OPEN for the user'}
+2026-12-08 18:29:41 time rule (report) S2: {'kind': 'report (PREP1 time rule; not a gate)', 'part': 'S2', 'this_run_event1_seconds': 346.206433804, 'surf1a_event1_seconds': 341.771504505, 'fall_seconds': -4.435, 'expected_fall_seconds': [15.0, 25.0], 'status': 'OPEN for the user'}
+2026-12-08 18:29:41 START su2-prep1-cl14-699: python3 -B run_cl14.py launch load=4.36 5.64 5.98 MemAvailable: 54554288 kB
+Running as unit: su2-prep1-cl14-699.service; invocation ID: 505317a1ed1e4924bfab112bd589d09e
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 51min 50.413s
+CPU time consumed: 5h 8min 26.802s
+Memory peak: 256.0K
+Memory swap peak: 0B
+2026-12-08 19:21:32 END su2-prep1-cl14-699 rc=0
+2026-12-08 19:22:12 CL14 (report, not a gate) launch rc=0 finish rc=0: Report only: payloads equal to CL13: True; QC1 schedule on every rank and event: True.
+ok  focused tests: passed, test driver 699, PREP1 runs present (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/fixtures.json)
+ok  serial fixture identity: passed, driver 699 (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/serial_fixtures.json)
+ok  scoped standing set: passed, fingerprints, pins (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/step1_scoped.json)
+ok  ZR2 2.3 census: no violation (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/zr2_patch_key_census.json)
+ok  G2/GQ prefix identity: passed against SURF1A 698, pins, mobility line identical (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/prefix_identity.json)
+ok  unchanged-path identity: 5 pairs, driver 699 (A: SURF1A build-698 replays), saved cases unchanged (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/no_identity.json)
+ok  G5 OFF: passed, part OFF, fingerprints, pins, sealed streams, six files equal to FP2-P3 OFF, mesh_output rows by event equal SURF1A (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/G5/build699/OFF/case_summary.json)
+ok  G5 CORE: passed, part CORE, fingerprints, pins, sealed streams, six files equal to FP2-P3 CORE, mesh_output rows by event equal SURF1A (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/G5/build699/CORE/case_summary.json)
+ok  G5 S1: passed, part S1, fingerprints, pins, payload files, six files equal to SURF1A S, mesh_output rows by event equal SURF1A (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/G5/build699/S1/case_summary.json)
+ok  G5 S2: passed, part S2, fingerprints, pins, payload files, six files equal to SURF1A S, mesh_output rows by event equal SURF1A (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/G5/build699/S2/case_summary.json)
+ok  G5 S1 / S2 distinct runs: two runs, equal files (/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/G5/build699)
+PREP1 identity RECORDED: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/accepted_reference.json (payload hashes = SURF1A S reference, build 699).
+2026-12-08 19:22:35 CHAIN DONE rc=0

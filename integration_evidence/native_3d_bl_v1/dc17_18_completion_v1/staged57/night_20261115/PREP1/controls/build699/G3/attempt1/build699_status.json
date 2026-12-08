@@ -1,0 +1,46 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 699,
+  "exit_code": 0,
+  "base": "fd2dcfc2db",
+  "baseline_build": 698,
+  "source_commit": "17fffbd6fe9c822d7d278070a3d6e44d96a9cfb2",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/adaptation/CNativeAffineReference.hpp",
+    "Common/include/adaptation/CNativeBoundaryParameters3D.hpp",
+    "Common/src/adaptation/CNativeAffineReference.cpp",
+    "Common/src/adaptation/CNativeBoundaryParameters3D.cpp",
+    "Common/src/adaptation/CNativeReferenceIO3D.cpp",
+    "Common/src/adaptation/CNativeRemesher3D.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp"
+  ],
+  "source_pins_sha256": "2a6cb7bec9c61c514763721c17e40104ba34357dee65290b604b7764b9ca64ae",
+  "production_diff_sha256": "11cef64e683cf2fa5a6a301df7d4211a8ccd82e6fdf0128b8c87f7ca0923eda4",
+  "graph_before": {
+    "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
+    "compile_commands.json": "58c43c440772e5f09c7432b41182d173d688897e21f08f0f58ba916c2c72ad03"
+  },
+  "graph_after": {
+    "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
+    "compile_commands.json": "58c43c440772e5f09c7432b41182d173d688897e21f08f0f58ba916c2c72ad03"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "7c23785eca918ae400857aef7853fcea892a0cdbf42cc3dad4ec4d9db8696e85",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "71397067032633d7566e7ec2cc8a246746be4f98a04e0a0353ab4d13de6efb97",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 1029429,
+      "start_ticks": 32027957
+    },
+    "returncode": 0,
+    "elapsed_seconds": 643.4349582195282,
+    "terminal": true
+  },
+  "completed_build": true
+}

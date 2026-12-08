@@ -1,0 +1,450 @@
+{
+ "build": 699,
+ "reference_build": 698,
+ "comparator": "SURF1A/compare_rows_strict.py --prefix with the N22 part C report fields removed, plus the rank-0 mobility line",
+ "clock_fields": 85,
+ "report_fields": [
+  "collective_calls",
+  "collective_seconds",
+  "election_calls",
+  "election_seconds",
+  "nested_tracked_collectives",
+  "nested_tracked_worker",
+  "tracked_calls",
+  "tracked_collective_call_seconds",
+  "tracked_collective_seconds",
+  "tracked_worker_calls",
+  "communication timer calls and *seconds"
+ ],
+ "gates": {
+  "G2": {
+   "identical": true,
+   "first_difference": null,
+   "ranks": {
+    "0": {
+     "rows": [
+      53,
+      53
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "1": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "2": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "3": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "4": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "5": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    }
+   },
+   "differences": 0,
+   "report_only": {
+    "0": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      33,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "3.0938710449999984",
+        "inclusive_call_seconds": "4.3045211909999992"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.1804718330000021",
+        "inclusive_call_seconds": "7.6228697080000014"
+       }
+      }
+     ]
+    },
+    "1": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "7.1371669000000013",
+        "inclusive_call_seconds": "8.3612610310000015"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "8.2314710220000027",
+        "inclusive_call_seconds": "9.6930210450000001"
+       }
+      }
+     ]
+    },
+    "2": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "6.1322180800000003",
+        "inclusive_call_seconds": "7.3738041970000001"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "8.8634303760000073",
+        "inclusive_call_seconds": "10.339121977000007"
+       }
+      }
+     ]
+    },
+    "3": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "5.9262916530000016",
+        "inclusive_call_seconds": "7.196091234999999"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.6688475359999995",
+        "inclusive_call_seconds": "8.1801683489999988"
+       }
+      }
+     ]
+    },
+    "4": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "11.011400558",
+        "inclusive_call_seconds": "12.201881933999999"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "14.349845190000005",
+        "inclusive_call_seconds": "15.770742685000004"
+       }
+      }
+     ]
+    },
+    "5": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "4.6069923380000004",
+        "inclusive_call_seconds": "5.9720419299999996"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "7.5826406570000024",
+        "inclusive_call_seconds": "9.1585996620000039"
+       }
+      }
+     ]
+    }
+   },
+   "mobility": {
+    "reference": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "candidate": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "other_ranks": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0
+    },
+    "cutoff_lines": [
+     308,
+     308
+    ],
+    "after_cutoff_report": [
+     0,
+     0
+    ],
+    "identical": true
+   }
+  },
+  "GQ": {
+   "identical": true,
+   "first_difference": null,
+   "ranks": {
+    "0": {
+     "rows": [
+      513,
+      512
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "1": {
+     "rows": [
+      493,
+      493
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "2": {
+     "rows": [
+      494,
+      493
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "3": {
+     "rows": [
+      494,
+      493
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "4": {
+     "rows": [
+      494,
+      493
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "5": {
+     "rows": [
+      495,
+      495
+     ],
+     "tail_report": [],
+     "differences": 0
+    }
+   },
+   "differences": 0,
+   "report_only": {
+    "0": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      33,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "3.081026912",
+        "inclusive_call_seconds": "4.3036817799999989"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.040446044000003",
+        "inclusive_call_seconds": "7.4997428650000018"
+       }
+      }
+     ]
+    },
+    "1": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "7.228601438000001",
+        "inclusive_call_seconds": "8.4755291959999983"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "8.0420714450000013",
+        "inclusive_call_seconds": "9.4968495500000003"
+       }
+      }
+     ]
+    },
+    "2": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "6.1578348610000004",
+        "inclusive_call_seconds": "7.402559762000001"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "9.1409391770000052",
+        "inclusive_call_seconds": "10.617285191000002"
+       }
+      }
+     ]
+    },
+    "3": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "5.9418474329999986",
+        "inclusive_call_seconds": "7.2321945169999999"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.417673007000003",
+        "inclusive_call_seconds": "7.8984637540000033"
+       }
+      }
+     ]
+    },
+    "4": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "11.066131494",
+        "inclusive_call_seconds": "12.283152043000001"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "13.867093276000002",
+        "inclusive_call_seconds": "15.267236161000003"
+       }
+      }
+     ]
+    },
+    "5": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "253",
+        "exclusive_seconds": "4.6564315520000026",
+        "inclusive_call_seconds": "6.0262193620000035"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "7.5988170380000017",
+        "inclusive_call_seconds": "9.2262846670000016"
+       }
+      }
+     ]
+    }
+   },
+   "mobility": {
+    "reference": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "candidate": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "other_ranks": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0
+    },
+    "cutoff_lines": [
+     767,
+     767
+    ],
+    "after_cutoff_report": [
+     0,
+     0
+    ],
+    "identical": true
+   }
+  }
+ },
+ "pins": {
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.0/stdout": "fee5a7c8cf4e9e62c274cf5ed5f0382d697c1308855d46b228ebfc3c5151ece0",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.1/stdout": "8ab791994547aec1f179928b96e79709bc68d1468ef02f4a725d805f1c5a1257",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.2/stdout": "a341270f1519d1886f64dca676401f773f59c5a42f4bea8d495bfcea92326072",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.3/stdout": "bd6df449a2d80450d8c54464024c381418b271e08c974ffc8828971509c580ca",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.4/stdout": "31098b2891aa8bf403079401890f4dfb9e0fe62749927f649cc5807ba82c8ebf",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/attempt1/cases/G2/rank_output/1/rank.5/stdout": "f266bc4ced034ea7e4b02e14b63fdb6adc269101254aa2089e4d4f1443d98f6b",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/G2/case_summary.json": "5f538545246503d04951032f13ecb22fb8ef90ccd85db24e0fc4bb742fb70c85",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.0/stdout": "ef02b2beda4c40b813d281621b4322efcc26932a4fa377cbd6ce25c24d06c017",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.1/stdout": "c9083f0d824faeaafe45b36ff12378511dbab521c7a4b87a489a7f731dc97036",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.2/stdout": "4ddbfa516dfd776be4b8fe2d93b7ceaa5c2c99fd6ee37a9f4355bc6c06f2de6b",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.3/stdout": "a9443d4592af994f54883796fc07fae73381df54c73b0f6270f18816ef8ea544",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.4/stdout": "16461e2a646245defe7134f9d2400d5bcf8cbfddb1f8688c109ebcde29b9854f",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/attempt1/cases/G2/rank_output/1/rank.5/stdout": "eea911d603325de34cefc84825b199c95e369f7721d829055a66ed05320f030d",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/G2/case_summary.json": "06b6083a5fbd7be8b5e793040d30016aac0869ec206b2b4b9c4368024de99e64",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.0/stdout": "71a27e0bc6997f13a112814f176040de948369204394a21d1fcb058c3a2adafb",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.1/stdout": "9491ab22ff462734e7a9672a243bae5887a61673a38e0f36eaddd21db45c0302",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.2/stdout": "70a98d345c4f9aa0e74475c3c80bd0ccc4d739c83a6210cc37109399cc9435ca",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.3/stdout": "c6357803749668ba1c8f77de902b6a6e0ce8e18ca57b3ee11e3513fb25ef9591",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.4/stdout": "1a84e113d1a1e10498fd6d9584412f9c0d8409e39d5d455cfb23724c17428e76",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/attempt1/cases/GQ/rank_output/1/rank.5/stdout": "94a4564b47b7c3046328bdb448052f54d5983f6752508529661fab328ee2b9e4",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SURF1A/controls/build698/GQ/case_summary.json": "89972d5a93e060bef08ab14b5e5cacd1e305e70341fdcf1d58594b9b1c655d1a",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.0/stdout": "adb4bde9761b8dd2163566aced3b812c5f5a7b51dff9d2d4be6ac2371dde7a43",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.1/stdout": "1152aff030348ed6fdccdded833accd897793d341ca2f3230e7c71f66c1ab92d",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.2/stdout": "1beb4be5b1aa0a2c91d26d0263669550f4ef777c99f4f1ec27d1eaea78005424",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.3/stdout": "674fd73d8c8a27500fc4fb8f481e5687b2e0abb3bfa1f6f3c4f11715dbd29455",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.4/stdout": "43c0e4805b7d67f6bbf84debbc0fc2231d9ff6b84cbcef7e7d5144171ef3dd7d",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/attempt1/cases/GQ/rank_output/1/rank.5/stdout": "5fcf52c48d54f7fa011199d9391af5864763404a688d81d2b25f9b0bb0146d34",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/GQ/case_summary.json": "14df42a3ed7f77c4e02b03fb1b9f012b06961910439344c11a1d22e0ef344417"
+ },
+ "passed": true
+}

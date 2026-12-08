@@ -3289,3 +3289,9 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   release_steps.sh 7: baseline receipts fd2dcfc2db, production d61ff5305e, evidence e7ed2264fe, pushed.
   Gate chain (unit prep1-gate) stopped in its preflight: the unattended upgrade of 2026-12-08 06:41 replaced libicu74
   (runtime pin check). Next: new runtime manifest (QC1 precedent), then the gate chain again.
+
+- 2026-12-08 19:22 PREP1 gate chain build 699 PASSED (rc=0; after the runtime pin rebinding 17fffbd6fe): build, fixtures,
+  serial fixture identity, scoped safeguards, prefix identity, unchanged-path identity, G5 OFF, CORE, S1, S2 (two runs,
+  equal files = SURF1A S reference); PREP1/accepted_reference.json recorded. CL14 report: payloads equal to CL13.
+  Time rule (report): S1 event 1 358.4 s vs SURF1A 342.2 s, S2 346.2 vs 341.8 (other days; OPEN for the user).
+  Next: back-to-back A/B 698 vs 699 (unit prep1-ab, ab_prep1.sh, about 60 min).
