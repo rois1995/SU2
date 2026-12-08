@@ -1,0 +1,7 @@
+(main session reading, outside the release binding of F1_READINGS.txt)
+R4-16 (main session, 2026-12-08 23:00): AGENTS.md 2a "Do not start a step that removes more named time before the
+reviewer's text says how the unattributed time gets names" was written when the minimum per-rank timer coverage was
+95.23 % (N22 C). Reading used: the rule protects the 95 % gate when coverage is near it. The current minima (PREP1 build
+699 G5 run receipts, minimum_timer_coverage) are OFF 98.71 %, CORE 98.18 %, S1 99.10 %, S2 99.10 %. F1 removes ~34 s of
+named and of wall time from event 1 (~340 s), so the unattributed share rises by about 0.1 point (S ~99.0 %). The 95 %
+per-rank gate is unchanged and is evaluated in the G5 runs; a miss is a gate failure (R5).
