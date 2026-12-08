@@ -305,7 +305,8 @@ struct RemeshRun {
       PrepareTolerances(pending->state, transfer_memory::Add(retained, CertificateBytes()));
     try {
       PrepareMobility(config, pending->state, control.memory_ceiling,
-                      transfer_memory::Add(retained, CertificateBytes(), ToleranceBytes()), active_marker_tolerance);
+                      transfer_memory::Add(retained, CertificateBytes(), ToleranceBytes()), active_marker_tolerance,
+                      PreparationRanks{parent.comm, parent.rank, parent.size});
     } catch (const std::exception& e) {
       failure.Set(2, 0, e.what());
     }
@@ -348,7 +349,8 @@ struct RemeshRun {
     PrepareTolerances(pending->state, imported_bytes);
     try {
       PrepareMobility(config, pending->state, control.memory_ceiling,
-                      transfer_memory::Add(imported_bytes, ToleranceBytes()), active_marker_tolerance);
+                      transfer_memory::Add(imported_bytes, ToleranceBytes()), active_marker_tolerance,
+                      PreparationRanks{parent.comm, parent.rank, parent.size});
     } catch (const std::exception& e) {
       failure.Set(2, 0, e.what());
     }

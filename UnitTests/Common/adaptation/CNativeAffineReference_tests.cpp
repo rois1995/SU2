@@ -22,6 +22,10 @@
 #include <set>
 #include <map>
 #include <vector>
+#include <algorithm>
+#include <cctype>
+#include <iostream>
+#include <optional>
 using namespace SU2NativeGeometry;
 namespace {
 AffineAuthority Authority(unsigned dimension) {
@@ -843,6 +847,7 @@ ExactRatio GeometryRatio(double x,AtlasBudget& budget) {
 }
 struct CurvedAtlasFixture {
   std::vector<SU2Native3D::Facet> facets;
+  std::shared_ptr<const SU2Native3D::PlanarReference> definition;
   std::shared_ptr<MappedFacetReference> geometry;
   explicit CurvedAtlasFixture(double height=0,double bulge=.03,size_t cache_bytes=SIZE_MAX) {
     using namespace SU2Native3D;auto cube=ComponentCube(false);const Node middle{8,{.5,.5,height}};
@@ -858,7 +863,8 @@ struct CurvedAtlasFixture {
       for(unsigned q=0;q<10;++q){long double x=0,y=0,z=0;for(unsigned k=0;k<3;++k){x+=powers[q][k]*(long double)f.v[k].p.x;y+=powers[q][k]*(long double)f.v[k].p.y;z+=powers[q][k]*(long double)f.v[k].p.z;}net[q]={double(x/3),double(y/3),double(z/3)};}
       if(f.id<4)net[9].z-=bulge;
     }
-    geometry=std::make_shared<MappedFacetReference>(std::make_shared<PlanarReference>(facets),errors,29,SIZE_MAX,false,controls,cache_bytes);
+    definition = std::make_shared<PlanarReference>(facets);
+    geometry = std::make_shared<MappedFacetReference>(definition, errors, 29, SIZE_MAX, false, controls, cache_bytes);
   }
   FaceCoverage Cover(Id facet,AtlasBudget& budget)const {
     std::array<SurfaceBinding,3> binding;for(unsigned k=0;k<3;++k)binding[k]=geometry->Vertex(facets.at(facet).v[k].id);
@@ -3355,4 +3361,496 @@ TEST_CASE("FP2-P2 witness child errors cover a curved analytic graph in both dir
     p.z = P1ModelHeight(p.x, p.y);
     CHECK(std::any_of(children.begin(), children.end(), [p](const auto* child) { return P1CoveredFromAbove(p, *child); }));
   });
+}
+
+// PREP1: shared policy edge loop, shared trace resolve and face checks, and the policy reuse of the output validation.
+namespace {
+using SU2Native3D::BoundaryParameterState;
+using SU2Native3D::PreparationRanks;
+
+struct Prep1State {
+  CurvedAtlasFixture fixture;
+  std::shared_ptr<BoundaryParameterState> state;
+  std::map<int, int> roles;
+  Prep1State() {
+    using namespace SU2Native3D;
+    BoundaryPoints points;
+    std::vector<SurfaceFace> skin;
+    for (const auto& f : fixture.facets) {
+      skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+      roles.emplace(f.marker, 2);
+      for (auto n : f.v) points.emplace(n.id, BoundaryPoint{n, fixture.geometry->Vertex(n.id)});
+    }
+    state = std::make_shared<BoundaryParameterState>(fixture.geometry, points, skin);
+  }
+};
+
+// The whole observable result of a preparation: payload, snapshot, atlas bytes, facet-face index, modeled resident
+// bytes (capacities included: they enter every later storage admission) and budget.
+struct Prep1Result {
+  std::vector<char> payload, snapshot, atlas;
+  std::vector<std::pair<SU2Native3D::Id, SU2Native3D::Face>> facet_faces;
+  size_t resident = 0, work = 0, peak = 0;
+  bool operator==(const Prep1Result& other) const {
+    return payload == other.payload && snapshot == other.snapshot && atlas == other.atlas &&
+           facet_faces == other.facet_faces && resident == other.resident && work == other.work && peak == other.peak;
+  }
+};
+Prep1Result Prep1Observe(const BoundaryParameterState& state, const AtlasBudget& budget) {
+  Prep1Result result;
+  result.payload = state.Payload();
+  result.snapshot = state.Snapshot();
+  result.atlas = SU2Native3D::EncodeBoundaryAtlas(state.Coverage(), state.Mobility());
+  // With entity geometry every facet of a surface entity maps to the entity key, so many facets return the SAME
+  // range. Copy each key's range once: copying it per facet made the copy facets x faces long (M6: tens of GB).
+  std::set<SU2Native3D::Id> copied;
+  for (const auto& row : state.Geometry().Reference().Facets()) {
+    const auto range = state.FacesOnOriginalFacet(row.first);
+    if (range.first == range.second || !copied.insert(range.first->first).second) continue;
+    for (auto it = range.first; it != range.second; ++it) result.facet_faces.push_back(*it);
+  }
+  result.resident = state.ResidentBytes();
+  result.work = budget.work;
+  result.peak = budget.peak_bytes;
+  return result;
+}
+
+// Decisions of all edges, decided in `parts` contiguous blocks as the ranks would, concatenated in order.
+MobilityEdgeDecisions Prep1Blocks(const MappedFacetReference& geometry, double angle, int parts) {
+  MobilityEdgeDecisions all;
+  for (int r = 0; r < parts; ++r) {
+    const PreparationRanks owner{{}, r, parts};
+    const auto block = owner.Block(geometry.MobilityEdgeCount());
+    const auto part = geometry.DecideMobilityEdges(angle, block.first, block.second);
+    REQUIRE_FALSE(part.failed);
+    all.protect.insert(all.protect.end(), part.protect.begin(), part.protect.end());
+    all.units.insert(all.units.end(), part.units.begin(), part.units.end());
+  }
+  return all;
+}
+PreparationRanks Prep1World() {
+  const auto comm = SU2_MPI::GetComm();
+  return {comm, CPassiveComm::Rank(comm), CPassiveComm::Size(comm)};
+}
+// The shared edge decisions of the fixture, with the window of WithMobilityPolicy(caller 0, ceiling SIZE_MAX).
+std::optional<MobilityEdgeDecisions> Prep1Edges(const Prep1State& fixture, const AtlasBudget& budget,
+                                                const PreparationRanks& ranks) {
+  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
+  return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, SIZE_MAX, ranks);
+}
+// The inputs of the agreement for this fixture (roles of the fixture, no marker tolerance table).
+SU2Native3D::PreparationInputs Prep1Inputs(const Prep1State& fixture, double angle, double tolerance) {
+  return SU2Native3D::PreparationInputsOf(*fixture.fixture.geometry, angle, tolerance, fixture.roles, nullptr);
+}
+// The ranks agree to share only where the floating-point environment is complete (x86-64; Codex PREP1 pass 2,
+// blocker 3); the same condition as the production switch.
+#if defined(__x86_64__) && defined(__SSE2__) && (defined(__GNUC__) || defined(__clang__))
+constexpr bool kPrep1Shares = true;
+#else
+constexpr bool kPrep1Shares = false;
+#endif
+// The policy memo answers only where the environment is complete (the same switch).
+constexpr size_t kPrep1Memo = kPrep1Shares ? 1 : 0;
+// The x87 control word (precision and rounding control of `long double`), where the platform has one.
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+constexpr bool kPrep1X87 = true;
+unsigned short Prep1X87() {
+  unsigned short word = 0;
+  __asm__ __volatile__("fnstcw %0" : "=m"(word));
+  return word;
+}
+void Prep1SetX87(unsigned short word) { __asm__ __volatile__("fldcw %0" ::"m"(word)); }
+#else
+constexpr bool kPrep1X87 = false;
+unsigned short Prep1X87() { return 0; }
+void Prep1SetX87(unsigned short) {}
+#endif
+// The x87 control word with 53-bit (double) precision instead of the current precision control.
+unsigned short Prep1DoublePrecision(unsigned short word) { return (unsigned short)((word & ~0x0300u) | 0x0200u); }
+}  // namespace
+
+TEST_CASE("PREP1 replayed edge decisions give the serial policy, work and failures", "[NativePrep1]") {
+  Prep1State fixture;
+  auto serial_budget = GeometryAtlasBudget();
+  const auto serial = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
+  const auto expected = Prep1Observe(*serial, serial_budget);
+  REQUIRE(fixture.fixture.geometry->MobilityEdgeCount() > 4);
+  for (const int parts : {1, 2, 3, 4, 7}) {
+    INFO("parts=" << parts);
+    const auto decided = Prep1Blocks(*fixture.fixture.geometry, 60, parts);
+    REQUIRE(decided.protect.size() == fixture.fixture.geometry->MobilityEdgeCount());
+    auto budget = GeometryAtlasBudget();
+    const auto replayed = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, decided);
+    CHECK(Prep1Observe(*replayed, budget) == expected);
+  }
+  const auto decided = Prep1Blocks(*fixture.fixture.geometry, 60, 3);
+  // Work exhaustion stops the replay at the same charge and with the same reason as the serial loop.
+  const size_t full = serial_budget.work - GeometryAtlasBudget().work;
+  for (const size_t short_by : {size_t(1), full / 2}) {
+    auto serial_short = GeometryAtlasBudget();
+    serial_short.maximum_work = serial_short.work + full - short_by;
+    auto replay_short = serial_short;
+    MobilityPolicy a, b;
+    std::string serial_reason, replay_reason;
+    CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, a, serial_short, serial_reason));
+    CHECK_FALSE(
+        fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, b, replay_short, replay_reason, &decided));
+    CHECK(replay_reason == serial_reason);
+    CHECK(replay_short.work == serial_short.work);
+    CHECK(replay_short.work_exhausted == serial_short.work_exhausted);
+  }
+  // A recorded failure is thrown at its edge after its own charges.
+  auto failing = decided;
+  const size_t at = failing.protect.size() / 2;
+  size_t before = 0;
+  for (size_t e = 0; e < at; ++e) before += failing.units[e];
+  failing.protect.resize(at);
+  failing.units.resize(at);
+  failing.failed = true;
+  failing.failed_units = 2;
+  failing.message = "PREP1 recorded edge failure.";
+  auto budget = GeometryAtlasBudget();
+  const size_t start = budget.work;
+  MobilityPolicy policy;
+  std::string reason;
+  CHECK_FALSE(fixture.fixture.geometry->BuildMobilityPolicy(60, fixture.roles, policy, budget, reason, &failing));
+  CHECK(reason == failing.message);
+  CHECK(budget.work - start == before + 2);
+}
+
+// Rev 6 (PREP1_PLAN.md, supported scope): more than 64 ranks prepare alone; nothing is communicated for them.
+TEST_CASE("PREP1 more than 64 ranks prepare alone", "[NativePrep1]") {
+  using SU2Native3D::PreparationRanks;
+  CHECK_FALSE(PreparationRanks{{}, 0, 1}.Shared());
+  CHECK(PreparationRanks{{}, 0, 2}.Shared());
+  CHECK(PreparationRanks{{}, 63, 64}.Shared());
+  CHECK_FALSE(PreparationRanks{{}, 0, 65}.Shared());
+  CHECK_FALSE(PreparationRanks{{}, 255, 256}.Shared());
+  // Not shared: the proposal is returned without a collective (the serial path of PrepareMobility).
+  Prep1State fixture;
+  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, .1), PreparationRanks{{}, 0, 65}) == 2);
+}
+
+TEST_CASE("PREP1 policy inputs compare bitwise", "[NativePrep1]") {
+  CurvedAtlasFixture first, same, other(0, .031);
+  CHECK(first.geometry->SameMobilityInputs(*first.geometry));
+  CHECK(first.geometry->SameMobilityInputs(*same.geometry));
+  CHECK_FALSE(first.geometry->SameMobilityInputs(*other.geometry));
+}
+
+TEST_CASE("PREP1 the output validation decode reuses the recorded policy", "[NativePrep1]") {
+  using namespace SU2Native3D;
+  Prep1State fixture;
+  auto budget = GeometryAtlasBudget();
+  auto state = fixture.state->WithMobilityPolicy(60, fixture.roles, budget);
+  state = state->WithEntityGeometry(.1, budget);
+  ReferenceState archive;
+  archive.original = PlanarReference::WithParameters(fixture.fixture.definition, state);
+  archive.facets = fixture.fixture.facets;
+  archive.marker_names = {"body"};
+  const size_t before = MobilityPolicyReplays();
+  const auto encoded = EncodeReference(archive);
+  REQUIRE(encoded.find("SU2_NATIVE_REFERENCE_3D 9\n") == 0);
+  // The validation decode inside EncodeReference builds a new authority with the same inputs: one memo answer.
+  CHECK(MobilityPolicyReplays() == before + kPrep1Memo);
+  // A plain decode has no source authority: it builds the policy (no memo answer), with the same bytes.
+  const auto decoded = DecodeReference(encoded);
+  CHECK(MobilityPolicyReplays() == before + kPrep1Memo);
+  CHECK(EncodeReference(decoded) == encoded);
+  CHECK(MobilityPolicyReplays() == before + 2 * kPrep1Memo);
+}
+
+TEST_CASE("PREP1 shared preparation equals the serial preparation", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  Prep1State fixture;
+  auto serial_budget = GeometryAtlasBudget();
+  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
+  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
+
+  const auto inputs = Prep1Inputs(fixture, 60, .1);
+  CHECK(SU2Native3D::AgreedPreparation(2, inputs, ranks) == (ranks.Shared() && !kPrep1Shares ? 0 : 2));
+  CHECK(SU2Native3D::AgreedPreparation(ranks.rank == 0 ? 1 : 2, inputs, ranks) == (ranks.Shared() ? 0 : 1));
+
+  auto budget = GeometryAtlasBudget();
+  auto decided = Prep1Edges(fixture, budget, ranks);
+  REQUIRE(decided);
+  CHECK_FALSE(decided->failed);
+  const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
+  CHECK(Prep1Observe(*policy, budget) == policy_expected);
+}
+
+// Rev 6 (Codex PREP1 pass 5, blocker 2): the payload goes in rounds of a fixed chunk. Chunks of 1 to 7 words cut the
+// slots of the fixture (at least 8 words each) at many positions, so a round holds parts of one or two records; the
+// gathered decisions give the serial policy. Every rank sets the same chunk.
+TEST_CASE("PREP1 the payload in small rounds gives the serial preparation", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  Prep1State fixture;
+  auto serial_budget = GeometryAtlasBudget();
+  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
+  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
+  for (const size_t chunk : {1, 2, 3, 5, 7}) {
+    INFO("chunk " << chunk << " words");
+    SU2Native3D::SetPreparationChunkWords(chunk);
+    auto budget = GeometryAtlasBudget();
+    auto decided = Prep1Edges(fixture, budget, ranks);
+    SU2Native3D::SetPreparationChunkWords(0);
+    REQUIRE(decided);
+    const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
+    CHECK(Prep1Observe(*policy, budget) == policy_expected);
+  }
+}
+
+// Rev 2 (Codex PREP1 pass 1, blocker 1): one failing rank, at any stage of the shared step, makes every rank take the
+// serial path; no rank waits in a collective that another rank does not reach.
+TEST_CASE("PREP1 a failing rank makes every rank prepare alone", "[NativePrep1MPI]") {
+  using SU2Native3D::PreparationFault;
+  const auto ranks = Prep1World();
+  if (!ranks.Shared()) {
+    SUCCEED("one rank: no shared step");
+    return;
+  }
+  Prep1State fixture;
+  auto serial_budget = GeometryAtlasBudget();
+  const auto serial_policy = fixture.state->WithMobilityPolicy(60, fixture.roles, serial_budget);
+  const auto policy_expected = Prep1Observe(*serial_policy, serial_budget);
+  for (const auto point :
+       {PreparationFault::EdgeBlock, PreparationFault::EdgeBuffers, PreparationFault::EdgeAssembly}) {
+    INFO("fault point " << int(point) << " on rank " << ranks.size - 1);
+    SU2Native3D::InjectPreparationFault(point, ranks.size - 1);
+    auto budget = GeometryAtlasBudget();
+    auto decided = Prep1Edges(fixture, budget, ranks);
+    SU2Native3D::InjectPreparationFault(PreparationFault::None, -1);
+    CHECK_FALSE(decided);
+    const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, SIZE_MAX, 0, std::move(decided));
+    CHECK(Prep1Observe(*policy, budget) == policy_expected);
+  }
+}
+
+// Rev 2 (Codex PREP1 pass 1, blocker 2): a rank whose budget window cannot take the step makes every rank work alone.
+// Since rev 3 the refusal comes at the first admission that fails, the local record's (Codex PREP1 pass 2, blocker 1)
+// or the transport's.
+TEST_CASE("PREP1 a transport that does not fit one rank's window is not shared", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  if (!ranks.Shared()) {
+    SUCCEED("one rank: no shared step");
+    return;
+  }
+  Prep1State fixture;
+  // The last rank's window: the live bytes of the edge step leave no room above the policy storage.
+  auto budget = GeometryAtlasBudget();
+  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
+  const size_t ceiling = ranks.rank == ranks.size - 1
+                             ? transfer_memory::Add(live, fixture.fixture.geometry->MobilityPolicyStorageBytes())
+                             : SIZE_MAX;
+  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
+}
+
+// Codex PREP1 pass 2, blocker 1: a rank whose local record does not fit its window refuses before the work.
+TEST_CASE("PREP1 a local record that does not fit one rank's window is refused before the work", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  if (!ranks.Shared()) {
+    SUCCEED("one rank: no shared step");
+    return;
+  }
+  Prep1State fixture;
+  const bool last = ranks.rank == ranks.size - 1;
+  // One byte above the policy storage, below any record.
+  auto budget = GeometryAtlasBudget();
+  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
+  const size_t ceiling =
+      last ? transfer_memory::Add(live, fixture.fixture.geometry->MobilityPolicyStorageBytes(), 1) : SIZE_MAX;
+  const size_t refusals = SU2Native3D::PreparationStagingRefusals();
+  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks));
+  CHECK(SU2Native3D::PreparationStagingRefusals() == refusals + (last ? 1 : 0));
+}
+
+// Codex PREP1 pass 3 blocker 2 and pass 4 blocker 2: the gathered decisions are released before the policy state copy.
+// The window is the larger of two ceilings found by bisection (no byte formula is assumed): the smallest at which the
+// serial policy build succeeds and the smallest at which the shared edge step shares. At that window and one byte
+// below, a fresh gather at that ceiling is moved into the policy build as production does; the result (or refusal) is
+// the serial one, and the tests-only hook MobilityDecisionsAtCopy shows that no decision array is allocated when the
+// state copy starts (moving the release after the copy makes the hook count and this test fail).
+TEST_CASE("PREP1 the decisions and the policy copy share one window one after the other", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  Prep1State fixture;
+  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
+  // 0: built (then observed), 1: length_error, 2: another exception.
+  const auto build = [&](size_t ceiling, std::optional<MobilityEdgeDecisions> decided,
+                         std::optional<Prep1Result>& seen) {
+    auto budget = GeometryAtlasBudget();
+    try {
+      const auto policy = fixture.state->WithMobilityPolicy(60, fixture.roles, budget, ceiling, 0, std::move(decided));
+      seen = Prep1Observe(*policy, budget);
+      return 0;
+    } catch (const std::length_error&) {
+      return 1;
+    } catch (const std::exception&) {
+      return 2;
+    }
+  };
+  // Collective: every rank gets the same answer (the outcome election), so every rank bisects in step.
+  const auto gather = [&](size_t ceiling) {
+    auto budget = GeometryAtlasBudget();
+    return SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, 60, budget, live, ceiling, ranks);
+  };
+  const auto smallest = [&](const auto& passes) {
+    size_t refused = live, admitted = size_t(1) << 40;
+    REQUIRE_FALSE(passes(refused));
+    REQUIRE(passes(admitted));
+    while (admitted - refused > 1) {
+      const size_t middle = refused + (admitted - refused) / 2;
+      (passes(middle) ? admitted : refused) = middle;
+    }
+    return admitted;
+  };
+  std::optional<Prep1Result> unused;
+  const size_t serial_from = smallest([&](size_t ceiling) { return build(ceiling, std::nullopt, unused) == 0; });
+  const size_t shared_from = smallest([&](size_t ceiling) { return bool(gather(ceiling)); });
+  const size_t window = std::max(serial_from, shared_from);
+  INFO("serial build from " << serial_from << ", shared step from " << shared_from << ", live " << live);
+  for (const size_t ceiling : {window, window - 1}) {
+    INFO("ceiling " << ceiling);
+    std::optional<Prep1Result> serial_seen, shared_seen;
+    const int serial_outcome = build(ceiling, std::nullopt, serial_seen);
+    auto decided = gather(ceiling);  // A fresh gather at this ceiling.
+    if (ceiling == window) CHECK(decided);
+    const size_t before = SU2Native3D::MobilityDecisionsAtCopy();
+    CHECK(build(ceiling, std::move(decided), shared_seen) == serial_outcome);
+    CHECK(SU2Native3D::MobilityDecisionsAtCopy() == before);
+    CHECK(shared_seen == serial_seen);
+  }
+}
+
+// Rev 2 (Codex PREP1 pass 1, blocker 3): another x87 precision control on one rank selects the serial work.
+TEST_CASE("PREP1 another x87 control word on one rank selects the serial work", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  if (!kPrep1X87 || !ranks.Shared()) {
+    SUCCEED("no x87 control word or one rank");
+    return;
+  }
+  Prep1State fixture;
+  const unsigned short saved = Prep1X87();
+  if (ranks.rank == ranks.size - 1) Prep1SetX87(Prep1DoublePrecision(saved));
+  auto budget = GeometryAtlasBudget();
+  const auto decided = Prep1Edges(fixture, budget, ranks);
+  Prep1SetX87(saved);
+  CHECK_FALSE(decided);
+}
+
+// Codex PREP1 pass 2, blocker 2: another feature angle or geometry tolerance on one rank selects the serial work.
+TEST_CASE("PREP1 another angle or tolerance on one rank selects the serial work", "[NativePrep1MPI]") {
+  const auto ranks = Prep1World();
+  if (!ranks.Shared()) {
+    SUCCEED("one rank: no shared step");
+    return;
+  }
+  Prep1State fixture;
+  const bool last = ranks.rank == ranks.size - 1;
+  const double angle = last ? 61 : 60, tolerance = last ? .2 : .1;
+  // The agreement: the same code with another angle, or another tolerance, is not shared.
+  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, angle, .1), ranks) == 0);
+  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, tolerance), ranks) == 0);
+  CHECK(SU2Native3D::AgreedPreparation(2, Prep1Inputs(fixture, 60, .1), ranks) == (kPrep1Shares ? 2 : 0));
+  // The edge records: the last rank decides its block with another angle; no rank assembles the decisions.
+  auto budget = GeometryAtlasBudget();
+  const auto live = transfer_memory::Add(fixture.fixture.geometry->ResidentBytes(), fixture.state->ResidentBytes());
+  CHECK_FALSE(SU2Native3D::SharedMobilityEdges(*fixture.fixture.geometry, angle, budget, live, SIZE_MAX, ranks));
+}
+
+TEST_CASE("PREP1 the policy memo key holds the x87 control word", "[NativePrep1]") {
+  using namespace SU2Native3D;
+  if (!kPrep1X87) {
+    SUCCEED("no x87 control word");
+    return;
+  }
+  Prep1State fixture;
+  auto budget = GeometryAtlasBudget();
+  auto state = fixture.state->WithMobilityPolicy(60, fixture.roles, budget);
+  state = state->WithEntityGeometry(.1, budget);
+  ReferenceState archive;
+  archive.original = PlanarReference::WithParameters(fixture.fixture.definition, state);
+  archive.facets = fixture.fixture.facets;
+  archive.marker_names = {"body"};
+  const unsigned short saved = Prep1X87();
+  const size_t before = MobilityPolicyReplays();
+  Prep1SetX87(Prep1DoublePrecision(saved));
+  bool encoded = true;
+  try {
+    EncodeReference(archive);
+  } catch (const std::exception&) {
+    encoded = false;
+  }
+  Prep1SetX87(saved);
+  CHECK(encoded);
+  // The policy was recorded under the other control word: the validation decode builds it (no memo answer).
+  CHECK(MobilityPolicyReplays() == before);
+  EncodeReference(archive);
+  CHECK(MobilityPolicyReplays() == before + 1);
+}
+
+// Hidden: the M6 sidecar (SU2_NATIVE_PREP1_REFERENCE; SU2_NATIVE_PREP1_ANGLE, SU2_NATIVE_PREP1_HAUSD). The shared
+// preparation must give the serial bytes and work. Roles: kind 0 for markers whose name contains "sym", else 2 (the
+// comparison needs equal roles in both preparations, not the roles of a configuration).
+TEST_CASE("PREP1 shared M6 preparation equals the serial preparation", "[.][NativePrep1M6]") {
+  using namespace SU2Native3D;
+  const char* path = std::getenv("SU2_NATIVE_PREP1_REFERENCE");
+  REQUIRE(path);
+  const double angle = std::getenv("SU2_NATIVE_PREP1_ANGLE") ? std::atof(std::getenv("SU2_NATIVE_PREP1_ANGLE")) : 60;
+  const double hausd = std::getenv("SU2_NATIVE_PREP1_HAUSD") ? std::atof(std::getenv("SU2_NATIVE_PREP1_HAUSD")) : 1e-4;
+  const auto ranks = Prep1World();
+  std::ifstream file(path, std::ios::binary);
+  REQUIRE(file);
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const auto reference = DecodeReference(text);
+  REQUIRE(reference.original->Parameters());
+  const auto* accepted = reference.original->Parameters();
+  std::map<int, int> roles;
+  for (size_t m = 0; m < reference.marker_names.size(); ++m) {
+    std::string name = reference.marker_names[m];
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    roles.emplace(int(m), name.find("sym") != std::string::npos ? 0 : 2);
+  }
+  const size_t ceiling = size_t(8) << 30;
+  const auto make_budget = [&] {
+    AtlasBudget budget;
+    budget.maximum_bytes = ceiling;
+    budget.caller_bytes = 0;
+    budget.maximum_integer_bits = ceiling * 8;
+    budget.maximum_work = (accepted->Geometry().Reference().Facets().size() + accepted->Surface().size()) *
+                          MappedFacetReference::ClearanceWork;
+    return budget;
+  };
+  const bool build = !accepted->Mobility().identity;
+  bool gathered = false;  // The shared run's edge step gave decisions (no serial fallback).
+  const auto prepare = [&](AtlasBudget& budget, const PreparationRanks* shared) {
+    std::optional<MobilityEdgeDecisions> decided;
+    if (shared && build) {
+      const auto live = transfer_memory::Add(accepted->Geometry().ResidentBytes(), accepted->ResidentBytes());
+      decided = SharedMobilityEdges(accepted->Geometry(), angle, budget, live, ceiling, *shared);
+      gathered = decided.has_value();
+    }
+    std::shared_ptr<BoundaryParameterState> policy;
+    if (build) policy = accepted->WithMobilityPolicy(angle, roles, budget, ceiling, 0, std::move(decided));
+    const auto* active = policy ? policy.get() : accepted;
+    return active->WithEntityGeometry(hausd, budget, ceiling, policy ? policy->ResidentBytes() : 0);
+  };
+  auto serial_budget = make_budget(), shared_budget = make_budget();
+  const auto started = std::chrono::steady_clock::now();
+  const auto serial = prepare(serial_budget, nullptr);
+  const auto middle = std::chrono::steady_clock::now();
+  const auto shared = prepare(shared_budget, &ranks);
+  const auto finished = std::chrono::steady_clock::now();
+  // Rev 6 (Codex PREP1 pass 5, blocker 3): on the supported shared runs (x86-64, 2 to 64 ranks) the M6 sidecar has a
+  // policy to build and the comparison must be of the gathered decisions, not of a serial fallback.
+  if (kPrep1Shares && ranks.Shared()) {
+    REQUIRE(build);
+    REQUIRE(gathered);
+  }
+  CHECK(Prep1Observe(*shared, shared_budget) == Prep1Observe(*serial, serial_budget));
+  if (ranks.rank == 0)
+    std::cout << "PREP1_M6 ranks=" << ranks.size
+              << " serial_s=" << std::chrono::duration<double>(middle - started).count()
+              << " shared_s=" << std::chrono::duration<double>(finished - middle).count()
+              << " work=" << serial_budget.work << " protected_edges=" << serial->Mobility().features.size()
+              << " traces=" << serial->Coverage().traces.size() << std::endl;
 }

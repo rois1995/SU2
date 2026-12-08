@@ -94,7 +94,10 @@ size_t EncodedBytesBound(const ReferenceState& state) {
       Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
 }
 }  // namespace
-static ReferenceState DecodeReferenceImpl(const std::string&,size_t,size_t&,size_t cache_cap=SIZE_MAX);
+// policy_source (PREP1): the live authority that the bytes were encoded from, whose recorded mobility policy the
+// decoded authority may reuse when their policy inputs are bitwise equal.
+static ReferenceState DecodeReferenceImpl(const std::string&, size_t, size_t&, size_t cache_cap = SIZE_MAX,
+                                          const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
 std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t caller_bytes) {
   if (!state.original || state.marker_names.empty() || state.facets.empty())
     throw std::invalid_argument("Cannot persist an uninitialized native3D reference.");
@@ -183,11 +186,14 @@ std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t ca
   if(bytes.size()>encoded_bound)throw std::logic_error("Native3D reference exceeds its serialization bound.");
   // The decoder's eight-wire-byte allowance also covers the encoder's live string buffers.
   // Temporary validation must not reserve another host geometry-cache share.
-  size_t decoded_peak=0;DecodeReferenceImpl(bytes,ceiling-retained,decoded_peak,0);
+  // PREP1: the validation decode reuses the policy recorded for the authority it validates (no second build).
+  size_t decoded_peak = 0;
+  DecodeReferenceImpl(bytes, ceiling - retained, decoded_peak, 0, parameters ? &parameters->Geometry() : nullptr);
   return bytes;
 }
-static ReferenceState DecodeReferenceImpl(const std::string& bytes,size_t ceiling,size_t& maximum_bytes,
-                                          size_t cache_cap) {
+static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceiling, size_t& maximum_bytes,
+                                          size_t cache_cap,
+                                          const SU2NativeGeometry::MappedFacetReference* policy_source) {
   if (transfer_memory::Mul(bytes.size(), 8) > ceiling)
     throw std::length_error("Native3D reference parsing exceeds storage budget.");
   std::istringstream in(bytes);
@@ -288,7 +294,9 @@ static ReferenceState DecodeReferenceImpl(const std::string& bytes,size_t ceilin
         transfer_memory::Mul(header.points,256),transfer_memory::Mul(header.surface,64));
     auto reservation=BoundaryAtlasBudget(header.version>=8?transfer_memory::Mul(header.atlas_words,8):0,ceiling,caller);
     try {
-      auto parameters=std::make_shared<BoundaryParameterState>(mapped,points,surface,header.revision,ceiling,caller,coverage,mobility,header.version>=8?&reservation:nullptr,header.geometry_tolerance);
+      auto parameters = std::make_shared<BoundaryParameterState>(
+          mapped, points, surface, header.revision, ceiling, caller, coverage, mobility,
+          header.version >= 8 ? &reservation : nullptr, header.geometry_tolerance, policy_source);
       result.original=PlanarReference::WithParameters(result.original,std::move(parameters));
     } catch(const std::exception& error) {
       maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);

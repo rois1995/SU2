@@ -5,11 +5,69 @@
  */
 #pragma once
 #include "CNativeAffineReference.hpp"
+#include "../parallelization/CPassiveComm.hpp"
+#include <optional>
 #include <set>
 #include <tuple>
 namespace SU2Native3D {
 struct Patch;
 class Directory;
+/*! PREP1: the ranks that share the replicated geometry preparation of one remesh job. Each rank decides one
+ * contiguous block of the policy edges; the blocks are gathered in rank order and every rank assembles the same
+ * decisions as the serial loop. The default (one rank) is the serial preparation. */
+struct PreparationRanks {
+  /*! The supported scope of the shared preparation (PREP1 rev 6): up to 64 ranks. More ranks prepare alone. */
+  static constexpr int kMaxSharedRanks = 64;
+  CPassiveComm::Communicator comm{};
+  int rank = 0, size = 1;
+  bool Shared() const { return size > 1 && size <= kMaxSharedRanks; }
+  /*! The contiguous block [first, last) of n items that this rank works on. */
+  std::pair<size_t, size_t> Block(size_t n) const {
+    return {n * size_t(rank) / size_t(size), n * size_t(rank + 1) / size_t(size)};
+  }
+};
+class MarkerTolerance3D;
+/*! PREP1 (Codex PREP1 pass 2, blocker 2): the inputs of a preparation besides the floating-point environment: a digest
+ * of the authority (MobilityInputsDigest), the bit patterns of the feature angle (ADAP_ANGLE) and of the geometry
+ * tolerance (ADAP_HAUSD), and a digest of the marker roles with the bit patterns of the marker tolerances (TOL1). */
+struct PreparationInputs {
+  uint64_t authority = 0, angle = 0, tolerance = 0, markers = 0;
+};
+/*! The digest of the marker roles and, when `tolerances` is set, of its strict value and the value of each role's
+ * marker (bit patterns). */
+uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances);
+PreparationInputs PreparationInputsOf(const SU2NativeGeometry::MappedFacetReference& authority, double angle,
+                                      double tolerance, const std::map<int, int>& roles,
+                                      const MarkerTolerance3D* tolerances);
+/*! PREP1, collective over ranks: code when every rank proposes the same positive code with the same inputs, otherwise
+ * 0 (then every rank prepares alone). The agreement is communication. Without a complete floating-point environment
+ * (any target other than x86-64; Codex PREP1 pass 2, blocker 3) it is 0 on every rank and nothing is communicated. */
+int AgreedPreparation(int code, const PreparationInputs& inputs, const PreparationRanks& ranks);
+/*! PREP1, collective over ranks: the policy edge decisions of all ranks, decided in blocks and gathered in rank order.
+ * Empty on every rank when any rank cannot share them (its block failed or threw, another floating-point environment,
+ * angle or authority, its local record or its transport does not fit the policy window over live with this budget and
+ * ceiling, a malformed record); then each rank decides all edges itself. Every rank returns after the same
+ * collectives, whatever fails on it. */
+std::optional<SU2NativeGeometry::MobilityEdgeDecisions> SharedMobilityEdges(
+    const SU2NativeGeometry::MappedFacetReference& geometry, double angle, const SU2NativeGeometry::AtlasBudget& budget,
+    size_t live, size_t ceiling, const PreparationRanks& ranks);
+/*! PREP1 (tests only): the points of the shared preparation where a test makes one rank fail. */
+enum class PreparationFault { None = 0, EdgeBlock, EdgeBuffers, EdgeAssembly };
+/*! Tests only: from now on, rank `rank` throws std::bad_alloc at `point` (PreparationFault::None clears it). No
+ * production path calls this; the default matches nothing. */
+void InjectPreparationFault(PreparationFault point, int rank);
+/*! Tests only: the shared payload goes in rounds of `words` words (0: the default of 64 KiB); every rank must set the
+ * same value. No production path calls this. */
+void SetPreparationChunkWords(size_t words);
+/*! Count of policy constructions in this process that were answered from the policy memo (tests only; no decision
+ * reads it). */
+size_t MobilityPolicyReplays();
+/*! Count of shared preparation steps in this process that a rank refused because its local record did not fit its
+ * window (Codex PREP1 pass 2, blocker 1; tests only, no decision reads it). */
+size_t PreparationStagingRefusals();
+/*! Count of policy state copies in this process that started while the gathered edge decisions were still allocated
+ * (Codex PREP1 pass 4, blocker 2; tests only, no decision reads it). Production releases them before the copy. */
+size_t MobilityDecisionsAtCopy();
 struct ModelShareBound {
   double model_to_mesh = 0;
   bool outside = false;
@@ -90,10 +148,15 @@ class BoundaryParameterState {
     friend class BoundaryParameterState;
     const BoundaryParameterState* prepared_for=nullptr;
   };
+  /*! policy_source (PREP1): a live authority whose recorded policy may stand for this authority's policy when all
+   *  policy inputs of the two are bitwise equal (MappedFacetReference::SameMobilityInputs). */
   BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry,
-      const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,
-      uint64_t revision=1,size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
-      const SU2NativeGeometry::BoundaryCoverage& coverage={},const SU2NativeGeometry::MobilityPolicy& mobility={},SU2NativeGeometry::AtlasBudget* reservation=nullptr,double geometry_tolerance=0);
+                         const BoundaryPoints& points, const std::vector<SurfaceFace>& surface, uint64_t revision = 1,
+                         size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+                         const SU2NativeGeometry::BoundaryCoverage& coverage = {},
+                         const SU2NativeGeometry::MobilityPolicy& mobility = {},
+                         SU2NativeGeometry::AtlasBudget* reservation = nullptr, double geometry_tolerance = 0,
+                         const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
   using EntityKey=std::tuple<Id,Id,int>;
   using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
   bool EntityGeometry()const{return geometry_tolerance>0;}
@@ -146,8 +209,12 @@ class BoundaryParameterState {
   uint64_t Revision()const{return revision;}
   std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
   /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
-  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(double angle,const std::map<int,int>& roles,
-      SU2NativeGeometry::AtlasBudget& reservation,size_t ceiling=SIZE_MAX,size_t caller_bytes=0)const;
+  /*! With decided (PREP1), the policy edge loop replays the gathered edge decisions; the result is the same. The
+   *  decisions are released after the policy build, before the state copy. */
+  std::shared_ptr<BoundaryParameterState> WithMobilityPolicy(
+      double angle, const std::map<int, int>& roles, SU2NativeGeometry::AtlasBudget& reservation,
+      size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+      std::optional<SU2NativeGeometry::MobilityEdgeDecisions> decided = std::nullopt) const;
   /*! Boundary-only transport, sharing already agreed immutable authority/indexes. */
   size_t PayloadBytes()const;
   std::vector<char> Payload()const;

@@ -5,6 +5,7 @@
  */
 #pragma once
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include "CNativeCavity3D.hpp"
@@ -112,6 +113,37 @@ struct MobilityPolicy {
   std::map<SU2Native3D::Edge,Id> features; // Protected edge -> canonical curve chain.
   std::set<Id> corners;
   std::map<Id,Id> bodies,sheets;          // Original facet -> edge-connected root.
+};
+/*! PREP1: the protect decisions of the mobility policy edge loop, for the edges [first, first + protect.size()).
+ * The ranks of a remesh job each decide one contiguous block of edges; the blocks are gathered in rank order.
+ * BuildMobilityPolicy replays the gathered decisions with the same work charges and the same failure as its own loop.
+ * units[e] is the work of edge e (1 + its bisection steps). When failed, the edge after the last decision threw
+ * the message after failed_units work charges. */
+struct MobilityEdgeDecisions {
+  std::vector<uint8_t> protect;
+  std::vector<uint8_t> units;
+  bool failed = false;
+  size_t failed_units = 0;
+  std::string message;
+};
+/*! PREP1 (Codex PREP1 pass 2, blocker 2): a 64-bit FNV-1a digest of bit patterns, for the inputs signature of a
+ * shared preparation (equal inputs give equal digests; a digest only decides whether the ranks try to share). */
+struct PreparationDigest {
+  uint64_t word = 14695981039346656037ULL;
+  void Add(uint64_t value) {
+    for (unsigned byte = 0; byte < sizeof(value); ++byte)
+      word = (word ^ ((value >> (8 * byte)) & 255)) * 1099511628211ULL;
+  }
+  void Add(double value) {
+    uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    Add(bits);
+  }
+  void Add(const Point& point) {
+    Add(point.x);
+    Add(point.y);
+    Add(point.z);
+  }
 };
 inline int RoleKind(int role) { return role % 4; }
 inline int RoleClass(int role) { return role / 4; }
@@ -308,8 +340,20 @@ class MappedFacetReference {
   bool CertifyEmbedding(const std::vector<CoveragePiece>& region,Point normal,AtlasBudget&,
                         std::string& reason)const;
   size_t MobilityPolicyStorageBytes() const;
-  bool BuildMobilityPolicy(double angle,const std::map<int,int>& roles,MobilityPolicy&,
-                           AtlasBudget&,std::string& reason)const;
+  /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
+  bool BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy&, AtlasBudget&,
+                           std::string& reason, const MobilityEdgeDecisions* decided = nullptr) const;
+  /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
+  MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
+  size_t MobilityEdgeCount() const { return edges.size(); }
+  /*! PREP1 (Codex PREP1 pass 4, blocker 1): the bisection scratch that DecideMobilityEdges allocates once per block. */
+  static size_t MobilityEdgeScratchBytes();
+  /*! PREP1: true when every input of BuildMobilityPolicy is bitwise equal in the two authorities, so that both give
+   *  the same policy and the same work for the same angle, roles and floating-point environment. */
+  bool SameMobilityInputs(const MappedFacetReference& other) const;
+  /*! PREP1 (Codex PREP1 pass 2, blocker 2): a digest of the inputs that SameMobilityInputs compares (bit patterns),
+   *  for the signature of a shared preparation; equal authorities give equal digests. */
+  uint64_t MobilityInputsDigest() const;
   bool ChargeMobilityPolicy(size_t work, AtlasBudget&, std::string& reason) const;
   unsigned MobilityDimension(const SurfaceBinding&,const MobilityPolicy&)const;
   bool FrozenSeamPoint(const SurfaceBinding&, const MobilityPolicy&) const;

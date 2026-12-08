@@ -13,6 +13,7 @@
 #include "../../include/adaptation/CTransferMemory.hpp"
 #include "CNativePredicates3D_internal.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cfenv>
 #include <chrono>
 #include <functional>
@@ -236,17 +237,40 @@ void DecodeBoundaryAtlas(const std::vector<char>& bytes,BoundaryCoverage& covera
 }
 
 namespace {
+// The floating-point controls that the policy predicates read: the rounding direction, the SSE control (MXCSR without
+// its sticky flags) and, on x86, the x87 control word (precision and rounding control of the `long double` bounds;
+// PREP1, Codex PREP1 pass 1 blocker 3). Two ranks or two memo entries share a policy only with equal controls.
 struct PolicyEnvironment {
   int rounding;
   unsigned sse_control;
+  unsigned x87_control;
 };
+
+unsigned X87Control() {
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+  unsigned short word = 0;
+  __asm__ __volatile__("fnstcw %0" : "=m"(word));
+  return word;
+#else
+  return 0;
+#endif
+}
+
+// The controls above are the complete floating-point environment of the policy predicates only on x86-64 (Codex PREP1
+// pass 2, blocker 3). On any other target (ARM64 included: the FPCR flush-to-zero and default-NaN modes are not
+// captured) the ranks never share a preparation and the policy memo is never reused: every policy is built alone.
+#if defined(__x86_64__) && defined(__SSE2__) && (defined(__GNUC__) || defined(__clang__))
+constexpr bool kPolicyEnvironmentComplete = true;
+#else
+constexpr bool kPolicyEnvironmentComplete = false;
+#endif
 
 PolicyEnvironment CurrentPolicyEnvironment() {
   unsigned sse_control = 0;
 #if defined(__SSE2__)
   sse_control = _mm_getcsr() & 0xFFC0u;
 #endif
-  return {std::fegetround(), sse_control};
+  return {std::fegetround(), sse_control, X87Control()};
 }
 
 struct PolicyMemoEntry {
@@ -255,18 +279,20 @@ struct PolicyMemoEntry {
   std::map<int, int> roles;
   int rounding;
   unsigned sse_control;
+  unsigned x87_control;
   std::vector<char> encoded;
   size_t work;
 
   bool Matches(const MappedFacetReference* authority, const MobilityPolicy& policy, PolicyEnvironment env) const {
     return object == authority && EqualDouble(angle, policy.angle) && roles == policy.roles &&
-           rounding == env.rounding && sse_control == env.sse_control;
+           rounding == env.rounding && sse_control == env.sse_control && x87_control == env.x87_control;
   }
 };
 
 struct PolicyMemo {
   std::mutex mutex;
   std::map<std::weak_ptr<const MappedFacetReference>, std::vector<PolicyMemoEntry>, std::owner_less<>> entries;
+  size_t replays = 0;  // Constructions answered from the memo (tests only).
 
   void PruneExpired() {
     for (auto it = entries.begin(); it != entries.end();) {
@@ -285,10 +311,16 @@ PolicyMemo& MobilityPolicyMemo() {
 
 void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
                           const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
-  if (geometry.use_count() == 0) return;
+  if (!kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
   try {
-    PolicyMemoEntry entry{geometry.get(), policy.angle, policy.roles, env.rounding, env.sse_control,
-                          EncodeBoundaryAtlas({}, policy), work};
+    PolicyMemoEntry entry{geometry.get(),
+                          policy.angle,
+                          policy.roles,
+                          env.rounding,
+                          env.sse_control,
+                          env.x87_control,
+                          EncodeBoundaryAtlas({}, policy),
+                          work};
     auto& memo = MobilityPolicyMemo();
     std::lock_guard<std::mutex> lock(memo.mutex);
     memo.PruneExpired();
@@ -316,25 +348,48 @@ struct PolicyReplay {
   std::vector<char> encoded;
 };
 
+// PREP1: the live memo owner whose recorded object is source, when source has the same policy inputs as geometry.
+// An authority decoded again from the same sidecar (the validation decode of the mesh output) is a new object; its
+// policy is the recorded policy of the authority it was written from.
+std::map<std::weak_ptr<const MappedFacetReference>, std::vector<PolicyMemoEntry>, std::owner_less<>>::iterator
+FindPolicySource(PolicyMemo& memo, const MappedFacetReference& geometry, const MappedFacetReference* source) {
+  if (!source || source == &geometry) return memo.entries.end();
+  for (auto owner = memo.entries.begin(); owner != memo.entries.end(); ++owner) {
+    const bool recorded = std::any_of(owner->second.begin(), owner->second.end(),
+                                      [&](const PolicyMemoEntry& entry) { return entry.object == source; });
+    if (recorded) return geometry.SameMobilityInputs(*source) ? owner : memo.entries.end();
+  }
+  return memo.entries.end();
+}
+
 // The policy is derived from the immutable authority, angle and roles in this FP environment.
 // Replay charges the original build's storage and work. A budget that could stop the build
 // takes the original path to preserve the failure and its accounting.
 std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const MappedFacetReference>& geometry,
-                                                     const MobilityPolicy& policy, const AtlasBudget& budget) {
+                                                     const MobilityPolicy& policy, const AtlasBudget& budget,
+                                                     const MappedFacetReference* source = nullptr) {
+  if (!kPolicyEnvironmentComplete) return std::nullopt;
   auto& memo = MobilityPolicyMemo();
   std::lock_guard<std::mutex> lock(memo.mutex);
   memo.PruneExpired();
   if (budget.within_time || budget.time_exhausted || budget.work_exhausted || budget.work > budget.maximum_work)
     return std::nullopt;
-  const auto owner = memo.entries.find(geometry);
+  const MappedFacetReference* recorded = geometry.get();
+  auto owner = memo.entries.find(geometry);
+  if (owner == memo.entries.end()) {
+    owner = FindPolicySource(memo, *geometry, source);
+    recorded = source;
+  }
   if (owner == memo.entries.end()) return std::nullopt;
   const auto bytes = transfer_memory::Add(budget.caller_bytes, geometry->MobilityPolicyStorageBytes());
   if (bytes == SIZE_MAX || bytes > budget.maximum_bytes) return std::nullopt;
   const auto env = CurrentPolicyEnvironment();
   for (const auto& entry : owner->second) {
-    if (entry.work <= budget.maximum_work - budget.work && entry.Matches(geometry.get(), policy, env)) {
+    if (entry.work <= budget.maximum_work - budget.work && entry.Matches(recorded, policy, env)) {
       try {
-        return PolicyReplay{entry.work, entry.encoded};
+        auto replay = PolicyReplay{entry.work, entry.encoded};
+        ++memo.replays;
+        return replay;
       } catch (const std::bad_alloc&) {
         return std::nullopt;
       }
@@ -342,12 +397,384 @@ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const
   }
   return std::nullopt;
 }
+
+// ---- PREP1: the shared preparation over the ranks of one remesh job -----------------------------------------------
+// The shared step (the policy edge loop) runs three collective stages that every rank reaches whatever happens on it
+// (Codex PREP1 pass 1, blockers 1 and 2):
+//   1. size election: one MIN reduction of {ready, ~record words, ~decoded bytes}. A rank whose own block threw (any
+//      exception, std::bad_alloc included) is not ready; then every rank works alone;
+//   2. readiness election: each rank admits the transport buffers (its live record, the send chunk, the receive chunk
+//      and the temporaries that MPI allocates inside one reduction of a chunk, the gathered slots of every rank, the
+//      decoded storage of every record) in its own budget window and ceiling, then allocates them; one MIN reduction
+//      of the outcome. Then the payload: MAX reductions over fixed slots (each rank writes its record into its own
+//      slot, zeros elsewhere), in rounds of at most one chunk (Codex PREP1 pass 5, blocker 2). The round count follows
+//      from the slot size of the size election, so every rank runs the same rounds; the rounds allocate nothing in
+//      this code;
+//   3. outcome election: each rank decodes and checks every record; one MIN reduction of the outcome.
+// Only a step that every rank completed is used; otherwise every rank runs the serial body, which gives the serial
+// result, failure and accounting. Every reduction is communication.
+
+// The payload of the shared step goes in rounds of at most this many words (64 KiB), so the temporaries that MPI
+// allocates inside one reduction are bounded by chunks, which the readiness election admits (Codex PREP1 pass 5,
+// blocker 2).
+constexpr size_t kPayloadChunkWords = (size_t(64) << 10) / sizeof(uint64_t);
+// The chunk-sized temporaries that one MPI_Allreduce of a chunk may hold on one rank (Codex PREP1 pass 6, blocker 1).
+// Open MPI 4.1.6 allreduce algorithms checked: recursive doubling holds 1; nonoverlapping (reduce with an unsegmented
+// binomial tree, then broadcast) holds up to 3 on a non-root tree rank with several children. The largest is admitted.
+constexpr size_t kMpiAllreduceTemporaries = 3;
+// Tests only (SetPreparationChunkWords): a smaller chunk, so that a small fixture runs several rounds; 0 = the default.
+std::atomic<size_t> chunk_words_override{0};
+size_t PayloadChunkWords() {
+  const size_t words = chunk_words_override.load();
+  return words ? words : kPayloadChunkWords;
+}
+
+// Tests only (InjectPreparationFault): the point and the rank where a test makes the shared preparation fail. No
+// production path sets them; the default (None) never matches.
+std::atomic<int> injected_point{int(PreparationFault::None)};
+std::atomic<int> injected_rank{-1};
+void Fault(PreparationFault point, const PreparationRanks& ranks) {
+  if (point != PreparationFault::None && injected_point.load() == int(point) && injected_rank.load() == ranks.rank)
+    throw std::bad_alloc();
+}
+
+// The byte record of one rank's block. Its storage is reserved once at the admitted size; the record never grows
+// past it (Codex PREP1 pass 2, blocker 1).
+struct RecordWriter {
+  std::vector<char> bytes;
+  explicit RecordWriter(size_t capacity) { bytes.reserve(capacity); }
+  void Word(uint64_t value) { Raw(&value, sizeof(value)); }
+  void Raw(const void* data, size_t n) {
+    if (n > bytes.capacity() - bytes.size()) throw std::length_error("Shared preparation record exceeds its size.");
+    const char* p = static_cast<const char*>(data);
+    bytes.insert(bytes.end(), p, p + n);
+  }
+};
+
+// Tests only (PreparationStagingRefusals): local records that did not fit their window.
+std::atomic<size_t> staging_refusals{0};
+// Tests only (MobilityDecisionsAtCopy): policy state copies that started while gathered decisions were allocated.
+std::atomic<size_t> decisions_at_copy{0};
+// The local staging of the shared step (its decisions and its record) must fit the window before it is allocated; a
+// refusal makes this rank not ready (Codex PREP1 pass 2, blocker 1).
+bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes);
+// A view of one gathered record; a short or malformed record throws (the outcome election then refuses the step).
+struct RecordReader {
+  const char* data;
+  size_t size;
+  size_t at = 0;
+  void Need(size_t n) const {
+    if (n > size - at) throw std::length_error("Truncated shared preparation record.");
+  }
+  uint64_t Word() {
+    uint64_t value;
+    Raw(&value, sizeof(value));
+    return value;
+  }
+  void Raw(void* out, size_t n) {
+    Need(n);
+    if (n) std::memcpy(out, data + at, n);
+    at += n;
+  }
+  bool End() const { return at == size; }
+};
+
+// The records of one step on every rank: slot r (slot words) holds the byte count and the bytes of rank r.
+struct Gathered {
+  std::vector<uint64_t> words;
+  size_t slot = 0;
+  size_t decoded_bound = 0;  // The largest decoded storage that any rank declared for its record.
+  RecordReader Record(int r) const {
+    const uint64_t* base = words.data() + size_t(r) * slot;
+    if (base[0] > (slot - 1) * sizeof(uint64_t)) throw std::length_error("Invalid shared preparation slot.");
+    return {reinterpret_cast<const char*>(base + 1), size_t(base[0])};
+  }
+};
+
+// Collective: true on every rank when every rank passed true (one MIN reduction).
+bool AllRanks(bool ready, const PreparationRanks& ranks) {
+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+  const uint64_t local = ready ? 1 : 0;
+  uint64_t agreed = 0;
+  CPassiveComm::Allreduce(&local, &agreed, 1, CPassiveComm::Op::MIN, ranks.comm);
+  return agreed != 0;
+}
+
+// Writes the words [first, first + count) of the slot image of a record into `out` (zeroed by the caller): word 0 is
+// the record's byte count, the next words hold its bytes (the last one zero-padded).
+void CopySlotWords(const RecordWriter& record, size_t first, size_t count, uint64_t* out) {
+  const uint64_t header = record.bytes.size();
+  const size_t begin = first * sizeof(uint64_t), end = (first + count) * sizeof(uint64_t);
+  char* destination = reinterpret_cast<char*>(out);
+  if (begin < sizeof(header))
+    std::memcpy(destination, reinterpret_cast<const char*>(&header) + begin, std::min(end, sizeof(header)) - begin);
+  const size_t body_begin = std::max(begin, sizeof(header));
+  const size_t body_end = std::min(end, sizeof(header) + record.bytes.size());
+  if (body_begin < body_end)
+    std::memcpy(destination + (body_begin - begin), record.bytes.data() + (body_begin - sizeof(header)),
+                body_end - body_begin);
+}
+
+// The payload: every rank's record lands in its slot of gathered.words on every rank, in rounds of `chunk` words. Each
+// round reduces the words [first, first + count) of all slots; this rank contributes the part of its own slot that the
+// round covers, zeros elsewhere. Every rank runs the same rounds (the slot size is the agreed one). One communication
+// scope for all rounds.
+void ReduceSlotsInRounds(const RecordWriter& mine, size_t own_words, std::vector<uint64_t>& send,
+                         std::vector<uint64_t>& receive, Gathered& gathered, const PreparationRanks& ranks) {
+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+  const size_t total = gathered.words.size(), chunk = send.size();
+  const size_t own_first = size_t(ranks.rank) * gathered.slot, own_end = own_first + own_words;
+  for (size_t first = 0; first < total; first += chunk) {
+    const size_t count = std::min(chunk, total - first);
+    std::fill(send.begin(), send.begin() + count, 0);
+    const size_t lo = std::max(first, own_first), hi = std::min(first + count, own_end);
+    if (lo < hi) CopySlotWords(mine, lo - own_first, hi - lo, send.data() + (lo - first));
+    CPassiveComm::Allreduce(send.data(), receive.data(), count, CPassiveComm::Op::MAX, ranks.comm);
+    std::copy(receive.begin(), receive.begin() + count, gathered.words.begin() + first);
+  }
+}
+
+// Stages 1 and 2 and the payload. mine: this rank's record (nullptr: its block failed); decoded: the storage that
+// decoding this record allocates; admit(bytes): this rank's budget window takes `bytes` more. Empty on every rank, or
+// the records of every rank on every rank. Admit is a callable (a template, so that passing it allocates nothing
+// before the first election).
+template <class Admit>
+std::optional<Gathered> ExchangeRecords(const RecordWriter* mine, size_t decoded, const Admit& admit,
+                                        PreparationFault buffers, const PreparationRanks& ranks) {
+  using transfer_memory::Add;
+  using transfer_memory::Mul;
+  const size_t own_words = mine ? Add(transfer_memory::CeilDiv(mine->bytes.size(), sizeof(uint64_t)), 1) : 0;
+  const uint64_t local[3] = {mine ? 1u : 0u, UINT64_MAX - own_words, UINT64_MAX - (mine ? decoded : 0)};
+  uint64_t agreed[3] = {0, 0, 0};
+  {
+    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+    CPassiveComm::Allreduce(local, agreed, 3, CPassiveComm::Op::MIN, ranks.comm);
+  }
+  if (!agreed[0]) return std::nullopt;  // Some rank has no record: every rank stops here.
+  Gathered gathered;
+  gathered.slot = UINT64_MAX - agreed[1];
+  gathered.decoded_bound = UINT64_MAX - agreed[2];
+  std::vector<uint64_t> send, receive;
+  bool ready = false;
+  try {
+    const size_t total = Mul(gathered.slot, size_t(ranks.size));
+    const size_t chunk = std::min(total, PayloadChunkWords());
+    // The live record, the send and receive chunks and the MPI temporaries of one round, the gathered slots and the
+    // decoded storage of every record.
+    const size_t transport =
+        Add(Mul(own_words, sizeof(uint64_t)), Mul(chunk, (2 + kMpiAllreduceTemporaries) * sizeof(uint64_t)),
+            Mul(total, sizeof(uint64_t)), Mul(gathered.decoded_bound, size_t(ranks.size)));
+    ready = total != SIZE_MAX && chunk <= size_t(std::numeric_limits<int>::max()) && transport != SIZE_MAX &&
+            admit(transport);
+    if (ready) {
+      Fault(buffers, ranks);
+      send.assign(chunk, 0);
+      receive.assign(chunk, 0);
+      gathered.words.assign(total, 0);
+    }
+  } catch (...) {
+    ready = false;
+  }
+  if (!AllRanks(ready, ranks)) return std::nullopt;
+  ReduceSlotsInRounds(*mine, own_words, send, receive, gathered, ranks);
+  return std::optional<Gathered>(std::move(gathered));  // A move: nothing may throw between two elections.
+}
+
+// True when `bytes` more fit in the window that a step opens over `live` with this budget and ceiling (the AtlasStorage
+// rule: the scratch room above max(caller, live), up to the budget's limit and the ceiling). Nothing is charged: the
+// transport is checked against the serial limits, and the modeled peak stays the serial one.
+bool WindowAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes) {
+  if (budget.caller_bytes > budget.maximum_bytes) return false;
+  const auto next = std::max(budget.caller_bytes, live);
+  const auto cap = std::min(transfer_memory::Add(next, budget.maximum_bytes - budget.caller_bytes), ceiling);
+  const auto need = transfer_memory::Add(next, bytes);
+  return next != SIZE_MAX && need != SIZE_MAX && need <= cap;
+}
+
+void WriteEnvironment(RecordWriter& out, PolicyEnvironment env) {
+  out.Word(uint64_t(int64_t(env.rounding)));
+  out.Word(env.sse_control);
+  out.Word(env.x87_control);
+}
+bool SameEnvironment(RecordReader& in, PolicyEnvironment env) {
+  const auto rounding = in.Word();
+  const auto sse_control = in.Word();
+  const auto x87_control = in.Word();
+  return rounding == uint64_t(int64_t(env.rounding)) && sse_control == env.sse_control &&
+         x87_control == env.x87_control;
+}
+
+bool StagingAdmits(const AtlasBudget& budget, size_t live, size_t ceiling, size_t bytes) {
+  if (bytes != SIZE_MAX && WindowAdmits(budget, live, ceiling, bytes)) return true;
+  ++staging_refusals;
+  return false;
+}
+
+// The signature of a shared step's record: the floating-point environment and the inputs that its predicates read
+// (Codex PREP1 pass 2, blocker 2). A rank uses another rank's record only when both signatures are equal.
+struct StepSignature {
+  PolicyEnvironment env;
+  std::array<uint64_t, 2> inputs;  // The angle bits and the authority digest.
+  static constexpr size_t kBytes = 5 * sizeof(uint64_t);
+};
+void WriteSignature(RecordWriter& out, const StepSignature& signature) {
+  WriteEnvironment(out, signature.env);
+  for (const auto input : signature.inputs) out.Word(input);
+}
+bool SameSignature(RecordReader& in, const StepSignature& signature) {
+  bool same = SameEnvironment(in, signature.env);
+  for (const auto input : signature.inputs) same = in.Word() == input && same;
+  return same;
+}
+uint64_t Bits(double value) {
+  uint64_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  return bits;
+}
+
+}  // namespace
+
+void InjectPreparationFault(PreparationFault point, int rank) {
+  injected_rank.store(rank);
+  injected_point.store(int(point));
+}
+
+void SetPreparationChunkWords(size_t words) { chunk_words_override.store(words); }
+
+uint64_t MarkerInputsDigest(const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
+  SU2NativeGeometry::PreparationDigest digest;
+  digest.Add(uint64_t(roles.size()));
+  for (const auto& role : roles) {
+    digest.Add(uint64_t(int64_t(role.first)));
+    digest.Add(uint64_t(int64_t(role.second)));
+  }
+  digest.Add(uint64_t(tolerances ? 1 : 0));
+  if (tolerances) {
+    digest.Add(tolerances->Strict());
+    for (const auto& role : roles) digest.Add(tolerances->Marker(role.first));
+  }
+  return digest.word;
+}
+
+PreparationInputs PreparationInputsOf(const MappedFacetReference& authority, double angle, double tolerance,
+                                      const std::map<int, int>& roles, const MarkerTolerance3D* tolerances) {
+  return {authority.MobilityInputsDigest(), Bits(angle), Bits(tolerance), MarkerInputsDigest(roles, tolerances)};
+}
+
+int AgreedPreparation(int code, const PreparationInputs& inputs, const PreparationRanks& ranks) {
+  if (!ranks.Shared()) return code;
+  if (!kPolicyEnvironmentComplete) return 0;  // The same on every rank of one build: nothing is communicated.
+  SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+  // The minima of every word and of its complement give the smallest and the largest proposal in one reduction.
+  const uint64_t words[5] = {uint64_t(std::max(code, 0)), inputs.authority, inputs.angle, inputs.tolerance,
+                             inputs.markers};
+  uint64_t local[10], agreed[10];
+  for (size_t i = 0; i < 5; ++i) {
+    local[2 * i] = words[i];
+    local[2 * i + 1] = ~words[i];
+  }
+  CPassiveComm::Allreduce(local, agreed, 10, CPassiveComm::Op::MIN, ranks.comm);
+  for (size_t i = 0; i < 5; ++i)
+    if (agreed[2 * i] != ~agreed[2 * i + 1]) return 0;
+  return int(agreed[0]);
+}
+
+namespace {
+// This rank's block of the policy edge loop as a record: the signature (environment, angle bits, authority digest),
+// the block length, the protect decisions and the work units (one byte per edge). Empty when the block's decisions
+// and record do not fit the window, or when an edge of the block failed (the serial loop then gives the failure and
+// its charges). The staging is admitted before the decisions are allocated (Codex PREP1 pass 2, blocker 1).
+std::optional<RecordWriter> EdgeBlockRecord(const MappedFacetReference& geometry, const StepSignature& signature,
+                                            double angle, const AtlasBudget& budget, size_t live, size_t ceiling,
+                                            const PreparationRanks& ranks) {
+  using transfer_memory::Add;
+  using transfer_memory::Mul;
+  Fault(PreparationFault::EdgeBlock, ranks);
+  const auto block = ranks.Block(geometry.MobilityEdgeCount());
+  const size_t n = block.second - block.first;
+  const size_t record = Add(StepSignature::kBytes, sizeof(uint64_t), Mul(n, 2));
+  // The decisions, the bisection scratch and the record (Codex PREP1 pass 4, blocker 1), beside the policy storage.
+  const size_t staging = Add(Mul(n, 2), MappedFacetReference::MobilityEdgeScratchBytes(), record);
+  if (!StagingAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), staging))) return std::nullopt;
+  const auto decided = geometry.DecideMobilityEdges(angle, block.first, block.second);
+  if (decided.failed) return std::nullopt;
+  RecordWriter out(record);
+  WriteSignature(out, signature);
+  out.Word(n);
+  out.Raw(decided.protect.data(), n);
+  out.Raw(decided.units.data(), n);
+  return out;
+}
+
+// Every rank assembles the blocks of all ranks in rank order; false when a record has another signature or length.
+bool AssembleEdgeBlocks(const Gathered& gathered, const StepSignature& signature, size_t edges,
+                        const PreparationRanks& ranks, MobilityEdgeDecisions& all) {
+  Fault(PreparationFault::EdgeAssembly, ranks);
+  all.protect.resize(edges);
+  all.units.resize(edges);
+  for (int r = 0; r < ranks.size; ++r) {
+    auto in = gathered.Record(r);
+    const auto block = PreparationRanks{ranks.comm, r, ranks.size}.Block(edges);
+    const size_t n = block.second - block.first;
+    if (!SameSignature(in, signature) || in.Word() != n) return false;
+    in.Raw(all.protect.data() + block.first, n);
+    in.Raw(all.units.data() + block.first, n);
+    if (!in.End()) return false;
+  }
+  return true;
+}
+}  // namespace
+
+std::optional<MobilityEdgeDecisions> SharedMobilityEdges(const MappedFacetReference& geometry, double angle,
+                                                         const AtlasBudget& budget, size_t live, size_t ceiling,
+                                                         const PreparationRanks& ranks) {
+  using transfer_memory::Add;
+  const StepSignature signature{CurrentPolicyEnvironment(), {Bits(angle), geometry.MobilityInputsDigest()}};
+  const size_t edges = geometry.MobilityEdgeCount();
+  std::optional<RecordWriter> mine;
+  try {
+    mine = EdgeBlockRecord(geometry, signature, angle, budget, live, ceiling, ranks);
+  } catch (...) {
+    mine.reset();
+  }
+  // The transport and the assembled decisions sit beside the policy build's own storage in its window.
+  const auto admit = [&](size_t bytes) {
+    return WindowAdmits(budget, live, ceiling, Add(geometry.MobilityPolicyStorageBytes(), bytes));
+  };
+  const auto block = ranks.Block(edges);
+  const size_t decoded = transfer_memory::Mul(block.second - block.first, 2);  // This block's assembled decisions.
+  auto gathered = ExchangeRecords(mine ? &*mine : nullptr, decoded, admit, PreparationFault::EdgeBuffers, ranks);
+  mine.reset();
+  if (!gathered) return std::nullopt;
+  MobilityEdgeDecisions all;
+  bool assembled = false;
+  try {
+    assembled = AssembleEdgeBlocks(*gathered, signature, edges, ranks, all);
+  } catch (...) {
+    assembled = false;
+  }
+  gathered.reset();
+  if (!AllRanks(assembled, ranks)) return std::nullopt;
+  // A move (no allocation): no rank may fail between the outcome election and the next step's first election.
+  return std::optional<MobilityEdgeDecisions>(std::move(all));
+}
+
+size_t PreparationStagingRefusals() { return staging_refusals.load(); }
+size_t MobilityDecisionsAtCopy() { return decisions_at_copy.load(); }
+
+size_t MobilityPolicyReplays() {
+  auto& memo = MobilityPolicyMemo();
+  std::lock_guard<std::mutex> lock(memo.mutex);
+  return memo.replays;
 }
 
 BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> authority,
-    const BoundaryPoints& points,const std::vector<SurfaceFace>& surface,uint64_t epoch,size_t ceiling,size_t caller,
-    const BoundaryCoverage& descriptors,const MobilityPolicy& policy,AtlasBudget* reservation,double tolerance)
-    :geometry(std::move(authority)),geometry_tolerance(tolerance),revision(epoch) {
+                                               const BoundaryPoints& points, const std::vector<SurfaceFace>& surface,
+                                               uint64_t epoch, size_t ceiling, size_t caller,
+                                               const BoundaryCoverage& descriptors, const MobilityPolicy& policy,
+                                               AtlasBudget* reservation, double tolerance,
+                                               const MappedFacetReference* policy_source)
+    : geometry(std::move(authority)), geometry_tolerance(tolerance), revision(epoch) {
   if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
   if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
     throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
@@ -373,7 +800,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
   if(mobility.identity) {
     auto& budget = *reservation;
     bool mismatch;
-    if (const auto replay = FindMobilityPolicyReplay(geometry, mobility, budget)) {
+    if (const auto replay = FindMobilityPolicyReplay(geometry, mobility, budget, policy_source)) {
       mismatch = !geometry->ChargeMobilityPolicy(replay->work, budget, reason) ||
                  replay->encoded != EncodeBoundaryAtlas({}, mobility);
     } else {
@@ -783,8 +1210,9 @@ const BoundaryParameterState::Certificates& BoundaryParameterState::AdoptModelPr
   return geometry_certificates;
 }
 
-std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(double angle,const std::map<int,int>& roles,
-    AtlasBudget& reservation,size_t ceiling,size_t caller)const {
+std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPolicy(
+    double angle, const std::map<int, int>& roles, AtlasBudget& reservation, size_t ceiling, size_t caller,
+    std::optional<MobilityEdgeDecisions> decided) const {
   if(geometry->ReferenceComponents())throw std::invalid_argument("Curved mobility policy cannot reinterpret planar components.");
   if(mobility.identity&&(angle!=mobility.angle||roles!=mobility.roles))
     throw std::invalid_argument("Accepted boundary mobility policy differs from requested configuration.");
@@ -793,7 +1221,9 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
   AtlasStorage scope(&reservation,live,ceiling);MobilityPolicy policy;std::string reason;
   const auto env = CurrentPolicyEnvironment();
   const size_t before = reservation.work;
-  if(!geometry->BuildMobilityPolicy(angle,roles,policy,reservation,reason))throw std::invalid_argument(reason);
+  if (!geometry->BuildMobilityPolicy(angle, roles, policy, reservation, reason, decided ? &*decided : nullptr))
+    throw std::invalid_argument(reason);
+  decided.reset();  // The gathered decisions are released before the state copy (Codex PREP1 pass 3, blocker 2).
   if (!reservation.within_time) RecordMobilityPolicy(geometry, policy, env, reservation.work - before);
   if(mobility.identity&&(mobility.version!=policy.version||mobility.identity!=policy.identity||
       !EqualDouble(mobility.angle,policy.angle)||mobility.roles!=policy.roles||mobility.features!=policy.features||
@@ -828,6 +1258,8 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithMobilityPoli
   const auto peak=transfer_memory::Add(live,PolicyBytes(policy),ResidentBytes());
   if(peak==SIZE_MAX||peak>ceiling)throw std::length_error("Boundary mobility policy copy exceeds storage admission.");
   reservation.peak_bytes=std::max(reservation.peak_bytes,peak);
+  // Tests only (MobilityDecisionsAtCopy; Codex PREP1 pass 4, blocker 2): decision arrays still allocated here.
+  if (decided && (decided->protect.capacity() || decided->units.capacity())) ++decisions_at_copy;
   auto migrated=std::make_shared<BoundaryParameterState>(*this);migrated->mobility=std::move(policy);return migrated;
 }
 bool BoundaryParameterState::ResolveCoverage(const SurfaceFace& face,FaceCoverage& out,AtlasBudget& budget,std::string& reason)const {
