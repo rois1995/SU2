@@ -1,0 +1,139 @@
+MEM1-P  print-only memory probe of MEM1/STUDY.txt section 5 (commit e6d5eaaf78). Date 2026-12-09.
+N = integration_evidence/.../staged57/night_20261115; this folder N/MEM1/P. All MiB are sums over the 6 ranks unless a
+rank is named. "B/cell" = slope per FINAL cell between the two sensors (371,184 today, 545,708 cyl), as in the study.
+
+0. WHAT RAN, AND THE IDENTITY CHECKS
+ Probe: lab env SU2_NATIVE_MEM1_PROBE (off by default). 1 = one stderr row NATIVE3D_MEM1 per site (VmRSS, VmHWM,
+ mallinfo2 in-use/arena/mmap/free, the live bytes of the named structures); 2 = the same plus a VmHWM reset
+ (/proc/self/clear_refs 5) after each row, so each row's peak_rss is the peak of the interval since the previous site.
+ No timer scope, no MPI call, no engine state change; rows to stderr. New header CNativeMem1Probe.hpp + 250 lines of
+ sites in 9 files (probe_tracked.diff, staged_code/, staged_code.sha256). Sites (~110 per rank): initial partition
+ (Repartition call 1 with its Directory::Build), every fast-core pass (begin, mesh built, after RunPass, write-back,
+ end), core exit and hand-over, stage snapshot, engine entry / working copy / Directory built / CavityMetricSource
+ built / seeded census, every ObserveProgress stage, ownership estimate (entry, star sizes), pending copy (:336),
+ Repartition call 2 (entry, its Directory::Build added/prepared/committed (:231), dual faces (:261), neighbours, graph,
+ ParMETIS, send, received (:366), replacement, exit), partitioned, CachedRow outgoing, CachedRow records (:406),
+ pending Directory (:418, with its Build), staged, committed, returned, engine finish, after the engine, reader
+ slices, finalize. sizeof rows once per run. First CFD on the new mesh: NOT reachable (the frozen replay runs
+ CFD_steps=0).
+ Runs (mem1p_chain.sh, mem1p_replays.sh, run_replay.py = GB3 copy with unit su2-mem1p-<label>; 6 ranks, capped units):
+   T1 today sensor probe 1, C1 cyl sensor probe 1, T2 today probe 2, C2 cyl probe 2.
+ Meshes: T1 T2 3ef2a8ae6d40, C1 C2 a667a6c1e267 = the references. UNCHANGED.
+ Exact rows (analyse_mem1p.py, identity.json) against the build-701 GB3 replays GAB2B / GCB2B: all NATIVE3D_TIMER
+ calls equal (819 / 1048 rows, communication rows included), fixedstorage=4120, and the integer fields of every
+ NATIVE3D_STAGE / STORAGE / PHASE_OWNERSHIP / PARTITION / LOCAL_CORE / OWNERSHIP_MEMORY row equal (RSS fields
+ excluded) - for all four runs. The same comparator gives equality for two plain build-701 replays (GAB3B/GAB6B vs
+ GAB2B, GCB3B vs GCB2B), i.e. it is a valid identity check. (mpirun --timestamp-output splits long lines with an
+ inline prefix; the comparator removes it.)
+ Wall: T 5:04-5:06, C 7:23-7:26 (GB3 build 701: 262 s / 380 s construction; here 300 / 437 s): probe cost plus a
+ day-time host load of 7-8 (user programs; observation only).
+
+1. THE 14.5 kB/cell DECOMPOSED (probe 1; slopes T1->C1; reproduces the study rows a-d)
+                                               T1 MiB    C1 MiB   B/cell  intercept MiB   study
+   a. after the fast core (core_handover cur)   4363.8    4281.8     -493        4538      ~0 / 4.3 GiB
+   b. resident before the exchange (cur)        5348.3    5908.7     3367        4157      3.4 kB
+   c. process peak before the exchange          5983.8    6876.4     5363        4086      5.4 kB
+   d. job peak (sum of rank VmHWM)              8936.3   11351.8    14513        3799      14.5 kB
+ d = b (3.37 kB/cell resident) + 3.61 kB/cell growth from b to the CachedRow send (cur at own_outgoing: 6279 / 7440
+ MiB, 6976 B/cell) + 7.54 kB/cell transient INSIDE the CachedRow World::exchange (own_outgoing cur -> own_records peak).
+ Probe 2 confirms: on EVERY rank, in both sensors, the job peak lies in the interval own_outgoing -> own_records
+ (EngineOwnership.cpp :381-406, world.exchange(outgoing)); sum of interval maxima 8935.5 / 11356.1 MiB (= d).
+ It is NOT the Repartition cell migration: that interval peaks at 6707 / 8011 MiB (7.8 kB/cell).
+ Heavy rank (rank 3): b 1191 / 1459, CachedRow send 1461 / 1899, peak 2245 / 3047 MiB.
+
+ 1.1 Resident at b (3.37 kB/cell RSS, 3.55 kB/cell heap in use), structures summed over ranks, B/cell:
+   engine working copy (std::map<Id,OwnedCell>, node 448 B)            418   (copy of the caller's map, EngineSetup)
+   caller's working map `accepted` (alive during the whole engine)     418   <- duplicate of the line above
+   stage_source DonorCell vector (`original`, 344 B/cell)              310   (SnapshotSource, NativeRemeshRun)
+   CavityMetricSource (DonorImport of stage_source)                    987   (not migrated; 183 MB on rank 3 in T1)
+   Selection census (model 827): cells 403, edges 192, vertex_cells 188  783 real
+   Directory (model)                                                   749
+   sum                                                               ~3.66 kB/cell (model/real) vs 3.37 RSS / 3.55 heap
+ The study's list was right except that the Owned map exists TWICE in the engine (input map + `working = accepted`)
+ and the metric source is fed by a third per-cell copy (stage_source).
+
+ 1.2 Growth b -> CachedRow send (3.61 kB/cell RSS, 1.26 kB/cell heap in use):
+   pending map after Repartition (new owners)            418 B/cell
+   outgoing CachedRow buckets (vector capacity)           804 B/cell
+   ~2.4 kB/cell RSS that the heap no longer uses: free chunks left by the pending copy, Repartition's own Directory
+   (Build transient 2.2 kB/cell), dual-face graph and WeightedCell exchange (glibc keeps them; heap_free at
+   own_partitioned 980 / 1487 MiB).
+
+ 1.3 The CachedRow exchange transient (7.54 kB/cell; probe-2 rise 8.07 kB/cell):
+   wire record of Selection::CachedRow = 306 scalars x 8 B = 2,448 B (RecordStream: 8 bytes per scalar; each long
+   double CachedScalar is 14 scalars, 17 of them per row) vs 624 B in memory: 3.9x.
+   Live in World::exchange at once: packed send buffer (2.2 kB/cell), the AlltoallvRounds round copy of the non-self
+   part, the received bytes (2.2 kB/cell), the decoded records (562 B/cell real) - plus the outgoing buckets.
+   Heavy rank T1: 167,305 rows out (391 MiB wire), 62,807 in (147 MiB wire, 37 MiB decoded), measured rise 784 MiB.
+   The code model (max_exchange_work_bytes) says 2484 MiB for that rank: it overestimates by 3x.
+
+ 1.4 Point c (5.36 kB/cell peak before the exchange): its site is CavityMetricSource::Build at engine setup
+   (EngineSetup.cpp, `source.Build(original, ...)`, interval eng_directory_built -> eng_source_built), NOT
+   Directory::Build. Probe 2: that interval holds the largest pre-exchange peak on the sum (5974 / 6880 MiB, 5444
+   B/cell) with a transient rise of 718 / 1212 MiB = 2.96 kB/cell (temporary maps by_id and values, 4 Value per cell,
+   plus the DonorImport build). The engine's Directory::Build peaks at 5178 / 5780 MiB (3.6 kB/cell; transient 1.5
+   kB/cell): the study hypothesis (Directory::Build) is refuted.
+
+ 1.5 Other ceilings (probe 2, peak of the interval, sum over ranks, B/cell slope): pending Directory::Build (:418)
+   7096 / 8580 MiB, 8.9 kB/cell; reader slices after the engine 7057 / 8432 MiB, 8.3 kB/cell; Repartition cell
+   exchange (:366) 6707 / 8011, 7.8 kB/cell; Repartition Directory::Build (:231) 6385 / 7500, 6.7 kB/cell;
+   CavityMetricSource::Build 5.4 kB/cell; fast core (worst: shift after pass 1) 4595 / 4826 MiB, 1.4 kB/cell.
+   Fast core Mesh: PointRow 104 B, CellRow 72 B (sizeof rows); the fast core is flat and not a problem (row a).
+
+ 1.6 Fixed part (intercept 3.8-4.2 GiB): geometry authority 2.65-2.69 GiB (prepared_live 1.60-1.66 GiB of the
+   6 x 335 MiB prepared limit; scope_live 1003 MiB = 167 MB x 6, replicated; facet_live 0.52-0.54 GiB; memo 0.17-0.19
+   GiB), boundary parameters 159-177 MiB, imported original + migrated donors ~0.1 GiB; the rest MPI, binary, CFD.
+ Heap retention: RSS - heap in use is 0.47 GiB at b but 2.9-4.0 GiB at the end (run_finalize: RSS 6412 / 7462, heap
+ 3242 / 3233 MiB): after the exchange glibc keeps the freed memory, so every later phase sits on the spike's base.
+
+2. MEASURED vs THE STUDY'S ESTIMATES
+   job peak at the first ownership exchange             confirmed (every rank, both sensors)
+   spike = pending copy + Repartition Directory + dual graph + WeightedCell + CachedRow + pending Dir/Selection
+                                                        only partly: the binding transient is the CachedRow wire
+                                                        exchange alone (7.5 kB/cell); the Repartition interval
+                                                        peaks at 7.8 kB/cell (6.7 lower); its leftovers raise
+                                                        the base of the CachedRow exchange (+2.4 kB/cell RSS)
+   CachedRow ~608 B; exchange ~2.1 kB/cell                CachedRow 624 B, but 2,448 B on the wire; ~7.5 kB/cell
+   resident 448+774+~1000+1050 = 3.3 kB/cell              3.37 kB/cell, but with 2 x 418 (two Owned maps) + 310
+                                                        (stage_source) + 987 source + 783 census + 749 directory
+   row c = Directory::Build (M2 hypothesis)               refuted: CavityMetricSource::Build (2.96 kB/cell transient)
+   scope cache replicated, 1 GiB                          confirmed: 1003 MiB, 167 MB per rank
+   prepared_limit live share unknown                      1.60-1.66 GiB live of 2.0 GiB reserved
+
+3. REVISED RANKING (saving on the job-peak slope of 14.5 kB/cell; identity as in the study)
+ 1. M1a lean migration, with the CachedRow part FIRST: send the CachedRow with its cell (or a compact wire record,
+    or bounded rounds of <= 64 MiB): removes the binding 7.5 kB/cell transient -> next ceiling is the pending
+    Directory::Build at 8.9 kB/cell (saving 5.6 kB/cell). With the rest of M1a (no pending copy, no Repartition
+    Directory, bounded WeightedCell rounds) the 2.4 kB/cell leftover base and 0.4 kB/cell copy go too: estimate
+    14.5 -> ~6.5-7.5 kB/cell (saving ~7-8 kB/cell, inside the study's 7-9).
+ 2. M1b balanced fast-core partition (no construction exchange): removes the whole exchange; the remaining ceiling
+    is point c (5.4 kB/cell) and the reader slices (whose 8.3 kB/cell includes the exchange's retained base; without
+    the exchange ~1.7 kB/cell over the engine-exit level). Saving ~8-9 kB/cell; mesh-changing.
+ 3. M3 CavityMetricSource: it IS point c (Build transient 2.96 kB/cell) plus 987 B/cell resident, fed by the
+    stage_source copy (310 B/cell). Once M1a/M1b are done it is the binding peak: saving ~3-4 kB/cell on c.
+    Moves up from the study's 4th place.
+ 4. M5 compact Owned, with a cheap first step found by the probe: the engine keeps the caller's map AND its own copy
+    (`working = accepted`), 418 B/cell each, for the whole engine; three copies plus the replacement at the exchange.
+    Moving instead of copying would save 0.42 kB/cell resident, IF the engine does not read `accepted` after its setup
+    (not checked here: accepted_bytes and other readers must be checked first); the full compact Owned ~1 kB/cell more.
+ 5. M2 Directory: Build transients 1.5-2.8 kB/cell are never the binding peak today; the pending Build becomes the
+    ceiling after the CachedRow fix (8.9 kB/cell), so compact entries (749 B/cell resident) matter only after M1a.
+ 6. M4 Selection census 783 B/cell real (cells 403, edges 192, vertex_cells 188): saving ~0.2-0.35 kB/cell, unchanged.
+ 7. M6 fixed: scope replication 0.84 GiB job (5 of 6 copies), prepared cache 1.6 GiB live; fixed only.
+ Observation (not one of M1-M6, a reviewer topic): glibc retention keeps 2.9-4.0 GiB of freed heap resident after
+ the exchange; a release of the freed heap after the exchange would lower every later phase's base.
+ Cap check: (19,073 MiB - 3.8 GiB) / 4.4 kB/cell needs ~4.4 kB/cell. M1a alone is not enough; M1a + M3 + the Owned
+ move (+M2 after M1a) aims at ~4.5-5 kB/cell; M1b + M3 reaches it for the construction exchange.
+
+4. FILES
+ results.txt / results.json (this summary), decomposition.json (per run and rank, interval peaks), identity.json,
+ site_table_{T1,C1,T2,C2}.txt (every site and rank: cur / peak / heap / free and every structure field, MiB),
+ tables_print.txt (per-site sums), run_*/rank_output/1/rank.*/stderr (raw NATIVE3D_MEM1 rows), launch.json,
+ construction_result.json, time.txt of each run; scripts mem1p_chain.sh, mem1p_replays.sh, run_replay.py,
+ analyse_mem1p.py, tables_mem1p.py, decompose_mem1p.py; chain.log, replays.log, build logs.
+ Tree and build: the production tree is clean (equal to the build-701 source a220a655be). The restore rebuild did NOT
+ give the build-701 shas (95bae1fa... / d7479999...; rebuild_glibc813_shas.txt): libc6-dev 2.39-0ubuntu8.13 was
+ installed at 06:35, after build 701 (05:30), and the whole build was recompiled. The verified build-701 binaries
+ (SU2_CFD a5fa0af3..., test_driver fdc6644b..., from compile-tmp/zr_drv) were copied back into the build folder;
+ its object files are now the glibc-8.13 compile of the same source. The probe driver is
+ compile-tmp/zr_drv/test_driver_mem1p (a69e9c36...).

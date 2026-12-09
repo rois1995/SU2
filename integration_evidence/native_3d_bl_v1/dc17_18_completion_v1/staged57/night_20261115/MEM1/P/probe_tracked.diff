@@ -1,0 +1,612 @@
+diff --git a/Common/src/adaptation/CNativeDistributed3D.cpp b/Common/src/adaptation/CNativeDistributed3D.cpp
+index d4385b685d..476806239c 100644
+--- a/Common/src/adaptation/CNativeDistributed3D.cpp
++++ b/Common/src/adaptation/CNativeDistributed3D.cpp
+@@ -7,6 +7,7 @@
+ #include "../../include/adaptation/CNativeDistributed3D.hpp"
+ #include "../../include/adaptation/CNativeTimerTree3D.hpp"
+ #include "../../include/adaptation/CNativeD9Profile3D.hpp"
++#include "../../include/adaptation/CNativeMem1Probe.hpp"  // MEM1-P lab probe (scratch only)
+ #include "../../include/adt/CADTElemClass.hpp"
+ #include "../../include/option_structure.hpp"
+ #include <chrono>
+@@ -629,12 +630,41 @@ bool Directory::Build(const Owned& owned, std::string& reason, size_t ceiling, s
+       added.push_back(row.second);
+     }
+   } catch (const std::exception& e) { failure.Set(2, 0, e.what()); }
++  // MEM1-P: one label per Directory::Build of this process.
++  static unsigned mem1_builds = 0;
++  char mem1_build[16];
++  std::snprintf(mem1_build, sizeof(mem1_build), "build%u", ++mem1_builds);
++  if (SU2NativeMem1::On()) {
++    if (SU2NativeMem1::First(3))
++      SU2NativeMem1::Row(world.rank, "sizeof_directory")("Entry", sizeof(Entry))("Star_value", sizeof(Star::value_type))(
++          "Stars_value", sizeof(Stars::value_type));
++    SU2NativeMem1::Row(world.rank, "dir_added", mem1_build)("owned_cells", owned.size())(
++        "owned_real", SU2NativeMem1::MapReal(owned))("added_bytes", SU2NativeMem1::VecBytes(added))(
++        "directory_model", ResidentBytes());
++  }
+   if (!Vote(failure, reason)) { ++stats.rejected; return false; }
+   if(parameters && !AgreeParameters(reason,ceiling,baseline)){++stats.rejected;return false;}
+   auto prepared = Prepare({}, added, ceiling, baseline);
+   reason = prepared.reason;
++  if (SU2NativeMem1::On()) {
++    size_t entries = 0;
++    for (const auto& star : prepared.changed) entries += star.second.size();
++    SU2NativeMem1::Row(world.rank, "dir_prepared", mem1_build)("owned_real", SU2NativeMem1::MapReal(owned))(
++        "added_bytes", SU2NativeMem1::VecBytes(added))("prepared_stars", prepared.changed.size())(
++        "prepared_entries", entries)(
++        "prepared_real", SU2NativeMem1::MapReal(prepared.changed) + entries * SU2NativeMem1::Chunk(32 + sizeof(Star::value_type)))(
++        "directory_model", ResidentBytes())("work_model", stats.maximum_work_bytes);
++  }
+   if (!prepared.valid) { ++stats.rejected; return false; }
+   Commit(std::move(prepared));
++  if (SU2NativeMem1::On()) {
++    size_t entries = 0;
++    for (const auto& star : stars) entries += star.second.size();
++    SU2NativeMem1::Row(world.rank, "dir_committed", mem1_build)("owned_real", SU2NativeMem1::MapReal(owned))(
++        "added_bytes", SU2NativeMem1::VecBytes(added))("stars", stars.size())("entries", entries)(
++        "stars_real", SU2NativeMem1::MapReal(stars) + entries * SU2NativeMem1::Chunk(32 + sizeof(Star::value_type)))(
++        "directory_model", ResidentBytes());
++  }
+   initialized = true;
+   return true;
+ }
+diff --git a/Common/src/adaptation/CNativeEngine3D.cpp b/Common/src/adaptation/CNativeEngine3D.cpp
+index 67bc0b8123..25b890391b 100644
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -24,6 +24,7 @@
+ #include "../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+ #include "native_engine3d/EngineQualityStall.hpp"
++#include "../../include/adaptation/CNativeMem1Probe.hpp"  // MEM1-P lab probe (scratch only)
+ #include <algorithm>
+ #include <array>
+ #include <cassert>
+diff --git a/Common/src/adaptation/CNativePartition3D.cpp b/Common/src/adaptation/CNativePartition3D.cpp
+index a5ad35e2cf..456fd18627 100644
+--- a/Common/src/adaptation/CNativePartition3D.cpp
++++ b/Common/src/adaptation/CNativePartition3D.cpp
+@@ -6,6 +6,7 @@
+  */
+ #include "../../include/adaptation/CNativePartition3D.hpp"
+ #include "../../include/adaptation/CNativeEngine3D.hpp"
++#include "../../include/adaptation/CNativeMem1Probe.hpp"  // MEM1-P lab probe (scratch only)
+ #if defined(HAVE_MPI) && defined(HAVE_PARMETIS)
+ #include "parmetis.h"
+ #endif
+@@ -228,6 +229,17 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+   if (total_cells < uint64_t(parts) || total_cells > index_max / 4 || total_work > index_max || total_geometry > index_max || total_quality_debt > index_max)
+     failure.Set(1, 0, "Native 3D working graph cell/weight range is not representable.");
+   if (!vote()) return graph_failure();
++  // MEM1-P: one label per Repartition call of this process (call 1 = initial partition, later = ownership exchanges).
++  static unsigned mem1_calls = 0;
++  char mem1_call[16];
++  std::snprintf(mem1_call, sizeof(mem1_call), "call%u", ++mem1_calls);
++  if (SU2NativeMem1::On()) {
++    if (SU2NativeMem1::First(2))
++      SU2NativeMem1::Row(world.rank, "sizeof_partition")("DualFace", sizeof(DualFace))("Neighbor", sizeof(Neighbor))(
++          "WeightedCell", sizeof(WeightedCell))("Owned_value", sizeof(Owned::value_type));
++    SU2NativeMem1::Row(world.rank, "part_entry", mem1_call)("input_cells", input.size())(
++        "input_real", SU2NativeMem1::MapReal(input))("weights_bytes", SU2NativeMem1::VecBytes(weights));
++  }
+   Directory directory(world);
+   const double directory_started = world.seconds();
+   if (!directory.Build(input, reason, ceiling, baseline)) {
+@@ -237,6 +249,10 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+   stats.directory_seconds = world.seconds() - directory_started;
+   stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, directory.Statistics().maximum_work_bytes);
+   const size_t retained = transfer_memory::Add(baseline, directory.ResidentBytes());
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_directory", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())(
++        "directory_work_model", directory.Statistics().maximum_work_bytes);
+   const auto prefix = std::accumulate(stats.cells_before.begin(), stats.cells_before.begin() + world.rank, uint64_t(0));
+   std::vector<std::vector<DualFace>> to;
+   std::vector<int> colors;
+@@ -262,6 +278,11 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+   if (!admitted) { failure.Set(3,0,"Native 3D dual-face exchange exceeds storage budget."); vote(); return graph_failure(); }
+   stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, world.max_exchange_work_bytes);
+   std::sort(faces.begin(), faces.end(), [](const auto& a, const auto& b) { return std::tie(a.face,a.global) < std::tie(b.face,b.global); });
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_faces", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("faces_sent_bytes", SU2NativeMem1::NestedBytes(to))(
++        "faces_received", faces.size())("faces_received_bytes", SU2NativeMem1::VecBytes(faces))(
++        "exchange_work_model", world.max_exchange_work_bytes);
+   std::vector<std::vector<Neighbor>> replies;
+   size_t face_bytes = transfer_memory::Add(retained, transfer_memory::Bytes(to), transfer_memory::Bytes(faces));
+   if (!admit(transfer_memory::Add(face_bytes, transfer_memory::Mul(world.size, sizeof(std::vector<Neighbor>)),
+@@ -286,6 +307,11 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+   auto neighbors = world.exchange(replies, &admitted, ceiling, face_bytes);
+   if (!admitted) { failure.Set(3,0,"Native 3D dual-neighbor exchange exceeds storage budget."); vote(); return graph_failure(); }
+   std::sort(neighbors.begin(), neighbors.end(), [](const auto& a, const auto& b) { return std::tie(a.local,a.global)<std::tie(b.local,b.global); });
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_neighbors", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("faces_sent_bytes", SU2NativeMem1::NestedBytes(to))(
++        "faces_received_bytes", SU2NativeMem1::VecBytes(faces))("replies_bytes", SU2NativeMem1::NestedBytes(replies))(
++        "neighbors_bytes", SU2NativeMem1::VecBytes(neighbors));
+   const size_t graph_bytes = transfer_memory::Add(face_bytes, transfer_memory::Bytes(replies), transfer_memory::Bytes(neighbors),
+       transfer_memory::Mul(transfer_memory::Add(transfer_memory::Mul(7+constraints, input.size()), 1), sizeof(GraphIndex)));
+   if (!admit(graph_bytes)) return graph_failure();
+@@ -302,6 +328,13 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+     if (next!=neighbors.size()) failure.Set(1,0,"Invalid native 3D dual local ordinal.");
+   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
+   if (!vote()) return graph_failure();
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_graph", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("faces_sent_bytes", SU2NativeMem1::NestedBytes(to))(
++        "faces_received_bytes", SU2NativeMem1::VecBytes(faces))("replies_bytes", SU2NativeMem1::NestedBytes(replies))(
++        "neighbors_bytes", SU2NativeMem1::VecBytes(neighbors))(
++        "graph_bytes", SU2NativeMem1::VecBytes(xadj) + SU2NativeMem1::VecBytes(adjacency) +
++                           SU2NativeMem1::VecBytes(vwgt) + SU2NativeMem1::VecBytes(part));
+   stats.graph_arcs = CPassiveComm::Allreduce(uint64_t(neighbors.size()), CPassiveComm::Op::SUM, world.comm);
+   stats.graph_seconds = world.seconds() - graph_started;
+   const double partition_started = world.seconds();
+@@ -347,6 +380,10 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+ #endif
+   }
+   stats.partition_seconds=world.seconds()-partition_started;
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_metis", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("faces_sent_bytes", SU2NativeMem1::NestedBytes(to))(
++        "faces_received_bytes", SU2NativeMem1::VecBytes(faces))("neighbors_bytes", SU2NativeMem1::VecBytes(neighbors));
+   if (!vote()) return finish(false);
+   const double migration_started=world.seconds();
+   auto migration_failure=[&]() { stats.migration_seconds=world.seconds()-migration_started; return finish(false); };
+@@ -362,9 +399,19 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+       moved+=colors[i++]!=world.rank;
+     }
+   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_send", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("faces_sent_bytes", SU2NativeMem1::NestedBytes(to))(
++        "faces_received_bytes", SU2NativeMem1::VecBytes(faces))("neighbors_bytes", SU2NativeMem1::VecBytes(neighbors))(
++        "send_bytes", SU2NativeMem1::NestedBytes(send))("moved_local", moved);
+   if (!vote()) return migration_failure();
+   auto received=world.exchange(send,&admitted,ceiling,graph_bytes);
+   if (!admitted) { failure.Set(3,0,"Native 3D partition migration exceeds storage budget."); vote(); return migration_failure(); }
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_received", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("send_bytes", SU2NativeMem1::NestedBytes(send))(
++        "received", received.size())("received_bytes", SU2NativeMem1::VecBytes(received))(
++        "exchange_work_model", world.max_exchange_work_bytes);
+   const size_t staging=transfer_memory::Add(graph_bytes,transfer_memory::Bytes(send),transfer_memory::Bytes(received),MapBytes(received.size()));
+   if (!admit(staging)) return migration_failure();
+   Owned replacement;uint64_t received_work=0,received_geometry=0,received_quality_debt=0;
+@@ -377,6 +424,10 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+       received_work+=row.weight;received_geometry+=row.geometry;received_quality_debt+=row.quality_debt;
+     }
+   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_replacement", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "partition_directory_model", directory.ResidentBytes())("send_bytes", SU2NativeMem1::NestedBytes(send))(
++        "received_bytes", SU2NativeMem1::VecBytes(received))("replacement_real", SU2NativeMem1::MapReal(replacement));
+   if (!vote()) return migration_failure();
+   if (!loads(replacement.size(),received_work,received_geometry,received_quality_debt,stats.cells_after,stats.work_after,
+              stats.geometry_after,stats.quality_debt_after,staging)) return migration_failure();
+@@ -389,6 +440,10 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
+   stats.moved_cells=CPassiveComm::Allreduce(moved,CPassiveComm::Op::SUM,world.comm);
+   input.swap(replacement);stats.destinations.swap(colors);  // No allocation follows the common publication vote.
+   stats.migration_seconds=world.seconds()-migration_started;
++  if (SU2NativeMem1::On())
++    SU2NativeMem1::Row(world.rank, "part_exit", mem1_call)("input_real", SU2NativeMem1::MapReal(input))(
++        "old_input_real", SU2NativeMem1::MapReal(replacement))("send_bytes", SU2NativeMem1::NestedBytes(send))(
++        "received_bytes", SU2NativeMem1::VecBytes(received));
+   return finish(true);
+ }
+ }  // namespace SU2Native3D
+diff --git a/Common/src/adaptation/CNativeRemesher3D.cpp b/Common/src/adaptation/CNativeRemesher3D.cpp
+index 72ab4d52cb..e31db317e7 100644
+--- a/Common/src/adaptation/CNativeRemesher3D.cpp
++++ b/Common/src/adaptation/CNativeRemesher3D.cpp
+@@ -14,6 +14,7 @@
+ #include "../../include/adaptation/CNativeAffineReference.hpp"
+ #include "../../include/adaptation/CNativeRuntimeProfile3D.hpp"
+ #include "../../include/adaptation/CNativeReferenceIO3D.hpp"
++#include "../../include/adaptation/CNativeMem1Probe.hpp"  // MEM1-P lab probe (scratch only)
+ #include "../../include/CConfig.hpp"
+ #include "../../include/linear_algebra/blas_structure.hpp"
+ #include "../../include/geometry/CGeometry.hpp"
+diff --git a/Common/src/adaptation/native_engine3d/EngineAdapt.cpp b/Common/src/adaptation/native_engine3d/EngineAdapt.cpp
+index 745771d1e8..5ce3fef76d 100644
+--- a/Common/src/adaptation/native_engine3d/EngineAdapt.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineAdapt.cpp
+@@ -168,6 +168,16 @@ struct EngineRun {
+ 
+   // Admits observation and creates the initial mesh and indexes.
+   EngineResult InitializeWorkingMesh() {
++    if (SU2NativeMem1::On()) {
++      if (SU2NativeMem1::First(1)) {
++        using CensusCells = decltype(Selection::CensusState::cells);
++        using CensusEdges = decltype(Selection::CensusState::edges);
++        SU2NativeMem1::Row(context.world.rank, "sizeof_engine")("CellState", sizeof(Selection::CellState))(
++            "CachedRow", sizeof(Selection::CachedRow))("census_cell_value", sizeof(CensusCells::value_type))(
++            "census_edge_value", sizeof(CensusEdges::value_type))("OwnedCell", sizeof(OwnedCell));
++      }
++      SU2NativeMem1::EngineRow(context, "eng_entry");
++    }
+     const auto& observe_stage = *context.control.observe_stage;
+     auto& stage_storage_admitted = *context.control.stage_storage_admitted;
+     auto& options = context.options;
+@@ -265,6 +275,7 @@ struct EngineRun {
+       if (!ready) return Finish();
+     } while (surface_target && !world.maximum(selection.census.construction_invalid != 0) &&
+              world.maximum(seed_slot < initial.size()));
++    SU2NativeMem1::EngineRow(context, "eng_seeded");
+     if (context.options.timings) {
+       try {
+         const auto& edges = selection.census.edges;
+diff --git a/Common/src/adaptation/native_engine3d/EngineControl.cpp b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+index 494f85a7b4..0d8bfd8445 100644
+--- a/Common/src/adaptation/native_engine3d/EngineControl.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineControl.cpp
+@@ -349,6 +349,7 @@ bool EngineControl::NotifyStageObserver(EngineContext& context, const char* stag
+ bool EngineControl::ObserveProgress(EngineContext& context, Owned& working,
+                                     SU2NativeGeometry::AtlasBudget& atlas_budget, const char* stage,
+                                     bool* quality_reported) {
++  SU2NativeMem1::EngineRow(context, "stage", stage);
+   using Phase = EnginePhase;
+   auto& world = context.world;
+   auto& options = context.options;
+@@ -427,6 +428,7 @@ bool EngineControl::ObserveProgress(EngineContext& context, Owned& working,
+ EngineResult EngineControl::Finish(EngineContext& context, bool curved, Owned& working,
+                                    SU2NativeGeometry::AtlasBudget& atlas_budget, const Clock::time_point& started,
+                                    const std::clock_t& started_cpu) {
++  SU2NativeMem1::EngineRow(context, "eng_finish");
+   auto& options = context.options;
+   auto& result = *context.control.result;
+   auto& stats = result.stats;
+@@ -663,6 +665,7 @@ bool EngineControl::CompletePhaseEntry(EngineContext& context, EnginePhase next,
+       SU2NativeTiming3D::Scope ownership_timer(SU2NativeTiming3D::Operation::Communication);
+       owned = context.ownership.PhaseOwnership(context, true, atlas_budget);
+     }
++    SU2NativeMem1::EngineRow(context, "own_returned", "repair");
+     if (!owned) return false;
+   }
+   return EngineControl::ObserveProgress(context, working, atlas_budget,
+@@ -1417,6 +1420,7 @@ RoundDecision RoundHead::EndLengthGeneration() {
+         SU2NativeTiming3D::Scope ownership_timer(SU2NativeTiming3D::Operation::Communication);
+         owned = context.ownership.PhaseOwnership(context, false, atlas_budget);
+       }
++      SU2NativeMem1::EngineRow(context, "own_returned", "construction");
+       if (!owned || !context.control.BeginLengthGeneration(context, false)) return FinishRound();
+     }
+     return RoundDecision::Restart;
+diff --git a/Common/src/adaptation/native_engine3d/EngineOwnership.cpp b/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
+index 7bdc8f0d0a..536d8ed4cb 100644
+--- a/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
+@@ -80,12 +80,18 @@ bool EngineOwnership::EstimateOwnership(EngineContext& context, bool quality,
+       transfer_memory::Mul(world.size, 256),
+       quality && geometry_authority ? transfer_memory::Mul(geometry_authority->Reference().Facets().size(), 256) : 0);
+   if (!context.exchange.Admit(context, scratch)) return false;
++  SU2NativeMem1::EngineRow(context, "own_estimate_entry", quality ? "quality" : "construction");
+   std::map<Id, uint64_t> complete_stars;
+   if (!VertexStarSizes(world, working, complete_stars, result.reason, options.memory_ceiling,
+                        transfer_memory::Add(context.exchange.Bytes(context), source.ResidentBytes(),
+                                             directory->ResidentBytes(), scratch),
+                        &stats.maximum_work_bytes))
+     return false;
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_star_sizes", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("complete_stars_real", SU2NativeMem1::MapReal(complete_stars));
++  }
+   if (!WithinTime(context)) return false;
+   CLocalFailure failure;
+   std::vector<uint32_t> weights, geometric, quality_weights;
+@@ -338,6 +344,13 @@ bool EngineOwnership::MigrateOwnership(EngineContext& context, bool quality,
+   } catch (const std::exception& e) {
+     failure.Set(2, 0, e.what());
+   }
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_pending_copy", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "weights_bytes", SU2NativeMem1::VecBytes(weights) + SU2NativeMem1::VecBytes(geometric) +
++                             SU2NativeMem1::VecBytes(quality_weights));
++  }
+   if (!context.exchange.Vote(context, failure)) return false;
+   PartitionStats partition;
+   const auto baseline = transfer_memory::Add(context.exchange.Bytes(context), source.ResidentBytes(),
+@@ -346,6 +359,12 @@ bool EngineOwnership::MigrateOwnership(EngineContext& context, bool quality,
+   const bool partitioned = Repartition(world, pending, weights, world.size, partition, result.reason,
+                                        options.memory_ceiling, baseline, geometric, quality_weights);
+   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, partition.maximum_native_bytes);
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_partitioned", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "destinations_bytes", SU2NativeMem1::VecBytes(partition.destinations));
++  }
+   if (!partitioned || !WithinTime(context)) return false;
+   if (geometry_certificates::active && options.timings) {
+     namespace cert = geometry_certificates;
+@@ -400,11 +419,25 @@ bool EngineOwnership::MigrateCertificates(EngineContext& context, bool quality,
+   } catch (const std::exception& e) {
+     failure.Set(2, 0, e.what());
+   }
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_outgoing", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "outgoing_rows", [&] { size_t n = 0; for (const auto& v : outgoing) n += v.size(); return n; }())(
++        "outgoing_bytes", SU2NativeMem1::NestedBytes(outgoing));
++  }
+   if (!context.exchange.Vote(context, failure)) return false;
+   bool admitted = false;
+   const auto records =
+       world.exchange(outgoing, &admitted, options.memory_ceiling, transfer_memory::Add(baseline, MapBytes(pending)));
+   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, world.max_exchange_work_bytes);
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_records", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "outgoing_bytes", SU2NativeMem1::NestedBytes(outgoing))("records", records.size())(
++        "records_bytes", SU2NativeMem1::VecBytes(records))("exchange_work_model", world.max_exchange_work_bytes);
++  }
+   if (!admitted) {
+     result.reason = "Native3D phase certificate migration exceeds memory admission.";
+     return false;
+@@ -418,6 +451,13 @@ bool EngineOwnership::MigrateCertificates(EngineContext& context, bool quality,
+   const bool built = pending_directory->Build(pending, result.reason, options.memory_ceiling,
+                                               transfer_memory::Add(baseline, pending_bytes));
+   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, pending_directory->Statistics().maximum_work_bytes);
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_pending_directory", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "outgoing_bytes", SU2NativeMem1::NestedBytes(outgoing))("records_bytes", SU2NativeMem1::VecBytes(records))(
++        "pending_directory_model", pending_directory->ResidentBytes())("pending_bytes_model", pending_bytes);
++  }
+   if (!built) return false;
+   return RestoreOwnership(context, quality, atlas_budget, transition_started, failure, pending, pending_initial,
+                           pending_directory, pending_selection, partition, outgoing, records, pending_bytes);
+@@ -454,6 +494,17 @@ bool EngineOwnership::RestoreOwnership(EngineContext& context, bool quality,
+   } catch (const std::exception& e) {
+     failure.Set(2, 0, e.what());
+   }
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_staged", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("pending_cells", pending.size())("pending_real", SU2NativeMem1::MapReal(pending))(
++        "outgoing_bytes", SU2NativeMem1::NestedBytes(outgoing))("records_bytes", SU2NativeMem1::VecBytes(records))(
++        "pending_directory_model", pending_directory->ResidentBytes())(
++        "pending_selection_model", pending_selection.Bytes())(
++        "pending_census_cells_real", SU2NativeMem1::MapReal(pending_selection.census.cells))(
++        "pending_census_edges_real", SU2NativeMem1::MapReal(pending_selection.census.edges))(
++        "pending_initial_bytes", SU2NativeMem1::VecBytes(pending_initial));
++  }
+   if (!context.exchange.Vote(context, failure)) return false;
+   if (options.timings)
+     ReportOwnershipMemory(world, "staged", pending_bytes, transfer_memory::Bytes(outgoing),
+@@ -519,6 +570,14 @@ bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
+               << " quality_debt_weight_after=" << partition.quality_debt_after.at(world.rank)
+               << " directory_peak_bytes=" << directory->Statistics().maximum_work_bytes << " cells=" << working.size()
+               << " transition_peak_bytes=" << stats.maximum_work_bytes << '\n';
++  if (SU2NativeMem1::On()) {
++    SU2NativeMem1::Row row(world.rank, "own_committed", quality ? "quality" : "construction");
++    SU2NativeMem1::EngineFields(row, context);
++    row("old_working_cells", pending.size())("old_working_real", SU2NativeMem1::MapReal(pending))(
++        "outgoing_bytes", SU2NativeMem1::NestedBytes(outgoing))("records_bytes", SU2NativeMem1::VecBytes(records))(
++        "old_directory_model", pending_directory ? pending_directory->ResidentBytes() : 0)(
++        "old_selection_model", pending_selection.Bytes());
++  }
+   if (options.timings)
+     ReportOwnershipMemory(world, "committed", pending_bytes, transfer_memory::Bytes(outgoing),
+                           transfer_memory::Bytes(records));
+diff --git a/Common/src/adaptation/native_engine3d/EngineSetup.cpp b/Common/src/adaptation/native_engine3d/EngineSetup.cpp
+index ca8fc21f60..d513802e4f 100644
+--- a/Common/src/adaptation/native_engine3d/EngineSetup.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSetup.cpp
+@@ -215,6 +215,7 @@ void EngineSetup::PopulateInitialStateAndBuildIndexes(EngineContext& context, bo
+     } catch (const std::exception& e) {
+       failure.Set(2, 0, e.what());
+     }
++  SU2NativeMem1::EngineRow(context, "eng_working_copy");
+   if (ready) ready = context.exchange.Vote(context, failure);
+   if (ready && !world.maximum(!working.empty())) {
+     failure.Set(1, 0, "Native 3D adaptation input is empty.");
+@@ -226,9 +227,11 @@ void EngineSetup::PopulateInitialStateAndBuildIndexes(EngineContext& context, bo
+     ready = directory->Build(working, result.reason, options.memory_ceiling,
+                              transfer_memory::Add(context.exchange.Bytes(context), source.ResidentBytes()));
+   }
++  SU2NativeMem1::EngineRow(context, "eng_directory_built");
+   if (ready)
+     ready = source.Build(original, result.reason, options.memory_ceiling,
+                          transfer_memory::Add(context.exchange.Bytes(context), directory->ResidentBytes()));
++  SU2NativeMem1::EngineRow(context, "eng_source_built");
+   // END_MOVED_SOURCE
+ }
+ 
+diff --git a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+index 6dd71e7d25..f0aaf7d475 100644
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -36,6 +36,16 @@ struct WorkerMesh {
+   bool& ready;
+ };
+ 
++// MEM1-P: the run-level structures of one rank (working map, original and migrated donors, stage snapshot).
++void Mem1RunFields(SU2NativeMem1::Row& row, const Owned& working, const std::vector<DonorCell>* original,
++                   const std::vector<DonorCell>* migrated, const std::vector<DonorCell>* stage) {
++  using namespace SU2NativeMem1;
++  row("working_cells", working.size())("working_real", MapReal(working));
++  if (original) row("imported_original_cells", original->size())("imported_original_bytes", VecBytes(*original));
++  if (migrated) row("migrated_cells", migrated->size())("migrated_bytes", VecBytes(*migrated));
++  if (stage) row("stage_source_cells", stage->size())("stage_source_bytes", VecBytes(*stage));
++}
++
+ // Borrows a single worker trial, including its private policy and deadline accounting.
+ struct WorkerTrial {
+   World& workers;
+@@ -559,6 +569,15 @@ struct RemeshRun {
+     auto& repartition = mesh.repartition;
+     auto& ready = mesh.ready;
+     DonorImport source(parent, control.timings);
++    if (SU2NativeMem1::On()) {
++      if (SU2NativeMem1::First(0))
++        SU2NativeMem1::Row(parent.rank, "sizeof_run")("OwnedCell", sizeof(OwnedCell))(
++            "Owned_value", sizeof(Owned::value_type))("DonorCell", sizeof(DonorCell))(
++            "PointRow", sizeof(SU2NativeLocal3D::PointRow))("CellRow", sizeof(SU2NativeLocal3D::CellRow))(
++            "Cell", sizeof(Cell))("Tensor", sizeof(Tensor))("FacetBinding", sizeof(FacetBinding));
++      SU2NativeMem1::Row row(parent.rank, "run_partition_entry");
++      Mem1RunFields(row, working, &imported.original, nullptr, nullptr);
++    }
+ 
+     const int partition_low = CPassiveComm::Allreduce(int(repartition), CPassiveComm::Op::MIN, parent.comm),
+               partition_high = CPassiveComm::Allreduce(int(repartition), CPassiveComm::Op::MAX, parent.comm);
+@@ -575,6 +594,12 @@ struct RemeshRun {
+       RepartitionMesh(preparation, input, mesh, source, weights, geometry_weights);
+     }
+     Phase(5);
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(parent.rank, "run_partitioned");
++      Mem1RunFields(row, working, &imported.original, nullptr, nullptr);
++      row("donor_index_model", source.ResidentBytes())("weights_bytes", SU2NativeMem1::VecBytes(weights))(
++          "geometry_weights_bytes", SU2NativeMem1::VecBytes(geometry_weights));
++    }
+     if (ready && repartition) {
+       const size_t baseline = transfer_memory::Add(
+           Held(preparation), transfer_memory::Bytes(imported.original), OwnedStorageBytes(working),
+@@ -582,6 +607,11 @@ struct RemeshRun {
+       MigrateSource(input, mesh, baseline);
+     }
+     Phase(6);
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(parent.rank, "run_source_migrated");
++      Mem1RunFields(row, working, &imported.original, &mesh.migrated, nullptr);
++      row("donor_index_model", source.ResidentBytes());
++    }
+     stats.maximum_native_bytes = std::max({stats.maximum_native_bytes, source.Statistics().maximum_work_bytes,
+                                            stats.weights.maximum_native_bytes, stats.partition.maximum_native_bytes,
+                                            parent.max_exchange_work_bytes});
+@@ -867,6 +897,10 @@ struct RemeshRun {
+         }
+       }
+       if (valid) valid = SnapshotSource(mesh, trial, *worker_source);
++      if (SU2NativeMem1::On()) {
++        SU2NativeMem1::Row row(workers.rank, "run_snapshot");
++        Mem1RunFields(row, mesh.working, &imported.original, &mesh.migrated, &stage_source);
++      }
+       if (valid && construction) ConstructRows(preparation, input, mesh, trial);
+       if (valid && construction) valid = SnapshotSource(mesh, trial, stage_source);
+       if (valid && control.maximum_seconds) {
+@@ -882,6 +916,10 @@ struct RemeshRun {
+       cert::ScopedValue<cert::HeldBounds*> bind_engine_held(
+           cert::held_bounds, certificates && certificates->eligible && workers.size > 1 ? &stage_held_bounds : nullptr);
+       if (valid) ApplyMetric(preparation, input, mesh, trial);
++      if (SU2NativeMem1::On()) {
++        SU2NativeMem1::Row row(workers.rank, "run_after_engine");
++        Mem1RunFields(row, mesh.working, &imported.original, &mesh.migrated, &stage_source);
++      }
+     } catch (const CElectedFailure& e) {
+       valid = false;
+       detail = e.message;
+@@ -1224,7 +1262,19 @@ struct RemeshRun {
+     }
+     options.patch_repair = patch_enabled;
+     if (patch_enabled) options.patch_memo = &*patch_memo;
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(workers.rank, "core_entry");
++      Mem1RunFields(row, working, nullptr, nullptr, mesh.worker_source);
++      if (surface) row("surface_model", surface->ResidentBytes());
++    }
+     for (unsigned pass = 1; pass <= last; ++pass) {
++      char mem1_pass[16];
++      std::snprintf(mem1_pass, sizeof(mem1_pass), "pass%u", pass);
++      if (SU2NativeMem1::On()) {
++        SU2NativeMem1::Row row(workers.rank, "core_pass_begin", mem1_pass);
++        Mem1RunFields(row, working, nullptr, nullptr, nullptr);
++        if (surface) row("surface_model", surface->ResidentBytes());
++      }
+       const double begin = report ? workers.seconds() : 0;
+       // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
+       // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
+@@ -1293,6 +1343,19 @@ struct RemeshRun {
+         const auto build_start = report ? workers.seconds() : 0.0;
+         core::Mesh pass_mesh(working, workers.size > 1);
+         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
++        // MEM1-P: the fast-core arrays (points and cells; bindings and free lists are not public).
++        const auto mem1_core = [&](const char* site) {
++          if (!SU2NativeMem1::On()) return;
++          SU2NativeMem1::Row row(workers.rank, site, mem1_pass);
++          Mem1RunFields(row, working, nullptr, nullptr, nullptr);
++          row("core_points", pass_mesh.Points().size())(
++              "core_points_bytes", SU2NativeMem1::VecBytes(pass_mesh.Points()))(
++              "core_cells", pass_mesh.Cells().size())("core_cells_bytes", SU2NativeMem1::VecBytes(pass_mesh.Cells()))(
++              "core_array_model", core::Mesh::ArrayBytes(working.size()))(
++              "remote_model", remote ? remote->Bytes() : 0);
++          if (surface) row("surface_model", surface->ResidentBytes());
++        };
++        mem1_core("core_mesh_built");
+         pass_mesh.MarkBorderSurface(meeting);
+         if (report) {
+           try {
+@@ -1384,6 +1447,7 @@ struct RemeshRun {
+         } else {
+           counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts));
+         }
++        mem1_core("core_pass_run");
+         counts.surface_sink = {};
+         counts.surface_near_sink = {};
+         if (report) {
+@@ -1398,6 +1462,7 @@ struct RemeshRun {
+         pass_mesh.WriteBack(working, cell_ids);
+         // The first accepted cap split must reach the owned rows before any border shift (design CAP1).
+         if (options.cap_repair) core::CheckCapWriteBack(working, counts.caps);
++        mem1_core("core_writeback");
+         if (report) {
+           counts.seconds_build = build_seconds;
+           counts.seconds_write = workers.seconds() - write_start;
+@@ -1470,6 +1535,11 @@ struct RemeshRun {
+           if (report) PrintLocalFocus(workers.rank, stage, round, focus, workers.seconds() - focus_begin);
+         }
+       }
++      if (SU2NativeMem1::On()) {
++        SU2NativeMem1::Row row(workers.rank, "core_pass_end", mem1_pass);
++        Mem1RunFields(row, working, nullptr, nullptr, nullptr);
++        if (surface) row("surface_model", surface->ResidentBytes());
++      }
+     }
+     if (report) {
+       const auto error = [&](const char* reason) {
+@@ -1490,7 +1560,17 @@ struct RemeshRun {
+         error("Unknown shifted mesh probe error");
+       }
+     }
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(workers.rank, "core_exit");
++      Mem1RunFields(row, working, nullptr, nullptr, mesh.worker_source);
++      if (surface) row("surface_model", surface->ResidentBytes());
++    }
+     const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds, patch_enabled);
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(workers.rank, "core_handover");
++      Mem1RunFields(row, working, nullptr, nullptr, mesh.worker_source);
++      if (surface) row("surface_model", surface->ResidentBytes());
++    }
+     return {installed, options.surface_collapses};
+   }
+ 
+@@ -1915,6 +1995,11 @@ struct RemeshRun {
+                            return_source.get(), &rebound);
+       if (ready && rebound) pending->state.original = std::move(rebound);
+     }
++    if (SU2NativeMem1::On()) {
++      SU2NativeMem1::Row row(parent.rank, "run_slices");
++      Mem1RunFields(row, working, &imported.original, &migrated, nullptr);
++      row("slices_model", result.slices.ResidentBytes());
++    }
+     Phase(11);
+     if (pending->state.original && pending->state.original->Parameters()) {
+       const auto m18 = pending->state.original->Parameters()->Geometry().GeometryStatsSnapshot();
+@@ -1964,6 +2049,7 @@ struct RemeshRun {
+ 
+   // Accounts for attempted work and applies the last whole-job memory check.
+   void Finalize() {
++    if (SU2NativeMem1::On()) SU2NativeMem1::Row(parent.rank, "run_finalize");
+     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, target_event_budget.peak_bytes);
+     if (certificates) stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, certificates->maximum_bytes);
+     // Capture attempted import/parent/worker work even when an earlier phase rejects the event.
