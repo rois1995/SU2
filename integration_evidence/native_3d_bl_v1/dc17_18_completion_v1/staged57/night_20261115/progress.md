@@ -3398,3 +3398,10 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Job peak 8936/11352 -> 6710/8101 MiB (14.5 -> 8.4 kB/cell). New binding peak: ReaderSlices (return-to-CFD packing,
   NativeRemeshRun.inc:1912) 8.0 kB/cell on 5 of 6 ranks; next ceilings ~5 kB/cell. Gates not run (grouped).
   Next: MEM2 = lean reader slices; then the grouped gate chain for MEM1+MEM2.
+
+- 2026-12-09 MEM2 staged (3afb06ec21, not released; on top of MEM1): the post-engine window peaked in the DonorImport
+  builds of Reassess (not in ReaderSlices); cuts: move snapshot into the current source, bounded return source, exact
+  bucket reserve. Meshes identical, 0 timer-call differences; readings R-9..R-16 (native_bound weights, tracked_calls,
+  tracked_parent_calls). Job peak 6709/8100 -> 6236/7194 MiB; slope 8.4 -> 5.75 kB/cell (intercept 4.2 GiB); ~2.7M
+  cells fit, stage 0 needs ~3.6M. Next binding: ownership phase at the resident level (~4.5 kB/cell, partly freed
+  engine heap); heavy rank 3 in the CachedRow exchange. Gates not run (grouped). Next: user choice MEM3 vs gate now.
