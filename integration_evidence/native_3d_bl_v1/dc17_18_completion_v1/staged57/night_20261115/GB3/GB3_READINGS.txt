@@ -1,0 +1,76 @@
+GB3 release readings (R4 of work order 3; additions to GB3_PLAN.md section 3, R4 1 .. 10). 2026-12-09.
+Written by the Claude session that prepared the GB3 release harness, for the self-review release (the Codex review is
+suspended by the user, 2026-12-08; night order 2026-12-08). No gate, budget, tolerance or limit changes. GB3 is an
+identity item (speed only). The F1 readings (F1_READINGS.txt R4-9 .. R4-15, F1_READINGS_R4-16.txt) stay as they are:
+they cover the comparison 699 -> 700 and are not reused for 700 -> 701.
+
+R4-G1 (harness reading: baseline). The baseline of every GB3 identity check is F1 build 700 (receipts committed by F1:
+  F1/build700/build_status.json and source_pins.json, F1/controls/build700, F1/G5/build700, F1/run_*700 replays,
+  F1/accepted_reference.json). The control driver is the archived zr_drv/test_driver_f1_700 (sha 963f276d... = the F1
+  build-700 receipt; made by F1's ab_f1.sh; gate_chain.sh re-checks it before the build). The S reference in force is
+  F1/accepted_reference.json workflows.S (the same six files as PREP1 and SURF1A); G5 OFF / CORE keep the FP2-P3
+  references in force. The build is 701, step units su2-gb3-*, record GB3/accepted_reference.json.
+
+R4-G2 (reading used: order table). GB3_PLAN.md has no section-3 table `| name | destination | change |` (F1's release
+  and build scripts parsed one). Reading used: the file table is staged_files.txt (name, destination, kind tracked |
+  new); build_fp3.order_table accepts it only when the released plan names every staged file in backticks and each new
+  file by its full repository path (section 2 does), and the unit-test file at its destination (section 4 does).
+
+R4-G3 (harness reading: new files). GB3 adds exactly two production files, Common/src/adaptation/
+  CNativePlanarPatch_internal.hpp and CNativePlaneLift_internal.hpp (staged_files.txt kind `new`; build_fp3.NEW_FILES).
+  release_steps.sh requires them absent (untracked, not on disk, not ignored) before the copy, adds them in the
+  production commit and requires that commit to add exactly these two and delete nothing; a refusal after the copy
+  checks out the five tracked files and deletes the two new files by their literal paths. build_fp3.verify_production
+  requires the same against BASE. They are internal headers included by .cpp files (no meson.build change): the build
+  graph (build.ninja, compile_commands.json) must still equal build 700's; a different graph fails the build (R5), it
+  is not relaxed.
+
+R4-G4 (reading used: exact rows 700 -> 701). GB3 changes only seconds: every row, timer CALL count, op.Work /
+  atlas_work, modelled bytes, decision and output file stays identical. Checked against the evidence:
+  - check_no_identity.py: the F1 report rule (final-proof work rows of NO / WOFF a report, F1 R4-9) was a 699 -> 700
+    reading; for 700 -> 701 it is applied to NO pair (RULE_PAIRS empty): every pair is compared strictly, FINAL_CERT
+    rows and proof_reused + proof_computed exact. Evidence: the GB3 scratch replays BT1 / BC1 are strictly identical to
+    F1's FT1 / FC1 on every rank with no rule (self-check gb3_strict_self_check), and F1's two G5 S runs printed the
+    same per-rank proof_reused in both events (S1 = S2), so the final-proof rows repeat for one binary.
+  - G2 / GQ prefix identity: the PREP1 rule (N22 part C report fields) against F1 700, unchanged; the chain
+    SURF1A 698 = PREP1 699 = F1 700 holds in the dry self-check.
+  - G5: six files equal to the reference in force in every mode; the mesh_output rows by event equal F1's run of the
+    same part; fixedstorage=4120 and the R10 sizes exact (GB3 adds no timer operation, no field, no row).
+  - Timer coverage (95 % on each rank) stays a gate. GB3 removes named time (construction geometry_bound, about 30 s
+    on rank 0 in the scratch BT1); the unattributed time does not grow, so the coverage share can move slightly (F1's
+    G5 minima are far above 95 %). Risk, not a reading: a miss fails G5 and is reported.
+  No exact-compared row is expected to differ; none is made a report.
+
+R4-G5 (harness reading: scratch receipt). scratch_chain2.log ends "GB3 SCRATCH FAILED": its three unit-test launches
+  ran without OMPI_MCA_osc=pt2pt and stopped with MPI_ERR_WIN (rc 53) before any test ran; the replays BT1 / BC1 and the
+  analysis passed (results.json passed, "replay failures: none"). R3 harness fix: unit_rerun.sh ran the same three tags
+  on the same scratch driver (fdc6644b...) with OMPI_MCA_osc=pt2pt; unit_rerun.log: [GB3] 1,449,971 assertions in 5
+  test cases, [.][GB3M6] 6 assertions in 1 test case, [NativeAffineGeometry] 2,813 assertions in 5 test cases, all
+  passed. release_steps.sh requires results.json, the pinned scratch manifest, the replay receipts and unit_rerun.log
+  (three rc=0 "All tests passed" lines, the same driver).
+
+R4-G6 (harness reading: focused tests). run_fixtures.py runs F1's list unchanged plus `gb3` (serial "[GB3]") and
+  `gb3_m6` (serial "[.][GB3M6]", SU2_NATIVE_GB3_REFERENCE = FP0/cases/B/m6.su2.native_ref), both with OMPI_MCA_osc=pt2pt
+  like every other launch. The GB3 M6 run is serial and reads one reference file (scratch peak RSS 288 MB), so it has
+  no memory wrap (the wrap is for the multi-rank M6 runs). GB3_M6 lines are a report. record_identity.py requires both
+  runs passed.
+
+R4-G7 (report rule: time). Event-1 native seconds of G5 S1 / S2 against F1's same part: expected fall about 10 to
+  30 s (scratch BT1 262.5 s vs F1 FT1 283.4 s; BC1 380.1 s vs FC1 398.8 s); a report (gb3_event1), a miss is OPEN for
+  the user, never a revert. The A/B (ab_gb3.sh: build-700 driver A against build-701 driver B, today A B B A A B, cyl
+  A B B A) is a report run separately.
+
+R4-G8 (harness reading: runtime pins). PREP1/runtime_pins.py with the manifest PREP1/runtime_20261208 stays in force:
+  its verify() passes on 2026-12-09 and /var/log/dpkg.log shows no package change after 2026-12-08 06:41. No new
+  manifest is needed.
+
+R4-G9 (harness reading: CL step). CL16 (GB3/CL16, build 701) is a REPORT of the gate chain, as CL15 was for F1: its
+  payloads beside CL15 (F1 build 700; equality expected), never a gate. CL15's report is sealed in
+  CL16/cl15_report_sealed.json with the rule that reproduces F1/CL15/cl14_report_sealed.json byte for byte; the release
+  commits gzip copies of CL15_700.json and the CL15 rank-0 log.
+
+R4-G10 (harness reading: no Codex verdict). The release record is reviews/self_release_passN.txt; it binds
+  order_sha256 (GB3_PLAN.md), staged_manifest_sha256 (reviews/staged_code_passN.sha256: the passed scratch manifest
+  reviews/staged_code_scratch2.sha256, the same seven digests, in the eight-row release format with production.diff)
+  and readings_sha256 (this file), and ends with the self-review release line. build_fp3.py and release_steps.sh accept
+  only that record. G5 summary keys renamed for GB3: gb3_event1, gb3_event1_proof_reused, f1_comparison.

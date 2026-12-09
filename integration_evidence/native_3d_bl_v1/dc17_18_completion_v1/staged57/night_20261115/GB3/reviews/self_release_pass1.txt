@@ -1,0 +1,34 @@
+GB3 release record, pass 1 (self review). The Codex review is suspended by the user (2026-12-08); there is no Codex
+verdict. Night order of 2026-12-08 (the coordinator, Claude main session).
+date: 2026-12-09
+reviewer: Claude session self-review of production.diff (sha256 8fb2a95ce3990d02945cbddfa56774c722f51975403c28625b621fa303a5743b; the
+  seven staged files of reviews/staged_code_pass1.sha256 = the passed scratch manifest reviews/staged_code_scratch2.sha256,
+  five tracked files and two new internal headers, GB3_PLAN.md section 2)
+P1 exactness: SimplexMaximum's certificate returns at the first term with bound >= best; the remaining terms can only
+  raise bound (or return on a nonfinite term), and std::min(best, bound') with bound' >= best is best, so best keeps its
+  bits; best is never NaN (it starts at +inf and std::min keeps it for a NaN operand). charge(1) precedes the term loop,
+  so the work sequence is unchanged; the skipped terms are pure long-double interval arithmetic (no exception).
+P2 exactness: the certificate arithmetic is skipped only when settled = finite(Adjacent(1/denominator, up)), finite
+  face.error, finite slack and face_bound(unrefined vertical) <= bound. vertical is used only in face_bound (the final
+  bound = max(bound, face_bound(vertical)) and the settled test); the refinement only lowers vertical within [0, v0] and
+  face_bound is nondecreasing for these finite inputs (GB3_PLAN.md 2.2), so bound, the cutoff tests and trace.bound keep
+  their bits. face_bound is the former final expression; its inputs (nx, ny, dz, shift, slack) read only normal, dx, dy
+  and denominator, which the lift does not change. Work charges unchanged: charge(3) per maximum and charge(1) per
+  certificate with finite nonnegative multipliers, in the former order (the budget exception, if any, at the same
+  charge); op.Storage calls unchanged. The former `maximum` lambda moved verbatim into plane_lift::SimplexMaximum
+  (threshold = owner->accuracy * denominator, the same value; `!(best > threshold)` = the former test, NaN included).
+C1-C4 containers: flat EdgeOwners, FacetMarks, ComponentBorder, DistinctPoints, OpenPatchTopologyValid,
+  ForEachOverlappingPair and FirstInconsistentVertex give the former results, order and first exception (GB3_PLAN.md
+  2.3-2.6); verified by the [GB3] unit tests against kept copies of the former code (1,449,971 assertions: random
+  triangle sets vs ValidateSurfaceTopology, the containers vs the map / set / double-loop versions, PlanarReference and
+  FinitePlaneReference vs test-only copies of the former constructors with faults, SimplexMaximum vs the copied lambda:
+  bits and charge sequence over 200,000 cases) and the hidden [.][GB3M6] test on the recorded M6 reference, all passed
+  on the scratch driver (unit_rerun.log), and by the identical replays.
+scratch: results.json passed (BT1 mesh 3ef2a8ae6d40, BC1 mesh a667a6c1e267; stdout rows strictly identical to F1's
+  FT1 / FC1 on every rank; rank-0 FINAL_CERT rows and certificate records / bytes equal); rank-0 construction
+  geometry_bound 191.0 -> 160.6 s (BT1), 113.6 -> 100.4 s (BC1)
+readings: GB3_PLAN.md section 3 (R4 1 .. 10) and GB3_READINGS.txt R4-G1 .. R4-G10 (no gate change)
+order_sha256: 10acca97a6298b6bd203013f5e9fd9b06ad70b0d77bb9fad65e6e09644c5f1be
+staged_manifest_sha256: bea9ff3d3b6d783993fa4e816f4444827a3dae9c0223a28d9728a29194aa588e
+readings_sha256: 29c8c14c321e9baf5a7515fa78d0552b03c7210ef7796ef52afe9de646822c54
+Release by self review (Codex review suspended by the user 2026-12-08; night order 2026-12-08)
