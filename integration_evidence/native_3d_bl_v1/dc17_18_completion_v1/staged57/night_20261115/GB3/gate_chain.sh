@@ -112,6 +112,9 @@ for need in "$GB3/build_fp3.py" "$GB3/staged.py" "$GB3/staged_files.txt" "$GB3/s
             "$S1A/controls/build698/G2/case_summary.json" "$S1A/controls/build698/GQ/case_summary.json" \
             "$P1/prep_identity.py" "$P1/runtime_pins.py" \
             "$P1/runtime_20261208/loaded_runtime_pins.json" "$P1/runtime_20261208/change_record.json" \
+            "$GB3/runtime_pins.py" "$GB3/runtime_20261209/loaded_runtime_pins.json" \
+            "$GB3/runtime_20261209/change_record.json" "$GB3/runtime_20261209/NOTE.txt" \
+            "$GB3/GB3_READINGS_R4-G11.txt" \
             "$P1/build699/build_status.json" "$P1/controls/build699/prefix_identity.json" \
             "$P1/controls/build699/G2/case_summary.json" "$P1/controls/build699/GQ/case_summary.json" \
             "$P1/accepted_reference.json" "$P1/G5/build699/S1/trial1/collection.json" "$P1/G5/build699/S2/trial1/collection.json" \

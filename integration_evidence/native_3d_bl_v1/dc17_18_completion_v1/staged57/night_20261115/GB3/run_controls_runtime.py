@@ -1,7 +1,8 @@
 """GB3 scoped standing set (GB3_PLAN.md 6, the QC1 gate 3) for build 701. Copied from F1/run_controls_runtime.py;
-changed: the labels (build 701 through this folder's build module, G3 case name GB3_G3); runtime_pins.py stays PREP1's
-file (manifest PREP1/runtime_20261208; its verify() passes on the host on 2026-12-09: no pinned library changed since
-2026-12-08), zr2_config.py stays SURF1A's, both read by path. The F1 text follows.
+changed: the labels (build 701 through this folder's build module, G3 case name GB3_G3); zr2_config.py stays SURF1A's,
+read by path. runtime_pins.py is GB3's own (GB3/runtime_pins.py: PREP1's with the cumulative manifest
+GB3/runtime_20261209 of the libc6 upgrade of 2026-12-09 06:35, which stopped PREP1's verify(); see
+runtime_20261209/NOTE.txt). The F1 text follows.
 F1 scoped standing set (F1_PLAN.md 8, the QC1 gate 3) for build 700. Copied from PREP1/run_controls_runtime.py;
 changed: the labels (build 700 through this folder's build module, G3 case name F1_G3) and runtime_pins.py is PREP1's
 file, loaded by path under its module name (PREP1/runtime_pins.py, manifest PREP1/runtime_20261208, unchanged; no F1
@@ -27,7 +28,6 @@ HERE = Path(__file__).resolve().parent
 SELF = Path(__file__).resolve()
 ZR1 = HERE.parent / 'ZR1'
 SURF1A = HERE.parent / 'SURF1A'  # zr2_config.py is read from here (reused by path)
-PREP1 = HERE.parent / 'PREP1'  # runtime_pins.py is read from here (reused by path)
 INHERITED = ('run_controls.py', 'run_controls_runtime.py', 'runtime_pins.py')
 # ZR1's second runtime rebinding (G3: the N14 fixture pins accept exactly the recorded libudev change). Pinned by its
 # digest; a launch also needs it committed at HEAD (a dry --self-check accepts the pinned working-tree file).
@@ -68,8 +68,9 @@ G3_COMMITTED = authenticate_g3_rebinding()
 # 2. The ZR1 controls under their own names: ZR1/run_controls_runtime.py imports run_controls and runtime_pins by name,
 #    and ZR1/run_controls_runtime_g3.py imports run_controls_runtime and runtime_pins by name, so each is registered
 #    once (a second import would wrap the DEF1 scope twice).
-# The PREP1 cumulative runtime manifest (PREP1/runtime_20261208: QC1's plus the libicu74 update of 2026-12-08 06:41).
-runtime_pins = load('runtime_pins', PREP1 / 'runtime_pins.py')  # PREP1's (reused by path; SURF1A's with the new manifest)
+# (was PREP1's file and manifest PREP1/runtime_20261208 until the libc6 update of 2026-12-09)
+# GB3 (2026-12-09): GB3's runtime_pins.py, the manifest GB3/runtime_20261209 (PREP1's plus the libc6 update).
+runtime_pins = load('runtime_pins', HERE / 'runtime_pins.py')
 base = load('run_controls', ZR1 / 'run_controls.py')
 zr1_runtime = load('run_controls_runtime', ZR1 / 'run_controls_runtime.py')
 _path = list(sys.path)

@@ -1,0 +1,63 @@
+GB3 runtime manifest runtime_20261209 (2026-12-09). Test-script change only (R3); no production code, gate,
+tolerance or limit changed. Build 701 is not rebuilt.
+
+Cause
+  The unattended upgrade of 2026-12-09 06:34-06:35 (/var/log/apt/history.log, /var/log/dpkg.log) replaced libc6:amd64
+  2.39-0ubuntu8.12 -> 2.39-0ubuntu8.13 (dpkg.log "2026-12-09 06:35:04 upgrade libc6:amd64 ..."; file ctime 06:35:04).
+  Five pinned runtime libraries changed: /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2, libc.so.6, libdl.so.2,
+  libm.so.6, libpthread.so.0. The GB3 gate chain (gb3-gate) stopped at its first step after the upgrade: G5 OFF
+  (su2-gb3-g5off-701, 06:52:02-06:52:09, rc 1 -> CHAIN DONE rc=21) in run_full.py -> PREP1/runtime_pins.py verify()
+  -> "runtime dependency changed after PREP1/runtime_20261208/change_record.json" (journalctl --user -u
+  su2-gb3-g5off-701). No G5 run was launched (no G5 folder). The other packages of the same upgrade (sssd, gstreamer
+  plugins-base, dbus, libsndfile, linux-generic meta packages; the running kernel is unchanged until a reboot) own no
+  pinned file: the other 188 of 193 pins hold.
+  The Ubuntu changelog of 2.39-0ubuntu8.13 (/usr/share/doc/libc6/changelog.Debian.gz) lists security fixes in regex,
+  wide scanf, iconv modules, glob and gettext OUTPUT_CHARSET, and an s390x iconv fix; no libm source change. libm.so.6
+  is a rebuilt binary with a new digest.
+
+Fix (the PREP1 precedent of 2026-12-08, libicu; QC1 of 2026-12-04, libuuid; CO1 of 2026-12-02)
+  - runtime_20261209/loaded_runtime_pins.json: PREP1/runtime_20261208/loaded_runtime_pins.json with the five glibc
+    digests of the files on disk now (same 193 keys, same order).
+  - runtime_20261209/change_record.json: cumulative against the sealed 2026-11-13 manifest (runtime_20261113_474), as
+    verify() requires (old_sha256 = sealed value; for the five glibc files the sealed value equals PREP1's). The six
+    earlier rows (libevent x2, libicu x2 with their superseded_sha256, libudev, libuuid) are PREP1's unchanged;
+    superseded_manifest names PREP1/runtime_20261208 and its record.
+  - GB3/runtime_pins.py: PREP1's with NEW, RECORD_NAME, NEW_SHA, RECORD_SHA changed and a first paragraph.
+  - run_controls_runtime.py and run_full.py load GB3/runtime_pins.py (was PREP1's); gate_chain.sh preflight also
+    requires GB3/runtime_pins.py, the two runtime_20261209 json files, this NOTE and GB3_READINGS_R4-G11.txt committed.
+    GB3_READINGS.txt (R4-G8 says "no new manifest is needed") is bound by digest in the release record
+    (readings_sha256) and in build701/source_pins.json, so it is not edited: GB3_READINGS_R4-G11.txt supersedes R4-G8.
+  PREP1, QC1, CO1 and ZR1 files are not edited. The ZR1 G3 rebinding (ZR1/run_controls_runtime_g3.py) reads the
+  change list from runtime_pins.RECORD, so G3's fixture pins accept the five glibc rows too.
+
+Build 701 (ran 05:20-05:30, before the upgrade)
+  Not rebuilt. build701/build_status.json binary_sha256 a5fa0af37d63... and test_binary_sha256 fdc6644bf265... equal the
+  files in the build tree now (build_fp3.verify_build(701) passes; its 2515 source pins hold; none is a system file).
+  The binaries link glibc dynamically: every run after 06:35:04 loads 2.39-0ubuntu8.13.
+
+Steps that ran before or across the upgrade (moved aside, kept as evidence, rerun by the chain)
+  QC1 precedent: QC1 kept its build-696 scoped results that ran before the libuuid upgrade as
+  controls/build696_pre_libuuid and ran them again. GB3 does the same for every step after the build:
+    controls/build701 -> controls/build701_pre_glibc   (fixtures701 05:30-05:34, serial701 05:34, scoped701
+                                                        05:34-06:22, prefix701 06:22, noid701 record 06:52; all passed)
+    run_NO701   -> run_NO701_pre_glibc     06:22:39-06:27:21  old libc
+    run_WOFF701 -> run_WOFF701_pre_glibc   06:27:23-06:33:33  old libc
+    run_PRB2701 -> run_PRB2701_pre_glibc   06:33:36-06:41:15  straddles 06:35:04 (processes started before it loaded
+                                                              the old libc; any process started after, the new)
+    run_PRB3701 -> run_PRB3701_pre_glibc   06:41:17-06:46:16  new libc
+    run_PRB4701 -> run_PRB4701_pre_glibc   06:46:18-06:52:00  new libc
+  With these folders absent the chain verifies the build (resume path) and runs fixtures, serial, scoped, prefix,
+  noid, G5 OFF / CORE / S1 / S2, CL16 and the identity record on 2.39-0ubuntu8.13. The pre_glibc files under 1000 kB
+  are committed; the larger ones (meshes, restart files, some streams) stay on disk.
+
+Baselines that ran before the upgrade (glibc 2.39-0ubuntu8.12)
+  F1 build-700 receipts used as GB3 baselines (F1/controls/build700, F1/run_*700 replays, F1/G5/build700 OFF, CORE,
+  S1, S2, CL15, the archived test driver zr_drv/test_driver_f1_700 whose digest does not depend on the host library)
+  are reused as committed evidence, not rerun (as QC1 and PREP1 did). The GB3 identity comparisons (700 vs 701) thus
+  compare runs on glibc 8.12 (baseline) against runs on glibc 8.13 (candidate).
+  libm changed (digest). A result difference that the rerun finds (identity, prefix, replay, G5 payload) must FIRST be
+  checked against this upgrade before it is attributed to GB3: e.g. replay the F1 build-700 side (the archived
+  build-700 driver / an F1 replay pair) on the new libc and compare it with the F1 receipt made on the old libc. Only
+  a difference that remains between 700 and 701 on the same libc is a GB3 result. Observation (not a proof): the
+  pre-glibc replays PRB3701 and PRB4701 ran entirely on 2.39-0ubuntu8.13 and their pairs were strictly identical to
+  F1's build-700 replays made on 8.12 (controls/build701_pre_glibc/no_identity.json passed).

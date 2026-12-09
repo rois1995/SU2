@@ -1,0 +1,10 @@
+(main session reading, outside the release binding of GB3_READINGS.txt)
+R4-G11 (harness reading: runtime pins after the libc6 upgrade; supersedes R4-G8; 2026-12-09). The unattended upgrade
+of 2026-12-09 06:35 replaced libc6 2.39-0ubuntu8.12 -> 8.13 (five pinned files: ld-linux-x86-64.so.2, libc.so.6,
+libdl.so.2, libm.so.6, libpthread.so.0), and PREP1/runtime_pins.py verify() stopped the gate chain in G5 OFF. Reading
+used: the runtime manifest in force for GB3 is GB3/runtime_20261209 (cumulative against the sealed 2026-11-13
+manifest), read through GB3/runtime_pins.py (PREP1's with the new manifest); see runtime_20261209/NOTE.txt. Following
+QC1 (libuuid), every gate step after the build that ran before or across the upgrade is moved aside as *_pre_glibc
+and run again on the new libc; build 701 is verified, not rebuilt. The F1 build-700 baselines (glibc 8.12) are reused
+as committed evidence. A result difference in the rerun is first checked against the libc change (libm digest
+changed) before it is attributed to GB3. No gate, tolerance, limit or reference changes.

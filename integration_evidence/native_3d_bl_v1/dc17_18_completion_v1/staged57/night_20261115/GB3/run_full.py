@@ -15,7 +15,9 @@ F1/run_full.py with every check kept; changed:
 - the GB3 event-1 rule (report; a miss is OPEN for the user, never a revert or a gate): event-1 native seconds of this
   part minus F1's same part is expected to fall by about 10 to 30 s (`gb3_event1`; the scratch replays measured
   20.9 s on today's sensor, BT1 262.5 s vs F1 FT1 283.4 s, and 18.7 s on the cyl sensor, BC1 380.1 s vs FC1 398.8 s);
-- runtime_pins.py and prep_identity.py are PREP1's files, read by path (no GB3 copy, as in F1);
+- prep_identity.py is PREP1's file, read by path (no GB3 copy, as in F1); runtime_pins.py is GB3's own
+  (GB3/runtime_pins.py: PREP1's with the manifest GB3/runtime_20261209 of the libc6 upgrade of 2026-12-09 06:35; see
+  runtime_20261209/NOTE.txt);
 - the FP4 check is unchanged: event-2 proof_reused > 0 on some rank. F1's runs (the new baselines) already reuse
   proofs in event 1; the event-1 proof_reused per rank stays a report (`gb3_event1_proof_reused`; expected equal to
   F1's per rank, because GB3 is an identity item), no new gate;
@@ -377,7 +379,8 @@ def load_by_path(name, path):
 
 # The runtime-library manifest in force since 2026-12-02 (ZR1, libudev1 update) and the CL9 row parser (with the R3
 # stamp fix), both committed and authenticated at the ZR2 base.
-runtime_pins = load_by_path('runtime_pins', PREP1 / 'runtime_pins.py')  # PREP1's file (manifest runtime_20261208)
+# GB3 (2026-12-09): GB3's runtime_pins.py (PREP1's with the cumulative manifest GB3/runtime_20261209, libc6 update).
+runtime_pins = load_by_path('runtime_pins', HERE / 'runtime_pins.py')
 rows_parser = load_by_path('zr2_cl9_cap_checks', tol2_build.from_base(CL9_CHECKS))
 
 

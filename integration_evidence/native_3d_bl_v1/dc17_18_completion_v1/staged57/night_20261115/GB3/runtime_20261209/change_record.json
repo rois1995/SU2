@@ -1,0 +1,187 @@
+{
+ "purpose": "GB3 runtime manifest in force after the unattended upgrade of 2026-12-09 06:34-06:35 (libc6:amd64 2.39-0ubuntu8.12 -> 2.39-0ubuntu8.13: ld-linux-x86-64.so.2, libc.so.6, libdl.so.2, libm.so.6, libpthread.so.0) on top of the 2026-11-30 (libudev1), 2026-12-02 (libevent, libicu), 2026-12-04 (libuuid1) and 2026-12-08 (libicu74) updates. Cumulative against the sealed 2026-11-13 manifest (old_sha256 = the sealed value, new_sha256 = the file on disk now, superseded_sha256 where a file changed twice); the rows of the earlier updates are PREP1/runtime_20261208 rows unchanged. The PREP1, QC1, CO1 and ZR1 manifests and records stay sealed evidence and are not edited.",
+ "old_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/runtime_20261113_474/loaded_runtime_pins.json",
+  "sha256": "e2daaed3b3b33a648db277ce13f2172d51eb919f5f36e1c95456fe42af6357d7",
+  "entries": 193
+ },
+ "superseded_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/runtime_20261208/loaded_runtime_pins.json",
+  "sha256": "c59d914fae050dd9b631cddfd885611216e40fbe7660e85884dc637b9337147c",
+  "record": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/runtime_20261208/change_record.json"
+ },
+ "new_manifest": {
+  "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/runtime_20261209/loaded_runtime_pins.json",
+  "sha256": "9e4d6339b930e3f8ab497b6cfcafe149e5891a6704e53c7c2f84a1dac805ac47",
+  "entries": 193
+ },
+ "changed": [
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+   "old_sha256": "5fc0940888e9d2e1a00e66d6b1a559c36364ee867683652e1074fa576952cc3f",
+   "new_sha256": "bc3a160bc03c5b3d03f8eefada00cc99cb9dee5b0c1057565551b667e087df64",
+   "recorded_in": "this record (GB3, 2026-12-09 06:34-06:35 unattended upgrade; libc6 unpacked 06:35:04)",
+   "ctime_local": "2026-12-09 06:35:04 +0100",
+   "mtime_local": "2026-12-02 19:34:46 +0100",
+   "size_bytes": 236616,
+   "dpkg_owner": "libc6:amd64: /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+   "package": "libc6:amd64",
+   "package_version_now": "2.39-0ubuntu8.13",
+   "dpkg_log_upgrade": [
+    "2026-12-09 06:35:04 upgrade libc6:amd64 2.39-0ubuntu8.12 2.39-0ubuntu8.13"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+   "old_sha256": "755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a",
+   "new_sha256": "097407f53c91508039447fce0de01efeb60360abaa6508a47ec9023ff1d63514",
+   "recorded_in": "this record (GB3, 2026-12-09 06:34-06:35 unattended upgrade; libc6 unpacked 06:35:04)",
+   "ctime_local": "2026-12-09 06:35:04 +0100",
+   "mtime_local": "2026-12-02 19:34:46 +0100",
+   "size_bytes": 2125328,
+   "dpkg_owner": "libc6:amd64: /usr/lib/x86_64-linux-gnu/libc.so.6",
+   "package": "libc6:amd64",
+   "package_version_now": "2.39-0ubuntu8.13",
+   "dpkg_log_upgrade": [
+    "2026-12-09 06:35:04 upgrade libc6:amd64 2.39-0ubuntu8.12 2.39-0ubuntu8.13"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libdl.so.2",
+   "old_sha256": "4dbcca3c01ca84d092b5b7b2610f5835b55fc70a0288dd9d766b40ac9386e2d9",
+   "new_sha256": "a03f5dd0fc276036fcd3c8f593857efee86d5c134dad1db65c5a95f8fddae719",
+   "recorded_in": "this record (GB3, 2026-12-09 06:34-06:35 unattended upgrade; libc6 unpacked 06:35:04)",
+   "ctime_local": "2026-12-09 06:35:04 +0100",
+   "mtime_local": "2026-12-02 19:34:46 +0100",
+   "size_bytes": 14408,
+   "dpkg_owner": "libc6:amd64: /usr/lib/x86_64-linux-gnu/libdl.so.2",
+   "package": "libc6:amd64",
+   "package_version_now": "2.39-0ubuntu8.13",
+   "dpkg_log_upgrade": [
+    "2026-12-09 06:35:04 upgrade libc6:amd64 2.39-0ubuntu8.12 2.39-0ubuntu8.13"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "old_sha256": "7fa4592ebaec38a7c1ce665c29244fbaae249cab6c1dbdd5024418dcdfd4898e",
+   "new_sha256": "91ac4e048eb731011a8b5e73e158f74ab7b68d7c02a33f1b5cbd983a841dd3f2",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 215216,
+   "dpkg_owner": "libevent-core-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_core-2.1.so.7.0.1",
+   "package": "libevent-core-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-core-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "old_sha256": "e386329c9c16032b489bebbd545750f35eafc0f50ab88ef0c986a31acb4b47a2",
+   "new_sha256": "910f669f12ca93dad24f827fca6f5ff05c2ff1f261e5de1bc20af5167c8a43b7",
+   "recorded_in": "this record (CO1, 2026-12-02 06:15 update)",
+   "ctime_local": "2026-12-02 06:16:14 +0100",
+   "mtime_local": "2026-11-28 22:24:28 +0100",
+   "size_bytes": 14256,
+   "dpkg_owner": "libevent-pthreads-2.1-7t64:amd64: /usr/lib/x86_64-linux-gnu/libevent_pthreads-2.1.so.7.0.1",
+   "package": "libevent-pthreads-2.1-7t64:amd64",
+   "package_version_now": "2.1.12-stable-9ubuntu2.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:16:14 upgrade libevent-pthreads-2.1-7t64:amd64 2.1.12-stable-9ubuntu2.2 2.1.12-stable-9ubuntu2.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "old_sha256": "ddbb3718b8bd9cbd780e5ab08b4503c30a6c4fa0706ebe5d074ed6b596c1714e",
+   "new_sha256": "e0d2bcedfdcc59a2e8e1fd6391b3a5b25b23ee9a42141d920feb9dd1d625c3ec",
+   "superseded_sha256": "bcc988c2d953e23b782e6d4d3945e8fea71810b3dfbf9902ac2671360aad80ed",
+   "recorded_in": "this record (PREP1, 2026-12-08 06:41 update); the superseded digest is the CO1 / QC1 one (2026-12-02 06:15 update, CO1/runtime_20261202b and QC1/runtime_20261204)",
+   "ctime_local": "2026-12-08 06:41:18 +0100",
+   "mtime_local": "2026-12-06 02:43:48 +0100",
+   "size_bytes": 30795392,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicudata.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2",
+    "2026-12-08 06:41:18 upgrade libicu74:amd64 74.2-1ubuntu3.2 74.2-1ubuntu3.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "old_sha256": "7560aadde38e5f4237a47a1ddd5891f9b36768a77a60faae30beee003ac01901",
+   "new_sha256": "9ccc3a068a5324d6c937f6846dc7d593446eeea73396bfa505e98af0619258d9",
+   "superseded_sha256": "ddc5bb9c75554ca3ab7c5dab7f837f276d7914ebc33683ef0a541eb3d9620b4d",
+   "recorded_in": "this record (PREP1, 2026-12-08 06:41 update); the superseded digest is the CO1 / QC1 one (2026-12-02 06:15 update, CO1/runtime_20261202b and QC1/runtime_20261204)",
+   "ctime_local": "2026-12-08 06:41:18 +0100",
+   "mtime_local": "2026-12-06 02:43:48 +0100",
+   "size_bytes": 2140336,
+   "dpkg_owner": "libicu74:amd64: /usr/lib/x86_64-linux-gnu/libicuuc.so.74.2",
+   "package": "libicu74:amd64",
+   "package_version_now": "74.2-1ubuntu3.3",
+   "dpkg_log_upgrade": [
+    "2026-12-02 06:15:52 upgrade libicu74:amd64 74.2-1ubuntu3.1 74.2-1ubuntu3.2",
+    "2026-12-08 06:41:18 upgrade libicu74:amd64 74.2-1ubuntu3.2 74.2-1ubuntu3.3"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+   "old_sha256": "5dcc4d25466e29ca390ed6fabb371c69b65dff6fa4e91c34561057a020d6994a",
+   "new_sha256": "9f251faba7797b5ff70da47a84169d1d1d3f31516660f55cf301bb5647222416",
+   "recorded_in": "this record (GB3, 2026-12-09 06:34-06:35 unattended upgrade; libc6 unpacked 06:35:04)",
+   "ctime_local": "2026-12-09 06:35:04 +0100",
+   "mtime_local": "2026-12-02 19:34:46 +0100",
+   "size_bytes": 952616,
+   "dpkg_owner": "libc6:amd64: /usr/lib/x86_64-linux-gnu/libm.so.6",
+   "package": "libc6:amd64",
+   "package_version_now": "2.39-0ubuntu8.13",
+   "dpkg_log_upgrade": [
+    "2026-12-09 06:35:04 upgrade libc6:amd64 2.39-0ubuntu8.12 2.39-0ubuntu8.13"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libpthread.so.0",
+   "old_sha256": "cd34f895c9d2aa669d5d2654bed6b71210fc9003c3a1e96bb5311a40feb86039",
+   "new_sha256": "2dbaaf1b803c26fb3d9c683a151de943e9a18cdaadc1ccdb8eaa320e4f7c1495",
+   "recorded_in": "this record (GB3, 2026-12-09 06:34-06:35 unattended upgrade; libc6 unpacked 06:35:04)",
+   "ctime_local": "2026-12-09 06:35:04 +0100",
+   "mtime_local": "2026-12-02 19:34:46 +0100",
+   "size_bytes": 14408,
+   "dpkg_owner": "libc6:amd64: /usr/lib/x86_64-linux-gnu/libpthread.so.0",
+   "package": "libc6:amd64",
+   "package_version_now": "2.39-0ubuntu8.13",
+   "dpkg_log_upgrade": [
+    "2026-12-09 06:35:04 upgrade libc6:amd64 2.39-0ubuntu8.12 2.39-0ubuntu8.13"
+   ]
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "old_sha256": "0d6934adafb2ef3c640382440c14d6bd60f391e688c000796ffcea0c72849269",
+   "new_sha256": "c9ec54d4aac342ad4e068de632dd8a9451a8d7302b7d4756b29c985989f2c02d",
+   "recorded_in": "ZR1/runtime_20261202/change_record.json",
+   "ctime_local": "2026-11-30 09:59:49 +0100",
+   "mtime_local": "2026-10-15 17:58:12 +0200",
+   "size_bytes": 207288,
+   "dpkg_owner": "libudev1:amd64: /usr/lib/x86_64-linux-gnu/libudev.so.1.7.8",
+   "package": "libudev1:amd64",
+   "package_version_now": "255.4-1ubuntu8.19",
+   "dpkg_log_upgrade": []
+  },
+  {
+   "path": "/usr/lib/x86_64-linux-gnu/libuuid.so.1.3.0",
+   "old_sha256": "78d7f4d6f27b7dffc1c84dfe2f83e84aefa6f6ceeffc6ac4bc41f9fbc61cb84e",
+   "new_sha256": "1f948265b4fb93282cf6cc720a61779cf14a6a063d1e275564589f15dc0bd33b",
+   "recorded_in": "this record (QC1, 2026-12-04 06:32 update)",
+   "ctime_local": "2026-12-04 06:32:04 +0100",
+   "mtime_local": "2026-11-23 20:53:04 +0100",
+   "size_bytes": 35032,
+   "dpkg_owner": "libuuid1:amd64: /usr/lib/x86_64-linux-gnu/libuuid.so.1.3.0",
+   "package": "libuuid1:amd64",
+   "package_version_now": "2.39.3-9ubuntu6.7",
+   "dpkg_log_upgrade": [
+    "2026-12-04 06:32:04 upgrade libuuid1:amd64 2.39.3-9ubuntu6.6 2.39.3-9ubuntu6.7"
+   ]
+  }
+ ]
+}
