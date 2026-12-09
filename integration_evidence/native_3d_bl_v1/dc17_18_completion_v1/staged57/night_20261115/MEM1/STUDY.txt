@@ -1,0 +1,110 @@
+MEM1-S  memory per cell of the native 3D adaptation (study, read-only; no code changed, no run made)
+Date 2026-12-09. HEAD dda0f28d62 (build 701 source). N = integration_evidence/.../staged57/night_20261115.
+Inputs: N/GB3/run_GAB2B (today sensor, 371,184 final cells), N/GB3/run_GCB2B (cyl sensor, 545,708 cells); both the
+same input m6.su2 (303,359 tets), 6 ranks, driver test_driver_gb3_701. N/GB3/G5/build701/S1/trial1/full701_run1 (G5 S1).
+All MiB below are sums over the 6 ranks unless a rank is named. "kB/cell" = bytes per FINAL cell.
+
+1. WHERE THE JOB PEAK IS
+ The job peak (= sum of the rank VmHWM) is reached on EVERY rank inside the first ownership exchange of the old
+ engine (EngineOwnership::MigrateOwnership .. RestoreOwnership, EngineOwnership.cpp:300-465), between the rows
+ NATIVE3D_OWNERSHIP_MEMORY boundary=before and boundary=staged. Nothing later raises it (all later STAGE rows repeat
+ job_peak_rss_lower). Same in G5 S1 event 1 (6,249,627,648 at length_collapse_exit -> 9,448,185,856 at ownership_staged);
+ event 2 cannot be separated (VmHWM is monotone; receipt repeats 9,448,185,856).
+ Timeline per run (sum MiB)                    GAB2B 371k   GCB2B 546k   slope          intercept
+   a. after the fast core (LOCAL_SURFACE_STATE rss_after)   4356     4291   ~0 B/cell      ~4.3 GiB
+   b. old engine resident before the exchange (current)    5347     5906   3.4 kB/cell    4.1 GiB
+   c. process peak before the exchange (len_collapse_exit) 5977     6872   5.4 kB/cell    4.0 GiB
+   d. exchange peak (staged peak = job peak)               8938    11358   14.5 kB/cell   3.8 GiB  (= BL1-P0 fit)
+   d - b (exchange spike)                                  3591     5452   11.2 kB/cell; 10.1 / 10.5 kB per cell absolute
+ So 14.5 kB/cell = 3.4 kB resident old-engine state + 11.2 kB exchange spike; the fixed 3.8-4.3 GiB exists already
+ when the fast core ends and does not grow with the cell count of these runs.
+ Why the exchange runs: the fast core leaves the cells unbalanced. At the evaluation global 370,912 cells, rank 3 owns
+ 167,305 (ratio 2.71; GCB 245,097 of 528,013, ratio 2.79) -> migrate (NATIVE3D_PHASE_OWNERSHIP evaluate rows).
+ Heaviest rank spike: rank 3 1192 -> 2246 MiB (GAB), 1459 -> 3047 MiB (GCB). The code's own model of the
+ exchange (pending_bytes) sums 2523 MiB in GAB vs a measured spike of 3591 MiB.
+
+2. PER STRUCTURE (code model rows NATIVE3D_STORAGE, EngineControl.cpp:412-420; sizes by hand from the headers, x86-64)
+ Proportional, resident in the old engine (rank 0 at exit, 62,439 cells; equal per cell on all ranks):
+   working Owned = std::map<Id,OwnedCell>   448 B/cell  CNativeDistributed3D.hpp:20-33. OwnedCell 408 B: Cell with 4
+       full Nodes (id+xyz, 136 B) + 4 vertex Tensors (192 B) + 4 FacetBinding (64 B). Each point's xyz+tensor (80 B)
+       is stored in every incident cell (~22 per point): ~320 B/cell is duplicated vertex data.
+   Selection census                          774 B/cell  EngineSelection.hpp:78-100,136-138; Bytes EngineSelectionCensus.cpp:4.
+       CellState ~384 B (16 long double = 176 B) in a map node ~432 B; map<Edge,EdgeState> ~160 B x 1.18 edges/cell;
+       vertex_cells map<Id,set<Id>> 4 x 40 B per cell.
+   Directory (hashed, balanced)        795 B/cell before, 1,150-1,200 B/cell at exit (71.5 MB on each rank)
+       CNativeDistributed3D.hpp:190-201: Entry 104 B (nodes + Point) in map nodes, ~5 entries per cell.
+   CavityMetricSource ("metric_source")      1.05 kB per cell owned at engine entry (rank 3: 175 MB for 167k cells,
+       rank 0: 30 MB for 28.7k); NOT migrated, stays on the heavy rank. CNativeMetricTransport3D.hpp:175.
+   Sum 448+774+~1,000+1,050 = ~3.3 kB/cell = the measured resident slope 3.4 kB/cell (row b).
+ Fast core (native_local Mesh): PointRow ~104 B/point, CellRow 72 B -> ~90 B/cell (CNativeLocalCore3D.hpp:165-183,714).
+   It is built from Owned for each pass and is not the peak (row a is flat). The fast core is not the problem.
+ Exchange spike (live at the same time, on top of row b; EngineOwnership.cpp:336-451, CNativePartition3D.cpp:154-385):
+   - pending = working (full copy of the map, EngineOwnership.cpp:336)                          ~450 B
+   - Repartition builds a THIRD Directory of the copy (CNativePartition3D.cpp:231), alive to its return  ~1,200 B
+   - dual graph: 4 DualFace per cell through World::exchange (bucket+packed+received+result), neighbors, xadj ~1,000 B
+   - cell migration (CNativePartition3D.cpp:353-385): WeightedCell buckets + packed + received packed +
+     received vector + replacement map; World::exchange keeps all four (CNativeDistributed2D.hpp:119-200)  ~2,100 B
+   - after Repartition: CachedRow (~608 B) buckets + packed + received + records (EngineOwnership.cpp:381-406) ~2,100 B
+   - pending Directory (:418) ~1,200 B, pending Selection (:442) ~800 B
+   Two stages of ~4.7 and ~4.1 kB/cell; with glibc heap retention between them this explains most of the
+   measured 10.1-10.5 kB/cell; the exact split needs the probe of point 4.
+ Duplication: yes. At the spike one cell exists as working + pending + replacement (3 maps), in 3 directories
+ (old, Repartition's, pending), 2 selections, and 2 x 4 wire/record copies; its vertex data is repeated ~22 times
+ in every map. The solver does not hold the new cells during the remesh (CFD of the input mesh only).
+ Fixed part (~720 MiB per rank at the fast-core hand-over): scope_live 167 MB IDENTICAL on all 6 ranks (replicated,
+ 1.0 GB job), facet_live 64-119 MB, authority+memo 101-122 MB, boundary parameters 26-29 MB per rank,
+ prepared_limit 351 MB per rank (a cache limit; live share not printed), CFD of the input mesh: cfd_geometry_initial
+ peak 90-148 MB per rank (G5 metric_build 124 MB). caller_reservation 606 MB per rank is a model, not RSS.
+ About 200-300 MB per rank is not attributed (imported original, native reference, MPI, binary).
+
+3. FIXED vs PROPORTIONAL
+ Proportional to the final (= fast-core output) cell count: resident 3.4 kB/cell + exchange 10-11 kB/cell. Per point
+ or per face: none visible; the geometry caches scale with the boundary (wall faces), not with volume cells.
+ Fixed: ~3.8-4.3 GiB (row a). Caveat: the fit uses two sensors with different imbalance (rank 3 has 45 % of the cells);
+ the sum of rank peaks is sensitive to the heaviest sending rank. Note for BL: surface_mode (fast core) is off when
+ ADAP_BL markers exist (CNativeRemesher3D.cpp:318-319); these numbers are the no-BL path.
+ Target check: the cap allows (19,073 MiB - 3.8 GiB) / 3.6M = 4.4 kB/cell. Row c (5.4 kB/cell, a pre-exchange transient)
+ also exceeds it: removing the exchange spike alone is NOT enough.
+
+4. RANKED REDUCTIONS (expected saving per final cell; identity per R10/2a)
+ M1a Lean migration, same destinations: no full copy (move/erase from working after the vote, or migrate in place),
+     Repartition uses the engine's live Directory instead of building one (same cells -> same dual graph), exchange in
+     bounded rounds (e.g. <= 64 MiB) for WeightedCell and CachedRow, send the CachedRow with its cell.
+     Saving ~7-9 kB/cell (spike -> ~1.5-3 kB). Meshes identical if ParMETIS gets the same graph/weights/order;
+     modelled rows change (max_exchange_work_bytes, native_peak_bytes, directory_peak_bytes, transition_peak_bytes,
+     pending/outgoing/record prints) -> a READING item (new exact-row reference), not an identity item. Risk medium
+     (rollback on failure after the vote; map iteration order feeds vtxdist). Size medium (EngineOwnership.cpp
+     300-465, CNativePartition3D.cpp 154-385, a round-limited World::exchange).
+ M1b Balanced fast-core partition (weights by predicted output cells, so owned ratio <= 2 and no construction
+     exchange): saving the whole spike where no exchange is needed, plus a lower heavy-rank peak. Mesh-changing
+     (new reference by the user rule: all gates + two equal runs). Risk medium (later exchanges, speed).
+ M2  Directory::Build transient + compact Directory entries (only vertex stars need the Point; flat vectors):
+     ~0.5-0.7 kB/cell resident and most of row c's transient (hypothesis: Build exchanges ~5 entries/cell x 4 copies
+     ~2.2 kB/cell; 3.4 + 2.2 = 5.6 ~ row c). Identity likely; modelled bytes change -> reading. Risk medium-high.
+ M3  CavityMetricSource 1.05 kB/cell: it is constructed with Owned& current (CNativeMetricTransport3D.hpp:177); if it
+     copies donor cells, reference them instead: ~0.5-0.9 kB/cell. Content unknown -> probe first. Risk unknown.
+ M4  Selection census 774 B/cell: vertex_cells as flat adjacency, edges in a flat/unordered table: ~0.2-0.35 kB/cell.
+     Keep long double (debt sums are exact rows). Any CellState field change changes modelled bytes (R10) -> reading.
+ M5  Compact Owned (point table + 4 point ids per cell): 448 -> ~120 B/cell resident and ~1 kB/cell less wire data.
+     OwnedCell is used in Directory/Fetch/Publish/Imported everywhere: risk high, size large. Do after M1-M3.
+ M6  Fixed: share the replicated scope cache (-0.8 GiB job), check the live share of prepared_limit. Fixed only
+     (1 GiB fixed = ~0.24M cells at 4.4 kB/cell).
+ Best achievable estimate: M1a + M2 + M3 -> resident ~2.2-2.6 kB + spike ~1.5 kB + transients bounded ->
+ ~4-4.5 kB/cell (~3.5M cells under the cap), only if row c's transient is bounded too. Without M1b the
+ imbalance (45 % on one rank) stays a risk for the sum of rank peaks.
+
+5. MISSING NUMBERS -> PROBE MEM1-P (specified, not run)
+ Print-only, off by default, lab env SU2_NATIVE_MEM1_PROBE=1; writes to stderr WITHOUT a timer scope (the existing
+ ReportOwnershipMemory uses the Output timer, which would change the exact timer calls); no decision reads it.
+ Row: NATIVE3D_MEM1 rank= site= cur_rss= peak_rss= heap_inuse=(mallinfo2 uordblks+hblkhd) heap_arena= plus the live
+ bytes of: working, selection, directory, metric_source, pending, pending_directory, partition_directory, send,
+ received, cached_out, cached_in, fast-core Mesh (capacity x sizeof), facet, scope, authority, parameters,
+ original/imported, native reference. Once per run: sizeof of OwnedCell, CellState, CachedRow, EdgeState,
+ Directory::Entry, PointRow, CellRow, WeightedCell, DualFace.
+ Sites: after the initial partition; each LOCAL_CORE pass start/end; the hand-over; old engine after Directory::Build,
+ after CavityMetricSource build, after the first census; inside the exchange after :336, after CNativePartition3D.cpp
+ :231 Build, after the dual-face exchange (:261), after the cell exchange (:366), after the CachedRow exchange (:406),
+ after :418, staged, committed; exit; first CFD on the new mesh. Optional, lab runs only: reset VmHWM per phase
+ (write 5 to /proc/self/clear_refs) to get per-phase peaks (never in gated runs: it breaks the job-peak receipt).
+ Run: GAB2B and GCB2B replays with the same driver, 6 ranks, ~5 min each. Output: a per-site table and the
+ fragmentation (rss - heap_inuse). This decides between M1a and M1b first, and confirms the row-c source (M2).
