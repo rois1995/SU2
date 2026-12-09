@@ -3322,3 +3322,8 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Scratch 2 PASSED: FT1 today 3ef2a8ae6d40 283.4 s (PREP1 control 318.5), FC1 cyl a667a6c1e267 398.8 s; FT2/FC2 verify
   every held value bit-equal, certificate records/bytes and proof faces equal to control. Tree clean, build 699 restored.
   Next: F1 gate harness (build 700), release, gate chain, A/B.
+
+- 2026-12-09 03:02 F1 gate chain build 700 PASSED (rc=0; release f35680f9aa by self review, Codex suspended): build,
+  fixtures, serial, scoped safeguards, prefix identity, unchanged-path identity (R4-9 final-proof rows report), G5 OFF,
+  CORE, S1, S2 (six files equal to PREP1/SURF1A S reference); F1/accepted_reference.json recorded; CL15 report.
+  Time (report): S event 1 304.2 / 304.0 s vs PREP1 358.4 / 346.2 s. Next: A/B 699 vs 700 (unit f1-ab), then GB3 scratch.
