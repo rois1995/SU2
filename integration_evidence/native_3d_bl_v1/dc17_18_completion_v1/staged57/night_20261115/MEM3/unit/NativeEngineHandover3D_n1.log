@@ -1,0 +1,70 @@
+Filters: [NativeEngineHandover3D]
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test_driver_mem3 is a Catch v2.13.9 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Handed-over engine inputs give the copied-input result
+-------------------------------------------------------------------------------
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:4999
+...............................................................................
+
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5042: FAILED:
+  CHECK( handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes )
+with expansion:
+  16186440 (0xf6fc48) == 16187128 (0xf6fef8)
+with messages:
+
+
+
+-------------------------------------------------------------------------------
+Handed-over engine inputs give the copied-input result
+-------------------------------------------------------------------------------
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:4999
+...............................................................................
+
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5042: FAILED:
+  CHECK( handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes )
+with expansion:
+  17235016 (0x106fc48)
+  ==
+  17235704 (0x106fef8)
+with messages:
+
+
+
+-------------------------------------------------------------------------------
+Handed-over engine inputs give the copied-input result
+-------------------------------------------------------------------------------
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:4999
+...............................................................................
+
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5042: FAILED:
+  CHECK( handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes )
+with expansion:
+  16186440 (0xf6fc48) == 16187128 (0xf6fef8)
+with messages:
+
+
+
+-------------------------------------------------------------------------------
+Handed-over engine inputs give the copied-input result
+-------------------------------------------------------------------------------
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:4999
+...............................................................................
+
+../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:5042: FAILED:
+  CHECK( handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes )
+with expansion:
+  17235016 (0x106fc48)
+  ==
+  17235704 (0x106fef8)
+with messages:
+
+
+
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+assertions: 56 | 52 passed | 4 failed
+

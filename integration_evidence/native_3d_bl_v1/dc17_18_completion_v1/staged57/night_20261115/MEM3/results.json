@@ -1,0 +1,305 @@
+{
+ "item": "MEM3",
+ "date": "2026-12-09",
+ "status": "staged, not released",
+ "base": "a220a655be + MEM1 + MEM2 staged",
+ "staged_files": 25,
+ "staged_code_sha256_file": "dbd3c9a81475743be8837ca0883dad064414aa48fd074a2566a601f2d4b80286",
+ "production_diff": {
+  "files": 25,
+  "plus": 639,
+  "minus": 87
+ },
+ "mem3_only_diff": {
+  "files": 14,
+  "plus": 160,
+  "minus": 24
+ },
+ "cuts": {
+  "kept": [
+   "1 AdaptMetricHandover (caller map swapped, no copy)",
+   "2 stage snapshot released at SeedAndRun unless observed",
+   "3 Selection::CellStar for census vertex stars",
+   "4 decoded CachedRow records released after the restore vote"
+  ],
+  "dropped": [
+   "5 exact reservation of outgoing CachedRow buckets (R-21)"
+  ],
+  "not_done": [
+   "compact Owned",
+   "compact Directory entries",
+   "CellState fields",
+   "metric source remainder (R-22)"
+  ]
+ },
+ "measured_savings_cyl_at_b_MiB": {
+  "accepted": [
+   233.6,
+   0.0
+  ],
+  "original": [
+   173.2,
+   0.0
+  ],
+  "vertex_stars": [
+   106.0,
+   31.4
+  ],
+  "records_after_commit_heap_inuse_freed": 314
+ },
+ "meshes": {
+  "T1": "3ef2a8ae6d40",
+  "C1": "a667a6c1e267",
+  "T2": "3ef2a8ae6d40",
+  "C2": "a667a6c1e267",
+  "TP": "3ef2a8ae6d40"
+ },
+ "identity": {
+  "T1": {
+   "reference": "MEM2/S/run_T1",
+   "timer_rows": 819,
+   "timer_calls_differ_exact": [],
+   "timer_calls_differ_communication": [],
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 2663,
+   "row_count_differences": 0,
+   "differing_fields": 0
+  },
+  "C1": {
+   "reference": "MEM2/S/run_C1",
+   "timer_rows": 1048,
+   "timer_calls_differ_exact": [],
+   "timer_calls_differ_communication": [],
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 8024,
+   "row_count_differences": 0,
+   "differing_fields": 0
+  },
+  "T2": {
+   "reference": "MEM2/S/run_T2",
+   "timer_rows": 819,
+   "timer_calls_differ_exact": [],
+   "timer_calls_differ_communication": [],
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 2663,
+   "row_count_differences": 0,
+   "differing_fields": 0
+  },
+  "C2": {
+   "reference": "MEM2/S/run_C2",
+   "timer_rows": 1048,
+   "timer_calls_differ_exact": [],
+   "timer_calls_differ_communication": [],
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 8024,
+   "row_count_differences": 0,
+   "differing_fields": 0
+  },
+  "TP": {
+   "reference": "MEM2/S/run_TP",
+   "timer_rows": 819,
+   "timer_calls_differ_exact": [],
+   "timer_calls_differ_communication": [],
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 2663,
+   "row_count_differences": 0,
+   "differing_fields": 0
+  }
+ },
+ "memory_MiB": {
+  "job_peak_vmhwm_sum": {
+   "MEM2": [
+    6236,
+    7194
+   ],
+   "MEM3": [
+    5970.4,
+    6916.5
+   ]
+  },
+  "job_peak_probe2": {
+   "MEM2": [
+    6232,
+    7212
+   ],
+   "MEM3": [
+    5977.3,
+    6913.9
+   ]
+  },
+  "production_TP_job_peak_rss": {
+   "MEM2": 6222,
+   "MEM3": 5978
+  },
+  "slopes_B_per_cell": {
+   "a_core_handover_cur": {
+    "MEM3": -342,
+    "intercept_MiB": 4466.4
+   },
+   "b_resident_before_exchange_cur": {
+    "MEM3": 2588,
+    "intercept_MiB": 3928.1
+   },
+   "c_peak_before_exchange": {
+    "MEM3": 3101,
+    "intercept_MiB": 3991.2
+   },
+   "d_job_peak": {
+    "MEM3": 5684,
+    "intercept_MiB": 3958.3
+   },
+   "heap_inuse_at_b": {
+    "MEM3": 2375,
+    "intercept_MiB": 3580.7
+   },
+   "cur_at_own_outgoing": {
+    "MEM3": 3668,
+    "intercept_MiB": 4001.0
+   },
+   "heap_at_own_outgoing": {
+    "MEM3": 3633,
+    "intercept_MiB": 3611.0
+   },
+   "peak_at_part_exit_call2": {
+    "MEM3": 3851,
+    "intercept_MiB": 3971.2
+   },
+   "peak_at_own_records": {
+    "MEM3": 4336,
+    "intercept_MiB": 3976.0
+   },
+   "b_accepted_real": {
+    "MEM3": 0,
+    "intercept_MiB": 0.0
+   },
+   "b_working_real": {
+    "MEM3": 418,
+    "intercept_MiB": 16.3
+   },
+   "b_original_bytes": {
+    "MEM3": 0,
+    "intercept_MiB": 0.0
+   },
+   "b_metric_source_model": {
+    "MEM3": 987,
+    "intercept_MiB": 38.5
+   },
+   "b_selection_model": {
+    "MEM3": 827,
+    "intercept_MiB": 36.4
+   },
+   "b_census_cells_real": {
+    "MEM3": 403,
+    "intercept_MiB": 15.7
+   },
+   "b_census_edges_real": {
+    "MEM3": 192,
+    "intercept_MiB": 10.1
+   },
+   "b_vertex_real": {
+    "MEM3": 55,
+    "intercept_MiB": 2.7
+   },
+   "b_directory_model": {
+    "MEM3": 749,
+    "intercept_MiB": 29.6
+   },
+   "b_authority_model": {
+    "MEM3": -211,
+    "intercept_MiB": 2760.2
+   },
+   "b_prepared_live": {
+    "MEM3": -352,
+    "intercept_MiB": 1780.6
+   },
+   "b_scope_live": {
+    "MEM3": 2,
+    "intercept_MiB": 1002.5
+   },
+   "b_facet_live": {
+    "MEM3": -143,
+    "intercept_MiB": 592.9
+   },
+   "b_memo_live": {
+    "MEM3": -121,
+    "intercept_MiB": 232.4
+   },
+   "b_parameters_model": {
+    "MEM3": 108,
+    "intercept_MiB": 120.4
+   },
+   "outgoing_pending_real": {
+    "MEM3": 418,
+    "intercept_MiB": 16.3
+   },
+   "outgoing_outgoing_bytes": {
+    "MEM3": 804,
+    "intercept_MiB": 12.3
+   },
+   "records_bytes": {
+    "MEM3": 562,
+    "intercept_MiB": 21.9
+   },
+   "cachedrow_wire_sent": {
+    "MEM3": 2204,
+    "intercept_MiB": 85.9
+   },
+   "cachedrow_wire_received": {
+    "MEM3": 2204,
+    "intercept_MiB": 85.9
+   }
+  },
+  "job_peak_slope_B_per_cell": {
+   "MEM2": 5751,
+   "MEM3": 5684
+  },
+  "per_rank_T1_C1": {
+   "r0": [
+    978,
+    1106
+   ],
+   "r1": [
+    954,
+    1092
+   ],
+   "r2": [
+    1008,
+    1102
+   ],
+   "r3": [
+    1155,
+    1450
+   ],
+   "r4": [
+    946,
+    1104
+   ],
+   "r5": [
+    930,
+    1063
+   ]
+  }
+ },
+ "target_4p5_kB_per_cell_reached": false,
+ "next_binding": "Reassess window (di_staged -> di_records snapshot) on 5 of 6 ranks, on freed engine heap kept resident (cyl run_after_engine RSS 6098 vs heap in use 3521 MiB); rank 3 CachedRow exchange 1155 / 1450 MiB",
+ "drivers": {
+  "test_driver_mem3": "8624f4537aa4b329f8cbe2425d3082cbb795edf3f74fc5062e729ebf8c62151a",
+  "test_driver_mem3probe": "926c29c52fa771c203086d403a6387d5391e858d4160624e26fc3038e7ce6b5e",
+  "test_driver_mem3b": "c2d321d8a7726ef8f4fff0991178ebf66e1e7446c890d78e8640043b1fa5a824"
+ },
+ "unit": {
+  "chain": "all MEM2 tags pass 1/2/4; added tags equal to build 701; NativeEngineHandover3D fixture defect (R-25a); NativeConstructionSweep3D 2/4 fails also with build 701 (R-26)",
+  "rerun": "PASSED: test_driver_mem3b c2d321d8a7726ef8f4fff0991178ebf66e1e7446c890d78e8640043b1fa5a824; NativeEngineHandover3D 1/2/4 pass; NativeCoordinateStar3D 1/2/4 equal to build 701; 34 MEM2-shared logs equal to MEM2"
+ },
+ "tree": "restored to a220a655be after chain and rerun; build-701 binaries copied back and verified (SU2_CFD a5fa0af37d63d3be, test_driver fdc6644bf265bfcd)"
+}

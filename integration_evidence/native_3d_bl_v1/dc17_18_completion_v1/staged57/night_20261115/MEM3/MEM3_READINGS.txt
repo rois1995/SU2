@@ -1,0 +1,90 @@
+MEM3 readings (R4) - resident engine memory (handed-over inputs, compact vertex stars, migrated rows released),
+identity item on top of the staged MEM1 + MEM2 code. 2026-12-09.
+Base build-701 source a220a655be + MEM1 + MEM2 staged code. Staged, NOT released: staged_code/ (staged_code.sha256, the
+full MEM1 + MEM2 + MEM3 set of 25 files), production.diff (MEM1 + MEM2 + MEM3 vs a220a655be), mem3_only.diff.
+Evidence: S/identity.json (every integer field of every NATIVE3D row, rank by rank, against the MEM2 runs MEM2/S/run_*:
+T1 -> T1, C1 -> C1, T2 -> T2, C2 -> C2, TP -> TP); S/decomposition.json; chain.log; unit/.
+Numbering continues MEM2_READINGS.txt (R-9 .. R-16).
+
+R-17 (cut 1, the caller's input map; new API, reading used). The engine copied the caller's map (`working = accepted`,
+    EngineSetup PopulateInitialStateAndBuildIndexes) and the caller's map stayed alive, unread, for the whole engine:
+    its only engine readers are setup sizes, the setup admission and MapBytes(accepted) (accepted_bytes, fixed in
+    InitializeFrontier, before the copy); RemeshRun::ApplyMetric replaces it with the result after the call.
+    The order allows "drop the duplicate if the input map is not read after setup"; the engine API takes the map
+    const, so the two readings were (a) change AdaptMetric to take it by non-const reference for every caller, or
+    (b) a new entry for a caller that hands its inputs over. Reading used: (b) AdaptMetricHandover (CNativeEngine3D.hpp);
+    the production call in ApplyMetric uses it; AdaptMetric, Refine, Coarsen, Repair, PrepareSurface and RefineOptimize
+    (unit tests, other callers) keep the copy. The handed map is swapped into the empty working map (same rows, same
+    order, no allocation). Byte models unchanged: accepted_bytes still counts the input map, so every admission and
+    printed model row keeps its value (conservative, as MEM1 R-6).
+
+R-18 (cut 2, the stage donor snapshot `original`; reading used). RemeshRun's stage_source (DonorCell per cell) is read
+    by the engine at setup (maximum ids, CavityMetricSource::Build, which keeps its own donor table since MEM1), by the
+    region stage (ConstructRegion, curved radial walls) and by a stage observer (StageProgressView::original); the byte
+    models read Bytes(original). With AdaptMetricHandover the engine releases it at the start of SeedAndRun (after the
+    region and first-row stages), unless a stage observer is installed (observe_stage, the same on all ranks; release is
+    rank-local, no collective). The models use EngineContext::original_bytes, taken at entry, equal to the former
+    Bytes(original) at every call (original was const). Production installs no stage observer (only unit tests and the
+    failure capture of a selected diagnostic run do), so the release happens in every production run.
+
+R-19 (cut 3, census vertex stars; reading used). Selection::CensusState::vertex_cells was std::map<Id, std::set<Id>>
+    (one 40-byte set node per cell link, ~22 links per vertex). It is std::map<Id, Selection::CellStar>: a sorted vector of
+    cell ids with insert / erase / empty / size / ascending iteration of std::set semantics (the census uses no other
+    operation; the compiler checked every use). Iteration order is ascending in both, so every reader visits the same
+    cells in the same order. No reader changes a star while it iterates that star (the loops in EngineSelectionQueues
+    and WallLinkLocal call only ServiceEdge / queue erasures, which do not touch vertex_cells). Byte model: Selection::Bytes
+    keeps the model of the former layout (FormerStarMapBytes: map node with a std::set value; vertex_links x (8 + 32) as
+    before), so selection_model, SelectionBound users and all admissions are unchanged.
+
+R-20 (cut 4, decoded CachedRow records; reading used). EngineOwnership::RestoreOwnership restores the migrated rows into
+    the pending census; afterwards the records vector was kept, unread, until FinalizeOwnership returned (it only fed
+    two printed byte values). It is released after the restore vote; the printed values (ReportOwnershipMemory staged /
+    committed: records bytes) use the bytes taken before the release, so the rows are unchanged. pending_bytes (admission
+    and pending Directory::Build caller bytes) was computed before and is unchanged.
+
+R-21 (dropped: exact reservation of the outgoing CachedRow buckets). The buckets grow by push_back (measured 845 B per
+    624-byte row on rank 3, cyl). Reserving them exactly would lower rank 3's CachedRow-exchange peak by ~54 MB (cyl), but
+    Bytes(outgoing) feeds the printed outgoing_bytes, the bounded exchange's peak model (max_exchange_work_bytes,
+    native_peak_bytes) and pending_bytes (the pending Directory::Build caller bytes, its directory_peak_bytes and
+    transition_peak_bytes in NATIVE3D_PHASE_OWNERSHIP): a cascade of changed exact rows for a one-rank gain. Not done.
+
+R-22 (not done in this item, with the reason).
+    M5 compact Owned (point table + ids): OwnedCell is the payload of Directory, Fetch, Publish, Imported, the wire format
+    of the cell migration and every transaction; large and high risk; its wire records would change bytes_sent.
+    M2 compact Directory entries: Directory::Entry is also the wire record of the directory exchanges (bytes_sent, an exact
+    row); high risk. M3 remainder: the metric source after MEM1 holds its donor table (needed: the frozen stage metric),
+    the boxes and the SU2 ADT (shared code, not in scope); its model still counts the moved snapshot (MEM1 R-6).
+    M4 CellState / EdgeState fields: any change of CellState changes the modelled rows (R10) and the long double
+    values must stay; only the vertex-star part (R-19) keeps identity.
+
+R-23 (changed rows): none. S/identity.json, every run against its MEM2 run: timer rows 819 / 1048 / 819 / 1048 / 819
+    (T1 C1 T2 C2 TP), timer-call differences 0 (exact and communication rows), fixedstorage=4120 in every summary row,
+    integer rows 2663 / 8024 / 2663 / 8024 / 2663 with 0 row-count differences and 0 differing integer fields (modelled
+    bytes, collective and tracked-call counters included). Meshes 3ef2a8ae6d40 (T1 T2 TP) and a667a6c1e267 (C1 C2).
+
+R-24 (scope). As MEM1 R-8 / MEM2 R-16: frozen G5 event-1 construction replays (CFD_steps=0). G1, G2, GQ, G3, G5 and the
+    shared-engine gates were not run (identity items are grouped for the full gate chain of MEM1 + MEM2 + MEM3).
+
+R-25 (R3: own test code and scripts; causes and corrections).
+    (a) [NativeEngineHandover3D] (new fixture) failed at 1 / 2 / 4 ranks (chain.log, unit/NativeEngineHandover3D_n*.log):
+        only CHECK(handover.stats.maximum_work_bytes == copied.stats.maximum_work_bytes), 16186440 vs 16187128 (+688).
+        Cause: the copied run read the fixture's `source` vector itself, built by push_back (capacity > size), while the
+        handover run read a copy (capacity = size); transfer_memory::Bytes counts the capacity, so the entry byte model
+        differed by the push_back slack. Correction: the copied run also reads a copy (copied_source). No production
+        change; staged_code.sha256, production.diff and mem3_only.diff carry the corrected test file
+        (unit/CNativeDistributed3D_tests.chain1.cpp and unit/staged_code.chain1.sha256 keep the chain-1 version).
+        Rerun: mem3_unit_rerun.sh, unit_rerun.log, unit_rerun/.
+    (b) mem3_chain.sh compared [NativeCoordinateStar3D] with no build-701 run: the ADDED list had a line break right after
+        that tag, so the case pattern " <tag> " did not match it. The comparison (1 / 2 / 4 ranks, both drivers) runs in
+        mem3_unit_rerun.sh.
+    (c) First rerun launch (unit_rerun_attempt1.log) stopped at the preflight: the hand-edited production.diff kept the
+        old blob id of the test file in its index line. production.diff is now the applied diff of the tree.
+
+R-26 (report, not caused by MEM3). [NativeConstructionSweep3D] fails at 2 and 4 ranks with the MEM3 driver and with the
+    build-701 driver alike: the same failed check (CNativeDistributed3D_tests.cpp:1276, world.sum(attempted) > entry.size(),
+    16 > 19) and the same per-rank assertion counts (2 ranks 334 / 346, 4 ranks 303 / 309 / 316 / 345; serial 392 passes
+    on both). Unchanged behaviour of build 701; left for the reviewer.
+
+R-27 (observation). C2 (probe level 2) took 1061 s against 586 s in MEM2: CPU share 364 % against 541 % (host load 12-14
+    from other programs of the user); user time 3883 s against 3224 s. C1 user time 3289 against 3181 s (+3 %), T1 391 / 400 s,
+    T2 381 / 376 s. Not a gate of this item; the time rules belong to the grouped gate chain.

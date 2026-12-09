@@ -1,0 +1,47 @@
+T1 vs MEM2/S/run_T1: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+C1 vs MEM2/S/run_C1: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+T2 vs MEM2/S/run_T2: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+C2 vs MEM2/S/run_C2: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+TP vs MEM2/S/run_TP: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+slopes_T1_C1
+  a_core_handover_cur                T    4345.2 C    4288.3 MiB  slope    -342 B/cell  intercept  4466.4 MiB
+  b_resident_before_exchange_cur     T    4844.2 C    5274.9 MiB  slope    2588 B/cell  intercept  3928.1 MiB
+  c_peak_before_exchange             T    5089.1 C    5605.3 MiB  slope    3101 B/cell  intercept  3991.2 MiB
+  d_job_peak                         T    5970.4 C    6916.5 MiB  slope    5684 B/cell  intercept  3958.3 MiB
+  cur_at_own_outgoing                T    5299.2 C    5909.7 MiB  slope    3668 B/cell  intercept  4001.0 MiB
+  peak_at_part_exit_call2            T    5334.5 C    5975.5 MiB  slope    3851 B/cell  intercept  3971.2 MiB
+  peak_at_own_records                T    5510.9 C    6232.6 MiB  slope    4336 B/cell  intercept  3976.0 MiB
+T2 job peak (sum of interval maxima) MiB 5977.3
+  rank 0 970.2 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 887.0
+  rank 1 953.5 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 901.4
+  rank 2 1011.7 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 971.6
+  rank 3 1155.3 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1142.8
+  rank 4 957.5 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 897.3
+  rank 5 929.1 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 846.4
+  interval ['di_staged:snapshot', 'di_records:snapshot', 2] sum peak 5897.7 sum rise 60.2
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 5844.2 sum rise 0.0
+  interval ['dir_prepared:build4', 'dir_committed:build4', 1] sum peak 5844.2 sum rise 0.0
+  interval ['dir_committed:build4', 'own_pending_directory:construction', 1] sum peak 5844.2 sum rise 0.0
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 5844.2 sum rise 0.0
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 5839.4 sum rise 0.0
+  interval ['di_records:snapshot', 'rc_current_built', 1] sum peak 5832.0 sum rise 0.0
+  interval ['di_staged:copy', 'di_records:copy', 2] sum peak 5757.7 sum rise 0.0
+  interval ['di_records:copy', 'ret_source_built', 1] sum peak 5753.8 sum rise 0.0
+  interval ['eng_finish', 'stage:exit', 1] sum peak 5665.0 sum rise 0.0
+C2 job peak (sum of interval maxima) MiB 6913.9
+  rank 0 1099.6 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1037.6
+  rank 1 1092.0 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1003.3
+  rank 2 1114.4 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1007.8
+  rank 3 1450.3 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1392.2
+  rank 4 1099.8 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 992.3
+  rank 5 1057.9 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 962.3
+  interval ['di_staged:snapshot', 'di_records:snapshot', 2] sum peak 6757.0 sum rise 68.8
+  interval ['di_records:snapshot', 'rc_current_built', 1] sum peak 6681.1 sum rise 0.0
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 6614.6 sum rise 458.3
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 6486.8 sum rise 0.0
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 6479.4 sum rise 0.0
+  interval ['rf_sampled:current', 'rf_points:current', 1] sum peak 6350.1 sum rise 0.0
+  interval ['rf_points:current', 'ret_reassessed', 1] sum peak 6349.0 sum rise 0.0
+  interval ['rc_current_built', 'rf_weighted:current', 1] sum peak 6338.5 sum rise 0.0
+  interval ['rf_weighted:current', 'rf_sampled:current', 1] sum peak 6338.5 sum rise 0.0
+  interval ['bs_linear', 'bs_rows', 1] sum peak 6301.5 sum rise 0.0

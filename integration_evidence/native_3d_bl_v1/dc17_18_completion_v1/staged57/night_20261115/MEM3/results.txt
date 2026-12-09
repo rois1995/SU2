@@ -1,0 +1,82 @@
+MEM3  resident engine memory per cell (handed-over inputs, compact vertex stars, migrated rows released), identity
+item on top of the staged MEM1 + MEM2 code. Date 2026-12-09. N = integration_evidence/.../staged57/night_20261115; this
+folder N/MEM3. STAGED ONLY, NOT RELEASED. Base: build-701 source a220a655be + MEM1 + MEM2 staged. MiB = sums over the
+6 ranks; B/cell = slope per final cell today -> cyl (371,184 -> 545,708 cells). Readings: MEM3_READINGS.txt R-17..R-27.
+
+1. CANDIDATES (MEM2 probe at b = resident before the CachedRow exchange, cyl, summed; MEM3_PLAN.md)
+   accepted (the caller's input map, unread after setup)   234 MiB  418 B/cell   cut 1   kept
+   original / stage_source (donor snapshot)                173 MiB  310 B/cell   cut 2   kept
+   census vertex stars (std::set node per cell link)       106 MiB  188 B/cell   cut 3   kept
+   decoded CachedRow records after the restore vote        314 MiB  562 B/cell   cut 4   kept (ownership window only)
+   outgoing CachedRow bucket slack (rank 3 ~54 MiB)                               cut 5   dropped (R-21: exact rows)
+   compact Owned / Directory entries / CellState fields / metric source rest      not done (R-22: wire bytes, models)
+
+2. CODE (staged_code/ 25 files = MEM2 14 + 11; staged_code.sha256; production.diff = MEM1 + MEM2 + MEM3 vs a220a655be,
+   25 files +639 / -87; mem3_only.diff 14 files +160 / -24)
+   1. AdaptMetricHandover (CNativeEngine3D): the engine swaps the handed map into its working map (no copy); the
+      production call RemeshRun::ApplyMetric uses it; other entries keep the copy. Models unchanged (R-17).
+   2. The handed stage snapshot is released at the start of SeedAndRun unless a stage observer is installed; byte
+      models use EngineContext::original_bytes taken at entry (R-18).
+   3. Selection::CellStar (sorted id vector, std::set semantics used by the census) for vertex_cells; byte model keeps
+      the former layout (FormerStarMapBytes) (R-19).
+   4. RestoreOwnership releases the decoded records after the restore vote; the printed bytes are taken before (R-20).
+   New unit test [NativeEngineHandover3D] (copied vs handed inputs: same result, stats and byte model; inputs empty
+   after the call; snapshot kept when observed; with and without phase ownership).
+
+3. CHECKS (mem3_chain.sh -> chain.log; mem3_unit_rerun.sh -> unit_rerun.log)
+   chain.log ends "MEM3 CHAIN FAILED" only for unit failures:
+   - [NativeEngineHandover3D] 1/2/4: own fixture defect (R-25a: push_back slack in the byte model of the copied run);
+     corrected test file, rerun in unit_rerun.log with driver test_driver_mem3b: see section 6.
+   - [NativeConstructionSweep3D] 2/4 ranks: the same failure and per-rank assertion counts with the build-701 driver
+     (R-26), not caused by MEM3.
+   All MEM2 unit tags pass at 1/2/4 ranks (OMPI_MCA_osc=pt2pt; [NativeMesh3D] serial). Added engine tags, with the
+   per-rank assertion counts equal to the build-701 driver: [NativeBidirectionalLength3D] [NativeConstructionSweep3D]
+   [NativeCollapseFilter3D] [NativeCoarsenQualityReturn3D] [NativeOversizedStar3D] [NativeRepair3D] [NativeDefault3D]
+   [NativeBudget3D]; [NativeCoordinateStar3D] passes, compared with 701 in the rerun (R-25b).
+   Replays (frozen G5 event 1, 6 ranks, S/run_*), all accepted, meshes = references: T1 T2 TP 3ef2a8ae6d40 (today),
+   C1 C2 a667a6c1e267 (cyl). Probe driver test_driver_mem3probe (926c29c5..., probe_overlay/ = MEM2 overlay + MEM3
+   hunks), probe runs with SU2_NATIVE_MEM1_NOTRIM=1; TP = production driver test_driver_mem3 (8624f453...), no probe.
+   Identity (S/analyse_mem3.py -> S/identity.json, each run vs its MEM2 run): timer-call differences 0 (819 / 1048 rows,
+   communication rows included), fixedstorage=4120, row-count differences 0, differing integer fields 0 in 2663 /
+   8024 NATIVE3D rows (modelled bytes, collective counters included). No changed row (R-23).
+   Wall: T1 391 s, C1 617 s, T2 381 s, C2 1061 s (host contention, R-27), TP 399 s.
+
+4. MEMORY (S/decomposition.json; probe 1 = sum of rank VmHWM)
+                                        MEM2 T / C MiB    B/cell     MEM3 T / C MiB    B/cell
+   JOB PEAK (sum of rank VmHWM)         6236 / 7194       5751       5970 / 6917       5684   (-4.3 % / -3.8 %)
+   job peak, probe 2 (interval maxima)  6232 / 7212                  5977 / 6914
+   resident before CachedRow exchange   5136 / 5730       3572       4844 / 5275       2588
+   resident at own_outgoing             5631 / 6381       4507       5299 / 5910       3668
+   peak at own_records                  5843 / 6711       5217       5511 / 6233       4336
+   ownership staged level (cur, sum)    6182 / 7040                  5834 / 6487
+   after the commit (cur, sum)          6182 / 7040                  5651 / 6173       (records released, -314 C)
+   Structures at b, cyl: accepted 234 -> 0, original 173 -> 0, vertex stars 106 -> 31 MiB (188 -> 55 B/cell).
+   Production driver TP: job_peak_rss row 6222 -> 5978 MiB (MEM2 TP -> MEM3 TP, today).
+   Job-peak intercept 4200 -> 3958 MiB.
+   Per rank (T1 / C1 MiB, peak site): r0 978 / 1106, r1 954 / 1092, r2 1008 / 1102 (Reassess window,
+   di_records:snapshot), r3 1155 / 1450 (CachedRow exchange, own_records; was 1306 / 1673), r4 946 / 1104,
+   r5 930 / 1063 (Reassess window).
+
+5. RESULT AND NEXT BINDING PEAK
+   The engine-phase levels fall by 0.9-1.0 kB/cell (resident 3572 -> 2588, own_records peak 5217 -> 4336 B/cell),
+   but the job-peak slope only falls 5751 -> 5684 B/cell: the ~4.5 kB/cell target is NOT reached. The binding peak
+   moved to the Reassess window (current-source donor build, di_staged -> di_records snapshot) on 5 of 6 ranks; it sits
+   on freed engine heap that glibc keeps resident (cyl at run_after_engine: RSS 6098 MiB, heap in use 3521 MiB summed).
+   Rank 3 stays on the CachedRow exchange (1450 MiB cyl). Measured next candidate (not done, not in this item): a heap
+   release at the engine exit (the MEM1 ReleaseFreedHeap after RemeshRun's engine call, before Reassess); its gain
+   must be measured with trim on (the probe runs use NOTRIM). After it the binding levels would be the ownership
+   phase (staged 6487 MiB cyl, slope ~4.4 kB/cell from own_records) and the rank-3 exchange (outgoing bucket slack,
+   R-21). BL stage-0 estimate at 5.68 kB/cell: 3.6M cells x 5.68 kB + 3.9 GiB = ~23 GiB > 19,073 MiB.
+
+6. UNIT RERUN AND TREE
+   mem3_unit_rerun.sh (unit_rerun.log: MEM3 UNIT RERUN PASSED; unit_rerun/): final staged set, driver test_driver_mem3b
+   (c2d321d8...; differs from test_driver_mem3 only by the corrected test file). [NativeEngineHandover3D] passes at
+   1 / 2 / 4 ranks (56 / 58 / 58 assertions); [NativeCoordinateStar3D] 1 / 2 / 4 passes with per-rank assertion counts
+   equal to the build-701 driver. The 34 unit logs shared with MEM2 have per-rank assertion counts equal to MEM2.
+   unit/summary.txt lists every unit run. Not committed (1000 kB or more, kept on disk): unit/NativeDistributed3D_n1/2/4.log,
+   unit/NativePartition3D_n1/2/4.log; S/rows.json.
+   Production tree restored and clean (= a220a655be, no probe header) after the chain and after the rerun. Restore
+   rebuild shas 95bae1fa / d7479999 (as MEM1 / MEM2); the verified build-701 binaries (SU2_CFD a5fa0af3...,
+   test_driver fdc6644b..., compile-tmp/zr_drv) copied back and verified (chain.log 22:32:03, unit_rerun.log 00:07:22).
+   Scratch drivers kept in compile-tmp/zr_drv: test_driver_mem3, test_driver_mem3probe, test_driver_mem3b.
+   Not run (grouped for the full chain of MEM1 + MEM2 + MEM3): G1, G2, GQ, G3, G5, shared-engine gates.

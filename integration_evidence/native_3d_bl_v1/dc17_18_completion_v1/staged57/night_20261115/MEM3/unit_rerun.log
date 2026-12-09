@@ -1,0 +1,27 @@
+23:23:17 PREFLIGHT load=10.24 11.69 12.59 MemAvailable: 44920556 kB
+23:23:24 apply MEM1 + MEM2 + MEM3 production files load=9.98 11.61 12.56 MemAvailable: 45016040 kB
+23:23:24 build su2-mem3-build start load=9.98 11.61 12.56 MemAvailable: 44981924 kB
+23:45:28 build su2-mem3-build rc=0
+23:45:29 driver /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_mem3b c2d321d8a7726ef8f4fff0991178ebf66e1e7446c890d78e8640043b1fa5a824
+23:45:31 unit [NativeEngineHandover3D] ranks=1 load=3.65 6.19 8.45 MemAvailable: 45297732 kB
+23:45:31 unit [NativeEngineHandover3D] ranks=1 rc=0: All tests passed (56 assertions in 1 test case)
+23:45:31 unit [NativeEngineHandover3D] ranks=2 load=3.65 6.19 8.45 MemAvailable: 45334772 kB
+23:45:32 unit [NativeEngineHandover3D] ranks=2 rc=0: [1;32mAll tests passed[0m (58 assertions in 1 test case)
+23:45:32 unit [NativeEngineHandover3D] ranks=4 load=3.65 6.19 8.45 MemAvailable: 45343972 kB
+23:45:33 unit [NativeEngineHandover3D] ranks=4 rc=0: [1;32mAll tests passed[0m (58 assertions in 1 test case)
+23:45:33 unit [NativeCoordinateStar3D] ranks=1 load=3.65 6.19 8.45 MemAvailable: 45387280 kB
+23:45:34 unit [NativeCoordinateStar3D] ranks=1 rc=0: All tests passed (5872 assertions in 3 test cases)
+23:45:35   build-701 driver: rc=0: (5872 assertions in 3 test cases) 
+23:45:35 unit [NativeCoordinateStar3D] ranks=2 load=3.52 6.12 8.41 MemAvailable: 45462260 kB
+23:45:36 unit [NativeCoordinateStar3D] ranks=2 rc=0: [1;32mAll tests passed[0m (3650 assertions in 3 test cases)
+23:45:37   build-701 driver: rc=0: (3650 assertions in 3 test cases) (3672 assertions in 3 test cases) 
+23:45:37 unit [NativeCoordinateStar3D] ranks=4 load=3.52 6.12 8.41 MemAvailable: 45528424 kB
+23:45:37 unit [NativeCoordinateStar3D] ranks=4 rc=0: [1;32mAll tests passed[0m (2550 assertions in 3 test cases)
+23:45:38   build-701 driver: rc=0: (2550 assertions in 3 test cases) (2550 assertions in 3 test cases) (2550 assertions in 3 test cases) (2572 assertions in 3 test cases) 
+23:45:38 unit failures: none
+23:45:40 sources restored clean
+23:45:40 restore build start load=3.56 6.08 8.39 MemAvailable: 45583732 kB
+00:06:35 restore rebuild shas: SU2_CFD 95bae1fabb7438d2 test_driver d747999956f05c6b
+00:07:22 build-701 binaries copied back and verified (SU2_CFD a5fa0af37d63d3be, test_driver fdc6644bf265bfcd)
+00:07:22 unit failures: none
+00:07:22 MEM3 UNIT RERUN PASSED

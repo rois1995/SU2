@@ -1,0 +1,402 @@
+--- a/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineOwnership.cpp
+@@ -405,8 +405,8 @@
+   bool admitted = false;
+   // MEM1: bounded rounds; the CachedRow buckets are dead after the exchange and are released at once. Their bytes
+   // stay in the models and in the printed rows (outgoing_bytes), which therefore keep their former values.
+-  const auto records = world.exchange_bounded(outgoing, &admitted, options.memory_ceiling,
+-                                              transfer_memory::Add(baseline, MapBytes(pending)));
++  auto records = world.exchange_bounded(outgoing, &admitted, options.memory_ceiling,
++                                        transfer_memory::Add(baseline, MapBytes(pending)));
+   const auto outgoing_bytes = transfer_memory::Bytes(outgoing);
+   std::vector<std::vector<Selection::CachedRow>>().swap(outgoing);
+   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, world.max_exchange_work_bytes);
+@@ -433,7 +433,7 @@
+                                        CLocalFailure& failure, Owned& pending, std::vector<Id>& pending_initial,
+                                        std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
+                                        PartitionStats& partition, size_t outgoing_bytes,
+-                                       const std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
++                                       std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
+   auto& world = context.world;
+   auto& options = context.options;
+   auto& surface_target = context.surface_target;
+@@ -459,20 +459,23 @@
+     failure.Set(2, 0, e.what());
+   }
+   if (!context.exchange.Vote(context, failure)) return false;
+-  if (options.timings)
+-    ReportOwnershipMemory(world, "staged", pending_bytes, outgoing_bytes, transfer_memory::Bytes(records));
++  // MEM3: the migrated rows now live in the pending census and are dead; their bytes stay in the printed rows.
++  const auto records_bytes = transfer_memory::Bytes(records);
++  std::vector<Selection::CachedRow>().swap(records);
++  if (options.timings) ReportOwnershipMemory(world, "staged", pending_bytes, outgoing_bytes, records_bytes);
+   if (!WithinTime(context) || !EngineControl::ObserveProgress(context, working, atlas_budget, "ownership_staged"))
+     return false;
+   return FinalizeOwnership(context, quality, atlas_budget, transition_started, pending, pending_initial,
+-                           pending_directory, pending_selection, partition, outgoing_bytes, records, pending_bytes);
++                           pending_directory, pending_selection, partition, outgoing_bytes, records_bytes,
++                           pending_bytes);
+ }
+ 
+ bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
+                                         SU2NativeGeometry::AtlasBudget& atlas_budget, double transition_started,
+                                         Owned& pending, std::vector<Id>& pending_initial,
+                                         std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
+-                                        PartitionStats& partition, size_t outgoing_bytes,
+-                                        const std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
++                                        PartitionStats& partition, size_t outgoing_bytes, size_t records_bytes,
++                                        size_t pending_bytes) {
+   auto& world = context.world;
+   auto& options = context.options;
+   auto& bidirectional = context.bidirectional;
+@@ -522,6 +525,6 @@
+               << " directory_peak_bytes=" << directory->Statistics().maximum_work_bytes << " cells=" << working.size()
+               << " transition_peak_bytes=" << stats.maximum_work_bytes << '\n';
+   if (options.timings)
+-    ReportOwnershipMemory(world, "committed", pending_bytes, outgoing_bytes, transfer_memory::Bytes(records));
++    ReportOwnershipMemory(world, "committed", pending_bytes, outgoing_bytes, records_bytes);
+   return !quality || EngineControl::ObserveProgress(context, working, atlas_budget, "ownership_committed");
+ }
+--- a/Common/src/adaptation/native_engine3d/EngineOwnership.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineOwnership.hpp
+@@ -41,12 +41,12 @@
+                         double transition_started, CLocalFailure& failure, Owned& pending,
+                         std::vector<Id>& pending_initial, std::unique_ptr<Directory>& pending_directory,
+                         Selection& pending_selection, PartitionStats& partition, size_t outgoing_bytes,
+-                        const std::vector<Selection::CachedRow>& records, size_t pending_bytes);
++                        std::vector<Selection::CachedRow>& records, size_t pending_bytes);
+   bool FinalizeOwnership(EngineContext& context, bool quality, SU2NativeGeometry::AtlasBudget& atlas_budget,
+                          double transition_started, Owned& pending, std::vector<Id>& pending_initial,
+                          std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
+-                         PartitionStats& partition, size_t outgoing_bytes,
+-                         const std::vector<Selection::CachedRow>& records, size_t pending_bytes);
++                         PartitionStats& partition, size_t outgoing_bytes, size_t records_bytes,
++                         size_t pending_bytes);
+ 
+   EngineOwnership();
+   ~EngineOwnership();
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1647,7 +1647,10 @@
+     kernel.report_rejected_neighborhood = true;
+     if (cert::active)
+       cert::active->engine_charged_bytes = cert::active->atlas_charged_bytes = cert::active->Bytes();
+-    auto refined = AdaptMetric(workers, working, stage_source, *pending->state.original, composition, kernel);
++    // MEM3: the engine takes `working` as its own map (no copy) and releases the stage snapshot after its last
++    // reader; both are replaced or dead after this call (working takes the result, stage_source ends with the trial).
++    auto refined =
++        AdaptMetricHandover(workers, working, stage_source, *pending->state.original, composition, kernel);
+     stats.refine = refined.stats;
+     valid = refined.valid;
+     if (valid && refined.reference) pending->state.original = std::move(refined.reference);
+--- a/Common/include/adaptation/CNativeEngine3D.hpp
++++ b/Common/include/adaptation/CNativeEngine3D.hpp
+@@ -355,6 +355,13 @@
+  * makes the private result valid. All worker ranks call together. */
+ EngineResult AdaptMetric(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
+                     const PlanarReference& geometry, MetricComposition composition = {}, EngineOptions options = {});
++/*! MEM3: AdaptMetric for a caller that discards both inputs after the call. The engine takes `accepted` as its
++ * working map instead of copying it, and releases `original` (the stage donor snapshot) once its last reader has
++ * run (setup and the region stage), unless a stage observer is installed. Results, decisions and byte models are
++ * those of AdaptMetric. Afterwards `accepted` is empty and `original` may be empty. */
++EngineResult AdaptMetricHandover(World& world, Owned& accepted, std::vector<DonorCell>& original,
++                                 const PlanarReference& geometry, MetricComposition composition = {},
++                                 EngineOptions options = {});
+ /*! Requested-wall preparation using the existing construction/reservation/publication lifecycle.
+  * Leaves full-target q/J/size/heights to subsequent BL construction and strict adaptation.
+  * A successful provisional result sets surface_prepared, never valid. */
+--- a/Common/src/adaptation/CNativeEngine3D.cpp
++++ b/Common/src/adaptation/CNativeEngine3D.cpp
+@@ -871,7 +871,8 @@
+ 
+ EngineResult Adapt(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
+                    const PlanarReference& accepted_geometry, MetricComposition composition, EngineOptions options,
+-                   MetricChange intent, bool bidirectional = false, BoundaryMetric surface_target = {}) {
++                   MetricChange intent, bool bidirectional = false, BoundaryMetric surface_target = {},
++                   EngineHandover handover = {}) {
+   EngineSetup setup;
+   SetShapeAdmission(ShapeAdmission::ValidityOnly);
+   using Phase = EnginePhase;
+@@ -929,7 +930,7 @@
+     return std::move(*rejected);
+   const auto& geometry = atlas_geometry ? *atlas_geometry : private_geometry ? *private_geometry : accepted_geometry;
+   EngineContext context(setup, world, accepted, original, geometry, composition, options, intent, bidirectional,
+-                        surface_target);
++                        surface_target, handover);
+   return EngineRun{context, atlas_budget, no_coverage}.Run();
+ }
+ }  // namespace
+@@ -1022,6 +1023,12 @@
+                     const PlanarReference& geometry, MetricComposition composition, EngineOptions options) {
+   return Adapt(world,accepted,original,geometry,std::move(composition),options,MetricChange::Refine,true);
+ }
++EngineResult AdaptMetricHandover(World& world, Owned& accepted, std::vector<DonorCell>& original,
++                                 const PlanarReference& geometry, MetricComposition composition,
++                                 EngineOptions options) {
++  return Adapt(world, accepted, original, geometry, std::move(composition), options, MetricChange::Refine, true, {},
++               EngineHandover{&accepted, &original});
++}
+ EngineResult Refine(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
+                     const PlanarReference& geometry, MetricComposition composition, EngineOptions options) {
+   return Adapt(world,accepted,original,geometry,std::move(composition),options,MetricChange::Refine);
+--- a/Common/src/adaptation/native_engine3d/EngineAdapt.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineAdapt.cpp
+@@ -233,6 +233,14 @@
+     return SeedAndRun(setup_finish);
+   }
+ 
++  // MEM3: a handed-over stage donor snapshot has no reader after setup and the region stage (the metric source
++  // holds its own frozen donor table). Only a stage observer can still see it, so it stays when one is installed.
++  // The byte models use context.original_bytes, fixed at entry, so every admission and printed row is unchanged.
++  void ReleaseStageSource() {
++    auto* original = context.handover.original;
++    if (original && !*context.control.observe_stage) std::vector<DonorCell>().swap(*original);
++  }
++
+   // Keeps the ownership state through seeding and rounds.
+   template <class SetupFinish>
+   EngineResult SeedAndRun(SetupFinish& setup_finish) {
+@@ -244,6 +252,7 @@
+     auto& ready = *context.control.ready;
+     auto& world = context.world;
+     auto& surface_target = context.surface_target;
++    ReleaseStageSource();
+     if (context.options.timings && context.bidirectional && !surface_target &&
+         SU2NativeLocal3D::FP3Probe() == SU2NativeLocal3D::CollapseProbe::Engine)
+       selection.collapse_probe.emplace();
+--- a/Common/src/adaptation/native_engine3d/EngineContext.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineContext.cpp
+@@ -4,7 +4,7 @@
+ EngineContext::EngineContext(EngineSetup& setup, World& world, const Owned& accepted,
+                              const std::vector<DonorCell>& original, const PlanarReference& geometry,
+                              MetricComposition& composition, EngineOptions& options, MetricChange& intent,
+-                             bool& bidirectional, BoundaryMetric& surface_target)
++                             bool& bidirectional, BoundaryMetric& surface_target, EngineHandover handover)
+     : setup(setup),
+       world(world),
+       accepted(accepted),
+@@ -14,5 +14,7 @@
+       options(options),
+       intent(intent),
+       bidirectional(bidirectional),
+-      surface_target(surface_target) {}
++      surface_target(surface_target),
++      handover(handover),
++      original_bytes(transfer_memory::Bytes(original)) {}
+ EngineContext::~EngineContext() = default;
+--- a/Common/src/adaptation/native_engine3d/EngineContext.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineContext.hpp
+@@ -15,6 +15,11 @@
+ 
+ 
+ struct EngineSetup;
++// MEM3: caller objects that AdaptMetricHandover hands to the engine; both null when the caller keeps its inputs.
++struct EngineHandover {
++  Owned* accepted = nullptr;                   // becomes the working map at setup, without a copy
++  std::vector<DonorCell>* original = nullptr;  // released after its last reader (EngineRun::ReleaseStageSource)
++};
+ struct EngineContext {
+   EngineSetup& setup;
+   World& world;
+@@ -26,6 +31,9 @@
+   MetricChange& intent;
+   bool& bidirectional;
+   BoundaryMetric& surface_target;
++  EngineHandover handover;
++  // Modelled bytes of `original`, fixed at entry: the byte models keep them after a handed-over snapshot is released.
++  const size_t original_bytes;
+   EngineControl control;
+   EngineCensus census;
+   EngineQueues queues;
+@@ -34,7 +42,7 @@
+   EngineOwnership ownership;
+ 
+   EngineContext(EngineSetup&, World&, const Owned&, const std::vector<DonorCell>&, const PlanarReference&,
+-                MetricComposition&, EngineOptions&, MetricChange&, bool&, BoundaryMetric&);
++                MetricComposition&, EngineOptions&, MetricChange&, bool&, BoundaryMetric&, EngineHandover = {});
+   ~EngineContext();
+   EngineContext(const EngineContext&) = delete;
+   EngineContext& operator=(const EngineContext&) = delete;
+--- a/Common/src/adaptation/native_engine3d/EngineExchange.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineExchange.cpp
+@@ -94,7 +94,6 @@
+   auto& batch_changed = *context.commit.batch_changed;
+   auto& batch_touched = *context.commit.batch_touched;
+   auto& batch_supports = *context.commit.batch_supports;
+-  const auto& original = context.original;
+   auto& initial = *context.census.initial;
+   auto& eligible_extensions = *context.census.eligible_extensions;
+   auto& selection = *context.census.selection;
+@@ -109,7 +108,7 @@
+       options.caller_bytes, certificate_growth, MapBytes(options.wall_heights), MapBytes(options.region_walls),
+       accepted_bytes, batch_bytes,
+       diagnostic_bytes, MapBytes(working), checkpoint.Bytes(), transfer_memory::Bytes(batch_changed),
+-      MapBytes(batch_touched), MapBytes(batch_supports), transfer_memory::Bytes(original),
++      MapBytes(batch_touched), MapBytes(batch_supports), context.original_bytes,
+       transfer_memory::Bytes(initial), transfer_memory::Bytes(eligible_extensions),
+       transfer_memory::Bytes(result.splits), transfer_memory::Bytes(result.collapses), selection.Bytes(),
+       MapBytes(retired_edges), MapBytes(campaign_edges), MapBytes(inactive_blocked_edges),
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp
+@@ -1,5 +1,11 @@
+ // Manages versioned cell and edge certificates, completeness and debt.
+ 
++// MEM3: the vertex stars keep the byte model of their former std::map<Id, std::set<Id>> layout (one map node per
++// vertex here, one set node per link in Bytes), so every admission and printed byte row is unchanged.
++size_t FormerStarMapBytes(size_t vertices) {
++  return transfer_memory::Mul(vertices, sizeof(std::pair<const Id, std::set<Id>>) + 4 * sizeof(void*));
++}
++
+ // Accounts for every live census and queue allocation admitted by the engine.
+ size_t Selection::Bytes() const {
+   return transfer_memory::Add(
+@@ -8,7 +14,7 @@
+       MapBytes(queues.repair_users), MapBytes(queues.repair_queue), MapBytes(queues.repair_cell_severity),
+       MapBytes(queues.repair_severity), MapBytes(queues.repair_severity_queue), MapBytes(queues.repair_zero),
+       queues.repair_bytes, MapBytes(queues.geometry_queue), MapBytes(queues.geometry_split_priorities),
+-      MapBytes(census.vertex_cells), MapBytes(queues.blocked_edges),
++      FormerStarMapBytes(census.vertex_cells.size()), MapBytes(queues.blocked_edges),
+       transfer_memory::Mul(transfer_memory::Add(census.vertex_links, queues.blocked_links),
+                            sizeof(Id) + 4 * sizeof(void*)));
+ }
+--- a/Common/src/adaptation/native_engine3d/EngineSelection.hpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelection.hpp
+@@ -128,6 +128,36 @@
+   };
+   static_assert(sizeof(RepairDemand) == 3 * sizeof(uint64_t), "M28 must not change the modeled repair bytes.");
+ 
++  // MEM3: the cached cells around one vertex as a sorted vector of cell ids. It replaces a std::set<Id> (one
++  // 40-byte tree node per cell) and offers the set operations the census uses, with the same ascending iteration
++  // order, so every reader visits the same cells in the same order. A change moves later ids; no reader keeps an
++  // iterator of a star across a change of that star.
++  class CellStar {
++   public:
++    using const_iterator = std::vector<Id>::const_iterator;
++    // Inserts id when absent; .second tells whether it was inserted (as std::set::insert).
++    std::pair<const_iterator, bool> insert(Id id) {
++      const auto at = std::lower_bound(ids.begin(), ids.end(), id);
++      if (at != ids.end() && *at == id) return {at, false};
++      return {ids.insert(at, id), true};
++    }
++    // Erases id when present and returns the number erased (as std::set::erase).
++    size_t erase(Id id) {
++      const auto at = std::lower_bound(ids.begin(), ids.end(), id);
++      if (at == ids.end() || *at != id) return 0;
++      ids.erase(at);
++      return 1;
++    }
++    bool empty() const { return ids.empty(); }
++    size_t size() const { return ids.size(); }
++    size_t capacity() const { return ids.capacity(); }
++    const_iterator begin() const { return ids.begin(); }
++    const_iterator end() const { return ids.end(); }
++
++   private:
++    std::vector<Id> ids;  // ascending, no repeats
++  };
++
+   // Counts live cache rows and keeps the topology that indexes their certificates.
+   struct CensusState {
+     size_t invalid = 0, construction_invalid = 0, quality_invalid = 0, unmeasured_shape = 0;
+@@ -135,7 +165,7 @@
+     bool progress_consistent = true, census_started = false;
+     std::map<Id, CellState> cells;
+     std::map<Edge, EdgeState> edges;
+-    std::map<Id, std::set<Id>> vertex_cells;
++    std::map<Id, CellStar> vertex_cells;
+     size_t vertex_links = 0;
+   } census;
+ 
+--- a/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp
+@@ -793,7 +793,7 @@
+   const auto count = key.first;
+   const auto& feature = key.second;
+   if (count < 1 || count > 3) throw std::logic_error("Invalid native repair feature.");
+-  const std::set<Id>* seed = nullptr;
++  const CellStar* seed = nullptr;
+   for (unsigned i = 0; i < count; ++i) {
+     const auto found = census.vertex_cells.find(feature[i]);
+     if (found == census.vertex_cells.end()) return;
+--- a/Common/src/adaptation/native_engine3d/EngineSetup.cpp
++++ b/Common/src/adaptation/native_engine3d/EngineSetup.cpp
+@@ -196,7 +196,12 @@
+   if (ready) try {
+       field_identity = std::make_shared<const FrozenMetricIdentity>(
+           surface_target ? FrozenMetricIdentity::Scope::SurfacePlanning : FrozenMetricIdentity::Scope::FullTarget);
+-      working = accepted;
++      // MEM3: a handed-over input map becomes the working map without a copy (the same rows in the same order);
++      // the byte models keep counting both maps (accepted_bytes was fixed before this point).
++      if (context.handover.accepted)
++        working.swap(*context.handover.accepted);
++      else
++        working = accepted;
+       stats.maximum_owned = working.size();
+       if (coarsening || bidirectional) result.collapses.reserve(std::min<uint64_t>(stats.work_limit, 4096));
+       if (!coarsening && !repairing) result.splits.reserve(std::min<uint64_t>(stats.work_limit, 4096));
+--- a/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp
+@@ -4993,6 +4993,63 @@
+   }
+ }
+ 
++// MEM3: AdaptMetricHandover takes the input map as the working map and releases the stage snapshot after setup.
++// Same fixture as the bidirectional length test above (boxes and fans owned by up to three ranks), so the forced
++// ownership exchange migrates cells and census rows. Every result must equal the copied-input AdaptMetric result.
++TEST_CASE("Handed-over engine inputs give the copied-input result", "[NativeEngineHandover3D]") {
++  const bool migrate=GENERATE(false,true);
++  const bool observed=GENERATE(false,true);
++  World world; Fixture fixture; Owned input;
++  auto append=[&](Fixture piece,Id offset,double shift,int owner) {
++    for(auto& c:piece.patch.cells){c.id+=offset;for(auto& n:c.v){n.id+=offset;n.p.x+=shift;}}
++    for(auto& f:piece.patch.surface){f.facet+=offset;for(auto& id:f.v)id+=offset;}
++    for(auto& f:piece.facets){f.id+=offset;for(auto& n:f.v){n.id+=offset;n.p.x+=shift;}}
++    if(owner==world.rank)for(const auto& row:Rows(piece.patch))input.emplace(row.cell.id,row);
++    fixture.patch.cells.insert(fixture.patch.cells.end(),piece.patch.cells.begin(),piece.patch.cells.end());
++    fixture.patch.surface.insert(fixture.patch.surface.end(),piece.patch.surface.begin(),piece.patch.surface.end());
++    fixture.facets.insert(fixture.facets.end(),piece.facets.begin(),piece.facets.end());
++  };
++  auto fan=Box();fan.patch.cells.clear();const Node center{8,{.5,.5,.5}};
++  for(const auto& f:fan.facets){Cell c{fan.patch.cells.size(),{center,f.v[0],f.v[1],f.v[2]}};
++    if(Orientation(c.v[0].p,c.v[1].p,c.v[2].p,c.v[3].p)<0)std::swap(c.v[2],c.v[3]);
++    fan.patch.cells.push_back(c);}
++  auto second_fan=fan;append(Box(),100,0,0);append(std::move(fan),1000,3,world.size>1?1:0);
++  append(std::move(second_fan),2000,6,world.size>2?2:world.size>1?1:0);
++  const PlanarReference geometry(fixture.facets);
++  auto source=Uniform(input,Tensor{});
++  for(auto& donor:source)for(auto& metric:donor.sensor)
++    metric=donor.cell.id<1000?Tensor{4,0,0,4,0,4}:Tensor{.25,0,0,.25,0,.25};
++  EngineOptions options;options.maximum_work=4096;options.stagnation_window=1;
++  options.phase_ownership=migrate?PhaseOwnership::DiagnosticAlways:PhaseOwnership::Disabled;
++  // With a stage observer the snapshot stays readable at every stage: record the smallest size it showed.
++  size_t smallest=SIZE_MAX;
++  if(observed) {
++    options.stage_observer_bytes=size_t(1)<<20;
++    options.stage_observer=[&](const StageProgressView& view){smallest=std::min(smallest,view.original.size());};
++  }
++  // Both runs read copies of the source: a copy has no push_back slack, and the byte models count its capacity.
++  const auto copied_source=source;
++  const auto copied=AdaptMetric(world,input,copied_source,geometry,{},options);INFO(copied.reason);
++  const auto copied_smallest=smallest;smallest=SIZE_MAX;
++  World other;  // a fresh communicator: its running exchange maxima start as those of `world` did
++  Owned handed=input;auto handed_source=source;
++  const auto handover=AdaptMetricHandover(other,handed,handed_source,geometry,{},options);INFO(handover.reason);
++  REQUIRE(copied.valid);
++  CHECK(handover.valid==copied.valid);CHECK(handover.reason==copied.reason);
++  CHECK(Bytes(handover.cells)==Bytes(copied.cells));
++  CHECK(handover.stats.rounds==copied.stats.rounds);CHECK(handover.stats.accepted==copied.stats.accepted);
++  CHECK(handover.stats.attempted==copied.stats.attempted);CHECK(handover.stats.global_work==copied.stats.global_work);
++  CHECK(handover.stats.ownership_changes==copied.stats.ownership_changes);
++  CHECK(handover.stats.ownership_moved_cells==copied.stats.ownership_moved_cells);
++  CHECK(handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes);  // the byte models are unchanged
++  CHECK(handed.empty());
++  if(observed) {
++    CHECK(copied_smallest==source.size());CHECK(smallest==source.size());CHECK(handed_source.size()==source.size());
++  } else
++    CHECK(handed_source.empty());
++  if(migrate && world.size>1)CHECK(world.sum(copied.stats.ownership_moved_cells)>0);
++}
++
+ TEST_CASE("Phase ownership preserves a complete census without a subsequent edit", "[NativePhaseOwnership3D]") {
+   World world;const auto fixture=Box();const PlanarReference geometry(fixture.facets);
+   const auto input=Partition(Rows(fixture.patch),world);const auto saved=Bytes(input);
