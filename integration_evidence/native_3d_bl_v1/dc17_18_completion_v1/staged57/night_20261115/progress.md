@@ -3358,3 +3358,9 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   -17.4 s (410.1 -> 392.7 s, -4.2 %); meshes identical. GB3 ACCEPTED (identity item, all gates passed, build 701).
   Night total on today (back-to-back steps): 698 329.8 -> 699 313.1 -> 700 280.3 -> 701 271.7 s (day-to-day drift between
   sessions; each step measured against its predecessor). Next identity items go through grouped gates (user 2026-12-09).
+
+- 2026-12-09 12:30 PROFILE_701 (read-only, GB3 G5 S1): event 1 289.4 s (698: 342.3): construction 196.2, preparation
+  36.4, quality 35.4, final proof 13.5, transfer 4.6; event 2 127.1 s. Remaining cost = one slow rank per synchronised
+  local-core pass (pass 1 rank 3 holds 167k of 371k cells) and exact bounds on curved LE pieces; gradation sweep
+  imbalance outside the event clock; final post-loop metric 22.6 s is in the restart payload (user decision). Verdict: no
+  evident speed-up (each needs a design or a probe). Per user order: speed-up work stops here; next BL/RANS.
