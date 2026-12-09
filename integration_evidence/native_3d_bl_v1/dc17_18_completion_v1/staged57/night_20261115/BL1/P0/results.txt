@@ -1,0 +1,91 @@
+BL1-P0 offline measurement of the saved M6 stage-0 BL target (measure only; no decision reads these numbers)
+date 2026-12-09 13:57:47  python numpy 1.26.4
+inputs: mesh sha256 OK; 441 checkpoint hashes equal to target_checkpoint441_producer.json
+mesh: 61330 points, 303359 tets, WING3D 38800 triangles, SYMMETRY 8094, FARFIELD 2060
+checkpoint 441: version 2, owned nodes 61330 (all mesh points, coordinates identical), FNV-1a checksum of rank 0 OK (all six SHA256 equal to the producer record)
+checkpoint 492: version 3, owned nodes 61330 (all mesh points, coordinates identical)
+441 header: marker WING3D h0(stage)=6.4e-05 (configured final 6.4e-05) g=1.2 T=0.01 full=0.9T=0.009 hgrad=1.3 core eigenvalue=0.0054997 (isotropic size 13.48)
+441 profile history: [(5, 0.0001, 1.3), (4, 0.9999999999999994, 0.0), (4, 0.24999999999999983, 0.0), (5, 0.004607250072048262, 1.3), (4, 0.3777507474613889, 0.0), (5, 0.005499698867956817, 1.3)]  (1=outer normal(protect,max growth) 2=select(parameter) 3=freeze 4=tangent scale 5=outer transition(core,hgrad))
+441 complexity pre 192876 final 486915; Option-A radius 0.20046
+wall: 19506 vertices, 38800 triangles, area 1.55877; normals flipped into the fluid: 0
+regions (faces): tip 1238, te_base 1598, root 4358, le 1950, upper 14828, lower 14828
+crease edges (convex, turn > 60 deg): 400, length 2.4873; sharp concave edges 0; crease vertices 401
+source nodes within 0.1 of the wing box: 50256; with distance <= T: 11785, <= 2T: 17840, <= 5T: 25071
+
+== a. H1 wall surface target (per triangle: vertex tensors restricted to the triangle plane)
+[composed_witness] surface complexity 7740.85 -> expected triangles 17876.7 (x0.461 the Euler wall 38800), vertices 8938.36
+   h_small p0=6.4e-05 p5=0.0003354 p50=0.003129 p95=0.02431   h_large p5=0.001618 p50=0.01618 p95=0.03298 p100=0.04177
+   tip      faces now   1238 area 0.01885 expected tri       595 h_small p5/p50 0.000436/0.00695 h_large p50/p95 0.00939/0.0154
+   te_base  faces now   1598 area 0.001104 expected tri       621 h_small p5/p50 0.000253/0.000342 h_large p50/p95 0.0138/0.0209
+   root     faces now   4358 area 0.09919 expected tri      1909 h_small p5/p50 0.000501/0.00259 h_large p50/p95 0.00692/0.0268
+   le       faces now   1950 area 0.1048 expected tri      1080 h_small p5/p50 0.00606/0.00956 h_large p50/p95 0.0226/0.0296
+   upper    faces now  14828 area 0.6674 expected tri      6968 h_small p5/p50 0.00037/0.00295 h_large p50/p95 0.0167/0.034
+   lower    faces now  14828 area 0.6674 expected tri      6704 h_small p5/p50 0.00037/0.00295 h_large p50/p95 0.0171/0.0336
+[composed_witness_raw_face_plane] surface complexity 24862.6 -> expected triangles 57417.8 (x1.48 the Euler wall 38800), vertices 28708.9
+   h_small p0=6.4e-05 p5=0.0002848 p50=0.001959 p95=0.01654   h_large p5=0.001618 p50=0.01602 p95=0.0306 p100=0.04171
+   tip      faces now   1238 area 0.01885 expected tri     10831 h_small p5/p50 0.000225/0.000357 h_large p50/p95 0.00852/0.015
+   te_base  faces now   1598 area 0.001104 expected tri       623 h_small p5/p50 0.000251/0.000341 h_large p50/p95 0.0138/0.0209
+   root     faces now   4358 area 0.09919 expected tri      4337 h_small p5/p50 0.000478/0.00214 h_large p50/p95 0.00687/0.0241
+   le       faces now   1950 area 0.1048 expected tri     20757 h_small p5/p50 0.00024/0.000523 h_large p50/p95 0.0216/0.029
+   upper    faces now  14828 area 0.6674 expected tri     10512 h_small p5/p50 0.000355/0.00273 h_large p50/p95 0.0166/0.0321
+   lower    faces now  14828 area 0.6674 expected tri     10358 h_small p5/p50 0.000355/0.00273 h_large p50/p95 0.0169/0.0311
+[sensor_selected] surface complexity 3349.44 -> expected triangles 7735.21 (x0.199 the Euler wall 38800), vertices 3867.61
+   h_small p0=0.001126 p5=0.002531 p50=0.00843 p95=0.02458   h_large p5=0.004588 p50=0.02383 p95=0.03558 p100=0.051
+   tip      faces now   1238 area 0.01885 expected tri       280 h_small p5/p50 0.00128/0.00703 h_large p50/p95 0.0205/0.0271
+   te_base  faces now   1598 area 0.001104 expected tri        40 h_small p5/p50 0.00121/0.00386 h_large p50/p95 0.0178/0.0268
+   root     faces now   4358 area 0.09919 expected tri       613 h_small p5/p50 0.00275/0.00762 h_large p50/p95 0.0111/0.0337
+   le       faces now   1950 area 0.1048 expected tri       861 h_small p5/p50 0.00615/0.0103 h_large p50/p95 0.0274/0.0351
+   upper    faces now  14828 area 0.6674 expected tri      3066 h_small p5/p50 0.00291/0.00865 h_large p50/p95 0.0247/0.037
+   lower    faces now  14828 area 0.6674 expected tri      2876 h_small p5/p50 0.00278/0.00909 h_large p50/p95 0.0246/0.0356
+   crease vertices, composed size across the crease in each face plane: p0=6.411e-05 p50=0.000126 p100=0.0004813 (stage h0 6.4e-05); along: p0=0.000169 p50=0.01197 p100=0.019
+[decision 6 column variant] source nodes inside T: 11785 (in 7526 of 19506 columns)
+   sensor + column minimum: surface complexity 3386.73 -> triangles 7821.32
+   crease band (D1 across = h0 + ln(hgrad) rho; rows to min(half face height, sensor size)): rows/side p0=0.586 p50=1.37 p95=1.75 p100=1.75; +684.43 points, ~1368.9 triangles
+   same band at the final h0 2e-06: rows/side p50 10.3, +5081.4 points (along size kept)
+[492 composed witness, with curvature sizing] surface complexity 11405.8 -> triangles 26340.6; tip 2810, te_base 478, root 2589, le 7176, upper 6687, lower 6600
+
+== b. H2 volume tensor along the normal (analytic profile of CBoundaryLayerMetric with the checkpoint parameters)
+h0 6.4e-05, g 1.2, T 0.01; outer normal: protected 0, max growth 0, parameter 0; transition (0.005499698867956817, 1.3)
+hn(0.9T) = 0.0016945 (plain profile at T: 0.0018764); rows to 0.9T 18.52; plain rows to T 19.08; ideal geometric rows to T 19.05; at final h0 2e-06: 37.89
+composed witness at wall vertices, size along the vertex normal: p0=6.399e-05 p5=6.4e-05 p50=6.4e-05 p95=6.4e-05 p100=0.0001014
+band-end jump R = sensor size along the normal at x_wall + T n / hn(0.9T) (18574/19506 located in a tet):
+   R p0=1.666 p5=2.166 p25=3.324 p50=4.068 p75=4.737 p95=6.103 p99=7.249 p100=9.427
+   max R 9.427 at wall vertex 6155 x=[0.6368, 0.4831, 0.0295] region upper
+   fraction of wall vertices with R > 2 / 5 / 10 / 20: 0.994 / 0.187 / 0.000 / 0.000
+   native transition (normal-ray transport at slope ln(hgrad) 0.2624): length p50=0.01982 p95=0.03296 p100=0.05443, rows p50=5.35 p95=6.89 p100=8.55
+   tip      R p5 2.46 p50 4.05 p95 6.01 max 6.95; transition rows p50 5.33
+   te_base  R p5 2.56 p50 4.01 p95 5.93 max 6.57; transition rows p50 5.30
+   root     R p5 2.05 p50 2.54 p95 5.92 max 7.99; transition rows p50 3.55
+   le       R p5 3.73 p50 4.85 p95 6.85 max 8.34; transition rows p50 6.02
+   upper    R p5 2.19 p50 4.19 p95 6.07 max 9.43; transition rows p50 5.46
+   lower    R p5 2.25 p50 4.08 p95 6.1 max 8.36; transition rows p50 5.36
+tangential ratio sensor/composed at the band end Rt: p5=1.063 p50=3.306 p95=18.51 p100=31.38; transport ends at s = (max(R, Rt) - 1) hn(0.9T) / ln(hgrad) beyond 0.9T: p5=0.0135 p50=0.02674 p95=0.1131 p100=0.1962 (in T: p50 2.67)
+volume complexity (smooth wall vertices): band to 0.9T 1.3476e+05, transition excess over the sensor 15663, sum 1.5043e+05 (solver total 486915, sensor-only after gradation 192,876 from run.log)
+   by region (band / transition): tip 4918/474, te_base 3651/453.7, root 1.369e+04/1360, le 9088/1174, upper 5.274e+04/6162, lower 5.067e+04/6040
+composed nodal gradation audit (re-computed offline): edges 389165, max ratio 9477.72, directed edges > 1+1e-5: 104622 (solver run.log: 9477.72 and 104622)
+   min end distance on wall     : directed edges  244498 bad   51104 p95 ratio 13.48 max 9477.7
+   min end distance (0,0.5T]    : directed edges   87648 bad    8073 p95 ratio 1.398 max 32.191
+   min end distance (0.5T,0.9T] : directed edges   53666 bad    7673 p95 ratio 1.94 max 49.525
+   min end distance (0.9T,T]    : directed edges   10104 bad    2676 p95 ratio 2.181 max 68.025
+   min end distance (T,1.5T]    : directed edges   45242 bad    9629 p95 ratio 1.67 max 49.208
+   min end distance (1.5T,3T]   : directed edges   75594 bad   13717 p95 ratio 1.451 max 22.381
+   min end distance (3T,10T]    : directed edges  101118 bad    8382 p95 ratio 1.062 max 30.925
+   min end distance >10T        : directed edges  160460 bad    3368 p95 ratio 0.9999 max 25.342
+   worst edge nodes [64, 4184] distances 0/0 at x=[-0.0, -0.0, -0.0]
+BL band (structured: points = wall vertices x rows, tets = 3 x wall triangles x rows; wall = composed H1 + crease band 19245.6 triangles): points 1.782e+05, tets 1.069e+06; with the median transition (5.35 rows): points 2.297e+05, tets 1.378e+06; final h0: points 3.646e+05, tets 2.188e+06
+
+== c. TE base and wake
+TE base: 1598 faces, area 0.001104, 1002 vertices; base height H: root 0.001137 mid 0.0008813 outboard 0.0006551 (in units of stage h0: 18 / 14 / 10)
+base vertices, composed size across (z) p0=6.425e-05 p50=0.000341 p100=0.0004968; along (y) p0=7.414e-05 p50=0.0002353 p100=0.00101; sensor across p0=0.001129 p50=0.003858 p100=0.006959
+D1 crease bands of the two TE edges meet at mid-base: across size there h0 + ln(hgrad) H/2 = p0=0.0001499 p50=0.0001813 p100=0.0002131; rows across the base (stage) p0=6.49 p50=7.94 p100=9.17; (final h0) p0=28.8 p50=31.2 p100=33
+wake block (3145 source nodes behind the base, |z - z_TE| < 2H + T/2, d <= 3T): h_min p0=6.4e-05 p50=0.0002703 p100=0.001843; anisotropy p50/p95 37.7/299; |e_min . x| p50 0.352; source edge / h_min p50 15.2 max 127
+   fraction of wake nodes fine (< 10 h0) in both x and z: 0.630
+
+== d. totals and memory (build-701 receipts)
+build-701 frozen-volume peak sums: 9372127232 B at 371184 cells, 11909013504 B at 545708 cells -> marginal 14536 B/cell, fixed 3792 MiB
+build-701 full workflow S1 event 1: job peak 9448185856 B, 67403 points, 371133 cells at complexity 50,000 -> 1.348 points and 7.423 cells per unit complexity; 25458 B/cell average
+stage 0 (complexity 486915): expected points 6.564e+05, cells 3.614e+06; memory 53895 MiB vs cap 19,073 MiB (x2.83); cells that fit under the cap 1.102e+06 (complexity 1.485e+05)
+structured alternative (BL band + transition as columns, outer region from the sensor-only complexity 192876): points 4.897e+05, cells 2.81e+06, memory 42742 MiB (x2.24 the cap)
+final h0 2e-06 (same wall, 37.9 rows): cells 3.619e+06, memory 53968 MiB (x2.83 the cap)
+
+seconds 37.1
