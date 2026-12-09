@@ -478,6 +478,7 @@ class FinitePlaneReference {
   size_t Components()const{return components.size();}
   size_t ResidentBytes()const;
  private:
+  friend struct FinitePlaneReferenceTestAccess;  // unit tests: the borders and components (GB3)
   AffineChart chart;
   std::shared_ptr<const SU2Native3D::PlanarReference> reference;
   std::vector<Id> components;

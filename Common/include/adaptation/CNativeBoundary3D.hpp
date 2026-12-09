@@ -124,6 +124,7 @@ class PlanarReference {
   Node BindMovedPoint(Id old,Node point,const std::set<Id>& incident)const;
 
  private:
+  friend struct PlanarReferenceTestAccess;  // unit tests: the construction's components and borders (GB3)
   struct ParameterView;
   PlanarReference(std::shared_ptr<const PlanarReference> definition,std::shared_ptr<ParameterView> view);
   SU2NativeGeometry::SurfaceBinding ProposedBinding(Point point,const std::set<Id>& incident,

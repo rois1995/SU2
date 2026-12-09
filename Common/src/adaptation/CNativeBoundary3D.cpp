@@ -5,6 +5,7 @@
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
 #include "../../include/adaptation/CNativeBoundary3D.hpp"
+#include "CNativePlanarPatch_internal.hpp"
 #include "../../include/adaptation/CNativeCurvedAtlas3D.hpp"
 #include "../../include/adaptation/CTransferMemory.hpp"
 #include "../../include/adaptation/CNativeMetric3D.hpp"
@@ -825,15 +826,93 @@ long double CylinderFacing(const AnalyticSurface& g,const std::array<Point,3>& p
   }
   return sign;
 }
+namespace {
+Edge SortedEdge(Id a, Id b) { return {std::min(a, b), std::max(a, b)}; }
+
+/*! GB3 C2: the component search's per-facet marks, by position in the sorted facet ids (was the std::set<Id> `seen`
+ * and the analytic / affine map lookups). Every queried id is a facet: a root of `facets` or an edge owner. */
+class FacetMarks {
+ public:
+  FacetMarks(const std::map<Id, Facet>& facets, const std::map<Id, AnalyticSurface>& analytic,
+             const std::map<Id, SU2NativeGeometry::AffineAuthority>& affine) {
+    ids_.reserve(facets.size());
+    declared_.reserve(facets.size());
+    for (const auto& row : facets) {
+      ids_.push_back(row.first);
+      declared_.push_back(analytic.count(row.first) || affine.count(row.first));
+    }
+    seen_.assign(ids_.size(), false);
+  }
+  /*! Already in a component, or declared analytic / affine geometry (never a planar component). */
+  bool Taken(Id id) const {
+    const size_t at = Position(id);
+    return seen_[at] || declared_[at];
+  }
+  void See(Id id) { seen_[Position(id)] = true; }
+
+ private:
+  size_t Position(Id id) const { return size_t(std::lower_bound(ids_.begin(), ids_.end(), id) - ids_.begin()); }
+  std::vector<Id> ids_;
+  std::vector<bool> declared_, seen_;
+};
+
+/*! GB3 C2: the coordinate test of a component (was a std::set<std::array<double, 3>>): no two vertices at one point.
+ * The coordinates are finite (the first loop of the constructor rejects nonfinite ones), see DistinctPoints. */
+bool DistinctCoordinates(const std::vector<Id>& vertices, const std::map<Id, Node>& nodes) {
+  std::vector<std::array<double, 3>> points;
+  points.reserve(vertices.size());
+  for (Id id : vertices) {
+    const auto p = nodes.at(id).p;
+    points.push_back({p.x, p.y, p.z});
+  }
+  return planar_patch::DistinctPoints(std::move(points));
+}
+
+/*! The pair test of the border cross-check: two border edges (ids a, b; projected points ab, rt) cross properly, or an
+ * endpoint of one that is not an endpoint of the other lies on the other. Pairs with disjoint boxes do not meet. */
+bool BorderPairContact(const Edge& a, const std::array<Point, 2>& ab, const Edge& b, const std::array<Point, 2>& rt) {
+  const auto p = ab[0], q = ab[1], r = rt[0], t = rt[1];
+  if (std::max(p.x, q.x) < std::min(r.x, t.x) || std::max(r.x, t.x) < std::min(p.x, q.x) ||
+      std::max(p.y, q.y) < std::min(r.y, t.y) || std::max(r.y, t.y) < std::min(p.y, q.y))
+    return false;
+  auto opposite = [](long double x, long double y) { return (x < 0 && y > 0) || (x > 0 && y < 0); };
+  bool contact = opposite(Projected(p, q, r, 2, nullptr), Projected(p, q, t, 2, nullptr)) &&
+                 opposite(Projected(r, t, p, 2, nullptr), Projected(r, t, q, 2, nullptr));
+  for (unsigned k = 0; k < 2; ++k) {
+    if (a[k] != b[0] && a[k] != b[1] && OnEdge(r, t, k ? q : p, nullptr)) contact = true;
+    if (b[k] != a[0] && b[k] != a[1] && OnEdge(p, q, k ? t : r, nullptr)) contact = true;
+  }
+  return contact;
+}
+
+/*! GB3 C3a: true when two edges of a nonconvex border meet (BorderPairContact) in the projection on `axis`. The double
+ * loop over all pairs (i > j) skipped the pairs whose x ranges are disjoint; the sweep of
+ * planar_patch::ForEachOverlappingPair visits exactly the other pairs, with the same (i, j). The test is pure (finite
+ * coordinates: Projected does not throw), so only the visit order changes, not the verdict. */
+bool BorderSelfContact(const std::vector<Edge>& border, const std::map<Id, Node>& nodes, size_t axis) {
+  std::vector<std::array<Point, 2>> flat;
+  std::vector<std::array<double, 2>> spans;
+  flat.reserve(border.size());
+  spans.reserve(border.size());
+  for (const auto& edge : border) {
+    const auto p = PlaneCoordinates(nodes.at(edge[0]).p, axis), q = PlaneCoordinates(nodes.at(edge[1]).p, axis);
+    flat.push_back({p, q});
+    spans.push_back({std::min(p.x, q.x), std::max(p.x, q.x)});
+  }
+  bool contact = false;
+  planar_patch::ForEachOverlappingPair(spans, [&](size_t i, size_t j) {
+    if (!contact) contact = BorderPairContact(border[i], flat[i], border[j], flat[j]);
+  });
+  return contact;
+}
+}  // namespace
 PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::map<Id, AnalyticSurface> curved,
                                  std::map<Id,SU2NativeGeometry::AffineAuthority> planes)
     : analytic(std::move(curved)),affine(std::move(planes)) {
   const size_t bytes = ConstructionBytes(input.size(), analytic.size(),affine.size());
   if (bytes == SIZE_MAX || bytes > ceiling) throw std::invalid_argument("Native 3D reference construction exceeds storage budget.");
   for (const auto& f : input) {
-    std::set<Id> ids;
     for (auto n : f.v) {
-      ids.insert(n.id);
       const auto old = nodes.emplace(n.id, n);
       if (!old.second &&
           (old.first->second.p.x != n.p.x || old.first->second.p.y != n.p.y || old.first->second.p.z != n.p.z))
@@ -841,7 +920,9 @@ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::
     }
     bool area = false;
     for (size_t axis = 0; axis < 3; ++axis) area = Projected(f.v[0].p, f.v[1].p, f.v[2].p, axis, nullptr) != 0 || area;
-    if (ids.size() != 3 || !area || !facets.emplace(f.id, f).second)
+    // GB3 C1: three distinct vertex ids (was the size of a per-facet std::set<Id>).
+    const bool distinct = f.v[0].id != f.v[1].id && f.v[0].id != f.v[2].id && f.v[1].id != f.v[2].id;
+    if (!distinct || !area || !facets.emplace(f.id, f).second)
       throw std::invalid_argument("Native 3D reference has a duplicate or degenerate facet.");
   }
   for (const auto& row : analytic) {
@@ -884,33 +965,30 @@ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::
           throw std::invalid_argument("Original native3D vertex leaves declared bump.");
     }
   }
-  std::map<Edge, std::vector<Id>> owners;
+  // GB3 C2: the facets of each edge as sorted rows (was std::map<Edge, std::vector<Id>>; same owners, same order).
+  planar_patch::EdgeOwners owners;
+  owners.Reserve(3 * facets.size());
   for (const auto& row : facets) {
     canonical.emplace(row.first, row.first);
-    for (size_t i = 0; i < 3; ++i) {
-      Edge edge{row.second.v[i].id, row.second.v[(i + 1) % 3].id};
-      std::sort(edge.begin(), edge.end());
-      owners[edge].push_back(row.first);
-    }
+    for (size_t i = 0; i < 3; ++i) owners.Add(SortedEdge(row.second.v[i].id, row.second.v[(i + 1) % 3].id), row.first);
   }
-  std::set<Id> seen;
+  owners.Seal();
+  FacetMarks marks(facets, analytic, affine);
   for (const auto& root : facets) {
-    if (seen.count(root.first) || analytic.count(root.first) || affine.count(root.first)) continue;
+    if (marks.Taken(root.first)) continue;
     const auto& reference = root.second;
     size_t axis = 0;
     while (Projected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis, nullptr) == 0) ++axis;
     const auto sign = Projected(reference.v[0].p, reference.v[1].p, reference.v[2].p, axis, nullptr);
     std::vector<Id> component{root.first};
-    seen.insert(root.first);
+    marks.See(root.first);
     for (size_t j = 0; j < component.size(); ++j) {
       const auto& f = Get(component[j]);
       for (size_t i = 0; i < 3; ++i) {
-        Edge edge{f.v[i].id, f.v[(i + 1) % 3].id};
-        std::sort(edge.begin(), edge.end());
-        const auto& adjacent = owners.at(edge);
+        const auto adjacent = owners.Of(SortedEdge(f.v[i].id, f.v[(i + 1) % 3].id));
         if (adjacent.size() != 2) continue;
         for (Id id : adjacent) {
-          if (seen.count(id) || analytic.count(id) || affine.count(id)) continue;
+          if (marks.Taken(id)) continue;
           const auto& next = Get(id);
           if (next.marker != reference.marker) continue;
           bool coplanar = true;
@@ -919,45 +997,34 @@ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::
           const auto area = Projected(next.v[0].p, next.v[1].p, next.v[2].p, axis, nullptr);
           if (coplanar && ((sign > 0 && area > 0) || (sign < 0 && area < 0))) {
             component.push_back(id);
-            seen.insert(id);
+            marks.See(id);
           }
         }
       }
     }
     if (component.size() == 1) continue;
+    // GB3 C2: flat arrays for the component's triangles, oriented edges and vertices (were std::map / std::set).
     std::vector<Face> triangles;
-    std::map<Edge, std::vector<Edge>> edges;
-    std::set<Id> vertices;
+    std::vector<planar_patch::OrientedEdge> edges;
+    std::vector<Id> vertices;
+    triangles.reserve(component.size());
+    edges.reserve(3 * component.size());
+    vertices.reserve(3 * component.size());
     for (Id id : component) {
       const auto& f = Get(id);
       triangles.push_back({f.v[0].id, f.v[1].id, f.v[2].id});
       for (size_t i = 0; i < 3; ++i) {
-        vertices.insert(f.v[i].id);
+        vertices.push_back(f.v[i].id);
         const Edge oriented{f.v[i].id, f.v[(i + 1) % 3].id};
-        auto key = oriented;
-        std::sort(key.begin(), key.end());
-        edges[key].push_back(oriented);
+        edges.push_back({SortedEdge(oriented[0], oriented[1]), oriented});
       }
     }
-    bool valid = true;
-    try {
-      ValidateSurfaceTopology(triangles, false, SIZE_MAX,nullptr,true);
-    } catch (const std::invalid_argument&) {
-      valid = false;
-    }
-    std::set<std::array<double, 3>> coordinates;
-    for (Id id : vertices) {
-      const auto p = nodes.at(id).p;
-      valid = coordinates.insert({p.x, p.y, p.z}).second && valid;
-    }
-    std::vector<Edge> border;
-    for (const auto& entry : edges) {
-      const auto& uses = entry.second;
-      if (uses.size() == 1)
-        border.push_back(uses[0]);
-      else if (uses.size() != 2 || uses[0][0] != uses[1][1] || uses[0][1] != uses[1][0])
-        valid = false;
-    }
+    std::sort(vertices.begin(), vertices.end());  // the order of the former std::set<Id>
+    vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
+    // The verdict of ValidateSurfaceTopology(triangles, false, SIZE_MAX, nullptr, true) not throwing (only it is used).
+    bool valid = planar_patch::OpenPatchTopologyValid(triangles);
+    valid = DistinctCoordinates(vertices, nodes) && valid;
+    std::vector<Edge> border = planar_patch::ComponentBorder(std::move(edges), valid);
     if (valid) border = StraightBorders(border, nodes);
     bool convex=true;
     for (auto edge : border) {
@@ -967,20 +1034,7 @@ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::
       }
       if(!convex)break;
     }
-    if(!convex && valid)for(size_t i=0;i<border.size();++i)for(size_t j=0;j<i;++j) {
-      const auto a=border[i],b=border[j];
-      const auto p=PlaneCoordinates(nodes.at(a[0]).p,axis),q=PlaneCoordinates(nodes.at(a[1]).p,axis);
-      const auto r=PlaneCoordinates(nodes.at(b[0]).p,axis),t=PlaneCoordinates(nodes.at(b[1]).p,axis);
-      if(std::max(p.x,q.x)<std::min(r.x,t.x) || std::max(r.x,t.x)<std::min(p.x,q.x) ||
-         std::max(p.y,q.y)<std::min(r.y,t.y) || std::max(r.y,t.y)<std::min(p.y,q.y))continue;
-      auto opposite=[](long double x,long double y){return (x<0 && y>0)||(x>0 && y<0);};
-      if(opposite(Projected(p,q,r,2,nullptr),Projected(p,q,t,2,nullptr)) &&
-         opposite(Projected(r,t,p,2,nullptr),Projected(r,t,q,2,nullptr)))valid=false;
-      for(unsigned k=0;k<2;++k) {
-        if(a[k]!=b[0] && a[k]!=b[1] && OnEdge(r,t,k?q:p,nullptr))valid=false;
-        if(b[k]!=a[0] && b[k]!=a[1] && OnEdge(p,q,k?t:r,nullptr))valid=false;
-      }
-    }
+    if (!convex && valid && BorderSelfContact(border, nodes, axis)) valid = false;
     if (!valid) continue;
     if(!convex)nonconvex.insert(root.first);
     boundaries.emplace(root.first, std::move(border));
@@ -1032,8 +1086,12 @@ PlanarReference::PlanarReference(std::vector<Facet> input, size_t ceiling, std::
     std::vector<Id> component{root};curved_seen.insert(root);
     for(size_t j=0;j<component.size();++j) {
       const auto& f=Get(component[j]);
-      for(size_t i=0;i<3;++i)for(Id id:owners.at(Edge{std::min(f.v[i].id,f.v[(i+1)%3].id),std::max(f.v[i].id,f.v[(i+1)%3].id)}))
-        if(!curved_seen.count(id) && analytic.count(id) && definition(id)==definition(root)) {component.push_back(id);curved_seen.insert(id);}
+      for (size_t i = 0; i < 3; ++i)
+        for (Id id : owners.Of(SortedEdge(f.v[i].id, f.v[(i + 1) % 3].id)))
+          if (!curved_seen.count(id) && analytic.count(id) && definition(id) == definition(root)) {
+            component.push_back(id);
+            curved_seen.insert(id);
+          }
     }
     std::vector<Face> triangles;std::map<Edge,std::vector<Edge>> uses;std::set<Id> vertices;
     bool valid=true;int direction=0;

@@ -7,6 +7,8 @@
 #include "CNativePredicates3D_internal.hpp"
 #include "CNativeConformingWitness.hpp"
 #include "CNativeAdjacent_internal.hpp"
+#include "CNativePlaneLift_internal.hpp"
+#include "CNativePlanarPatch_internal.hpp"
 #include "../../include/adaptation/CNativeBoundary3D.hpp"
 #include "../../include/adaptation/CNativeGeometryValidation2D.hpp"
 #include "../../include/adaptation/CTransferMemory.hpp"
@@ -991,6 +993,16 @@ class TriangleUnion {
         std::array<Range,N> residual;
         long double vertical=0;for(size_t i=0;i<N;++i){residual[i]=DotBox(Difference(source(i),Exact(face.origin)),normal);
           vertical=std::max(vertical,std::max(std::abs(residual[i].lo),std::abs(residual[i].hi)));}
+        // This face's contribution to `bound` for a residual height v (formerly evaluated once, at the end).
+        const auto nx = std::max(std::abs(normal[x].lo), std::abs(normal[x].hi)),
+                   ny = std::max(std::abs(normal[y].lo), std::abs(normal[y].hi));
+        const auto dz = DividePositive(Add(Multiply({dx, dx}, nx), Multiply({dy, dy}, ny)), denominator);
+        const Box shift{{{0, dx}, {0, dy}, {0, std::max(std::abs(dz.lo), std::abs(dz.hi))}}};
+        const double slack = NormBound(shift);
+        auto face_bound = [&](long double v) {
+          return std::nextafter(
+              double(Add(Add(DividePositive({0, v}, denominator), {face.error, face.error}), {0, slack}).hi), INFINITY);
+        };
         if constexpr(N==3) {
           if(std::all_of(residual.begin(),residual.end(),[](Range value){return std::isfinite(value.lo)&&std::isfinite(value.hi);})) {
             // Restrict the source simplex to weights that can meet this target piece.
@@ -1023,44 +1035,18 @@ class TriangleUnion {
                 if(lower[i]>upper[i])return;
               }
             }
-            // A simplex-box dual bound: for any pivot t, sum(lambda*c) <=
-            // t + sum max_[L,U](lambda*(c-t)), since sum(lambda)=1.
-            auto maximum=[&](bool negate) {
-              op.Work(3);std::array<long double,3> c;
-              for(unsigned i=0;i<3;++i)c[i]=negate?-residual[i].lo:residual[i].hi;
-              long double best=INFINITY;
-              for(auto pivot:c) {
-                Range value{pivot,pivot};for(unsigned i=0;i<3;++i)
-                  value=Add(value,Multiply({lower[i],upper[i]},Subtract({c[i],c[i]},{pivot,pivot})));
-                best=std::min(best,value.hi);
-              }
-              if(best>owner->accuracy*denominator) {
-                // Any nonnegative multipliers give c.lambda <= max_i(c_i + sum mu_e*a_ei).
-                auto certify=[&](unsigned e,long double mu,unsigned f,long double nu) {
-                  if(!std::isfinite(mu)||!std::isfinite(nu)||mu<0||nu<0)return;
-                  op.Work();long double bound=-INFINITY;
-                  for(unsigned i=0;i<3;++i) {
-                    const auto value=Add(Add({c[i],c[i]},Multiply({mu,mu},constraints[e][i])),Multiply({nu,nu},constraints[f][i]));
-                    if(!std::isfinite(value.hi))return;
-                    bound=std::max(bound,value.hi);
-                  }
-                  best=std::min(best,bound);
-                };
-                for(unsigned e=0;e<3;++e) {
-                  for(unsigned i=0;i<3;++i)for(unsigned j=i+1;j<3;++j) {
-                    const auto d=constraints[e][i]-constraints[e][j];
-                    if(d!=0)certify(e,(c[j]-c[i])/d,e,0);
-                  }
-                  for(unsigned f=e+1;f<3;++f) {
-                    const auto a=constraints[e][0]-constraints[e][1],b=constraints[f][0]-constraints[f][1],
-                        d=constraints[e][0]-constraints[e][2],e2=constraints[f][0]-constraints[f][2];
-                    const auto determinant=a*e2-d*b;
-                    if(determinant!=0)certify(e,((c[1]-c[0])*e2-(c[2]-c[0])*b)/determinant,
-                        f,(a*(c[2]-c[0])-d*(c[1]-c[0]))/determinant);
-                  }
-                }
-              }
-              return best;
+            // GB3 P2: face_bound is nondecreasing in v for finite inputs (outward interval steps and roundings are
+            // monotone; GB3_PLAN.md 2.2) and the refinement below can only lower `vertical`. When even the unrefined
+            // height cannot raise `bound`, the certificates cannot change the result: their work is still charged,
+            // their interval operations are skipped.
+            const bool settled = std::isfinite(Adjacent(1 / denominator, true)) && std::isfinite(face.error) &&
+                                 std::isfinite(slack) && face_bound(vertical) <= bound;
+            // A simplex-box dual bound (plane_lift::SimplexMaximum, moved there unchanged).
+            auto maximum = [&](bool negate) {
+              std::array<long double, 3> c;
+              for (unsigned i = 0; i < 3; ++i) c[i] = negate ? -residual[i].lo : residual[i].hi;
+              return plane_lift::SimplexMaximum<Range>(c, constraints, lower, upper, owner->accuracy * denominator,
+                                                       !settled, [&](size_t count) { op.Work(count); });
             };
             // A signed residual that is nonpositive over the whole hull cannot raise the absolute bound.
             const bool positive=std::any_of(residual.begin(),residual.end(),[](Range value){return value.hi>0;});
@@ -1069,10 +1055,7 @@ class TriangleUnion {
           }
         }
         found=true;
-        const auto nx=std::max(std::abs(normal[x].lo),std::abs(normal[x].hi)),ny=std::max(std::abs(normal[y].lo),std::abs(normal[y].hi));
-        const auto dz=DividePositive(Add(Multiply({dx,dx},nx),Multiply({dy,dy},ny)),denominator);
-        const Box shift{{{0,dx},{0,dy},{0,std::max(std::abs(dz.lo),std::abs(dz.hi))}}};
-        bound=std::max(bound,std::nextafter(double(Add(Add(DividePositive({0,vertical},denominator),{face.error,face.error}),{0,NormBound(shift)}).hi),INFINITY));
+        bound = std::max(bound, face_bound(vertical));
       };
       if(owner->index && faces.size()>16) {
         su2double low[3],high[3];low[x]=a[0];high[x]=b[0];low[y]=a[1];high[y]=b[1];
@@ -4277,31 +4260,75 @@ std::vector<Id> FiniteLineReference::FeaturesIntersecting(Point a,Point b)const 
   std::sort(found.begin(),found.end());return found;
 }
 size_t FiniteLineReference::ResidentBytes()const{return transfer_memory::Add(sizeof(*this),transfer_memory::Bytes(intervals));}
+namespace {
+/*! GB3 C4: the first vertex position (3 * facet + corner, in input order) whose id was met before at other coordinates,
+ * or SIZE_MAX. This is where the former map `physical` (std::map::emplace keeps the first coordinates of an id) threw
+ * "Inconsistent shared finite plane vertex coordinates"; the comparison is the same Values(first) != Values(this). */
+size_t FirstInconsistentVertex(const std::vector<SU2Native3D::Facet>& facets) {
+  std::vector<std::pair<Id, size_t>> uses;  // (vertex id, position)
+  uses.reserve(3 * facets.size());
+  for (size_t i = 0; i < facets.size(); ++i)
+    for (size_t k = 0; k < 3; ++k) uses.push_back({facets[i].v[k].id, 3 * i + k});
+  std::sort(uses.begin(), uses.end());  // by id, then position: a run starts with the id's first use
+  const auto point = [&](size_t position) { return Values(facets[position / 3].v[position % 3].p); };
+  size_t first = SIZE_MAX;
+  SU2Native3D::planar_patch::ForEachRun(
+      uses.begin(), uses.end(), [](const std::pair<Id, size_t>& use) { return use.first; },
+      [&](auto begin, auto end) {
+        const auto kept = point(begin->second);
+        for (auto use = std::next(begin); use != end; ++use)
+          if (kept != point(use->second)) {
+            first = std::min(first, use->second);
+            break;
+          }
+      });
+  return first;
+}
+}  // namespace
 FinitePlaneReference::FinitePlaneReference(AffineAuthority authority,const std::vector<SU2Native3D::Facet>& facets,size_t ceiling):chart(authority) {
   using namespace SU2Native3D;
   if(authority.dimension!=3 || facets.empty())throw std::invalid_argument("Finite plane reference requires 3D facets.");
   const auto preparation=transfer_memory::Add(PlanarReference::ConstructionBytes(facets.size()),transfer_memory::Mul(facets.size(),4096));
   if(preparation==SIZE_MAX || preparation>ceiling)throw std::invalid_argument("Finite plane preparation exceeds storage budget.");
-  auto flat=facets;std::map<Edge,std::vector<Edge>> uses;std::map<Id,Point> physical;
+  // GB3 C4: flat arrays replace the local maps `physical` and `uses`; the checks run at the same positions.
+  auto flat = facets;
+  const size_t inconsistent = FirstInconsistentVertex(facets);
+  std::vector<planar_patch::OrientedEdge> uses;
+  uses.reserve(3 * flat.size());
+  size_t position = 0;
   for(auto& f:flat) {
     f.marker=0; // Geometry components do not depend on boundary-condition labels.
     for(auto& n:f.v){if(chart.ErrorBound(n.p)>authority.maximum_error)throw std::invalid_argument("Finite plane vertex leaves its declared authority.");
-      const auto original=physical.emplace(n.id,n.p);
-      if(!original.second && Values(original.first->second)!=Values(n.p))throw std::invalid_argument("Inconsistent shared finite plane vertex coordinates.");
+      if (position++ == inconsistent)
+        throw std::invalid_argument("Inconsistent shared finite plane vertex coordinates.");
       n.p=chart.Coordinates(n.p);const auto old=nodes.emplace(n.id,n.p);if(!old.second && Values(old.first->second)!=Values(n.p))throw std::invalid_argument("Inconsistent finite plane vertex.");}
     if(Orientation(f.v[0].p,f.v[1].p,f.v[2].p,{0,0,1})==0)throw std::invalid_argument("Degenerate finite plane facet.");
-    for(unsigned k=0;k<3;++k){Edge edge{f.v[k].id,f.v[(k+1)%3].id},key=edge;std::sort(key.begin(),key.end());uses[key].push_back(edge);}
+    for (unsigned k = 0; k < 3; ++k) {
+      const Edge edge{f.v[k].id, f.v[(k + 1) % 3].id};
+      uses.push_back({{std::min(edge[0], edge[1]), std::max(edge[0], edge[1])}, edge});
+    }
   }
   std::vector<SU2NativeBoundary2D::PolylineReference::Face> boundary;
   int orientation=0;
   for(const auto& f:flat){const int sign=Orientation(f.v[0].p,f.v[1].p,f.v[2].p,{0,0,1})>0?1:-1;
     if(orientation && sign!=orientation)throw std::invalid_argument("Inconsistent finite plane facet orientation.");orientation=sign;}
-  for(const auto& row:uses) {
-    if(row.second.size()==1){auto edge=row.second[0];borders.push_back(edge);if(orientation<0)std::swap(edge[0],edge[1]);
-      boundary.push_back({{edge[0],Flat(nodes.at(edge[0]))},{edge[1],Flat(nodes.at(edge[1]))},0});}
-    else if(row.second.size()!=2 || row.second[0][0]!=row.second[1][1] || row.second[0][1]!=row.second[1][0])
-      throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
-  }
+  // The keys in increasing order, the uses of one key in insertion order: the iteration of the former map.
+  std::stable_sort(
+      uses.begin(), uses.end(),
+      [](const planar_patch::OrientedEdge& a, const planar_patch::OrientedEdge& b) { return a.key < b.key; });
+  planar_patch::ForEachRun(
+      uses.begin(), uses.end(), [](const planar_patch::OrientedEdge& use) { return use.key; },
+      [&](auto first, auto last) {
+        if (last - first == 1) {
+          auto edge = first->oriented;
+          borders.push_back(edge);
+          if (orientation < 0) std::swap(edge[0], edge[1]);
+          boundary.push_back({{edge[0], Flat(nodes.at(edge[0]))}, {edge[1], Flat(nodes.at(edge[1]))}, 0});
+        } else if (last - first != 2 || first->oriented[0] != std::next(first)->oriented[1] ||
+                   first->oriented[1] != std::next(first)->oriented[0]) {
+          throw std::invalid_argument("Nonmanifold/inconsistently oriented finite plane edge.");
+        }
+      });
   SU2NativeBoundary2D::ValidatePhysicalGraph(boundary);
   reference=std::make_shared<PlanarReference>(std::move(flat),ceiling);
   std::set<Id> roots;for(const auto& f:facets)roots.insert(reference->Canonical(f.id));components.assign(roots.begin(),roots.end());
