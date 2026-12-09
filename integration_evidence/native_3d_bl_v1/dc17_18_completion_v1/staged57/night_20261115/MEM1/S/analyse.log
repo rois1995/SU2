@@ -1,0 +1,117 @@
+T1 vs P/run_T1: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 9
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10207, 'ref': 10164}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7502, 'ref': 7500}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 2698, 'ref': 2657}
+    NATIVE3D_DETAIL native_bound: 12 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 2504, 'ref': 2463}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 18 rows, first {'rank': 'rank.0', 'index': 0, 'new': 1310843620, 'ref': 1309426332}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 66 rows, first {'rank': 'rank.0', 'index': 6, 'new': 39, 'ref': 28}
+    NATIVE3D_STORAGE native_peak_bytes: 30 rows, first {'rank': 'rank.0', 'index': 6, 'new': 1969483228, 'ref': 1988314660}
+C1 vs P/run_C1: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 8
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 103117, 'ref': 103058}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 11233, 'ref': 11231}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 91877, 'ref': 91820}
+    NATIVE3D_DETAIL native_bound: 6 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 91680, 'ref': 91623}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 10 rows, first {'rank': 'rank.0', 'index': 1, 'new': 2356873036, 'ref': 2399239460}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 504 rows, first {'rank': 'rank.0', 'index': 6, 'new': 44, 'ref': 28}
+T2 vs P/run_T2: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 9
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10207, 'ref': 10164}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7502, 'ref': 7500}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 2698, 'ref': 2657}
+    NATIVE3D_DETAIL native_bound: 12 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 2504, 'ref': 2463}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 18 rows, first {'rank': 'rank.0', 'index': 0, 'new': 1310843620, 'ref': 1309426332}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 66 rows, first {'rank': 'rank.0', 'index': 6, 'new': 39, 'ref': 28}
+    NATIVE3D_STORAGE native_peak_bytes: 30 rows, first {'rank': 'rank.0', 'index': 6, 'new': 1969483228, 'ref': 1988314660}
+C2 vs P/run_C2: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 8
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 103117, 'ref': 103058}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 11233, 'ref': 11231}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 91877, 'ref': 91820}
+    NATIVE3D_DETAIL native_bound: 6 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 91680, 'ref': 91623}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 10 rows, first {'rank': 'rank.0', 'index': 1, 'new': 2356873036, 'ref': 2399239460}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 504 rows, first {'rank': 'rank.0', 'index': 6, 'new': 44, 'ref': 28}
+TN1 vs P/run_T1: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 9
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10207, 'ref': 10164}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7502, 'ref': 7500}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 2698, 'ref': 2657}
+    NATIVE3D_DETAIL native_bound: 12 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 2504, 'ref': 2463}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 18 rows, first {'rank': 'rank.0', 'index': 0, 'new': 1310843620, 'ref': 1309426332}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 66 rows, first {'rank': 'rank.0', 'index': 6, 'new': 39, 'ref': 28}
+    NATIVE3D_STORAGE native_peak_bytes: 30 rows, first {'rank': 'rank.0', 'index': 6, 'new': 1969483228, 'ref': 1988314660}
+CN1 vs P/run_C1: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 8
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 103117, 'ref': 103058}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 11233, 'ref': 11231}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 91877, 'ref': 91820}
+    NATIVE3D_DETAIL native_bound: 6 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 91680, 'ref': 91623}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 10 rows, first {'rank': 'rank.0', 'index': 1, 'new': 2356873036, 'ref': 2399239460}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 504 rows, first {'rank': 'rank.0', 'index': 6, 'new': 44, 'ref': 28}
+TP vs P/run_T1: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 9
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10207, 'ref': 10164}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7502, 'ref': 7500}
+    NATIVE3D tracked_worker_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 2698, 'ref': 2657}
+    NATIVE3D_DETAIL native_bound: 12 rows, first {'rank': 'rank.0', 'index': 6, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_DETAIL tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 7, 'new': 2504, 'ref': 2463}
+    NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes: 18 rows, first {'rank': 'rank.0', 'index': 0, 'new': 1310843620, 'ref': 1309426332}
+    NATIVE3D_PARTITION native_bytes: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 796683348, 'ref': 799371484}
+    NATIVE3D_STAGE collective_calls: 66 rows, first {'rank': 'rank.0', 'index': 6, 'new': 39, 'ref': 28}
+    NATIVE3D_STORAGE native_peak_bytes: 30 rows, first {'rank': 'rank.0', 'index': 6, 'new': 1969483228, 'ref': 1988314660}
+slopes_T1_C1
+  a_core_handover_cur                T    4357.3 C    4285.6 MiB  slope    -431 B/cell  intercept  4509.8 MiB
+  b_resident_before_exchange_cur     T    5150.2 C    5740.7 MiB  slope    3548 B/cell  intercept  3894.2 MiB
+  c_peak_before_exchange             T    5303.4 C    5926.6 MiB  slope    3744 B/cell  intercept  3978.1 MiB
+  d_job_peak                         T    6649.1 C    8133.5 MiB  slope    8919 B/cell  intercept  3492.0 MiB
+  cur_at_own_outgoing                T    5633.5 C    6387.7 MiB  slope    4532 B/cell  intercept  4029.3 MiB
+  peak_at_part_exit_call2            T    5671.4 C    6412.6 MiB  slope    4454 B/cell  intercept  4094.9 MiB
+  peak_at_own_records                T    5843.6 C    6717.8 MiB  slope    5253 B/cell  intercept  3984.2 MiB
+slopes_TN1_CN1
+  a_core_handover_cur                T    4358.4 C    4285.8 MiB  slope    -436 B/cell  intercept  4512.8 MiB
+  b_resident_before_exchange_cur     T    5148.2 C    5740.7 MiB  slope    3560 B/cell  intercept  3888.1 MiB
+  c_peak_before_exchange             T    5301.5 C    5927.0 MiB  slope    3758 B/cell  intercept  3971.3 MiB
+  d_job_peak                         T    6709.9 C    8101.0 MiB  slope    8358 B/cell  intercept  3751.2 MiB
+  cur_at_own_outgoing                T    5632.1 C    6371.0 MiB  slope    4439 B/cell  intercept  4060.7 MiB
+  peak_at_part_exit_call2            T    5672.5 C    6430.3 MiB  slope    4553 B/cell  intercept  4060.9 MiB
+  peak_at_own_records                T    5841.5 C    6700.9 MiB  slope    5164 B/cell  intercept  4013.5 MiB
+T2 job peak (sum of interval maxima) MiB 6678.9
+  rank 0 1077.6 ['run_after_engine', 'run_slices', 1] cur before 886.5
+  rank 1 1078.0 ['run_after_engine', 'run_slices', 1] cur before 879.9
+  rank 2 1143.5 ['run_after_engine', 'run_slices', 1] cur before 965.1
+  rank 3 1306.4 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1293.6
+  rank 4 1055.4 ['run_after_engine', 'run_slices', 1] cur before 866.4
+  rank 5 1017.9 ['run_after_engine', 'run_slices', 1] cur before 858.3
+  interval ['run_after_engine', 'run_slices', 1] sum peak 6526.0 sum rise 709.9
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 6182.9 sum rise 0.0
+  interval ['dir_prepared:build4', 'dir_committed:build4', 1] sum peak 6182.9 sum rise 0.0
+  interval ['dir_committed:build4', 'own_pending_directory:construction', 1] sum peak 6182.9 sum rise 0.0
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 6182.9 sum rise 0.0
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 6182.9 sum rise 0.0
+  interval ['stage:ownership_staged', 'own_committed:construction', 1] sum peak 6182.9 sum rise 0.0
+  interval ['own_committed:construction', 'own_trimmed:trim', 1] sum peak 6176.0 sum rise 0.0
+  interval ['own_outgoing:construction', 'own_records:construction', 1] sum peak 5844.1 sum rise 35.5
+  interval ['run_slices', 'run_finalize', 1] sum peak 5816.2 sum rise 0.0
+C2 job peak (sum of interval maxima) MiB 8120.4
+  rank 0 1315.1 ['run_after_engine', 'run_slices', 1] cur before 1040.2
+  rank 1 1311.7 ['run_after_engine', 'run_slices', 1] cur before 1007.4
+  rank 2 1274.7 ['run_after_engine', 'run_slices', 1] cur before 1023.0
+  rank 3 1673.8 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1615.6
+  rank 4 1277.8 ['run_after_engine', 'run_slices', 1] cur before 993.2
+  rank 5 1267.5 ['run_after_engine', 'run_slices', 1] cur before 992.3
+  interval ['run_after_engine', 'run_slices', 1] sum peak 7859.9 sum rise 1150.2
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 7091.4 sum rise 459.1
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 7037.5 sum rise 0.0
+  interval ['stage:ownership_staged', 'own_committed:construction', 1] sum peak 7037.5 sum rise 0.0
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 7037.5 sum rise 0.0
+  interval ['own_committed:construction', 'own_trimmed:trim', 1] sum peak 7030.7 sum rise 0.0
+  interval ['own_outgoing:construction', 'own_records:construction', 1] sum peak 6708.9 sum rise 108.1
+  interval ['run_slices', 'run_finalize', 1] sum peak 6707.7 sum rise 0.0
+  interval ['dir_prepared:build4', 'dir_committed:build4', 1] sum peak 6611.1 sum rise 0.0
+  interval ['dir_committed:build4', 'own_pending_directory:construction', 1] sum peak 6611.1 sum rise 0.0

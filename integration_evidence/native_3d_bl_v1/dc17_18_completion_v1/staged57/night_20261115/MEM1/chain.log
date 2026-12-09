@@ -1,0 +1,62 @@
+17:05:58 PREFLIGHT load=2.43 2.24 2.51 MemAvailable: 48279740 kB
+17:06:04 apply MEM1 production files load=2.40 2.24 2.51 MemAvailable: 48243472 kB
+17:06:04 build su2-mem1-build start load=2.40 2.24 2.51 MemAvailable: 48188200 kB
+17:18:45 build su2-mem1-build rc=0
+17:18:45 driver /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_mem1 fad2d155fcd72d4cd89df15c5752a0efae6fa2ef44b00a5e2affa2bbe4b633c9
+17:18:47 unit [NativeBoundedExchange] ranks=1 load=2.21 3.71 3.57 MemAvailable: 47839820 kB
+17:18:48 unit [NativeBoundedExchange] ranks=1 rc=0: All tests passed (85 assertions in 3 test cases)
+17:18:48 unit [NativeBoundedExchange] ranks=2 load=2.21 3.71 3.57 MemAvailable: 47852792 kB
+17:18:48 unit [NativeBoundedExchange] ranks=2 rc=0: [1;32mAll tests passed[0m (85 assertions in 3 test cases)
+17:18:48 unit [NativeBoundedExchange] ranks=4 load=2.21 3.71 3.57 MemAvailable: 47880396 kB
+17:18:49 unit [NativeBoundedExchange] ranks=4 rc=0: [1;32mAll tests passed[0m (85 assertions in 3 test cases)
+17:18:49 unit [NativeDistributed2D] ranks=1 load=2.21 3.71 3.57 MemAvailable: 47904200 kB
+17:18:49 unit [NativeDistributed2D] ranks=1 rc=0: All tests passed (7050 assertions in 8 test cases)
+17:18:49 unit [NativeDistributed2D] ranks=2 load=2.21 3.71 3.57 MemAvailable: 47924740 kB
+17:18:49 unit [NativeDistributed2D] ranks=2 rc=0: [1;32mAll tests passed[0m (3470 assertions in 8 test cases)
+17:18:49 unit [NativeDistributed2D] ranks=4 load=2.21 3.71 3.57 MemAvailable: 47939008 kB
+17:18:50 unit [NativeDistributed2D] ranks=4 rc=0: [1;32mAll tests passed[0m (2928 assertions in 8 test cases)
+17:18:50 unit [NativeDistributed3D] ranks=1 load=2.21 3.71 3.57 MemAvailable: 47966540 kB
+17:18:52 unit [NativeDistributed3D] ranks=1 rc=0: All tests passed (8592 assertions in 46 test cases)
+17:18:52 unit [NativeDistributed3D] ranks=2 load=2.03 3.65 3.55 MemAvailable: 48000832 kB
+17:18:55 unit [NativeDistributed3D] ranks=2 rc=0: [1;32mAll tests passed[0m (8819 assertions in 46 test cases)
+17:18:55 unit [NativeDistributed3D] ranks=4 load=2.03 3.65 3.55 MemAvailable: 48025908 kB
+17:18:59 unit [NativeDistributed3D] ranks=4 rc=0: [1;32mAll tests passed[0m (10348 assertions in 46 test cases)
+17:18:59 unit [NativePartition3D] ranks=1 load=2.19 3.66 3.55 MemAvailable: 48093640 kB
+17:19:00 unit [NativePartition3D] ranks=1 rc=0: All tests passed (4192 assertions in 11 test cases)
+17:19:00 unit [NativePartition3D] ranks=2 load=2.19 3.66 3.55 MemAvailable: 48098580 kB
+17:19:00 unit [NativePartition3D] ranks=2 rc=0: [1;32mAll tests passed[0m (3437 assertions in 11 test cases)
+17:19:01 unit [NativePartition3D] ranks=4 load=2.49 3.69 3.57 MemAvailable: 48117040 kB
+17:19:01 unit [NativePartition3D] ranks=4 rc=0: [1;32mAll tests passed[0m (2339 assertions in 11 test cases)
+17:19:01 unit [NativePhaseOwnership3D] ranks=1 load=2.49 3.69 3.57 MemAvailable: 48131848 kB
+17:19:02 unit [NativePhaseOwnership3D] ranks=1 rc=0: All tests passed (1508 assertions in 3 test cases)
+17:19:02 unit [NativePhaseOwnership3D] ranks=2 load=2.49 3.69 3.57 MemAvailable: 48142580 kB
+17:19:03 unit [NativePhaseOwnership3D] ranks=2 rc=0: [1;32mAll tests passed[0m (1062 assertions in 3 test cases)
+17:19:03 unit [NativePhaseOwnership3D] ranks=4 load=2.49 3.69 3.57 MemAvailable: 48151956 kB
+17:19:03 unit [NativePhaseOwnership3D] ranks=4 rc=0: [1;32mAll tests passed[0m (896 assertions in 3 test cases)
+17:19:03 unit [NativeMesh3D] ranks=1 load=2.49 3.69 3.57 MemAvailable: 48133448 kB
+17:19:04 unit [NativeMesh3D] ranks=1 rc=0: All tests passed (9658 assertions in 76 test cases)
+17:19:04 unit failures: none
+17:19:04 apply the probe overlay load=2.49 3.69 3.57 MemAvailable: 48164328 kB
+17:19:05 build su2-mem1-probe-build start load=2.49 3.69 3.57 MemAvailable: 48176312 kB
+17:20:25 build su2-mem1-probe-build rc=0
+17:20:26 driver /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_mem1probe 90cd85f34e7f88119cb0eb3e7103a81ff03973fa63b7533e423ff74765ae37dc
+17:20:29 sources restored clean
+17:20:29 restore build start load=2.37 3.45 3.50 MemAvailable: 47765812 kB
+17:31:01 restore rebuild shas: SU2_CFD 95bae1fabb7438d2 test_driver d747999956f05c6b
+17:31:40 build-701 binaries copied back and verified (SU2_CFD a5fa0af37d63d3be, test_driver fdc6644bf265bfcd)
+17:31:40 start T1 --env SU2_NATIVE_MEM1_PROBE=1 load=3.15 3.76 3.76 MemAvailable: 48735472 kB
+17:36:23 T1 {"accepted":true,"seconds":274.29695327799999,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.12
+17:36:23 start C1 --env SU2_NATIVE_MEM1_PROBE=1 load=7.12 5.78 4.62 MemAvailable: 48773272 kB
+17:43:15 C1 {"accepted":true,"seconds":401.11616583199998,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=7.28
+17:43:15 start T2 --env SU2_NATIVE_MEM1_PROBE=2 load=7.28 6.82 5.54 MemAvailable: 48861428 kB
+17:48:00 T2 {"accepted":true,"seconds":277.25564740799996,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.90
+17:48:00 start C2 --env SU2_NATIVE_MEM1_PROBE=2 load=7.90 7.33 6.10 MemAvailable: 48438496 kB
+17:55:56 C2 {"accepted":true,"seconds":465.70514810999998,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=9.48
+17:55:56 start TN1 --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 load=9.48 9.30 7.63 MemAvailable: 49488548 kB
+18:01:07 TN1 {"accepted":true,"seconds":301.52933666799998,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=9.25
+18:01:07 start CN1 --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 load=9.25 9.14 8.05 MemAvailable: 49258412 kB
+18:09:29 CN1 {"accepted":true,"seconds":489.80492335700001,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=9.53
+18:09:29 start TP  load=9.53 9.75 9.00 MemAvailable: 45966072 kB
+18:15:50 TP {"accepted":true,"seconds":366.40669292099994,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=12.15
+18:15:50 replay failures: none; unit failures: none
+18:15:50 MEM1 CHAIN PASSED

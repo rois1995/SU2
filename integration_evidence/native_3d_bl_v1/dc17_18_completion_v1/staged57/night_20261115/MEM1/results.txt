@@ -1,0 +1,64 @@
+MEM1  lean ownership exchange and metric-source build (identity item; user design option 2). Date 2026-12-09.
+N = integration_evidence/.../staged57/night_20261115; this folder N/MEM1. STAGED ONLY, NOT RELEASED.
+Base: build-701 source a220a655be. MiB = sums over the 6 ranks; B/cell = slope per final cell today -> cyl
+(371,184 -> 545,708 cells), as in MEM1-P.
+
+1. CODE (staged_code/, staged_code.sha256, staged_files.txt, production.diff: 12 files, +457 / -67 (git --stat), of which the
+   two unit-test files +99; production ~+360 / -67, half of it exchange_bounded with its comments)
+   World::exchange_bounded (CNativeDistributed2D.hpp): the records of exchange(), same order and values, in rounds of
+     16 MiB of remote records; same Fail / maximum / count protocol and the same communication scope (no new timer
+     operation); raw CPassiveComm round traffic. Used by:
+   - EngineOwnership::MigrateCertificates: the CachedRow exchange (the old job peak); buckets released after it.
+   - RepartitionInto (CNativePartition3D): no `pending = working` copy; reads `working` const, fills `pending`;
+     bounded dual-face / neighbour / cell exchanges; dead buffers released; validation Directory destroyed after its
+     build (R-1). Repartition (other callers) is the same body with the one-shot exchanges.
+   - Directory::Build: no `added` copy of the owned map (reads it in place), bounded entry exchange, outgoing entries
+     released (all directories: engine, pending, Repartition validation, initial partition).
+   - CavityMetricSource::Build -> DonorImport::BuildFromSnapshot: the stage snapshot is moved into the donor table
+     (no retained duplicate, no build copy), bounded authority exchange.
+   Dropped: literal Directory reuse (R-1), CachedRow with its cell / compact wire (R-2), malloc_trim (R-4, measured).
+   Models: admissions unchanged except the bounded exchange's own peak model (R-5, R-6).
+
+2. CHECKS (mem1_chain.sh, chain.log; MEM1 CHAIN PASSED)
+   Unit tests, production driver test_driver_mem1 (fad2d155...), OMPI_MCA_osc=pt2pt, unit/*.log: all pass:
+     [NativeBoundedExchange] (new: bounded == one-shot for round sizes 1 / 56 / 173 B / 1 MiB, uneven buckets, 2D
+     FanCell; collective refusal; RepartitionInto == Repartition, input kept, refusal) 1 / 2 / 4 ranks;
+     [NativeDistributed2D] [NativeDistributed3D] [NativePartition3D] [NativePhaseOwnership3D] 1 / 2 / 4 ranks;
+     [NativeMesh3D] serial (76 cases).
+   Replays (frozen G5 event 1, 6 ranks, capped units su2-mem1-<label>, S/run_*), all accepted, meshes = references:
+     T1 T2 TN1 TP 3ef2a8ae6d40 (today), C1 C2 CN1 a667a6c1e267 (cyl). Probe driver test_driver_mem1probe (90cd85f3...,
+     the MEM1-P probe sites merged into the MEM1 files, probe_overlay/); TP = production driver, no probe.
+   Exact rows (S/analyse_mem1.py -> S/identity.json; vs MEM1-P P/run_*, same comparator equal for P T1/T2 and P T1 vs
+     GB3 GAB2B): timer calls 0 differences (819 / 1048 rows, communication rows included), fixedstorage=4120, no
+     row-count difference, every integer field of 2,663 / 8,024 NATIVE3D rows equal except the R-5 list (modelled
+     exchange peak: OWNERSHIP_MEMORY max_exchange_work_bytes, STORAGE native_peak_bytes (today only), PARTITION
+     native_bytes, DETAIL native_bound; collective counters: STAGE collective_calls, tracked_calls,
+     tracked_worker_calls, tracked_parent_calls, DETAIL tracked_calls). bytes_sent, PHASE_OWNERSHIP, pending /
+     outgoing / record bytes: equal.
+   Wall (day load 7-12, user programs; observation): T1 274 s, C1 401 s (MEM1-P 300 / 437 s).
+
+3. MEMORY (S/decomposition.json; final code = no trim = TN1 / CN1; T1 / C1 with the trim in brackets)
+                                             MEM1-P T / C MiB   B/cell     MEM1 T / C MiB        B/cell
+   a. after the fast core                    4364 / 4282        -493       4358 / 4286           -436
+   b. resident before the exchange           5348 / 5909        3367       5148 / 5741           3560
+   c. peak before the exchange (point c)     5984 / 6876        5363       5302 / 5927           3758
+   d. JOB PEAK (sum of rank VmHWM)           8936 / 11352      14513       6710 / 8101           8358
+                                                                           (6649 / 8134)        (8919)
+   Probe-2 interval peaks (T2 / C2 MiB, B/cell), MEM1-P -> MEM1:
+     metric-source build (eng_directory_built->eng_source_built)  5974/6880 5444 -> 5302/5877 3455; rise 2.96 -> 0.91 kB/cell
+     Repartition cell exchange                                     6707/8011 7.8k -> 5587/6397 4.9k
+     CachedRow exchange                                           8935/11356 14.5k -> 5844/6709 5.2k (rise 2505/3848 -> 36/108 MiB)
+     pending Directory::Build                                      7096/8580 8.9k -> 6183/7091 5.5k
+     reader slices after the engine                                7057/8432 8.3k -> 6526/7860 8.0k   <- new binding peak
+     job peak (sum of interval maxima)                            8936/11356 -> 6679/8120 (8.7 kB/cell)
+   Per rank: 5 of 6 ranks now peak in the reader slices after the engine (run_after_engine -> run_slices, outside the
+   ownership exchange); the heavy rank 3 still peaks in the CachedRow interval (1306 / 1665 MiB, from 2245 / 3047).
+   Result: job-peak slope 14.5 -> ~8.4-8.9 kB/cell (-40 %), job peak -25 % today / -29 % cyl. The ~4.5 kB/cell target
+   is NOT reached: the binding ceiling is now the reader slices (ReaderSlices, NativeRemeshRun.inc:1912, outside
+   MEM1's scope), then the pending Directory::Build (5.5 kB/cell) and the CachedRow exchange on the heavy rank.
+
+4. TREE AND BUILD. Production tree restored and clean (= a220a655be). Restore rebuild shas 95bae1fa... / d7479999...
+   (glibc 8.13, as in MEM1-P); the verified build-701 binaries (SU2_CFD a5fa0af3..., test_driver fdc6644b..., from
+   compile-tmp/zr_drv) copied back into the build folder and verified (chain.log). Scratch drivers kept in
+   compile-tmp/zr_drv: test_driver_mem1, test_driver_mem1probe.
+   Not run here (identity items are grouped for the full chain): G1, G2, GQ, G3, G5, the shared-engine gates.

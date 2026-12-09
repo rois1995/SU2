@@ -1,0 +1,57 @@
+MEM1 readings (R4) - lean ownership exchange and metric-source build, identity item. 2026-12-09.
+Base build-701 source a220a655be. Staged, NOT released: staged_code/ (staged_code.sha256), production.diff.
+Evidence: S/identity.json (every integer field of every NATIVE3D row, rank by rank, against the MEM1-P runs P/run_*).
+
+R-1 (step "Repartition reuses the live Directory"; reading used). A literal reuse would skip the validation
+    Directory::Build of Repartition and with it its communication scopes (Fail / maximum / Allreduce); the strict
+    readers compare timer calls exactly, so that removes calls. Reading used: the validation directory is built as
+    before and destroyed right after its build (scoped block); its ResidentBytes() stays in the partition model
+    (`directory_bytes`). Timer calls: equal (S/identity.json, 0 differences in 819 / 1048 rows, communication rows
+    included).
+
+R-2 (step "CachedRow travels with its cell / compactly"; dropped). With the bounded rounds the 2,448 B wire record
+    costs time only, not peak memory (measured: the CachedRow exchange interval rise falls from 2505 / 3848 MiB to
+    36 / 108 MiB, T2 / C2). Sending the row with its cell would change the record type and order of the cell
+    exchange; a compact wire format would change RecordStream for one type. Neither is needed for the cap.
+
+R-3 (step "Selection build bounded"; reading used). The pending Selection census has no exchange of its own (it reads
+    the pending Directory). Only the pending Directory::Build is changed (no `added` copy, bounded entry exchange).
+
+R-4 (malloc_trim(0); dropped after measurement). Built and measured: the trim lowers the RESIDENT level after the
+    exchange (own_returned 5079 vs 5997 MiB today, 12156 vs 13457 cyl, summed over ranks) but not the later phase
+    peaks: job peak 6649 vs 6710 MiB today (-61), 8134 vs 8101 MiB cyl (+33) with / without the trim (T1/TN1,
+    C1/CN1). The order keeps it only if it lowers later peaks: removed from staged_code. The final code is the TN1 / CN1
+    path (the probe switch SU2_NATIVE_MEM1_NOTRIM=1 skipped exactly that call). The tested-with-trim diff is kept as
+    production_tested_with_trim.diff (and production_applied.diff = the diff the chain built).
+
+R-5 (changed rows; identity item: no decision, mesh, timer call, bytes_sent or certificate content changed).
+    Exact-compared by the strict reader, changed on purpose, report beside the reference:
+    a. modelled bytes (World::max_exchange_work_bytes is a running maximum; the bounded exchange has its own, smaller
+       peak model; for a small exchange it can be slightly larger than the one-shot model):
+       NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes (18 rows today, 10 cyl; rank 3 staged 2875599316 ->
+         2856125164 today; rank 0 before 1309426332 -> 1310843620 today),
+       NATIVE3D_STORAGE native_peak_bytes (30 rows today, 0 cyl; job maximum 2875599316 -> 2856125164 today,
+         5339463760 unchanged cyl),
+       NATIVE3D_PARTITION native_bytes and NATIVE3D_DETAIL native_bound (initial partition, its Directory::Build is
+         bounded now: 799371484 -> 796683348 on every rank, both sensors).
+    b. collective counters (one round agreement plus one transport call per round; C_FIELDS / M_FIELDS of the N22
+       comparator, except tracked_parent_calls which that list does not name):
+       NATIVE3D_STAGE collective_calls (66 rows today, 504 cyl; e.g. 28 -> 39), NATIVE3D tracked_calls,
+       tracked_worker_calls, tracked_parent_calls (7500 -> 7502), NATIVE3D_DETAIL tracked_calls.
+    Unchanged: every other integer field of 2,663 (today) / 8,024 (cyl) rows, including NATIVE3D_PHASE_OWNERSHIP,
+    bytes_sent, pending / outgoing / record bytes, fixedstorage=4120, all timer calls.
+
+R-6 (models kept conservative). Directory::Build still models the former `added` copy (`copied`), the metric source
+    still models its snapshot (`snapshot_bytes`), MigrateCertificates still prints and admits the outgoing CachedRow
+    bytes (`outgoing_bytes`) after their release, Repartition keeps the released buffers in its models. So every caller
+    budget and admission other than the exchange's own peak model is unchanged.
+
+R-7 (memory measurement inside a decision; no change in the standing runs). NativeRemeshRun.inc DC-16 sets the
+    publication ceiling from getrusage ru_maxrss when no ADAP_NATIVE_MEMORY_LIMIT is configured. The standing
+    configuration sets ADAP_NATIVE_MEMORY_LIMIT= 12288, so the branch does not run; without that key a lower RSS can only
+    keep or lower that automatic ceiling (it is never below the default). Not exercised by the frozen replays.
+
+R-8 (scope). The replays are frozen G5 event-1 construction replays (CFD_steps=0): the G5 transfer, continued CFD,
+    event 2, G2 / GQ / G3 and the shared-engine gates were not run here (identity items are grouped for the full gate
+    chain). DonorImport::BuildFromSnapshot leaves BuiltFrom() false (no caller object remains); the only caller is
+    CavityMetricSource, which never asks BuiltFrom().
