@@ -3380,3 +3380,14 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   ~0.66M points / ~3.6M cells at 14.5 kB/cell + 3.8 GiB fixed = ~54 GiB, 2.8x the 19,073 MiB cap; ~1.1M cells fit.
   Build 701 cannot decode the v2 441 checkpoint (v3 required on curved references); 492 is v3. Next: discuss the
   implementation idea with the user (memory precondition first).
+
+- 2026-12-09 MEM1-P (print-only probe, a58c7704e0; meshes and exact rows unchanged): 14.5 kB/cell = resident 3.37
+  (cell map twice + metric-source copy, selection 783, directory 749 B/cell) + pre-send growth 3.61 (pending map,
+  cached-row buckets, freed repartition memory kept by glibc) + spike 7.54 inside the cached-row exchange
+  (EngineOwnership.cpp:381-406; 624 B in memory, 2,448 B on the wire per row). Point c = metric-source build
+  (2.96 kB/cell transient). Next ceilings: pending Directory 8.9, reader slices 8.3, repartition exchange 7.8 kB/cell.
+  Note: libc6-dev 8.13 changes rebuilds (same source, different shas); build-701 binaries restored from zr_drv.
+  User decisions: keep the work-weighted initial partition (balance core work, not cells); MEM1 = lean ownership
+  exchange (bounded rounds, cached rows travel with their cells, no full map copy, reuse live directory) + metric
+  source without the cell copy; identity of meshes, memory rows change (reading). After MEM1: work-weight calibration
+  (geometry and quality costs; mesh-changing) as its own item.
