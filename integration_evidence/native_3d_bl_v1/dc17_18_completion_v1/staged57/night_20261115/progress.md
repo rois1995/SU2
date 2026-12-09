@@ -3391,3 +3391,10 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   exchange (bounded rounds, cached rows travel with their cells, no full map copy, reuse live directory) + metric
   source without the cell copy; identity of meshes, memory rows change (reading). After MEM1: work-weight calibration
   (geometry and quality costs; mesh-changing) as its own item.
+
+- 2026-12-09 MEM1 staged (d48851ecf4, not released): bounded-round exchange (World::exchange_bounded), RepartitionInto
+  without the map copy, Directory::Build in place, metric source moves its snapshot. Meshes 3ef2a8ae6d40 / a667a6c1e267,
+  0 timer-call differences, exact rows equal except the modelled-byte and collective rows of MEM1_READINGS (R-1..R-8).
+  Job peak 8936/11352 -> 6710/8101 MiB (14.5 -> 8.4 kB/cell). New binding peak: ReaderSlices (return-to-CFD packing,
+  NativeRemeshRun.inc:1912) 8.0 kB/cell on 5 of 6 ranks; next ceilings ~5 kB/cell. Gates not run (grouped).
+  Next: MEM2 = lean reader slices; then the grouped gate chain for MEM1+MEM2.
