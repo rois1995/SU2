@@ -1,0 +1,344 @@
+{
+  "build": 701,
+  "binary_sha256": "a5fa0af37d63d3be2eb851b5989ca04b878945aa81d2c03d9a1cbec6ef9207e4",
+  "test_binary_sha256": "fdc6644bf265bfcdefd014f13ea0f801f31bd227e02f1c35502152b5ca9b5438",
+  "source_pins_sha256": "43f9126303c9f0fe05afdc6f47fad51a309f4138ae0f15f2124b8d38600e66b7",
+  "passed": true,
+  "mode": "OFF",
+  "case": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1",
+  "closure_variable": null,
+  "config": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/build701/OFF_legacy.cfg",
+  "config_sha256": "811d287818c9e9aa2fd2a869858fa7735612be5b1323ccad2949fa9e9f7db09d",
+  "hashes": {
+    "adapted_mesh_adap_00001.su2": "b781c3fe8170eab7534b4445f2926ad426e46d008afc3a1a92b1c600ca52afb2",
+    "adapted_mesh_adap_00001.su2.native_ref": "d7c935ffc638ba14fa5d6e14accd0c48fc93d172cb5c1eba34a97a9c9dab7ebe",
+    "restart_flow_adap_00001.dat": "e17d77eda84f07d02e4100dd9a0b0f445a5918ec7918de5bd20356d5e9321494",
+    "adapted_mesh_adap_00002.su2": "bf52b86d7aebfc25259672d5ac8ad51b0e12840895acba21baf56da291ef22c7",
+    "adapted_mesh_adap_00002.su2.native_ref": "116056258a3a87f9414d88d3ab4c3339df8c7766a583d799a5385f159eeb49e8",
+    "restart_flow_adap_00002.dat": "46b8bc380b473e4453914356a562f6bdb08b14f0d516196783c8e69c54057f2c"
+  },
+  "restart": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/disk_restart_validation.json",
+  "events": [
+    {
+      "event": 1,
+      "native_seconds": 1155.505844313,
+      "remesh_detail_seconds": 1109.182879716,
+      "job_peak_rss_bytes": 13880135680,
+      "process_peak_sum_bytes": 13880135680,
+      "minimum_timer_coverage": 0.9869612340837122,
+      "maximum_join_relative_difference": 1.4762508929977941e-06,
+      "proof_faces": 66900,
+      "actual_mesh_counts": {
+        "points": 146109,
+        "cells": 723137
+      },
+      "certification_six_rank_sums": {
+        "cells": 723137,
+        "measured": 723137,
+        "q_measured": 723137,
+        "j_measured": 723137,
+        "q_bad": 0,
+        "j_bad": 0,
+        "size_bad": 0,
+        "geometry_bad": 0
+      },
+      "coordinate_maximum_error": 0.0,
+      "positive_solution": {
+        "minimum_density": 0.6239680661149725,
+        "minimum_internal_energy_density": 103929.89066831466,
+        "restart_precision": "Float64"
+      },
+      "maximum_transfer_residual": 7.715e-14,
+      "continued_cfd_row": [
+        -2.139116,
+        0.269794,
+        0.014806
+      ],
+      "phase_exclusive_clocks": {
+        "construction": {
+          "seconds_min": 321.57477170745693,
+          "seconds_max": 321.59253425539515,
+          "timer_calls_sum": 30985039
+        },
+        "final_proof": {
+          "seconds_min": 26.943387011,
+          "seconds_max": 26.943389146,
+          "timer_calls_sum": 29090
+        },
+        "metric": {
+          "seconds_min": 4.850938298999992,
+          "seconds_max": 4.858450979000006,
+          "timer_calls_sum": 262656
+        },
+        "preparation": {
+          "seconds_min": 41.97996912500017,
+          "seconds_max": 42.01638987900051,
+          "timer_calls_sum": 979477
+        },
+        "quality": {
+          "seconds_min": 741.131564733007,
+          "seconds_max": 741.1454199340163,
+          "timer_calls_sum": 5677389
+        },
+        "transfer": {
+          "seconds_min": 11.282027407000001,
+          "seconds_max": 11.287526957,
+          "timer_calls_sum": 150
+        }
+      },
+      "global_work_by_rank": [
+        2261842,
+        2261842,
+        2261842,
+        2261842,
+        2261842,
+        2261842
+      ],
+      "unattributed_seconds_max": 15.067039902004039
+    },
+    {
+      "event": 2,
+      "native_seconds": 589.893923028,
+      "remesh_detail_seconds": 560.681572271,
+      "job_peak_rss_bytes": 17541414912,
+      "process_peak_sum_bytes": 17541414912,
+      "minimum_timer_coverage": 0.9907139951165382,
+      "maximum_join_relative_difference": 1.9856558703414277e-06,
+      "proof_faces": 62732,
+      "actual_mesh_counts": {
+        "points": 167273,
+        "cells": 847464
+      },
+      "certification_six_rank_sums": {
+        "cells": 847464,
+        "measured": 847464,
+        "q_measured": 847464,
+        "j_measured": 847464,
+        "q_bad": 0,
+        "j_bad": 0,
+        "size_bad": 0,
+        "geometry_bad": 0
+      },
+      "coordinate_maximum_error": 0.0,
+      "positive_solution": {
+        "minimum_density": 0.6220210487809131,
+        "minimum_internal_energy_density": 104521.31365987312,
+        "restart_precision": "Float64"
+      },
+      "maximum_transfer_residual": 8.968e-14,
+      "continued_cfd_row": [
+        -2.318433,
+        0.269983,
+        0.015173
+      ],
+      "phase_exclusive_clocks": {
+        "construction": {
+          "seconds_min": 146.73138359612108,
+          "seconds_max": 146.74518847204632,
+          "timer_calls_sum": 10532134
+        },
+        "final_proof": {
+          "seconds_min": 27.040306905,
+          "seconds_max": 27.040314688000002,
+          "timer_calls_sum": 33560
+        },
+        "metric": {
+          "seconds_min": 5.785877597999988,
+          "seconds_max": 5.7929175719999515,
+          "timer_calls_sum": 312684
+        },
+        "preparation": {
+          "seconds_min": 39.82905280600283,
+          "seconds_max": 39.90388544900108,
+          "timer_calls_sum": 2402083
+        },
+        "quality": {
+          "seconds_min": 356.6398050949986,
+          "seconds_max": 356.6508046560025,
+          "timer_calls_sum": 2484348
+        },
+        "transfer": {
+          "seconds_min": 11.481412479,
+          "seconds_max": 11.49156033,
+          "timer_calls_sum": 150
+        }
+      },
+      "global_work_by_rank": [
+        897459,
+        897459,
+        897459,
+        897459,
+        897459,
+        897459
+      ],
+      "unattributed_seconds_max": 5.478229267000807
+    }
+  ],
+  "switches": {
+    "full": {
+      "effective_environment": {
+        "SU2_NATIVE_CONFORMING_WITNESS": null,
+        "SU2_NATIVE_GEOMETRY_WORK_TRACE": "0"
+      },
+      "command": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/provenance.json",
+      "marker_counts": {
+        "3": 0,
+        "2": 0,
+        "1": 0,
+        "5": 0,
+        "4": 0,
+        "0": 0
+      },
+      "entry_evidence": {
+        "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/final_source_first_collapse_gate.json",
+        "sha256": "55eb0796cd49c0bd2de4b788c75d8a5cddbd5286beb4a39c153c06a59bb4a01d"
+      },
+      "logs": {
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.3/stderr": "5744eb3bedef06fcb0c90ca16c0718a81ac771776fc256269747376541ba7acc",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.2/stderr": "5585819faec4033eca3fba6c29971d69c52fdbe1d8b6db7c7734248fb2b5aad7",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.1/stderr": "fce0df98e2de93bca26f049b9a8640bbed7c0f35331857b4193e86681f290a3c",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.5/stderr": "3858f31da5cbf33e7ce3c799bc326659408c115997007723fafcff5cd19fe8f8",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.4/stderr": "5fced5951584ffed2ad22cc57ad8a709e6dd8c2d7fa5a5b4e7e1588e1ba2d927",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/full701_run1/rank_output/1/rank.0/stderr": "586d9f6291c22f4f73b22262f0f62d940154930f5dd5728e1136e214eb5c8252"
+      }
+    },
+    "restart": {
+      "effective_environment": {
+        "SU2_NATIVE_CONFORMING_WITNESS": null,
+        "SU2_NATIVE_GEOMETRY_WORK_TRACE": "0"
+      },
+      "command": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/command.json",
+      "marker_counts": {
+        "3": 0,
+        "2": 0,
+        "1": 0,
+        "5": 0,
+        "4": 0,
+        "0": 0
+      },
+      "entry_evidence": {
+        "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/run.cfg",
+        "sha256": "9d95017001a50804240674272044367e9ff6f18e2311da6e4b4176094d8ce149"
+      },
+      "logs": {
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.3/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.2/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.1/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.5/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.4/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/G5/build701/OFF/trial1/disk_restart_full701_run1_event2/rank_output/1/rank.0/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "rank_timers": {
+    "0": {
+      "1": {
+        "geometry_bound": 193.0900504310018,
+        "communication_and_join_wait": 507.61470514042674,
+        "other": 447.1007166259999
+      },
+      "2": {
+        "geometry_bound": 90.97257802000505,
+        "communication_and_join_wait": 234.39007290802385,
+        "other": 262.2442800169957
+      }
+    },
+    "1": {
+      "1": {
+        "geometry_bound": 223.96201689100093,
+        "communication_and_join_wait": 444.8763915164608,
+        "other": 478.97144321799993
+      },
+      "2": {
+        "geometry_bound": 105.1205959250143,
+        "communication_and_join_wait": 180.6787203950446,
+        "other": 301.739977183986
+      }
+    },
+    "2": {
+      "1": {
+        "geometry_bound": 139.71938638499904,
+        "communication_and_join_wait": 705.3577220544731,
+        "other": 302.71541260800126
+      },
+      "2": {
+        "geometry_bound": 79.75357651600581,
+        "communication_and_join_wait": 298.67608471298604,
+        "other": 209.12788252299526
+      }
+    },
+    "3": {
+      "1": {
+        "geometry_bound": 177.75305314600132,
+        "communication_and_join_wait": 558.8592802294467,
+        "other": 411.170611844003
+      },
+      "2": {
+        "geometry_bound": 62.300391791003676,
+        "communication_and_join_wait": 349.7243894860044,
+        "other": 175.50127201599938
+      }
+    },
+    "4": {
+      "1": {
+        "geometry_bound": 171.7753095280006,
+        "communication_and_join_wait": 440.37543457440046,
+        "other": 535.6464157840011
+      },
+      "2": {
+        "geometry_bound": 43.42541754699698,
+        "communication_and_join_wait": 387.2761372701235,
+        "other": 156.8688522360028
+      }
+    },
+    "5": {
+      "1": {
+        "geometry_bound": 188.90122741400265,
+        "communication_and_join_wait": 642.4312415103733,
+        "other": 316.489478238998
+      },
+      "2": {
+        "geometry_bound": 72.28605899484602,
+        "communication_and_join_wait": 226.3754714130374,
+        "other": 288.93291513915386
+      }
+    }
+  },
+  "artifacts": {
+    "helper_pins.json": "480263939c731734c56a1d45801a863224113a71679d966d5de050b3ae6f2221",
+    "full_launch.json": "d4cce86942547cd4558e9f43fe5b80369d2a7e4ef7e9f60bb3d5665ca7d5fe66",
+    "full_wait.json": "e7ddf9c01810dba693dbd2d7c7e5a283982eadd208fc0577b8c649775ba11ff0",
+    "restart_launch.json": "3c8e9bb15ec9f6891c5aa93cce9c87ebd7813c3c20695fdd9b17154d029ea684",
+    "restart_wait.json": "c129dd9dad20cdb11408cdfc5f214bf4c748596c94d32254e7d8db7262a0d6af",
+    "full701_run1/provenance.json": "45a4a2b308599dc6ef49d5b9a0be698213947b6c1322f966e2864fa72e235895",
+    "full701_run1/status.json": "d12ca37fad86824fb6d95e73774aecdd08e74bf20611a25e0f9250835d45fe9b",
+    "full701_run1/full_workflow_receipt.json": "4d1ca80c47a65df2773e301b2bbac6b4f06772260c992ce24ce40defcf6c1ae3",
+    "full701_run1/n8_payload_identity.json": "24ef0784f8448c0ae627db03ee2268986a72e151f4aa990b009fa2bda4cfb34b",
+    "full701_run1/final_source_first_collapse_gate.json": "55eb0796cd49c0bd2de4b788c75d8a5cddbd5286beb4a39c153c06a59bb4a01d",
+    "full701_run1/p7p8_event1_gate.json": "edaa40b95e6ee17846de06ce39b63ee184f614dbcc0c3ed0f384dd561505d7ac",
+    "full701_run1/p7p8_event2_gate.json": "63d3808f97a069da7d13e9efe703025285b98538b07c4651c3d2e9bd82c5287b",
+    "full701_run1/f3b_event1_timer_gate.json": "288285c842e9815eebc717befc6cfb98fb8bf2251ed77886876d18fbfd52cdbc",
+    "full701_run1/f3b_event2_timer_gate.json": "b7f751fb35e605b686eba72c11fb6135c629f6cf4b1c2e9dfa52b300c563c1b1",
+    "full701_run1/rank_output/1/rank.0/stderr": "586d9f6291c22f4f73b22262f0f62d940154930f5dd5728e1136e214eb5c8252",
+    "full701_run1/rank_output/1/rank.0/stdout": "32dcc5a959027df24a79fb484a1b674a117fd72496fe1c35ffbfb7b9c2d1bab4",
+    "full701_run1/rank_output/1/rank.1/stderr": "fce0df98e2de93bca26f049b9a8640bbed7c0f35331857b4193e86681f290a3c",
+    "full701_run1/rank_output/1/rank.1/stdout": "ece17d6e1ac9e37569460ad78f2d0e83b53b919348486c82ffbd5615f41ccfea",
+    "full701_run1/rank_output/1/rank.2/stderr": "5585819faec4033eca3fba6c29971d69c52fdbe1d8b6db7c7734248fb2b5aad7",
+    "full701_run1/rank_output/1/rank.2/stdout": "ff0fc2015ea7695b00f772e699203011a2eaaef13f6cc4d8a06dedc4e55f00d6",
+    "full701_run1/rank_output/1/rank.3/stderr": "5744eb3bedef06fcb0c90ca16c0718a81ac771776fc256269747376541ba7acc",
+    "full701_run1/rank_output/1/rank.3/stdout": "db3d0fe1197dce15f5ec70cf8dec6162df0d746dc6a4ec29b5f5bf336826cca2",
+    "full701_run1/rank_output/1/rank.4/stderr": "5fced5951584ffed2ad22cc57ad8a709e6dd8c2d7fa5a5b4e7e1588e1ba2d927",
+    "full701_run1/rank_output/1/rank.4/stdout": "29d29873a405ead72b30dc3ca593823d67a29d94198b108b1a08b7461280dce8",
+    "full701_run1/rank_output/1/rank.5/stderr": "3858f31da5cbf33e7ce3c799bc326659408c115997007723fafcff5cd19fe8f8",
+    "full701_run1/rank_output/1/rank.5/stdout": "e0a8e0de571a0055611ae9bb92bf0bb810f97f32fb8c032c0bb9b4b3d6018da2",
+    "disk_restart_full701_run1_event2/disk_restart_validation.json": "17b6b386597f7ead20d951e794630fc4b861a68d913c438ac491ac664eb51c70",
+    "disk_restart_full701_run1_event2/command.json": "abd25bb97e6318047aa686796fe95d350753d7a76f7dfcaeb32e6d65c9897493",
+    "disk_restart_full701_run1_event2/run.cfg": "9d95017001a50804240674272044367e9ff6f18e2311da6e4b4176094d8ce149",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.0/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.1/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.2/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.3/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.4/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disk_restart_full701_run1_event2/rank_output/1/rank.5/stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

@@ -3347,3 +3347,9 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   run once per group of 2-3 items before the group is accepted. No gate changes (R1); cadence only. GB3 keeps its
   running chain (R12). GB3 gates (restart 07:01 on glibc 8.13): fixtures, serial, scoped, prefix, noid, G5 OFF, CORE
   passed; S1 running.
+
+- 2026-12-09 10:51 GB3 gate chain build 701 PASSED (rc=0; restart 07:01 on glibc 8.13 after the pin rebinding
+  fbf9a86f6a; pre-upgrade step outputs kept as *_pre_glibc): fixtures (incl. [GB3], [.][GB3M6]), serial, scoped
+  safeguards, prefix identity, unchanged-path identity (strict, no report rule), G5 OFF, CORE, S1, S2 (six files equal to
+  F1 S reference); GB3/accepted_reference.json recorded; CL16 report. Time (report): S event 1 289.4 / 292.5 s vs F1
+  304.2 / 304.0 s. Next: A/B 700 vs 701 (unit gb3-ab).
