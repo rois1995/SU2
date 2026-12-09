@@ -3327,3 +3327,7 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   fixtures, serial, scoped safeguards, prefix identity, unchanged-path identity (R4-9 final-proof rows report), G5 OFF,
   CORE, S1, S2 (six files equal to PREP1/SURF1A S reference); F1/accepted_reference.json recorded; CL15 report.
   Time (report): S event 1 304.2 / 304.0 s vs PREP1 358.4 / 346.2 s. Next: A/B 699 vs 700 (unit f1-ab), then GB3 scratch.
+
+- 2026-12-09 04:02 F1 A/B 699 vs 700 (back to back, F1/AB_F1.txt): today -34.5 s (314.8 -> 280.3 s, -11.0 %), cyl
+  -16.2 s (407.6 -> 391.5 s, -4.0 %); meshes identical. F1 ACCEPTED (identity item, all gates passed, build 700).
+  GB3 scratch 1 started 04:03 (first launch refused: scripts not executable; chmod, relaunched).

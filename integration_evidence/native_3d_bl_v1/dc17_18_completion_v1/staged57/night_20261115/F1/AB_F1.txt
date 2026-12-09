@@ -1,0 +1,5 @@
+F1 time A/B, build 699 (A) vs build 700 (B), back to back, 2026-12-09 03:04-04:02 (ab_f1.sh, unit f1-ab)
+today sensor (A B B A A B): A 315.7 313.6 315.2 (mean 314.8 s); B 278.7 278.8 283.3 (mean 280.3 s): -34.5 s (-11.0 %)
+cyl sensor (A B B A):       A 404.9 410.3 (mean 407.6 s);       B 391.3 391.6 (mean 391.5 s): -16.2 s (-4.0 %)
+meshes: A = B on each sensor (today 3ef2a8ae6d40, 371184 cells; cyl a667a6c1e267, 545708 cells); all accepted.
+host load about 6 during the sequence (user's programs); A and B saw the same load.
