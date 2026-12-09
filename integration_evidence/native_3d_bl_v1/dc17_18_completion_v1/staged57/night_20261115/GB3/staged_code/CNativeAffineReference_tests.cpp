@@ -26,6 +26,12 @@
 #include <cctype>
 #include <iostream>
 #include <optional>
+#include "../../../Common/src/adaptation/CNativePlanarPatch_internal.hpp"
+#include "../../../Common/src/adaptation/CNativePlaneLift_internal.hpp"
+#include "../../../Common/include/adaptation/CNativeGeometryValidation2D.hpp"
+#include <cstring>
+#include <random>
+#include <type_traits>
 using namespace SU2NativeGeometry;
 namespace {
 AffineAuthority Authority(unsigned dimension) {
@@ -3861,12 +3867,7 @@ TEST_CASE("PREP1 shared M6 preparation equals the serial preparation", "[.][Nati
 // in a hidden test, the recorded groups of the M6 reference. Results must be equal: verdicts, exception texts, border
 // arrays, components, bound bits and the sequence of work charges.
 // ======================================================================================================================
-#include "../../../Common/src/adaptation/CNativePlanarPatch_internal.hpp"
-#include "../../../Common/src/adaptation/CNativePlaneLift_internal.hpp"
-#include "../../../Common/include/adaptation/CNativeGeometryValidation2D.hpp"
-#include <cstring>
-#include <random>
-#include <type_traits>
+// (GB3 includes moved to the top of the file: CNativeGeometryValidation2D.hpp must precede the file-level using-directives.)
 
 namespace SU2Native3D {
 /*! Read access to the construction results of a PlanarReference (a friend of the class). */

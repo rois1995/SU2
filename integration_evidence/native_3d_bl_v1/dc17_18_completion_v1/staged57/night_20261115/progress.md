@@ -3331,3 +3331,13 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
 - 2026-12-09 04:02 F1 A/B 699 vs 700 (back to back, F1/AB_F1.txt): today -34.5 s (314.8 -> 280.3 s, -11.0 %), cyl
   -16.2 s (407.6 -> 391.5 s, -4.0 %); meshes identical. F1 ACCEPTED (identity item, all gates passed, build 700).
   GB3 scratch 1 started 04:03 (first launch refused: scripts not executable; chmod, relaunched).
+
+- 2026-12-09 04:58 GB3 (exact speed-ups of the plane bound and planar-patch construction: certify early stop P1,
+  certificate arithmetic skip P2, flat containers C1/C2/C4, x-sorted border sweep C3a; identity item; self-review, Codex
+  suspended). Scratch 1 failed to build (test file: mid-file include after using-directives; R3 fix: includes moved to
+  the top). Scratch 2 (manifest scratch2): build rc=0, tree restored, build 700 verified; BT1 today 3ef2a8ae6d40 262.5 s
+  (F1 FT1 283.4), BC1 cyl a667a6c1e267 380.1 s (F1 398.8); stdout rows identical to F1 runs on all ranks, FINAL_CERT and
+  certificate bytes equal; construction geometry_bound rank-0 inclusive 191.0 -> 160.6 s (today), 113.6 -> 100.4 s (cyl).
+  Unit tests failed to start in scratch 2 (MPI_ERR_WIN: harness lacked OMPI_MCA_osc=pt2pt, R3 fix in scratch_chain.sh);
+  rerun with the same scratch driver (unit_rerun.sh): [GB3] 1449971 assertions, [.][GB3M6], [NativeAffineGeometry] passed.
+  Next: GB3 gate harness (build 701), release, gate chain, A/B.

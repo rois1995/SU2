@@ -1,0 +1,51 @@
+manifest reviews/staged_code_scratch1.sha256 pinned: sha256 1f6f7ca42eeaff06991fa6ade0528c67798eb767df210a813312bd0b073f32b0
+04:03:31 PREFLIGHT load=1.75 4.90 5.83 MemAvailable: 55833920 kB
+04:03:42 apply load=1.64 4.77 5.78 MemAvailable: 55639088 kB
+04:03:42 applied: production diff sha 20403a74e2f17dd8
+04:03:42 scratch build start load=1.64 4.77 5.78 MemAvailable: 55581304 kB
+04:13:23 scratch build rc=1
+04:13:24 sources restored clean
+04:13:24 restore build start load=1.29 2.55 4.25 MemAvailable: 54796100 kB
+04:23:42 build-700 shas verified (SU2_CFD 79ee1a8989667aa2, test_driver 963f276de6a8c26b)
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:21:5: error: reference to ‘Node’ is ambiguous
+   21 |     Node a, b;
+      |     ^~~~
+In file included from ../../UnitTests/Common/adaptation/../../../Common/src/adaptation/../../include/adaptation/CNativePointConstruction3D.hpp:7,
+                 from ../../UnitTests/Common/adaptation/../../../Common/src/adaptation/CNativePredicates3D_internal.hpp:3,
+                 from ../../UnitTests/Common/adaptation/CNativeAffineReference_tests.cpp:8:
+--
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:31:21: error: template argument 1 is invalid
+   31 |     std::vector<Node> nodes;  // Closing point is repeated only at the end of closed components.
+      |                     ^
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:31:21: error: template argument 2 is invalid
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:120:18: error: reference to ‘Point’ is ambiguous
+  120 |   bool IsFeature(Point point) const { return featurePoints.count({point.x, point.y}) != 0; }
+      |                  ^~~~~
+../../UnitTests/Common/adaptation/../../../Common/src/adaptation/../../include/adaptation/CNativeMesh3D.hpp:14:8: note: candidates are: ‘struct SU2Native3D::Point’
+   14 | struct Point {
+      |        ^~~~~
+--
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:120:18: error: ‘Point’ has not been declared
+  120 |   bool IsFeature(Point point) const { return featurePoints.count({point.x, point.y}) != 0; }
+      |                  ^~~~~
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:124:3: error: reference to ‘Point’ is ambiguous
+  124 |   Point At(int component, double arc) const {
+      |   ^~~~~
+../../UnitTests/Common/adaptation/../../../Common/src/adaptation/../../include/adaptation/CNativeMesh3D.hpp:14:8: note: candidates are: ‘struct SU2Native3D::Point’
+   14 | struct Point {
+      |        ^~~~~
+--
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:139:35: error: reference to ‘Point’ is ambiguous
+  139 |   double Parameter(int component, Point point) const {
+      |                                   ^~~~~
+../../UnitTests/Common/adaptation/../../../Common/src/adaptation/../../include/adaptation/CNativeMesh3D.hpp:14:8: note: candidates are: ‘struct SU2Native3D::Point’
+   14 | struct Point {
+      |        ^~~~~
+--
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:139:35: error: ‘Point’ has not been declared
+  139 |   double Parameter(int component, Point point) const {
+      |                                   ^~~~~
+../../UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeReference2D.hpp:157:53: error: reference to ‘Point’ is ambiguous
+  157 |   std::pair<double, double> Interval(int component, Point a, Point b) const {
+      |                                                     ^~~~~
+04:23:42 GB3 SCRATCH FAILED: scratch build

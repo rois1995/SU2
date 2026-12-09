@@ -136,7 +136,8 @@ for tag in '[GB3]' '[.][GB3M6]' '[NativeAffineGeometry]'; do
   guard_wait_units
   name=$(echo "$tag" | tr -d '[].')
   echo "$(date '+%T') unit $tag $(host)"
-  capped su2-gb3-unit --setenv=SU2_NATIVE_GB3_REFERENCE=$M6_REFERENCE /usr/bin/time -v -o time_$name.txt \
+  # OMPI_MCA_osc=pt2pt as in the PREP1 / F1 test launches (scratch 2 unit tests: MPI_ERR_WIN without it).
+  capped su2-gb3-unit --setenv=OMPI_MCA_osc=pt2pt --setenv=SU2_NATIVE_GB3_REFERENCE=$M6_REFERENCE /usr/bin/time -v -o time_$name.txt \
     $DRIVER "$tag" > unit_$name.log 2>&1; urc=$?
   echo "$(date '+%T') unit $tag rc=$urc: $(grep -E 'test cases|All tests passed' unit_$name.log | tail -1)"
   grep -h '^GB3_M6' unit_$name.log || true

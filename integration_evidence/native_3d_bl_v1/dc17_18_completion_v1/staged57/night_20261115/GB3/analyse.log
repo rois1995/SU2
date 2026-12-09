@@ -1,0 +1,50 @@
+== BT1: construction_result seconds GB3 262.5, F1 283.4, PREP1 318.5, NP1 318.4
+  construction geometry_bound per rank: calls / inclusive s / exclusive s
+  rank                        GB3 |                         F1 |                      PREP1 |                        NP1 | GB3/F1 incl.
+     0   163720   160.63    97.28 |   163720   191.03   114.06 |   163720   187.60   112.36 |   163720   189.01   113.11 | 0.841
+     1   122459   134.75    80.27 |   122459   159.31    93.61 |   122459   157.95    93.16 |   122459   157.60    92.80 | 0.846
+     2    91066    83.76    48.03 |    91066   102.47    57.95 |    91066    99.38    56.51 |    91066    99.93    56.68 | 0.817
+     3   127452    76.14    43.60 |   127452    92.01    51.92 |   127452    89.75    50.87 |   127452    89.94    50.94 | 0.827
+     4    93615    82.79    48.94 |    93615    98.58    57.77 |    93615    96.56    56.77 |    93615    96.05    56.23 | 0.840
+     5   116280   136.31    79.95 |   116280   160.22    92.91 |   116280   158.07    91.89 |   116280   159.70    92.77 | 0.851
+  GB3: max inclusive over ranks 160.63 s, sum 674.37 s
+  F1: max inclusive over ranks 191.03 s, sum 803.63 s
+  PREP1: max inclusive over ranks 187.60 s, sum 789.30 s
+  NP1: max inclusive over ranks 189.01 s, sum 792.23 s
+  stderr rows differing from the F1 run (report; clock fields of stderr rows are not learned): none
+== BC1: construction_result seconds GB3 380.1, F1 398.8, PREP1 414.8, NP1 409.7
+  construction geometry_bound per rank: calls / inclusive s / exclusive s
+  rank                        GB3 |                         F1 |                      PREP1 |                        NP1 | GB3/F1 incl.
+     0   152039   100.39    59.90 |   152039   113.58    67.08 |   152039   117.22    69.15 |   152039   115.22    67.88 | 0.884
+     1   121531    90.02    54.35 |   121531   103.44    61.84 |   121531   103.68    62.09 |   121531   103.70    61.90 | 0.870
+     2    89904    80.54    47.31 |    89904    93.20    54.25 |    89904    94.32    54.89 |    89904    94.54    54.90 | 0.864
+     3   147164    38.42    23.67 |   147164    42.55    25.95 |   147164    43.28    26.42 |   147164    43.25    26.31 | 0.903
+     4    84645    85.20    49.33 |    84645    98.84    56.62 |    84645   100.67    57.69 |    84645   100.74    57.63 | 0.862
+     5    94689    76.74    43.94 |    94689    87.53    49.69 |    94689    87.78    49.98 |    94689    87.59    49.67 | 0.877
+  GB3: max inclusive over ranks 100.39 s, sum 471.32 s
+  F1: max inclusive over ranks 113.58 s, sum 539.14 s
+  PREP1: max inclusive over ranks 117.22 s, sum 546.95 s
+  NP1: max inclusive over ranks 115.22 s, sum 545.05 s
+  stderr rows differing from the F1 run (report; clock fields of stderr rows are not learned): none
+Checks:
+  ok   BT1 accepted
+  ok   BT1 mesh = 3ef2a8ae6d40
+  ok   BT1 stdout rows identical to run_FT1 on all ranks (first difference: None)
+  ok   BT1 rank-0 FINAL_CERT rows equal (4 rows)
+  ok   BT1 rank 0 certificate records / bytes equal
+  ok   BT1 rank 1 certificate records / bytes equal
+  ok   BT1 rank 2 certificate records / bytes equal
+  ok   BT1 rank 3 certificate records / bytes equal
+  ok   BT1 rank 4 certificate records / bytes equal
+  ok   BT1 rank 5 certificate records / bytes equal
+  ok   BC1 accepted
+  ok   BC1 mesh = a667a6c1e267
+  ok   BC1 stdout rows identical to run_FC1 on all ranks (first difference: None)
+  ok   BC1 rank-0 FINAL_CERT rows equal (4 rows)
+  ok   BC1 rank 0 certificate records / bytes equal
+  ok   BC1 rank 1 certificate records / bytes equal
+  ok   BC1 rank 2 certificate records / bytes equal
+  ok   BC1 rank 3 certificate records / bytes equal
+  ok   BC1 rank 4 certificate records / bytes equal
+  ok   BC1 rank 5 certificate records / bytes equal
+GB3 analysis PASSED
