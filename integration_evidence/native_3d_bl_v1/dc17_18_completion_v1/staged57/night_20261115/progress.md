@@ -3405,3 +3405,11 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   tracked_parent_calls). Job peak 6709/8100 -> 6236/7194 MiB; slope 8.4 -> 5.75 kB/cell (intercept 4.2 GiB); ~2.7M
   cells fit, stage 0 needs ~3.6M. Next binding: ownership phase at the resident level (~4.5 kB/cell, partly freed
   engine heap); heavy rank 3 in the CachedRow exchange. Gates not run (grouped). Next: user choice MEM3 vs gate now.
+
+- 2026-12-10 MEM3 staged (c2838732ce, not released; on top of MEM1+MEM2): metric map handed over (no copy), stage
+  donor snapshot released at SeedAndRun, census stars as sorted vectors, decoded CachedRow records released after
+  restore. Meshes and ALL integer rows identical to MEM2 (readings R-17..R-27, no changed row). Job peak 6236/7194 ->
+  5970/6917 MiB; slope 5.68 kB/cell, intercept 3958 MiB (~2.8M cells fit). Engine resident 3.57 -> 2.59 kB/cell.
+  Binding now: Reassess window on freed heap kept by glibc (cyl RSS 6098 vs heap in use 3521 MiB); rank 3 CachedRow.
+  [NativeConstructionSweep3D] fails at 2/4 ranks also on the build-701 driver (pre-existing, R-26).
+  Next: user choice (heap release at engine exit, then the grouped gate chain MEM1+MEM2+MEM3).
