@@ -3341,3 +3341,9 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Unit tests failed to start in scratch 2 (MPI_ERR_WIN: harness lacked OMPI_MCA_osc=pt2pt, R3 fix in scratch_chain.sh);
   rerun with the same scratch driver (unit_rerun.sh): [GB3] 1449971 assertions, [.][GB3M6], [NativeAffineGeometry] passed.
   Next: GB3 gate harness (build 701), release, gate chain, A/B.
+
+- 2026-12-09 09:50 User order (answer "1"): identity items are grouped for the full gates. Each item keeps its own
+  scratch (build, today + cyl replays with identical meshes and rows, its unit tests); the full gate chain and the A/B
+  run once per group of 2-3 items before the group is accepted. No gate changes (R1); cadence only. GB3 keeps its
+  running chain (R12). GB3 gates (restart 07:01 on glibc 8.13): fixtures, serial, scoped, prefix, noid, G5 OFF, CORE
+  passed; S1 running.
