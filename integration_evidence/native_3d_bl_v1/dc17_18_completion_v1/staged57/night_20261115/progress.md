@@ -3364,3 +3364,10 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   local-core pass (pass 1 rank 3 holds 167k of 371k cells) and exact bounds on curved LE pieces; gradation sweep
   imbalance outside the event clock; final post-loop metric 22.6 s is in the restart payload (user decision). Verdict: no
   evident speed-up (each needs a design or a probe). Per user order: speed-up work stops here; next BL/RANS.
+
+- 2026-12-09 13:30 BL/RANS status (read-only): 2D RAE2822 RANS passed 2026-10-07 (73b4bf9434), not rerun since; no
+  accepted 3D M6 BL mesh (last full attempt build 364 FIRST_ROW, surface-preparation deadline; curved-BL stage work to
+  build 492 stalled at the surface trajectory; Euler work since 2026-11-14). The fast core is not eligible with BL
+  (NativeRemeshRun.inc:811-866; wall hooks H0-H9 of FAST_PATH_DESIGN_V1 not built): any BL run uses the old engine.
+  Case ready: S/m6_runs/rans_curved364_v1 (SA seed, run.cfg; add ADAP_BL_H0_RAMP). User order "pass to BL/RANS"
+  lifts AGENTS.md section 6 for BL work; next: user choice of first step.
