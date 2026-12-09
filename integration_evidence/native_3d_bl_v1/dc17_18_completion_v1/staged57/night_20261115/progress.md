@@ -3371,3 +3371,12 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   (NativeRemeshRun.inc:811-866; wall hooks H0-H9 of FAST_PATH_DESIGN_V1 not built): any BL run uses the old engine.
   Case ready: S/m6_runs/rans_curved364_v1 (SA seed, run.cfg; add ADAP_BL_H0_RAMP). User order "pass to BL/RANS"
   lifts AGENTS.md section 6 for BL work; next: user choice of first step.
+
+- 2026-12-09 BL1-P0 (measure-only, 51012318d2, N/BL1/P0): stage-0 M6 RANS target (441, h0 6.4e-5, g 1.2, T 0.01):
+  H1 wall target 17.9k triangles (26.3k with curvature sizing, build 492), cheap; must be formed in the tangent frame
+  (face-plane restriction leaks h0/sin and inflates 3.2x). H2: 19 ideal rows; band-end normal jump p50 4.1, max 9.4 (no
+  20x); tangential transport ratio up to 31 and ungraded edges across rays / on the wall are the real problem. TE base
+  10-18 h0 tall, crease bands meet mid-base, wake corner overlap (63 % of wake nodes fine in x and z). Memory: stage 0
+  ~0.66M points / ~3.6M cells at 14.5 kB/cell + 3.8 GiB fixed = ~54 GiB, 2.8x the 19,073 MiB cap; ~1.1M cells fit.
+  Build 701 cannot decode the v2 441 checkpoint (v3 required on curved references); 492 is v3. Next: discuss the
+  implementation idea with the user (memory precondition first).
