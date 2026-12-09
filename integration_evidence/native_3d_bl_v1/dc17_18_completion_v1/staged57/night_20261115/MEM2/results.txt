@@ -1,0 +1,68 @@
+MEM2  memory of the return-to-CFD window (reassessment donor sources), identity item on top of the staged MEM1 code.
+Date 2026-12-09. N = integration_evidence/.../staged57/night_20261115; this folder N/MEM2. STAGED ONLY, NOT RELEASED.
+Base: build-701 source a220a655be + MEM1 staged. MiB = sums over the 6 ranks; B/cell = slope per final cell today -> cyl
+(371,184 -> 545,708 cells).
+
+1. WHAT THE WINDOW HELD (MEM2-P, P/: print-only probe rows inside run_after_engine -> run_slices, MEM1 code, probe
+   level 2, no trim; P/tail_PT2.txt, P/tail_PC2.txt, P/window_peak.py)
+   The window contains Reassess (return source over imported.original, ReassessComplexity over the current cells),
+   the final proof gather and ReaderSlices. Rank 0 cyl (79,120 cells), MiB:
+     resident at run_after_engine 1095 (heap in use 642, the rest freed engine heap);
+     return source build (50,125 cells): +54 at its records;
+     ReassessComplexity current source: donors copy 25 + donor table copy 25 + authority buckets 84 (6 x 112 B per
+       cell with growth slack) + ADT 21, then one-shot exchange (packed send + received + decoded records 57):
+       peak 1348 (+199 over 1149);
+     ReaderSlices (nodes / sensors / index maps 2-3, mesh 3-5, points / signatures / packed rows / slices 14-22): no
+       RSS rise on any rank (heap +50 / +68 over fin_before_slices today / cyl, inside the freed heap).
+   So ReaderSlices is not the binding part; the window's peak on all 6 ranks was the current-source donor build.
+
+2. CODE (staged_code/ 14 files = MEM1 12 + CNativeImport3D.cpp + NativeRemeshRun.inc; staged_code.sha256;
+   production.diff = MEM1 + MEM2 vs a220a655be, 14 files +486 / -70; mem2_only.diff, 4 files +38 / -12)
+   Kept (all identity keeping):
+   A. ReassessComplexity: current source = DonorImport::BuildFromSnapshot(std::move(donors)) (no table copy, bounded
+      authority rounds); the caller model keeps the pre-move donor bytes.
+   C. Reassess: return source = new DonorImport::BuildBounded(imported.original) (copy and BuiltFrom kept, bounded
+      rounds).
+   D. DonorImport::BuildSource: authority buckets reserved exactly (AuthorityRowsPerServer, same Server hash), every
+      donor build.
+   Dropped / not done: any change to ReaderSlices / BuildDistributedSlices (not binding, R-9); further cuts at the
+   next ceilings (R-15).
+
+3. CHECKS (mem2_chain.sh, chain.log: MEM2 CHAIN PASSED)
+   Unit tests with the production driver test_driver_mem2 (ff6847c8...), OMPI_MCA_osc=pt2pt, unit/summary.txt: all pass,
+   per-rank assertion counts equal to MEM1 for the shared tags:
+     [NativeBoundedExchange] [NativeDistributed2D] [NativeDistributed3D] [NativePartition3D] [NativePhaseOwnership3D]
+     [NativeReassessment3D] [NativeBridge3D] [NativeMappedReader3D] [NativeCurrentNormalization3D] [NativeReader]
+     [AdaptationMPI] at 1 / 2 / 4 ranks, [NativeMesh3D] serial.
+   Replays (frozen G5 event 1, 6 ranks, capped units su2-mem2-<label>, S/run_*), all accepted, meshes = references:
+     T1 T2 TP 3ef2a8ae6d40 (today), C1 C2 a667a6c1e267 (cyl). Probe driver test_driver_mem2probe (33937d91...,
+     probe_overlay/ = MEM1 probe + MEM2-P sites on the MEM2 code), every probe run SU2_NATIVE_MEM1_NOTRIM=1;
+     TP = production driver, no probe.
+   Exact rows (S/analyse_mem2.py -> S/identity.json; vs MEM1/S run_TN1 / CN1 / T2 / C2 / TP): timer calls 0
+     differences (819 / 1048 rows, communication rows included), fixedstorage=4120, no row-count difference; of every
+     integer field of 2,663 / 8,024 NATIVE3D rows only three differ (MEM2_READINGS R-13): NATIVE3D_DETAIL native_bound
+     (stage=weights, modelled), NATIVE3D tracked_calls and tracked_parent_calls (collective counters, +5 / +6).
+   Wall (day load 5-12, user programs code / pointwise / paraview / firefox: observation): T1 400 s, C1 572 s.
+
+4. MEMORY (S/decomposition.json; probe 1 = sum of rank VmHWM, probe 2 = sum of interval maxima)
+                                          MEM1 T / C MiB    B/cell       MEM2 T / C MiB    B/cell
+   JOB PEAK (sum of rank VmHWM)           6709 / 8100       8358         6236 / 7194       5751   (-7 % / -11 %)
+   job peak, probe 2 (interval maxima)    6526 / 7860       (trim)       6232 / 7212
+   window run_after_engine -> run_slices  6661 / 7999       8040 *       6121 / 6931       4867   (* PT2 / PC2)
+   resident before the CachedRow exchange 5148 / 5741       3560         5136 / 5730       3572
+   resident at own_outgoing               -                 4439         5631 / 6381       4507
+   Production driver TP: job_peak_rss row 6665 -> 6222 MiB (MEM1 TP -> MEM2 TP, today).
+   Per rank (T1 / C1 MiB, peak site): r0 980 / 1137, r1 961 / 1101, r2 1085 / 1112, r3 1306 / 1673 (CachedRow
+   exchange), r4 962 / 1091, r5 939 / 1077. The current-source donor build is now at the resident level (+40..58
+   MiB of decoded records over it); the ownership phase (pending Directory::Build build4, own_staged ->
+   ownership_staged) is level with it.
+   Result: job-peak slope 8.4 -> 5.75 kB/cell (intercept 4.2 GiB). The ~4.5 kB/cell target is NOT reached: the next
+   binding peak is the ownership phase (resident slope ~4.5 kB/cell plus the pending Directory::Build, which in cyl
+   still rises 478 MiB summed, C2 dir_added -> dir_prepared build4) and the heavy rank 3 CachedRow exchange. BL stage
+   0 estimate at 5.75 kB/cell: 3.6M cells x 5.75 kB + 4.2 GiB = ~23.5 GiB > 19,073 MiB.
+
+5. TREE AND BUILD. Production tree restored and clean (= a220a655be, no probe header). Restore rebuild shas 95bae1fa /
+   d7479999 (libc6-dev 2.39-0ubuntu8.13, the same as MEM1); the verified build-701 binaries (SU2_CFD a5fa0af3...,
+   test_driver fdc6644b..., compile-tmp/zr_drv) copied back and verified (chain.log). Scratch drivers kept in
+   compile-tmp/zr_drv: test_driver_mem2, test_driver_mem2probe, test_driver_mem2p (MEM2-P measure, MEM1 code).
+   Not run (grouped for the full chain): G1, G2, GQ, G3, G5, shared-engine gates.

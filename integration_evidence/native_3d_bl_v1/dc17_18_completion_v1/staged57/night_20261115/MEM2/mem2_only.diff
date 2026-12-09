@@ -1,0 +1,119 @@
+--- a/Common/include/adaptation/CNativeDonor3D.hpp
++++ b/Common/include/adaptation/CNativeDonor3D.hpp
+@@ -92,6 +92,10 @@
+    * BuiltFrom() is false for such a source: no caller object remains to compare with. */
+   bool BuildFromSnapshot(std::vector<DonorCell>&& snapshot, std::string& reason,
+                          size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
++  /*! MEM2: Build(original) with the authority exchange in bounded rounds (the same records in the same order). The
++   * caller keeps its object, so BuiltFrom(original) holds as after Build; the byte models are those of Build. */
++  bool BuildBounded(const std::vector<DonorCell>& original, std::string& reason,
++                    size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
+   DonorPatch Import(const std::vector<DonorRegion>& regions, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
+   /*! Exact closed point/segment footprint, including every touching original/extension donor.
+    * Avoids importing the entire segment box when the frozen source is large. */
+@@ -148,9 +152,10 @@
+                              size_t ceiling,size_t caller_bytes,const std::vector<std::array<Point,2>>* midpoints=nullptr,bool allow_missing=false);
+   bool Vote(const CLocalFailure& failure, std::string& reason);
+   bool Admit(size_t bytes, size_t ceiling, std::string& reason);
+-  /*! Build and BuildFromSnapshot: `snapshot` is null for Build (original is copied) or the same object as
+-   * original for BuildFromSnapshot (its cells are moved; bounded exchange rounds). */
+-  bool BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot, std::string& reason,
+-                   size_t ceiling, size_t caller_bytes);
++  /*! Build, BuildFromSnapshot and BuildBounded: `snapshot` is null when original is copied (Build, BuildBounded) or
++   * the same object as original for BuildFromSnapshot (its cells are moved); `bounded` selects the authority exchange
++   * in bounded rounds (BuildFromSnapshot, BuildBounded). */
++  bool BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot, bool bounded,
++                   std::string& reason, size_t ceiling, size_t caller_bytes);
+ };
+ }  // namespace SU2Native3D
+--- a/Common/src/adaptation/CNativeDonor3D.cpp
++++ b/Common/src/adaptation/CNativeDonor3D.cpp
+@@ -39,6 +39,17 @@
+   for (auto id : row.key) hash ^= id + uint64_t(0x9e3779b97f4a7c15ULL) + (hash << 6) + (hash >> 2);
+   return hash % size;
+ }
++/*! MEM2: the number of authority rows each server receives from these donors (four shared nodes, the cell ID and the
++ *  canonical simplex of every donor, as BuildSource emits them), so the outgoing buckets are reserved exactly. */
++std::vector<size_t> AuthorityRowsPerServer(const std::vector<DonorCell>& donors, int size) {
++  std::vector<size_t> rows(size, 0);
++  for (const auto& donor : donors) {
++    for (const auto& vertex : donor.cell.v) ++rows[Server(Authority{0, {vertex.id, 0, 0, 0}, {}, {}}, size)];
++    ++rows[Server(Authority{1, {donor.cell.id, 0, 0, 0}, {}, {}}, size)];
++    ++rows[Server(Authority{2, donor.Key(), {}, {}}, size)];
++  }
++  return rows;
++}
+ struct Request {
+   DonorRegion region{};
+   int caller = 0;
+@@ -158,13 +169,17 @@
+ }
+ bool DonorImport::Build(const std::vector<DonorCell>& original, std::string& reason,
+                         size_t ceiling, size_t caller_bytes) {
+-  return BuildSource(original, nullptr, reason, ceiling, caller_bytes);
++  return BuildSource(original, nullptr, false, reason, ceiling, caller_bytes);
+ }
+ bool DonorImport::BuildFromSnapshot(std::vector<DonorCell>&& snapshot, std::string& reason,
+                                     size_t ceiling, size_t caller_bytes) {
+-  return BuildSource(snapshot, &snapshot, reason, ceiling, caller_bytes);
++  return BuildSource(snapshot, &snapshot, true, reason, ceiling, caller_bytes);
++}
++bool DonorImport::BuildBounded(const std::vector<DonorCell>& original, std::string& reason,
++                               size_t ceiling, size_t caller_bytes) {
++  return BuildSource(original, nullptr, true, reason, ceiling, caller_bytes);
+ }
+-bool DonorImport::BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot,
++bool DonorImport::BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot, bool bounded,
+                               std::string& reason, size_t ceiling, size_t caller_bytes) {
+   SU2NativeTiming3D::Scope import_timer(SU2NativeTiming3D::Operation::Import);
+   Timer timer(stats.build_seconds, timings);
+@@ -198,6 +213,8 @@
+     else staged = original;
+     std::sort(staged.begin(), staged.end(), [](const auto& a, const auto& b) { return a.Key() < b.Key(); });
+     to.resize(world.size);
++    const auto bucket_rows = AuthorityRowsPerServer(staged, world.size);
++    for (int r = 0; r < world.size; ++r) to[r].reserve(bucket_rows[r]);
+     staged_boxes.reserve(6 * n);
+     std::vector<double> centroids;
+     centroids.reserve(3 * n);
+@@ -237,8 +254,8 @@
+       transfer_memory::Bytes(owner_boxes),transfer_memory::Mul(world.size,32768));
+   {
+     bool admitted = false;
+-    auto records = snapshot ? world.exchange_bounded(to, &admitted, ceiling, prepared)
+-                            : world.exchange(to, &admitted, ceiling, prepared);
++    auto records = bounded ? world.exchange_bounded(to, &admitted, ceiling, prepared)
++                           : world.exchange(to, &admitted, ceiling, prepared);
+     if (!admitted) failure.Set(3, 0, "Original donor authority transport exceeds budget.");
+     if (!Vote(failure, reason)) { ++stats.rejected; return false; }
+     std::vector<std::vector<Authority>>().swap(to);
+--- a/Common/src/adaptation/CNativeImport3D.cpp
++++ b/Common/src/adaptation/CNativeImport3D.cpp
+@@ -1995,10 +1995,13 @@
+     }
+   } catch(const std::exception& e) { failure.Set(2,0,e.what()); }
+   if(!Vote(parent,failure,reason))return false;
++  // MEM2: the donor table is handed over to the current source (it becomes the sorted source table, no second copy,
++  // and the authority exchange runs in bounded rounds). The caller model below still counts the table, as before.
++  const auto donor_bytes=transfer_memory::Bytes(donors);
+   DonorImport current_source(parent,true);
+-  if(!current_source.Build(donors,reason,ceiling,live))return false;
++  if(!current_source.BuildFromSnapshot(std::move(donors),reason,ceiling,live))return false;
+   return ReassessFieldComplexity(parent,candidate,current_source,reference,std::move(composition),output,reason,stats,
+-      ceiling,transfer_memory::Add(caller_bytes,source.ResidentBytes(),transfer_memory::Bytes(donors)),
++      ceiling,transfer_memory::Add(caller_bytes,source.ResidentBytes(),donor_bytes),
+       count,seed,std::move(withinBudget),prepared,true);
+ }
+ bool SynchronizeBoundaryParameters(World& parent,int workers,ReferenceState& state,std::string& reason,
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -1691,7 +1691,8 @@
+       const auto live =
+           transfer_memory::Add(Held(preparation), OwnedStorageBytes(working), transfer_memory::Bytes(migrated));
+       const auto buildStart = parent.seconds();
+-      if (ready) ready = return_source->Build(imported.original, reason, control.memory_ceiling, live);
++      // MEM2: bounded authority rounds; imported.original stays the source's input (BuiltFrom for the return packing).
++      if (ready) ready = return_source->BuildBounded(imported.original, reason, control.memory_ceiling, live);
+       const auto sourceSeconds = parent.seconds() - buildStart;
+       if (ready) {
+         auto within = [this] { return WithinTime(); };

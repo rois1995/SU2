@@ -1,0 +1,59 @@
+MEM2 readings (R4) - memory of the return-to-CFD window, identity item, on top of the staged MEM1 code. 2026-12-09.
+Base build-701 source a220a655be + MEM1 staged code. Staged, NOT released: staged_code/ (staged_code.sha256, the full
+MEM1 + MEM2 set of 14 files), production.diff (MEM1 + MEM2 vs a220a655be), mem2_only.diff.
+Evidence: S/identity.json (every integer field of every NATIVE3D row, rank by rank, against the MEM1 runs MEM1/S/run_*:
+T1 -> TN1, C1 -> CN1, T2 -> T2, C2 -> C2, TP -> TP); P/ (MEM2-P measurement on the MEM1 code).
+Numbering continues MEM1_READINGS.txt (R-1 .. R-8).
+
+R-9 (scope; reading used). The order names ReaderSlices (NativeRemeshRun.inc FinalizeMesh, run_after_engine ->
+    run_slices). The MEM2-P probe (print-only rows inside the window, P/tail_PT2.txt, P/tail_PC2.txt) shows that
+    ReaderSlices and BuildDistributedSlices raise no resident size on any rank: their rows (rs_*, bs_*) stay at the
+    resident level (their heap at bs_rows, +50 / +68 MiB over fin_before_slices on rank 0 today / cyl, fits in the
+    freed engine heap).
+    The window's peak on every rank is the DonorImport build inside Reassess (before the packing):
+    the CURRENT source of ReassessComplexity (all working cells copied to `donors`, copied again into the donor table,
+    six authority rows per cell in growth-slack buckets, one-shot exchange with packed send + received + decoded
+    records; rank 0 cyl: +199 MiB above the resident 1149 MiB) and, smaller, the return source over imported.original.
+    Reading used: the target of the order is the window that MEM1 measured as "reader slices after the engine"; the
+    cuts go where its peak is. ReaderSlices and BuildDistributedSlices are unchanged (no measurable RSS benefit).
+
+R-10 (cut A, ReassessComplexity). The current source is built with DonorImport::BuildFromSnapshot(std::move(donors))
+    (MEM1 API): the donor table is the moved `donors` vector (no second copy) and the authority exchange runs in
+    bounded rounds (World::exchange_bounded, same records in the same order). BuiltFrom() is false for this source;
+    no reader asks it (the only BuiltFrom check is ReaderSlices on the return source). The caller model of
+    ReassessFieldComplexity keeps Bytes(donors) taken before the move, so its admissions are unchanged.
+
+R-11 (cut C, Reassess return source; new API). imported.original stays live after the build (ReaderSlices requires
+    prepared_source->BuiltFrom(imported.original); normalization rewrites its sensors), so it cannot be moved.
+    New DonorImport::BuildBounded(original): Build (copy, BuiltFrom kept) with the bounded authority exchange.
+    BuildSource takes a `bounded` flag (Build: false; BuildFromSnapshot, BuildBounded: true).
+
+R-12 (cut D, every DonorImport build). The six authority buckets are reserved exactly from a counting pass with the
+    same Server() hash (AuthorityRowsPerServer), so they hold no vector-growth slack (rank 0 cyl current source:
+    bucket capacity 84 -> 50 MiB). Push order, records and table are unchanged. Effect on rows: the exchange's peak
+    model uses Bytes(to) (capacity), so it is lower (R-13 a).
+
+R-13 (changed rows; identity item: meshes, decisions, timer calls, bytes_sent, payload unchanged). Against the MEM1
+    runs, exactly three integer fields differ (all other fields of 2,663 today / 8,024 cyl rows equal):
+    a. modelled bytes: NATIVE3D_DETAIL native_bound, stage=weights (7 rows today, 10 cyl; rank 0
+       786742944 -> 776386752): the weights-stage donor build's exchange model with exact buckets (R-12).
+    b. collective counters (round agreement + one transport call per round of the two bounded donor exchanges; C_FIELDS
+       of the N22 comparator except tracked_parent_calls, as in MEM1 R-5 b): NATIVE3D tracked_calls and
+       tracked_parent_calls (6 rows each; rank 0 today 10207 -> 10212 and 7502 -> 7507, cyl 103117 -> 103123 and
+       11233 -> 11239).
+    Unchanged (unlike MEM1): NATIVE3D_STAGE collective_calls, OWNERSHIP_MEMORY max_exchange_work_bytes, STORAGE
+    native_peak_bytes (running maxima set elsewhere), bytes_sent, all timer calls (819 / 1048 rows, communication
+    rows included), fixedstorage=4120, row counts.
+
+R-14 (models kept conservative). BuildBounded and BuildFromSnapshot admit with the byte models of Build (computed
+    before any move); the exchange's own peak model is the bounded one. No other admission changes.
+
+R-15 (next binding peak; no cut taken). After MEM2 the window peak is the decoded records vector of the current-source
+    build (rank 0 cyl: +58 MiB, mmapped) at the resident level; the job peak moves to the ownership phase (pending
+    Directory::Build build4, own_staged -> ownership_staged: resident level, slope of cur_at_own_outgoing 4.5 kB/cell)
+    and, on the heavy rank 3, the CachedRow exchange (1306 / 1673 MiB). MEM1 already made those lean; no further
+    identity-keeping cut is cheap there (the remaining level is mostly the freed-but-held engine heap, heap_free ~400
+    MiB per rank; malloc_trim was measured in MEM1 R-4 and does not lower later peaks).
+
+R-16 (scope). As MEM1 R-8: frozen G5 event-1 construction replays (CFD_steps=0). G1, G2, GQ, G3, G5 and the
+    shared-engine gates were not run (identity items are grouped for the full gate chain).

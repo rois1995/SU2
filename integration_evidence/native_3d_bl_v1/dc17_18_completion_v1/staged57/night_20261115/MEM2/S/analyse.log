@@ -1,0 +1,62 @@
+T1 vs MEM1/S/run_TN1: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 3
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10212, 'ref': 10207}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7507, 'ref': 7502}
+    NATIVE3D_DETAIL native_bound: 7 rows, first {'rank': 'rank.0', 'index': 1, 'new': 776386752, 'ref': 786742944}
+C1 vs MEM1/S/run_CN1: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 3
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 103123, 'ref': 103117}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 11239, 'ref': 11233}
+    NATIVE3D_DETAIL native_bound: 10 rows, first {'rank': 'rank.0', 'index': 1, 'new': 776386752, 'ref': 786742944}
+T2 vs MEM1/S/run_T2: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 3
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10212, 'ref': 10207}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7507, 'ref': 7502}
+    NATIVE3D_DETAIL native_bound: 7 rows, first {'rank': 'rank.0', 'index': 1, 'new': 776386752, 'ref': 786742944}
+C2 vs MEM1/S/run_C2: timer rows 1048, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 3
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 103123, 'ref': 103117}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 11239, 'ref': 11233}
+    NATIVE3D_DETAIL native_bound: 10 rows, first {'rank': 'rank.0', 'index': 1, 'new': 776386752, 'ref': 786742944}
+TP vs MEM1/S/run_TP: timer rows 819, exact calls differ 0, communication calls differ 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 3
+    NATIVE3D tracked_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 10212, 'ref': 10207}
+    NATIVE3D tracked_parent_calls: 6 rows, first {'rank': 'rank.0', 'index': 0, 'new': 7507, 'ref': 7502}
+    NATIVE3D_DETAIL native_bound: 7 rows, first {'rank': 'rank.0', 'index': 1, 'new': 776386752, 'ref': 786742944}
+slopes_T1_C1
+  a_core_handover_cur                T    4350.4 C    4290.8 MiB  slope    -358 B/cell  intercept  4477.1 MiB
+  b_resident_before_exchange_cur     T    5135.9 C    5730.4 MiB  slope    3572 B/cell  intercept  3871.6 MiB
+  c_peak_before_exchange             T    5270.7 C    5880.1 MiB  slope    3662 B/cell  intercept  3974.4 MiB
+  d_job_peak                         T    6236.2 C    7193.5 MiB  slope    5751 B/cell  intercept  4200.3 MiB
+  cur_at_own_outgoing                T    5631.0 C    6381.1 MiB  slope    4507 B/cell  intercept  4035.6 MiB
+  peak_at_part_exit_call2            T    5674.2 C    6445.3 MiB  slope    4633 B/cell  intercept  4034.2 MiB
+  peak_at_own_records                T    5843.1 C    6711.3 MiB  slope    5217 B/cell  intercept  3996.4 MiB
+T2 job peak (sum of interval maxima) MiB 6232.1
+  rank 0 980.2 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 932.5
+  rank 1 961.7 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 922.0
+  rank 2 1085.7 ['dir_added:build4', 'dir_prepared:build4', 1] cur before 1017.4
+  rank 3 1305.9 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1293.5
+  rank 4 960.0 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 920.5
+  rank 5 938.6 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 898.9
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 6181.1 sum rise 0.0
+  interval ['dir_prepared:build4', 'dir_committed:build4', 1] sum peak 6181.1 sum rise 0.0
+  interval ['dir_committed:build4', 'own_pending_directory:construction', 1] sum peak 6181.1 sum rise 0.0
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 6181.1 sum rise 0.0
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 6181.1 sum rise 0.0
+  interval ['stage:ownership_staged', 'own_committed:construction', 1] sum peak 6181.1 sum rise 0.0
+  interval ['own_committed:construction', 'own_trimmed:notrim', 1] sum peak 6175.9 sum rise 0.0
+  interval ['di_staged:snapshot', 'di_records:snapshot', 2] sum peak 6067.7 sum rise 0.0
+  interval ['di_records:snapshot', 'rc_current_built', 1] sum peak 6063.3 sum rise 0.0
+  interval ['eng_finish', 'stage:exit', 1] sum peak 6001.1 sum rise 0.0
+C2 job peak (sum of interval maxima) MiB 7212.0
+  rank 0 1154.1 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1096.3
+  rank 1 1102.0 ['dir_added:build4', 'dir_prepared:build4', 1] cur before 995.4
+  rank 2 1112.5 ['own_staged:construction', 'stage:ownership_staged', 1] cur before 1112.5
+  rank 3 1673.2 ['own_outgoing:construction', 'own_records:construction', 1] cur before 1615.1
+  rank 4 1091.2 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1032.8
+  rank 5 1079.0 ['di_staged:snapshot', 'di_records:snapshot', 2] cur before 1020.0
+  interval ['dir_added:build4', 'dir_prepared:build4', 1] sum peak 7100.2 sum rise 477.5
+  interval ['own_staged:construction', 'stage:ownership_staged', 1] sum peak 7040.4 sum rise 0.0
+  interval ['stage:ownership_staged', 'own_committed:construction', 1] sum peak 7040.4 sum rise 0.0
+  interval ['own_pending_directory:construction', 'own_staged:construction', 1] sum peak 7040.3 sum rise 0.0
+  interval ['own_committed:construction', 'own_trimmed:notrim', 1] sum peak 7033.0 sum rise 0.0
+  interval ['di_staged:snapshot', 'di_records:snapshot', 2] sum peak 6856.9 sum rise 0.0
+  interval ['di_records:snapshot', 'rc_current_built', 1] sum peak 6851.9 sum rise 0.0
+  interval ['eng_finish', 'stage:exit', 1] sum peak 6735.8 sum rise 0.0
+  interval ['stage:exit', 'run_after_engine', 1] sum peak 6734.7 sum rise 0.0
+  interval ['stage:length_split_exit', 'stage:split_surface_exit', 9] sum peak 6733.2 sum rise 0.0

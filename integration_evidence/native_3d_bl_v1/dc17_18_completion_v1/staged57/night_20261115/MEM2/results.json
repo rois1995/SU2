@@ -1,0 +1,139 @@
+{
+ "item": "MEM2",
+ "date": "2026-12-09",
+ "status": "staged, not released",
+ "base_source": "a220a655be + MEM1 staged",
+ "chain": "MEM2 CHAIN PASSED",
+ "cuts_kept": [
+  "A ReassessComplexity current source BuildFromSnapshot(move donors)",
+  "C Reassess return source BuildBounded(imported.original)",
+  "D DonorImport exact authority bucket reservation"
+ ],
+ "cuts_dropped": [
+  "ReaderSlices/BuildDistributedSlices changes (not binding, R-9)"
+ ],
+ "meshes": {
+  "T1": "3ef2a8ae6d40",
+  "T2": "3ef2a8ae6d40",
+  "TP": "3ef2a8ae6d40",
+  "C1": "a667a6c1e267",
+  "C2": "a667a6c1e267"
+ },
+ "identity": {
+  "T1": {
+   "reference": "MEM1/S/run_TN1",
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows": 2663,
+   "differing_fields": [
+    "NATIVE3D tracked_calls",
+    "NATIVE3D tracked_parent_calls",
+    "NATIVE3D_DETAIL native_bound"
+   ]
+  },
+  "C1": {
+   "reference": "MEM1/S/run_CN1",
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows": 8024,
+   "differing_fields": [
+    "NATIVE3D tracked_calls",
+    "NATIVE3D tracked_parent_calls",
+    "NATIVE3D_DETAIL native_bound"
+   ]
+  },
+  "T2": {
+   "reference": "MEM1/S/run_T2",
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows": 2663,
+   "differing_fields": [
+    "NATIVE3D tracked_calls",
+    "NATIVE3D tracked_parent_calls",
+    "NATIVE3D_DETAIL native_bound"
+   ]
+  },
+  "C2": {
+   "reference": "MEM1/S/run_C2",
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows": 8024,
+   "differing_fields": [
+    "NATIVE3D tracked_calls",
+    "NATIVE3D tracked_parent_calls",
+    "NATIVE3D_DETAIL native_bound"
+   ]
+  },
+  "TP": {
+   "reference": "MEM1/S/run_TP",
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows": 2663,
+   "differing_fields": [
+    "NATIVE3D tracked_calls",
+    "NATIVE3D tracked_parent_calls",
+    "NATIVE3D_DETAIL native_bound"
+   ]
+  }
+ },
+ "memory_MiB": {
+  "job_peak_probe1": {
+   "MEM1": [
+    6709,
+    8100
+   ],
+   "MEM2": [
+    6236,
+    7194
+   ]
+  },
+  "slope_B_per_cell": {
+   "MEM1": 8358,
+   "MEM2": 5751
+  },
+  "job_peak_probe2": {
+   "MEM1": [
+    6526,
+    7860
+   ],
+   "MEM2": [
+    6232,
+    7212
+   ]
+  },
+  "window_after_engine_to_slices": {
+   "MEM1_code_PT2_PC2": [
+    6661,
+    7999
+   ],
+   "MEM2": [
+    6121,
+    6931
+   ]
+  },
+  "production_TP_job_peak_rss": {
+   "MEM1": 6665,
+   "MEM2": 6222
+  }
+ },
+ "next_binding": "ownership phase (pending Directory::Build build4 / own_staged -> ownership_staged) at the resident level; rank 3 CachedRow exchange (1306 / 1673 MiB)",
+ "drivers": {
+  "test_driver_mem2": "ff6847c8c6d4043dac8285f980d5be9b58accae552d7bbb6d409c41d06cd2526"
+ },
+ "tree": "restored to a220a655be; build-701 binaries copied back (SU2_CFD a5fa0af37d63d3be, test_driver fdc6644bf265bfcd); libc6-dev 2.39-0ubuntu8.13"
+}

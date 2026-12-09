@@ -1,0 +1,176 @@
+== S/run_C2
+-- rank 0
+   207 run_after_engine             cur= 1094 peak= 1094 rise=    0 heap_inuse=642 heap_mmap=28
+   208 di_staged:copy               cur= 1094 peak= 1094 rise=    0 heap_inuse=682 heap_mmap=28 cells=50125 staged_bytes=16 bucket_bytes=32 index_bytes=13 original_bytes=16
+   209 di_records:copy              cur= 1096 peak= 1096 rise=    2 heap_inuse=682 heap_mmap=28 records_bytes=32
+   210 ret_source_built             cur= 1096 peak= 1096 rise=    0 heap_inuse=650 heap_mmap=28 return_source_model=35
+   211 rc_donors                    cur= 1096 peak= 1096 rise=    0 heap_inuse=676 heap_mmap=28 cells=79120 donors_bytes=25 source_model=35
+   212 di_staged:snapshot           cur= 1096 peak= 1096 rise=    0 heap_inuse=751 heap_mmap=28 cells=79120 staged_bytes=25 bucket_bytes=50 index_bytes=21 original_bytes=0
+   213 di_records:snapshot          cur= 1154 peak= 1154 rise=   58 heap_inuse=758 heap_mmap=86 records_bytes=57
+   214 rc_current_built             cur= 1096 peak= 1152 rise=   -2 heap_inuse=700 heap_mmap=28 current_model=56 donors_bytes=0
+   215 rf_weighted:current          cur= 1096 peak= 1096 rise=    0 heap_inuse=711 heap_mmap=28 cells=79120 weighted_bytes=10 source_model=56
+   216 rf_sampled:current           cur= 1096 peak= 1096 rise=    0 heap_inuse=711 heap_mmap=28
+   217 rf_points:current            cur= 1096 peak= 1096 rise=    0 heap_inuse=714 heap_mmap=28 points=1366 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1096 peak= 1096 rise=    0 heap_inuse=650 heap_mmap=28 prepared_model=0
+   219 fin_before_slices            cur= 1096 peak= 1096 rise=    0 heap_inuse=657 heap_mmap=28 return_source_model=35
+   220 rs_mesh:current              cur= 1096 peak= 1096 rise=    0 heap_inuse=667 heap_mmap=28 cells=79120 nodes=15320 nodes_real=3 mesh_bytes=6 source_model=35
+   221 rs_metric:current            cur= 1096 peak= 1096 rise=    0 heap_inuse=667 heap_mmap=28
+   222 bs_points                    cur= 1096 peak= 1096 rise=    0 heap_inuse=669 heap_mmap=28 points=11510 points_real=1
+   223 bs_signatures                cur= 1096 peak= 1096 rise=    0 heap_inuse=683 heap_mmap=28 seen=78903 seen_real=6 wire_bytes=3
+   224 bs_linear                    cur= 1096 peak= 1096 rise=    0 heap_inuse=674 heap_mmap=28 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1096 peak= 1096 rise=    0 heap_inuse=725 heap_mmap=28 elem_rows_bytes=18 rows_wire=18
+   226 bs_boundary                  cur= 1096 peak= 1096 rise=    0 heap_inuse=695 heap_mmap=28 boundary_wire=2
+   227 rs_slices                    cur= 1096 peak= 1096 rise=    0 heap_inuse=689 heap_mmap=28 slices_model=22 reader_model=744
+   228 rs_rebound:mapped            cur= 1096 peak= 1096 rise=    0 heap_inuse=725 heap_mmap=28
+   229 run_slices                   cur= 1096 peak= 1096 rise=    0 heap_inuse=679 heap_mmap=28 slices_model=22
+   230 run_finalize                 cur= 1096 peak= 1096 rise=    0 heap_inuse=579 heap_mmap=28
+-- rank 1
+   207 run_after_engine             cur= 1033 peak= 1033 rise=    0 heap_inuse=641 heap_mmap=28
+   208 di_staged:copy               cur= 1033 peak= 1033 rise=    0 heap_inuse=688 heap_mmap=28 cells=49625 staged_bytes=16 bucket_bytes=31 index_bytes=13 original_bytes=16
+   209 di_records:copy              cur= 1033 peak= 1033 rise=    0 heap_inuse=688 heap_mmap=28 records_bytes=32
+   210 ret_source_built             cur= 1033 peak= 1033 rise=    0 heap_inuse=656 heap_mmap=28 return_source_model=35
+   211 rc_donors                    cur= 1033 peak= 1033 rise=    0 heap_inuse=685 heap_mmap=28 cells=88364 donors_bytes=28 source_model=35
+   212 di_staged:snapshot           cur= 1033 peak= 1033 rise=    0 heap_inuse=770 heap_mmap=28 cells=88364 staged_bytes=28 bucket_bytes=56 index_bytes=23 original_bytes=0
+   213 di_records:snapshot          cur= 1091 peak= 1091 rise=   58 heap_inuse=771 heap_mmap=86 records_bytes=58
+   214 rc_current_built             cur= 1033 peak= 1090 rise=   -1 heap_inuse=713 heap_mmap=28 current_model=63 donors_bytes=0
+   215 rf_weighted:current          cur= 1033 peak= 1033 rise=    0 heap_inuse=724 heap_mmap=28 cells=88364 weighted_bytes=11 source_model=63
+   216 rf_sampled:current           cur= 1033 peak= 1033 rise=    0 heap_inuse=724 heap_mmap=28
+   217 rf_points:current            cur= 1033 peak= 1033 rise=    0 heap_inuse=726 heap_mmap=28 points=1366 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1033 peak= 1033 rise=    0 heap_inuse=656 heap_mmap=28 prepared_model=0
+   219 fin_before_slices            cur= 1033 peak= 1033 rise=    0 heap_inuse=663 heap_mmap=28 return_source_model=35
+   220 rs_mesh:current              cur= 1033 peak= 1033 rise=    0 heap_inuse=675 heap_mmap=28 cells=88364 nodes=17087 nodes_real=3 mesh_bytes=7 source_model=35
+   221 rs_metric:current            cur= 1033 peak= 1033 rise=    0 heap_inuse=675 heap_mmap=28
+   222 bs_points                    cur= 1033 peak= 1033 rise=    0 heap_inuse=683 heap_mmap=28 points=41047 points_real=6
+   223 bs_signatures                cur= 1033 peak= 1033 rise=    0 heap_inuse=708 heap_mmap=28 seen=163480 seen_real=12 wire_bytes=6
+   224 bs_linear                    cur= 1034 peak= 1034 rise=    1 heap_inuse=690 heap_mmap=28 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1034 peak= 1034 rise=    0 heap_inuse=738 heap_mmap=28 elem_rows_bytes=16 rows_wire=16
+   226 bs_boundary                  cur= 1034 peak= 1034 rise=    0 heap_inuse=702 heap_mmap=28 boundary_wire=0
+   227 rs_slices                    cur= 1034 peak= 1034 rise=    0 heap_inuse=693 heap_mmap=28 slices_model=17 reader_model=756
+   228 rs_rebound:mapped            cur= 1034 peak= 1034 rise=    0 heap_inuse=728 heap_mmap=28
+   229 run_slices                   cur= 1034 peak= 1034 rise=    0 heap_inuse=681 heap_mmap=28 slices_model=17
+   230 run_finalize                 cur= 1034 peak= 1034 rise=    0 heap_inuse=578 heap_mmap=28
+-- rank 2
+   207 run_after_engine             cur= 1058 peak= 1058 rise=    0 heap_inuse=617 heap_mmap=2
+   208 di_staged:copy               cur= 1058 peak= 1058 rise=    0 heap_inuse=668 heap_mmap=2 cells=55037 staged_bytes=18 bucket_bytes=35 index_bytes=14 original_bytes=18
+   209 di_records:copy              cur= 1058 peak= 1058 rise=    0 heap_inuse=665 heap_mmap=2 records_bytes=32
+   210 ret_source_built             cur= 1058 peak= 1058 rise=    0 heap_inuse=632 heap_mmap=2 return_source_model=39
+   211 rc_donors                    cur= 1058 peak= 1058 rise=    0 heap_inuse=664 heap_mmap=2 cells=95626 donors_bytes=31 source_model=39
+   212 di_staged:snapshot           cur= 1058 peak= 1058 rise=    0 heap_inuse=755 heap_mmap=2 cells=95626 staged_bytes=31 bucket_bytes=61 index_bytes=25 original_bytes=0
+   213 di_records:snapshot          cur= 1068 peak= 1068 rise=   10 heap_inuse=752 heap_mmap=2 records_bytes=58
+   214 rc_current_built             cur= 1068 peak= 1068 rise=    0 heap_inuse=694 heap_mmap=2 current_model=68 donors_bytes=0
+   215 rf_weighted:current          cur= 1068 peak= 1068 rise=    0 heap_inuse=706 heap_mmap=2 cells=95626 weighted_bytes=12 source_model=68
+   216 rf_sampled:current           cur= 1068 peak= 1068 rise=    0 heap_inuse=706 heap_mmap=2
+   217 rf_points:current            cur= 1068 peak= 1068 rise=    0 heap_inuse=707 heap_mmap=2 points=1365 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1068 peak= 1068 rise=    0 heap_inuse=632 heap_mmap=2 prepared_model=0
+   219 fin_before_slices            cur= 1068 peak= 1068 rise=    0 heap_inuse=640 heap_mmap=2 return_source_model=39
+   220 rs_mesh:current              cur= 1068 peak= 1068 rise=    0 heap_inuse=651 heap_mmap=2 cells=95626 nodes=18502 nodes_real=4 mesh_bytes=7 source_model=39
+   221 rs_metric:current            cur= 1068 peak= 1068 rise=    0 heap_inuse=651 heap_mmap=2
+   222 bs_points                    cur= 1068 peak= 1068 rise=    0 heap_inuse=654 heap_mmap=2 points=9592 points_real=1
+   223 bs_signatures                cur= 1068 peak= 1068 rise=    0 heap_inuse=668 heap_mmap=2 seen=76170 seen_real=5 wire_bytes=2
+   224 bs_linear                    cur= 1068 peak= 1068 rise=    0 heap_inuse=658 heap_mmap=2 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1068 peak= 1068 rise=    0 heap_inuse=715 heap_mmap=2 elem_rows_bytes=14 rows_wire=14
+   226 bs_boundary                  cur= 1068 peak= 1068 rise=    0 heap_inuse=670 heap_mmap=2 boundary_wire=0
+   227 rs_slices                    cur= 1068 peak= 1068 rise=    0 heap_inuse=667 heap_mmap=2 slices_model=15 reader_model=766
+   228 rs_rebound:mapped            cur= 1068 peak= 1068 rise=    0 heap_inuse=702 heap_mmap=2
+   229 run_slices                   cur= 1068 peak= 1068 rise=    0 heap_inuse=655 heap_mmap=2 slices_model=15
+   230 run_finalize                 cur= 1068 peak= 1068 rise=    0 heap_inuse=541 heap_mmap=2
+-- rank 3
+   207 run_after_engine             cur= 1446 peak= 1526 rise=    0 heap_inuse=613 heap_mmap=82
+   208 di_staged:copy               cur= 1371 peak= 1445 rise=   -1 heap_inuse=597 heap_mmap=2 cells=50119 staged_bytes=16 bucket_bytes=32 index_bytes=13 original_bytes=16
+   209 di_records:copy              cur= 1371 peak= 1371 rise=    0 heap_inuse=597 heap_mmap=2 records_bytes=32
+   210 ret_source_built             cur= 1371 peak= 1371 rise=    0 heap_inuse=565 heap_mmap=2 return_source_model=35
+   211 rc_donors                    cur= 1371 peak= 1371 rise=    0 heap_inuse=598 heap_mmap=2 cells=100695 donors_bytes=33 source_model=35
+   212 di_staged:snapshot           cur= 1371 peak= 1371 rise=    0 heap_inuse=694 heap_mmap=2 cells=100695 staged_bytes=33 bucket_bytes=64 index_bytes=26 original_bytes=0
+   213 di_records:snapshot          cur= 1371 peak= 1371 rise=    0 heap_inuse=687 heap_mmap=2 records_bytes=58
+   214 rc_current_built             cur= 1371 peak= 1371 rise=    0 heap_inuse=629 heap_mmap=2 current_model=72 donors_bytes=0
+   215 rf_weighted:current          cur= 1371 peak= 1371 rise=    0 heap_inuse=642 heap_mmap=2 cells=100695 weighted_bytes=13 source_model=72
+   216 rf_sampled:current           cur= 1371 peak= 1371 rise=    0 heap_inuse=642 heap_mmap=2
+   217 rf_points:current            cur= 1371 peak= 1371 rise=    0 heap_inuse=643 heap_mmap=2 points=1365 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1371 peak= 1371 rise=    0 heap_inuse=565 heap_mmap=2 prepared_model=0
+   219 fin_before_slices            cur= 1371 peak= 1371 rise=    0 heap_inuse=572 heap_mmap=2 return_source_model=35
+   220 rs_mesh:current              cur= 1371 peak= 1371 rise=    0 heap_inuse=584 heap_mmap=2 cells=100695 nodes=19724 nodes_real=4 mesh_bytes=7 source_model=35
+   221 rs_metric:current            cur= 1371 peak= 1371 rise=    0 heap_inuse=584 heap_mmap=2
+   222 bs_points                    cur= 1371 peak= 1371 rise=    0 heap_inuse=587 heap_mmap=2 points=11256 points_real=1
+   223 bs_signatures                cur= 1371 peak= 1371 rise=    0 heap_inuse=602 heap_mmap=2 seen=87622 seen_real=6 wire_bytes=3
+   224 bs_linear                    cur= 1371 peak= 1371 rise=    0 heap_inuse=591 heap_mmap=2 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1371 peak= 1371 rise=    0 heap_inuse=655 heap_mmap=2 elem_rows_bytes=18 rows_wire=18
+   226 bs_boundary                  cur= 1371 peak= 1371 rise=    0 heap_inuse=607 heap_mmap=2 boundary_wire=0
+   227 rs_slices                    cur= 1371 peak= 1371 rise=    0 heap_inuse=603 heap_mmap=2 slices_model=19 reader_model=772
+   228 rs_rebound:mapped            cur= 1371 peak= 1371 rise=    0 heap_inuse=639 heap_mmap=2
+   229 run_slices                   cur= 1371 peak= 1371 rise=    0 heap_inuse=591 heap_mmap=2 slices_model=19
+   230 run_finalize                 cur= 1371 peak= 1371 rise=    0 heap_inuse=480 heap_mmap=2
+-- rank 4
+   207 run_after_engine             cur= 1014 peak= 1014 rise=    0 heap_inuse=602 heap_mmap=2
+   208 di_staged:copy               cur= 1032 peak= 1032 rise=   18 heap_inuse=656 heap_mmap=2 cells=54448 staged_bytes=17 bucket_bytes=34 index_bytes=14 original_bytes=17
+   209 di_records:copy              cur= 1032 peak= 1032 rise=    0 heap_inuse=653 heap_mmap=2 records_bytes=32
+   210 ret_source_built             cur= 1032 peak= 1032 rise=    0 heap_inuse=621 heap_mmap=2 return_source_model=39
+   211 rc_donors                    cur= 1032 peak= 1032 rise=    0 heap_inuse=652 heap_mmap=2 cells=93334 donors_bytes=30 source_model=39
+   212 di_staged:snapshot           cur= 1032 peak= 1032 rise=    0 heap_inuse=741 heap_mmap=2 cells=93334 staged_bytes=30 bucket_bytes=59 index_bytes=24 original_bytes=0
+   213 di_records:snapshot          cur= 1091 peak= 1091 rise=   59 heap_inuse=739 heap_mmap=60 records_bytes=58
+   214 rc_current_built             cur= 1032 peak= 1089 rise=   -2 heap_inuse=681 heap_mmap=2 current_model=66 donors_bytes=0
+   215 rf_weighted:current          cur= 1032 peak= 1032 rise=    0 heap_inuse=693 heap_mmap=2 cells=93334 weighted_bytes=12 source_model=66
+   216 rf_sampled:current           cur= 1032 peak= 1032 rise=    0 heap_inuse=693 heap_mmap=2
+   217 rf_points:current            cur= 1032 peak= 1032 rise=    0 heap_inuse=694 heap_mmap=2 points=1365 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1032 peak= 1032 rise=    0 heap_inuse=621 heap_mmap=2 prepared_model=0
+   219 fin_before_slices            cur= 1032 peak= 1032 rise=    0 heap_inuse=628 heap_mmap=2 return_source_model=39
+   220 rs_mesh:current              cur= 1032 peak= 1032 rise=    0 heap_inuse=640 heap_mmap=2 cells=93334 nodes=17270 nodes_real=3 mesh_bytes=7 source_model=39
+   221 rs_metric:current            cur= 1032 peak= 1032 rise=    0 heap_inuse=640 heap_mmap=2
+   222 bs_points                    cur= 1032 peak= 1032 rise=    0 heap_inuse=643 heap_mmap=2 points=13767 points_real=2
+   223 bs_signatures                cur= 1032 peak= 1032 rise=    0 heap_inuse=659 heap_mmap=2 seen=91261 seen_real=6 wire_bytes=3
+   224 bs_linear                    cur= 1032 peak= 1032 rise=    0 heap_inuse=648 heap_mmap=2 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1032 peak= 1032 rise=    0 heap_inuse=708 heap_mmap=2 elem_rows_bytes=18 rows_wire=18
+   226 bs_boundary                  cur= 1032 peak= 1032 rise=    0 heap_inuse=664 heap_mmap=2 boundary_wire=0
+   227 rs_slices                    cur= 1032 peak= 1032 rise=    0 heap_inuse=660 heap_mmap=2 slices_model=19 reader_model=772
+   228 rs_rebound:mapped            cur= 1032 peak= 1032 rise=    0 heap_inuse=695 heap_mmap=2
+   229 run_slices                   cur= 1032 peak= 1032 rise=    0 heap_inuse=648 heap_mmap=2 slices_model=19
+   230 run_finalize                 cur= 1032 peak= 1032 rise=    0 heap_inuse=538 heap_mmap=2
+-- rank 5
+   207 run_after_engine             cur= 1006 peak= 1006 rise=    0 heap_inuse=576 heap_mmap=2
+   208 di_staged:copy               cur= 1020 peak= 1020 rise=   14 heap_inuse=616 heap_mmap=2 cells=44005 staged_bytes=14 bucket_bytes=28 index_bytes=11 original_bytes=14
+   209 di_records:copy              cur= 1020 peak= 1020 rise=    0 heap_inuse=620 heap_mmap=2 records_bytes=32
+   210 ret_source_built             cur= 1020 peak= 1020 rise=    0 heap_inuse=588 heap_mmap=2 return_source_model=31
+   211 rc_donors                    cur= 1020 peak= 1020 rise=    0 heap_inuse=617 heap_mmap=2 cells=88569 donors_bytes=29 source_model=31
+   212 di_staged:snapshot           cur= 1020 peak= 1020 rise=    0 heap_inuse=701 heap_mmap=2 cells=88569 staged_bytes=29 bucket_bytes=56 index_bytes=23 original_bytes=0
+   213 di_records:snapshot          cur= 1079 peak= 1079 rise=   59 heap_inuse=703 heap_mmap=61 records_bytes=58
+   214 rc_current_built             cur= 1020 peak= 1077 rise=   -2 heap_inuse=644 heap_mmap=2 current_model=63 donors_bytes=0
+   215 rf_weighted:current          cur= 1020 peak= 1020 rise=    0 heap_inuse=656 heap_mmap=2 cells=88569 weighted_bytes=11 source_model=63
+   216 rf_sampled:current           cur= 1020 peak= 1020 rise=    0 heap_inuse=656 heap_mmap=2
+   217 rf_points:current            cur= 1020 peak= 1020 rise=    0 heap_inuse=657 heap_mmap=2 points=1365 sampler_model=12 cloud_model=0
+   218 ret_reassessed               cur= 1020 peak= 1020 rise=    0 heap_inuse=588 heap_mmap=2 prepared_model=0
+   219 fin_before_slices            cur= 1020 peak= 1020 rise=    0 heap_inuse=595 heap_mmap=2 return_source_model=31
+   220 rs_mesh:current              cur= 1020 peak= 1020 rise=    0 heap_inuse=606 heap_mmap=2 cells=88569 nodes=17338 nodes_real=3 mesh_bytes=7 source_model=31
+   221 rs_metric:current            cur= 1020 peak= 1020 rise=    0 heap_inuse=606 heap_mmap=2
+   222 bs_points                    cur= 1020 peak= 1020 rise=    0 heap_inuse=609 heap_mmap=2 points=10043 points_real=1
+   223 bs_signatures                cur= 1020 peak= 1020 rise=    0 heap_inuse=623 heap_mmap=2 seen=77298 seen_real=5 wire_bytes=2
+   224 bs_linear                    cur= 1020 peak= 1020 rise=    0 heap_inuse=613 heap_mmap=2 reply_wire=0 coord_wire=1
+   225 bs_rows                      cur= 1020 peak= 1020 rise=    0 heap_inuse=663 heap_mmap=2 elem_rows_bytes=16 rows_wire=16
+   226 bs_boundary                  cur= 1020 peak= 1020 rise=    0 heap_inuse=627 heap_mmap=2 boundary_wire=0
+   227 rs_slices                    cur= 1020 peak= 1020 rise=    0 heap_inuse=623 heap_mmap=2 slices_model=17 reader_model=741
+   228 rs_rebound:mapped            cur= 1020 peak= 1020 rise=    0 heap_inuse=659 heap_mmap=2
+   229 run_slices                   cur= 1020 peak= 1020 rise=    0 heap_inuse=612 heap_mmap=2 slices_model=17
+   230 run_finalize                 cur= 1020 peak= 1020 rise=    0 heap_inuse=515 heap_mmap=2
+-- job sum of interval peaks per site (MiB), ranks 0..5
+  run_after_engine             sum=  6731 [1094, 1033, 1058, 1526, 1014, 1006]
+  di_staged:copy               sum=  6682 [1094, 1033, 1058, 1445, 1032, 1020]
+  di_records:copy              sum=  6610 [1096, 1033, 1058, 1371, 1032, 1020]
+  ret_source_built             sum=  6610 [1096, 1033, 1058, 1371, 1032, 1020]
+  rc_donors                    sum=  6610 [1096, 1033, 1058, 1371, 1032, 1020]
+  di_staged:snapshot           sum=  6610 [1096, 1033, 1058, 1371, 1032, 1020]
+  di_records:snapshot          sum=  6854 [1154, 1091, 1068, 1371, 1091, 1079]
+  rc_current_built             sum=  6847 [1152, 1090, 1068, 1371, 1089, 1077]
+  rf_weighted:current          sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  rf_sampled:current           sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  rf_points:current            sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  ret_reassessed               sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  fin_before_slices            sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  rs_mesh:current              sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  rs_metric:current            sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  bs_points                    sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  bs_signatures                sum=  6620 [1096, 1033, 1068, 1371, 1032, 1020]
+  bs_linear                    sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  bs_rows                      sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  bs_boundary                  sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  rs_slices                    sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  rs_rebound:mapped            sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  run_slices                   sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
+  run_finalize                 sum=  6621 [1096, 1034, 1068, 1371, 1032, 1020]
