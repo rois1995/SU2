@@ -3353,3 +3353,8 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   safeguards, prefix identity, unchanged-path identity (strict, no report rule), G5 OFF, CORE, S1, S2 (six files equal to
   F1 S reference); GB3/accepted_reference.json recorded; CL16 report. Time (report): S event 1 289.4 / 292.5 s vs F1
   304.2 / 304.0 s. Next: A/B 700 vs 701 (unit gb3-ab).
+
+- 2026-12-09 11:49 GB3 A/B 700 vs 701 (back to back, GB3/AB_GB3.txt): today -21.4 s (293.1 -> 271.7 s, -7.3 %), cyl
+  -17.4 s (410.1 -> 392.7 s, -4.2 %); meshes identical. GB3 ACCEPTED (identity item, all gates passed, build 701).
+  Night total on today (back-to-back steps): 698 329.8 -> 699 313.1 -> 700 280.3 -> 701 271.7 s (day-to-day drift between
+  sessions; each step measured against its predecessor). Next identity items go through grouped gates (user 2026-12-09).

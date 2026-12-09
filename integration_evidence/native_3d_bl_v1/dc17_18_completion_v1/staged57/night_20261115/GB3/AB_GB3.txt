@@ -1,0 +1,5 @@
+GB3 time A/B, build 700 (A) vs build 701 (B), back to back, 2026-12-09 10:52-11:49 (ab_gb3.sh, unit gb3-ab), glibc 8.13
+today sensor (A B B A A B): A 294.3 293.7 291.3 (mean 293.1 s); B 269.9 274.5 270.6 (mean 271.7 s): -21.4 s (-7.3 %)
+cyl sensor (A B B A):       A 406.0 414.2 (mean 410.1 s);       B 390.7 394.7 (mean 392.7 s): -17.4 s (-4.2 %)
+meshes: A = B on each sensor (today 3ef2a8ae6d40, 371184 cells; cyl a667a6c1e267, 545708 cells); all accepted.
+host load about 6-7, a spike to 14 around GAB4A/GAB5A (user's programs; observation only, R1).
