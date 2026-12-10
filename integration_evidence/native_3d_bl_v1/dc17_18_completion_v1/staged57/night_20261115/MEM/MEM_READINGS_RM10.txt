@@ -1,0 +1,11 @@
+RM-10 (harness reading; R5 transcription correction, 2026-12-10). Gate chain run 2 stopped at the unchanged-path
+identity (CHAIN DONE rc=19, 12:17): pair PRB2 (lab control SU2_NATIVE_FP3_PROBE=2) had 10 differing rows, all the field
+NATIVE3D_LENGTH admitted_peak_bytes (first: event 1, rank 0, row 1113, 3669788544 -> 3651206504). Pairs NO, WOFF, PRB3,
+PRB4 passed with 0 differences. Diagnosis (read-only): admitted_peak_bytes is EngineStats::maximum_work_bytes printed by
+the old-engine length pass (Common/src/adaptation/native_engine3d/EngineReports.cpp:954); the same quantity is printed as
+NATIVE3D_STORAGE native_peak_bytes (EngineControl.cpp:420), which RM-2 already lists as a field MEM changes on purpose.
+The RM-2 field list omitted this second print of it (transcription error of the harness, not of the production code).
+PRB2 evidence: m6.su2 8c839170eb5e359f.., frozen_geometry_accepted.su2 510070d56a0a54af.., m6.su2.native_ref
+2e99fb7870e2c718.. are byte-identical between GB3/run_PRB2701 and MEM/run_PRB2702; NATIVE3D_FINAL_CERT rows equal; no
+other field differs. Correction (once, R5): mem_rule.py MEM_FIELDS adds NATIVE3D_LENGTH: (admitted_peak_bytes,); every
+other field stays exact. The chain is restarted once; the failed check is repeated once (the replay folders are reused).

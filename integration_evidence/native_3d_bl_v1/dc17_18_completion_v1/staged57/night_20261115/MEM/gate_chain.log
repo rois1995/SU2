@@ -396,3 +396,30 @@ Memory swap peak: 0B
 2026-12-10 10:56:12 END su2-mem-serial702 rc=0
 2026-12-10 10:56:12 START su2-mem-scoped702: python3 -B run_controls_runtime.py 702 load=2.84 3.11 3.94 MemAvailable: 42457236 kB
 Running as unit: su2-mem-scoped702.service; invocation ID: 942c685cb6814fcbac49f0a7f59f77ee
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 50min 17.847s
+CPU time consumed: 2h 2min 14.138s
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-10 11:46:30 END su2-mem-scoped702 rc=0
+2026-12-10 11:46:30 START su2-mem-prefix702: python3 -B check_prefix_identity.py 702 load=2.07 2.14 2.95 MemAvailable: 44001140 kB
+Running as unit: su2-mem-prefix702.service; invocation ID: 72e398cd33994096a28f66b7b277eb67
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 712ms
+CPU time consumed: 712ms
+Memory peak: 356.0K
+Memory swap peak: 0B
+2026-12-10 11:46:31 END su2-mem-prefix702 rc=0
+2026-12-10 11:46:31 START su2-mem-noid702: python3 -B check_no_identity.py 702 load=2.07 2.14 2.95 MemAvailable: 44017336 kB
+Running as unit: su2-mem-noid702.service; invocation ID: 03221efdaa2d47caaf24aa1b9fdb0d4b
+Finished with result: exit-code
+Main processes terminated with: code=exited/status=1
+Service runtime: 30min 30.482s
+CPU time consumed: 31.057s
+Memory peak: 292.0K
+Memory swap peak: 0B
+2026-12-10 12:17:01 END su2-mem-noid702 rc=1
+2026-12-10 12:17:01 CHAIN DONE rc=19
+2026-12-10 12:19:01 RESTART of the chain after RM-10 (mem_rule.py adds NATIVE3D_LENGTH admitted_peak_bytes; R5 transcription correction, once)

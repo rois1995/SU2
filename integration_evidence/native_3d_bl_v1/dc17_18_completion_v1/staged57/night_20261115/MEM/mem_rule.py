@@ -21,6 +21,8 @@ it). A row that differs in any other field therefore still fails.
 MEM_FIELDS = {
     'NATIVE3D_OWNERSHIP_MEMORY': ('max_exchange_work_bytes',),
     'NATIVE3D_STORAGE': ('native_peak_bytes',),
+    # RM-10: the same EngineStats::maximum_work_bytes printed by the old-engine length pass (EngineReports.cpp:954).
+    'NATIVE3D_LENGTH': ('admitted_peak_bytes',),
     'NATIVE3D_PARTITION': ('native_bytes',),
     'NATIVE3D_DETAIL': ('native_bound', 'tracked_calls'),
     'NATIVE3D_STAGE': ('collective_calls',),
