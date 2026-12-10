@@ -394,7 +394,7 @@ TEST_CASE("Generation edge progress deduplicates replicas without publication", 
   samples[0].length=std::numeric_limits<double>::infinity();
   CHECK_FALSE(MeasureGenerationProgress(world,samples,unchanged,reason));CHECK(unchanged.unique_edges==77);
 }
-TEST_CASE("MEM1 RepartitionInto keeps its input and equals Repartition", "[NativeDistributed3D][NativePartition3D][NativeBoundedExchange]") {
+TEST_CASE("MEM1 RepartitionInto keeps its input and equals Repartition", "[NativePartition3D][NativeBoundedExchange]") {
   World world;const auto all=Grid(4);
   for(int layout:{0,1,2}) {
     const auto input=Layout(all,world,layout);std::vector<uint32_t> weights,geometry;
