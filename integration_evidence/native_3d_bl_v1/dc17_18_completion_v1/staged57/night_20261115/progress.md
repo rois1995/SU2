@@ -3419,3 +3419,10 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Job peak 5970/6917 -> 5892/6664 MiB; slope 4.64-4.72 kB/cell, intercept ~4.2 GiB; ~3.35M cells fit (3.6M needs
   ~20.2 GB). Binding: pending Directory::Build (ranks 0,1,2,4,5) and CachedRow exchange (rank 3). Trim 0.05-0.09 s.
   Total MEM1-4: 14.5 -> ~4.7 kB/cell. Next: grouped gate chain + A/B for MEM1-MEM4 (build 702).
+
+- 2026-12-10 MEM released as build 702 (self review, no defect; reviews/self_release_pass1.txt): production commit
+  fd84cc57ef (25 files, base 518cae2f03), harness/evidence e7fd6bba00 (GB3 harness relabelled; MEM report rule
+  mem_rule.py + mem_scoped_readings.py, MEM_READINGS.txt RM-1..RM-8; S gate = GB3 S reference, RM-3 reading). Runtime
+  manifest GB3/runtime_20261209 unchanged (no rebind). Harness fix (R3): record_identity loads run_fixtures by path.
+  Next: gate chain (unit mem-gate: build 702 -j3 -> fixtures -> serial -> scoped -> prefix -> noid -> G5 OFF/CORE/S1/S2
+  -> CL17 report -> record), then ab_mem.sh.

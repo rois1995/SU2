@@ -59,9 +59,13 @@ CL16_REPORT = CL16 / f'reports/CL17_{LABEL}.json'
 IDENTITY_PAIRS = ('NO', 'WOFF', 'PRB2', 'PRB3', 'PRB4')  # check_no_identity.PAIRS
 PREP1_RUNS = ('prep1', 'prep1_mpi1', 'prep1_mpi2', 'prep1_mpi4', 'prep1_m6_2', 'prep1_m6_4', 'fx2_memo')
 GB3_RUNS = ('gb3', 'gb3_m6')  # serial "[GB3]" and serial "[.][GB3M6]"
-sys.path.insert(0, str(HERE))
-from run_fixtures import RUNS as FIXTURE_RUNS, PREEXISTING  # noqa: E402  (MEM: the MEM unit runs, RM-5)
-MEM_RUNS = tuple(name for name, *_ in FIXTURE_RUNS if name.startswith('mem_'))
+# MEM: the MEM unit runs of run_fixtures.py (RM-5), loaded by path under its own name (an inherited module imports
+# another night folder's run_fixtures by that name later).
+_fixtures_spec = importlib.util.spec_from_file_location('mem_run_fixtures', HERE / 'run_fixtures.py')
+_fixtures = importlib.util.module_from_spec(_fixtures_spec)
+_fixtures_spec.loader.exec_module(_fixtures)
+PREEXISTING = _fixtures.PREEXISTING
+MEM_RUNS = tuple(name for name, *_ in _fixtures.RUNS if name.startswith('mem_'))
 RULE = 'identity (no payload change)'
 
 
