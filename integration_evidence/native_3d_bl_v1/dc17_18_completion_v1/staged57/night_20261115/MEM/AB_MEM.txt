@@ -6,3 +6,7 @@ Memory (job peak, sum of rank VmHWM): today -3070 MiB (-34 %), cyl -4694 MiB (-4
 Time: B slower in 4 of 5 pair comparisons (today +13 %, cyl +14 % on the means), faster in the lowest-load pair (MAB6B
 295.5 vs MAB5A 317.2). G5 S event 1 in the gate chain (lower load): 279.6 / 280.4 s vs reference 289.4 / 292.5 s.
 Status: time rule OPEN for the user (AGENTS 2a: a time miss alone is not a revert). Next: repeat the A/B at low load.
+Repeat 2 (17:00-17:27, ab_mem_r2.sh, labels MAR): MAR1A 303.8, MAR2B 354.9, MAR3B 392.3, MAR4A 322.6 s; meshes equal.
+Stopped by the user at MAR5A. Timer analysis: MAR2B +26 s only in metric/communication on all ranks (compute equal);
+MAR3B +44 s construction/topology and +38 s geometry_bound (fast-core compute that MEM does not change). A varies by
+19 s too. Frequent `git` processes of the user's editor were seen. Not conclusive; time rule stays OPEN.
