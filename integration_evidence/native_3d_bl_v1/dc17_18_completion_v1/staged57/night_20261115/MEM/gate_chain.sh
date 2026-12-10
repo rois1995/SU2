@@ -204,9 +204,14 @@ step su2-mem-fixtures$LABEL "$MEM" python3 -B run_fixtures.py $LABEL || rc=17
 if [ $rc = 0 ]; then
   scoped=0
   step su2-mem-scoped$LABEL "$MEM" python3 -B run_controls_runtime.py $LABEL || scoped=$?
-  if [ $scoped != 0 ]; then
+  if [ $scoped != 0 ] && [ ! -f "controls/build$LABEL/step1_scoped.json" ]; then
+    # RM-9 harness correction: an unsealed set (a measurement error before step1_scoped.json) is not a G2 / GQ failure.
+    log "STOP: scoped set rc=$scoped without a sealed controls/build$LABEL/step1_scoped.json (measurement error: see controls/build$LABEL/*/measurement_errors.log); no MEM re-decision"
+    rc=12
+  elif [ $scoped != 0 ]; then
     # MEM_READINGS.txt RM-2: a scoped failure counts as passed with readings only when every part except G2 / GQ
-    # passed and both G2 / GQ pass the same N22 part C comparison with the MEM fields removed.
+    # passed and both G2 / GQ pass the same N22 part C comparison with the MEM fields removed (mem_scoped_readings.py
+    # stops with its own message, without a re-decision, when another part failed).
     log "scoped set rc=$scoped: re-deciding G2 / GQ under the MEM rule (mem_scoped_readings.py)"
     if (nice -n 19 python3 -B mem_scoped_readings.py $LABEL); then
       log "scoped set PASSED WITH READINGS (RM-2): controls/build$LABEL/mem_scoped_readings.json"

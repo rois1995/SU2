@@ -1,0 +1,30 @@
+MEM reading RM-9 (test tag correction and test driver rebind of build 702; R3, own test code; production unchanged).
+Date 2026-12-10. A separate file: MEM_READINGS.txt (RM-1..RM-8) is bound by the release record (readings_sha256) and
+stays unchanged.
+
+Cause. The first gate chain of build 702 (gate_chain.log, "CHAIN DONE rc=12" at 10:41) passed preflight, build, the
+focused tests and the serial fixture identity, then stopped in the scoped set at G1-serial: N10/parse_g1_identity.py
+"expected 375 distinct cases per rank" found 376. MEM1 added the unit case "MEM1 RepartitionInto keeps its input and
+equals Repartition" with the tags [NativeDistributed3D][NativePartition3D][NativeBoundedExchange]; [NativeDistributed3D]
+is a term of the G1 serial filter (N14/section6_12/validation/adopted_reference/G1_actual_selection.json). Checked
+with the first build-702 driver (--list-test-names-only, OMPI_MCA_osc=pt2pt): serial filter 376 names, MPI filter 57.
+No other MEM-added case (the two "Native MPI: bounded-round exchange ..." cases [NativeDistributed2D]
+[NativeBoundedExchange], "Handed-over engine inputs give the copied-input result" [NativeEngineHandover3D]) matches a
+tag or name term of either filter.
+
+Correction. Test-only commit a765de6a5a: the case keeps [NativePartition3D][NativeBoundedExchange] (it stays in the MEM
+focused runs of those two tags) and drops [NativeDistributed3D]. Only UnitTests/Common/adaptation/
+CNativePartition3D_tests.cpp changes. The G1 table and its reference do not change (375 / 114 / 228).
+
+Rebind. build_fp3.py admits the working tree = PRODUCTION_COMMIT fd84cc57ef plus exactly that commit's diff (digest
+e0da1207...; production.diff, the staged manifest and the release record unchanged) and rebuilds build 702
+(--rebind-test-driver; the first receipts are archived in build702/first_driver_82817f49). Gate of the rebind: SU2_CFD
+byte-identical to the first build (24b98aabd324...), a new test driver. verify_build accepts only the rebind receipt.
+The archived first-driver controls (focused tests, serial fixtures, the failed G1-serial) are in
+controls/build702_first_driver_82817f49; the chain reruns the focused tests and the serial fixture identity, since both
+run the test driver.
+
+Harness correction (second bug). gate_chain.sh called mem_scoped_readings.py although the scoped set had stopped on a
+measurement error before step1_scoped.json was written (FileNotFoundError). Now: an unsealed set stops the chain with
+its own log line (rc 12, no re-decision); mem_scoped_readings.py stops with its own message, without a re-decision of
+G2 / GQ, when step1_scoped.json is missing or a part other than G2 / GQ did not pass; its self-check covers both cases.

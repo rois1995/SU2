@@ -1,0 +1,2392 @@
+{
+ "build": 702,
+ "control_driver": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_gb3_701",
+ "control_driver_sha256": "fdc6644bf265bfcdefd014f13ea0f801f31bd227e02f1c35502152b5ca9b5438",
+ "driver": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+ "driver_sha256": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9",
+ "gate": "MEM focused tests (GB3 list plus the MEM unit runs at 1 / 2 / 4 ranks; [NativeConstructionSweep3D] at 2 / 4 ranks decided against the build-701 driver as pre-existing; the GB3 text: the GB3 tags [GB3] and hidden [.][GB3M6] serial, plus the F1 list unchanged: QC1_PLAN.md 5.2 plus the PREP1 tags [NativePrep1], [NativePrep1MPI] at 1 / 2 / 4 ranks, [.][NativePrep1M6] at 2 / 4 ranks, [.][NativeFX2Memo], and every SURF1A run)",
+ "passed": true,
+ "preexisting": [
+  "mem_constructionsweep3d_n2",
+  "mem_constructionsweep3d_n4"
+ ],
+ "runs": {
+  "focus2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.52",
+     "7.65",
+     "7.60"
+    ],
+    "mem_available_kib": "42968468"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalFocusShift]"
+  },
+  "focus4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42970212"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (43788 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalFocusShift]"
+  },
+  "fx2_memo": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42776620"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (121 assertions in 4 test cases)"
+   ],
+   "tag": "[.][NativeFX2Memo]"
+  },
+  "gb3": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42961844"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (1449971 assertions in 5 test cases)"
+   ],
+   "tag": "[GB3]"
+  },
+  "gb3_m6": {
+   "env": {
+    "SU2_NATIVE_GB3_REFERENCE": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref"
+   },
+   "host_before": {
+    "loadavg": [
+     "6.45",
+     "7.24",
+     "7.46"
+    ],
+    "mem_available_kib": "42936408"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [
+    "GB3_M6 facets=48954 declared=8094 planar_components=0 nonconvex=0 plane_groups=1 plane_borders=274"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (6 assertions in 1 test case)"
+   ],
+   "tag": "[.][GB3M6]"
+  },
+  "mem_adaptationmpi_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42631868"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (4425 assertions in 40 test cases)"
+   ],
+   "tag": "[AdaptationMPI]"
+  },
+  "mem_adaptationmpi_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "10.38",
+     "8.13",
+     "7.75"
+    ],
+    "mem_available_kib": "42690220"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (4611 assertions in 40 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (4274 assertions in 40 test cases)"
+   ],
+   "tag": "[AdaptationMPI]"
+  },
+  "mem_adaptationmpi_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.70",
+     "8.06",
+     "7.73"
+    ],
+    "mem_available_kib": "42642728"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (3800 assertions in 40 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (4100 assertions in 40 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (4255 assertions in 40 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3966 assertions in 40 test cases)"
+   ],
+   "tag": "[AdaptationMPI]"
+  },
+  "mem_bidirectionallength3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.79",
+     "8.17",
+     "7.77"
+    ],
+    "mem_available_kib": "43000496"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (1596 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBidirectionalLength3D]"
+  },
+  "mem_bidirectionallength3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.79",
+     "8.17",
+     "7.77"
+    ],
+    "mem_available_kib": "42962600"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (712 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (1096 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBidirectionalLength3D]"
+  },
+  "mem_bidirectionallength3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.25",
+     "8.08",
+     "7.74"
+    ],
+    "mem_available_kib": "42980652"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (456 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (344 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (460 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (956 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBidirectionalLength3D]"
+  },
+  "mem_boundedexchange_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.33",
+     "7.20",
+     "7.45"
+    ],
+    "mem_available_kib": "42903556"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (85 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBoundedExchange]"
+  },
+  "mem_boundedexchange_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.33",
+     "7.20",
+     "7.45"
+    ],
+    "mem_available_kib": "42902764"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBoundedExchange]"
+  },
+  "mem_boundedexchange_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.33",
+     "7.20",
+     "7.45"
+    ],
+    "mem_available_kib": "42901832"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (85 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBoundedExchange]"
+  },
+  "mem_bridge3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.35",
+     "7.79",
+     "7.63"
+    ],
+    "mem_available_kib": "42602132"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (1238 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBridge3D]"
+  },
+  "mem_bridge3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.35",
+     "7.79",
+     "7.63"
+    ],
+    "mem_available_kib": "42605864"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (1988 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2120 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBridge3D]"
+  },
+  "mem_bridge3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.35",
+     "7.79",
+     "7.63"
+    ],
+    "mem_available_kib": "42622920"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (3410 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3704 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3338 assertions in 4 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3206 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeBridge3D]"
+  },
+  "mem_budget3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42974848"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (3221 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBudget3D]"
+  },
+  "mem_budget3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42960760"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (3129 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3406 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBudget3D]"
+  },
+  "mem_budget3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42978304"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (2821 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2955 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3050 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2655 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeBudget3D]"
+  },
+  "mem_coarsenqualityreturn3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42943072"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (323 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeCoarsenQualityReturn3D]"
+  },
+  "mem_coarsenqualityreturn3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.33",
+     "7.72",
+     "7.63"
+    ],
+    "mem_available_kib": "42923692"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (284 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (284 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeCoarsenQualityReturn3D]"
+  },
+  "mem_coarsenqualityreturn3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.33",
+     "7.72",
+     "7.63"
+    ],
+    "mem_available_kib": "42917796"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (263 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (263 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (266 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (266 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeCoarsenQualityReturn3D]"
+  },
+  "mem_collapsefilter3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.30",
+     "7.91",
+     "7.69"
+    ],
+    "mem_available_kib": "42980052"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (110 assertions in 5 test cases)"
+   ],
+   "tag": "[NativeCollapseFilter3D]"
+  },
+  "mem_collapsefilter3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42991740"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (104 assertions in 5 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (117 assertions in 5 test cases)"
+   ],
+   "tag": "[NativeCollapseFilter3D]"
+  },
+  "mem_collapsefilter3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42986992"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (104 assertions in 5 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (104 assertions in 5 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 5 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (117 assertions in 5 test cases)"
+   ],
+   "tag": "[NativeCollapseFilter3D]"
+  },
+  "mem_constructionhandoff3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42987764"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296"
+   ],
+   "summary": [
+    "All tests passed (239 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeConstructionHandoff3D]"
+  },
+  "mem_constructionhandoff3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "43008660"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (230 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (230 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeConstructionHandoff3D]"
+  },
+  "mem_constructionhandoff3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42983052"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (216 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (216 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (228 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (228 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeConstructionHandoff3D]"
+  },
+  "mem_constructionsweep3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.25",
+     "8.08",
+     "7.74"
+    ],
+    "mem_available_kib": "43002860"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (392 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeConstructionSweep3D]"
+  },
+  "mem_constructionsweep3d_n2": {
+   "candidate_summary": [
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     334,
+     333,
+     1,
+     "assertions:"
+    ],
+    [
+     346,
+     345,
+     1,
+     "assertions:"
+    ]
+   ],
+   "control_returncode": 1,
+   "control_summary": [
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     334,
+     333,
+     1,
+     "assertions:"
+    ],
+    [
+     346,
+     345,
+     1,
+     "assertions:"
+    ]
+   ],
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.25",
+     "8.08",
+     "7.74"
+    ],
+    "mem_available_kib": "43001308"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "preexisting": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 1,
+   "stderr_tail": [
+    "the job to be terminated. The first process to do so was:",
+    "",
+    "  Process name: [[24642,1],0]",
+    "  Exit code:    1",
+    "--------------------------------------------------------------------------"
+   ],
+   "summary": [
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m",
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m"
+   ],
+   "tag": "[NativeConstructionSweep3D]"
+  },
+  "mem_constructionsweep3d_n4": {
+   "candidate_summary": [
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     303,
+     302,
+     1,
+     "assertions:"
+    ],
+    [
+     309,
+     308,
+     1,
+     "assertions:"
+    ],
+    [
+     316,
+     315,
+     1,
+     "assertions:"
+    ],
+    [
+     345,
+     344,
+     1,
+     "assertions:"
+    ]
+   ],
+   "control_returncode": 1,
+   "control_summary": [
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     3,
+     2,
+     1,
+     "test"
+    ],
+    [
+     303,
+     302,
+     1,
+     "assertions:"
+    ],
+    [
+     309,
+     308,
+     1,
+     "assertions:"
+    ],
+    [
+     316,
+     315,
+     1,
+     "assertions:"
+    ],
+    [
+     345,
+     344,
+     1,
+     "assertions:"
+    ]
+   ],
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.50",
+     "7.95",
+     "7.70"
+    ],
+    "mem_available_kib": "42976180"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "preexisting": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 1,
+   "stderr_tail": [
+    "the job to be terminated. The first process to do so was:",
+    "",
+    "  Process name: [[25515,1],2]",
+    "  Exit code:    1",
+    "--------------------------------------------------------------------------"
+   ],
+   "summary": [
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m",
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m",
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m",
+    "test cases:   3\u001b[0;37m | \u001b[0m\u001b[0;32m  2 passed\u001b[0m\u001b[0;37m | \u001b[0m\u001b[1;31m1 failed\u001b[0m"
+   ],
+   "tag": "[NativeConstructionSweep3D]"
+  },
+  "mem_coordinatestar3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42990460"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (5872 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeCoordinateStar3D]"
+  },
+  "mem_coordinatestar3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42973136"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (3650 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3672 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeCoordinateStar3D]"
+  },
+  "mem_coordinatestar3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.88",
+     "7.83",
+     "7.67"
+    ],
+    "mem_available_kib": "42958428"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (2572 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2550 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2550 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2550 assertions in 3 test cases)"
+   ],
+   "tag": "[NativeCoordinateStar3D]"
+  },
+  "mem_currentnormalization3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42659496"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (244 assertions in 1 test case)"
+   ],
+   "tag": "[NativeCurrentNormalization3D]"
+  },
+  "mem_currentnormalization3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42612992"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (37 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (232 assertions in 1 test case)"
+   ],
+   "tag": "[NativeCurrentNormalization3D]"
+  },
+  "mem_currentnormalization3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42563548"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (31 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (31 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (223 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (34 assertions in 1 test case)"
+   ],
+   "tag": "[NativeCurrentNormalization3D]"
+  },
+  "mem_default3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42897968"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296"
+   ],
+   "summary": [
+    "All tests passed (303 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeDefault3D]"
+  },
+  "mem_default3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42908220"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (247 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (255 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeDefault3D]"
+  },
+  "mem_default3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42967900"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (193 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (195 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (217 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (241 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeDefault3D]"
+  },
+  "mem_distributed2d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.33",
+     "7.20",
+     "7.45"
+    ],
+    "mem_available_kib": "42902004"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (7050 assertions in 8 test cases)"
+   ],
+   "tag": "[NativeDistributed2D]"
+  },
+  "mem_distributed2d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.33",
+     "7.20",
+     "7.45"
+    ],
+    "mem_available_kib": "42916988"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (6028 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3470 assertions in 8 test cases)"
+   ],
+   "tag": "[NativeDistributed2D]"
+  },
+  "mem_distributed2d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.23",
+     "7.16",
+     "7.43"
+    ],
+    "mem_available_kib": "42900196"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (2928 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (5072 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3196 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3192 assertions in 8 test cases)"
+   ],
+   "tag": "[NativeDistributed2D]"
+  },
+  "mem_distributed3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.23",
+     "7.16",
+     "7.43"
+    ],
+    "mem_available_kib": "42882296"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (8592 assertions in 46 test cases)"
+   ],
+   "tag": "[NativeDistributed3D]"
+  },
+  "mem_distributed3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.23",
+     "7.16",
+     "7.43"
+    ],
+    "mem_available_kib": "42870940"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (6214 assertions in 46 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (8819 assertions in 46 test cases)"
+   ],
+   "tag": "[NativeDistributed3D]"
+  },
+  "mem_distributed3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.45",
+     "7.20",
+     "7.44"
+    ],
+    "mem_available_kib": "42762216"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (5603 assertions in 46 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (6847 assertions in 46 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (8364 assertions in 46 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (10348 assertions in 46 test cases)"
+   ],
+   "tag": "[NativeDistributed3D]"
+  },
+  "mem_enginehandover3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.79",
+     "8.17",
+     "7.77"
+    ],
+    "mem_available_kib": "42889560"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (56 assertions in 1 test case)"
+   ],
+   "tag": "[NativeEngineHandover3D]"
+  },
+  "mem_enginehandover3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.79",
+     "8.17",
+     "7.77"
+    ],
+    "mem_available_kib": "42938752"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)"
+   ],
+   "tag": "[NativeEngineHandover3D]"
+  },
+  "mem_enginehandover3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.79",
+     "8.17",
+     "7.77"
+    ],
+    "mem_available_kib": "42973568"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (58 assertions in 1 test case)"
+   ],
+   "tag": "[NativeEngineHandover3D]"
+  },
+  "mem_mappedreader3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.35",
+     "7.79",
+     "7.63"
+    ],
+    "mem_available_kib": "42630512"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296"
+   ],
+   "summary": [
+    "All tests passed (38 assertions in 1 test case)"
+   ],
+   "tag": "[NativeMappedReader3D]"
+  },
+  "mem_mappedreader3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.35",
+     "7.79",
+     "7.63"
+    ],
+    "mem_available_kib": "42653604"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (44 assertions in 1 test case)"
+   ],
+   "tag": "[NativeMappedReader3D]"
+  },
+  "mem_mappedreader3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42651336"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (44 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 1 test case)"
+   ],
+   "tag": "[NativeMappedReader3D]"
+  },
+  "mem_mesh3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.77",
+     "7.80",
+     "7.66"
+    ],
+    "mem_available_kib": "42971500"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (9658 assertions in 76 test cases)"
+   ],
+   "tag": "[NativeMesh3D]"
+  },
+  "mem_normalizationpublication3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42982128"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296"
+   ],
+   "summary": [
+    "All tests passed (18 assertions in 1 test case)"
+   ],
+   "tag": "[NativeNormalizationPublication3D]"
+  },
+  "mem_normalizationpublication3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42994096"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=2 host_quota_bytes=4294967296 rank_quota_bytes=2147483648"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)"
+   ],
+   "tag": "[NativeNormalizationPublication3D]"
+  },
+  "mem_normalizationpublication3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.41",
+     "7.73",
+     "7.64"
+    ],
+    "mem_available_kib": "42991632"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824",
+    "NATIVE3D_REFERENCE_CACHE host_ranks=4 host_quota_bytes=4294967296 rank_quota_bytes=1073741824"
+   ],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (18 assertions in 1 test case)"
+   ],
+   "tag": "[NativeNormalizationPublication3D]"
+  },
+  "mem_oversizedstar3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42884000"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (105 assertions in 1 test case)"
+   ],
+   "tag": "[NativeOversizedStar3D]"
+  },
+  "mem_oversizedstar3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42890660"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)"
+   ],
+   "tag": "[NativeOversizedStar3D]"
+  },
+  "mem_oversizedstar3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42906624"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (105 assertions in 1 test case)"
+   ],
+   "tag": "[NativeOversizedStar3D]"
+  },
+  "mem_partition3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.57",
+     "7.21",
+     "7.44"
+    ],
+    "mem_available_kib": "42611476"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (4192 assertions in 11 test cases)"
+   ],
+   "tag": "[NativePartition3D]"
+  },
+  "mem_partition3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.57",
+     "7.21",
+     "7.44"
+    ],
+    "mem_available_kib": "42623380"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (2323 assertions in 11 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3437 assertions in 11 test cases)"
+   ],
+   "tag": "[NativePartition3D]"
+  },
+  "mem_partition3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.57",
+     "7.21",
+     "7.44"
+    ],
+    "mem_available_kib": "42674856"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (1380 assertions in 11 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (1823 assertions in 11 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3596 assertions in 11 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2339 assertions in 11 test cases)"
+   ],
+   "tag": "[NativePartition3D]"
+  },
+  "mem_phaseownership3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42624680"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (1508 assertions in 3 test cases)"
+   ],
+   "tag": "[NativePhaseOwnership3D]"
+  },
+  "mem_phaseownership3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42614424"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (1062 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (690 assertions in 3 test cases)"
+   ],
+   "tag": "[NativePhaseOwnership3D]"
+  },
+  "mem_phaseownership3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42503688"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (896 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (372 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (458 assertions in 3 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (482 assertions in 3 test cases)"
+   ],
+   "tag": "[NativePhaseOwnership3D]"
+  },
+  "mem_reader_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42599540"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (3152 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReader]"
+  },
+  "mem_reader_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42598060"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (3337 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (3060 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReader]"
+  },
+  "mem_reader_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.49",
+     "7.85",
+     "7.65"
+    ],
+    "mem_available_kib": "42636488"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (2886 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2981 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2752 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (2586 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReader]"
+  },
+  "mem_reassessment3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42451212"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (24 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReassessment3D]"
+  },
+  "mem_reassessment3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42555436"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (27 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (26 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReassessment3D]"
+  },
+  "mem_reassessment3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.69",
+     "7.64",
+     "7.58"
+    ],
+    "mem_available_kib": "42578892"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (26 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (26 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (26 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (27 assertions in 1 test case)"
+   ],
+   "tag": "[NativeReassessment3D]"
+  },
+  "mem_repair3d_n1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42896884"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (321 assertions in 1 test case)"
+   ],
+   "tag": "[NativeRepair3D]"
+  },
+  "mem_repair3d_n2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42916532"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (429 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (609 assertions in 1 test case)"
+   ],
+   "tag": "[NativeRepair3D]"
+  },
+  "mem_repair3d_n4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.70",
+     "7.79",
+     "7.66"
+    ],
+    "mem_available_kib": "42929324"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (897 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (897 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (717 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (537 assertions in 1 test case)"
+   ],
+   "tag": "[NativeRepair3D]"
+  },
+  "ord1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42946940"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (60 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeFineBeforeCleanup3D]"
+  },
+  "ord1_mpi2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42968196"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (673 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (671 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeFineBeforeCleanup3D]"
+  },
+  "patch_mpi2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.52",
+     "7.65",
+     "7.60"
+    ],
+    "mem_available_kib": "42961508"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "ZR1_FIXTURE P5 ranks=2 accepted=1 faces=10"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (97 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (129 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPatch3DMPI]"
+  },
+  "port1a2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42984064"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "PORT1A_FIXTURE splits ranks=2 closed_rings=127"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (149205 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (149205 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPort1Split]"
+  },
+  "port1a4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "7.91",
+     "7.54",
+     "7.56"
+    ],
+    "mem_available_kib": "42938676"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [
+    "PORT1A_FIXTURE splits ranks=4 closed_rings=127"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (148971 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalPort1Split]"
+  },
+  "prep1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.92",
+     "5.70",
+     "7.13"
+    ],
+    "mem_available_kib": "42816604"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (61 assertions in 5 test cases)"
+   ],
+   "tag": "[NativePrep1]"
+  },
+  "prep1_m6_2": {
+   "env": {
+    "SU2_NATIVE_PREP1_ANGLE": "60",
+    "SU2_NATIVE_PREP1_HAUSD": "1e-4",
+    "SU2_NATIVE_PREP1_REFERENCE": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref"
+   },
+   "host_before": {
+    "loadavg": [
+     "11.09",
+     "6.92",
+     "7.37"
+    ],
+    "mem_available_kib": "42835004"
+   },
+   "launch": "mpirun",
+   "memory": {
+    "limit_mib": 19073,
+    "passed": true,
+    "rank_peak_kib": {
+     "0": 437944,
+     "1": 438388
+    },
+    "ranks": 2,
+    "ranks_sum_kib": 876332,
+    "ranks_sum_mib": 855.793,
+    "unit_peak_bytes": 849895424,
+    "unit_peak_mib": 810.523
+   },
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)"
+   ],
+   "tag": "[.][NativePrep1M6]"
+  },
+  "prep1_m6_4": {
+   "env": {
+    "SU2_NATIVE_PREP1_ANGLE": "60",
+    "SU2_NATIVE_PREP1_HAUSD": "1e-4",
+    "SU2_NATIVE_PREP1_REFERENCE": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref"
+   },
+   "host_before": {
+    "loadavg": [
+     "9.46",
+     "7.41",
+     "7.51"
+    ],
+    "mem_available_kib": "42934704"
+   },
+   "launch": "mpirun",
+   "memory": {
+    "limit_mib": 19073,
+    "passed": true,
+    "rank_peak_kib": {
+     "0": 438496,
+     "1": 438468,
+     "2": 438064,
+     "3": 438280
+    },
+    "ranks": 4,
+    "ranks_sum_kib": 1753308,
+    "ranks_sum_mib": 1712.215,
+    "unit_peak_bytes": 1695117312,
+    "unit_peak_mib": 1616.59
+   },
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (6 assertions in 1 test case)"
+   ],
+   "tag": "[.][NativePrep1M6]"
+  },
+  "prep1_mpi1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.60",
+     "5.65",
+     "7.11"
+    ],
+    "mem_available_kib": "42916220"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (31 assertions in 8 test cases)"
+   ],
+   "tag": "[NativePrep1MPI]"
+  },
+  "prep1_mpi2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "5.26",
+     "5.42",
+     "6.98"
+    ],
+    "mem_available_kib": "42945192"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)"
+   ],
+   "tag": "[NativePrep1MPI]"
+  },
+  "prep1_mpi4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "6.71",
+     "5.75",
+     "7.02"
+    ],
+    "mem_available_kib": "42783612"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (40 assertions in 8 test cases)"
+   ],
+   "tag": "[NativePrep1MPI]"
+  },
+  "serial": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42946956"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [
+    "ZR1_FIXTURE P1 accepts=2 undone=1 kept=1",
+    "ZR1_FIXTURE P2 moved_surface=accepted border=refused interior=refused duplicate=refused",
+    "ZR1_FIXTURE P3 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00379362 collapses=0 new_surface_points=1 new_faces=3",
+    "ZR1_FIXTURE P4 refusal=0 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=4 coupled=0 atlas_work=58420 optimizer_seconds=0.0034973",
+    "ZR1_FIXTURE P4 refusal=1 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=0.00977399",
+    "ZR1_FIXTURE P4 refusal=2 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=0.00964947",
+    "ZR1_FIXTURE P6 seeds_off=0 seeds_bad=1 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=0 off_after=0 bad_before=1 bad_after=0 cells=4 coupled=1 atlas_work=76887 optimizer_seconds=0.00347687",
+    "ZR1_FIXTURE P6 rebuilt=1 faces=8",
+    "QC1_FIXTURE closure scale=0.5 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00346134 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.25 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00341945 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.1 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.00342688 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure scale=0.05 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=0.0034155 debt_accepted=0 far_faces=0 far_refused=0",
+    "QC1_FIXTURE closure_scan built=4 accepted_far=0 refused_far=0 standard_geometry_refusals=0",
+    "QC1_FIXTURE rungs seeds_off=1 seeds_bad=5 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=5 bad_after=0 cells=7 coupled=0 atlas_work=58420 optimizer_seconds=0.00392588 flips_tried=4 flips_accepted=0 moves_tried=0 moves_accepted=0 flips_border=0 flips_existing=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (718 assertions in 8 test cases)"
+   ],
+   "tag": "[NativeLocalPatch3D]"
+  },
+  "shift2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.52",
+     "7.65",
+     "7.60"
+    ],
+    "mem_available_kib": "42965880"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "FP1_FIXTURE shifts ranks=2 pass1_collapses=1 pass2_collapses=1 lower_sent=99 higher_sent=96 freed=10 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE shifts ranks=2 pass1_collapses=1 pass2_collapses=1 lower_sent=99 higher_sent=96 freed=10 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE refine ranks=2 valid=1 rounds=0 accepted=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (117282 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (117514 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalCore3DShift]"
+  },
+  "shift4": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "8.52",
+     "7.65",
+     "7.60"
+    ],
+    "mem_available_kib": "42967232"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 4,
+   "report": [
+    "FP1_FIXTURE shifts ranks=4 pass1_collapses=1 pass2_collapses=1 lower_sent=291 higher_sent=288 freed=28 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE shifts ranks=4 pass1_collapses=1 pass2_collapses=1 lower_sent=291 higher_sent=288 freed=28 frozen_in_both=0 rows=768",
+    "FP1_FIXTURE refine ranks=4 valid=1 rounds=0 accepted=0"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (116310 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116160 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116964 assertions in 2 test cases)",
+    "\u001b[1;32mAll tests passed\u001b[0m (116982 assertions in 2 test cases)"
+   ],
+   "tag": "[NativeLocalCore3DShift]"
+  },
+  "surf1": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42828820"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [
+    "SURF1A_FIXTURE accept sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.00021759 refusals=-",
+    "SURF1A_FIXTURE feature sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=2.9208e-05 refusals=feature:1",
+    "SURF1A_FIXTURE progress sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=2.5231e-05 refusals=progress:1",
+    "SURF1A_FIXTURE far sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.8659e-05 refusals=far:1",
+    "SURF1A_FIXTURE entity sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.918e-05 refusals=entity:1",
+    "SURF1A_FIXTURE bad sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=4.2395e-05 refusals=bad:1",
+    "SURF1A_FIXTURE contact sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=3 cells_after=3 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0.0034464 refusals=contact:1",
+    "SURF1A_FIXTURE remote_near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=0.00010865 refusals=remote_gap:1",
+    "SURF1A_FIXTURE remote_far sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=0.000102505 refusals=-",
+    "SURF1A_FIXTURE remote_deep sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0.2 orientation_fans=0 seconds=8.2406e-05 refusals=-",
+    "SURF1A_FIXTURE remote_deep near sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.2 wedge=0.2 drift_max=0 orientation_fans=0 seconds=6.2455e-05 refusals=remote_gap:1",
+    "SURF1A_FIXTURE remote_high sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.2 drift_max=0 orientation_fans=0 seconds=7.8988e-05 refusals=height:1",
+    "SURF1A_FIXTURE orientation sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=3.9209e-05 refusals=orientation:1"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (364 assertions in 6 test cases)"
+   ],
+   "tag": "[NativeLocalSurf1]"
+  },
+  "surf1_mpi2": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42857732"
+   },
+   "launch": "mpirun",
+   "passed": true,
+   "ranks": 2,
+   "report": [
+    "SURF1A_FIXTURE mpi case=1 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=1.421e-05 refusals=feature:1",
+    "SURF1A_FIXTURE mpi case=1 rank=1 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=1.4145e-05 refusals=feature:1",
+    "SURF1A_FIXTURE mpi case=2 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=2 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=0.000104437 refusals=-",
+    "SURF1A_FIXTURE mpi case=2 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-",
+    "SURF1A_FIXTURE mpi case=3 rank=0 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-",
+    "SURF1A_FIXTURE mpi case=3 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-"
+   ],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "\u001b[1;32mAll tests passed\u001b[0m (74 assertions in 1 test case)",
+    "\u001b[1;32mAll tests passed\u001b[0m (114 assertions in 1 test case)"
+   ],
+   "tag": "[NativeLocalSurf1MPI]"
+  },
+  "surfaceA": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42898920"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (797 assertions in 4 test cases)"
+   ],
+   "tag": "[NativeLocalCoreSurfaceA]"
+  },
+  "surfaceB": {
+   "env": {},
+   "host_before": {
+    "loadavg": [
+     "9.00",
+     "7.73",
+     "7.62"
+    ],
+    "mem_available_kib": "42925812"
+   },
+   "launch": "serial",
+   "passed": true,
+   "ranks": 1,
+   "report": [],
+   "returncode": 0,
+   "stderr_tail": [],
+   "summary": [
+    "All tests passed (351 assertions in 7 test cases)"
+   ],
+   "tag": "[NativeLocalCoreSurfaceB]"
+  }
+ }
+}

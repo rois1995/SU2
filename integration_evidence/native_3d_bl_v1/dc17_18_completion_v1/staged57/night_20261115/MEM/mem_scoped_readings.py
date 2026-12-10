@@ -13,6 +13,11 @@ A control is re-decided as passed only when its capture passed (stop reason <gat
 first-collapse receipt passed) and the repeated comparison passes. Every other part of step1_scoped.json must have
 passed. Output: controls/build702/mem_scoped_readings.json, with the removed values that differ (per stream, field).
 Exit 0 when the scoped set passes with readings, 1 otherwise, 2 when refused.
+(RM-9 harness correction, 2026-12-10) Two stops without a re-decision, each with its own message and no traceback:
+  - no step1_scoped.json (the scoped set stopped on a measurement error before sealing its parts): exit 1, nothing
+    written;
+  - a part other than G2 / GQ did not pass: the record is written with passed false and decided_by 'not re-decided'
+    (G2 / GQ are not compared again), exit 1.
 
 Usage: mem_scoped_readings.py 702 | --self-check
 """
@@ -95,8 +100,13 @@ def compare_with_rule(gate, reference, candidate):
     return result, {'changed_by_field': counts, 'first_changed': first}
 
 
-def decide(label):
-    root = HERE / 'controls' / f'build{label}'
+def decide(label, root=None):
+    root = HERE / 'controls' / f'build{label}' if root is None else Path(root)
+    if not (root / 'step1_scoped.json').is_file():
+        print(f'MEM scoped set FAILED without a sealed {root / "step1_scoped.json"} (a measurement error stopped the set '
+              f'before its parts were sealed; see {root}/*/measurement_errors.log): no re-decision under RM-2.',
+              flush=True)
+        return False
     scoped = json.loads((root / 'step1_scoped.json').read_text())
     assert scoped['build'] == label, scoped['build']
     record = {'build': label, 'rule': 'MEM_READINGS.txt RM-2 (mem_rule.py)', 'comparator': str(COMPARATOR),
@@ -107,6 +117,13 @@ def decide(label):
     other_failures = {name: part['status'] for name, part in scoped['parts'].items()
                       if name not in GATES and part['status'] != 'passed'}
     record['other_parts_failed'] = other_failures
+    if other_failures:  # RM-2 re-decides G2 / GQ only: any other failed part stops the scoped set as it is
+        record.update(passed=False, decided_by='not re-decided: a part other than G2 / GQ did not pass')
+        out = root / 'mem_scoped_readings.json'
+        out.write_text(json.dumps(record, indent=1, default=str, sort_keys=True) + '\n')
+        print(f'MEM scoped set FAILED: parts other than G2 / GQ did not pass ({other_failures}); G2 / GQ are not '
+              f're-decided under RM-2: {out}', flush=True)
+        return False
     for gate in GATES:
         part = scoped['parts'][gate]
         summary_path = Path(part['path'])
@@ -179,9 +196,19 @@ def self_check():
         other = edited('other', lambda tag: {'NATIVE3D_OWNERSHIP_MEMORY': ('bytes_sent',),
                                              'NATIVE3D_STAGE': ('cells',)}.get(tag, ()))
         assert not compare_with_rule('G2', reference, other)[0]['passed'], 'an unlisted field passed with the rule'
+    # RM-9: the two stops without a re-decision (no step1_scoped.json; a failed part other than G2 / GQ).
+    with tempfile.TemporaryDirectory(prefix='mem-scoped-stop-', dir=HERE.parents[5] / 'integration_evidence/build-integrated-v2/compile-tmp') as temp:
+        assert decide(LABEL, temp) is False and not (Path(temp) / 'mem_scoped_readings.json').exists()
+        fake = {'build': LABEL, 'status': 'FAILED',
+                'parts': {'G1-serial': {'status': 'FAILED'}, 'G2': {'status': 'passed'}, 'GQ': {'status': 'passed'}}}
+        (Path(temp) / 'step1_scoped.json').write_text(json.dumps(fake))
+        assert decide(LABEL, temp) is False
+        written = json.loads((Path(temp) / 'mem_scoped_readings.json').read_text())
+        assert not written['passed'] and written['other_parts_failed'] == {'G1-serial': 'FAILED'} and not written['gates']
     print(f'mem_scoped_readings self-check passed: GB3 701 G2 / GQ captures still pass with the rule (nothing '
           f'reported); a G2 copy with every MEM field +1 passes with the rule ({report["changed_by_field"]}), fails '
-          'without it; a changed bytes_sent / cells fails with it.')
+          'without it; a changed bytes_sent / cells fails with it; a missing step1_scoped.json and a failed G1 part '
+          'stop without a re-decision.')
     return True
 
 

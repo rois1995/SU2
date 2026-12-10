@@ -1,0 +1,163 @@
+{
+ "build": 702,
+ "drivers": {
+  "A": {
+   "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_gb3_701",
+   "sha256": "fdc6644bf265bfcdefd014f13ea0f801f31bd227e02f1c35502152b5ca9b5438"
+  },
+  "B": {
+   "path": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+   "sha256": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9"
+  }
+ },
+ "fixtures": {
+  "P1 *": {
+   "A": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P1 accepts=2 undone=1 kept=1"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (66 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "B": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P1 accepts=2 undone=1 kept=1"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (66 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "passed": true,
+   "same_lines": true
+  },
+  "P2 *": {
+   "A": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P2 moved_surface=accepted border=refused interior=refused duplicate=refused"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (59 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "B": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P2 moved_surface=accepted border=refused interior=refused duplicate=refused"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (59 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "passed": true,
+   "same_lines": true
+  },
+  "P3 *": {
+   "A": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P3 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=* collapses=0 new_surface_points=1 new_faces=3"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (59 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "B": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P3 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=8 coupled=0 atlas_work=58420 optimizer_seconds=* collapses=0 new_surface_points=1 new_faces=3"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (59 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "passed": true,
+   "same_lines": true
+  },
+  "P4 *": {
+   "A": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P4 refusal=0 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=4 coupled=0 atlas_work=58420 optimizer_seconds=*",
+     "ZR1_FIXTURE P4 refusal=1 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=*",
+     "ZR1_FIXTURE P4 refusal=2 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=*"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (84 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "B": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P4 refusal=0 seeds_off=1 seeds_bad=2 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=1 off_after=1 bad_before=2 bad_after=0 cells=4 coupled=0 atlas_work=58420 optimizer_seconds=*",
+     "ZR1_FIXTURE P4 refusal=1 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=*",
+     "ZR1_FIXTURE P4 refusal=2 seeds_off=1 seeds_bad=2 attempts=3 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=3 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=175260 optimizer_seconds=*"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (84 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "passed": true,
+   "same_lines": true
+  },
+  "P6 *": {
+   "A": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P6 seeds_off=0 seeds_bad=1 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=0 off_after=0 bad_before=1 bad_after=0 cells=4 coupled=1 atlas_work=76887 optimizer_seconds=*",
+     "ZR1_FIXTURE P6 rebuilt=1 faces=8"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (40 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "B": {
+    "fixture_lines": [
+     "ZR1_FIXTURE P6 seeds_off=0 seeds_bad=1 attempts=1 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=1 off_before=0 off_after=0 bad_before=1 bad_after=0 cells=4 coupled=1 atlas_work=76887 optimizer_seconds=*",
+     "ZR1_FIXTURE P6 rebuilt=1 faces=8"
+    ],
+    "passed": true,
+    "returncode": 0,
+    "tail": [
+     "===============================================================================",
+     "All tests passed (40 assertions in 1 test case)",
+     ""
+    ]
+   },
+   "passed": true,
+   "same_lines": true
+  }
+ },
+ "gate": "MEM serial patch fixtures (QC1_PLAN.md 5.3), build 701 vs 702",
+ "passed": true
+}

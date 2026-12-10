@@ -37,9 +37,11 @@ Modes:
                                             and the F1 build-700 receipts committed at HEAD
   python3 -B build_fp3.py 701 --check       dry authentication of order, production diff, baseline and pins
   python3 -B build_fp3.py 701               the build (one owned heavy job, nice 19, -j 3)
+  python3 -B build_fp3.py 702 --rebind-test-driver   RM-9: the test driver rebind of build 702 (MEM)
 """
 
 from argparse import ArgumentParser
+import hashlib
 import importlib.util
 from pathlib import Path
 import re
@@ -67,6 +69,18 @@ VERDICT_SHA = 'f3e9a834b16bdd155315adf0d030625f34006299253319f1575686351686570d'
 # also requires that no production file and not AGENTS.md changed between the build-700 source commit 438a82dad9 and
 # HEAD). After the release BASE is used.
 DECLARED_PARENT = 'HEAD'
+# MEM test driver rebind (MEM_READINGS.txt RM-9; R3, own test code; production unchanged). The released production tree
+# stays PRODUCTION_COMMIT (production.diff, the staged manifest and the release record unchanged). The test-only commit
+# TEST_REBIND_COMMIT (a descendant of PRODUCTION_COMMIT) changes exactly TEST_REBIND_FILE: the MEM1 unit case
+# "MEM1 RepartitionInto keeps its input and equals Repartition" drops the tag [NativeDistributed3D], a term of the G1
+# serial filter (the serial G1 selection was 376, not 375). The working tree must equal TEST_REBIND_COMMIT in ROOTS, and
+# the diff PRODUCTION_COMMIT..TEST_REBIND_COMMIT in ROOTS is pinned by its digest. rebind_test_driver() rebuilds build 702
+# (SU2_CFD must stay the first build's binary; the test driver changes) and archives the first receipts in
+# build702/REBIND_ARCHIVE.
+TEST_REBIND_COMMIT = 'a765de6a5ae80356d1fe25f39f9ac6660cf5dbbe'
+TEST_REBIND_FILE = 'UnitTests/Common/adaptation/CNativePartition3D_tests.cpp'
+TEST_REBIND_DIFF_SHA = 'e0da1207c40790ab156c881fdd21bce7f945e4844d4b0024d72b67a55b65a0cf'
+REBIND_ARCHIVE = 'first_driver_82817f49'
 
 ROOTS = ('Common', 'SU2_CFD', 'UnitTests', 'TestCases', 'config_template.cfg')
 ORDER = HERE / 'inputs/MEM_ORDER.txt'
@@ -258,17 +272,25 @@ def verify_production():
     # the released ones; a later commit or a local edit of a production file, the manifest or the verdict is refused.
     assert FILL_ME not in (PRODUCTION_COMMIT, MANIFEST_SHA, VERDICT_SHA), 'release constants not filled'
     assert git('rev-parse', f'{PRODUCTION_COMMIT}^').decode().strip() == git('rev-parse', BASE).decode().strip()
-    assert not git('diff', '--name-only', PRODUCTION_COMMIT, '--', *ROOTS), 'production tree differs from the release'
+    # RM-9: the working tree is the release plus exactly the pinned test-only change of TEST_REBIND_FILE.
+    subprocess.run(['git', 'merge-base', '--is-ancestor', PRODUCTION_COMMIT, TEST_REBIND_COMMIT], cwd=cut.REPO, check=True)
+    assert not git('diff', '--name-only', TEST_REBIND_COMMIT, '--', *ROOTS), 'tree differs from the release + test rebind'
+    rebind = git('diff', '--no-ext-diff', PRODUCTION_COMMIT, TEST_REBIND_COMMIT, '--', *ROOTS)
+    assert hashlib.sha256(rebind).hexdigest() == TEST_REBIND_DIFF_SHA, 'the test rebind diff is not the pinned one'
+    assert git('diff', '--name-only', PRODUCTION_COMMIT, TEST_REBIND_COMMIT, '--', *ROOTS).decode().split() == \
+        [TEST_REBIND_FILE], 'the test rebind changes more than its one test file'
     assert cut.sha(staged_manifest()[0]) == MANIFEST_SHA and cut.sha(SOURCE_CHECK) == VERDICT_SHA
     assert not git('status', '--porcelain', '-uno', '--', *ROOTS)
-    assert git('diff', '--no-ext-diff', BASE, '--', *ROOTS) == PATCH.read_bytes()
+    # The released production change (BASE..PRODUCTION_COMMIT) is unchanged: production.diff, file set, additions.
+    assert git('diff', '--no-ext-diff', BASE, PRODUCTION_COMMIT, '--', *ROOTS) == PATCH.read_bytes()
     assert (cut.REPO / 'AGENTS.md').read_bytes() == git('show', f'{BASE}:AGENTS.md')
-    changed = git('diff', '--name-only', BASE, '--', *ROOTS).decode().splitlines()
+    changed = git('diff', '--name-only', BASE, PRODUCTION_COMMIT, '--', *ROOTS).decode().splitlines()
     assert changed and all((cut.REPO / name).is_file() for name in changed), changed
     # GB3 adds exactly NEW_FILES and deletes nothing; every other changed file is tracked at BASE.
-    added = git('diff', '--name-only', '--diff-filter=A', BASE, '--', *ROOTS).decode().splitlines()
+    added = git('diff', '--name-only', '--diff-filter=A', BASE, PRODUCTION_COMMIT, '--', *ROOTS).decode().splitlines()
     assert tuple(sorted(added)) == NEW_FILES, added
-    assert not git('diff', '--name-only', '--diff-filter=D', BASE, '--', *ROOTS), 'the production change deletes a file'
+    assert not git('diff', '--name-only', '--diff-filter=D', BASE, PRODUCTION_COMMIT, '--', *ROOTS), \
+        'the production change deletes a file'
     for path in NEW_FILES:  # a new file is absent at BASE and present at the production commit
         assert subprocess.run(['git', 'cat-file', '-e', f'{BASE}:{path}'], cwd=cut.REPO,
                               capture_output=True).returncode != 0, path
@@ -277,8 +299,12 @@ def verify_production():
     _, manifest = staged_manifest()
     assert sorted(Path(name).name for name in changed) == sorted(manifest), (changed, sorted(manifest))
     assert sorted(changed) == sorted(staged.paths()), (changed, staged.paths())
-    for name in changed:
-        assert cut.sha(cut.REPO / name) == manifest[Path(name).name], name
+    for name in changed:  # the released file (at PRODUCTION_COMMIT) is the reviewed one; the working tree is the
+        # released file, except TEST_REBIND_FILE, which is TEST_REBIND_COMMIT's (RM-9)
+        assert hashlib.sha256(git('show', f'{PRODUCTION_COMMIT}:{name}')).hexdigest() == manifest[Path(name).name], name
+        installed = git('show', f'{TEST_REBIND_COMMIT}:{name}') if name == TEST_REBIND_FILE else \
+            git('show', f'{PRODUCTION_COMMIT}:{name}')
+        assert cut.sha(cut.REPO / name) == hashlib.sha256(installed).hexdigest(), name
     return sorted(changed)
 
 
@@ -375,6 +401,7 @@ def verify_build(label):
     manifest = out / 'source_pins.json'
     assert receipt['passed'] and receipt['build'] == label and receipt['base'] == BASE
     assert cut.sha(manifest) == receipt['source_pins_sha256']
+    verify_rebind(out, receipt)  # RM-9: only the rebound build 702 (test driver rebind) is in force
     assert verify_production() == receipt['changed']
     assert not git('diff', '--name-only', receipt['source_commit'], '--', *ROOTS)
     verify(cut.read(manifest))
@@ -383,6 +410,79 @@ def verify_build(label):
     assert graph() == receipt['graph_after']
     assert cut.terminal(receipt['wait']['controller'])
     return receipt
+
+
+def verify_rebind(out, receipt):
+    """RM-9: the receipt in force is the test driver rebind of build 702: it names TEST_REBIND_COMMIT, its SU2_CFD is the
+    first build's binary (byte for byte), its test driver differs from the first build's, and the archived first
+    receipt is the one it names."""
+    rebind = receipt.get('test_driver_rebind')
+    assert rebind and rebind['commit'] == TEST_REBIND_COMMIT and rebind['diff_sha256'] == TEST_REBIND_DIFF_SHA, rebind
+    first_path = out / REBIND_ARCHIVE / 'build_status.json'
+    assert Path(rebind['first_receipt']) == first_path and cut.sha(first_path) == rebind['first_receipt_sha256']
+    first = cut.read(first_path)
+    assert first['passed'] and first['build'] == receipt['build'] and 'test_driver_rebind' not in first
+    assert receipt['binary_sha256'] == first['binary_sha256'] == rebind['first_binary_sha256'], 'SU2_CFD changed'
+    assert receipt['test_binary_sha256'] != first['test_binary_sha256'] == rebind['first_test_binary_sha256']
+    assert receipt['changed'] == first['changed']
+    return first
+
+
+def rebind_test_driver(label):
+    """RM-9: rebuild build 702 on TEST_REBIND_COMMIT (one owned heavy job, nice 19, -j 3, the same targets). The first
+    build-702 receipts move to build702/REBIND_ARCHIVE (kept as history); the new receipt records the rebind. Passed only
+    when SU2_CFD is byte-identical to the first build's (a test-only change cannot change it; if it does: R5, stop)."""
+    assert label == LABEL, f'MEM rebinds only build{LABEL}'
+    require_no_reviewer()
+    require_binaries_idle()
+    out = HERE / f'build{label}'
+    archive = out / REBIND_ARCHIVE
+    if not archive.exists():
+        first = cut.read(out / 'build_status.json')
+        assert first['passed'] and first['build'] == label and 'test_driver_rebind' not in first, 'not the first build'
+        archive.mkdir()
+        for path in sorted(out.iterdir()):
+            if path.is_file():
+                path.rename(archive / path.name)
+    leftovers = [path.name for path in out.iterdir() if path != archive]
+    assert not leftovers, f'{out} holds files of an earlier rebind attempt (move them aside by hand): {leftovers}'
+    first_path = archive / 'build_status.json'
+    first = cut.read(first_path)
+    changed = verify_production()
+    assert changed == first['changed'], 'the released file set changed'
+    pins = source_pins(changed)
+    previous, _ = baseline()
+    before = graph()
+    assert before == previous['graph_after'] == first['graph_after'], f'build graph differs from build {BASE_LABEL}'
+    manifest = out / 'source_pins.json'
+    cut.save(manifest, pins)
+    wait = terminal_build(out, BUILD, TARGETS, 'build')
+    verify(pins)
+    assert verify_production() == changed
+    plan = cut.read(out / 'build_plan.json')
+    solver, driver = (BUILD / target for target in TARGETS)
+    binary_sha = cut.sha(solver) if solver.is_file() else None
+    test_sha = cut.sha(driver) if driver.is_file() else None
+    solver_unchanged = binary_sha == first['binary_sha256']
+    passed = (wait['returncode'] == 0 and binary_sha and test_sha and graph() == previous['graph_after']
+              and solver_unchanged and test_sha not in (first['test_binary_sha256'], previous['test_binary_sha256']))
+    receipt = {
+        'state': 'terminal', 'passed': bool(passed), 'build': label, 'exit_code': wait['returncode'],
+        'base': BASE, 'baseline_build': BASE_LABEL, 'source_commit': plan['source_commit'],
+        'pins_verified': True, 'changed': changed, 'source_pins_sha256': cut.sha(manifest),
+        'production_diff_sha256': cut.sha(PATCH), 'graph_before': before, 'graph_after': graph(),
+        'binary': str(solver), 'binary_sha256': binary_sha, 'test_binary': str(driver),
+        'test_binary_sha256': test_sha, 'warnings': inherited['warnings'](out / 'build_outer.log'), 'wait': wait,
+        'test_driver_rebind': {
+            'reading': 'MEM_READINGS.txt RM-9', 'commit': TEST_REBIND_COMMIT, 'file': TEST_REBIND_FILE,
+            'diff_sha256': TEST_REBIND_DIFF_SHA, 'first_receipt': str(first_path),
+            'first_receipt_sha256': cut.sha(first_path), 'first_binary_sha256': first['binary_sha256'],
+            'first_test_binary_sha256': first['test_binary_sha256'], 'binary_unchanged': solver_unchanged},
+    }
+    cut.save(out / 'build_status.json', receipt)
+    print(f'MEM build{label} test driver rebind: passed={receipt["passed"]} exit={wait["returncode"]} '
+          f'binary={binary_sha} (unchanged: {solver_unchanged}) test={test_sha}', flush=True)
+    return receipt['passed']
 
 
 def check(label):
@@ -426,6 +526,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true', help='authenticate the inputs only; no build (needs BASE)')
     mode.add_argument('--self-check', action='store_true', help='dry, BASE-independent checks')
+    mode.add_argument('--rebind-test-driver', action='store_true', help='RM-9: rebuild on the test-only commit')
     args = parser.parse_args()
-    action = check if args.check else self_check if args.self_check else build
+    action = (check if args.check else self_check if args.self_check else
+              rebind_test_driver if args.rebind_test_driver else build)
     raise SystemExit(not action(args.label))
