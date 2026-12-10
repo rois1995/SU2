@@ -13,3 +13,8 @@ RM-10 addendum (12:20): the first restart stopped in PREFLIGHT: record_identity.
 build receipt finds no receipts of build 702, which holds only before any control of the build exists (the earlier
 restart at 10:48 had no sealed step1_scoped.json). Harness fix: the refusal sub-check is skipped when
 controls/build702/step1_scoped.json exists (a resumed chain); the rest of the self-check runs. Chain restarted again.
+RM-10 addendum 2 (12:29): the resumed prefix identity recomputed G2 / GQ identical=True, but a resumed check must
+reproduce its sealed record, and the record lists the MEM field set, which RM-10 extends. The sealed records of the
+prefix identity (passed) and the unchanged-path identity (failed, run 2) are kept as
+controls/build702/prefix_identity_before_RM10.json and no_identity_before_RM10.json; both checks are recomputed under
+RM-10 from the same runs (replay folders reused).

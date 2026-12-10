@@ -1,0 +1,1007 @@
+{
+ "build": 702,
+ "reference_build": 701,
+ "comparator": "SURF1A/compare_rows_strict.py --prefix with the N22 part C report fields and the MEM report fields (mem_rule.py, MEM_READINGS.txt RM-2) removed, plus the rank-0 mobility line",
+ "mem_fields": {
+  "NATIVE3D_OWNERSHIP_MEMORY": [
+   "max_exchange_work_bytes"
+  ],
+  "NATIVE3D_STORAGE": [
+   "native_peak_bytes"
+  ],
+  "NATIVE3D_PARTITION": [
+   "native_bytes"
+  ],
+  "NATIVE3D_DETAIL": [
+   "native_bound",
+   "tracked_calls"
+  ],
+  "NATIVE3D_STAGE": [
+   "collective_calls"
+  ],
+  "NATIVE3D": [
+   "tracked_calls",
+   "tracked_worker_calls",
+   "tracked_parent_calls"
+  ]
+ },
+ "clock_fields": 85,
+ "report_fields": [
+  "collective_calls",
+  "collective_seconds",
+  "election_calls",
+  "election_seconds",
+  "nested_tracked_collectives",
+  "nested_tracked_worker",
+  "tracked_calls",
+  "tracked_collective_call_seconds",
+  "tracked_collective_seconds",
+  "tracked_worker_calls",
+  "communication timer calls and *seconds"
+ ],
+ "gates": {
+  "G2": {
+   "identical": true,
+   "first_difference": null,
+   "ranks": {
+    "0": {
+     "rows": [
+      53,
+      53
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "1": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "2": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "3": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "4": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "5": {
+     "rows": [
+      35,
+      35
+     ],
+     "tail_report": [],
+     "differences": 0
+    }
+   },
+   "differences": 0,
+   "report_only": {
+    "0": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      33,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "5.9033890979999999",
+        "inclusive_call_seconds": "7.3526687339999999"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "7.3335975300000014",
+        "inclusive_call_seconds": "9.1854220320000053"
+       }
+      }
+     ]
+    },
+    "1": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "7.8603179719999998",
+        "inclusive_call_seconds": "9.3166573880000012"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "9.558505036999998",
+        "inclusive_call_seconds": "11.474751179"
+       }
+      }
+     ]
+    },
+    "2": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "8.7902830650000006",
+        "inclusive_call_seconds": "10.232571156000002"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "10.795683169999995",
+        "inclusive_call_seconds": "12.850131651999995"
+       }
+      }
+     ]
+    },
+    "3": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "6.401710050000001",
+        "inclusive_call_seconds": "7.8933767240000021"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "7.7603166629999993",
+        "inclusive_call_seconds": "9.6782564490000009"
+       }
+      }
+     ]
+    },
+    "4": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "13.860331072000001",
+        "inclusive_call_seconds": "15.27898648"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "15.920374041000004",
+        "inclusive_call_seconds": "17.869214048000007"
+       }
+      }
+     ]
+    },
+    "5": {
+     "rows_with_report_fields": 4,
+     "changed_rows": 4,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "7.4724361760000013",
+        "inclusive_call_seconds": "9.0567530140000017"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "8.8897279270000009",
+        "inclusive_call_seconds": "11.018759457000007"
+       }
+      }
+     ]
+    }
+   },
+   "mobility": {
+    "reference": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "candidate": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "other_ranks": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0
+    },
+    "cutoff_lines": [
+     308,
+     308
+    ],
+    "after_cutoff_report": [
+     0,
+     0
+    ],
+    "identical": true
+   },
+   "mem": {
+    "0": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "799371060",
+       "796682924",
+       278,
+       278
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2244161524",
+       "2247064636",
+       304,
+       304
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2244161524",
+       "2247064636",
+       308,
+       308
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    },
+    "1": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "797857428",
+       "795362004",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2361491332",
+       "2355537700",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2361491332",
+       "2355537700",
+       35,
+       35
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    },
+    "2": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "815041220",
+       "808225740",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2354877148",
+       "2352740732",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2354877148",
+       "2352740732",
+       35,
+       35
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    },
+    "3": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "798853228",
+       "796368412",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2304645292",
+       "2304889540",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2304645292",
+       "2304889540",
+       35,
+       35
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    },
+    "4": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "813375736",
+       "806809856",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2292512472",
+       "2292025080",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2292512472",
+       "2292025080",
+       35,
+       35
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    },
+    "5": {
+     "rows": [
+      6,
+      6
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "778403940",
+       "781395348",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2249525308",
+       "2250837324",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2249525308",
+       "2250837324",
+       35,
+       35
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 2
+     }
+    }
+   }
+  },
+  "GQ": {
+   "identical": true,
+   "first_difference": null,
+   "ranks": {
+    "0": {
+     "rows": [
+      514,
+      512
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK",
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "1": {
+     "rows": [
+      494,
+      493
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "2": {
+     "rows": [
+      494,
+      494
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "3": {
+     "rows": [
+      495,
+      493
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK",
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    },
+    "4": {
+     "rows": [
+      494,
+      494
+     ],
+     "tail_report": [],
+     "differences": 0
+    },
+    "5": {
+     "rows": [
+      496,
+      495
+     ],
+     "tail_report": [
+      "NATIVE3D_PRIVATE_WORK"
+     ],
+     "differences": 0
+    }
+   },
+   "differences": 0,
+   "report_only": {
+    "0": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      33,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "6.0711838639999964",
+        "inclusive_call_seconds": "7.5502279409999975"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.4769539630000024",
+        "inclusive_call_seconds": "7.9692920820000035"
+       }
+      }
+     ]
+    },
+    "1": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "7.9233771410000031",
+        "inclusive_call_seconds": "9.4037763250000026"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "8.1883841380000018",
+        "inclusive_call_seconds": "9.6873531610000008"
+       }
+      }
+     ]
+    },
+    "2": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "9.0833763549999968",
+        "inclusive_call_seconds": "10.587592728999999"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "9.5858549899999996",
+        "inclusive_call_seconds": "11.133042446999998"
+       }
+      }
+     ]
+    },
+    "3": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "6.5791065239999993",
+        "inclusive_call_seconds": "8.1150248539999996"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "6.6151210720000009",
+        "inclusive_call_seconds": "8.1592559050000002"
+       }
+      }
+     ]
+    },
+    "4": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "13.923006409000001",
+        "inclusive_call_seconds": "15.386060569"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "14.307671884999996",
+        "inclusive_call_seconds": "15.781508562999997"
+       }
+      }
+     ]
+    },
+    "5": {
+     "rows_with_report_fields": 96,
+     "changed_rows": 95,
+     "first_changed": [
+      15,
+      {
+       "reference": {
+        "calls": "259",
+        "exclusive_seconds": "7.2301898120000025",
+        "inclusive_call_seconds": "8.8419478150000028"
+       },
+       "candidate": {
+        "calls": "259",
+        "exclusive_seconds": "7.7571192859999991",
+        "inclusive_call_seconds": "9.3477367730000012"
+       }
+      }
+     ]
+    }
+   },
+   "mobility": {
+    "reference": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "candidate": [
+     "Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600"
+    ],
+    "other_ranks": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0
+    },
+    "cutoff_lines": [
+     767,
+     767
+    ],
+    "after_cutoff_report": [
+     0,
+     0
+    ],
+    "identical": true
+   },
+   "mem": {
+    "0": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "799371060",
+       "796682924",
+       278,
+       278
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2244161524",
+       "2247064636",
+       304,
+       304
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2244161524",
+       "2247064636",
+       308,
+       308
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5001595624",
+       "4914866648",
+       695,
+       695
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5001595624",
+       "4914866648",
+       705,
+       705
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    },
+    "1": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "797857428",
+       "795362004",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2361491332",
+       "2355537700",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2361491332",
+       "2355537700",
+       35,
+       35
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5027631460",
+       "4940408692",
+       421,
+       421
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5027631460",
+       "4940408692",
+       431,
+       431
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    },
+    "2": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "815041220",
+       "808225740",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2354877148",
+       "2352740732",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2354877148",
+       "2352740732",
+       35,
+       35
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5207256096",
+       "5113986040",
+       421,
+       421
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5207256096",
+       "5113986040",
+       431,
+       431
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    },
+    "3": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "798853228",
+       "796368412",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2304645292",
+       "2304889540",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2304645292",
+       "2304889540",
+       35,
+       35
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5145970208",
+       "5052598960",
+       421,
+       421
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5145970208",
+       "5052598960",
+       431,
+       431
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    },
+    "4": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "813375736",
+       "806809856",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2292512472",
+       "2292025080",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2292512472",
+       "2292025080",
+       35,
+       35
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5223621672",
+       "5127728632",
+       421,
+       421
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5223621672",
+       "5127728632",
+       431,
+       431
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    },
+    "5": {
+     "rows": [
+      93,
+      93
+     ],
+     "changed": [
+      [
+       "NATIVE3D_PARTITION",
+       "native_bytes",
+       "778403940",
+       "781395348",
+       5,
+       5
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2249525308",
+       "2250837324",
+       31,
+       31
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "2249525308",
+       "2250837324",
+       35,
+       35
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5258117680",
+       "5161391704",
+       422,
+       422
+      ],
+      [
+       "NATIVE3D_OWNERSHIP_MEMORY",
+       "max_exchange_work_bytes",
+       "5258117680",
+       "5161391704",
+       432,
+       432
+      ]
+     ],
+     "by_field": {
+      "NATIVE3D_PARTITION.native_bytes": 1,
+      "NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes": 4
+     }
+    }
+   }
+  }
+ },
+ "pins": {
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.0/stdout": "1877f959a68815f2a6ba577fc4f1fb30d1050db2d6c8e5a408864ad61628cc65",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.1/stdout": "457ed9149076890bd713f63c26e754600dc3c169681994541f13ec53b87bc46b",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.2/stdout": "e3b8149b4b1ad8c4cfec3f2574ab78b28fec98feeaacdefbc207b58e38c6f8d7",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.3/stdout": "0214aba854fc19cd8e3b61b4c933599cf4e7c25f393158dbcdb2f1c2f3bb9e60",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.4/stdout": "fdc919ce4eade096d9c0ca613fea217791751d275f569d72fa0550a7a7724b88",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/attempt1/cases/G2/rank_output/1/rank.5/stdout": "7f2053549cc7c5ac5b6d1bcef10b7f371d36a00f8bc550a04929ca10eef82a92",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/G2/case_summary.json": "f1b4cd0acea7738f07272b92f54e96da0addf19c874d518618017bbc60616c73",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.0/stdout": "c0db57bcf8e67cfa513b328cc544ef1a68227ab1c62cb67dae375f6873477463",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.1/stdout": "eba4fc82da1c0ce8f7fc0fd420a0ed51ecf123b6739e01f44436b819dc61d469",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.2/stdout": "84025eba51ca1bb642ff2870aca81c44ab5a5509208d68203b79f64855740b24",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.3/stdout": "1bd238ae4011bd95632aee168e8e31a3b34be5865ded9b7d9065b1804a8d009f",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.4/stdout": "420306d3b464d7032f38de71af362c3ba93706e588e2a4ad19b473a0dbbe214f",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/attempt1/cases/G2/rank_output/1/rank.5/stdout": "59b99a8808aa1d1995cc66fe636982e9343535507492f7a4710ebfed5081274a",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/G2/case_summary.json": "f1211200887617a6df706593b940b2ddb8ad63a4e344ab0e1af12dde8b26f62b",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.0/stdout": "2cab7cf52671cf226988cb258f1f8e2c2d4d4d29d8c28f5efd7d0bbb4bbb115c",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.1/stdout": "a9c62e60bb9c38a69f9a7fef7273fa3b2a0b1683506a443396227d436f36377a",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.2/stdout": "67cb3f6db8b658e503ab9186ffa4aaaa36a57afa096b67f5bea2ad90b960c81e",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.3/stdout": "acd21093dca5d0b9002e4bc33733d0051cc669f2cd0c62576613f7a83910e7ee",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.4/stdout": "fa8235ff19d084f38ef1200bd150ef603f0baccdd06fad27a315881163feb879",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/attempt1/cases/GQ/rank_output/1/rank.5/stdout": "9ff45d1a38d3163248f2c9ebbc0b8dc67008d56386560f01136323ec4be5568c",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/GQ/case_summary.json": "97d0fc687f2bba93daf6c2e2d3904e59729310fb1f2372c928ff022606fce59b",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.0/stdout": "6656da4fe05df5737e179c077433599997ea1c490083bef81f629bb253c16275",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.1/stdout": "53086a19e281801e4240ea055bfc6bdc7be7ca1373c121f048f39351854491f4",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.2/stdout": "3e7ef98f83cd1c451268941ef49ffdfd7970b93a6c5d87e7e37a0cc1b06f29d1",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.3/stdout": "907b333c06004c1b092ec6296e0f8649c8e81744a1f8c5f68b118a5ef590db4c",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.4/stdout": "9f91e769fcf5dc2b8298d8f20cc5dbc469d894ff3bbde25bb2e295902c0353d5",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/attempt1/cases/GQ/rank_output/1/rank.5/stdout": "378b68fd7d396b24ef967d420ec879cf1cd4034cb1835229ee7fd95d41536fdc",
+  "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702/GQ/case_summary.json": "6d7647212d944b0c78bc5f77a1c20aca6368b32f79cee597d6e8fb03d7debb3f"
+ },
+ "passed": true
+}
