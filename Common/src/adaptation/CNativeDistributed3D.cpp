@@ -37,6 +37,9 @@ std::array<Id, 4> Nodes(const OwnedCell& row) {
   std::sort(result.begin(), result.end());
   return result;
 }
+/*! The cell of one input row: Prepare reads vectors of cells, Build reads the owned map in place (MEM1). */
+const OwnedCell& RowOf(const OwnedCell& row) { return row; }
+const OwnedCell& RowOf(const Owned::value_type& row) { return row.second; }
 void Validate(const OwnedCell& row) {
   const auto ids = Nodes(row);
   if (std::adjacent_find(ids.begin(), ids.end()) != ids.end())
@@ -164,13 +167,31 @@ std::vector<char> Directory::Snapshot() const {
     for (auto row : star.second) stream(row.second);
   return bytes;
 }
+void Directory::PackEntries(const OwnedCell& row, bool erase, std::vector<std::vector<Entry>>& to) const {
+  // One identity entry routed by the cell ID and one vertex entry per node routed by the node ID.
+  Validate(row);
+  const auto nodes = Nodes(row);
+  Entry entry{row.cell.id, true, {row.cell.id, row.version, world.rank}, nodes, {}, erase};
+  to[Rendezvous({true, row.cell.id})].push_back(entry);
+  entry.identity = false;
+  for (auto node : row.cell.v) {
+    entry.key = node.id;
+    entry.point = node.p;
+    to[Rendezvous({false, node.id})].push_back(entry);
+  }
+}
 Directory::Prepared Directory::Prepare(const std::vector<OwnedCell>& removed, const std::vector<OwnedCell>& added,
                                       size_t ceiling, size_t baseline) {
+  return PrepareRows(removed, added, transfer_memory::Bytes(added), ceiling, baseline, false);
+}
+template <class Rows>
+Directory::Prepared Directory::PrepareRows(const std::vector<OwnedCell>& removed, const Rows& added, size_t added_bytes,
+                                          size_t ceiling, size_t baseline, bool bounded) {
   Prepared result;
   CLocalFailure failure;
   std::vector<std::vector<Entry>> to;
   const auto input_bytes = transfer_memory::Add(baseline, ResidentBytes(), transfer_memory::Bytes(removed),
-      transfer_memory::Bytes(added), transfer_memory::Mul(world.size, sizeof(std::vector<Entry>)));
+      added_bytes, transfer_memory::Mul(world.size, sizeof(std::vector<Entry>)));
   auto peak = transfer_memory::Add(input_bytes, transfer_memory::GrowthBound(
       transfer_memory::Mul(5, transfer_memory::Add(removed.size(), added.size())), sizeof(Entry)));
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, peak);
@@ -178,25 +199,18 @@ Directory::Prepared Directory::Prepare(const std::vector<OwnedCell>& removed, co
   if (!Vote(failure, result.reason)) return result;
   try {
     to.resize(world.size);
-    for (bool erase : {true, false})
-      for (const auto& row : erase ? removed : added) {
-        Validate(row);
-        const auto nodes = Nodes(row);
-        Entry entry{row.cell.id, true, {row.cell.id, row.version, world.rank}, nodes, {}, erase};
-        to[Rendezvous({true, row.cell.id})].push_back(entry);
-        entry.identity = false;
-        for (auto node : row.cell.v) {
-          entry.key = node.id;
-          entry.point = node.p;
-          to[Rendezvous({false, node.id})].push_back(entry);
-        }
-      }
+    for (const auto& row : removed) PackEntries(row, true, to);
+    for (const auto& row : added) PackEntries(RowOf(row), false, to);
   } catch (const std::exception& e) { failure.Set(2, 0, e.what()); }
   if (!Vote(failure, result.reason)) return result;
   bool admitted = false;
-  const auto records = world.exchange(to, &admitted, ceiling, input_bytes);
+  const auto records = bounded ? world.exchange_bounded(to, &admitted, ceiling, input_bytes)
+                               : world.exchange(to, &admitted, ceiling, input_bytes);
   if (!admitted) failure.Set(3, 0, "Native 3D directory transport exceeds budget.");
-  const auto changed_peak = transfer_memory::Add(input_bytes, transfer_memory::Bytes(to),
+  // MEM1: the outgoing entries are dead after the exchange; their bytes stay in the models below.
+  const auto to_bytes = transfer_memory::Bytes(to);
+  std::vector<std::vector<Entry>>().swap(to);
+  const auto changed_peak = transfer_memory::Add(input_bytes, to_bytes,
       transfer_memory::Bytes(records), MapBytes<std::set<Key>>(records.size()), MapBytes<Stars>(records.size()),construction_pass?MapBytes<std::set<Id>>(records.size()):0);
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, changed_peak);
   if (changed_peak == SIZE_MAX || changed_peak > ceiling) failure.Set(3, 0, "Native 3D changed-key staging exceeds budget.");
@@ -209,7 +223,7 @@ Directory::Prepared Directory::Prepare(const std::vector<OwnedCell>& removed, co
       const auto old = stars.find(key);
       if (old != stars.end()) copied = transfer_memory::Add(copied, MapBytes<Star>(old->second.size()));
     }
-    peak = transfer_memory::Add(input_bytes, transfer_memory::Bytes(to), transfer_memory::Bytes(records),
+    peak = transfer_memory::Add(input_bytes, to_bytes, transfer_memory::Bytes(records),
         MapBytes<decltype(changed)>(changed.size()), MapBytes<Stars>(changed.size()), copied,
         MapBytes<Star>(records.size()),construction_pass?MapBytes<std::set<Id>>(records.size()):0);
     stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, peak);
@@ -615,23 +629,20 @@ bool Directory::Build(const Owned& owned, std::string& reason, size_t ceiling, s
   if((mode_low&1u)!=(mode_high&1u))failure.Set(1,0,"Native 3D change-notification mode differs across workers.");
   if((mode_low&2u)!=(mode_high&2u))failure.Set(1,0,"Native 3D boundary parameter mode differs across workers.");
   if(parameters){parameter_geometry=&parameters->Geometry();parameter_geometry_bytes=transfer_memory::Add(parameters->Geometry().ResidentBytes(),parameters->Geometry().Reference().ResidentBytes());}
-  std::vector<OwnedCell> added;
+  // MEM1: the owned map is read in place (no copy of every cell) and the entries travel in bounded rounds. The byte
+  // models still count the former copy (`copied`), so the admissions and the printed peaks are unchanged.
+  const auto copied = transfer_memory::Mul(owned.size(), sizeof(OwnedCell));
   const auto baseline = transfer_memory::Add(caller_bytes,ParameterBytes(), MapBytes<Owned>(owned.size()));
-  const auto initial_peak = transfer_memory::Add(baseline, ResidentBytes(), transfer_memory::Mul(owned.size(), sizeof(OwnedCell)));
+  const auto initial_peak = transfer_memory::Add(baseline, ResidentBytes(), copied);
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, initial_peak);
   if (initial_peak == SIZE_MAX || initial_peak > ceiling)
     failure.Set(3, 0, "Native 3D initial ownership exceeds directory budget.");
   if (!Vote(failure, reason)) { ++stats.rejected; return false; }
-  try {
-    added.reserve(owned.size());
-    for (const auto& row : owned) {
-      if (row.first != row.second.cell.id) throw std::runtime_error("Native 3D owned map key mismatch.");
-      added.push_back(row.second);
-    }
-  } catch (const std::exception& e) { failure.Set(2, 0, e.what()); }
+  for (const auto& row : owned)
+    if (row.first != row.second.cell.id) failure.Set(2, 0, "Native 3D owned map key mismatch.");
   if (!Vote(failure, reason)) { ++stats.rejected; return false; }
   if(parameters && !AgreeParameters(reason,ceiling,baseline)){++stats.rejected;return false;}
-  auto prepared = Prepare({}, added, ceiling, baseline);
+  auto prepared = PrepareRows({}, owned, copied, ceiling, baseline, true);
   reason = prepared.reason;
   if (!prepared.valid) { ++stats.rejected; return false; }
   Commit(std::move(prepared));

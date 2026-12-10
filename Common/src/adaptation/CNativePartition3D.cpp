@@ -86,6 +86,19 @@ int Parity(Face f) {
   return inversions % 2 ? -1 : 1;
 }
 size_t MapBytes(size_t n) { return transfer_memory::Mul(n, sizeof(Owned::value_type) + 4 * sizeof(void*)); }
+/*! Frees a container's storage now: MEM1 releases dead buffers before the next large allocation. The byte models
+ *  keep counting them (they were sized before the release), so every admission is unchanged. */
+template <class T> void Release(T& container) { T().swap(container); }
+/*! One exchange of the partition: the bounded-round variant (MEM1, ownership exchange) or the original one. */
+template <class T>
+std::vector<T> PartitionExchange(World& world, bool bounded, const std::vector<std::vector<T>>& to, bool* admitted,
+                                 size_t ceiling, size_t baseline) {
+  return bounded ? world.exchange_bounded(to, admitted, ceiling, baseline)
+                 : world.exchange(to, admitted, ceiling, baseline);
+}
+bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounded, const std::vector<uint32_t>& weights,
+                    int parts, PartitionStats& stats, std::string& reason, size_t ceiling, size_t caller_bytes,
+                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights);
 }  // namespace
 bool VertexStarSizes(World& world,const Owned& input,std::map<Id,uint64_t>& output,std::string& reason,
                      size_t ceiling,size_t caller_bytes,size_t* maximum_bytes) {
@@ -154,6 +167,26 @@ bool VertexStarSizes(World& world,const Owned& input,std::map<Id,uint64_t>& outp
 bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weights, int parts, PartitionStats& stats,
                  std::string& reason, size_t ceiling, size_t caller_bytes, const std::vector<uint32_t>& geometry_weights,
                  const std::vector<uint32_t>& quality_debt_weights) {
+  Owned output;
+  if (!PartitionCells(world, input, output, false, weights, parts, stats, reason, ceiling, caller_bytes,
+                      geometry_weights, quality_debt_weights))
+    return false;
+  input.swap(output);  // No allocation follows the common publication vote.
+  return true;
+}
+bool RepartitionInto(World& world, const Owned& input, Owned& output, const std::vector<uint32_t>& weights, int parts,
+                     PartitionStats& stats, std::string& reason, size_t ceiling, size_t caller_bytes,
+                     const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights) {
+  output.clear();
+  return PartitionCells(world, input, output, true, weights, parts, stats, reason, ceiling, caller_bytes,
+                        geometry_weights, quality_debt_weights);
+}
+namespace {
+/*! The shared body of Repartition and RepartitionInto. input is never changed; on success output holds this rank's
+ *  new cells. `bounded` selects the bounded-round exchanges for the dual graph and the cell migration. */
+bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounded, const std::vector<uint32_t>& weights,
+                    int parts, PartitionStats& stats, std::string& reason, size_t ceiling, size_t caller_bytes,
+                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights) {
   const double started = world.seconds();
   stats = {};
   struct Envelope {
@@ -228,15 +261,21 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
   if (total_cells < uint64_t(parts) || total_cells > index_max / 4 || total_work > index_max || total_geometry > index_max || total_quality_debt > index_max)
     failure.Set(1, 0, "Native 3D working graph cell/weight range is not representable.");
   if (!vote()) return graph_failure();
-  Directory directory(world);
-  const double directory_started = world.seconds();
-  if (!directory.Build(input, reason, ceiling, baseline)) {
+  // The directory only certifies the input (identities, shared coordinates); nothing reads it afterwards, so it is
+  // released right after its build (MEM1). The model keeps its resident bytes.
+  size_t directory_bytes = 0;
+  {
+    Directory directory(world);
+    const double directory_started = world.seconds();
+    if (!directory.Build(input, reason, ceiling, baseline)) {
+      stats.directory_seconds = world.seconds() - directory_started;
+      return graph_failure();
+    }
     stats.directory_seconds = world.seconds() - directory_started;
-    return graph_failure();
+    stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, directory.Statistics().maximum_work_bytes);
+    directory_bytes = directory.ResidentBytes();
   }
-  stats.directory_seconds = world.seconds() - directory_started;
-  stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, directory.Statistics().maximum_work_bytes);
-  const size_t retained = transfer_memory::Add(baseline, directory.ResidentBytes());
+  const size_t retained = transfer_memory::Add(baseline, directory_bytes);
   const auto prefix = std::accumulate(stats.cells_before.begin(), stats.cells_before.begin() + world.rank, uint64_t(0));
   std::vector<std::vector<DualFace>> to;
   std::vector<int> colors;
@@ -258,12 +297,13 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
   } catch (const std::exception& e) { failure.Set(2, 0, e.what()); }
   if (!vote()) return graph_failure();
   bool admitted = true;
-  auto faces = world.exchange(to, &admitted, ceiling, retained);
+  auto faces = PartitionExchange(world, bounded, to, &admitted, ceiling, retained);
   if (!admitted) { failure.Set(3,0,"Native 3D dual-face exchange exceeds storage budget."); vote(); return graph_failure(); }
   stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, world.max_exchange_work_bytes);
   std::sort(faces.begin(), faces.end(), [](const auto& a, const auto& b) { return std::tie(a.face,a.global) < std::tie(b.face,b.global); });
   std::vector<std::vector<Neighbor>> replies;
   size_t face_bytes = transfer_memory::Add(retained, transfer_memory::Bytes(to), transfer_memory::Bytes(faces));
+  Release(to);
   if (!admit(transfer_memory::Add(face_bytes, transfer_memory::Mul(world.size, sizeof(std::vector<Neighbor>)),
       transfer_memory::GrowthBound(faces.size(), sizeof(Neighbor))))) return graph_failure();
   try {
@@ -283,11 +323,13 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
     }
   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
   if (!vote()) return graph_failure();
-  auto neighbors = world.exchange(replies, &admitted, ceiling, face_bytes);
+  Release(faces);
+  auto neighbors = PartitionExchange(world, bounded, replies, &admitted, ceiling, face_bytes);
   if (!admitted) { failure.Set(3,0,"Native 3D dual-neighbor exchange exceeds storage budget."); vote(); return graph_failure(); }
   std::sort(neighbors.begin(), neighbors.end(), [](const auto& a, const auto& b) { return std::tie(a.local,a.global)<std::tie(b.local,b.global); });
   const size_t graph_bytes = transfer_memory::Add(face_bytes, transfer_memory::Bytes(replies), transfer_memory::Bytes(neighbors),
       transfer_memory::Mul(transfer_memory::Add(transfer_memory::Mul(7+constraints, input.size()), 1), sizeof(GraphIndex)));
+  Release(replies);
   if (!admit(graph_bytes)) return graph_failure();
   std::vector<GraphIndex> xadj, adjacency, vwgt, part;
   try {
@@ -303,6 +345,7 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
   if (!vote()) return graph_failure();
   stats.graph_arcs = CPassiveComm::Allreduce(uint64_t(neighbors.size()), CPassiveComm::Op::SUM, world.comm);
+  Release(neighbors);
   stats.graph_seconds = world.seconds() - graph_started;
   const double partition_started = world.seconds();
   if (parts > 1) {
@@ -348,6 +391,7 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
   }
   stats.partition_seconds=world.seconds()-partition_started;
   if (!vote()) return finish(false);
+  Release(xadj); Release(adjacency); Release(vwgt); Release(part);  // colors holds the destinations
   const double migration_started=world.seconds();
   auto migration_failure=[&]() { stats.migration_seconds=world.seconds()-migration_started; return finish(false); };
   std::vector<std::vector<WeightedCell>> send;
@@ -363,9 +407,10 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
     }
   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
   if (!vote()) return migration_failure();
-  auto received=world.exchange(send,&admitted,ceiling,graph_bytes);
+  auto received=PartitionExchange(world,bounded,send,&admitted,ceiling,graph_bytes);
   if (!admitted) { failure.Set(3,0,"Native 3D partition migration exceeds storage budget."); vote(); return migration_failure(); }
   const size_t staging=transfer_memory::Add(graph_bytes,transfer_memory::Bytes(send),transfer_memory::Bytes(received),MapBytes(received.size()));
+  Release(send);
   if (!admit(staging)) return migration_failure();
   Owned replacement;uint64_t received_work=0,received_geometry=0,received_quality_debt=0;
   try {
@@ -378,6 +423,7 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
     }
   } catch (const std::exception& e) { failure.Set(2,0,e.what()); }
   if (!vote()) return migration_failure();
+  Release(received);  // its cells were moved into replacement
   if (!loads(replacement.size(),received_work,received_geometry,received_quality_debt,stats.cells_after,stats.work_after,
              stats.geometry_after,stats.quality_debt_after,staging)) return migration_failure();
   if (std::accumulate(stats.cells_after.begin(),stats.cells_after.end(),uint64_t(0))!=total_cells ||
@@ -387,8 +433,9 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
     failure.Set(1,0,"Native 3D partition changed total cells/work.");
   if (!vote()) return migration_failure();
   stats.moved_cells=CPassiveComm::Allreduce(moved,CPassiveComm::Op::SUM,world.comm);
-  input.swap(replacement);stats.destinations.swap(colors);  // No allocation follows the common publication vote.
+  output.swap(replacement);stats.destinations.swap(colors);  // No allocation follows the common publication vote.
   stats.migration_seconds=world.seconds()-migration_started;
   return finish(true);
 }
+}  // namespace
 }  // namespace SU2Native3D

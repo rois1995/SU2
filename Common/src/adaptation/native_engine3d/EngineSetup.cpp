@@ -196,7 +196,12 @@ void EngineSetup::PopulateInitialStateAndBuildIndexes(EngineContext& context, bo
   if (ready) try {
       field_identity = std::make_shared<const FrozenMetricIdentity>(
           surface_target ? FrozenMetricIdentity::Scope::SurfacePlanning : FrozenMetricIdentity::Scope::FullTarget);
-      working = accepted;
+      // MEM3: a handed-over input map becomes the working map without a copy (the same rows in the same order);
+      // the byte models keep counting both maps (accepted_bytes was fixed before this point).
+      if (context.handover.accepted)
+        working.swap(*context.handover.accepted);
+      else
+        working = accepted;
       stats.maximum_owned = working.size();
       if (coarsening || bidirectional) result.collapses.reserve(std::min<uint64_t>(stats.work_limit, 4096));
       if (!coarsening && !repairing) result.splits.reserve(std::min<uint64_t>(stats.work_limit, 4096));

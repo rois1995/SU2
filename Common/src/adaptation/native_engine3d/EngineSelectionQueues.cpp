@@ -793,7 +793,7 @@ void Selection::CollectRepairStar(const Owned& working, const RepairFeature& key
   const auto count = key.first;
   const auto& feature = key.second;
   if (count < 1 || count > 3) throw std::logic_error("Invalid native repair feature.");
-  const std::set<Id>* seed = nullptr;
+  const CellStar* seed = nullptr;
   for (unsigned i = 0; i < count; ++i) {
     const auto found = census.vertex_cells.find(feature[i]);
     if (found == census.vertex_cells.end()) return;

@@ -233,6 +233,14 @@ struct EngineRun {
     return SeedAndRun(setup_finish);
   }
 
+  // MEM3: a handed-over stage donor snapshot has no reader after setup and the region stage (the metric source
+  // holds its own frozen donor table). Only a stage observer can still see it, so it stays when one is installed.
+  // The byte models use context.original_bytes, fixed at entry, so every admission and printed row is unchanged.
+  void ReleaseStageSource() {
+    auto* original = context.handover.original;
+    if (original && !*context.control.observe_stage) std::vector<DonorCell>().swap(*original);
+  }
+
   // Keeps the ownership state through seeding and rounds.
   template <class SetupFinish>
   EngineResult SeedAndRun(SetupFinish& setup_finish) {
@@ -244,6 +252,7 @@ struct EngineRun {
     auto& ready = *context.control.ready;
     auto& world = context.world;
     auto& surface_target = context.surface_target;
+    ReleaseStageSource();
     if (context.options.timings && context.bidirectional && !surface_target &&
         SU2NativeLocal3D::FP3Probe() == SU2NativeLocal3D::CollapseProbe::Engine)
       selection.collapse_probe.emplace();

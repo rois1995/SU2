@@ -4993,6 +4993,63 @@ TEST_CASE("Metric adaptation resolves opposing length demands before shape censu
   }
 }
 
+// MEM3: AdaptMetricHandover takes the input map as the working map and releases the stage snapshot after setup.
+// Same fixture as the bidirectional length test above (boxes and fans owned by up to three ranks), so the forced
+// ownership exchange migrates cells and census rows. Every result must equal the copied-input AdaptMetric result.
+TEST_CASE("Handed-over engine inputs give the copied-input result", "[NativeEngineHandover3D]") {
+  const bool migrate=GENERATE(false,true);
+  const bool observed=GENERATE(false,true);
+  World world; Fixture fixture; Owned input;
+  auto append=[&](Fixture piece,Id offset,double shift,int owner) {
+    for(auto& c:piece.patch.cells){c.id+=offset;for(auto& n:c.v){n.id+=offset;n.p.x+=shift;}}
+    for(auto& f:piece.patch.surface){f.facet+=offset;for(auto& id:f.v)id+=offset;}
+    for(auto& f:piece.facets){f.id+=offset;for(auto& n:f.v){n.id+=offset;n.p.x+=shift;}}
+    if(owner==world.rank)for(const auto& row:Rows(piece.patch))input.emplace(row.cell.id,row);
+    fixture.patch.cells.insert(fixture.patch.cells.end(),piece.patch.cells.begin(),piece.patch.cells.end());
+    fixture.patch.surface.insert(fixture.patch.surface.end(),piece.patch.surface.begin(),piece.patch.surface.end());
+    fixture.facets.insert(fixture.facets.end(),piece.facets.begin(),piece.facets.end());
+  };
+  auto fan=Box();fan.patch.cells.clear();const Node center{8,{.5,.5,.5}};
+  for(const auto& f:fan.facets){Cell c{fan.patch.cells.size(),{center,f.v[0],f.v[1],f.v[2]}};
+    if(Orientation(c.v[0].p,c.v[1].p,c.v[2].p,c.v[3].p)<0)std::swap(c.v[2],c.v[3]);
+    fan.patch.cells.push_back(c);}
+  auto second_fan=fan;append(Box(),100,0,0);append(std::move(fan),1000,3,world.size>1?1:0);
+  append(std::move(second_fan),2000,6,world.size>2?2:world.size>1?1:0);
+  const PlanarReference geometry(fixture.facets);
+  auto source=Uniform(input,Tensor{});
+  for(auto& donor:source)for(auto& metric:donor.sensor)
+    metric=donor.cell.id<1000?Tensor{4,0,0,4,0,4}:Tensor{.25,0,0,.25,0,.25};
+  EngineOptions options;options.maximum_work=4096;options.stagnation_window=1;
+  options.phase_ownership=migrate?PhaseOwnership::DiagnosticAlways:PhaseOwnership::Disabled;
+  // With a stage observer the snapshot stays readable at every stage: record the smallest size it showed.
+  size_t smallest=SIZE_MAX;
+  if(observed) {
+    options.stage_observer_bytes=size_t(1)<<20;
+    options.stage_observer=[&](const StageProgressView& view){smallest=std::min(smallest,view.original.size());};
+  }
+  // Both runs read copies of the source: a copy has no push_back slack, and the byte models count its capacity.
+  const auto copied_source=source;
+  const auto copied=AdaptMetric(world,input,copied_source,geometry,{},options);INFO(copied.reason);
+  const auto copied_smallest=smallest;smallest=SIZE_MAX;
+  World other;  // a fresh communicator: its running exchange maxima start as those of `world` did
+  Owned handed=input;auto handed_source=source;
+  const auto handover=AdaptMetricHandover(other,handed,handed_source,geometry,{},options);INFO(handover.reason);
+  REQUIRE(copied.valid);
+  CHECK(handover.valid==copied.valid);CHECK(handover.reason==copied.reason);
+  CHECK(Bytes(handover.cells)==Bytes(copied.cells));
+  CHECK(handover.stats.rounds==copied.stats.rounds);CHECK(handover.stats.accepted==copied.stats.accepted);
+  CHECK(handover.stats.attempted==copied.stats.attempted);CHECK(handover.stats.global_work==copied.stats.global_work);
+  CHECK(handover.stats.ownership_changes==copied.stats.ownership_changes);
+  CHECK(handover.stats.ownership_moved_cells==copied.stats.ownership_moved_cells);
+  CHECK(handover.stats.maximum_work_bytes==copied.stats.maximum_work_bytes);  // the byte models are unchanged
+  CHECK(handed.empty());
+  if(observed) {
+    CHECK(copied_smallest==source.size());CHECK(smallest==source.size());CHECK(handed_source.size()==source.size());
+  } else
+    CHECK(handed_source.empty());
+  if(migrate && world.size>1)CHECK(world.sum(copied.stats.ownership_moved_cells)>0);
+}
+
 TEST_CASE("Phase ownership preserves a complete census without a subsequent edit", "[NativePhaseOwnership3D]") {
   World world;const auto fixture=Box();const PlanarReference geometry(fixture.facets);
   const auto input=Partition(Rows(fixture.patch),world);const auto saved=Bytes(input);

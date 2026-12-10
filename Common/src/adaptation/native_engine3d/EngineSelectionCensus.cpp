@@ -1,5 +1,11 @@
 // Manages versioned cell and edge certificates, completeness and debt.
 
+// MEM3: the vertex stars keep the byte model of their former std::map<Id, std::set<Id>> layout (one map node per
+// vertex here, one set node per link in Bytes), so every admission and printed byte row is unchanged.
+size_t FormerStarMapBytes(size_t vertices) {
+  return transfer_memory::Mul(vertices, sizeof(std::pair<const Id, std::set<Id>>) + 4 * sizeof(void*));
+}
+
 // Accounts for every live census and queue allocation admitted by the engine.
 size_t Selection::Bytes() const {
   return transfer_memory::Add(
@@ -8,7 +14,7 @@ size_t Selection::Bytes() const {
       MapBytes(queues.repair_users), MapBytes(queues.repair_queue), MapBytes(queues.repair_cell_severity),
       MapBytes(queues.repair_severity), MapBytes(queues.repair_severity_queue), MapBytes(queues.repair_zero),
       queues.repair_bytes, MapBytes(queues.geometry_queue), MapBytes(queues.geometry_split_priorities),
-      MapBytes(census.vertex_cells), MapBytes(queues.blocked_edges),
+      FormerStarMapBytes(census.vertex_cells.size()), MapBytes(queues.blocked_edges),
       transfer_memory::Mul(transfer_memory::Add(census.vertex_links, queues.blocked_links),
                            sizeof(Id) + 4 * sizeof(void*)));
 }

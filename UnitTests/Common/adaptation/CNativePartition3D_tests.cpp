@@ -394,3 +394,29 @@ TEST_CASE("Generation edge progress deduplicates replicas without publication", 
   samples[0].length=std::numeric_limits<double>::infinity();
   CHECK_FALSE(MeasureGenerationProgress(world,samples,unchanged,reason));CHECK(unchanged.unique_edges==77);
 }
+TEST_CASE("MEM1 RepartitionInto keeps its input and equals Repartition", "[NativeDistributed3D][NativePartition3D][NativeBoundedExchange]") {
+  World world;const auto all=Grid(4);
+  for(int layout:{0,1,2}) {
+    const auto input=Layout(all,world,layout);std::vector<uint32_t> weights,geometry;
+    for(auto r:input) {weights.push_back(Prescribed(r.second));geometry.push_back(Centroid(r.second.cell).y<.5 ? 8 : 0);}
+    // Reference: the in-place partition of a copy.
+    auto in_place=input;PartitionStats expected;std::string reason;
+    REQUIRE(Repartition(world,in_place,weights,world.size,expected,reason,SIZE_MAX,0,geometry));
+    // MEM1: the same partition into a separate map; the input stays as it was.
+    Owned output{{1,OwnedCell{}}};PartitionStats stats;
+    REQUIRE(RepartitionInto(world,input,output,weights,world.size,stats,reason,SIZE_MAX,0,geometry));
+    CHECK(reason.empty());
+    CHECK(Bytes(input)==Bytes(Layout(all,world,layout)));
+    CHECK(Bytes(output)==Bytes(in_place));
+    CHECK(stats.destinations==expected.destinations);
+    CHECK(stats.moved_cells==expected.moved_cells);CHECK(stats.edgecut==expected.edgecut);
+    CHECK(stats.graph_arcs==expected.graph_arcs);
+    CHECK(stats.cells_before==expected.cells_before);CHECK(stats.cells_after==expected.cells_after);
+    CHECK(stats.work_before==expected.work_before);CHECK(stats.work_after==expected.work_after);
+    CHECK(stats.geometry_before==expected.geometry_before);CHECK(stats.geometry_after==expected.geometry_after);
+    // A refusal leaves the input unchanged and the output empty.
+    Owned refused{{1,OwnedCell{}}};PartitionStats rejected;
+    CHECK_FALSE(RepartitionInto(world,input,refused,weights,world.size,rejected,reason,world.rank==0?1:SIZE_MAX,0,geometry));
+    CHECK_FALSE(reason.empty());CHECK(refused.empty());CHECK(Bytes(input)==Bytes(Layout(all,world,layout)));
+  }
+}

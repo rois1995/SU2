@@ -15,6 +15,11 @@
 
 
 struct EngineSetup;
+// MEM3: caller objects that AdaptMetricHandover hands to the engine; both null when the caller keeps its inputs.
+struct EngineHandover {
+  Owned* accepted = nullptr;                   // becomes the working map at setup, without a copy
+  std::vector<DonorCell>* original = nullptr;  // released after its last reader (EngineRun::ReleaseStageSource)
+};
 struct EngineContext {
   EngineSetup& setup;
   World& world;
@@ -26,6 +31,9 @@ struct EngineContext {
   MetricChange& intent;
   bool& bidirectional;
   BoundaryMetric& surface_target;
+  EngineHandover handover;
+  // Modelled bytes of `original`, fixed at entry: the byte models keep them after a handed-over snapshot is released.
+  const size_t original_bytes;
   EngineControl control;
   EngineCensus census;
   EngineQueues queues;
@@ -34,7 +42,7 @@ struct EngineContext {
   EngineOwnership ownership;
 
   EngineContext(EngineSetup&, World&, const Owned&, const std::vector<DonorCell>&, const PlanarReference&,
-                MetricComposition&, EngineOptions&, MetricChange&, bool&, BoundaryMetric&);
+                MetricComposition&, EngineOptions&, MetricChange&, bool&, BoundaryMetric&, EngineHandover = {});
   ~EngineContext();
   EngineContext(const EngineContext&) = delete;
   EngineContext& operator=(const EngineContext&) = delete;

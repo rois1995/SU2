@@ -355,6 +355,13 @@ struct EngineResult {
  * makes the private result valid. All worker ranks call together. */
 EngineResult AdaptMetric(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
                     const PlanarReference& geometry, MetricComposition composition = {}, EngineOptions options = {});
+/*! MEM3: AdaptMetric for a caller that discards both inputs after the call. The engine takes `accepted` as its
+ * working map instead of copying it, and releases `original` (the stage donor snapshot) once its last reader has
+ * run (setup and the region stage), unless a stage observer is installed. Results, decisions and byte models are
+ * those of AdaptMetric. Afterwards `accepted` is empty and `original` may be empty. */
+EngineResult AdaptMetricHandover(World& world, Owned& accepted, std::vector<DonorCell>& original,
+                                 const PlanarReference& geometry, MetricComposition composition = {},
+                                 EngineOptions options = {});
 /*! Requested-wall preparation using the existing construction/reservation/publication lifecycle.
  * Leaves full-target q/J/size/heights to subsequent BL construction and strict adaptation.
  * A successful provisional result sets surface_prepared, never valid. */

@@ -226,6 +226,13 @@ class Directory {
                                bool vertices=true, const std::vector<unsigned>& priorities = {}, bool coordinate_stars=false);
   Prepared Prepare(const std::vector<OwnedCell>& removed, const std::vector<OwnedCell>& added,
                    size_t ceiling, size_t baseline);
+  /*! Prepare for any range of added rows (cells or owned-map entries). added_bytes is the modelled storage of the
+   * added rows; bounded selects the bounded-round exchange (MEM1, Build only). */
+  template <class Rows>
+  Prepared PrepareRows(const std::vector<OwnedCell>& removed, const Rows& added, size_t added_bytes,
+                       size_t ceiling, size_t baseline, bool bounded);
+  /*! The directory entries of one cell (identity and four vertex entries) into their rendezvous buckets. */
+  void PackEntries(const OwnedCell& row, bool erase, std::vector<std::vector<Entry>>& to) const;
   bool NotifyChanges(const Prepared& prepared, std::vector<Id>& changed, std::string& reason,
                      size_t ceiling, size_t baseline);
   bool NotifyRepairChanges(const Prepared& prepared,std::vector<std::array<Id,4>>& changed,

@@ -39,6 +39,17 @@ int Server(const Authority& row, int size) {
   for (auto id : row.key) hash ^= id + uint64_t(0x9e3779b97f4a7c15ULL) + (hash << 6) + (hash >> 2);
   return hash % size;
 }
+/*! MEM2: the number of authority rows each server receives from these donors (four shared nodes, the cell ID and the
+ *  canonical simplex of every donor, as BuildSource emits them), so the outgoing buckets are reserved exactly. */
+std::vector<size_t> AuthorityRowsPerServer(const std::vector<DonorCell>& donors, int size) {
+  std::vector<size_t> rows(size, 0);
+  for (const auto& donor : donors) {
+    for (const auto& vertex : donor.cell.v) ++rows[Server(Authority{0, {vertex.id, 0, 0, 0}, {}, {}}, size)];
+    ++rows[Server(Authority{1, {donor.cell.id, 0, 0, 0}, {}, {}}, size)];
+    ++rows[Server(Authority{2, donor.Key(), {}, {}}, size)];
+  }
+  return rows;
+}
 struct Request {
   DonorRegion region{};
   int caller = 0;
@@ -158,6 +169,18 @@ size_t DonorImport::ResidentBytes() const {
 }
 bool DonorImport::Build(const std::vector<DonorCell>& original, std::string& reason,
                         size_t ceiling, size_t caller_bytes) {
+  return BuildSource(original, nullptr, false, reason, ceiling, caller_bytes);
+}
+bool DonorImport::BuildFromSnapshot(std::vector<DonorCell>&& snapshot, std::string& reason,
+                                    size_t ceiling, size_t caller_bytes) {
+  return BuildSource(snapshot, &snapshot, true, reason, ceiling, caller_bytes);
+}
+bool DonorImport::BuildBounded(const std::vector<DonorCell>& original, std::string& reason,
+                               size_t ceiling, size_t caller_bytes) {
+  return BuildSource(original, nullptr, true, reason, ceiling, caller_bytes);
+}
+bool DonorImport::BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot, bool bounded,
+                              std::string& reason, size_t ceiling, size_t caller_bytes) {
   SU2NativeTiming3D::Scope import_timer(SU2NativeTiming3D::Operation::Import);
   Timer timer(stats.build_seconds, timings);
   ++stats.builds;
@@ -185,9 +208,13 @@ bool DonorImport::Build(const std::vector<DonorCell>& original, std::string& rea
   std::unique_ptr<CRankBoxTree> staged_ranks;
   std::vector<double> owner_boxes;
   try {
-    staged = original;
+    // Every byte model above is computed before this point; a handed-over snapshot is moved, not copied.
+    if (snapshot) staged = std::move(*snapshot);
+    else staged = original;
     std::sort(staged.begin(), staged.end(), [](const auto& a, const auto& b) { return a.Key() < b.Key(); });
     to.resize(world.size);
+    const auto bucket_rows = AuthorityRowsPerServer(staged, world.size);
+    for (int r = 0; r < world.size; ++r) to[r].reserve(bucket_rows[r]);
     staged_boxes.reserve(6 * n);
     std::vector<double> centroids;
     centroids.reserve(3 * n);
@@ -227,7 +254,8 @@ bool DonorImport::Build(const std::vector<DonorCell>& original, std::string& rea
       transfer_memory::Bytes(owner_boxes),transfer_memory::Mul(world.size,32768));
   {
     bool admitted = false;
-    auto records = world.exchange(to, &admitted, ceiling, prepared);
+    auto records = bounded ? world.exchange_bounded(to, &admitted, ceiling, prepared)
+                           : world.exchange(to, &admitted, ceiling, prepared);
     if (!admitted) failure.Set(3, 0, "Original donor authority transport exceeds budget.");
     if (!Vote(failure, reason)) { ++stats.rejected; return false; }
     std::vector<std::vector<Authority>>().swap(to);
@@ -257,7 +285,7 @@ bool DonorImport::Build(const std::vector<DonorCell>& original, std::string& rea
   if (!Admit(transfer_memory::Add(resident, transfer_memory::Bytes(owner_boxes)), ceiling, reason)) { ++stats.rejected; return false; }
   donors.swap(staged); boxes.swap(staged_boxes); index.swap(staged_index); ranks.swap(staged_ranks);
   filter_cells = total > MaximumDonors;
-  initialized = true;built_from=&original;
+  initialized = true;built_from=snapshot ? nullptr : &original;
   return true;
 }
 DonorPatch DonorImport::Import(const std::vector<DonorRegion>& regions, size_t ceiling, size_t caller_bytes) {

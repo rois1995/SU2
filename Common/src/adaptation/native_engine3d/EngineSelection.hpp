@@ -128,6 +128,36 @@ class Selection {
   };
   static_assert(sizeof(RepairDemand) == 3 * sizeof(uint64_t), "M28 must not change the modeled repair bytes.");
 
+  // MEM3: the cached cells around one vertex as a sorted vector of cell ids. It replaces a std::set<Id> (one
+  // 40-byte tree node per cell) and offers the set operations the census uses, with the same ascending iteration
+  // order, so every reader visits the same cells in the same order. A change moves later ids; no reader keeps an
+  // iterator of a star across a change of that star.
+  class CellStar {
+   public:
+    using const_iterator = std::vector<Id>::const_iterator;
+    // Inserts id when absent; .second tells whether it was inserted (as std::set::insert).
+    std::pair<const_iterator, bool> insert(Id id) {
+      const auto at = std::lower_bound(ids.begin(), ids.end(), id);
+      if (at != ids.end() && *at == id) return {at, false};
+      return {ids.insert(at, id), true};
+    }
+    // Erases id when present and returns the number erased (as std::set::erase).
+    size_t erase(Id id) {
+      const auto at = std::lower_bound(ids.begin(), ids.end(), id);
+      if (at == ids.end() || *at != id) return 0;
+      ids.erase(at);
+      return 1;
+    }
+    bool empty() const { return ids.empty(); }
+    size_t size() const { return ids.size(); }
+    size_t capacity() const { return ids.capacity(); }
+    const_iterator begin() const { return ids.begin(); }
+    const_iterator end() const { return ids.end(); }
+
+   private:
+    std::vector<Id> ids;  // ascending, no repeats
+  };
+
   // Counts live cache rows and keeps the topology that indexes their certificates.
   struct CensusState {
     size_t invalid = 0, construction_invalid = 0, quality_invalid = 0, unmeasured_shape = 0;
@@ -135,7 +165,7 @@ class Selection {
     bool progress_consistent = true, census_started = false;
     std::map<Id, CellState> cells;
     std::map<Edge, EdgeState> edges;
-    std::map<Id, std::set<Id>> vertex_cells;
+    std::map<Id, CellStar> vertex_cells;
     size_t vertex_links = 0;
   } census;
 

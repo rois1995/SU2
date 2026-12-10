@@ -40,14 +40,13 @@ struct EngineOwnership {
   bool RestoreOwnership(EngineContext& context, bool quality, SU2NativeGeometry::AtlasBudget& atlas_budget,
                         double transition_started, CLocalFailure& failure, Owned& pending,
                         std::vector<Id>& pending_initial, std::unique_ptr<Directory>& pending_directory,
-                        Selection& pending_selection, PartitionStats& partition,
-                        std::vector<std::vector<Selection::CachedRow>>& outgoing,
-                        const std::vector<Selection::CachedRow>& records, size_t pending_bytes);
+                        Selection& pending_selection, PartitionStats& partition, size_t outgoing_bytes,
+                        std::vector<Selection::CachedRow>& records, size_t pending_bytes);
   bool FinalizeOwnership(EngineContext& context, bool quality, SU2NativeGeometry::AtlasBudget& atlas_budget,
                          double transition_started, Owned& pending, std::vector<Id>& pending_initial,
                          std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
-                         PartitionStats& partition, std::vector<std::vector<Selection::CachedRow>>& outgoing,
-                         const std::vector<Selection::CachedRow>& records, size_t pending_bytes);
+                         PartitionStats& partition, size_t outgoing_bytes, size_t records_bytes,
+                         size_t pending_bytes);
 
   EngineOwnership();
   ~EngineOwnership();

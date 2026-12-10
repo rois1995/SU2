@@ -255,8 +255,9 @@ class CavityMetricSource {
       }
     }
     CLocalFailure snapshot_failure;
+    std::vector<DonorCell> snapshot;
     try {
-      stage_snapshot.clear(); stage_snapshot.reserve(current.size());
+      snapshot.reserve(current.size());
       for (const auto& entry : current) {
         DonorCell donor; donor.cell = entry.second.cell;
         for (size_t i = 0; i < 4; ++i) {
@@ -264,15 +265,19 @@ class CavityMetricSource {
           if (!value.present) throw std::invalid_argument("Missing current nodal sensor.");
           donor.sensor[i] = value.sensor;
         }
-        stage_snapshot.push_back(donor);
+        snapshot.push_back(donor);
       }
     } catch (const std::exception& e) { snapshot_failure.Set(2, 0, e.what()); }
     elected = world.elect(snapshot_failure); reason = elected.message;
     if (elected.any) return false;
-    const auto retained = transfer_memory::Add(transfer_memory::Bytes(stage_snapshot),
+    const auto retained = transfer_memory::Add(transfer_memory::Bytes(snapshot),
         transfer_memory::Mul(values.size(), sizeof(Id) + sizeof(Value) + 4 * sizeof(void*)),
         transfer_memory::Bytes(missing));
-    if (!bootstrap.Build(stage_snapshot, reason, ceiling, transfer_memory::Add(caller_bytes, retained))) return false;
+    // MEM1: the bootstrap takes the snapshot's cells as its donor table (no retained duplicate, no build copy).
+    // snapshot_bytes keeps the snapshot in every later byte model, so all caller budgets stay unchanged.
+    snapshot_bytes = transfer_memory::Bytes(snapshot);
+    if (!bootstrap.BuildFromSnapshot(std::move(snapshot), reason, ceiling, transfer_memory::Add(caller_bytes, retained)))
+      return false;
     stats = bootstrap.Statistics();
     for (auto& entry : current) {
       for (size_t i = 0; i < 4; ++i) entry.second.sensor[i] = values.at(entry.second.cell.v[i].id).sensor;
@@ -281,7 +286,7 @@ class CavityMetricSource {
     return true;
   }
   DonorPatch Import(const std::vector<DonorRegion>& regions, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0) {
-    auto result = bootstrap.Import(regions, ceiling, transfer_memory::Add(caller_bytes, transfer_memory::Bytes(stage_snapshot)));
+    auto result = bootstrap.Import(regions, ceiling, transfer_memory::Add(caller_bytes, snapshot_bytes));
     ++stats.imports;
     return result;
   }
@@ -379,7 +384,7 @@ class CavityMetricSource {
     if(!Barycentric(tet,point,weights))return false;
     const Tensor sampled=InterpolateSensor(donor,weights);ValidateTensor(sampled);sensor=sampled;return true;
   }
-  size_t ResidentBytes() const { return transfer_memory::Add(bootstrap.ResidentBytes(), transfer_memory::Bytes(stage_snapshot)); }
+  size_t ResidentBytes() const { return transfer_memory::Add(bootstrap.ResidentBytes(), snapshot_bytes); }
   const DonorImportStats& Statistics() const { return stats; }
  private:
   DonorPatch ImportCellsFrom(const std::vector<Cell>& cells,const std::vector<OwnedCell>* rows,bool use_current,
@@ -449,7 +454,8 @@ class CavityMetricSource {
     donors.push_back(donor);
   }
   World& world; Owned& current; DonorImport bootstrap; DonorImportStats stats;
-  std::vector<DonorCell> stage_snapshot;
+  // Modelled bytes of the stage snapshot, now held once as the bootstrap's donor table (MEM1; see Build).
+  size_t snapshot_bytes = 0;
   const std::vector<OwnedCell>* cavity = nullptr;
 };
 }  // namespace SU2Native3D

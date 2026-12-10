@@ -94,7 +94,6 @@ size_t EngineExchange::Bytes(EngineContext& context) {
   auto& batch_changed = *context.commit.batch_changed;
   auto& batch_touched = *context.commit.batch_touched;
   auto& batch_supports = *context.commit.batch_supports;
-  const auto& original = context.original;
   auto& initial = *context.census.initial;
   auto& eligible_extensions = *context.census.eligible_extensions;
   auto& selection = *context.census.selection;
@@ -109,7 +108,7 @@ size_t EngineExchange::Bytes(EngineContext& context) {
       options.caller_bytes, certificate_growth, MapBytes(options.wall_heights), MapBytes(options.region_walls),
       accepted_bytes, batch_bytes,
       diagnostic_bytes, MapBytes(working), checkpoint.Bytes(), transfer_memory::Bytes(batch_changed),
-      MapBytes(batch_touched), MapBytes(batch_supports), transfer_memory::Bytes(original),
+      MapBytes(batch_touched), MapBytes(batch_supports), context.original_bytes,
       transfer_memory::Bytes(initial), transfer_memory::Bytes(eligible_extensions),
       transfer_memory::Bytes(result.splits), transfer_memory::Bytes(result.collapses), selection.Bytes(),
       MapBytes(retired_edges), MapBytes(campaign_edges), MapBytes(inactive_blocked_edges),

@@ -1,11 +1,25 @@
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
 #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
 #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 
 // Remesh owns the timer and public transaction. These stages borrow its controls and live inputs.
 namespace {
 namespace cert = SU2Native3D::geometry_certificates;
+
+/*! MEM4: glibc keeps freed heap pages resident, so the phase after one that frees large maps (here the old engine's
+ *  state) starts from the freed level instead of the live one, and its own peak stacks on top of it. Returns the free
+ *  pages to the system. Rank-local and memory only: no decision, row, model or timer scope reads or opens anything
+ *  here; the process RSS rows are the only printed values it changes. */
+void ReleaseFreedHeap() {
+#ifdef __GLIBC__
+  malloc_trim(0);
+#endif
+}
+
 struct Publication {
   ReferenceState state;
   bool published = false;
@@ -687,6 +701,8 @@ struct RemeshRun {
       stats.maximum_native_bytes = std::max({stats.maximum_native_bytes, stats.construction_stats.maximum_work_bytes,
                                              stats.refine.maximum_work_bytes, stats.coarsen.maximum_work_bytes});
       now = parent.seconds();
+      // The worker trial and the engine have ended; the return-to-CFD donor build must not sit on their freed heap.
+      ReleaseFreedHeap();
       std::shared_ptr<const PreparedComplexity3D> prepared;
       Reassess(preparation, input, mesh, return_source, prepared);
       Phase(13);
@@ -1647,7 +1663,10 @@ struct RemeshRun {
     kernel.report_rejected_neighborhood = true;
     if (cert::active)
       cert::active->engine_charged_bytes = cert::active->atlas_charged_bytes = cert::active->Bytes();
-    auto refined = AdaptMetric(workers, working, stage_source, *pending->state.original, composition, kernel);
+    // MEM3: the engine takes `working` as its own map (no copy) and releases the stage snapshot after its last
+    // reader; both are replaced or dead after this call (working takes the result, stage_source ends with the trial).
+    auto refined =
+        AdaptMetricHandover(workers, working, stage_source, *pending->state.original, composition, kernel);
     stats.refine = refined.stats;
     valid = refined.valid;
     if (valid && refined.reference) pending->state.original = std::move(refined.reference);
@@ -1691,7 +1710,8 @@ struct RemeshRun {
       const auto live =
           transfer_memory::Add(Held(preparation), OwnedStorageBytes(working), transfer_memory::Bytes(migrated));
       const auto buildStart = parent.seconds();
-      if (ready) ready = return_source->Build(imported.original, reason, control.memory_ceiling, live);
+      // MEM2: bounded authority rounds; imported.original stays the source's input (BuiltFrom for the return packing).
+      if (ready) ready = return_source->BuildBounded(imported.original, reason, control.memory_ceiling, live);
       const auto sourceSeconds = parent.seconds() - buildStart;
       if (ready) {
         auto within = [this] { return WithinTime(); };

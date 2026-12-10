@@ -1995,10 +1995,13 @@ bool ReassessComplexity(World& parent,const Owned& candidate,DonorImport& source
     }
   } catch(const std::exception& e) { failure.Set(2,0,e.what()); }
   if(!Vote(parent,failure,reason))return false;
+  // MEM2: the donor table is handed over to the current source (it becomes the sorted source table, no second copy,
+  // and the authority exchange runs in bounded rounds). The caller model below still counts the table, as before.
+  const auto donor_bytes=transfer_memory::Bytes(donors);
   DonorImport current_source(parent,true);
-  if(!current_source.Build(donors,reason,ceiling,live))return false;
+  if(!current_source.BuildFromSnapshot(std::move(donors),reason,ceiling,live))return false;
   return ReassessFieldComplexity(parent,candidate,current_source,reference,std::move(composition),output,reason,stats,
-      ceiling,transfer_memory::Add(caller_bytes,source.ResidentBytes(),transfer_memory::Bytes(donors)),
+      ceiling,transfer_memory::Add(caller_bytes,source.ResidentBytes(),donor_bytes),
       count,seed,std::move(withinBudget),prepared,true);
 }
 bool SynchronizeBoundaryParameters(World& parent,int workers,ReferenceState& state,std::string& reason,

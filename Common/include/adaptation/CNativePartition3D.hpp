@@ -37,6 +37,14 @@ bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weight
                  std::string& reason, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
                  const std::vector<uint32_t>& geometry_weights = {},
                  const std::vector<uint32_t>& quality_debt_weights = {});
+/*! MEM1: the same collective partition as Repartition (the same checks, dual graph, ParMETIS input, destinations,
+ * moved cells and statistics), for the engine's ownership exchange. input is not changed: on success output holds
+ * this rank's new cells (the caller keeps input for its rollback), on failure output is empty. The dual-graph and
+ * cell exchanges run in bounded rounds (World::exchange_bounded), so less storage is live at once. */
+bool RepartitionInto(World& world, const Owned& input, Owned& output, const std::vector<uint32_t>& weights, int parts,
+                     PartitionStats& stats, std::string& reason, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
+                     const std::vector<uint32_t>& geometry_weights = {},
+                     const std::vector<uint32_t>& quality_debt_weights = {});
 /*! Collective exact complete vertex-star cell counts for every locally owned vertex. On failure, output is unchanged. */
 bool VertexStarSizes(World& world,const Owned& input,std::map<Id,uint64_t>& output,std::string& reason,
                      size_t ceiling=SIZE_MAX,size_t caller_bytes=0,size_t* maximum_bytes=nullptr);

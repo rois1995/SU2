@@ -332,8 +332,9 @@ bool EngineOwnership::MigrateOwnership(EngineContext& context, bool quality,
   pending_selection.queues.repair_epoch = selection.queues.repair_epoch;
   pending_selection.census.census_started = selection.census.census_started;
   pending_selection.census.progress_consistent = selection.census.progress_consistent;
+  // MEM1: `pending` is not a copy of `working` any more; RepartitionInto fills it with this rank's new cells and
+  // leaves `working` unchanged (the rollback state until FinalizeOwnership swaps them).
   try {
-    pending = working;
     pending_directory = std::make_unique<Directory>(world, true, geometry.Parameters());
   } catch (const std::exception& e) {
     failure.Set(2, 0, e.what());
@@ -343,8 +344,8 @@ bool EngineOwnership::MigrateOwnership(EngineContext& context, bool quality,
   const auto baseline = transfer_memory::Add(context.exchange.Bytes(context), source.ResidentBytes(),
                                              directory->ResidentBytes(), scratch);
   if (!WithinTime(context)) return false;
-  const bool partitioned = Repartition(world, pending, weights, world.size, partition, result.reason,
-                                       options.memory_ceiling, baseline, geometric, quality_weights);
+  const bool partitioned = RepartitionInto(world, working, pending, weights, world.size, partition, result.reason,
+                                           options.memory_ceiling, baseline, geometric, quality_weights);
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, partition.maximum_native_bytes);
   if (!partitioned || !WithinTime(context)) return false;
   if (geometry_certificates::active && options.timings) {
@@ -402,15 +403,19 @@ bool EngineOwnership::MigrateCertificates(EngineContext& context, bool quality,
   }
   if (!context.exchange.Vote(context, failure)) return false;
   bool admitted = false;
-  const auto records =
-      world.exchange(outgoing, &admitted, options.memory_ceiling, transfer_memory::Add(baseline, MapBytes(pending)));
+  // MEM1: bounded rounds; the CachedRow buckets are dead after the exchange and are released at once. Their bytes
+  // stay in the models and in the printed rows (outgoing_bytes), which therefore keep their former values.
+  auto records = world.exchange_bounded(outgoing, &admitted, options.memory_ceiling,
+                                        transfer_memory::Add(baseline, MapBytes(pending)));
+  const auto outgoing_bytes = transfer_memory::Bytes(outgoing);
+  std::vector<std::vector<Selection::CachedRow>>().swap(outgoing);
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, world.max_exchange_work_bytes);
   if (!admitted) {
     result.reason = "Native3D phase certificate migration exceeds memory admission.";
     return false;
   }
   const auto pending_bytes = transfer_memory::Add(
-      MapBytes(pending), transfer_memory::Bytes(records), transfer_memory::Bytes(outgoing),
+      MapBytes(pending), transfer_memory::Bytes(records), outgoing_bytes,
       transfer_memory::Mul(pending.size(),
                            transfer_memory::Add(context.control.SelectionBound(context, quality), sizeof(Id))));
   if (!context.exchange.Admit(context, transfer_memory::Add(scratch, pending_bytes))) return false;
@@ -420,16 +425,15 @@ bool EngineOwnership::MigrateCertificates(EngineContext& context, bool quality,
   stats.maximum_work_bytes = std::max(stats.maximum_work_bytes, pending_directory->Statistics().maximum_work_bytes);
   if (!built) return false;
   return RestoreOwnership(context, quality, atlas_budget, transition_started, failure, pending, pending_initial,
-                          pending_directory, pending_selection, partition, outgoing, records, pending_bytes);
+                          pending_directory, pending_selection, partition, outgoing_bytes, records, pending_bytes);
 }
 
 bool EngineOwnership::RestoreOwnership(EngineContext& context, bool quality,
                                        SU2NativeGeometry::AtlasBudget& atlas_budget, double transition_started,
                                        CLocalFailure& failure, Owned& pending, std::vector<Id>& pending_initial,
                                        std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
-                                       PartitionStats& partition,
-                                       std::vector<std::vector<Selection::CachedRow>>& outgoing,
-                                       const std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
+                                       PartitionStats& partition, size_t outgoing_bytes,
+                                       std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
   auto& world = context.world;
   auto& options = context.options;
   auto& surface_target = context.surface_target;
@@ -455,22 +459,23 @@ bool EngineOwnership::RestoreOwnership(EngineContext& context, bool quality,
     failure.Set(2, 0, e.what());
   }
   if (!context.exchange.Vote(context, failure)) return false;
-  if (options.timings)
-    ReportOwnershipMemory(world, "staged", pending_bytes, transfer_memory::Bytes(outgoing),
-                          transfer_memory::Bytes(records));
+  // MEM3: the migrated rows now live in the pending census and are dead; their bytes stay in the printed rows.
+  const auto records_bytes = transfer_memory::Bytes(records);
+  std::vector<Selection::CachedRow>().swap(records);
+  if (options.timings) ReportOwnershipMemory(world, "staged", pending_bytes, outgoing_bytes, records_bytes);
   if (!WithinTime(context) || !EngineControl::ObserveProgress(context, working, atlas_budget, "ownership_staged"))
     return false;
   return FinalizeOwnership(context, quality, atlas_budget, transition_started, pending, pending_initial,
-                           pending_directory, pending_selection, partition, outgoing, records, pending_bytes);
+                           pending_directory, pending_selection, partition, outgoing_bytes, records_bytes,
+                           pending_bytes);
 }
 
 bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
                                         SU2NativeGeometry::AtlasBudget& atlas_budget, double transition_started,
                                         Owned& pending, std::vector<Id>& pending_initial,
                                         std::unique_ptr<Directory>& pending_directory, Selection& pending_selection,
-                                        PartitionStats& partition,
-                                        std::vector<std::vector<Selection::CachedRow>>& outgoing,
-                                        const std::vector<Selection::CachedRow>& records, size_t pending_bytes) {
+                                        PartitionStats& partition, size_t outgoing_bytes, size_t records_bytes,
+                                        size_t pending_bytes) {
   auto& world = context.world;
   auto& options = context.options;
   auto& bidirectional = context.bidirectional;
@@ -520,7 +525,6 @@ bool EngineOwnership::FinalizeOwnership(EngineContext& context, bool quality,
               << " directory_peak_bytes=" << directory->Statistics().maximum_work_bytes << " cells=" << working.size()
               << " transition_peak_bytes=" << stats.maximum_work_bytes << '\n';
   if (options.timings)
-    ReportOwnershipMemory(world, "committed", pending_bytes, transfer_memory::Bytes(outgoing),
-                          transfer_memory::Bytes(records));
+    ReportOwnershipMemory(world, "committed", pending_bytes, outgoing_bytes, records_bytes);
   return !quality || EngineControl::ObserveProgress(context, working, atlas_budget, "ownership_committed");
 }

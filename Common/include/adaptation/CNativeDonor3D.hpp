@@ -86,6 +86,16 @@ class DonorImport {
   ~DonorImport();
   bool Build(const std::vector<DonorCell>& original, std::string& reason,
              size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
+  /*! MEM1: the same frozen source as Build(snapshot), from a snapshot the caller hands over: its cells become the
+   * sorted donor table without a second copy, and the authority exchange runs in bounded rounds. The byte models
+   * are those of Build(snapshot) (they still count the copy, so admissions and statistics are unchanged).
+   * BuiltFrom() is false for such a source: no caller object remains to compare with. */
+  bool BuildFromSnapshot(std::vector<DonorCell>&& snapshot, std::string& reason,
+                         size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
+  /*! MEM2: Build(original) with the authority exchange in bounded rounds (the same records in the same order). The
+   * caller keeps its object, so BuiltFrom(original) holds as after Build; the byte models are those of Build. */
+  bool BuildBounded(const std::vector<DonorCell>& original, std::string& reason,
+                    size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
   DonorPatch Import(const std::vector<DonorRegion>& regions, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
   /*! Exact closed point/segment footprint, including every touching original/extension donor.
    * Avoids importing the entire segment box when the frozen source is large. */
@@ -142,5 +152,10 @@ class DonorImport {
                              size_t ceiling,size_t caller_bytes,const std::vector<std::array<Point,2>>* midpoints=nullptr,bool allow_missing=false);
   bool Vote(const CLocalFailure& failure, std::string& reason);
   bool Admit(size_t bytes, size_t ceiling, std::string& reason);
+  /*! Build, BuildFromSnapshot and BuildBounded: `snapshot` is null when original is copied (Build, BuildBounded) or
+   * the same object as original for BuildFromSnapshot (its cells are moved); `bounded` selects the authority exchange
+   * in bounded rounds (BuildFromSnapshot, BuildBounded). */
+  bool BuildSource(const std::vector<DonorCell>& original, std::vector<DonorCell>* snapshot, bool bounded,
+                   std::string& reason, size_t ceiling, size_t caller_bytes);
 };
 }  // namespace SU2Native3D

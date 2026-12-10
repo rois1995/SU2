@@ -192,6 +192,71 @@ class World {
     }
     return result;
   }
+  /*! Default bound of exchange_bounded: remote record bytes one rank sends (and receives) in one round. */
+  static constexpr size_t BoundedRoundBytes = size_t(16) << 20;
+
+  /*! MEM1: the records of exchange(), in the same order and with the same values, but the wire bytes travel in
+   *  bounded rounds. exchange() holds the caller's buckets, one packed copy of every outgoing record, one copy of
+   *  every received byte and the decoded result at the same time; here only the buckets, the result and the buffers
+   *  of one round (at most round_bytes of remote records, plus one record per peer) are live.
+   *  Same protocol as exchange(): the same failure elections, the same admission vote and the same communication
+   *  timer scopes, so the timer calls are equal; the collective counters also count the round agreement and one
+   *  transport call per round. bytes_sent and max_exchange_bytes count the same record bytes as exchange();
+   *  max_exchange_work_bytes records this exchange's own (smaller) peak model. */
+  template <class T>
+  std::vector<T> exchange_bounded(const std::vector<std::vector<T>>& to, bool* admitted = nullptr,
+                                  size_t ceiling = SIZE_MAX, size_t baseline = 0,
+                                  size_t round_bytes = BoundedRoundBytes) {
+    SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
+    CLocalFailure failure;
+    if (to.size() != static_cast<size_t>(size)) failure.Set(1, 0, "Invalid native peer buckets.");
+    Fail(failure, CURRENT_FUNCTION);
+    const auto recordBytes = RecordBytes<T>();
+    std::vector<size_t> sendBytes(size);
+    size_t total = 0;
+    for (int r = 0; r < size; ++r) {
+      if (to[r].size() > SIZE_MAX / recordBytes || total > SIZE_MAX - to[r].size() * recordBytes)
+        failure.Set(1, r, "Native message size overflow.");
+      else {
+        sendBytes[r] = to[r].size() * recordBytes;
+        total += sendBytes[r];
+      }
+    }
+    Fail(failure, CURRENT_FUNCTION);
+    std::vector<uint64_t> counts(sendBytes.begin(), sendBytes.end()), incoming(size);
+    const auto countStarted = seconds();
+    CPassiveComm::Alltoall(counts.data(), incoming.data(), sizeof(uint64_t), comm);
+    collective_seconds += seconds() - countStarted;
+    ++collective_calls;
+    size_t receivedTotal = 0;
+    for (const auto count : incoming) {
+      if (count > SIZE_MAX || receivedTotal > SIZE_MAX - static_cast<size_t>(count))
+        failure.Set(1, 0, "Native receive size overflow.");
+      else
+        receivedTotal += static_cast<size_t>(count);
+    }
+    Fail(failure, CURRENT_FUNCTION);
+    // Every rank encodes the same record type, so a partial record count is a protocol error. It is elected at the
+    // same place as in exchange() (after the transport); the rounds then decode only whole records.
+    if (receivedTotal % recordBytes) failure.Set(1, 0, "Partial native record received.");
+    const auto roundLimit = BoundedRoundLimit(round_bytes, recordBytes);
+    const auto peak = BoundedExchangePeak<T>(to, baseline, total - sendBytes[rank], receivedTotal - incoming[rank],
+                                             receivedTotal / recordBytes, roundLimit);
+    max_exchange_work_bytes = std::max(max_exchange_work_bytes, peak);
+    const bool accepted = !maximum(peak > ceiling);
+    if (admitted) *admitted = accepted;
+    if (!accepted) {
+      if (!admitted) failure.Set(1, 0, "Native exchange exceeds its working-buffer ceiling.");
+      Fail(failure, CURRENT_FUNCTION);
+      return {};
+    }
+    auto result = ExchangeInRounds(to, incoming, recordBytes, roundLimit);
+    bytes_sent += total;
+    max_exchange_bytes = std::max(max_exchange_bytes, total + receivedTotal);
+    Fail(failure, CURRENT_FUNCTION);
+    return result;
+  }
+
   template <class T>
   std::vector<T> metadata(const std::vector<T>& local) {
     // ponytail: bounded round proposals are replicated; hierarchical routing follows measured scaling limits.
@@ -199,6 +264,127 @@ class World {
   }
 
  private:
+  /*! Wire bytes of one record of T (8 bytes per scalar, as RecordStream encodes it). */
+  template <class T>
+  static size_t RecordBytes() {
+    T example{};
+    RecordStream measure;
+    measure(example);
+    return measure.Size();
+  }
+
+  /*! The remote record bytes of one bounded round: the requested bound, never above the transport's own round
+   *  size (CPassiveComm then moves each bounded round in one transport round), and at least one record. */
+  size_t BoundedRoundLimit(size_t round_bytes, size_t recordBytes) const {
+    const auto transport = CPassiveComm::GetRoundBytes() > static_cast<size_t>(size)
+                               ? CPassiveComm::GetRoundBytes() - static_cast<size_t>(size)
+                               : size_t(1);
+    return std::max(recordBytes, std::min(round_bytes, transport));
+  }
+
+  /*! Requested-byte model of exchange_bounded: the caller's baseline and buckets, the result records, and per round
+   *  the packed send buffer plus the transport's send, receive and result buffers (each at most one round: the
+   *  remote records of the round plus one record per peer from the per-peer rounding). */
+  template <class T>
+  size_t BoundedExchangePeak(const std::vector<std::vector<T>>& to, size_t baseline, size_t remoteSend,
+                             size_t remoteReceive, size_t resultRecords, size_t roundBytes) const {
+    const auto recordBytes = RecordBytes<T>();
+    const auto round = transfer_memory::Add(roundBytes, transfer_memory::Mul(size, recordBytes));
+    const auto staging = transfer_memory::Staging(round, remoteSend, remoteReceive);
+    return transfer_memory::Add(baseline, transfer_memory::Bytes(to), transfer_memory::Mul(32, size),
+                                transfer_memory::Mul(resultRecords, sizeof(T)), transfer_memory::Mul(2, staging),
+                                transfer_memory::TransportBytes(size), transfer_memory::Mul(4, recordBytes));
+  }
+
+  /*! Records of one peer that travel in one round: [first, first + count) of the peer's records. */
+  static size_t RoundSlice(size_t records, size_t chunk, unsigned long round, size_t& first) {
+    first = std::min(records, chunk * round);
+    return std::min(records - first, chunk);
+  }
+
+  /*! Round trip of one record through the wire encoding (the self records of exchange() take this path too). */
+  template <class T>
+  static void EncodeRecord(const T& record, std::vector<char>& bytes) {
+    T value = record;
+    RecordStream encoder(bytes);
+    encoder(value);
+  }
+
+  /*! The bounded rounds of exchange_bounded. Result order is the order of exchange(): all records from rank 0 in
+   *  its bucket order, then rank 1, and so on; the own bucket is placed directly (encoded and decoded as in
+   *  exchange()). Every rank takes part in every round, also with nothing to send or receive. */
+  template <class T>
+  std::vector<T> ExchangeInRounds(const std::vector<std::vector<T>>& to, const std::vector<uint64_t>& incoming,
+                                  size_t recordBytes, size_t roundBytes) {
+    std::vector<size_t> received(size), offset(size + 1, 0);
+    size_t remoteSend = 0, remoteReceive = 0;
+    for (int p = 0; p < size; ++p) {
+      received[p] = static_cast<size_t>(incoming[p]) / recordBytes;
+      offset[p + 1] = offset[p] + received[p];
+      if (p == rank) continue;
+      remoteSend += to[p].size() * recordBytes;
+      remoteReceive += received[p] * recordBytes;
+    }
+    std::vector<T> result(offset[size]);  // value-initialised, as the `T value{}` that exchange() decodes into
+    DecodeOwnBucket(to[rank], result.data() + offset[rank]);
+    const auto agreementStarted = seconds();
+    const auto rounds = CPassiveComm::Allreduce(
+        uint64_t(std::max(transfer_memory::CeilDiv(remoteSend, roundBytes),
+                          transfer_memory::CeilDiv(remoteReceive, roundBytes))),
+        CPassiveComm::Op::MAX, comm);
+    collective_seconds += seconds() - agreementStarted;
+    ++collective_calls;
+    for (unsigned long round = 0; round < rounds; ++round)
+      ExchangeOneRound(to, received, offset, result, recordBytes, round, rounds);
+    return result;
+  }
+
+  /*! Own records: the same encode/decode round trip as exchange(), one record at a time. */
+  template <class T>
+  static void DecodeOwnBucket(const std::vector<T>& own, T* output) {
+    std::vector<char> bytes;
+    for (size_t i = 0; i < own.size(); ++i) {
+      bytes.clear();
+      EncodeRecord(own[i], bytes);
+      RecordStream decoder(static_cast<const std::vector<char>&>(bytes));
+      decoder(output[i]);
+    }
+  }
+
+  /*! One round: pack the round's slice of every remote bucket, move it with one transport call, and decode the
+   *  received slices into their final result positions. */
+  template <class T>
+  void ExchangeOneRound(const std::vector<std::vector<T>>& to, const std::vector<size_t>& received,
+                        const std::vector<size_t>& offset, std::vector<T>& result, size_t recordBytes,
+                        unsigned long round, unsigned long rounds) {
+    std::vector<size_t> packedBytes(size, 0), firsts(size, 0);
+    size_t packedTotal = 0;
+    for (int q = 0; q < size; ++q) {
+      if (q == rank) continue;
+      const auto chunk = transfer_memory::CeilDiv(to[q].size(), rounds);
+      packedBytes[q] = RoundSlice(to[q].size(), chunk, round, firsts[q]) * recordBytes;
+      packedTotal += packedBytes[q];
+    }
+    std::vector<char> packed;
+    packed.reserve(packedTotal);
+    for (int q = 0; q < size; ++q)
+      for (size_t i = firsts[q]; i < firsts[q] + packedBytes[q] / recordBytes; ++i) EncodeRecord(to[q][i], packed);
+    std::vector<size_t> receivedBytes;
+    const auto started = seconds();
+    const auto bytes = CPassiveComm::AlltoallvRounds(packed.data(), packedBytes, receivedBytes, comm);
+    collective_seconds += seconds() - started;
+    ++collective_calls;
+    std::vector<char>().swap(packed);
+    RecordStream decoder(bytes);
+    for (int p = 0; p < size; ++p) {
+      if (p == rank) continue;
+      size_t first = 0;
+      const auto count = RoundSlice(received[p], transfer_memory::CeilDiv(received[p], rounds), round, first);
+      if (receivedBytes[p] != count * recordBytes) throw std::logic_error("Native bounded round size mismatch.");
+      for (size_t i = first; i < first + count; ++i) decoder(result[offset[p] + i]);
+    }
+  }
+
   template <class T> T Reduce(T value, CPassiveComm::Op op) {
     SU2NativeTiming3D::Scope communication_timer(SU2NativeTiming3D::Operation::Communication);
     const auto started = seconds();

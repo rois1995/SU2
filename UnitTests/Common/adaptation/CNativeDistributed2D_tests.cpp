@@ -317,3 +317,81 @@ TEST_CASE("Native MPI failure: nonmanifold working graph", "[NativeInvalidWorkin
   Repartition(world, input, std::vector<uint32_t>(input.size(), 1), world.size, stats);
   FAIL("Nonmanifold native working graph passed preflight.");
 }
+
+namespace {
+/*! A record with every wire kind: signed and unsigned integers, a double, a bool and an array. */
+struct MixedRecord {
+  int64_t signed_value = 0;
+  uint64_t key = 0;
+  double weight = 0;
+  bool flag = false;
+  std::array<uint32_t, 3> ids{};
+  template <class S>
+  void Fields(S& s) {
+    s(signed_value, key, weight, flag, ids);
+  }
+};
+
+/*! Buckets of uneven size for every (sender, receiver) pair, some of them empty, with distinct contents. */
+std::vector<std::vector<MixedRecord>> UnevenBuckets(const World& world) {
+  std::vector<std::vector<MixedRecord>> to(world.size);
+  for (int q = 0; q < world.size; ++q) {
+    const int count = (world.rank + q) % 4 == 3 ? 0 : (3 * world.rank + 5 * q) % 11 + 1;
+    for (int i = 0; i < count; ++i) {
+      MixedRecord row;
+      row.signed_value = -int64_t(1000 * world.rank + 10 * q + i);
+      row.key = UINT64_MAX - uint64_t(i);
+      row.weight = 0.1 * i - world.rank;
+      row.flag = (i + q) % 2;
+      row.ids = {uint32_t(world.rank), uint32_t(q), uint32_t(i)};
+      to[q].push_back(row);
+    }
+  }
+  return to;
+}
+
+/*! The wire bytes of a record list: equal bytes mean equal records, field by field. */
+template <class T>
+std::vector<char> WireBytes(std::vector<T> rows) {
+  std::vector<char> bytes;
+  RecordStream stream(bytes);
+  for (auto& row : rows) stream(row);
+  return bytes;
+}
+}  // namespace
+
+TEST_CASE("Native MPI: bounded-round exchange returns the records of the one-shot exchange",
+          "[NativeDistributed2D][NativeBoundedExchange]") {
+  const auto buckets = UnevenBuckets(World());
+  World reference;
+  const auto expected = reference.exchange(buckets);
+  // Round bounds from below one record (one record per peer and round) to one round for everything.
+  for (const size_t round_bytes : {size_t(1), size_t(56), size_t(3 * 56 + 5), size_t(1) << 20}) {
+    World world;
+    bool admitted = false;
+    const auto bounded = world.exchange_bounded(buckets, &admitted, SIZE_MAX, 0, round_bytes);
+    CHECK(admitted);
+    CHECK(bounded.size() == expected.size());
+    CHECK(WireBytes(bounded) == WireBytes(expected));
+    CHECK(world.bytes_sent == reference.bytes_sent);
+    CHECK(world.max_exchange_bytes == reference.max_exchange_bytes);
+    CHECK(world.max_exchange_work_bytes > 0);
+  }
+  // Full cells (every 2D payload field) keep their bytes too.
+  std::vector<std::vector<Cell>> cells(World().size);
+  for (size_t q = 0; q < cells.size(); ++q)
+    for (Id i = 0; i <= q; ++i) cells[q].push_back(FanCell(i + 7 * World().rank));
+  World one_shot, rounds;
+  CHECK(WireBytes(rounds.exchange_bounded(cells, nullptr, SIZE_MAX, 0, 1)) == WireBytes(one_shot.exchange(cells)));
+}
+
+TEST_CASE("Native MPI: bounded-round exchange refuses collectively like the one-shot exchange",
+          "[NativeDistributed2D][NativeBoundedExchange]") {
+  World world;
+  const auto buckets = UnevenBuckets(world);
+  bool admitted = true;
+  const auto refused = world.exchange_bounded(buckets, &admitted, world.rank == 0 ? 1 : SIZE_MAX);
+  CHECK_FALSE(admitted);
+  CHECK(refused.empty());
+  CHECK(world.bytes_sent == 0);
+}

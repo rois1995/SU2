@@ -871,7 +871,8 @@ bool WallLinkLocal(const Patch& old, const BoundaryParameterState* parameters, c
 
 EngineResult Adapt(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
                    const PlanarReference& accepted_geometry, MetricComposition composition, EngineOptions options,
-                   MetricChange intent, bool bidirectional = false, BoundaryMetric surface_target = {}) {
+                   MetricChange intent, bool bidirectional = false, BoundaryMetric surface_target = {},
+                   EngineHandover handover = {}) {
   EngineSetup setup;
   SetShapeAdmission(ShapeAdmission::ValidityOnly);
   using Phase = EnginePhase;
@@ -929,7 +930,7 @@ EngineResult Adapt(World& world, const Owned& accepted, const std::vector<DonorC
     return std::move(*rejected);
   const auto& geometry = atlas_geometry ? *atlas_geometry : private_geometry ? *private_geometry : accepted_geometry;
   EngineContext context(setup, world, accepted, original, geometry, composition, options, intent, bidirectional,
-                        surface_target);
+                        surface_target, handover);
   return EngineRun{context, atlas_budget, no_coverage}.Run();
 }
 }  // namespace
@@ -1021,6 +1022,12 @@ EngineResult PrepareSurface(World& world,const Owned& accepted,const std::vector
 EngineResult AdaptMetric(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
                     const PlanarReference& geometry, MetricComposition composition, EngineOptions options) {
   return Adapt(world,accepted,original,geometry,std::move(composition),options,MetricChange::Refine,true);
+}
+EngineResult AdaptMetricHandover(World& world, Owned& accepted, std::vector<DonorCell>& original,
+                                 const PlanarReference& geometry, MetricComposition composition,
+                                 EngineOptions options) {
+  return Adapt(world, accepted, original, geometry, std::move(composition), options, MetricChange::Refine, true, {},
+               EngineHandover{&accepted, &original});
 }
 EngineResult Refine(World& world, const Owned& accepted, const std::vector<DonorCell>& original,
                     const PlanarReference& geometry, MetricComposition composition, EngineOptions options) {
