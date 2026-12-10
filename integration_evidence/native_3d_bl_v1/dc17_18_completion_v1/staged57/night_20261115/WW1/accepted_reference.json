@@ -1,0 +1,42 @@
+{
+  "item": "WW1",
+  "mode": "S",
+  "su2_cfd_sha256": "8b527ae1578f88e845a380310eff23d625514d23cf012b85d2285b4d0d34bf37",
+  "workflows": {
+    "S": {
+      "payload_hashes": {
+        "adapted_mesh_adap_00001.su2": "4198d847d367306a708693ff6368c83cd06aba0f1e43ea06c23b0704af6bf313",
+        "adapted_mesh_adap_00001.su2.native_ref": "34d8b32ca445c7a698e715eacef9e34cf4d320ddbe035e0d6785eb8fe8c4ee2e",
+        "restart_flow_adap_00001.dat": "01b91a527bcd23d22f73eece76b0234381453817536cb890299322a5bff587d7",
+        "adapted_mesh_adap_00002.su2": "f995ffff9de3ec48a81f8f73eabea62eb45de3ed4470a717d5546bf9388aa810",
+        "adapted_mesh_adap_00002.su2.native_ref": "879f2163b1e496168dd0adda78a800563da93f24783775d8fe6f1b7a7552baae",
+        "restart_flow_adap_00002.dat": "1524291866eccd09dd13239b265062cb0a26a98211fd6d73a41def301e73661c"
+      },
+      "S1_event_max_seconds": {
+        "1": 543.1407657430001,
+        "2": 231.53266868300003
+      },
+      "S2_event_max_seconds": {
+        "1": 426.871282569,
+        "2": 237.18861419
+      },
+      "S1_job_peak_MiB": 5897.5,
+      "S2_job_peak_MiB": 5906.1,
+      "S1_ownership_evals": [
+        [
+          0,
+          1.88025786960861
+        ],
+        [
+          0,
+          1.2379062308974134
+        ]
+      ],
+      "S1_restart": {
+        "ok": true,
+        "restart_bytes": 11203498,
+        "history_lines": 2
+      }
+    }
+  }
+}

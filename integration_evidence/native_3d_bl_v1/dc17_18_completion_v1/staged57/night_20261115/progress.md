@@ -3443,3 +3443,27 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   A/B (day load 9-15): job peak today 8937 -> 5867 MiB (-34 %), cyl 11354 -> 6660 MiB (-41 %), meshes identical;
   time B slower in 4 of 5 pairs (+13/+14 % means) but faster in the lowest-load pair; G5 S event 1 279.6/280.4 s vs
   289.4/292.5 s. Time rule OPEN for the user; repeat the A/B at low load.
+
+- 2026-12-10 WW1 (work-weight calibration, Mode S initial partition only; OFF/CORE/BL untouched): staged in production
+  (CNativePartition3D.hpp/cpp, NativeRemeshRun.inc, CNativePartition3D_tests.cpp; +66/-12 lines). Change: Mode S initial
+  partition uses PartitionWorkPhase::Mixed (instead of Coarsening) and cell_balance_tolerance=1.60 (instead of 1.15).
+  Screening matrix (0/V1/V2/V3 x today/cyl) + V1/V2 repeat in WW1/results_prod_ab.txt: V1 chosen over V2 (zero magic
+  caps, faster on today, lower badQ on cyl). Production binaries built cleanly (SU2_CFD 8b527ae1578f88e8, test_driver
+  93938dbbe3bc6f52); unit tests [NativeWorkWeights3D] (1/2/4 ranks), [NativePartition3D] (2 ranks) and
+  [NativeDistributed2D] (1/2/4 ranks) passed. Production back-to-back A/B vs build 702 (B A B on today and cyl, 6 cores,
+  no env vars):
+  - today: 371.2 s -> 341.1/349.4 s (-7.0 %), mesh 010afdf936e6 repeatable, owned_ratio 2.71 -> 1.88 (mig 1 -> 0),
+    job peak 5876.5 -> 5166.1/5147.3 MiB (-720 MiB, -12.3 %), qualMax 7.9 -> 4.3/4.4 s (-45 %).
+  - cyl: 569.4 s -> 469.4/535.9 s (-11.7 %), mesh cec3b7f1c842 repeatable, owned_ratio 2.79 -> 1.71 (mig 1 -> 0),
+    job peak 6673.4 -> 5703.4/5711.8 MiB (-966 MiB, -14.5 %), badQ 5976 -> 3407 (-43 %), qualMax 26.8 -> 21.7/20.2 s.
+  Combined MEM+WW1 memory slope: ~3.22 kB/cell (intercept ~3.96 GiB) -> ~4.8M cells fit inside the 19,073 MiB cap
+  (stage-0 M6 BL/RANS ~3.6M cells now fits with ~3.5 GiB headroom). Full G5 gate chain (build 703: OFF/CORE identity +
+  S1=S2 + isolated restart + CL18) pending user go-ahead.
+- 2026-12-10 WW1 ACCEPTED as new S reference (production commit e266d75ce3, SU2_CFD 8b527ae1578f88e8, test_driver
+  93938dbbe3bc6f52). G5 S1, S2 and isolated event-2 disk restart PASSED (verify_summary.txt):
+  - All 6 payloads byte-identical between S1 and S2; written to WW1/accepted_reference.json (new S reference in force).
+  - Event 1 / Event 2 native max: S1 543.1 / 231.5 s (host load 37.8 -> 12.9), S2 426.9 / 237.2 s (load 13.2 -> 14.6).
+  - Min timer coverage: S1 99.56% / 99.39%, S2 99.45% / 99.50%; fixedstorage=4120 on all 90 rows.
+  - Both events migrate=0 (owned_ratio 1.880 in event 1, 1.238 in event 2); job peak 5897.5 / 5906.1 MiB (vs 19073 MiB cap).
+  - Isolated event-2 restart passed (continued508_restart.dat 11,203,498 B, history 2 lines).
+  - OFF / CORE full G5 omitted per user decision (code path unchanged when Local_Core/Local_Surface off or composition on).
