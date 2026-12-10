@@ -36,7 +36,8 @@ std::vector<uint32_t> WorkWeights(const std::vector<Cell>& cells,const std::func
 bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weights, int parts, PartitionStats& stats,
                  std::string& reason, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
                  const std::vector<uint32_t>& geometry_weights = {},
-                 const std::vector<uint32_t>& quality_debt_weights = {});
+                 const std::vector<uint32_t>& quality_debt_weights = {},
+                 double cell_balance_tolerance = 1.15);
 /*! MEM1: the same collective partition as Repartition (the same checks, dual graph, ParMETIS input, destinations,
  * moved cells and statistics), for the engine's ownership exchange. input is not changed: on success output holds
  * this rank's new cells (the caller keeps input for its rollback), on failure output is empty. The dual-graph and

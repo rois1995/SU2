@@ -420,3 +420,40 @@ TEST_CASE("MEM1 RepartitionInto keeps its input and equals Repartition", "[Nativ
     CHECK_FALSE(reason.empty());CHECK(refused.empty());CHECK(Bytes(input)==Bytes(Layout(all,world,layout)));
   }
 }
+
+TEST_CASE("Native 3D WW1 mixed weights and relaxed input-cell tolerance", "[NativeWorkWeights3D]") {
+  // Mixed weights include predicted output metric-volume and split demand; Coarsening omits both.
+  const Cell unit_tet{1, {{{1, {0, 0, 0}}, {2, {1, 0, 0}}, {3, {0, 1, 0}}, {4, {0, 0, 1}}}}};
+  const Tensor fine = {64, 0, 0, 64, 0, 64};  // h = 1/8 -> long edges and high metric density
+  auto sample = [&](Point) { return FieldSample{fine, fine}; };
+  const auto w_mixed = WorkWeights({unit_tet}, sample, PartitionWorkPhase::Mixed);
+  const auto w_coarse = WorkWeights({unit_tet}, sample, PartitionWorkPhase::Coarsening);
+  REQUIRE(w_mixed.size() == 1);
+  REQUIRE(w_coarse.size() == 1);
+  CHECK(w_mixed[0] > w_coarse[0]);
+  CHECK(w_coarse[0] == 1);
+
+  World world;
+  const auto all = Grid(4);
+  const auto input = Layout(all, world, 0);
+  std::vector<uint32_t> weights;
+  weights.reserve(input.size());
+  for (const auto& row : input) weights.push_back(row.first % 3 == 0 ? 64 : 1);
+
+  PartitionStats stats1, stats2;
+  std::string reason;
+  auto copy1 = input;
+  auto copy2 = input;
+  REQUIRE(Repartition(world, copy1, weights, world.size, stats1, reason, SIZE_MAX, 0, {}, {}, 1.60));
+  REQUIRE(Repartition(world, copy2, weights, world.size, stats2, reason, SIZE_MAX, 0, {}, {}, 1.60));
+  CHECK(stats1.destinations == stats2.destinations);
+  CHECK(stats1.cells_after == stats2.cells_after);
+  CHECK(stats1.work_after == stats2.work_after);
+
+  // Invalid cell_balance_tolerance is rejected without mutating input.
+  auto invalid = input;
+  PartitionStats bad_stats;
+  CHECK_FALSE(Repartition(world, invalid, weights, world.size, bad_stats, reason, SIZE_MAX, 0, {}, {}, 0.90));
+  CHECK_FALSE(reason.empty());
+  CHECK(Bytes(invalid) == Bytes(input));
+}

@@ -98,7 +98,8 @@ std::vector<T> PartitionExchange(World& world, bool bounded, const std::vector<s
 }
 bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounded, const std::vector<uint32_t>& weights,
                     int parts, PartitionStats& stats, std::string& reason, size_t ceiling, size_t caller_bytes,
-                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights);
+                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights,
+                    double cell_balance_tolerance);
 }  // namespace
 bool VertexStarSizes(World& world,const Owned& input,std::map<Id,uint64_t>& output,std::string& reason,
                      size_t ceiling,size_t caller_bytes,size_t* maximum_bytes) {
@@ -166,10 +167,10 @@ bool VertexStarSizes(World& world,const Owned& input,std::map<Id,uint64_t>& outp
 }
 bool Repartition(World& world, Owned& input, const std::vector<uint32_t>& weights, int parts, PartitionStats& stats,
                  std::string& reason, size_t ceiling, size_t caller_bytes, const std::vector<uint32_t>& geometry_weights,
-                 const std::vector<uint32_t>& quality_debt_weights) {
+                 const std::vector<uint32_t>& quality_debt_weights, double cell_balance_tolerance) {
   Owned output;
   if (!PartitionCells(world, input, output, false, weights, parts, stats, reason, ceiling, caller_bytes,
-                      geometry_weights, quality_debt_weights))
+                      geometry_weights, quality_debt_weights, cell_balance_tolerance))
     return false;
   input.swap(output);  // No allocation follows the common publication vote.
   return true;
@@ -179,14 +180,15 @@ bool RepartitionInto(World& world, const Owned& input, Owned& output, const std:
                      const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights) {
   output.clear();
   return PartitionCells(world, input, output, true, weights, parts, stats, reason, ceiling, caller_bytes,
-                        geometry_weights, quality_debt_weights);
+                        geometry_weights, quality_debt_weights, 1.15);
 }
 namespace {
 /*! The shared body of Repartition and RepartitionInto. input is never changed; on success output holds this rank's
  *  new cells. `bounded` selects the bounded-round exchanges for the dual graph and the cell migration. */
 bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounded, const std::vector<uint32_t>& weights,
                     int parts, PartitionStats& stats, std::string& reason, size_t ceiling, size_t caller_bytes,
-                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights) {
+                    const std::vector<uint32_t>& geometry_weights, const std::vector<uint32_t>& quality_debt_weights,
+                    double cell_balance_tolerance) {
   const double started = world.seconds();
   stats = {};
   struct Envelope {
@@ -210,7 +212,8 @@ bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounde
   const double graph_started = world.seconds();
   auto graph_failure = [&]() { stats.graph_seconds = world.seconds() - graph_started; return finish(false); };
   const int common_parts = world.maximum(parts);
-  if (parts != common_parts || parts < 1 || parts > world.size || weights.size() != input.size())
+  if (parts != common_parts || parts < 1 || parts > world.size || weights.size() != input.size() ||
+      !(std::isfinite(cell_balance_tolerance) && cell_balance_tolerance >= 1.05 && cell_balance_tolerance <= 4.0))
     failure.Set(1, 0, "Invalid or inconsistent native 3D partition controls.");
   if (!geometry_weights.empty() && geometry_weights.size()!=input.size())
     failure.Set(1,0,"Invalid native 3D geometry weight count.");
@@ -366,7 +369,9 @@ bool PartitionCells(World& world, const Owned& input, Owned& output, bool bounde
     if (!vote()) { stats.partition_seconds=world.seconds()-partition_started; return finish(false); }
     MPI_Comm graph_comm=MPI_COMM_NULL;
     MPI_Comm_split(world.comm,input.empty() ? MPI_UNDEFINED : 0,world.rank,&graph_comm);
-    idx_t ncon=idx_t(constraints),nparts=parts,edgecut=0; real_t tolerance[4]{1.15,1.15,1.15,1.15}; int error=METIS_OK;
+    idx_t ncon=idx_t(constraints),nparts=parts,edgecut=0;
+    real_t tolerance[4]{1.15, real_t(cell_balance_tolerance), 1.15, 1.15};
+    int error=METIS_OK;
     if (!input.empty()) {
       if (vtxdist.size()==2) {
         idx_t nvertices=input.size(),options[METIS_NOPTIONS]; METIS_SetDefaultOptions(options); options[METIS_OPTION_SEED]=0;

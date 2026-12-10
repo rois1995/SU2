@@ -602,6 +602,12 @@ struct RemeshRun {
     stats.source = source.Statistics();
   }
 
+  // Mode S runs coarsening and splitting in the local core on the initial partition without a mid-core
+  // repartition, so it weights predicted mixed work and relaxes the input-cell balance constraint (WW1).
+  bool ModeSInitialPartition(const RemeshInput& input) const {
+    return config.GetAdap_Native_Local_Core() && config.GetAdap_Native_Local_Surface() && !input.composition;
+  }
+
   // Measures routing work only when more than one destination can use it.
   void PrepareWeights(const ReferencePreparation& preparation, RemeshInput& input, WorkerMesh& mesh,
                       DonorImport& source, std::vector<uint32_t>& weights, std::vector<uint32_t>& geometry_weights) {
@@ -625,11 +631,14 @@ struct RemeshRun {
         }
         ready = Vote(ready, reason);
       }
-    } else if (ready && repartition)
+    } else if (ready && repartition) {
+      const auto work_phase =
+          ModeSInitialPartition(input) ? PartitionWorkPhase::Mixed : PartitionWorkPhase::Coarsening;
       ready = WorkingWeights(
           parent, working, source, weights, reason, stats.weights, composition, control.memory_ceiling,
           transfer_memory::Add(Held(preparation), transfer_memory::Bytes(imported.original)), control.timings,
-          pending->state.original.get(), control.surface_tolerance, &geometry_weights, PartitionWorkPhase::Coarsening);
+          pending->state.original.get(), control.surface_tolerance, &geometry_weights, work_phase);
+    }
   }
 
   // Changes working-cell owners and emits the corresponding partition row.
@@ -640,11 +649,13 @@ struct RemeshRun {
     auto& working = mesh.working;
     auto& repartition = mesh.repartition;
     auto& ready = mesh.ready;
-    if (ready && repartition)
+    if (ready && repartition) {
+      const double cell_tolerance = ModeSInitialPartition(input) ? 1.60 : 1.15;
       ready = Repartition(
           parent, working, weights, stats.workers, stats.partition, reason, control.memory_ceiling,
           transfer_memory::Add(Held(preparation), transfer_memory::Bytes(imported.original), source.ResidentBytes()),
-          geometry_weights);
+          geometry_weights, {}, cell_tolerance);
+    }
     if (ready && repartition) {
       const auto& p = stats.partition;
       const auto r = parent.rank;
