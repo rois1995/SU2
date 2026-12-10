@@ -3435,3 +3435,11 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Chain restarted 10:49 (unit mem-gate): focused tests 93 runs passed, serial fixtures passed, G1-serial passed,
   scoped set running at 11:06. Next: follow the chain to CHAIN DONE, then ab_mem.sh, AB_MEM.txt, MEM_RESULTS.txt,
   accepted_reference.json.
+
+- 2026-12-10 MEM group (MEM1-MEM4) RELEASED as build 702 (production fd84cc57ef; test driver rebind a765de6a5a,
+  SU2_CFD 24b98aabd324 unchanged). Gate chain PASSED 15:06 (G1, G2, GQ, G3, G4, safeguards, prefix and unchanged-path
+  identity, G5 OFF/CORE/S1/S2, CL17 report, identity record). Harness corrections: RM-9 (test tag), RM-10 (+2 addenda:
+  NATIVE3D_LENGTH admitted_peak_bytes is the same quantity as native_peak_bytes; self-check and sealed-record resume).
+  A/B (day load 9-15): job peak today 8937 -> 5867 MiB (-34 %), cyl 11354 -> 6660 MiB (-41 %), meshes identical;
+  time B slower in 4 of 5 pairs (+13/+14 % means) but faster in the lowest-load pair; G5 S event 1 279.6/280.4 s vs
+  289.4/292.5 s. Time rule OPEN for the user; repeat the A/B at low load.

@@ -1,0 +1,8 @@
+MEM A/B (build 701 = A, build 702 = B), 2026-12-10 15:07-16:15, day load 9-15 from user programs (observation).
+Meshes: all A and B equal per sensor (today 3ef2a8ae6d40, cyl a667a6c1e267).
+today  A: 317.2 317.6 317.2 s  peak 8936-8939 MiB | B: 359.8 360.0 295.5 s  peak 5867-5891 MiB
+cyl    A: 428.1 475.6 s        peak 11354-11355 MiB | B: 510.0 521.8 s      peak 6646-6672 MiB
+Memory (job peak, sum of rank VmHWM): today -3070 MiB (-34 %), cyl -4694 MiB (-41 %).
+Time: B slower in 4 of 5 pair comparisons (today +13 %, cyl +14 % on the means), faster in the lowest-load pair (MAB6B
+295.5 vs MAB5A 317.2). G5 S event 1 in the gate chain (lower load): 279.6 / 280.4 s vs reference 289.4 / 292.5 s.
+Status: time rule OPEN for the user (AGENTS 2a: a time miss alone is not a revert). Next: repeat the A/B at low load.
