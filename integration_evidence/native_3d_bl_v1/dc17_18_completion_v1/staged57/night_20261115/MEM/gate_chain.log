@@ -212,3 +212,187 @@ FileNotFoundError: [Errno 2] No such file or directory: '/media/rausa/4TB/SU2_Ve
 2026-12-10 10:41:42 CHAIN DONE rc=12
 2026-12-10 10:47:46 START su2-mem-rebind702 (RM-9 test driver rebind) load=2.76 2.80 4.61 MemAvailable: 43282876 kB
 2026-12-10 10:48:22 END su2-mem-rebind702 rc=0
+2026-12-10 10:48:59 RESTART of the chain after RM-9 (test driver rebind d28b38b1; harness fix 7af00d17cb); focused tests and serial fixtures rerun (test driver changed)
+2026-12-10 10:48:59 PREFLIGHT (unit mem-gate.service)
+2026-12-10 10:49:07 DRY -c import build_fp3; build_fp3.verify_build(702); print('build702 receipt verified (resume)')
+build702 receipt verified (resume)
+2026-12-10 10:49:10 DRY staged.py --self-check
+staged table self-check passed: 25 files (CNativeDistributed2D.hpp, CNativeDistributed3D.hpp, CNativeDonor3D.hpp, CNativeMetricTransport3D.hpp, CNativePartition3D.hpp, CNativeDistributed3D.cpp, CNativeDonor3D.cpp, CNativePartition3D.cpp, EngineOwnership.cpp, EngineOwnership.hpp, CNativeDistributed2D_tests.cpp, CNativePartition3D_tests.cpp, CNativeImport3D.cpp, NativeRemeshRun.inc, CNativeEngine3D.hpp, CNativeEngine3D.cpp, EngineAdapt.cpp, EngineContext.cpp, EngineContext.hpp, EngineExchange.cpp, EngineSelectionCensus.cpp, EngineSelection.hpp, EngineSelectionQueues.cpp, EngineSetup.cpp, CNativeDistributed3D_tests.cpp), new: []; duplicate, foreign root, one-column, empty, unknown-kind and kind-less tables refused. Manifests: the review (26 rows under integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM) and scratch (25 bare names) formats normalize to the same rows; 15 malformed manifests refused.
+2026-12-10 10:49:10 DRY mem_rule.py
+mem_rule self-check passed: 9 fields of 6 tags removed and reported; unlisted fields kept.
+2026-12-10 10:49:10 DRY mem_scoped_readings.py --self-check
+MEM scoped set FAILED without a sealed /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/mem-scoped-stop-s5pujuyx/step1_scoped.json (a measurement error stopped the set before its parts were sealed; see /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/mem-scoped-stop-s5pujuyx/*/measurement_errors.log): no re-decision under RM-2.
+MEM scoped set FAILED: parts other than G2 / GQ did not pass ({'G1-serial': 'FAILED'}); G2 / GQ are not re-decided under RM-2: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/mem-scoped-stop-s5pujuyx/mem_scoped_readings.json
+mem_scoped_readings self-check passed: GB3 701 G2 / GQ captures still pass with the rule (nothing reported); a G2 copy with every MEM field +1 passes with the rule ({'NATIVE3D_STAGE.collective_calls': 6, 'NATIVE3D_STORAGE.native_peak_bytes': 6}), fails without it; a changed bytes_sent / cells fails with it; a missing step1_scoped.json and a failed G1 part stop without a re-decision.
+2026-12-10 10:49:11 DRY run_fixtures.py --self-check
+prep1        /driver [NativePrep1]
+prep1_mpi1   mpirun --bind-to none -n 1 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_mpi4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativePrep1MPI]
+prep1_m6_2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_2/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+prep1_m6_4   mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR -x SU2_NATIVE_PREP1_ANGLE -x SU2_NATIVE_PREP1_HAUSD -x SU2_NATIVE_PREP1_REFERENCE sh -c exec /usr/bin/time -f %M -o "$1.$OMPI_COMM_WORLD_RANK" "$2" "$3" sh /memory/prep1_m6_4/rank /driver [.][NativePrep1M6]  env SU2_NATIVE_PREP1_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref SU2_NATIVE_PREP1_ANGLE=60 SU2_NATIVE_PREP1_HAUSD=1e-4  [capped unit, memory gate]
+fx2_memo     /driver [.][NativeFX2Memo]
+surf1        /driver [NativeLocalSurf1]
+surf1_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalSurf1MPI]
+surfaceA     /driver [NativeLocalCoreSurfaceA]
+surfaceB     /driver [NativeLocalCoreSurfaceB]
+serial       /driver [NativeLocalPatch3D]
+patch_mpi2   mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPatch3DMPI]
+shift2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+shift4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalCore3DShift]
+focus2       mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+focus4       mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalFocusShift]
+port1a2      mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+port1a4      mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeLocalPort1Split]
+ord1         /driver [NativeFineBeforeCleanup3D]
+ord1_mpi2    mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeFineBeforeCleanup3D]
+gb3          /driver [GB3]
+gb3_m6       /driver [.][GB3M6]  env SU2_NATIVE_GB3_REFERENCE=/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/FP0/cases/B/m6.su2.native_ref
+mem_boundedexchange_n1 /driver [NativeBoundedExchange]
+mem_boundedexchange_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBoundedExchange]
+mem_boundedexchange_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBoundedExchange]
+mem_distributed2d_n1 /driver [NativeDistributed2D]
+mem_distributed2d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDistributed2D]
+mem_distributed2d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDistributed2D]
+mem_distributed3d_n1 /driver [NativeDistributed3D]
+mem_distributed3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDistributed3D]
+mem_distributed3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDistributed3D]
+mem_partition3d_n1 /driver [NativePartition3D]
+mem_partition3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativePartition3D]
+mem_partition3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativePartition3D]
+mem_phaseownership3d_n1 /driver [NativePhaseOwnership3D]
+mem_phaseownership3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativePhaseOwnership3D]
+mem_phaseownership3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativePhaseOwnership3D]
+mem_reassessment3d_n1 /driver [NativeReassessment3D]
+mem_reassessment3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeReassessment3D]
+mem_reassessment3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeReassessment3D]
+mem_bridge3d_n1 /driver [NativeBridge3D]
+mem_bridge3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBridge3D]
+mem_bridge3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBridge3D]
+mem_mappedreader3d_n1 /driver [NativeMappedReader3D]
+mem_mappedreader3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeMappedReader3D]
+mem_mappedreader3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeMappedReader3D]
+mem_currentnormalization3d_n1 /driver [NativeCurrentNormalization3D]
+mem_currentnormalization3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCurrentNormalization3D]
+mem_currentnormalization3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCurrentNormalization3D]
+mem_reader_n1 /driver [NativeReader]
+mem_reader_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeReader]
+mem_reader_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeReader]
+mem_adaptationmpi_n1 /driver [AdaptationMPI]
+mem_adaptationmpi_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [AdaptationMPI]
+mem_adaptationmpi_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [AdaptationMPI]
+mem_enginehandover3d_n1 /driver [NativeEngineHandover3D]
+mem_enginehandover3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeEngineHandover3D]
+mem_enginehandover3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeEngineHandover3D]
+mem_bidirectionallength3d_n1 /driver [NativeBidirectionalLength3D]
+mem_bidirectionallength3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBidirectionalLength3D]
+mem_bidirectionallength3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBidirectionalLength3D]
+mem_constructionsweep3d_n1 /driver [NativeConstructionSweep3D]
+mem_constructionsweep3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeConstructionSweep3D]
+mem_constructionsweep3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeConstructionSweep3D]
+mem_collapsefilter3d_n1 /driver [NativeCollapseFilter3D]
+mem_collapsefilter3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCollapseFilter3D]
+mem_collapsefilter3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCollapseFilter3D]
+mem_coordinatestar3d_n1 /driver [NativeCoordinateStar3D]
+mem_coordinatestar3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCoordinateStar3D]
+mem_coordinatestar3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCoordinateStar3D]
+mem_coarsenqualityreturn3d_n1 /driver [NativeCoarsenQualityReturn3D]
+mem_coarsenqualityreturn3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCoarsenQualityReturn3D]
+mem_coarsenqualityreturn3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeCoarsenQualityReturn3D]
+mem_oversizedstar3d_n1 /driver [NativeOversizedStar3D]
+mem_oversizedstar3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeOversizedStar3D]
+mem_oversizedstar3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeOversizedStar3D]
+mem_repair3d_n1 /driver [NativeRepair3D]
+mem_repair3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeRepair3D]
+mem_repair3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeRepair3D]
+mem_default3d_n1 /driver [NativeDefault3D]
+mem_default3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDefault3D]
+mem_default3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeDefault3D]
+mem_budget3d_n1 /driver [NativeBudget3D]
+mem_budget3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBudget3D]
+mem_budget3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeBudget3D]
+mem_normalizationpublication3d_n1 /driver [NativeNormalizationPublication3D]
+mem_normalizationpublication3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeNormalizationPublication3D]
+mem_normalizationpublication3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeNormalizationPublication3D]
+mem_constructionhandoff3d_n1 /driver [NativeConstructionHandoff3D]
+mem_constructionhandoff3d_n2 mpirun --bind-to none -n 2 -x OMPI_MCA_osc -x TMPDIR /driver [NativeConstructionHandoff3D]
+mem_constructionhandoff3d_n4 mpirun --bind-to none -n 4 -x OMPI_MCA_osc -x TMPDIR /driver [NativeConstructionHandoff3D]
+mem_mesh3d_n1 /driver [NativeMesh3D]
+M6 memory decision: 8 synthetic cases (pass, limit, rank sum over, unit peak over, missing / extra / unreadable files refused).
+MEM: 70 MEM unit runs; PREEXISTING ['mem_constructionsweep3d_n2', 'mem_constructionsweep3d_n4'] decided by equal rc and summaries (synthetic equal / different / rc cases).
+run_fixtures self-check passed: 93 runs; M6 env exported; -n 1 under mpirun; no leaked variable; the 2 M6 runs capped with the 19073 MiB memory gate.
+2026-12-10 10:49:11 DRY run_controls_runtime.py --self-check
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/runtime_20261209/loaded_runtime_pins.json (193 pins, all hold now; change record 2ccf6f7ceeed).
+ZR1 controls verified without launching native work.
+zr2_config: 8 derivation examples passed; hook live in legacy_config and the DEF1 scope.
+ZR1 G3 rebinding run_controls_runtime_g3.py (9e5866e03b40) live: 238 G3 fixture pins hold now; committed at HEAD: True (a launch requires it).
+ZR2 2.3 census of the sealed scoped configurations: G2: surface=no, insert=no, GQ: surface=no, insert=no, G3: surface=no, insert=no, first-collapse: surface=no, insert=no, exact-c492: surface=no, insert=no, saved-current: surface=no, insert=no; expected insertions: 0.
+MEM scoped controls bound: runtime manifest loaded_runtime_pins.json in force, workers via run_controls_runtime.py, order MEM_ORDER.txt, output /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/controls/build702, checks G1-serial, G1-mpi2, G1-mpi4, G2, GQ, first-collapse, exact-c492, merit481, native2d, saved-current, G3, G4.
+2026-12-10 10:49:13 DRY run_full.py 702 --self-check
+GB3 mesh_output gate self-check (by event, marker NATIVE3D_PARTITION, tuple ('event', 'rank', 'boundary', 'calls')): equal rows (other seconds) pass; event-2 row moved into event 1, missing event-2 row, missing event-1 row, calls=2, extra row on rank 0, extra row on rank 3, missing event marker on rank 2, missing stream fail.
+GB3 mesh_output gate baseline F1 S1: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+GB3 mesh_output gate baseline F1 S2: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+GB3 mesh_output gate baseline F1 OFF: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+GB3 mesh_output gate baseline F1 CORE: markers per rank [2]; rank 0 [[1, '0', 'final', '1'], [2, '0', 'final', '1']]; other ranks 0 rows; recorder check passes, moved row refused.
+Runtime manifest in force: /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/runtime_20261209/loaded_runtime_pins.json (193 pins, all hold now; change record 2ccf6f7ceeed).
+GB3 OFF / CORE: FP2-P3 references authenticated; legacy derivations and generated controllers / restart wrappers checked without starting a solver.
+GB3 S1/S2 full/restart derivations authenticated offline (patch key absent, surface option on).
+GB3 report rows on F1 S1 (against itself): mesh_output mobility_policy rank 0 [('1', '2.0980000000000001e-06'), ('1', '1.006e-06')]; preparation communication rows per rank {'0': 10, '1': 10, '2': 10, '3': 10, '4': 10, '5': 10}.
+GB3 report rows on F1 S2 (against itself): mesh_output mobility_policy rank 0 [('1', '1.3480000000000001e-06'), ('1', '8.5500000000000007e-07')]; preparation communication rows per rank {'0': 10, '1': 10, '2': 10, '3': 10, '4': 10, '5': 10}.
+MEM identity gate: GB3 S reference (6 files, = F1 = PREP1 = SURF1A) equals the GB3 S1 / S2 runs; event-1 rule checked on the GB3 times (change 0 s: in range; +-20 s: OPEN); GB3 event-1 proof_reused > 0 on some rank, event 2 passes FP4.
+stream seal check passed (sealed; changed, removed, unpinned, five-stream and missing records refused)
+Schedule gate: ZR2 S1 (no closure) fails on all 12 rank-events; the synthetic QC1 sequence passes, 6 broken ones fail; with the PORT1A and SURF1A rows the synthetic stream still passes (event 1/2: PORT1 rows 6, split_tried 42, split_done 18, focus long_marked 60; SURF1 rows 6, tried 36, flipped 24, long 42 -> 18); the QC1 build-696 S1 run passes on every rank-event: yes; the PORT1A build-697 S1 run (PORT1 rows, no SURF1 row) passes: yes. fixedstorage gate: ZR2 S1 108 summary rows in 6 streams, all 4120.
+Time report sources authenticated: PC1 (build 691, S reference before ZR2): S1 [431.9, 133.2], S2 [433.4, 131.1]; ZR1 (build 692, default NO): S1 [417.2, 124.3], S2 [414.3, 125.0]; ZR2 (build 693, S reference before QC1): S1 [501.1, 145.9], S2 [507.5, 145.5]; CO2 (build 695, same files as ZR2): S1 [567.9, 161.6], S2 [459.7, 120.8]; QC1 (build 696, S reference before PORT1A): S1 [452.4, 139.8], S2 [487.0, 184.1]; PORT1A (build 697, S reference before SURF1A): S1 [346.4, 120.2], S2 [345.9, 120.8]; SURF1A (build 698, S reference before PREP1; same files): S1 [342.2, 118.5], S2 [341.8, 118.6]; PREP1 (build 699, S reference before F1; same files): S1 [358.4, 124.4], S2 [346.2, 124.4]; F1 (build 700, S reference before GB3; same files): S1 [304.2, 124.3], S2 [304.0, 124.6]; GB3 (build 701, S reference in force): S1 [289.4, 127.0], S2 [292.5, 125.1]; CL8 (build 691, 4-event CL loop; events 1-2): [300.3, 117.6].
+2026-12-10 10:49:25 DRY check_prefix_identity.py --self-check
+compare_rows_strict self-check passed (moved row, int->float, unlisted float, clock column, learn, prefix).
+mobility rule self-check: identical lines pass, a line after the cutoff is a report; extra line inside the cutoff, missing line, another setup_work, another field, a line on rank 3 fail.
+G2: build692 and build693 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build692 and build693 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build693 and build696 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+G2: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build696 and build697 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}.
+G2: build697 and build698 captures identical (prefix); tail rows per rank {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.
+GQ: build697 and build698 captures identical (prefix); tail rows per rank {0: 1, 1: 0, 2: 0, 3: 1, 4: 0, 5: 0}.
+G2: PREP1 rule on build698 / build699: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-699 capture
+GQ: PREP1 rule on build698 / build699: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-699 capture
+G2: PREP1 rule on build699 / build700: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-700 capture
+GQ: PREP1 rule on build699 / build700: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-700 capture
+G2: PREP1 rule on build700 / build701: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-701 capture
+GQ: PREP1 rule on build700 / build701: identical; mobility ['Native3D curved mobility: protected_edges=674 corners=2 fixed_points=2 curve_points=671 surface_points=23806 setup_work=181938600']; no final_proof or certificate row in the build-701 capture
+record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/PREP1/controls/build699/prefix_identity.json: passed against build 698.
+record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/F1/controls/build700/prefix_identity.json: passed against build 699.
+record /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/GB3/controls/build701/prefix_identity.json: passed against build 700.
+MEM rule on the GB3 build-701 G2 capture: 36 changed MEM fields reported and identical with the rule; different without it; an unlisted field (bytes_sent / cells) fails with it.
+MEM rule on the GB3 build-701 GQ capture: 558 changed MEM fields reported and identical with the rule; different without it; an unlisted field (bytes_sent / cells) fails with it.
+build 701 (GB3) is the MEM reference.
+2026-12-10 10:49:32 DRY check_no_identity.py --self-check
+PREP1 report rule: edited FAB2B copies ['construction', 'import', 'plus6', 'setup_work'] decide as planned with and without the F1 rule (plus6 passes, the others fail).
+F1 report rule: scratch replays ['FC1', 'FC2', 'FT1', 'FT2'] identical to their PREP1 controls with the rule (F1 field changes reported: {'FT1': 465, 'FC1': 458, 'FT2': 102, 'FC2': 102}), different without it, FINAL_CERT and meshes equal; edited FT1 copies refused: ['bytes+8', 'construction_geometry_bound', 'earlier_stage_statistic', 'final_cells', 'proof_computed+1', 'quality_communication', 'records+1', 'table_observer_failed', 'final_cert_bound', 'final_cert_removed']; accepted: ['detail_native_bound+64', 'exit_classification_calls+3', 'final_proof_geometry_bound+5', 'final_proof_query_hits+2', 'proof_split_moved'].
+GB3 strict rule: scratch replays ['BT1', 'BC1'] identical to F1 FT1 / FC1 without any report rule, FINAL_CERT rows and meshes equal.
+MEM rule: GB3 BT1 vs MEM4 TP (same inputs) identical with the rule, different without it; FINAL_CERT rows and meshes equal; changed MEM fields (rows over all ranks): {'NATIVE3D_PARTITION.native_bytes': 6, 'NATIVE3D_STAGE.collective_calls': 66, 'NATIVE3D_OWNERSHIP_MEMORY.max_exchange_work_bytes': 18, 'NATIVE3D_STORAGE.native_peak_bytes': 30, 'NATIVE3D.tracked_calls': 6, 'NATIVE3D.tracked_parent_calls': 6, 'NATIVE3D.tracked_worker_calls': 6, 'NATIVE3D_DETAIL.native_bound': 19, 'NATIVE3D_DETAIL.tracked_calls': 6}.
+MEM identity self-check (GB3 text): comparator identical on FAB2B/FAB3B, different on FAB4A/FAB2B (with and without the F1 rule); output meshes agree; the QC1 / PORT1A / SURF1A row detector finds the patch rows, the PORT1 row and the SURF1 row; sealed inputs hold; 5 pairs: ['NO', 'PRB2', 'PRB3', 'PRB4', 'WOFF'] (F1 rule: ['NO', 'WOFF'], exactly the pairs with eligible certificates; GB3 applies it to []); the build-700 side reuses run_NO701, run_WOFF701, run_PRB2701, run_PRB3701, run_PRB4701 (digests equal to no_identity.json of F1, no QC1 / PORT1A / SURF1A row, rank-0 FINAL_CERT rows present).
+2026-12-10 10:50:00 DRY record_identity.py --self-check
+record_identity self-check passed: GB3 S reference (6 files, equal to its S1 / S2); 11 required rows, all refused without receipts; record text carries the F1 hashes; scratch receipt passed (report: log passed_line True, unit_rerun passed lines 68).
+record_identity mesh_output by event (Codex PREP1 pass 2, blocker 4): a passed record on matching streams is accepted; record missing, record not passed, tuple without event, event-2 row moved into event 1, event-2 row missing, calls=2 are refused.
+2026-12-10 10:50:18 build702 already terminal and verified; not rebuilt
+2026-12-10 10:50:18 START su2-mem-fixtures702: python3 -B run_fixtures.py 702 load=2.10 2.41 4.17 MemAvailable: 43213560 kB
+Running as unit: su2-mem-fixtures702.service; invocation ID: 2a1519c555504fcab10d0e51e7ebc3d3
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 5min 38.491s
+CPU time consumed: 6min 38.783s
+Memory peak: 352.0K
+Memory swap peak: 0B
+2026-12-10 10:55:57 END su2-mem-fixtures702 rc=0
+2026-12-10 10:55:57 START su2-mem-serial702: python3 -B check_serial_fixtures.py 702 load=3.00 3.15 3.97 MemAvailable: 43520636 kB
+Running as unit: su2-mem-serial702.service; invocation ID: fd8d36f9d7024f188717400bf249fa12
+Finished with result: success
+Main processes terminated with: code=exited/status=0
+Service runtime: 15.375s
+CPU time consumed: 12.234s
+Memory peak: 360.0K
+Memory swap peak: 0B
+2026-12-10 10:56:12 END su2-mem-serial702 rc=0
+2026-12-10 10:56:12 START su2-mem-scoped702: python3 -B run_controls_runtime.py 702 load=2.84 3.11 3.94 MemAvailable: 42457236 kB
+Running as unit: su2-mem-scoped702.service; invocation ID: 942c685cb6814fcbac49f0a7f59f77ee

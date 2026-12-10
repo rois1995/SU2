@@ -3426,3 +3426,12 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   manifest GB3/runtime_20261209 unchanged (no rebind). Harness fix (R3): record_identity loads run_fixtures by path.
   Next: gate chain (unit mem-gate: build 702 -j3 -> fixtures -> serial -> scoped -> prefix -> noid -> G5 OFF/CORE/S1/S2
   -> CL17 report -> record), then ab_mem.sh.
+
+- 2026-12-10 MEM chain stop rc=12 (10:41) fixed under R3 (RM-9, MEM/MEM_READINGS_RM9.txt): the MEM1 unit case carried
+  [NativeDistributed3D] (a G1 serial filter term: 376 cases, not 375). Test-only commit a765de6a5a drops that tag;
+  harness 7af00d17cb (build_fp3.py --rebind-test-driver; gate_chain.sh / mem_scoped_readings.py stop on an unsealed
+  set or a non-G2/GQ failure without a re-decision, self-check passed). Rebind 5ce1835ffa: SU2_CFD 24b98aab unchanged,
+  test_driver d28b38b181c7 (first receipts in MEM/build702/first_driver_82817f49); G1 list 375 serial / 57 MPI.
+  Chain restarted 10:49 (unit mem-gate): focused tests 93 runs passed, serial fixtures passed, G1-serial passed,
+  scoped set running at 11:06. Next: follow the chain to CHAIN DONE, then ab_mem.sh, AB_MEM.txt, MEM_RESULTS.txt,
+  accepted_reference.json.
