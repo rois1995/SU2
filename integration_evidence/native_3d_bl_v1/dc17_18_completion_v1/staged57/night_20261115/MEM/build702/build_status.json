@@ -5,7 +5,7 @@
   "exit_code": 0,
   "base": "518cae2f03",
   "baseline_build": 701,
-  "source_commit": "4a9afeec7bbb9fe5abf7757c89f96fb6f529de1b",
+  "source_commit": "7af00d17cbb4449cd40dc98c4e292d296be82166",
   "pins_verified": true,
   "changed": [
     "Common/include/adaptation/CNativeDistributed2D.hpp",
@@ -34,7 +34,7 @@
     "UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp",
     "UnitTests/Common/adaptation/CNativePartition3D_tests.cpp"
   ],
-  "source_pins_sha256": "5a8bc37c30e010976b6db5df092eb2a7219ccfbc64e212d283cd95a831849bd4",
+  "source_pins_sha256": "c1413326de9594a66c8d66e3dd5ac25df23ce4bd70af5a35dc81d21ef6afed3c",
   "production_diff_sha256": "e4cae22477af5dadfc01e30b65bf0ba5fd14d1b9e72896b00493dce53d02685e",
   "graph_before": {
     "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
@@ -47,16 +47,27 @@
   "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
   "binary_sha256": "24b98aabd324414968069cb214229b1285655e69c07598c4f8c759bff3a9de09",
   "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
-  "test_binary_sha256": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9",
+  "test_binary_sha256": "d28b38b181c7b4b0db596aa6d17ff71203809ba97526454a837d1eb319d2db4a",
   "warnings": [],
   "wait": {
     "actual_host_proc": true,
     "controller": {
-      "pid": 1196769,
-      "start_ticks": 47442820
+      "pid": 1299838,
+      "start_ticks": 47689292
     },
     "returncode": 0,
-    "elapsed_seconds": 973.8672780990601,
+    "elapsed_seconds": 28.79398274421692,
     "terminal": true
+  },
+  "test_driver_rebind": {
+    "reading": "MEM_READINGS.txt RM-9",
+    "commit": "a765de6a5ae80356d1fe25f39f9ac6660cf5dbbe",
+    "file": "UnitTests/Common/adaptation/CNativePartition3D_tests.cpp",
+    "diff_sha256": "e0da1207c40790ab156c881fdd21bce7f945e4844d4b0024d72b67a55b65a0cf",
+    "first_receipt": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/MEM/build702/first_driver_82817f49/build_status.json",
+    "first_receipt_sha256": "8085878efa6af3d31427f43dedebc100277d6c9584a8707defa9b514cbf22ade",
+    "first_binary_sha256": "24b98aabd324414968069cb214229b1285655e69c07598c4f8c759bff3a9de09",
+    "first_test_binary_sha256": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9",
+    "binary_unchanged": true
   }
 }

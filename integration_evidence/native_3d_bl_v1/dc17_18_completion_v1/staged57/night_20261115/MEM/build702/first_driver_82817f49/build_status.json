@@ -1,0 +1,62 @@
+{
+  "state": "terminal",
+  "passed": true,
+  "build": 702,
+  "exit_code": 0,
+  "base": "518cae2f03",
+  "baseline_build": 701,
+  "source_commit": "4a9afeec7bbb9fe5abf7757c89f96fb6f529de1b",
+  "pins_verified": true,
+  "changed": [
+    "Common/include/adaptation/CNativeDistributed2D.hpp",
+    "Common/include/adaptation/CNativeDistributed3D.hpp",
+    "Common/include/adaptation/CNativeDonor3D.hpp",
+    "Common/include/adaptation/CNativeEngine3D.hpp",
+    "Common/include/adaptation/CNativeMetricTransport3D.hpp",
+    "Common/include/adaptation/CNativePartition3D.hpp",
+    "Common/src/adaptation/CNativeDistributed3D.cpp",
+    "Common/src/adaptation/CNativeDonor3D.cpp",
+    "Common/src/adaptation/CNativeEngine3D.cpp",
+    "Common/src/adaptation/CNativeImport3D.cpp",
+    "Common/src/adaptation/CNativePartition3D.cpp",
+    "Common/src/adaptation/native_engine3d/EngineAdapt.cpp",
+    "Common/src/adaptation/native_engine3d/EngineContext.cpp",
+    "Common/src/adaptation/native_engine3d/EngineContext.hpp",
+    "Common/src/adaptation/native_engine3d/EngineExchange.cpp",
+    "Common/src/adaptation/native_engine3d/EngineOwnership.cpp",
+    "Common/src/adaptation/native_engine3d/EngineOwnership.hpp",
+    "Common/src/adaptation/native_engine3d/EngineSelection.hpp",
+    "Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp",
+    "Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp",
+    "Common/src/adaptation/native_engine3d/EngineSetup.cpp",
+    "Common/src/adaptation/native_engine3d/NativeRemeshRun.inc",
+    "UnitTests/Common/adaptation/CNativeDistributed2D_tests.cpp",
+    "UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp",
+    "UnitTests/Common/adaptation/CNativePartition3D_tests.cpp"
+  ],
+  "source_pins_sha256": "5a8bc37c30e010976b6db5df092eb2a7219ccfbc64e212d283cd95a831849bd4",
+  "production_diff_sha256": "e4cae22477af5dadfc01e30b65bf0ba5fd14d1b9e72896b00493dce53d02685e",
+  "graph_before": {
+    "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
+    "compile_commands.json": "58c43c440772e5f09c7432b41182d173d688897e21f08f0f58ba916c2c72ad03"
+  },
+  "graph_after": {
+    "build.ninja": "515cab8a502d93a0b3a49314703ecd045f245953f1ae9c411d5c0dc39562dc59",
+    "compile_commands.json": "58c43c440772e5f09c7432b41182d173d688897e21f08f0f58ba916c2c72ad03"
+  },
+  "binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/SU2_CFD/src/SU2_CFD",
+  "binary_sha256": "24b98aabd324414968069cb214229b1285655e69c07598c4f8c759bff3a9de09",
+  "test_binary": "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v3-p5-20261114/UnitTests/test_driver",
+  "test_binary_sha256": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9",
+  "warnings": [],
+  "wait": {
+    "actual_host_proc": true,
+    "controller": {
+      "pid": 1196769,
+      "start_ticks": 47442820
+    },
+    "returncode": 0,
+    "elapsed_seconds": 973.8672780990601,
+    "terminal": true
+  }
+}
