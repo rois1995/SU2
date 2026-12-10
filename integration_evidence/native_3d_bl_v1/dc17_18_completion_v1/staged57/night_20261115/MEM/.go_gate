@@ -1,0 +1,5 @@
+#!/bin/bash
+# Launcher of the MEM gate chain (memory incident 2026-12-07: start it in a user unit):
+#   systemd-run --user --unit=mem-gate --collect --nice=19 -p MemoryMax=19G -p MemorySwapMax=0 -p WorkingDirectory=<MEM> <MEM>/.go_gate
+cd "$(dirname "$0")" || exit 2
+exec ./gate_chain.sh >> gate_chain.log 2>&1

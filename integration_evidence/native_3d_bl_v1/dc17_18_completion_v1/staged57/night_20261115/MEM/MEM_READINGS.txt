@@ -1,0 +1,61 @@
+MEM readings (release of MEM1..MEM4 as build 702 and its grouped gate chain). Date 2026-12-10. N = night_20261115.
+The item readings stay in force: MEM1 R-1..R-8, MEM2 R-9..R-16, MEM3 R-17..R-27, MEM4 R-28..R-34. The readings below
+are the release and gate readings of this grouped item (RM = reading of MEM); the observed changed rows of the gate
+chain are written after the chain in MEM_RESULTS.txt.
+
+RM-1 (template; reading used). "Exactly as GB3": the GB3 harness is copied and relabelled (GB3 -> MEM, build 701 -> 702,
+    F1 700 -> GB3 701 as the identity baseline everywhere: receipts, controls, replays, G5 runs, CL16). The order file is
+    MEM_ORDER.txt (a .txt: no Markdown is committed); its section 2 names the 25 staged files by full path. The scratch
+    receipt of the release is the MEM4 chain (MEM4/chain.log "MEM4 CHAIN PASSED", MEM4/results.json; the MEM4 staged
+    manifest MEM4/staged_code.sha256 = this release's 25 staged rows), not a GB3-style results.json in this folder.
+
+RM-2 (MEM report rule; reading used). MEM changes, on purpose and only, these exact integer fields (MEM1 R-5, MEM2
+    R-12 / R-13; MEM3 R-23 and MEM4 change none):
+      a. modelled bytes: NATIVE3D_OWNERSHIP_MEMORY max_exchange_work_bytes, NATIVE3D_STORAGE native_peak_bytes,
+         NATIVE3D_PARTITION native_bytes, NATIVE3D_DETAIL native_bound;
+      b. collective counters: NATIVE3D_STAGE collective_calls, NATIVE3D_DETAIL tracked_calls, NATIVE3D tracked_calls,
+         tracked_worker_calls, tracked_parent_calls.
+    mem_rule.py lists exactly these (tag, field) pairs. Where a gate compares rows exactly (G2 / GQ against FP2-P3,
+    the G2 / GQ prefix identity against GB3 701, the unchanged-path identity replays against GB3 701), these fields are
+    removed from both rows of a pair and their differences reported; every other field of the same row and every other
+    row stays exact, so a difference in any other field still fails the gate (R5). The order: "modelled-bytes rows
+    that differ ONLY in fields listed in MEM1-MEM4 readings are reported as readings". Most of (b) is already a report
+    under N22 part C (C_FIELDS); tracked_parent_calls is the one field outside C_FIELDS.
+    The scoped G2 / GQ controls are the DEF1 controls with the N22 part C comparator (unchanged, inherited); when such
+    a control fails, mem_scoped_readings.py repeats the same comparison (N22/compare_prefix.py compare_cases part C on
+    the same reference and candidate cases) with the MEM fields removed from both sides; the control counts as passed
+    with readings only if that comparison passes and the capture itself passed (stop reason <gate>_prefix_passed,
+    first-collapse work, counts, zero refinements). Any other scoped failure stays a failure.
+
+RM-3 (S reference; reading used). The order names "S = FP3-E entry". The S reference in force has moved since FP3-E by
+    accepted items (SURF1A build 698, a mesh-changing step, then the identity items PREP1 699, F1 700 and GB3 701, each
+    with the same six files); no build since SURF1A produces the FP3-E files (FP3-E S event 1 30fe7ad0..., GB3 S
+    af5e9f14...). The order also says "exactly the GB3 set" and "the references in force". Reading used: the S gate is
+    the six files of GB3/accepted_reference.json workflows.S (= F1 = PREP1 = SURF1A), as GB3 used F1's. OFF and CORE
+    keep the FP2-P3 references (unchanged since FP2-P3). Recorded in QUESTIONS_FOR_REVIEWER.md (R13).
+
+RM-4 (runtime pins; no rebind). libc6-dev 2.39-0ubuntu8.13 was installed on 2026-12-09 06:35; GB3 rebound the runtime
+    manifest then (GB3/runtime_20261209). dpkg.log shows no package change after that day and GB3/runtime_pins.py
+    verify() passes now, so the manifest in force is GB3/runtime_20261209 unchanged, read through GB3/runtime_pins.py by
+    path (no MEM copy, no rebind). Build 701 was compiled before the upgrade (libc 8.12 headers); build 702 is compiled
+    after it (8.13 headers). A rebuild of the build-701 source a220a655be under 8.13 gives SU2_CFD 95bae1fa... /
+    test_driver d7479999... (not the 701 digests a5fa0af3... / fdc6644b...): the A/B compares binaries that differ also
+    by these headers (observation, RM-6).
+
+RM-5 (pre-existing unit failure; report). [NativeConstructionSweep3D] at 2 and 4 ranks fails also with the build-701
+    driver (MEM3 R-26, MEM4 R-33; one failed assertion, CNativeDistributed3D_tests.cpp:1276). run_fixtures.py runs
+    these two with both drivers and passes them when the build-702 return code and the per-rank test-case / assertion
+    summaries equal the build-701 driver's; it is reported, not counted as a MEM failure.
+
+RM-6 (A/B; observation). A = the verified build-701 binaries (compile-tmp/zr_drv/SU2_CFD_701 and test_driver_gb3_701,
+    the GB3 receipt digests); B = build 702. Order: today A B B A A B, then cyl A B B A (ab_mem.sh, ab_gb3.sh's text).
+    Report: time and job peak (sum of the six rank VmHWM). MEM changes memory, not work: the expected time change is
+    small (bounded exchange rounds add a few collectives; malloc_trim 0.2-0.4 s summed). The header change of RM-4 is
+    part of the A/B difference. Host load from user programs is an observation; a time miss alone is OPEN for the user.
+
+RM-7 (time rule of G5; report). GB3's event-1 rule expected a fall of 10-30 s against F1. MEM's rule: event-1 native
+    seconds of S1 / S2 within -10 .. +10 s of GB3's same part (mem_event1; report only, a miss is OPEN for the user).
+
+RM-8 (identity record). record_identity.py writes MEM/accepted_reference.json only when every required receipt passed,
+    with the GB3 payload hashes (identity). The scoped receipt counts as passed when step1_scoped.json passed, or when
+    its only failed parts are G2 / GQ and mem_scoped_readings.json re-decides both as passed under RM-2.

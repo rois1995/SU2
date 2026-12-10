@@ -1,0 +1,86 @@
+MEM order (item MEM = the group MEM1 + MEM2 + MEM3 + MEM4), received 2026-12-10 from the main agent for the user.
+This file is the released order of the MEM harness (build_fp3.py ORDER = inputs/MEM_ORDER.txt, bound by its sha256).
+
+1. Text of the order (as received; the user decided on 2026-12-10: one grouped gate chain for MEM1-MEM4)
+
+Item MEM (group MEM1+MEM2+MEM3+MEM4): self-review, release into the tree as build 702, run the full grouped gate chain
+and the back-to-back A/B, exactly as the GB3 item did for build 701. User decided (2026-12-10): one grouped gate chain
+for MEM1-MEM4. Codex review suspended by the user: write the release record as "Release by self review (Codex review
+suspended by the user 2026-12-08)". Never write "Release by user decision". No questions to the user; decide within
+the rules; report.
+
+Repo SU2_NativeIntegrated, branch codex/native-3d-bl, tree clean at a220a655be (build 701). S = staged57;
+N = S/night_20261115. Read AGENTS.md (R1-R13, sections 2 and 2a: gates and references in force; G2/GQ comparator
+N22/compare_prefix.py part C; communication rows and C_FIELDS are report). Template: the whole N/GB3 item
+(release_steps.sh, make_diff.sh, gate_chain.sh + gate_chain.log, check_prefix_identity.py, check_no_identity.py,
+check_serial_fixtures.py, record_identity.py, accepted_reference.json, ab_gb3.sh + AB_GB3.txt, GB3_READINGS*,
+runtime_pins / runtime manifests incl. GB3/runtime_20261209, the shared-engine gates of
+S/shared_engine_regression_gates.json, G5 and CL16 folders). Staged code: N/MEM4/staged_code (+staged_code.sha256,
+full MEM1-MEM4 set of 25 files), N/MEM4/production.diff; readings: N/MEM1/MEM1_READINGS.txt (R-1..R-8),
+N/MEM2/MEM2_READINGS.txt (R-9..R-16), N/MEM3/MEM3_READINGS.txt (R-17..R-27), N/MEM4/MEM4_READINGS.txt (R-28..R-34);
+results of each in N/MEM1..4/results.txt.
+
+Steps:
+1. Self review of production.diff (readability D 7.1a, identity argument, no new timer op, fixedstorage=4120,
+   R10/R11). Write N/MEM/reviews/self_release_pass1.txt. Real defects -> fix in staged code once and rerun the scratch
+   identity check (MEM4 chain) before release; report.
+2. Release: apply the staged set, verify sha256, commit production (+ evidence) as in GB3 release_steps; build 702 in
+   a capped unit (-j3); record binary shas (build702/build_status.json). Note libc6-dev 2.39-0ubuntu8.13 since
+   2026-12-09: runtime pins must be the current manifest (rebind if needed, as GB3 did, recording the change).
+3. Gate chain (identity item, grouped): G1 (375/114/228 table identity), G2 and GQ (FP2-P3 references with closure on;
+   exact rows exact; modelled-bytes rows that differ ONLY in fields listed in MEM1-MEM4 readings are reported as
+   readings; any other exact difference = failed gate -> R5), G3 (a)+(b), G4, G5 (OFF, CORE, S with the references in
+   force: OFF/CORE FP2-P3, S = FP3-E entry, payloads byte-identical; resource receipts incl. job peak = sum of process
+   peaks, 19,073 MiB, 5400 s, 95 % timer coverage), CL report, the shared-engine safeguards, prefix identity and
+   unchanged-path identity, serial fixtures - exactly the GB3 set. [NativeConstructionSweep3D] at 2/4 ranks fails also
+   on the build-701 driver (pre-existing, MEM3 R-26/MEM4 R-33): compare its counts against build 701, do not count it
+   as a MEM failure, report it.
+4. A/B back-to-back timing and memory: A = build 701 binaries (verified, compile-tmp/zr_drv), B = build 702; today
+   A B B A A B, cyl A B B A (as AB_GB3). Report time and job peak (sum of rank VmHWM). Host load from user programs is
+   an observation, not a failure; a time miss alone = OPEN for the user, not a revert.
+5. On a failed result gate: R5 (one diagnosis <= 60 min; wiring fix once; else revert the release in one commit, keep
+   evidence, mark FAILED).
+Resources: uptime + MemAvailable before each launch; every heavy launch systemd-run --user --collect --nice=19
+-p MemoryMax=19G -p MemorySwapMax=0; one heavy job; <= 6 heavy processes; build -j3; never touch user programs; never
+setsid/nohup; rm only exact paths; OMPI_MCA_osc=pt2pt only for unit-test launches; R12 never stop a running job.
+Evidence in N/MEM/ (gate chain log, readings summary MEM_READINGS.txt listing every changed row with its reading,
+AB_MEM.txt, accepted_reference.json if references unchanged, build702/). Commits: git add -f evidence; no .md; nothing
+>= 1000 kB.
+
+2. The staged files (the 25 files of N/MEM4/staged_files.txt; digests in N/MEM4/staged_code.sha256, sha256
+58e119f332ecdf4a375dd27cb0bb5adf785369eda114c839c52a48c1c3172a8c; all tracked at a220a655be, none added or deleted)
+
+  `Common/include/adaptation/CNativeDistributed2D.hpp`
+  `Common/include/adaptation/CNativeDistributed3D.hpp`
+  `Common/include/adaptation/CNativeDonor3D.hpp`
+  `Common/include/adaptation/CNativeMetricTransport3D.hpp`
+  `Common/include/adaptation/CNativePartition3D.hpp`
+  `Common/src/adaptation/CNativeDistributed3D.cpp`
+  `Common/src/adaptation/CNativeDonor3D.cpp`
+  `Common/src/adaptation/CNativePartition3D.cpp`
+  `Common/src/adaptation/native_engine3d/EngineOwnership.cpp`
+  `Common/src/adaptation/native_engine3d/EngineOwnership.hpp`
+  `UnitTests/Common/adaptation/CNativeDistributed2D_tests.cpp`
+  `UnitTests/Common/adaptation/CNativePartition3D_tests.cpp`
+  `Common/src/adaptation/CNativeImport3D.cpp`
+  `Common/src/adaptation/native_engine3d/NativeRemeshRun.inc`
+  `Common/include/adaptation/CNativeEngine3D.hpp`
+  `Common/src/adaptation/CNativeEngine3D.cpp`
+  `Common/src/adaptation/native_engine3d/EngineAdapt.cpp`
+  `Common/src/adaptation/native_engine3d/EngineContext.cpp`
+  `Common/src/adaptation/native_engine3d/EngineContext.hpp`
+  `Common/src/adaptation/native_engine3d/EngineExchange.cpp`
+  `Common/src/adaptation/native_engine3d/EngineSelectionCensus.cpp`
+  `Common/src/adaptation/native_engine3d/EngineSelection.hpp`
+  `Common/src/adaptation/native_engine3d/EngineSelectionQueues.cpp`
+  `Common/src/adaptation/native_engine3d/EngineSetup.cpp`
+  `UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp`
+
+3. The item texts the staged code implements (uncommitted Markdown, bound here by digest)
+  MEM1/MEM1_PLAN.md  a51f376798b70bb4092a865057c2a1274101734162ae9e32f54ae459056d998a
+  MEM2/MEM2_PLAN.md  6000e103cd4d65c532bd0c5daa9496d35c722e5f0a4092a1dbb7efaa41e9259f
+  MEM3/MEM3_PLAN.md  ef2ed46ea11ccaa55dd9e3a63f8cbadf7c897c7b12c4bdd4cf950bb6eae61b78
+  MEM4 (user order of 2026-12-10, heap release at the old-engine exit; no plan file; MEM4/MEM4_READINGS.txt R-28)
+  Readings (committed): MEM1_READINGS.txt 21ae8e78fccd..., MEM2_READINGS.txt 970598a33ecd..., MEM3_READINGS.txt
+  ac69a3e16c30..., MEM4_READINGS.txt f16b0d09ca57...; the scratch receipt MEM4/chain.log ("MEM4 CHAIN PASSED",
+  2af70465ba04...) and MEM4/results.json (2b747d57f421...).

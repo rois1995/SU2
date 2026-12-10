@@ -1,0 +1,40 @@
+MEM release record, pass 1 (self review). The Codex review is suspended by the user (2026-12-08); there is no Codex
+verdict. Order: MEM_ORDER.txt (item MEM = MEM1 + MEM2 + MEM3 + MEM4, one grouped gate chain, user decision 2026-12-10).
+date: 2026-12-10
+reviewer: Claude agent self-review of production.diff (sha256 c15b80c3863407eb5e41e0d130282c5271a02fc86ec499ae154f80d0ec3f01dc; 25 tracked files, 680 added / 112 removed
+  lines with headers; the 25 staged files of reviews/staged_code_pass1.sha256 = MEM4/staged_code.sha256, the set the
+  passed MEM4 scratch chain built and replayed; no new file, no deleted file)
+readability (D 7.1a): each cut is a short named helper or a local change with a comment that names its MEM step and
+  its identity argument (World::exchange_bounded with BoundedRoundBytes; Directory::PrepareRows; DonorImport
+  BuildBounded / BuildFromSnapshot / AuthorityRowsPerServer; Release(); EngineHandover; CellStar with set semantics;
+  ReleaseStageSource; ReleaseFreedHeap). No function grew beyond the existing size; no spaghetti control flow.
+identity: exchange_bounded keeps exchange()'s Communication timer scope, Fail elections and admission vote; the round
+  count is the Allreduce maximum of ceil(remote bytes / round bytes) over ranks and the per-peer chunk ceil(count /
+  rounds) is computed alike on the sending and receiving side, so every rank runs the same rounds and receives the same
+  records in the same order; own records take the encode / decode round trip of exchange(). PrepareRows reads the
+  owned map in place (the former `added` copy stays in the model as `copied`). BuildFromSnapshot moves the snapshot
+  only after every byte model is computed; `original` is not read after the move. working.swap(handover.accepted) in
+  EngineSetup: no reader of context.accepted after setup (EngineSetup, InitializeFrontier, SetupBoundaryParameters all
+  read before). ReleaseStageSource runs at the start of SeedAndRun under observe_stage (a world maximum, equal on all
+  ranks); every reader of context.original (EngineSetup, ConstructRegion, InitializeRegion, the EngineControl
+  observer) runs before SeedAndRun, which InitializeRegion alone calls; EngineExchange::Bytes uses original_bytes.
+  RemeshRun ApplyMetric already swapped `working` unconditionally, so the released input map was dead. CellStar is a
+  sorted unique vector with the set interface the census uses; FormerStarMapBytes keeps the byte model. The migrated
+  CachedRow buckets and restored records are released after their last use; the printed byte values are taken before
+  the release. ReleaseFreedHeap (malloc_trim(0), __GLIBC__ only) runs after now = parent.seconds() and before
+  Reassess: rank-local, no decision, row, model or timer reads it (MEM4 R-30: RSS only feeds the job-memory check,
+  which it can only lower).
+R10: no timer operation added (the one Scope in exchange_bounded replaces exchange()'s, timer calls equal in all MEM
+  replays); the new fields (EngineHandover, original_bytes) live in EngineContext, not in Session, CellState or a
+  travelling row; fixedstorage=4120 in every replay summary row.
+R11: no new print; the existing options.timings ReportOwnershipMemory prints the same saved byte values.
+observation (not a defect): ExchangeOneRound throws a rank-local logic_error on a partial-record protocol error; it
+  cannot occur (all ranks encode the same record type with the same RecordBytes<T>), so it was not changed (R2).
+defects found: none; no staged file changed after the MEM4 chain.
+scratch: MEM4 chain passed (chain.log "MEM4 CHAIN PASSED"; 70 unit runs; replays T1 / TP 3ef2a8ae6d40 today, C1
+  a667a6c1e267 cyl, all rows identical to MEM3 and, through MEM1..MEM3, to build 701 except the RM-2 fields)
+readings: MEM1 R-1..R-8, MEM2 R-9..R-16, MEM3 R-17..R-27, MEM4 R-28..R-34 and MEM_READINGS.txt RM-1..RM-8 (no gate change)
+order_sha256: 2170870566d0d2a7d9af1a2fb9ce29619ce92925591901d0caeed1e464f35ffe
+staged_manifest_sha256: 792a5e52990371d46cc2ed48531c5891546196aba0bc9544cabc039218c7017a
+readings_sha256: 49834c5085b28b9d23d8d3a4c0b96d455c1b48bcc3674e29497da27f566f5f49
+Release by self review (Codex review suspended by the user 2026-12-08)
