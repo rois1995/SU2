@@ -3413,3 +3413,9 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   Binding now: Reassess window on freed heap kept by glibc (cyl RSS 6098 vs heap in use 3521 MiB); rank 3 CachedRow.
   [NativeConstructionSweep3D] fails at 2/4 ranks also on the build-701 driver (pre-existing, R-26).
   Next: user choice (heap release at engine exit, then the grouped gate chain MEM1+MEM2+MEM3).
+
+- 2026-12-10 MEM4 staged (0b03974a8c, not released): one malloc_trim(0) after the engine, before Reassess (sites before
+  the engine and after the ownership exchange measured and dropped). Meshes and all integer rows identical to MEM3.
+  Job peak 5970/6917 -> 5892/6664 MiB; slope 4.64-4.72 kB/cell, intercept ~4.2 GiB; ~3.35M cells fit (3.6M needs
+  ~20.2 GB). Binding: pending Directory::Build (ranks 0,1,2,4,5) and CachedRow exchange (rank 3). Trim 0.05-0.09 s.
+  Total MEM1-4: 14.5 -> ~4.7 kB/cell. Next: grouped gate chain + A/B for MEM1-MEM4 (build 702).
