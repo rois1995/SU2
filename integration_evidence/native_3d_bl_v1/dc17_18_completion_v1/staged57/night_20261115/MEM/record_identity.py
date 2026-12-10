@@ -284,7 +284,10 @@ def self_check():
         assert saved['hashes'] == expected, part
     fake = {'build': LABEL, 'binary_sha256': '0' * 64, 'test_binary_sha256': '1' * 64, 'source_pins_sha256': '2' * 64,
             'source_commit': 'f' * 40, 'base': 'e' * 10}
-    if not (HERE / f'G5/build{LABEL}').exists():
+    # RM-10 addendum: the refusal check needs a tree without receipts of this build; on a resumed chain the scoped
+    # and prefix receipts of build LABEL already exist, so it is skipped then (the rest of the self-check still runs).
+    resumed = (HERE / f'controls/build{LABEL}/step1_scoped.json').exists()
+    if not (HERE / f'G5/build{LABEL}').exists() and not resumed:
         rows, summaries = receipts(fake, expected)
         assert rows and not any(row[2] for row in rows), [row[:3] for row in rows if row[2]]
         record = json.loads(record_text(fake, rows, summaries, previous))
