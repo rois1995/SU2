@@ -1,0 +1,30 @@
+M0_T: job peak 5997 MiB, cells 371184; r0 976 di_staged:snapshot->di_records:snapshot r1 954 di_staged:snapshot->di_records:snapshot r2 1008 di_staged:snapshot->di_records:snapshot r3 1179 own_outgoing:construction->own_records:construction r4 957 di_staged:snapshot->di_records:snapshot r5 923 di_staged:snapshot->di_records:snapshot
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+M0_C: job peak 6913 MiB, cells 545708; r0 1112 di_staged:snapshot->di_records:snapshot r1 1091 di_staged:snapshot->di_records:snapshot r2 1105 di_staged:snapshot->di_records:snapshot r3 1450 own_outgoing:construction->own_records:construction r4 1095 di_staged:snapshot->di_records:snapshot r5 1059 di_staged:snapshot->di_records:snapshot
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+MA_T: job peak 5890 MiB, cells 371184; r0 942 dir_added:build4->dir_prepared:build4 r1 931 dir_added:build4->dir_prepared:build4 r2 1004 dir_added:build4->dir_prepared:build4 r3 1179 own_outgoing:construction->own_records:construction r4 922 dir_added:build4->dir_prepared:build4 r5 912 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 0.268 max 0.065, released 1710 MiB
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+MA_C: job peak 6674 MiB, cells 545708; r0 1064 dir_added:build4->dir_prepared:build4 r1 1057 dir_added:build4->dir_prepared:build4 r2 1055 dir_added:build4->dir_prepared:build4 r3 1450 own_outgoing:construction->own_records:construction r4 1025 dir_added:build4->dir_prepared:build4 r5 1023 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 0.390 max 0.086, released 2046 MiB
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+MAB_T: job peak 5888 MiB, cells 371184; r0 942 dir_added:build4->dir_prepared:build4 r1 931 dir_added:build4->dir_prepared:build4 r2 1011 dir_added:build4->dir_prepared:build4 r3 1155 own_outgoing:construction->own_records:construction r4 933 dir_added:build4->dir_prepared:build4 r5 916 dir_added:build4->dir_prepared:build4
+   trim before_engine: calls 6, seconds total 0.147 max 0.030, released 633 MiB
+   trim before_reassess: calls 6, seconds total 0.231 max 0.056, released 1768 MiB
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+MAB_C: job peak 6674 MiB, cells 545708; r0 1065 dir_added:build4->dir_prepared:build4 r1 1058 dir_added:build4->dir_prepared:build4 r2 1054 dir_added:build4->dir_prepared:build4 r3 1450 own_outgoing:construction->own_records:construction r4 1025 dir_added:build4->dir_prepared:build4 r5 1023 dir_added:build4->dir_prepared:build4
+   trim before_engine: calls 6, seconds total 0.189 max 0.043, released 625 MiB
+   trim before_reassess: calls 6, seconds total 0.329 max 0.077, released 2035 MiB
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+MABC_T: job peak 5905 MiB, cells 371184; r0 943 dir_added:build4->dir_prepared:build4 r1 931 dir_added:build4->dir_prepared:build4 r2 1004 dir_added:build4->dir_prepared:build4 r3 1179 own_outgoing:construction->own_records:construction r4 933 dir_added:build4->dir_prepared:build4 r5 916 dir_added:build4->dir_prepared:build4
+   trim before_engine: calls 6, seconds total 0.136 max 0.025, released 633 MiB
+   trim before_reassess: calls 6, seconds total 0.187 max 0.042, released 1321 MiB
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+MABC_C: job peak 6674 MiB, cells 545708; r0 1064 dir_added:build4->dir_prepared:build4 r1 1058 dir_added:build4->dir_prepared:build4 r2 1054 dir_added:build4->dir_prepared:build4 r3 1450 own_outgoing:construction->own_records:construction r4 1025 dir_added:build4->dir_prepared:build4 r5 1023 dir_added:build4->dir_prepared:build4
+   trim before_engine: calls 6, seconds total 0.231 max 0.064, released 623 MiB
+   trim before_reassess: calls 6, seconds total 0.307 max 0.071, released 1923 MiB
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+M0_T:M0_C: job peaks [5997.3, 6912.6] MiB, slope 5499 B/cell, intercept 4050.6 MiB, cells under 19073 MiB: 2864381
+MA_T:MA_C: job peaks [5889.6, 6674.4] MiB, slope 4715 B/cell, intercept 4220.5 MiB, cells under 19073 MiB: 3302911
+MAB_T:MAB_C: job peaks [5887.6, 6673.6] MiB, slope 4722 B/cell, intercept 4215.9 MiB, cells under 19073 MiB: 3298879
+MABC_T:MABC_C: job peaks [5905.2, 6673.6] MiB, slope 4617 B/cell, intercept 4270.9 MiB, cells under 19073 MiB: 3361940

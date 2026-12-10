@@ -1,0 +1,61 @@
+[1;33mFilters: [NativeConstructionSweep3D]
+[1;33mFilters: [NativeConstructionSweep3D]
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_mem4 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  16 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied. Last local rejection: edge 1,2: Native 3D size
+  insertion does not shorten the longest changed-edge frontier.
+
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_mem4 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  16 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied. Last local rejection: edge 1,5: Native 3D size
+  insertion does not shorten the longest changed-edge frontier.
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 346[0;37m | [0m[0;32m345 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 334[0;37m | [0m[0;32m333 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[59846,1],1]
+  Exit code:    1
+--------------------------------------------------------------------------

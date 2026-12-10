@@ -1,0 +1,8 @@
+T1: job peak 5892 MiB, cells 371184; r0 944 dir_added:build4->dir_prepared:build4 r1 931 dir_added:build4->dir_prepared:build4 r2 1005 dir_added:build4->dir_prepared:build4 r3 1179 own_outgoing:construction->own_records:construction r4 922 dir_added:build4->dir_prepared:build4 r5 911 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 0.192 max 0.046, released 1711 MiB
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+C1: job peak 6664 MiB, cells 545708; r0 1065 dir_added:build4->dir_prepared:build4 r1 1057 dir_added:build4->dir_prepared:build4 r2 1054 dir_added:build4->dir_prepared:build4 r3 1442 own_outgoing:construction->own_records:construction r4 1025 dir_added:build4->dir_prepared:build4 r5 1023 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 1.320 max 0.386, released 2035 MiB
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+   vs MEM3/S/run_TP: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+T1:C1: job peaks [5891.5, 6664.1] MiB, slope 4642 B/cell, intercept 4248.3 MiB, cells under 19073 MiB: 3348776

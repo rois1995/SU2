@@ -1,0 +1,202 @@
+08:30:35 PREFLIGHT KEEP_SITES=1 load=6.15 7.92 8.75 MemAvailable: 45713508 kB
+08:30:45 probe driver = measured driver 08c43e0a2fd3820a
+08:30:45 apply MEM1 + MEM2 + MEM3 + MEM4 production files load=5.75 7.77 8.70 MemAvailable: 45656248 kB
+08:30:46 build su2-mem4-build start load=5.75 7.77 8.70 MemAvailable: 45638352 kB
+08:44:42 build su2-mem4-build rc=0
+08:44:42 driver /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_mem4 82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9
+08:44:44 unit [NativeBoundedExchange] ranks=1 load=3.01 4.65 6.38 MemAvailable: 45011344 kB
+08:44:45 unit [NativeBoundedExchange] ranks=1 rc=0: All tests passed (85 assertions in 3 test cases)
+08:44:45 unit [NativeBoundedExchange] ranks=2 load=3.01 4.65 6.38 MemAvailable: 45018928 kB
+08:44:45 unit [NativeBoundedExchange] ranks=2 rc=0: [1;32mAll tests passed[0m (85 assertions in 3 test cases)
+08:44:45 unit [NativeBoundedExchange] ranks=4 load=3.01 4.65 6.38 MemAvailable: 45049868 kB
+08:44:45 unit [NativeBoundedExchange] ranks=4 rc=0: [1;32mAll tests passed[0m (85 assertions in 3 test cases)
+08:44:46 unit [NativeDistributed2D] ranks=1 load=3.01 4.65 6.38 MemAvailable: 45092216 kB
+08:44:46 unit [NativeDistributed2D] ranks=1 rc=0: All tests passed (7050 assertions in 8 test cases)
+08:44:46 unit [NativeDistributed2D] ranks=2 load=3.01 4.65 6.38 MemAvailable: 45108928 kB
+08:44:46 unit [NativeDistributed2D] ranks=2 rc=0: [1;32mAll tests passed[0m (3470 assertions in 8 test cases)
+08:44:46 unit [NativeDistributed2D] ranks=4 load=3.17 4.65 6.37 MemAvailable: 45099212 kB
+08:44:47 unit [NativeDistributed2D] ranks=4 rc=0: [1;32mAll tests passed[0m (3192 assertions in 8 test cases)
+08:44:47 unit [NativeDistributed3D] ranks=1 load=3.17 4.65 6.37 MemAvailable: 45121220 kB
+08:44:49 unit [NativeDistributed3D] ranks=1 rc=0: All tests passed (8592 assertions in 46 test cases)
+08:44:49 unit [NativeDistributed3D] ranks=2 load=3.17 4.65 6.37 MemAvailable: 45136808 kB
+08:44:52 unit [NativeDistributed3D] ranks=2 rc=0: [1;32mAll tests passed[0m (8819 assertions in 46 test cases)
+08:44:52 unit [NativeDistributed3D] ranks=4 load=3.23 4.64 6.36 MemAvailable: 45169300 kB
+08:44:57 unit [NativeDistributed3D] ranks=4 rc=0: [1;32mAll tests passed[0m (10348 assertions in 46 test cases)
+08:44:58 unit [NativePartition3D] ranks=1 load=3.62 4.70 6.37 MemAvailable: 45260960 kB
+08:44:59 unit [NativePartition3D] ranks=1 rc=0: All tests passed (4192 assertions in 11 test cases)
+08:44:59 unit [NativePartition3D] ranks=2 load=3.62 4.70 6.37 MemAvailable: 45293072 kB
+08:45:00 unit [NativePartition3D] ranks=2 rc=0: [1;32mAll tests passed[0m (3437 assertions in 11 test cases)
+08:45:00 unit [NativePartition3D] ranks=4 load=3.62 4.70 6.37 MemAvailable: 45303608 kB
+08:45:00 unit [NativePartition3D] ranks=4 rc=0: [1;32mAll tests passed[0m (2339 assertions in 11 test cases)
+08:45:00 unit [NativePhaseOwnership3D] ranks=1 load=3.62 4.70 6.37 MemAvailable: 45539316 kB
+08:45:01 unit [NativePhaseOwnership3D] ranks=1 rc=0: All tests passed (1508 assertions in 3 test cases)
+08:45:01 unit [NativePhaseOwnership3D] ranks=2 load=3.62 4.70 6.37 MemAvailable: 45417392 kB
+08:45:02 unit [NativePhaseOwnership3D] ranks=2 rc=0: [1;32mAll tests passed[0m (1062 assertions in 3 test cases)
+08:45:02 unit [NativePhaseOwnership3D] ranks=4 load=3.97 4.75 6.38 MemAvailable: 45372220 kB
+08:45:02 unit [NativePhaseOwnership3D] ranks=4 rc=0: [1;32mAll tests passed[0m (896 assertions in 3 test cases)
+08:45:02 unit [NativeReassessment3D] ranks=1 load=3.97 4.75 6.38 MemAvailable: 45712980 kB
+08:45:03 unit [NativeReassessment3D] ranks=1 rc=0: All tests passed (24 assertions in 1 test case)
+08:45:03 unit [NativeReassessment3D] ranks=2 load=3.97 4.75 6.38 MemAvailable: 45643692 kB
+08:45:03 unit [NativeReassessment3D] ranks=2 rc=0: [1;32mAll tests passed[0m (27 assertions in 1 test case)
+08:45:03 unit [NativeReassessment3D] ranks=4 load=3.97 4.75 6.38 MemAvailable: 45648960 kB
+08:45:04 unit [NativeReassessment3D] ranks=4 rc=0: [1;32mAll tests passed[0m (27 assertions in 1 test case)
+08:45:04 unit [NativeBridge3D] ranks=1 load=3.97 4.75 6.38 MemAvailable: 45695492 kB
+08:45:04 unit [NativeBridge3D] ranks=1 rc=0: All tests passed (1238 assertions in 4 test cases)
+08:45:04 unit [NativeBridge3D] ranks=2 load=3.97 4.75 6.38 MemAvailable: 45702548 kB
+08:45:06 unit [NativeBridge3D] ranks=2 rc=0: [1;32mAll tests passed[0m (2120 assertions in 4 test cases)
+08:45:06 unit [NativeBridge3D] ranks=4 load=3.97 4.74 6.37 MemAvailable: 45708216 kB
+08:45:11 unit [NativeBridge3D] ranks=4 rc=0: [1;32mAll tests passed[0m (3704 assertions in 4 test cases)
+08:45:11 unit [NativeMappedReader3D] ranks=1 load=3.97 4.74 6.37 MemAvailable: 45745724 kB
+08:45:11 unit [NativeMappedReader3D] ranks=1 rc=0: All tests passed (38 assertions in 1 test case)
+08:45:11 unit [NativeMappedReader3D] ranks=2 load=3.97 4.74 6.37 MemAvailable: 45736116 kB
+08:45:12 unit [NativeMappedReader3D] ranks=2 rc=0: [1;32mAll tests passed[0m (44 assertions in 1 test case)
+08:45:12 unit [NativeMappedReader3D] ranks=4 load=3.97 4.73 6.35 MemAvailable: 45746304 kB
+08:45:13 unit [NativeMappedReader3D] ranks=4 rc=0: [1;32mAll tests passed[0m (40 assertions in 1 test case)
+08:45:13 unit [NativeCurrentNormalization3D] ranks=1 load=3.97 4.73 6.35 MemAvailable: 45744744 kB
+08:45:14 unit [NativeCurrentNormalization3D] ranks=1 rc=0: All tests passed (244 assertions in 1 test case)
+08:45:14 unit [NativeCurrentNormalization3D] ranks=2 load=3.97 4.73 6.35 MemAvailable: 45748296 kB
+08:45:15 unit [NativeCurrentNormalization3D] ranks=2 rc=0: [1;32mAll tests passed[0m (232 assertions in 1 test case)
+08:45:15 unit [NativeCurrentNormalization3D] ranks=4 load=3.97 4.73 6.35 MemAvailable: 45738440 kB
+08:45:15 unit [NativeCurrentNormalization3D] ranks=4 rc=0: [1;32mAll tests passed[0m (34 assertions in 1 test case)
+08:45:15 unit [NativeReader] ranks=1 load=3.97 4.73 6.35 MemAvailable: 45734752 kB
+08:45:16 unit [NativeReader] ranks=1 rc=0: All tests passed (3152 assertions in 1 test case)
+08:45:16 unit [NativeReader] ranks=2 load=3.97 4.73 6.35 MemAvailable: 45753244 kB
+08:45:16 unit [NativeReader] ranks=2 rc=0: [1;32mAll tests passed[0m (3060 assertions in 1 test case)
+08:45:16 unit [NativeReader] ranks=4 load=3.97 4.72 6.34 MemAvailable: 45753276 kB
+08:45:17 unit [NativeReader] ranks=4 rc=0: [1;32mAll tests passed[0m (2981 assertions in 1 test case)
+08:45:17 unit [AdaptationMPI] ranks=1 load=3.97 4.72 6.34 MemAvailable: 45765044 kB
+08:45:23 unit [AdaptationMPI] ranks=1 rc=0: All tests passed (4425 assertions in 40 test cases)
+08:45:23 unit [AdaptationMPI] ranks=2 load=3.98 4.70 6.33 MemAvailable: 45510132 kB
+08:45:32 unit [AdaptationMPI] ranks=2 rc=0: [1;32mAll tests passed[0m (4611 assertions in 40 test cases)
+08:45:32 unit [AdaptationMPI] ranks=4 load=4.06 4.70 6.31 MemAvailable: 45509608 kB
+08:45:43 unit [AdaptationMPI] ranks=4 rc=0: [1;32mAll tests passed[0m (4100 assertions in 40 test cases)
+08:45:43 unit [NativeEngineHandover3D] ranks=1 load=4.21 4.71 6.29 MemAvailable: 44982944 kB
+08:45:43 unit [NativeEngineHandover3D] ranks=1 rc=0: All tests passed (56 assertions in 1 test case)
+08:45:43 unit [NativeEngineHandover3D] ranks=2 load=4.21 4.71 6.29 MemAvailable: 45057284 kB
+08:45:44 unit [NativeEngineHandover3D] ranks=2 rc=0: [1;32mAll tests passed[0m (58 assertions in 1 test case)
+08:45:44 unit [NativeEngineHandover3D] ranks=4 load=4.21 4.71 6.29 MemAvailable: 45089372 kB
+08:45:44 unit [NativeEngineHandover3D] ranks=4 rc=0: [1;32mAll tests passed[0m (58 assertions in 1 test case)
+08:45:44 unit [NativeMesh3D] ranks=1 load=4.21 4.71 6.29 MemAvailable: 45198152 kB
+08:45:45 unit [NativeMesh3D] ranks=1 rc=0: All tests passed (9658 assertions in 76 test cases)
+08:45:45 unit [NativeBidirectionalLength3D] ranks=1 load=4.21 4.71 6.29 MemAvailable: 45249344 kB
+08:45:45 unit [NativeBidirectionalLength3D] ranks=1 rc=0: All tests passed (1596 assertions in 4 test cases)
+08:45:46   build-701 driver: rc=0: (1596 assertions in 4 test cases) 
+08:45:46 unit [NativeBidirectionalLength3D] ranks=2 load=4.21 4.71 6.29 MemAvailable: 45301172 kB
+08:45:46 unit [NativeBidirectionalLength3D] ranks=2 rc=0: [1;32mAll tests passed[0m (712 assertions in 4 test cases)
+08:45:47   build-701 driver: rc=0: (1096 assertions in 4 test cases) (712 assertions in 4 test cases) 
+08:45:47 unit [NativeBidirectionalLength3D] ranks=4 load=3.95 4.65 6.26 MemAvailable: 45486936 kB
+08:45:48 unit [NativeBidirectionalLength3D] ranks=4 rc=0: [1;32mAll tests passed[0m (456 assertions in 4 test cases)
+08:45:48   build-701 driver: rc=0: (344 assertions in 4 test cases) (456 assertions in 4 test cases) (460 assertions in 4 test cases) (956 assertions in 4 test cases) 
+08:45:48 unit [NativeConstructionSweep3D] ranks=1 load=3.95 4.65 6.26 MemAvailable: 45553456 kB
+08:45:49 unit [NativeConstructionSweep3D] ranks=1 rc=0: All tests passed (392 assertions in 3 test cases)
+08:45:50   build-701 driver: rc=0: (392 assertions in 3 test cases) 
+08:45:50 unit [NativeConstructionSweep3D] ranks=2 load=3.95 4.65 6.26 MemAvailable: 45670668 kB
+08:45:53 unit [NativeConstructionSweep3D] ranks=2 rc=1: test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+08:45:56   build-701 driver: rc=1: 1 failed 1 failed 1 failed 1 failed 
+  NativeConstructionSweep3D_n2: rc=1 as the build-701 driver (pre-existing, MEM3 R-26)
+08:45:56 unit [NativeConstructionSweep3D] ranks=4 load=3.64 4.56 6.22 MemAvailable: 45708588 kB
+08:46:00 unit [NativeConstructionSweep3D] ranks=4 rc=1: test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+08:46:03   build-701 driver: rc=1: 1 failed 1 failed 1 failed 1 failed 1 failed 1 failed 1 failed 1 failed 
+  NativeConstructionSweep3D_n4: rc=1 as the build-701 driver (pre-existing, MEM3 R-26)
+08:46:03 unit [NativeCollapseFilter3D] ranks=1 load=3.83 4.58 6.22 MemAvailable: 45737124 kB
+08:46:04 unit [NativeCollapseFilter3D] ranks=1 rc=0: All tests passed (110 assertions in 5 test cases)
+08:46:05   build-701 driver: rc=0: (110 assertions in 5 test cases) 
+08:46:05 unit [NativeCollapseFilter3D] ranks=2 load=3.83 4.58 6.22 MemAvailable: 45768564 kB
+08:46:06 unit [NativeCollapseFilter3D] ranks=2 rc=0: [1;32mAll tests passed[0m (117 assertions in 5 test cases)
+08:46:07   build-701 driver: rc=0: (104 assertions in 5 test cases) (117 assertions in 5 test cases) 
+08:46:07 unit [NativeCollapseFilter3D] ranks=4 load=3.68 4.54 6.19 MemAvailable: 45753044 kB
+08:46:08 unit [NativeCollapseFilter3D] ranks=4 rc=0: [1;32mAll tests passed[0m (117 assertions in 5 test cases)
+08:46:09   build-701 driver: rc=0: (104 assertions in 5 test cases) (104 assertions in 5 test cases) (105 assertions in 5 test cases) (117 assertions in 5 test cases) 
+08:46:09 unit [NativeCoordinateStar3D] ranks=1 load=3.68 4.54 6.19 MemAvailable: 45746396 kB
+08:46:09 unit [NativeCoordinateStar3D] ranks=1 rc=0: All tests passed (5872 assertions in 3 test cases)
+08:46:10   build-701 driver: rc=0: (5872 assertions in 3 test cases) 
+08:46:10 unit [NativeCoordinateStar3D] ranks=2 load=3.68 4.54 6.19 MemAvailable: 45756856 kB
+08:46:11 unit [NativeCoordinateStar3D] ranks=2 rc=0: [1;32mAll tests passed[0m (3650 assertions in 3 test cases)
+08:46:12   build-701 driver: rc=0: (3650 assertions in 3 test cases) (3672 assertions in 3 test cases) 
+08:46:12 unit [NativeCoordinateStar3D] ranks=4 load=3.54 4.50 6.17 MemAvailable: 45772972 kB
+08:46:13 unit [NativeCoordinateStar3D] ranks=4 rc=0: [1;32mAll tests passed[0m (2550 assertions in 3 test cases)
+08:46:13   build-701 driver: rc=0: (2550 assertions in 3 test cases) (2550 assertions in 3 test cases) (2550 assertions in 3 test cases) (2572 assertions in 3 test cases) 
+08:46:13 unit [NativeCoarsenQualityReturn3D] ranks=1 load=3.54 4.50 6.17 MemAvailable: 45788556 kB
+08:46:15 unit [NativeCoarsenQualityReturn3D] ranks=1 rc=0: All tests passed (323 assertions in 2 test cases)
+08:46:17   build-701 driver: rc=0: (323 assertions in 2 test cases) 
+08:46:17 unit [NativeCoarsenQualityReturn3D] ranks=2 load=3.50 4.47 6.15 MemAvailable: 45748648 kB
+08:46:19 unit [NativeCoarsenQualityReturn3D] ranks=2 rc=0: [1;32mAll tests passed[0m (284 assertions in 2 test cases)
+08:46:21   build-701 driver: rc=0: (284 assertions in 2 test cases) (284 assertions in 2 test cases) 
+08:46:21 unit [NativeCoarsenQualityReturn3D] ranks=4 load=3.46 4.45 6.14 MemAvailable: 45754676 kB
+08:46:23 unit [NativeCoarsenQualityReturn3D] ranks=4 rc=0: [1;32mAll tests passed[0m (266 assertions in 2 test cases)
+08:46:25   build-701 driver: rc=0: (263 assertions in 2 test cases) (263 assertions in 2 test cases) (266 assertions in 2 test cases) (266 assertions in 2 test cases) 
+08:46:25 unit [NativeOversizedStar3D] ranks=1 load=3.46 4.45 6.14 MemAvailable: 45748104 kB
+08:46:25 unit [NativeOversizedStar3D] ranks=1 rc=0: All tests passed (105 assertions in 1 test case)
+08:46:26   build-701 driver: rc=0: (105 assertions in 1 test case) 
+08:46:26 unit [NativeOversizedStar3D] ranks=2 load=3.46 4.45 6.14 MemAvailable: 45761384 kB
+08:46:26 unit [NativeOversizedStar3D] ranks=2 rc=0: [1;32mAll tests passed[0m (105 assertions in 1 test case)
+08:46:27   build-701 driver: rc=0: (105 assertions in 1 test case) (105 assertions in 1 test case) 
+08:46:27 unit [NativeOversizedStar3D] ranks=4 load=3.42 4.42 6.12 MemAvailable: 45757744 kB
+08:46:27 unit [NativeOversizedStar3D] ranks=4 rc=0: [1;32mAll tests passed[0m (105 assertions in 1 test case)
+08:46:27   build-701 driver: rc=0: (105 assertions in 1 test case) (105 assertions in 1 test case) (105 assertions in 1 test case) (105 assertions in 1 test case) 
+08:46:27 unit [NativeRepair3D] ranks=1 load=3.42 4.42 6.12 MemAvailable: 45790024 kB
+08:46:28 unit [NativeRepair3D] ranks=1 rc=0: All tests passed (321 assertions in 1 test case)
+08:46:28   build-701 driver: rc=0: (321 assertions in 1 test case) 
+08:46:28 unit [NativeRepair3D] ranks=2 load=3.42 4.42 6.12 MemAvailable: 45774192 kB
+08:46:29 unit [NativeRepair3D] ranks=2 rc=0: [1;32mAll tests passed[0m (429 assertions in 1 test case)
+08:46:29   build-701 driver: rc=0: (429 assertions in 1 test case) (609 assertions in 1 test case) 
+08:46:29 unit [NativeRepair3D] ranks=4 load=3.42 4.42 6.12 MemAvailable: 45799000 kB
+08:46:29 unit [NativeRepair3D] ranks=4 rc=0: [1;32mAll tests passed[0m (537 assertions in 1 test case)
+08:46:30   build-701 driver: rc=0: (537 assertions in 1 test case) (717 assertions in 1 test case) (897 assertions in 1 test case) (897 assertions in 1 test case) 
+08:46:30 unit [NativeDefault3D] ranks=1 load=3.42 4.42 6.12 MemAvailable: 45792200 kB
+08:46:30 unit [NativeDefault3D] ranks=1 rc=0: All tests passed (303 assertions in 2 test cases)
+08:46:31   build-701 driver: rc=0: (303 assertions in 2 test cases) 
+08:46:31 unit [NativeDefault3D] ranks=2 load=3.15 4.35 6.09 MemAvailable: 45786852 kB
+08:46:32 unit [NativeDefault3D] ranks=2 rc=0: [1;32mAll tests passed[0m (255 assertions in 2 test cases)
+08:46:32   build-701 driver: rc=0: (247 assertions in 2 test cases) (255 assertions in 2 test cases) 
+08:46:32 unit [NativeDefault3D] ranks=4 load=3.15 4.35 6.09 MemAvailable: 45784360 kB
+08:46:33 unit [NativeDefault3D] ranks=4 rc=0: [1;32mAll tests passed[0m (193 assertions in 2 test cases)
+08:46:33   build-701 driver: rc=0: (193 assertions in 2 test cases) (195 assertions in 2 test cases) (217 assertions in 2 test cases) (241 assertions in 2 test cases) 
+08:46:33 unit [NativeBudget3D] ranks=1 load=3.15 4.35 6.09 MemAvailable: 45818592 kB
+08:46:34 unit [NativeBudget3D] ranks=1 rc=0: All tests passed (3221 assertions in 3 test cases)
+08:46:34   build-701 driver: rc=0: (3221 assertions in 3 test cases) 
+08:46:34 unit [NativeBudget3D] ranks=2 load=3.15 4.35 6.09 MemAvailable: 45819512 kB
+08:46:34 unit [NativeBudget3D] ranks=2 rc=0: [1;32mAll tests passed[0m (3406 assertions in 3 test cases)
+08:46:35   build-701 driver: rc=0: (3129 assertions in 3 test cases) (3406 assertions in 3 test cases) 
+08:46:35 unit [NativeBudget3D] ranks=4 load=3.15 4.35 6.09 MemAvailable: 45821292 kB
+08:46:35 unit [NativeBudget3D] ranks=4 rc=0: [1;32mAll tests passed[0m (2655 assertions in 3 test cases)
+08:46:35   build-701 driver: rc=0: (2655 assertions in 3 test cases) (2821 assertions in 3 test cases) (2955 assertions in 3 test cases) (3050 assertions in 3 test cases) 
+08:46:35 unit [NativeNormalizationPublication3D] ranks=1 load=3.15 4.35 6.09 MemAvailable: 45819396 kB
+08:46:36 unit [NativeNormalizationPublication3D] ranks=1 rc=0: All tests passed (18 assertions in 1 test case)
+08:46:36   build-701 driver: rc=0: (18 assertions in 1 test case) 
+08:46:36 unit [NativeNormalizationPublication3D] ranks=2 load=2.90 4.28 6.05 MemAvailable: 45794792 kB
+08:46:37 unit [NativeNormalizationPublication3D] ranks=2 rc=0: [1;32mAll tests passed[0m (18 assertions in 1 test case)
+08:46:37   build-701 driver: rc=0: (18 assertions in 1 test case) (18 assertions in 1 test case) 
+08:46:37 unit [NativeNormalizationPublication3D] ranks=4 load=2.90 4.28 6.05 MemAvailable: 45778604 kB
+08:46:38 unit [NativeNormalizationPublication3D] ranks=4 rc=0: [1;32mAll tests passed[0m (18 assertions in 1 test case)
+08:46:38   build-701 driver: rc=0: (18 assertions in 1 test case) (18 assertions in 1 test case) (18 assertions in 1 test case) (18 assertions in 1 test case) 
+08:46:38 unit [NativeConstructionHandoff3D] ranks=1 load=2.90 4.28 6.05 MemAvailable: 45800392 kB
+08:46:39 unit [NativeConstructionHandoff3D] ranks=1 rc=0: All tests passed (239 assertions in 2 test cases)
+08:46:40   build-701 driver: rc=0: (239 assertions in 2 test cases) 
+08:46:40 unit [NativeConstructionHandoff3D] ranks=2 load=2.90 4.28 6.05 MemAvailable: 45862376 kB
+08:46:41 unit [NativeConstructionHandoff3D] ranks=2 rc=0: [1;32mAll tests passed[0m (230 assertions in 2 test cases)
+08:46:42   build-701 driver: rc=0: (230 assertions in 2 test cases) (230 assertions in 2 test cases) 
+08:46:42 unit [NativeConstructionHandoff3D] ranks=4 load=2.90 4.25 6.04 MemAvailable: 45836940 kB
+08:46:43 unit [NativeConstructionHandoff3D] ranks=4 rc=0: [1;32mAll tests passed[0m (216 assertions in 2 test cases)
+08:46:44   build-701 driver: rc=0: (216 assertions in 2 test cases) (216 assertions in 2 test cases) (228 assertions in 2 test cases) (228 assertions in 2 test cases) 
+08:46:44 unit failures: none
+08:46:44 sources restored clean
+08:46:44 restore build start load=2.90 4.25 6.04 MemAvailable: 45670012 kB
+08:59:57 restore rebuild shas: SU2_CFD 95bae1fabb7438d2 test_driver d747999956f05c6b
+09:00:40 build-701 binaries copied back and verified (SU2_CFD a5fa0af37d63d3be, test_driver fdc6644bf265bfcd)
+09:00:40 start T1 --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=1 load=3.40 4.11 5.02 MemAvailable: 45749608 kB
+09:05:52 T1 {"accepted":true,"seconds":300.24801404200002,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=9.13
+09:05:52 start C1 --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=1 load=9.13 6.91 5.96 MemAvailable: 42865208 kB
+09:19:39 C1 {"accepted":true,"seconds":799.24309125499997,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=19.16
+09:19:40 start TP  load=19.16 16.34 12.11 MemAvailable: 44978584 kB
+09:31:02 TP {"accepted":true,"seconds":607.26181205399996,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=15.61
+T1: job peak 5892 MiB, cells 371184; r0 944 dir_added:build4->dir_prepared:build4 r1 931 dir_added:build4->dir_prepared:build4 r2 1005 dir_added:build4->dir_prepared:build4 r3 1179 own_outgoing:construction->own_records:construction r4 922 dir_added:build4->dir_prepared:build4 r5 911 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 0.192 max 0.046, released 1711 MiB
+   vs MEM3/S/run_T1: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+C1: job peak 6664 MiB, cells 545708; r0 1065 dir_added:build4->dir_prepared:build4 r1 1057 dir_added:build4->dir_prepared:build4 r2 1054 dir_added:build4->dir_prepared:build4 r3 1442 own_outgoing:construction->own_records:construction r4 1025 dir_added:build4->dir_prepared:build4 r5 1023 dir_added:build4->dir_prepared:build4
+   trim before_reassess: calls 6, seconds total 1.320 max 0.386, released 2035 MiB
+   vs MEM3/S/run_C1: timer rows 1048, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 8024, row-count differences 0, differing fields 0
+   vs MEM3/S/run_TP: timer rows 819, calls differ 0 / 0, ['fixedstorage=4120']; integer rows 2663, row-count differences 0, differing fields 0
+T1:C1: job peaks [5891.5, 6664.1] MiB, slope 4642 B/cell, intercept 4248.3 MiB, cells under 19073 MiB: 3348776
+09:31:14 replay failures: none; unit failures: none
+09:31:14 MEM4 CHAIN PASSED

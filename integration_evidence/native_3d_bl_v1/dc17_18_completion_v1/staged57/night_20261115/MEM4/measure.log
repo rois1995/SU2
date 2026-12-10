@@ -1,0 +1,25 @@
+07:08:57 PREFLIGHT load=3.08 3.34 3.23 MemAvailable: 44621348 kB
+07:09:17 apply MEM1..MEM4 candidate files and the probe overlay load=3.31 3.37 3.24 MemAvailable: 44587108 kB
+07:09:17 build su2-mem4-probe-build start load=3.31 3.37 3.24 MemAvailable: 44587732 kB
+07:30:46 build su2-mem4-probe-build rc=0
+07:30:47 driver /media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/build-integrated-v2/compile-tmp/zr_drv/test_driver_mem4probe 08c43e0a2fd3820a3176b247e18b76da5381db3990de6d02fb098216e3e9619d
+07:30:50 sources restored clean
+07:32:10 build-701 binaries copied back and verified (objects are rebuilt by the MEM4 chain's restore build)
+07:32:10 start M0_T --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=0 load=5.06 6.02 6.15 MemAvailable: 44236712 kB
+07:38:49 M0_T {"accepted":true,"seconds":381.73956057599997,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=10.67
+07:38:49 start MA_T --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=1 load=10.67 9.29 7.68 MemAvailable: 45808536 kB
+07:45:16 MA_T {"accepted":true,"seconds":375.65862872300005,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=9.00
+07:45:16 start MAB_T --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=3 load=9.00 10.39 8.98 MemAvailable: 45638196 kB
+07:50:33 MAB_T {"accepted":true,"seconds":307.476909611,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=7.95
+07:50:33 start MABC_T --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM4_SITES=3 load=7.95 8.98 8.76 MemAvailable: 45451276 kB
+07:55:55 MABC_T {"accepted":true,"seconds":311.69697268900001,"initial_cells":303359,"final_cells":371184,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} 3ef2a8ae6d40 load=8.81
+07:55:55 start M0_C --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=0 load=8.81 8.81 8.74 MemAvailable: 45579596 kB
+08:04:00 M0_C {"accepted":true,"seconds":472.59449532600001,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=9.00
+08:04:01 start MA_C --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=1 load=9.00 8.59 8.61 MemAvailable: 45624836 kB
+08:13:53 MA_C {"accepted":true,"seconds":579.51438605100009,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=9.93
+08:13:53 start MAB_C --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM1_NOTRIM=1 --env SU2_NATIVE_MEM4_SITES=3 load=9.93 9.98 9.35 MemAvailable: 45369848 kB
+08:22:14 MAB_C {"accepted":true,"seconds":488.45775545499998,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=8.31
+08:22:14 start MABC_C --env SU2_NATIVE_MEM1_PROBE=1 --env SU2_NATIVE_MEM4_SITES=3 load=8.31 9.52 9.49 MemAvailable: 45505144 kB
+08:29:53 MABC_C {"accepted":true,"seconds":449.39307115000003,"initial_cells":303359,"final_cells":545708,"workers":6,"normalization_accuracy_established":false,"CFD_steps":0} a667a6c1e267 load=8.48
+08:29:53 replay failures: none
+08:29:53 MEM4 MEASURE PASSED

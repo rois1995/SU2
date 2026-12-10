@@ -1,0 +1,110 @@
+[1;33mFilters: [NativeConstructionSweep3D]
+[1;33mFilters: [NativeConstructionSweep3D]
+[1;33mFilters: [NativeConstructionSweep3D]
+[1;33mFilters: [NativeConstructionSweep3D]
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_gb3_701 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  19 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied. Last local rejection: edge 6,652: Native 3D size
+  insertion does not shorten the longest changed-edge frontier.
+
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_gb3_701 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  19 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied. Last local rejection: edge 1,5: Native 3D size
+  insertion does not shorten the longest changed-edge frontier.
+
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_gb3_701 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  19 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied. Last local rejection: edge 7,652: Native 3D size
+  insertion does not shorten the longest changed-edge frontier.
+
+[0m
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37mtest_driver_gb3_701 is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mProductive construction services descendant generations before quality
+[0m-------------------------------------------------------------------------------
+[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1259
+...............................................................................
+
+[0m[0;37m../../UnitTests/Common/adaptation/CNativeDistributed3D_tests.cpp:1276: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( world.sum(result.stats.attempted)>entry.size() )
+[0mwith expansion:
+[1;33m  19 > 19
+[0mwith message:
+  Native 3D adaptation round limit reached before cached metric size/shape
+  gates were satisfied.
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 303[0;37m | [0m[0;32m302 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 309[0;37m | [0m[0;32m308 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 316[0;37m | [0m[0;32m315 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+[1;31m==========================[0m[1;33m[0m[0;32m=====================================================[0m
+test cases:   3[0;37m | [0m[0;32m  2 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 345[0;37m | [0m[0;32m344 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[60367,1],0]
+  Exit code:    1
+--------------------------------------------------------------------------

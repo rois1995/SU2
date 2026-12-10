@@ -1,0 +1,740 @@
+{
+ "runs": {
+  "M0_T": {
+   "memory": {
+    "job_peak_MiB": 5997.3,
+    "final_cells": 371184,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 975.6,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "1": {
+      "peak_MiB": 954.0,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "2": {
+      "peak_MiB": 1008.5,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "3": {
+      "peak_MiB": 1178.9,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 956.9,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "5": {
+      "peak_MiB": 923.4,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     }
+    },
+    "trims": {}
+   },
+   "identity": {
+    "reference": "MEM3/S/run_T1",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "M0_C": {
+   "memory": {
+    "job_peak_MiB": 6912.6,
+    "final_cells": 545708,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 1112.2,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "1": {
+      "peak_MiB": 1090.8,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "2": {
+      "peak_MiB": 1105.1,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "3": {
+      "peak_MiB": 1450.3,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 1095.0,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     },
+     "5": {
+      "peak_MiB": 1059.2,
+      "site": "di_records:snapshot",
+      "after": "di_staged:snapshot"
+     }
+    },
+    "trims": {}
+   },
+   "identity": {
+    "reference": "MEM3/S/run_C1",
+    "timer_rows": 1048,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 8024,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MA_T": {
+   "memory": {
+    "job_peak_MiB": 5889.6,
+    "final_cells": 371184,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 942.2,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 930.8,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1004.5,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1178.6,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 921.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 911.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.26776099999999997,
+      "seconds_max": 0.06472499999999999,
+      "released_MiB": 1709.84375,
+      "per_rank_seconds": {
+       "0": [
+        0.0514
+       ],
+       "1": [
+        0.0393
+       ],
+       "2": [
+        0.0429
+       ],
+       "3": [
+        0.0647
+       ],
+       "4": [
+        0.0377
+       ],
+       "5": [
+        0.0318
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_T1",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MA_C": {
+   "memory": {
+    "job_peak_MiB": 6674.4,
+    "final_cells": 545708,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 1064.2,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 1057.4,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1054.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1449.9,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 1024.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 1023.4,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.38954599999999995,
+      "seconds_max": 0.086087,
+      "released_MiB": 2046.4140625,
+      "per_rank_seconds": {
+       "0": [
+        0.0668
+       ],
+       "1": [
+        0.0555
+       ],
+       "2": [
+        0.0572
+       ],
+       "3": [
+        0.0861
+       ],
+       "4": [
+        0.0586
+       ],
+       "5": [
+        0.0654
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_C1",
+    "timer_rows": 1048,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 8024,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MAB_T": {
+   "memory": {
+    "job_peak_MiB": 5887.6,
+    "final_cells": 371184,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 942.0,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 930.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1011.1,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1155.3,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 932.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 915.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_engine": {
+      "calls": 6,
+      "seconds_total": 0.14673899999999998,
+      "seconds_max": 0.030449999999999998,
+      "released_MiB": 633.2265625,
+      "per_rank_seconds": {
+       "0": [
+        0.0299
+       ],
+       "1": [
+        0.017
+       ],
+       "2": [
+        0.0222
+       ],
+       "3": [
+        0.0304
+       ],
+       "4": [
+        0.0259
+       ],
+       "5": [
+        0.0212
+       ]
+      }
+     },
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.23082599999999998,
+      "seconds_max": 0.056082,
+      "released_MiB": 1767.5078125,
+      "per_rank_seconds": {
+       "0": [
+        0.0359
+       ],
+       "1": [
+        0.0323
+       ],
+       "2": [
+        0.0395
+       ],
+       "3": [
+        0.0561
+       ],
+       "4": [
+        0.0302
+       ],
+       "5": [
+        0.0369
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_T1",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MAB_C": {
+   "memory": {
+    "job_peak_MiB": 6673.6,
+    "final_cells": 545708,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 1064.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 1057.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1053.8,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1450.0,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 1024.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 1022.8,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_engine": {
+      "calls": 6,
+      "seconds_total": 0.18919799999999998,
+      "seconds_max": 0.042823,
+      "released_MiB": 624.859375,
+      "per_rank_seconds": {
+       "0": [
+        0.0282
+       ],
+       "1": [
+        0.0337
+       ],
+       "2": [
+        0.0309
+       ],
+       "3": [
+        0.0428
+       ],
+       "4": [
+        0.025
+       ],
+       "5": [
+        0.0286
+       ]
+      }
+     },
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.32945199999999997,
+      "seconds_max": 0.07665999999999999,
+      "released_MiB": 2034.8671875,
+      "per_rank_seconds": {
+       "0": [
+        0.055
+       ],
+       "1": [
+        0.0438
+       ],
+       "2": [
+        0.0511
+       ],
+       "3": [
+        0.0767
+       ],
+       "4": [
+        0.0496
+       ],
+       "5": [
+        0.0533
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_C1",
+    "timer_rows": 1048,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 8024,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MABC_T": {
+   "memory": {
+    "job_peak_MiB": 5905.2,
+    "final_cells": 371184,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 942.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 930.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1004.4,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1178.6,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 932.8,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 915.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_engine": {
+      "calls": 6,
+      "seconds_total": 0.13583499999999998,
+      "seconds_max": 0.025169999999999998,
+      "released_MiB": 632.94921875,
+      "per_rank_seconds": {
+       "0": [
+        0.0245
+       ],
+       "1": [
+        0.0191
+       ],
+       "2": [
+        0.0212
+       ],
+       "3": [
+        0.0252
+       ],
+       "4": [
+        0.0223
+       ],
+       "5": [
+        0.0237
+       ]
+      }
+     },
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.18732999999999997,
+      "seconds_max": 0.042158999999999995,
+      "released_MiB": 1320.90234375,
+      "per_rank_seconds": {
+       "0": [
+        0.0302
+       ],
+       "1": [
+        0.0329
+       ],
+       "2": [
+        0.0315
+       ],
+       "3": [
+        0.0422
+       ],
+       "4": [
+        0.0221
+       ],
+       "5": [
+        0.0284
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_T1",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "MABC_C": {
+   "memory": {
+    "job_peak_MiB": 6673.6,
+    "final_cells": 545708,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 1064.3,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 1057.5,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1053.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1449.6,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 1025.3,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 1023.2,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_engine": {
+      "calls": 6,
+      "seconds_total": 0.23072700000000002,
+      "seconds_max": 0.063843,
+      "released_MiB": 622.84765625,
+      "per_rank_seconds": {
+       "0": [
+        0.0556
+       ],
+       "1": [
+        0.023
+       ],
+       "2": [
+        0.0638
+       ],
+       "3": [
+        0.0404
+       ],
+       "4": [
+        0.0246
+       ],
+       "5": [
+        0.0232
+       ]
+      }
+     },
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.306686,
+      "seconds_max": 0.07115099999999999,
+      "released_MiB": 1922.59765625,
+      "per_rank_seconds": {
+       "0": [
+        0.0493
+       ],
+       "1": [
+        0.0484
+       ],
+       "2": [
+        0.0436
+       ],
+       "3": [
+        0.0712
+       ],
+       "4": [
+        0.0468
+       ],
+       "5": [
+        0.0475
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_C1",
+    "timer_rows": 1048,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 8024,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  }
+ },
+ "pairs": {
+  "M0_T:M0_C": {
+   "job_peak_MiB": [
+    5997.3,
+    6912.6
+   ],
+   "slope_B_per_cell": 5499,
+   "intercept_MiB": 4050.6,
+   "cells_under_limit": 2864381
+  },
+  "MA_T:MA_C": {
+   "job_peak_MiB": [
+    5889.6,
+    6674.4
+   ],
+   "slope_B_per_cell": 4715,
+   "intercept_MiB": 4220.5,
+   "cells_under_limit": 3302911
+  },
+  "MAB_T:MAB_C": {
+   "job_peak_MiB": [
+    5887.6,
+    6673.6
+   ],
+   "slope_B_per_cell": 4722,
+   "intercept_MiB": 4215.9,
+   "cells_under_limit": 3298879
+  },
+  "MABC_T:MABC_C": {
+   "job_peak_MiB": [
+    5905.2,
+    6673.6
+   ],
+   "slope_B_per_cell": 4617,
+   "intercept_MiB": 4270.9,
+   "cells_under_limit": 3361940
+  }
+ }
+}

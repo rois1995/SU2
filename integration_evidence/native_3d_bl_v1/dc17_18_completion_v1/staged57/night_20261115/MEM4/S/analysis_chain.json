@@ -1,0 +1,194 @@
+{
+ "runs": {
+  "T1": {
+   "memory": {
+    "job_peak_MiB": 5891.5,
+    "final_cells": 371184,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 944.4,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 930.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1004.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1178.6,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 921.5,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 911.4,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 0.192129,
+      "seconds_max": 0.045623,
+      "released_MiB": 1710.921875,
+      "per_rank_seconds": {
+       "0": [
+        0.0299
+       ],
+       "1": [
+        0.0295
+       ],
+       "2": [
+        0.0324
+       ],
+       "3": [
+        0.0456
+       ],
+       "4": [
+        0.0245
+       ],
+       "5": [
+        0.0303
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_T1",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "C1": {
+   "memory": {
+    "job_peak_MiB": 6664.1,
+    "final_cells": 545708,
+    "per_rank": {
+     "0": {
+      "peak_MiB": 1064.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "1": {
+      "peak_MiB": 1056.9,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "2": {
+      "peak_MiB": 1053.8,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "3": {
+      "peak_MiB": 1441.5,
+      "site": "own_records:construction",
+      "after": "own_outgoing:construction"
+     },
+     "4": {
+      "peak_MiB": 1024.7,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     },
+     "5": {
+      "peak_MiB": 1022.6,
+      "site": "dir_prepared:build4",
+      "after": "dir_added:build4"
+     }
+    },
+    "trims": {
+     "before_reassess": {
+      "calls": 6,
+      "seconds_total": 1.32003,
+      "seconds_max": 0.38638999999999996,
+      "released_MiB": 2035.40234375,
+      "per_rank_seconds": {
+       "0": [
+        0.2061
+       ],
+       "1": [
+        0.1623
+       ],
+       "2": [
+        0.167
+       ],
+       "3": [
+        0.3864
+       ],
+       "4": [
+        0.1749
+       ],
+       "5": [
+        0.2234
+       ]
+      }
+     }
+    }
+   },
+   "identity": {
+    "reference": "MEM3/S/run_C1",
+    "timer_rows": 1048,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 8024,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  },
+  "TP": {
+   "identity": {
+    "reference": "MEM3/S/run_TP",
+    "timer_rows": 819,
+    "timer_calls_differ_exact": 0,
+    "timer_calls_differ_communication": 0,
+    "fixedstorage": [
+     "fixedstorage=4120"
+    ],
+    "fixedstorage_ref": [
+     "fixedstorage=4120"
+    ],
+    "integer_rows_compared": 2663,
+    "row_count_differences": [],
+    "differing_fields": {}
+   }
+  }
+ },
+ "pairs": {
+  "T1:C1": {
+   "job_peak_MiB": [
+    5891.5,
+    6664.1
+   ],
+   "slope_B_per_cell": 4642,
+   "intercept_MiB": 4248.3,
+   "cells_under_limit": 3348776
+  }
+ }
+}

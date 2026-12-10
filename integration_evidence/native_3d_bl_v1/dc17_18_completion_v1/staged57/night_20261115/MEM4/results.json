@@ -1,0 +1,244 @@
+{
+ "item": "MEM4",
+ "status": "staged, not released",
+ "base": "a220a655be + MEM1 + MEM2 + MEM3 staged",
+ "kept": [
+  "A: malloc_trim(0) in RunStages before Reassess (ReleaseFreedHeap, NativeRemeshRun.inc)"
+ ],
+ "dropped": [
+  "B: before the engine call (0 / -2 MiB)",
+  "C: after each ownership exchange (0 / +17 MiB)"
+ ],
+ "measurement": {
+  "M0_T:M0_C": {
+   "job_peak_MiB": [
+    5997.3,
+    6912.6
+   ],
+   "slope_B_per_cell": 5499,
+   "intercept_MiB": 4050.6,
+   "cells_under_limit": 2864381
+  },
+  "MA_T:MA_C": {
+   "job_peak_MiB": [
+    5889.6,
+    6674.4
+   ],
+   "slope_B_per_cell": 4715,
+   "intercept_MiB": 4220.5,
+   "cells_under_limit": 3302911
+  },
+  "MAB_T:MAB_C": {
+   "job_peak_MiB": [
+    5887.6,
+    6673.6
+   ],
+   "slope_B_per_cell": 4722,
+   "intercept_MiB": 4215.9,
+   "cells_under_limit": 3298879
+  },
+  "MABC_T:MABC_C": {
+   "job_peak_MiB": [
+    5905.2,
+    6673.6
+   ],
+   "slope_B_per_cell": 4617,
+   "intercept_MiB": 4270.9,
+   "cells_under_limit": 3361940
+  }
+ },
+ "chain": {
+  "T1:C1": {
+   "job_peak_MiB": [
+    5891.5,
+    6664.1
+   ],
+   "slope_B_per_cell": 4642,
+   "intercept_MiB": 4248.3,
+   "cells_under_limit": 3348776
+  }
+ },
+ "chain_per_rank": {
+  "T1": {
+   "0": {
+    "peak_MiB": 944.4,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "1": {
+    "peak_MiB": 930.9,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "2": {
+    "peak_MiB": 1004.7,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "3": {
+    "peak_MiB": 1178.6,
+    "site": "own_records:construction",
+    "after": "own_outgoing:construction"
+   },
+   "4": {
+    "peak_MiB": 921.5,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "5": {
+    "peak_MiB": 911.4,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   }
+  },
+  "C1": {
+   "0": {
+    "peak_MiB": 1064.6,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "1": {
+    "peak_MiB": 1056.9,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "2": {
+    "peak_MiB": 1053.8,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "3": {
+    "peak_MiB": 1441.5,
+    "site": "own_records:construction",
+    "after": "own_outgoing:construction"
+   },
+   "4": {
+    "peak_MiB": 1024.7,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   },
+   "5": {
+    "peak_MiB": 1022.6,
+    "site": "dir_prepared:build4",
+    "after": "dir_added:build4"
+   }
+  }
+ },
+ "trim_seconds": {
+  "T1": {
+   "before_reassess": {
+    "calls": 6,
+    "seconds_total": 0.192129,
+    "seconds_max": 0.045623,
+    "released_MiB": 1710.921875,
+    "per_rank_seconds": {
+     "0": [
+      0.0299
+     ],
+     "1": [
+      0.0295
+     ],
+     "2": [
+      0.0324
+     ],
+     "3": [
+      0.0456
+     ],
+     "4": [
+      0.0245
+     ],
+     "5": [
+      0.0303
+     ]
+    }
+   }
+  },
+  "C1": {
+   "before_reassess": {
+    "calls": 6,
+    "seconds_total": 1.32003,
+    "seconds_max": 0.38638999999999996,
+    "released_MiB": 2035.40234375,
+    "per_rank_seconds": {
+     "0": [
+      0.2061
+     ],
+     "1": [
+      0.1623
+     ],
+     "2": [
+      0.167
+     ],
+     "3": [
+      0.3864
+     ],
+     "4": [
+      0.1749
+     ],
+     "5": [
+      0.2234
+     ]
+    }
+   }
+  }
+ },
+ "identity": {
+  "T1": {
+   "reference": "MEM3/S/run_T1",
+   "timer_rows": 819,
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "fixedstorage_ref": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 2663,
+   "differing_fields": {}
+  },
+  "C1": {
+   "reference": "MEM3/S/run_C1",
+   "timer_rows": 1048,
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "fixedstorage_ref": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 8024,
+   "differing_fields": {}
+  },
+  "TP": {
+   "reference": "MEM3/S/run_TP",
+   "timer_rows": 819,
+   "timer_calls_differ_exact": 0,
+   "timer_calls_differ_communication": 0,
+   "fixedstorage": [
+    "fixedstorage=4120"
+   ],
+   "fixedstorage_ref": [
+    "fixedstorage=4120"
+   ],
+   "integer_rows_compared": 2663,
+   "differing_fields": {}
+  }
+ },
+ "production_job_peak_rss_row_MiB": {
+  "MEM3_TP": 5978,
+  "MEM4_TP": 5865
+ },
+ "meshes": {
+  "T1": "3ef2a8ae6d40",
+  "TP": "3ef2a8ae6d40",
+  "C1": "a667a6c1e267"
+ },
+ "drivers": {
+  "test_driver_mem4": "82817f49c3121252dc1b8b778d92a913e4c6d97a81a0e0613e9b35121e63d2d9",
+  "test_driver_mem4probe": "08c43e0a2fd3820a3176b247e18b76da5381db3990de6d02fb098216e3e9619d"
+ },
+ "units": "70 runs, all equal to MEM3 / build 701; [NativeConstructionSweep3D] 2/4 ranks pre-existing (R-26, R-33)",
+ "tree": "restored to a220a655be; restore rebuild 95bae1fa / d7479999; build-701 binaries copied back (a5fa0af3 / fdc6644b)"
+}

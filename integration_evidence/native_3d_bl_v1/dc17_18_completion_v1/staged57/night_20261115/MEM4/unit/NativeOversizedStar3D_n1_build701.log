@@ -1,0 +1,8 @@
+Filters: [NativeOversizedStar3D]
+OVERSIZED_STAR coarsen ranks=1 batch=1 valid=1 stop=complete rounds=42 oversized=42 rejected=42 batch_rounds=0 reason=
+OVERSIZED_STAR coarsen ranks=1 batch=8 valid=1 stop=complete rounds=42 oversized=42 rejected=42 batch_rounds=42 reason=
+OVERSIZED_STAR refine ranks=1 batch=1 valid=0 stop=round_budget oversized=1 reason=Native 3D adaptation round limit reached before cached metric size/shape gates were satisfied. Last local rejection: feature 2:1000: Native 3D dependency star exceeds budget.
+OVERSIZED_STAR refine ranks=1 batch=8 valid=0 stop=round_budget oversized=1 reason=Native 3D adaptation round limit reached before cached metric size/shape gates were satisfied. Last local rejection: feature 2:1000: Native 3D dependency star exceeds budget.
+===============================================================================
+All tests passed (105 assertions in 1 test case)
+

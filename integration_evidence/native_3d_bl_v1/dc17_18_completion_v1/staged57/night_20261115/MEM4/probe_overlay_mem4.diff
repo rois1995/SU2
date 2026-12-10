@@ -1,0 +1,59 @@
+diff --git a/MEM3/probe_overlay/CNativeMem1Probe.hpp b/MEM4/probe_overlay/CNativeMem1Probe.hpp
+index 05a4e66f8b..0288d9583d 100644
+--- a/MEM3/probe_overlay/CNativeMem1Probe.hpp
++++ b/MEM4/probe_overlay/CNativeMem1Probe.hpp
+@@ -126,6 +126,32 @@ class Row {
+   size_t used = 0;
+ };
+ 
++/*! MEM4 lab control of the production heap-release sites (the production code calls malloc_trim(0) at each of them
++ *  unconditionally): SU2_NATIVE_MEM4_SITES is a bit mask, 1 = before Reassess (engine exit), 2 = before the engine
++ *  (after the fast-core hand-over and the stage snapshots); unset = every site (the production set). Independent of
++ *  SU2_NATIVE_MEM1_NOTRIM, which only controls the MEM1 scratch release after an ownership exchange. */
++inline bool Mem4Site(unsigned bit) {
++  static const unsigned mask = [] {
++    const char* value = std::getenv("SU2_NATIVE_MEM4_SITES");
++    return value ? unsigned(std::atoi(value)) : ~0u;
++  }();
++  return (mask & bit) != 0;
++}
++
++/*! MEM4: the production release (malloc_trim(0)) with one row "mem4_trim:<site>" when the probe is on: the row's
++ *  cur_rss is the resident size after the call, rss_before the one before, trim_us the call's wall time. */
++inline void TimedTrim(int rank, const char* site) {
++  size_t before = 0, hwm = 0;
++  if (On()) StatusBytes(before, hwm);
++  timespec start{}, end{};
++  clock_gettime(CLOCK_MONOTONIC, &start);
++  malloc_trim(0);
++  clock_gettime(CLOCK_MONOTONIC, &end);
++  if (!On()) return;
++  const double seconds = double(end.tv_sec - start.tv_sec) + 1e-9 * double(end.tv_nsec - start.tv_nsec);
++  Row(rank, "mem4_trim", site)("rss_before", before)("trim_us", size_t(seconds * 1e6));
++}
++
+ /*! Once-per-process guard for the sizeof rows of one place. */
+ inline bool First(int index) {
+   static bool seen[16] = {};
+diff --git a/MEM3/probe_overlay/NativeRemeshRun.inc b/MEM4/probe_overlay/NativeRemeshRun.inc
+index a2da537945..969bd77927 100644
+--- a/MEM3/probe_overlay/NativeRemeshRun.inc
++++ b/MEM4/probe_overlay/NativeRemeshRun.inc
+@@ -717,6 +717,8 @@ struct RemeshRun {
+       stats.maximum_native_bytes = std::max({stats.maximum_native_bytes, stats.construction_stats.maximum_work_bytes,
+                                              stats.refine.maximum_work_bytes, stats.coarsen.maximum_work_bytes});
+       now = parent.seconds();
++      // The worker trial and the engine have ended; the return-to-CFD donor build must not sit on their freed heap.
++      if (SU2NativeMem1::Mem4Site(1)) SU2NativeMem1::TimedTrim(parent.rank, "before_reassess");  // MEM4 (lab mask)
+       std::shared_ptr<const PreparedComplexity3D> prepared;
+       Reassess(preparation, input, mesh, return_source, prepared);
+       Phase(13);
+@@ -915,6 +917,8 @@ struct RemeshRun {
+           certificates && certificates->eligible ? certificates : nullptr);
+       cert::ScopedValue<cert::HeldBounds*> bind_engine_held(
+           cert::held_bounds, certificates && certificates->eligible && workers.size > 1 ? &stage_held_bounds : nullptr);
++      // The fast core's pass meshes and the replaced stage snapshots are freed; the engine builds its state from here.
++      if (SU2NativeMem1::Mem4Site(2)) SU2NativeMem1::TimedTrim(workers.rank, "before_engine");  // MEM4 (lab mask)
+       if (valid) ApplyMetric(preparation, input, mesh, trial);
+       if (SU2NativeMem1::On()) {
+         SU2NativeMem1::Row row(workers.rank, "run_after_engine");
