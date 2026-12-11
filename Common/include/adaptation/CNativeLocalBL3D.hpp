@@ -165,9 +165,14 @@ struct BLExtrusionResult {
   std::vector<BLExtrudedTet> tets;
   WallSurfaceMesh outer_skin;          ///< Top closed triangular surface (CCW viewed from fluid).
   std::vector<uint8_t> vertex_stopped; ///< 1 if vertex stopped advancing (used by BL-3 pinch-out).
+  std::vector<uint8_t> vertex_layers;  ///< Number of layers actually built at each wall vertex.
+  unsigned layers_built = 0;
   size_t prisms_built = 0;
   size_t pyramids_built = 0;
   size_t single_tets_built = 0;
+  size_t stopped_by_thickness = 0;
+  size_t stopped_by_collision = 0;
+  size_t stopped_by_validity = 0;
 };
 
 /*! H7: Layer protection marks and frozen outer-skin boundary for H8 (outer volume pass). */
@@ -212,6 +217,13 @@ struct BLHeightAudit {
  *  top_point_id_base and cell_id_base must exceed all existing point/cell IDs in the mesh. */
 BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFrame& frame,
                                     const std::vector<BLWallSpec>& specs, Id top_point_id_base, Id cell_id_base);
+
+/*! H6: Extrude multiple structured BL layers with geometric progression g up to local thickness T_loc(v),
+ *  performing reactive layer-by-layer front-collision and positivity checks with 100%-conforming pinch-out
+ *  (prism -> 3 tets, pyramid -> 2 tets, single tet -> 1 tet). */
+BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                      const std::vector<BLWallSpec>& specs, Id top_point_id_base, Id cell_id_base,
+                                      unsigned max_layers = 64);
 
 /*! Stitch an extruded BL stack into an existing distributed Owned volume mesh:
  *  - Remaps wall vertices of existing volume cells to their matching outer_skin vertices (1-to-1 conforming);

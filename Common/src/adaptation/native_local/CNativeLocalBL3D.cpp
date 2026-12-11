@@ -908,6 +908,46 @@ std::array<std::array<Node, 4>, 3> SplitPrismCanonical(const std::array<Node, 3>
   }};
 }
 
+/*! Canonical 2-tetrahedra split of a pinch-out pyramid where slot 0 (b0) is stopped and slots 1,2 advance to t1,t2.
+ *  Uses the EXACT same global-ID diagonal rule on the shared lateral quad (b1,b2,t2,t1) as SplitPrismCanonical! */
+std::array<std::array<Node, 4>, 2> SplitPyramidCanonical(Node b0, Node b1, Node b2, Node t1, Node t2) {
+  if (b1.id < b2.id) {
+    return {{{b0, b1, b2, t2}, {b0, b1, t2, t1}}};
+  }
+  return {{{b0, b1, b2, t1}, {b0, t1, b2, t2}}};
+}
+
+/*! Try building the conforming tets for one triangle on a layer step given active mask (0..3 active vertices).
+ *  Returns number of tets (0..3) and false if any tet has non-positive orientation. */
+bool BuildLayerTriangleTets(const std::array<Node, 3>& bot, const std::array<Node, 3>& top,
+                            const std::array<bool, 3>& active, std::array<std::array<Node, 4>, 3>& out_tets,
+                            int& count) {
+  const int n_act = int(active[0]) + int(active[1]) + int(active[2]);
+  count = 0;
+  if (n_act == 0) return true;
+  if (n_act == 3) {
+    out_tets = SplitPrismCanonical(bot, top);
+    count = 3;
+  } else if (n_act == 2) {
+    // Rotate cyclically so the single stopped vertex is at slot 0 (preserves CCW winding).
+    const int s = !active[0] ? 0 : (!active[1] ? 1 : 2);
+    const auto pyr = SplitPyramidCanonical(bot[s], bot[(s + 1) % 3], bot[(s + 2) % 3],
+                                           top[(s + 1) % 3], top[(s + 2) % 3]);
+    out_tets[0] = pyr[0];
+    out_tets[1] = pyr[1];
+    count = 2;
+  } else {
+    // Rotate cyclically so the single active vertex is at slot 0 (preserves CCW winding).
+    const int a = active[0] ? 0 : (active[1] ? 1 : 2);
+    out_tets[0] = {bot[a], bot[(a + 1) % 3], bot[(a + 2) % 3], top[a]};
+    count = 1;
+  }
+  for (int k = 0; k < count; ++k) {
+    if (!IsPositiveTet(out_tets[k][0].p, out_tets[k][1].p, out_tets[k][2].p, out_tets[k][3].p)) return false;
+  }
+  return true;
+}
+
 /*! Canonical sorted 3-vertex face key for exact triangle matching between volume and wall/outer_skin. */
 struct FaceKey {
   std::array<Id, 3> v{};
@@ -987,6 +1027,211 @@ BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFra
   }
 
   res.valid = true;
+  return res;
+}
+
+BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                      const std::vector<BLWallSpec>& specs, Id top_point_id_base, Id cell_id_base,
+                                      unsigned max_layers) {
+  BLExtrusionResult res;
+  const size_t nv = wall.coords.size();
+  const size_t nt = wall.triangles.size();
+  if (nv == 0 || nt == 0 || specs.empty() || frame.growth_dir.size() != nv || max_layers == 0) {
+    res.reason = "Invalid or empty wall/frame input for BL multi-layer extrusion.";
+    return res;
+  }
+
+  // Vertex neighbor list on wall for excluding adjacent front triangles in collision checks.
+  std::vector<std::vector<uint32_t>> v_nbrs(nv);
+  for (const auto& t : wall.triangles) {
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t u = t[k], v = t[(k + 1) % 3];
+      v_nbrs[u].push_back(v);
+      v_nbrs[v].push_back(u);
+    }
+  }
+  for (auto& nb : v_nbrs) {
+    std::sort(nb.begin(), nb.end());
+    nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
+  }
+
+  // Current advancing front (starts at the adapted wall surface).
+  WallSurfaceMesh front = wall;
+  res.vertex_stopped.assign(nv, 0);
+  res.vertex_layers.assign(nv, 0);
+  std::vector<double> height_so_far(nv, 0.0);
+  std::vector<double> next_step(nv, 0.0);
+  for (size_t v = 0; v < nv; ++v) next_step[v] = specs[frame.vertex_spec[v]].h0;
+
+  Id next_pid = top_point_id_base;
+  Id next_cid = cell_id_base;
+  std::vector<uint8_t> adj_mark(nv, 0);
+
+  for (unsigned layer = 1; layer <= max_layers; ++layer) {
+    // 1. Check thickness budget for all currently active vertices.
+    std::vector<uint8_t> step_active(nv, 0);
+    double max_step = 0.0;
+    size_t n_active = 0;
+    for (size_t v = 0; v < nv; ++v) {
+      if (res.vertex_stopped[v]) continue;
+      const double rem = frame.t_loc[v] - height_so_far[v];
+      // Layer 1 always gets min(h0, t_loc); later layers stop when remaining thickness < 0.5 * next_step.
+      if (layer > 1 && rem < 0.5 * next_step[v]) {
+        res.vertex_stopped[v] = 1;
+        ++res.stopped_by_thickness;
+        continue;
+      }
+      step_active[v] = 1;
+      const double st = std::min(next_step[v], std::max(specs[frame.vertex_spec[v]].h0, rem));
+      max_step = std::max(max_step, st);
+      ++n_active;
+    }
+    if (n_active == 0) break;
+
+    // 2. Reactive front-collision check on the current advancing front (prevents facing fronts from crossing).
+    std::vector<Vec3> front_n(nt);
+    for (size_t ti = 0; ti < nt; ++ti) {
+      const auto& t = front.triangles[ti];
+      front_n[ti] = Normalize(Cross(Sub(front.coords[t[1]], front.coords[t[0]]),
+                                    Sub(front.coords[t[2]], front.coords[t[0]])));
+    }
+    WallSpatialGrid grid;
+    grid.Build(front, std::max(2.5 * max_step, 1e-4));
+    for (size_t v = 0; v < nv; ++v) {
+      if (!step_active[v]) continue;
+      const double st = std::min(next_step[v], frame.t_loc[v] - height_so_far[v]);
+      const double safe_gap = 2.2 * st;  // Leaves room for both facing fronts + outer-volume closure.
+      adj_mark[v] = 1;
+      for (uint32_t w : v_nbrs[v]) adj_mark[w] = 1;
+      bool collides = false;
+      const Point pv = front.coords[v];
+      const Vec3 dir = frame.growth_dir[v];
+      grid.QueryBox(pv, safe_gap, [&](uint32_t ti) {
+        if (collides) return;
+        const auto& t = front.triangles[ti];
+        if (adj_mark[t[0]] || adj_mark[t[1]] || adj_mark[t[2]]) return;
+        if (Dot(front_n[ti], dir) > -0.15) return;  // Must face toward this advancing front.
+        const Point cen{(front.coords[t[0]].x + front.coords[t[1]].x + front.coords[t[2]].x) / 3.0,
+                        (front.coords[t[0]].y + front.coords[t[1]].y + front.coords[t[2]].y) / 3.0,
+                        (front.coords[t[0]].z + front.coords[t[1]].z + front.coords[t[2]].z) / 3.0};
+        if (Dot(Sub(cen, pv), dir) <= 0.0) return;
+        int corner = 0;
+        const double d2 = PointTriangleDistSq(pv, front.coords[t[0]], front.coords[t[1]], front.coords[t[2]], corner);
+        if (d2 < safe_gap * safe_gap) collides = true;
+      });
+      adj_mark[v] = 0;
+      for (uint32_t w : v_nbrs[v]) adj_mark[w] = 0;
+      if (collides) {
+        step_active[v] = 0;
+        res.vertex_stopped[v] = 1;
+        ++res.stopped_by_collision;
+      }
+    }
+
+    // 3. Candidate top coordinates for active vertices.
+    std::vector<Point> cand_top = front.coords;
+    std::vector<double> actual_step(nv, 0.0);
+    for (size_t v = 0; v < nv; ++v) {
+      if (!step_active[v]) continue;
+      const double rem = std::max(specs[frame.vertex_spec[v]].h0, frame.t_loc[v] - height_so_far[v]);
+      const double st = (layer == 1) ? std::min(specs[frame.vertex_spec[v]].h0, frame.t_loc[v])
+                                     : std::min(next_step[v], rem);
+      actual_step[v] = st;
+      const Vec3 d = frame.growth_dir[v];
+      cand_top[v] = {front.coords[v].x + st * d[0], front.coords[v].y + st * d[1], front.coords[v].z + st * d[2]};
+    }
+
+    // 4. Reactive positivity/validity loop: if any tet of a triangle is non-positive, stop its active vertices.
+    for (int vpass = 0; vpass < 8; ++vpass) {
+      bool any_stopped = false;
+      for (uint32_t ti = 0; ti < nt; ++ti) {
+        const auto& t = front.triangles[ti];
+        const std::array<bool, 3> act{step_active[t[0]] != 0, step_active[t[1]] != 0, step_active[t[2]] != 0};
+        if (!act[0] && !act[1] && !act[2]) continue;
+        const std::array<Node, 3> bot{{{front.vertex_ids[t[0]], front.coords[t[0]]},
+                                       {front.vertex_ids[t[1]], front.coords[t[1]]},
+                                       {front.vertex_ids[t[2]], front.coords[t[2]]}}};
+        // Dummy top IDs for orientation check only (orientation depends only on coordinates).
+        const std::array<Node, 3> top{{{front.vertex_ids[t[0]] + 1, cand_top[t[0]]},
+                                       {front.vertex_ids[t[1]] + 1, cand_top[t[1]]},
+                                       {front.vertex_ids[t[2]] + 1, cand_top[t[2]]}}};
+        std::array<std::array<Node, 4>, 3> tmp;
+        int cnt = 0;
+        if (!BuildLayerTriangleTets(bot, top, act, tmp, cnt)) {
+          for (int k = 0; k < 3; ++k) {
+            if (step_active[t[k]]) {
+              step_active[t[k]] = 0;
+              res.vertex_stopped[t[k]] = 1;
+              ++res.stopped_by_validity;
+              any_stopped = true;
+            }
+          }
+        }
+      }
+      if (!any_stopped) break;
+    }
+
+    // 5. Commit layer: allocate new global vertex IDs for surviving active vertices and emit conforming tets.
+    size_t committed_active = 0;
+    std::vector<Id> new_ids = front.vertex_ids;
+    for (size_t v = 0; v < nv; ++v) {
+      if (step_active[v]) {
+        new_ids[v] = ++next_pid;
+        ++committed_active;
+      }
+    }
+    if (committed_active == 0) break;
+
+    for (uint32_t ti = 0; ti < nt; ++ti) {
+      const auto& t = front.triangles[ti];
+      const std::array<bool, 3> act{step_active[t[0]] != 0, step_active[t[1]] != 0, step_active[t[2]] != 0};
+      if (!act[0] && !act[1] && !act[2]) continue;
+      const std::array<Node, 3> bot{{{front.vertex_ids[t[0]], front.coords[t[0]]},
+                                     {front.vertex_ids[t[1]], front.coords[t[1]]},
+                                     {front.vertex_ids[t[2]], front.coords[t[2]]}}};
+      const std::array<Node, 3> top{{{new_ids[t[0]], cand_top[t[0]]},
+                                     {new_ids[t[1]], cand_top[t[1]]},
+                                     {new_ids[t[2]], cand_top[t[2]]}}};
+      std::array<std::array<Node, 4>, 3> layer_tets;
+      int cnt = 0;
+      if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
+        res.reason = "Unexpected non-positive tet after reactive validity filter.";
+        res.tets.clear();
+        return res;
+      }
+      if (cnt == 3) ++res.prisms_built;
+      else if (cnt == 2) ++res.pyramids_built;
+      else if (cnt == 1) ++res.single_tets_built;
+
+      for (int k = 0; k < cnt; ++k) {
+        BLExtrudedTet et;
+        et.cell.id = ++next_cid;
+        et.cell.v = layer_tets[k];
+        et.layer_id = uint8_t(std::min<unsigned>(layer, 255));
+        et.wall_tri = ti;
+        et.spec_index = wall.tri_spec[ti];
+        et.on_wall = (layer == 1 && k == 0);
+        res.tets.push_back(et);
+      }
+    }
+
+    // Advance front surface and update geometric progression step.
+    for (size_t v = 0; v < nv; ++v) {
+      if (step_active[v]) {
+        front.vertex_ids[v] = new_ids[v];
+        front.coords[v] = cand_top[v];
+        height_so_far[v] += actual_step[v];
+        next_step[v] *= specs[frame.vertex_spec[v]].growth;
+        ++res.vertex_layers[v];
+      }
+    }
+    res.layers_built = layer;
+  }
+
+  front.BuildIndex();
+  res.outer_skin = std::move(front);
+  res.valid = (res.layers_built > 0);
+  if (!res.valid) res.reason = "BL multi-layer extrusion built zero layers.";
   return res;
 }
 

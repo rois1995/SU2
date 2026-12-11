@@ -3492,3 +3492,17 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
     facing-wall channel extrusion. Zero regression on Euler Mode S ([NativeWorkWeights3D] passed).
   - Next: BL-3 (H6 multi-layer growth with progression g up to T_loc, reactive layer-by-layer validity & collision
     check + conforming pinch-out prism->3tet / pyramid->2tet / tet with 1-bit MPI stopped sync, H2 volume field).
+
+- 2026-12-11 BL-3 COMPLETE (H6 multi-layer structured extrusion with geometric progression g up to T_loc, reactive
+  layer-by-layer front-collision & positivity filter, 100%-conforming pinch-out prism->3tet / pyramid->2tet / tet):
+  - Files: Common/include/adaptation/CNativeLocalBL3D.hpp, Common/src/adaptation/native_local/CNativeLocalBL3D.cpp,
+    UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp.
+  - Unit tests [NativeLocalBL3D] PASSED at 1 / 2 / 4 ranks (5276 / 3009 / ~1875 assertions per rank in 7 test cases):
+    - 8-layer geometric BL stitched into 6x6x6 distributed cube passes SU2Native3D::Directory::Build and H9 height audit;
+    - 90-deg concave corner variable-T_loc pinch-out exercises prisms, pyramids AND single tets and passes distributed
+      SU2Native3D::Directory::Build (100% manifold conformity, zero T-junctions);
+    - narrow facing-wall channel advances multiple layers from both walls and stops cleanly before colliding.
+  - Zero regression on Euler Mode S ([NativeWorkWeights3D] passed).
+  - Next: BL-4 (test real ONERA M6 WING3D stage-0 BL pipeline: H1b frame + H1 tangent target + joint budget + H6
+    multi-layer extrusion + StitchBLIntoVolume + Directory::Build + H9 height audit on the real M6 mesh, 6 ranks,
+    MemoryMax=19G).

@@ -410,3 +410,90 @@ TEST_CASE("BL-2 H5 extrusion on curved concave cylinder and facing-wall channel"
   REQUIRE(ch_ext.valid);
   CHECK(ch_ext.tets.size() == 3 * channel.triangles.size());
 }
+
+TEST_CASE("BL-3 H6 multi-layer extrusion stitched into distributed 3D cube (MPI)", "[NativeLocalBL3D]") {
+  World world;
+  Owned working;
+  WallSurfaceMesh wall;
+  Id max_vid = 0, max_cid = 0;
+  MakeUnitCubeWithBottomWall(world, 6, working, wall, max_vid, max_cid);
+
+  // h0=1e-3, g=1.2, T=0.017 -> ~8 structured geometric layers.
+  const std::vector<BLWallSpec> specs{{"WALL", 1e-3, 1.2, 0.017, 1.3, 60.0, 1e-6, 100.0}};
+  const auto frame = BuildBLWallFrame(wall, specs);
+  const auto ext = ExtrudeBLMultiLayer(wall, frame, specs, max_vid, max_cid);
+  REQUIRE(ext.valid);
+  CHECK(ext.layers_built >= 8);
+  CHECK(ext.prisms_built == ext.layers_built * wall.triangles.size());
+  CHECK(ext.tets.size() == 3 * ext.prisms_built);
+
+  const auto stitch = StitchBLIntoVolume(world, working, wall, frame, specs, ext, 6.0);
+  REQUIRE(stitch.valid);
+  CHECK(stitch.non_positive_volume_cells == 0);
+
+  // Every cell strictly positive and distributed Directory::Build 100% conforming across 1/2/4 ranks!
+  for (const auto& [cid, row] : working) {
+    CHECK(SU2Native3D::Orientation(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p) > 0);
+  }
+  SU2Native3D::Directory dir(world);
+  std::string reason;
+  REQUIRE(dir.Build(working, reason));
+  CHECK(reason.empty());
+
+  // H9 first-row height audit passes on the multi-layer stack!
+  const auto audit = VerifyBLFirstHeights(world, working, wall, specs, stitch.protection, 0.10);
+  CHECK(audit.passed);
+  CHECK(audit.min_ratio == Approx(1.0).margin(1e-6));
+  CHECK(audit.max_ratio == Approx(1.0).margin(1e-6));
+}
+
+TEST_CASE("BL-3 H6 conforming pinch-out on concave corner and front-collision stop in narrow channel", "[NativeLocalBL3D]") {
+  World world;
+  // 1. 90-degree concave corner with spatially varying T_loc -> exercises prisms, pyramids, and single tets!
+  {
+    const auto corner = MakeConcaveCorner(8, 0.1);
+    const std::vector<BLWallSpec> specs{{"CORNER", 5e-4, 1.2, 0.03, 1.3, 60.0, 1e-6, 100.0}};
+    const auto frame = BuildBLWallFrame(corner, specs);
+    const auto ext = ExtrudeBLMultiLayer(corner, frame, specs, 100000, 200000);
+    REQUIRE(ext.valid);
+    CHECK(ext.layers_built >= 6);
+    CHECK(ext.prisms_built > 0);
+    CHECK(ext.pyramids_built > 0);
+    CHECK(ext.single_tets_built > 0);
+
+    // Put extruded tets into distributed Owned and certify 100% topological conformity via Directory::Build!
+    Owned stack;
+    for (size_t i = 0; i < ext.tets.size(); ++i) {
+      if (int(i % size_t(world.size)) != world.rank) continue;
+      SU2Native3D::OwnedCell oc;
+      oc.cell = ext.tets[i].cell;
+      oc.sensor_present = true;
+      stack.emplace(oc.cell.id, std::move(oc));
+    }
+    SU2Native3D::Directory dir(world);
+    std::string reason;
+    REQUIRE(dir.Build(stack, reason));
+    CHECK(reason.empty());
+  }
+
+  // 2. Narrow facing-wall channel (gap = 0.01, requested T = 0.02, h0 = 2e-4, g = 1.2):
+  //    both opposing fronts advance multiple layers and stop cleanly before colliding!
+  {
+    WallSurfaceMesh channel;
+    AppendPlate(channel, 6, 6, 0.0, 0.1, 0.0, 0.1, 0.0, false, 0);   // bottom, z = 0, normal +z
+    AppendPlate(channel, 6, 6, 0.0, 0.1, 0.0, 0.1, 0.01, true, 0);   // top, z = 0.01, normal -z
+    const size_t half_nv = channel.coords.size() / 2;
+    const std::vector<BLWallSpec> specs{{"CHAN", 2e-4, 1.2, 0.02, 1.3, 60.0, 1e-6, 100.0}};
+    const auto frame = BuildBLWallFrame(channel, specs);
+    const auto ext = ExtrudeBLMultiLayer(channel, frame, specs, 100000, 200000);
+    REQUIRE(ext.valid);
+    CHECK(ext.layers_built >= 5);
+
+    double max_z_bot = 0.0, min_z_top = 1.0;
+    for (size_t v = 0; v < half_nv; ++v) max_z_bot = std::max(max_z_bot, ext.outer_skin.coords[v].z);
+    for (size_t v = half_nv; v < channel.coords.size(); ++v) min_z_top = std::min(min_z_top, ext.outer_skin.coords[v].z);
+    CHECK(max_z_bot > 0.0015);
+    CHECK(min_z_top < 0.0085);
+    CHECK(max_z_bot < min_z_top);  // Zero front collision; clean gap left for H8 outer volume!
+  }
+}
