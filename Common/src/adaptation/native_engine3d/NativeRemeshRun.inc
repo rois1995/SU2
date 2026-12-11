@@ -1233,8 +1233,55 @@ struct RemeshRun {
     }
     if (!bl::ValidateBLWallSpecs(specs, trial.detail)) return false;
 
-    // 2. Scan distributed working mesh for BL wall faces, symmetry-plane vertices/normals, and fixed outer boundaries.
+    // 1b. Quick pre-check: if the mesh does not yet have a BL (Event 1) and surface adaptation is eligible,
+    //     run Mode S surface+volume adaptation (RunLocalCore) FIRST so WING3D adapts tangentially to the CFD shock/LE/TE!
     const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    {
+      double pre_min = 1e30, pre_max = 0.0;
+      for (const auto& [cid, row] : working) {
+        const auto& v = row.cell.v;
+        for (unsigned f = 0; f < 4; ++f) {
+          if (!row.physical[f].present) continue;
+          const int marker = state.original->Get(row.physical[f].facet).marker;
+          const auto sit = marker_to_spec.find(marker);
+          if (sit == marker_to_spec.end()) continue;
+          unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+          const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
+          const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
+          const double cx = dy1 * dz2 - dz1 * dy2, cy = dz1 * dx2 - dx1 * dz2, cz = dx1 * dy2 - dy1 * dx2;
+          const double area2 = std::sqrt(cx * cx + cy * cy + cz * cz);
+          const double h_cur = (area2 > 1e-30)
+              ? std::abs((v[f].p.x - v[a].p.x) * cx + (v[f].p.y - v[a].p.y) * cy + (v[f].p.z - v[a].p.z) * cz) / area2
+              : 0.0;
+          const double ratio = h_cur / specs[sit->second].h0;
+          pre_min = std::min(pre_min, ratio);
+          pre_max = std::max(pre_max, ratio);
+        }
+      }
+      const double pre_min_g = (workers.size > 1)
+          ? CPassiveComm::Allreduce(pre_min, CPassiveComm::Op::MIN, workers.comm) : pre_min;
+      const double pre_max_g = (workers.size > 1)
+          ? CPassiveComm::Allreduce(pre_max, CPassiveComm::Op::MAX, workers.comm) : pre_max;
+      const double h_tol_pre = control.wall_heights.tolerance;
+      const bool pre_has_bl = (pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
+      if (!pre_has_bl && LocalSurfaceEligible(preparation)) {
+        // Joint BL complexity budget (BL-1): reserve complexity for the extruded BL layers so RunLocalCore adapts
+        // WING3D and the outer volume cleanly without exceeding the surface-overlay ceiling or 19 GiB job budget!
+        double max_rows = 1.0;
+        for (const auto& s : specs) max_rows = std::max(max_rows, bl::AnalyticBLRows(s.h0, s.growth, s.thickness));
+        const double outer_frac = 1.0 / (1.0 + 0.15 * max_rows);
+        const double tensor_scale = std::pow(outer_frac, 2.0 / 3.0);
+        for (auto& [cid, row] : working) {
+          for (unsigned k = 0; k < 4; ++k) {
+            row.sensor[k].xx *= tensor_scale; row.sensor[k].xy *= tensor_scale; row.sensor[k].xz *= tensor_scale;
+            row.sensor[k].yy *= tensor_scale; row.sensor[k].yz *= tensor_scale; row.sensor[k].zz *= tensor_scale;
+          }
+        }
+        RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true);
+      }
+    }
+
+    // 2. Scan distributed working mesh for BL wall faces, symmetry-plane vertices/normals, and fixed outer boundaries.
     struct PackedTri {
       uint64_t ids[3];
       double coords[9];
@@ -1372,6 +1419,7 @@ struct RemeshRun {
     bl::BLProtectionState protection;
     unsigned layers_built = 0;
     size_t bl_tets_built = 0;
+    double max_T_built = 0.0;
     if (!already_has_bl) {
       const auto frame = bl::BuildBLWallFrame(wall, specs);
       Id p_base = 0, c_base = 0;
@@ -1399,6 +1447,11 @@ struct RemeshRun {
       protection = ms.stitch.protection;
       layers_built = ms.extrusion.layers_built;
       bl_tets_built = ms.extrusion.tets.size();
+      for (size_t v = 0; v < wall.coords.size(); ++v) {
+        const auto& a = wall.coords[v];
+        const auto& b = ms.extrusion.outer_skin.coords[v];
+        max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+      }
     } else {
       // Event 2 / normalization stage 1: BL already satisfies H9; protect all cells touching wall vertices or within T.
       double max_T = 0.0;
@@ -1434,7 +1487,7 @@ struct RemeshRun {
     size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
     if (!outer_cells.empty()) {
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
-      const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/false);
+      const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/true);
       outer_mesh.WriteBack(outer_cells, cids);
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
       h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
@@ -1450,10 +1503,100 @@ struct RemeshRun {
       trial.detail = "Mode S BL final Directory::Build failed: " + dir_reason;
       return false;
     }
+    // 4b. Refresh mapped BoundaryParameterState for new/moved SYMMETRY boundary triangles so Event 2 ImportGeometry passes!
+    if (!already_has_bl && preparation.pending->state.original->Mapped()) {
+      try {
+        struct PackedBdyFace {
+          uint64_t ids[3];
+          double coords[9];
+          uint64_t facet;
+        };
+        std::vector<PackedBdyFace> loc_bf;
+        for (const auto& [cid, row] : working) {
+          const auto& v = row.cell.v;
+          for (unsigned f = 0; f < 4; ++f) {
+            if (!row.physical[f].present) continue;
+            PackedBdyFace bf;
+            bf.facet = uint64_t(row.physical[f].facet);
+            unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+            if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
+            const unsigned tri[3]{a, b, c};
+            for (int k = 0; k < 3; ++k) {
+              bf.ids[k] = uint64_t(v[tri[k]].id);
+              bf.coords[3 * k + 0] = v[tri[k]].p.x;
+              bf.coords[3 * k + 1] = v[tri[k]].p.y;
+              bf.coords[3 * k + 2] = v[tri[k]].p.z;
+            }
+            loc_bf.push_back(bf);
+          }
+        }
+        std::vector<PackedBdyFace> all_bf = loc_bf;
+        if (workers.size > 1) {
+#ifdef HAVE_MPI
+          int loc_bytes = int(loc_bf.size() * sizeof(PackedBdyFace));
+          std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
+          MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+          int tot_bytes = 0;
+          for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+          all_bf.resize(size_t(tot_bytes) / sizeof(PackedBdyFace));
+          MPI_Allgatherv(loc_bf.data(), loc_bytes, MPI_BYTE, all_bf.data(), counts.data(), displs.data(),
+                         MPI_BYTE, workers.comm);
+#endif
+        }
+        const auto* old_params = preparation.pending->state.original->Parameters();
+        std::map<Id, std::pair<Point, Id>> bdy_pts;
+        std::vector<SurfaceFace> bdy_faces;
+        bdy_faces.reserve(all_bf.size());
+        for (const auto& bf : all_bf) {
+          SurfaceFace sf;
+          sf.v = {Id(bf.ids[0]), Id(bf.ids[1]), Id(bf.ids[2])};
+          sf.facet = Id(bf.facet);
+          bdy_faces.push_back(sf);
+          for (int k = 0; k < 3; ++k) {
+            bdy_pts.emplace(Id(bf.ids[k]), std::make_pair(Point{bf.coords[3 * k], bf.coords[3 * k + 1], bf.coords[3 * k + 2]},
+                                                          Id(bf.facet)));
+          }
+        }
+        SU2NativeGeometry::AtlasBudget budget;
+        budget.maximum_bytes = trial.kernel.memory_ceiling;
+        budget.maximum_work = SIZE_MAX / 4;
+        budget.maximum_integer_bits = SIZE_MAX / 4;
+        auto priv_ref = preparation.pending->state.original->PrivateParameters(Patch{}, &budget);
+        BoundaryPoints new_bpts;
+        for (const auto& [pid, pf] : bdy_pts) {
+          const auto* rec = old_params->Find(pid);
+          if (rec && rec->node.p.x == pf.first.x && rec->node.p.y == pf.first.y && rec->node.p.z == pf.first.z) {
+            new_bpts.emplace(pid, *rec);
+          } else {
+            const Node nd{pid, pf.first};
+            const Node bound_nd = priv_ref->BindNewPoint(nd, {pf.second});
+            const auto* bp = priv_ref->Parameter(bound_nd.p);
+            if (bp) {
+              BoundaryPoint copy = *bp;
+              copy.node = nd;
+              new_bpts.emplace(pid, copy);
+            } else if (rec) {
+              BoundaryPoint copy = *rec;
+              copy.node = nd;
+              new_bpts.emplace(pid, copy);
+            }
+          }
+        }
+        auto next_params = std::make_shared<BoundaryParameterState>(
+            old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
+            SU2NativeGeometry::BoundaryCoverage{}, old_params->Mobility(), &budget, old_params->GeometryTolerance());
+        preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
+      } catch (const std::exception& e) {
+        if (workers.rank == 0)
+          std::cout << "NATIVE3D_LOCAL_BL param_refresh_warning=" << std::quoted(e.what()) << std::endl;
+      }
+    }
+
     const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol);
     if (workers.rank == 0) {
       std::cout << "NATIVE3D_LOCAL_BL stage=" << (stats.normalization_stages - 1)
                 << " already_bl=" << already_has_bl << " layers=" << layers_built << " bl_tets=" << bl_tets_built
+                << " max_T=" << max_T_built
                 << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
                 << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves
                 << " h9_passed=" << audit.passed << " h9_faces=" << audit.total_wall_faces

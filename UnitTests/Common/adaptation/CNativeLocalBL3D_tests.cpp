@@ -740,8 +740,15 @@ TEST_CASE("BL-4 ONERA M6 WING3D real-geometry H1b/H6/H5/stitch/H9/Directory vali
     Owned working_multi = working;
     const auto ms = ExtrudeAndStitchBLMultiLayer(world, working_multi, wall, frame0, stage0_specs, p_base, c_base, mopts);
     if (world.rank == 0) {
+      double max_h = 0.0;
+      for (size_t v = 0; v < wall.coords.size(); ++v) {
+        const auto& a = wall.coords[v];
+        const auto& b = ms.extrusion.outer_skin.coords[v];
+        max_h = std::max(max_h, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+      }
       std::cout << "BL5_M6_MULTI_STITCH valid=" << ms.valid << " layers=" << ms.extrusion.layers_built
-                << " bl_tets=" << ms.extrusion.tets.size() << " non_pos_vol=" << ms.stitch.non_positive_volume_cells
+                << " bl_tets=" << ms.extrusion.tets.size() << " max_T=" << max_h
+                << " non_pos_vol=" << ms.stitch.non_positive_volume_cells
                 << " stop_T=" << ms.extrusion.stopped_by_thickness
                 << " stop_coll=" << ms.extrusion.stopped_by_collision
                 << " stop_val=" << ms.extrusion.stopped_by_validity
