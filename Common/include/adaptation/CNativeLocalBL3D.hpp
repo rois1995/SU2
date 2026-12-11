@@ -14,6 +14,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace SU2NativeLocal3D {
@@ -144,5 +145,87 @@ BLComplexityBudget SolveBLComplexityBudget(const WallSurfaceMesh& wall, const BL
  *  No-op if h1.Empty() (Euler path untouched). */
 size_t ApplySurfaceTargetH1(Owned& working, const WallSurfaceMesh& wall, const BLWallFrame& frame,
                             const BLSurfaceTarget& h1, const std::vector<BLWallSpec>& specs);
+
+/* --- BL-2: H5 first structured row, volume stitching, H7 protection marks, H9 mesh-face height gate --- */
+
+/*! One extruded tetrahedron inside the structured BL stack. */
+struct BLExtrudedTet {
+  SU2Native3D::Cell cell{};
+  uint8_t layer_id = 1;       ///< 1 = first row (H5), 2..N = growth layers (H6).
+  uint32_t wall_tri = 0;      ///< Source triangle index in WallSurfaceMesh.
+  uint32_t spec_index = 0;    ///< Index into BLWallSpec.
+  bool on_wall = false;       ///< True if face (v[0], v[1], v[2]) lies directly on the wall mesh.
+  bool on_outer_skin = false; ///< True if one face lies directly on the outer skin.
+};
+
+/*! Output of H5 (first row) or H6 (multi-layer) structured extrusion. */
+struct BLExtrusionResult {
+  bool valid = false;
+  std::string reason;
+  std::vector<BLExtrudedTet> tets;
+  WallSurfaceMesh outer_skin;          ///< Top closed triangular surface (CCW viewed from fluid).
+  std::vector<uint8_t> vertex_stopped; ///< 1 if vertex stopped advancing (used by BL-3 pinch-out).
+  size_t prisms_built = 0;
+  size_t pyramids_built = 0;
+  size_t single_tets_built = 0;
+};
+
+/*! H7: Layer protection marks and frozen outer-skin boundary for H8 (outer volume pass). */
+struct BLProtectionState {
+  std::unordered_map<Id, uint8_t> cell_layer;  ///< Cell ID -> layer_id (1..N); absent or 0 = free outer volume.
+  std::unordered_set<Id> wall_vertices;        ///< Original wall vertex IDs (frozen).
+  std::unordered_set<Id> outer_skin_vertices;  ///< Outer-skin vertex IDs (frozen during H8).
+  std::unordered_set<Id> outer_skin_tets;      ///< Outer-volume cells touching outer_skin (diagnostic).
+
+  bool IsProtectedCell(Id cell_id) const {
+    const auto it = cell_layer.find(cell_id);
+    return it != cell_layer.end() && it->second > 0;
+  }
+  bool IsFrozenVertex(Id vid) const {
+    return wall_vertices.count(vid) != 0 || outer_skin_vertices.count(vid) != 0;
+  }
+};
+
+/*! Result of stitching extruded BL cells into a pre-existing volume mesh. */
+struct BLStitchResult {
+  bool valid = false;
+  std::string reason;
+  size_t displaced_volume_vertices = 0;
+  size_t inserted_bl_tets = 0;
+  size_t untangle_passes = 0;
+  size_t non_positive_volume_cells = 0;
+  BLProtectionState protection;
+};
+
+/*! H9: Mesh-face first-row height audit (Decision 8: measured from adapted wall mesh face, 10% tolerance). */
+struct BLHeightAudit {
+  bool passed = false;
+  size_t total_wall_faces = 0;
+  size_t passed_faces = 0;
+  size_t failed_faces = 0;
+  double min_ratio = 0.0;  ///< min(h_actual / h0)
+  double max_ratio = 0.0;  ///< max(h_actual / h0)
+};
+
+/*! H5: Extrude one structured first row of height h0 along frame.growth_dir, splitting each prism into 3
+ *  globally conforming tetrahedra using the canonical min-global-ID diagonal rule.
+ *  top_point_id_base and cell_id_base must exceed all existing point/cell IDs in the mesh. */
+BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                    const std::vector<BLWallSpec>& specs, Id top_point_id_base, Id cell_id_base);
+
+/*! Stitch an extruded BL stack into an existing distributed Owned volume mesh:
+ *  - Remaps wall vertices of existing volume cells to their matching outer_skin vertices (1-to-1 conforming);
+ *  - Smoothly pushes nearby interior volume vertices along the replicated frame field (rank-consistent, zero MPI);
+ *  - Verifies strict positivity of every volume and BL tetrahedron (Validity First);
+ *  - Inserts the rank-owned BL tetrahedra (owned by the rank that owns the adjacent volume cell) and builds H7 marks. */
+BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                  const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
+                                  double blend_radius_factor = 4.0);
+
+/*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
+ *  Collective on world. */
+BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
+                                   const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,
+                                   double tolerance = 0.10);
 
 }  // namespace SU2NativeLocal3D

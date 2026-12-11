@@ -235,3 +235,178 @@ TEST_CASE("BL-1 H1 column projection, MPI invariance, 2D gradation, and joint co
   CHECK(b_over.overshoot);
   CHECK(b_over.bl_min_complexity > 1e-3);
 }
+
+namespace {
+
+/*! Build a conforming 3D tetrahedral mesh of [0,1]^3 with n x n x n cubes (6 tets/cube), distributed across world,
+ *  plus the exact z=0 WallSurfaceMesh with matching global vertex IDs and fluid-pointing (+z) winding. */
+void MakeUnitCubeWithBottomWall(World& world, int n, Owned& working, WallSurfaceMesh& wall,
+                                Id& max_vid, Id& max_cid) {
+  working.clear();
+  wall = {};
+  const auto vid = [&](int i, int j, int k) -> Id {
+    return Id((k * (n + 1) + j) * (n + 1) + i + 1);
+  };
+  const auto pt = [&](int i, int j, int k) -> Point {
+    return {double(i) / n, double(j) / n, double(k) / n};
+  };
+  max_vid = vid(n, n, n);
+
+  // Build wall mesh on z = 0 (normal +z into fluid).
+  for (int j = 0; j <= n; ++j) {
+    for (int i = 0; i <= n; ++i) {
+      wall.vertex_ids.push_back(vid(i, j, 0));
+      wall.coords.push_back(pt(i, j, 0));
+    }
+  }
+  wall.BuildIndex();
+
+  // Kuhn 6-tet decomposition of each cube (consistent across all shared faces!).
+  const int perm[6][4][3] = {
+      {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {1, 1, 1}},
+      {{0, 0, 0}, {1, 1, 0}, {0, 1, 0}, {1, 1, 1}},
+      {{0, 0, 0}, {0, 1, 0}, {0, 1, 1}, {1, 1, 1}},
+      {{0, 0, 0}, {0, 1, 1}, {0, 0, 1}, {1, 1, 1}},
+      {{0, 0, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}},
+      {{0, 0, 0}, {1, 0, 1}, {1, 0, 0}, {1, 1, 1}},
+  };
+
+  Id cid = 0;
+  for (int k = 0; k < n; ++k) {
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < n; ++i) {
+        if (k == 0) {
+          // Exact z=0 faces of tets 0 and 1: (0,0,0)-(1,0,0)-(1,1,0) and (0,0,0)-(1,1,0)-(0,1,0).
+          const uint32_t a = wall.id_to_index.at(vid(i, j, 0));
+          const uint32_t b = wall.id_to_index.at(vid(i + 1, j, 0));
+          const uint32_t c = wall.id_to_index.at(vid(i + 1, j + 1, 0));
+          const uint32_t d = wall.id_to_index.at(vid(i, j + 1, 0));
+          wall.triangles.push_back({a, b, c});
+          wall.triangles.push_back({a, c, d});
+          wall.tri_spec.push_back(0);
+          wall.tri_spec.push_back(0);
+        }
+        for (int t = 0; t < 6; ++t) {
+          ++cid;
+          // Distribute cells by cube column (i + j) % world.size so multiple ranks share wall & interior faces.
+          if (int((i + j + k) % world.size) != world.rank) continue;
+          SU2Native3D::OwnedCell oc;
+          oc.cell.id = cid;
+          oc.sensor_present = true;
+          for (int m = 0; m < 4; ++m) {
+            const int xi = i + perm[t][m][0], yj = j + perm[t][m][1], zk = k + perm[t][m][2];
+            oc.cell.v[m] = {vid(xi, yj, zk), pt(xi, yj, zk)};
+            oc.sensor[m] = {100.0, 0.0, 0.0, 100.0, 0.0, 100.0};
+          }
+          // Ensure positive orientation (swap v[1], v[2] if needed).
+          if (!(SU2Native3D::Orientation(oc.cell.v[0].p, oc.cell.v[1].p, oc.cell.v[2].p, oc.cell.v[3].p) > 0)) {
+            std::swap(oc.cell.v[1], oc.cell.v[2]);
+          }
+          if (k == 0 && (t == 0 || t == 1)) {
+            // Mark z=0 face as physical wall (opposite vertex 3 = (1,1,1)).
+            oc.physical[3].present = true;
+            oc.physical[3].facet = cid;
+          }
+          working.emplace(cid, std::move(oc));
+        }
+      }
+    }
+  }
+  max_cid = cid;
+}
+
+}  // namespace
+
+TEST_CASE("BL-2 H5 first-row extrusion, volume stitching, H7 protection, and H9 height gate (MPI)", "[NativeLocalBL3D]") {
+  World world;
+  Owned working;
+  WallSurfaceMesh wall;
+  Id max_vid = 0, max_cid = 0;
+  MakeUnitCubeWithBottomWall(world, 6, working, wall, max_vid, max_cid);
+  const size_t initial_local_cells = working.size();
+
+  const std::vector<BLWallSpec> specs{{"WALL", 5e-3, 1.2, 0.1, 1.3, 60.0, 1e-6, 100.0}};
+  const auto frame = BuildBLWallFrame(wall, specs);
+
+  // 1. Extrude first structured row (H5): 72 wall triangles -> 72 prisms -> 216 conforming tets.
+  const auto ext = ExtrudeBLFirstRow(wall, frame, specs, max_vid, max_cid);
+  REQUIRE(ext.valid);
+  CHECK(ext.prisms_built == wall.triangles.size());
+  CHECK(ext.tets.size() == 3 * wall.triangles.size());
+  CHECK(ext.outer_skin.triangles.size() == wall.triangles.size());
+
+  // 2. Stitch into distributed volume mesh (H5 -> H7 -> H8).
+  const auto stitch = StitchBLIntoVolume(world, working, wall, frame, specs, ext);
+  REQUIRE(stitch.valid);
+  CHECK(stitch.non_positive_volume_cells == 0);
+  const uint64_t total_inserted =
+      (world.size > 1) ? CPassiveComm::Allreduce(uint64_t(stitch.inserted_bl_tets), CPassiveComm::Op::SUM, world.comm)
+                       : uint64_t(stitch.inserted_bl_tets);
+  CHECK(total_inserted == 3 * wall.triangles.size());
+
+  // Every cell (BL + outer volume) must be strictly positive.
+  for (const auto& [cid, row] : working) {
+    CHECK(SU2Native3D::Orientation(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p) > 0);
+  }
+
+  // 3. Distributed topological conformity check via SU2Native3D::Directory::Build!
+  SU2Native3D::Directory dir(world);
+  std::string reason;
+  REQUIRE(dir.Build(working, reason));
+  CHECK(reason.empty());
+
+  // 4. H7 protection marks: BL cells protected, outer volume cells free, wall & outer_skin vertices frozen.
+  size_t local_protected = 0, local_free = 0;
+  for (const auto& [cid, row] : working) {
+    if (stitch.protection.IsProtectedCell(cid)) ++local_protected;
+    else ++local_free;
+  }
+  CHECK(local_protected == stitch.inserted_bl_tets);
+  CHECK(local_free == initial_local_cells);
+  for (Id vid : wall.vertex_ids) CHECK(stitch.protection.IsFrozenVertex(vid));
+  for (Id vid : ext.outer_skin.vertex_ids) CHECK(stitch.protection.IsFrozenVertex(vid));
+
+  // 5. H9 mesh-face first-row height audit (Decision 8, 10% tolerance): exact h0 on every wall face!
+  const auto audit = VerifyBLFirstHeights(world, working, wall, specs, stitch.protection, 0.10);
+  CHECK(audit.passed);
+  CHECK(audit.total_wall_faces == wall.triangles.size());
+  CHECK(audit.failed_faces == 0);
+  CHECK(audit.min_ratio == Approx(1.0).margin(1e-6));
+  CHECK(audit.max_ratio == Approx(1.0).margin(1e-6));
+
+  // 6. Validity-first atomic rollback: impossibly large h0 that inverts volume cells leaves working untouched!
+  Owned backup = working;
+  const std::vector<BLWallSpec> bad_specs{{"WALL", 0.95, 1.2, 1.0, 1.3, 60.0, 1e-6, 100.0}};
+  const auto bad_frame = BuildBLWallFrame(wall, bad_specs);
+  const auto bad_ext = ExtrudeBLFirstRow(wall, bad_frame, bad_specs, max_vid + 100000, max_cid + 100000);
+  REQUIRE(bad_ext.valid);
+  Owned cube_copy;
+  WallSurfaceMesh wall_copy;
+  Id mvid2 = 0, mcid2 = 0;
+  MakeUnitCubeWithBottomWall(world, 6, cube_copy, wall_copy, mvid2, mcid2);
+  const size_t before_count = cube_copy.size();
+  const auto bad_stitch = StitchBLIntoVolume(world, cube_copy, wall_copy, bad_frame, bad_specs, bad_ext, 1.0);
+  CHECK_FALSE(bad_stitch.valid);
+  CHECK(bad_stitch.non_positive_volume_cells > 0);
+  CHECK(cube_copy.size() == before_count);
+}
+
+TEST_CASE("BL-2 H5 extrusion on curved concave cylinder and facing-wall channel", "[NativeLocalBL3D]") {
+  // Concave cylinder R = 0.02, h0 = 1e-4 -> all extruded tets strictly positive.
+  const auto cyl = MakeConcaveCylinder(32, 6, 0.02, 0.1);
+  const std::vector<BLWallSpec> cyl_specs{{"CYL", 1e-4, 1.2, 0.03, 1.3, 60.0, 1e-6, 100.0}};
+  const auto cyl_frame = BuildBLWallFrame(cyl, cyl_specs);
+  const auto cyl_ext = ExtrudeBLFirstRow(cyl, cyl_frame, cyl_specs, 100000, 200000);
+  REQUIRE(cyl_ext.valid);
+  CHECK(cyl_ext.tets.size() == 3 * cyl.triangles.size());
+
+  // Facing parallel plates separated by gap = 0.01, h0 = 1e-4 -> both walls extrude cleanly with no collision.
+  WallSurfaceMesh channel;
+  AppendPlate(channel, 6, 6, 0.0, 0.1, 0.0, 0.1, 0.0, false, 0);
+  AppendPlate(channel, 6, 6, 0.0, 0.1, 0.0, 0.1, 0.01, true, 0);
+  const std::vector<BLWallSpec> ch_specs{{"CHAN", 1e-4, 1.2, 0.02, 1.3, 60.0, 1e-6, 100.0}};
+  const auto ch_frame = BuildBLWallFrame(channel, ch_specs);
+  const auto ch_ext = ExtrudeBLFirstRow(channel, ch_frame, ch_specs, 100000, 200000);
+  REQUIRE(ch_ext.valid);
+  CHECK(ch_ext.tets.size() == 3 * channel.triangles.size());
+}

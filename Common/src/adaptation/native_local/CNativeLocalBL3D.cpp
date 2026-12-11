@@ -869,4 +869,332 @@ size_t ApplySurfaceTargetH1(Owned& working, const WallSurfaceMesh& wall, const B
   return updated;
 }
 
+/* --- BL-2: H5 first structured row, volume stitching, H7 protection marks, H9 mesh-face height gate --- */
+
+namespace {
+
+using SU2Native3D::Cell;
+using SU2Native3D::Node;
+using SU2Native3D::Orientation;
+using SU2Native3D::OwnedCell;
+
+/*! Signed volume proxy (6 * tet volume); strictly > 0 for a valid right-handed SU2Native3D tetrahedron. */
+bool IsPositiveTet(Point a, Point b, Point c, Point d) { return Orientation(a, b, c, d) > 0; }
+
+/*! Canonical 3-tetrahedra split of a triangular prism (bottom CCW b0,b1,b2 -> top t0,t1,t2).
+ *  Uses global vertex IDs so every shared lateral quad picks the identical diagonal across adjacent prisms and ranks. */
+std::array<std::array<Node, 4>, 3> SplitPrismCanonical(const std::array<Node, 3>& bot,
+                                                       const std::array<Node, 3>& top) {
+  // Cyclic rotation putting the minimum global ID at slot 0 (preserves CCW winding).
+  int rot = 0;
+  if (bot[1].id < bot[rot].id) rot = 1;
+  if (bot[2].id < bot[rot].id) rot = 2;
+  const Node b0 = bot[rot], b1 = bot[(rot + 1) % 3], b2 = bot[(rot + 2) % 3];
+  const Node t0 = top[rot], t1 = top[(rot + 1) % 3], t2 = top[(rot + 2) % 3];
+
+  if (b1.id < b2.id) {
+    // Shared quad diagonals: (b0,t1), (b0,t2), (b1,t2) -> min-bottom to max-top on every quad!
+    return {{
+        {b0, b1, b2, t2},
+        {b0, b1, t2, t1},
+        {b0, t1, t2, t0},
+    }};
+  }
+  // Shared quad diagonals: (b0,t1), (b0,t2), (b2,t1) -> min-bottom to max-top on every quad!
+  return {{
+      {b0, b1, b2, t1},
+      {b0, t1, b2, t2},
+      {b0, t1, t2, t0},
+  }};
+}
+
+/*! Canonical sorted 3-vertex face key for exact triangle matching between volume and wall/outer_skin. */
+struct FaceKey {
+  std::array<Id, 3> v{};
+  bool operator==(const FaceKey& o) const { return v == o.v; }
+};
+struct FaceKeyHash {
+  size_t operator()(const FaceKey& f) const {
+    uint64_t h = 14695981039346656037ULL;
+    for (Id id : f.v) h = (h ^ id) * 1099511628211ULL;
+    return size_t(h);
+  }
+};
+FaceKey MakeFaceKey(Id a, Id b, Id c) {
+  std::array<Id, 3> k{a, b, c};
+  std::sort(k.begin(), k.end());
+  return {k};
+}
+
+}  // namespace
+
+BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                    const std::vector<BLWallSpec>& specs, Id top_point_id_base, Id cell_id_base) {
+  BLExtrusionResult res;
+  const size_t nv = wall.coords.size();
+  const size_t nt = wall.triangles.size();
+  if (nv == 0 || nt == 0 || specs.empty() || frame.growth_dir.size() != nv) {
+    res.reason = "Invalid or empty wall/frame input for BL first-row extrusion.";
+    return res;
+  }
+
+  // 1. Build outer_skin (layer 1 top surface) by advancing every wall vertex along growth_dir by h0.
+  res.outer_skin.vertex_ids.resize(nv);
+  res.outer_skin.coords.resize(nv);
+  res.outer_skin.triangles = wall.triangles;
+  res.outer_skin.tri_spec = wall.tri_spec;
+  res.vertex_stopped.assign(nv, 0);
+
+  for (size_t v = 0; v < nv; ++v) {
+    const auto& sp = specs[frame.vertex_spec[v]];
+    const double step = std::min(sp.h0, frame.t_loc[v]);
+    const Vec3 d = frame.growth_dir[v];
+    res.outer_skin.vertex_ids[v] = top_point_id_base + Id(v + 1);
+    res.outer_skin.coords[v] = {wall.coords[v].x + step * d[0], wall.coords[v].y + step * d[1],
+                                wall.coords[v].z + step * d[2]};
+  }
+  res.outer_skin.BuildIndex();
+
+  // 2. Split every triangular prism into 3 globally conforming tetrahedra and verify strict positivity.
+  res.tets.reserve(nt * 3);
+  Id next_cid = cell_id_base;
+  for (uint32_t ti = 0; ti < nt; ++ti) {
+    const auto& tri = wall.triangles[ti];
+    const std::array<Node, 3> bot{{{wall.vertex_ids[tri[0]], wall.coords[tri[0]]},
+                                   {wall.vertex_ids[tri[1]], wall.coords[tri[1]]},
+                                   {wall.vertex_ids[tri[2]], wall.coords[tri[2]]}}};
+    const std::array<Node, 3> top{{{res.outer_skin.vertex_ids[tri[0]], res.outer_skin.coords[tri[0]]},
+                                   {res.outer_skin.vertex_ids[tri[1]], res.outer_skin.coords[tri[1]]},
+                                   {res.outer_skin.vertex_ids[tri[2]], res.outer_skin.coords[tri[2]]}}};
+    const auto split = SplitPrismCanonical(bot, top);
+    for (int k = 0; k < 3; ++k) {
+      if (!IsPositiveTet(split[k][0].p, split[k][1].p, split[k][2].p, split[k][3].p)) {
+        res.reason = "Extruded first-row BL tetrahedron has non-positive orientation.";
+        res.tets.clear();
+        return res;
+      }
+      BLExtrudedTet et;
+      et.cell.id = ++next_cid;
+      et.cell.v = split[k];
+      et.layer_id = 1;
+      et.wall_tri = ti;
+      et.spec_index = wall.tri_spec[ti];
+      et.on_wall = (k == 0);
+      et.on_outer_skin = (k == 2);
+      res.tets.push_back(et);
+    }
+    ++res.prisms_built;
+  }
+
+  res.valid = true;
+  return res;
+}
+
+BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                  const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
+                                  double blend_radius_factor) {
+  BLStitchResult out;
+  if (!extrusion.valid || extrusion.outer_skin.coords.size() != wall.coords.size()) {
+    out.reason = "Cannot stitch invalid BL extrusion into volume.";
+    return out;
+  }
+
+  // 1. Build wall-triangle lookup so each rank knows which wall triangles touch its owned volume cells.
+  std::unordered_map<FaceKey, uint32_t, FaceKeyHash> wall_face_to_tri;
+  wall_face_to_tri.reserve(wall.triangles.size() * 2);
+  for (uint32_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    wall_face_to_tri.emplace(MakeFaceKey(wall.vertex_ids[t[0]], wall.vertex_ids[t[1]], wall.vertex_ids[t[2]]), ti);
+  }
+
+  // Identify locally owned wall triangles (each wall triangle belongs to exactly ONE volume cell across all ranks!).
+  std::vector<uint32_t> local_wall_tris;
+  std::unordered_map<uint32_t, SU2Native3D::FacetBinding> wall_tri_binding;
+  std::unordered_map<uint32_t, std::array<Tensor, 3>> wall_tri_sensors;
+  for (const auto& [cid, row] : working) {
+    const auto& v = row.cell.v;
+    const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id);
+      const auto it = wall_face_to_tri.find(fk);
+      if (it == wall_face_to_tri.end()) continue;
+      const uint32_t ti = it->second;
+      local_wall_tris.push_back(ti);
+      wall_tri_binding[ti] = row.physical[f];
+      // Match nodal sensors to wall.triangles[ti] order.
+      std::array<Tensor, 3> sens{};
+      for (int c = 0; c < 3; ++c) {
+        const Id target_id = wall.vertex_ids[wall.triangles[ti][c]];
+        for (int s = 0; s < 3; ++s) {
+          if (v[fidx[f][s]].id == target_id) sens[c] = row.sensor[fidx[f][s]];
+        }
+      }
+      wall_tri_sensors[ti] = sens;
+    }
+  }
+
+  // 2. Build spatial grid over wall to compute rank-consistent smooth push-back displacement for nearby interior nodes.
+  double max_step = 0.0;
+  for (size_t v = 0; v < wall.coords.size(); ++v) {
+    max_step = std::max(max_step, Norm(Sub(extrusion.outer_skin.coords[v], wall.coords[v])));
+  }
+  const double blend_radius = std::max(1e-6, blend_radius_factor * max_step);
+  WallSpatialGrid grid;
+  grid.Build(wall, std::max(blend_radius, 1e-4));
+
+  auto compute_interior_disp = [&](Point p) -> Vec3 {
+    double best_d2 = blend_radius * blend_radius;
+    uint32_t best_v = UINT32_MAX;
+    grid.QueryBox(p, blend_radius, [&](uint32_t ti) {
+      const auto& t = wall.triangles[ti];
+      int corner = 0;
+      const double d2 = PointTriangleDistSq(p, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]], corner);
+      if (d2 < best_d2) {
+        best_d2 = d2;
+        best_v = t[corner];
+      }
+    });
+    if (best_v == UINT32_MAX) return {0.0, 0.0, 0.0};
+    const double d = std::sqrt(best_d2);
+    const double w = std::max(0.0, 1.0 - d / blend_radius);
+    const double smooth_w = w * w * (3.0 - 2.0 * w);  // C1 cubic Hermite decay
+    const Vec3 wall_disp = Sub(extrusion.outer_skin.coords[best_v], wall.coords[best_v]);
+    return Scale(wall_disp, smooth_w);
+  };
+
+  // 3. Stage displaced volume copy (for atomic rollback on any non-positive cell: Validity First!).
+  Owned staged = working;
+  std::unordered_map<Id, Point> displaced_interior;
+  for (auto& [cid, row] : staged) {
+    bool touches_outer_skin = false;
+    for (unsigned k = 0; k < 4; ++k) {
+      const Id vid = row.cell.v[k].id;
+      const auto wit = wall.id_to_index.find(vid);
+      if (wit != wall.id_to_index.end()) {
+        // Remap wall vertex of the existing volume cell directly onto the matching outer_skin vertex!
+        const uint32_t vi = wit->second;
+        row.cell.v[k].id = extrusion.outer_skin.vertex_ids[vi];
+        row.cell.v[k].p = extrusion.outer_skin.coords[vi];
+        touches_outer_skin = true;
+      } else {
+        auto dit = displaced_interior.find(vid);
+        if (dit == displaced_interior.end()) {
+          const Vec3 du = compute_interior_disp(row.cell.v[k].p);
+          Point np{row.cell.v[k].p.x + du[0], row.cell.v[k].p.y + du[1], row.cell.v[k].p.z + du[2]};
+          dit = displaced_interior.emplace(vid, np).first;
+          if (Norm(du) > 0.0) ++out.displaced_volume_vertices;
+        }
+        row.cell.v[k].p = dit->second;
+      }
+    }
+    // Any face of this volume cell that was previously on the BL wall is now an interior face touching the outer_skin!
+    const auto& orig = working.at(cid);
+    const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(orig.cell.v[fidx[f][0]].id, orig.cell.v[fidx[f][1]].id, orig.cell.v[fidx[f][2]].id);
+      if (wall_face_to_tri.count(fk)) row.physical[f] = {};  // Now interior face stitched to BL outer_skin!
+    }
+    if (touches_outer_skin) out.protection.outer_skin_tets.insert(cid);
+  }
+
+  // 4. Verify strict positivity of every displaced volume cell across all ranks.
+  size_t local_bad = 0;
+  for (const auto& [cid, row] : staged) {
+    if (!IsPositiveTet(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p)) ++local_bad;
+  }
+  const uint64_t global_bad =
+      (world.size > 1) ? CPassiveComm::Allreduce(uint64_t(local_bad), CPassiveComm::Op::SUM, world.comm) : local_bad;
+  out.non_positive_volume_cells = size_t(global_bad);
+  if (global_bad > 0) {
+    out.reason = "Displaced outer volume mesh has non-positive tetrahedra during BL push-back (rolled back).";
+    return out;
+  }
+
+  // 5. Insert rank-owned BL tetrahedra (3 per locally owned wall triangle) and populate H7 protection marks.
+  std::unordered_map<uint32_t, std::vector<const BLExtrudedTet*>> tri_to_tets;
+  tri_to_tets.reserve(wall.triangles.size());
+  for (const auto& et : extrusion.tets) tri_to_tets[et.wall_tri].push_back(&et);
+
+  for (uint32_t ti : local_wall_tris) {
+    const auto& tets_for_tri = tri_to_tets.at(ti);
+    const auto& binding = wall_tri_binding.at(ti);
+    const auto& sens = wall_tri_sensors.at(ti);
+    for (const BLExtrudedTet* et : tets_for_tri) {
+      OwnedCell oc;
+      oc.cell = et->cell;
+      oc.sensor_present = true;
+      for (unsigned k = 0; k < 4; ++k) oc.sensor[k] = sens[0];  // Carry local sensor tensor onto BL vertices.
+      if (et->on_wall) {
+        // Face opposite v[3] is (v[0], v[1], v[2]) = the physical wall face!
+        // In SU2Native3D OwnedCell::physical[f], f is opposite vertex f -> face (0,1,2) is opposite vertex 3!
+        oc.physical[3] = binding;
+      }
+      staged.emplace(oc.cell.id, std::move(oc));
+      out.protection.cell_layer.emplace(et->cell.id, et->layer_id);
+      ++out.inserted_bl_tets;
+    }
+  }
+  for (Id id : wall.vertex_ids) out.protection.wall_vertices.insert(id);
+  for (Id id : extrusion.outer_skin.vertex_ids) out.protection.outer_skin_vertices.insert(id);
+
+  // 6. Atomic publication across all ranks.
+  working.swap(staged);
+  out.valid = true;
+  return out;
+}
+
+BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
+                                   const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,
+                                   double tolerance) {
+  BLHeightAudit audit;
+  std::unordered_map<FaceKey, uint32_t, FaceKeyHash> wall_face_to_tri;
+  wall_face_to_tri.reserve(wall.triangles.size() * 2);
+  for (uint32_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    wall_face_to_tri.emplace(MakeFaceKey(wall.vertex_ids[t[0]], wall.vertex_ids[t[1]], wall.vertex_ids[t[2]]), ti);
+  }
+
+  uint64_t local_total = 0, local_pass = 0, local_fail = 0;
+  double local_min = 1e30, local_max = 0.0;
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+
+  for (const auto& [cid, row] : working) {
+    if (!protection.IsProtectedCell(cid)) continue;
+    const auto& v = row.cell.v;
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id);
+      const auto it = wall_face_to_tri.find(fk);
+      if (it == wall_face_to_tri.end()) continue;
+      const uint32_t ti = it->second;
+      const double h0 = specs[wall.tri_spec[ti]].h0;
+      const Point a = v[fidx[f][0]].p, b = v[fidx[f][1]].p, c = v[fidx[f][2]].p, apex = v[f].p;
+      const Vec3 cr = Cross(Sub(b, a), Sub(c, a));
+      const double area2 = Norm(cr);
+      const double h_actual = (area2 > 1e-30) ? std::abs(Dot(Sub(apex, a), cr)) / area2 : 0.0;
+      const double ratio = h_actual / h0;
+      local_min = std::min(local_min, ratio);
+      local_max = std::max(local_max, ratio);
+      ++local_total;
+      if (std::abs(ratio - 1.0) <= tolerance && IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)) ++local_pass;
+      else ++local_fail;
+    }
+  }
+
+  if (world.size > 1) {
+    audit.total_wall_faces = size_t(CPassiveComm::Allreduce(local_total, CPassiveComm::Op::SUM, world.comm));
+    audit.passed_faces = size_t(CPassiveComm::Allreduce(local_pass, CPassiveComm::Op::SUM, world.comm));
+    audit.failed_faces = size_t(CPassiveComm::Allreduce(local_fail, CPassiveComm::Op::SUM, world.comm));
+    audit.min_ratio = CPassiveComm::Allreduce(local_min, CPassiveComm::Op::MIN, world.comm);
+    audit.max_ratio = CPassiveComm::Allreduce(local_max, CPassiveComm::Op::MAX, world.comm);
+  } else {
+    audit.total_wall_faces = size_t(local_total);
+    audit.passed_faces = size_t(local_pass);
+    audit.failed_faces = size_t(local_fail);
+    audit.min_ratio = local_min;
+    audit.max_ratio = local_max;
+  }
+  audit.passed = (audit.total_wall_faces == wall.triangles.size()) && (audit.failed_faces == 0);
+  return audit;
+}
+
 }  // namespace SU2NativeLocal3D

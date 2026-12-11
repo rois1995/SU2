@@ -3480,3 +3480,15 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   - Zero changes to Euler Mode S (WW1); [NativeWorkWeights3D] and [NativeDistributed2D] passed at 2 ranks.
   - Next: BL-2 (H5 first structured row h0 via column extrusion -> 3 tets/prism, outer-skin cavity stitching into volume,
     H7 protection, H8 outer volume, H9 mesh-face height gate).
+
+- 2026-12-11 BL-2 COMPLETE (H5 first structured row extrusion via canonical global-ID prism->3-tet split, outer-skin
+  volume push-back and 1-to-1 conforming stitching with Validity-First atomic rollback, H7 layer protection marks &
+  frozen outer skin, H9 mesh-face first-row height audit within 10%):
+  - Files: Common/include/adaptation/CNativeLocalBL3D.hpp, Common/src/adaptation/native_local/CNativeLocalBL3D.cpp,
+    UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp.
+  - Unit tests [NativeLocalBL3D] PASSED at 1 / 2 / 4 ranks (2229 / 1474 / ~1095 assertions per rank in 5 test cases),
+    including distributed SU2Native3D::Directory::Build conformity on a 6x6x6 stitched cube (1296 outer + 216 BL tets),
+    H9 exact h0=1.000000 on all 72 wall faces, atomic rollback on inverting h0=0.95, curved concave cylinder and
+    facing-wall channel extrusion. Zero regression on Euler Mode S ([NativeWorkWeights3D] passed).
+  - Next: BL-3 (H6 multi-layer growth with progression g up to T_loc, reactive layer-by-layer validity & collision
+    check + conforming pinch-out prism->3tet / pyramid->2tet / tet with 1-bit MPI stopped sync, H2 volume field).
