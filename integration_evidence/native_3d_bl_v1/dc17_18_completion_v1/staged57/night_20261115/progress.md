@@ -3467,3 +3467,16 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   - Both events migrate=0 (owned_ratio 1.880 in event 1, 1.238 in event 2); job peak 5897.5 / 5906.1 MiB (vs 19073 MiB cap).
   - Isolated event-2 restart passed (continued508_restart.dat 11,203,498 B, history 2 lines).
   - OFF / CORE full G5 omitted per user decision (code path unchanged when Local_Core/Local_Surface off or composition on).
+
+- 2026-12-11 BL-1 COMPLETE (H0 wall spec validation, H1b geometric wall frame/curvatures/creases/T_loc, H1 tangent-plane
+  wall surface target with Decision 6 column projection + exact anisotropy-preserving MPI Allgather merge + 2D surface
+  gradation, Decision 1 joint BL+outer complexity budget, PlanarReference wall extraction bridge, ApplySurfaceTargetH1):
+  - Files: Common/include/adaptation/CNativeLocalBL3D.hpp, Common/src/adaptation/native_local/CNativeLocalBL3D.cpp,
+    UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp, Common/src/meson.build, UnitTests/meson.build.
+  - Unit tests [NativeLocalBL3D] PASSED at 1 / 2 / 4 ranks (595 / 596 / 596 assertions per rank; exact MPI agreement to
+    1e-12; concave cylinder curvature limit, facing-plate gap limit, 90-deg concave corner bisector & tapered T_loc,
+    anisotropic oblique shock column projection with zero h0/sin leak, 2D gradation <= 1.25, joint budget feasible &
+    overshoot cases).
+  - Zero changes to Euler Mode S (WW1); [NativeWorkWeights3D] and [NativeDistributed2D] passed at 2 ranks.
+  - Next: BL-2 (H5 first structured row h0 via column extrusion -> 3 tets/prism, outer-skin cavity stitching into volume,
+    H7 protection, H8 outer volume, H9 mesh-face height gate).

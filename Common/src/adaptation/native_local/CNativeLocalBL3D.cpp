@@ -1,0 +1,872 @@
+/*!
+ * \file CNativeLocalBL3D.cpp
+ * \brief BL-1 implementation: H0 validation, H1b geometric wall frame, H1 tangent surface target, joint BL budget.
+ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
+ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+ */
+#include "../../../include/adaptation/CNativeLocalBL3D.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+#include <queue>
+#include <unordered_set>
+
+namespace SU2NativeLocal3D {
+namespace {
+
+using Vec3 = std::array<double, 3>;
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kCurvThicknessFactor = 0.50;
+constexpr double kCornerThicknessFactor = 0.80;
+constexpr double kGapThicknessFactor = 0.65;
+constexpr double kThicknessSlopeLimit = 0.40;
+
+Vec3 Sub(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 Sub(Vec3 a, Vec3 b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+Vec3 Add(Vec3 a, Vec3 b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+Vec3 Scale(Vec3 a, double s) { return {a[0] * s, a[1] * s, a[2] * s}; }
+double Dot(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+Vec3 Cross(Vec3 a, Vec3 b) {
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+double Norm(Vec3 a) { return std::sqrt(Dot(a, a)); }
+Vec3 Normalize(Vec3 a) {
+  const double n = Norm(a);
+  return n > 1e-30 ? Scale(a, 1.0 / n) : Vec3{0.0, 0.0, 1.0};
+}
+
+void BuildTangentBasis(Vec3 n, Vec3& e1, Vec3& e2) {
+  const Vec3 ref = (std::abs(n[0]) < 0.8) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+  e1 = Normalize(Cross(n, ref));
+  e2 = Normalize(Cross(n, e1));
+}
+
+double TensorQuadForm(const Tensor& t, Vec3 v) {
+  return t.xx * v[0] * v[0] + 2.0 * t.xy * v[0] * v[1] + 2.0 * t.xz * v[0] * v[2] +
+         t.yy * v[1] * v[1] + 2.0 * t.yz * v[1] * v[2] + t.zz * v[2] * v[2];
+}
+
+/*! Restrict 3x3 SPD tensor to 2x2 tangent basis (e1, e2), clamped to [1/hmax^2, 1/hmin^2]. */
+TangentMetric2D RestrictToTangent(const Tensor& t, Vec3 e1, Vec3 e2, double hmin, double hmax) {
+  const double lmin = 1.0 / (hmax * hmax);
+  const double lmax = 1.0 / (hmin * hmin);
+  const double m00 = TensorQuadForm(t, e1);
+  const double m11 = TensorQuadForm(t, e2);
+  const double m01 = t.xx * e1[0] * e2[0] + t.xy * (e1[0] * e2[1] + e1[1] * e2[0]) +
+                     t.xz * (e1[0] * e2[2] + e1[2] * e2[0]) + t.yy * e1[1] * e2[1] +
+                     t.yz * (e1[1] * e2[2] + e1[2] * e2[1]) + t.zz * e1[2] * e2[2];
+  // Eigendecompose 2x2 symmetric matrix and clamp eigenvalues.
+  const double tr = 0.5 * (m00 + m11);
+  const double df = 0.5 * (m00 - m11);
+  const double rad = std::hypot(df, m01);
+  const double l1 = std::clamp(tr + rad, lmin, lmax);
+  const double l2 = std::clamp(tr - rad, lmin, lmax);
+  if (rad <= 1e-30) return {l1, 0.0, l2};
+  const double ang = 0.5 * std::atan2(m01, df);
+  const double c = std::cos(ang), s = std::sin(ang);
+  return {l1 * c * c + l2 * s * s, (l1 - l2) * c * s, l1 * s * s + l2 * c * c};
+}
+
+/*! Exact simultaneous-diagonalization intersection of two 2x2 SPD metrics. */
+TangentMetric2D Intersect2D(TangentMetric2D a, TangentMetric2D b) {
+  const double tr_a = 0.5 * (a.m00 + a.m11);
+  const double df_a = 0.5 * (a.m00 - a.m11);
+  const double rad_a = std::hypot(df_a, a.m01);
+  const double la1 = std::max(1e-30, tr_a + rad_a);
+  const double la2 = std::max(1e-30, tr_a - rad_a);
+  const double ang_a = (rad_a > 1e-30) ? 0.5 * std::atan2(a.m01, df_a) : 0.0;
+  const double ca = std::cos(ang_a), sa = std::sin(ang_a);
+  const double s1 = 1.0 / std::sqrt(la1), s2 = 1.0 / std::sqrt(la2);
+
+  // Transform B into A-orthonormal coordinates: W = A^{-1/2} B A^{-1/2}.
+  const double b00_r = ca * ca * b.m00 + 2.0 * ca * sa * b.m01 + sa * sa * b.m11;
+  const double b11_r = sa * sa * b.m00 - 2.0 * ca * sa * b.m01 + ca * ca * b.m11;
+  const double b01_r = -ca * sa * b.m00 + (ca * ca - sa * sa) * b.m01 + ca * sa * b.m11;
+  const double w00 = b00_r * s1 * s1;
+  const double w11 = b11_r * s2 * s2;
+  const double w01 = b01_r * s1 * s2;
+
+  const double tr_w = 0.5 * (w00 + w11);
+  const double df_w = 0.5 * (w00 - w11);
+  const double rad_w = std::hypot(df_w, w01);
+  const double lw1 = std::max(1.0, tr_w + rad_w);
+  const double lw2 = std::max(1.0, tr_w - rad_w);
+  const double ang_w = (rad_w > 1e-30) ? 0.5 * std::atan2(w01, df_w) : 0.0;
+  const double cw = std::cos(ang_w), sw = std::sin(ang_w);
+
+  // Transform back: M = A^{1/2} (R_w diag(lw1, lw2) R_w^T) A^{1/2}.
+  const double r00 = lw1 * cw * cw + lw2 * sw * sw;
+  const double r11 = lw1 * sw * sw + lw2 * cw * cw;
+  const double r01 = (lw1 - lw2) * cw * sw;
+  const double t1 = std::sqrt(la1), t2 = std::sqrt(la2);
+  const double q00 = r00 * t1 * t1;
+  const double q11 = r11 * t2 * t2;
+  const double q01 = r01 * t1 * t2;
+
+  return {ca * ca * q00 - 2.0 * ca * sa * q01 + sa * sa * q11,
+          ca * sa * q00 + (ca * ca - sa * sa) * q01 - ca * sa * q11,
+          sa * sa * q00 + 2.0 * ca * sa * q01 + ca * ca * q11};
+}
+
+TangentMetric2D Scale2D(TangentMetric2D m, double s) { return {m.m00 * s, m.m01 * s, m.m11 * s}; }
+
+/*! Build an SPD 2x2 metric from a direction (c, s) and two sizes (h_dir, h_perp). */
+TangentMetric2D MetricFromFrame2D(double c, double s, double h_dir, double h_perp) {
+  const double l1 = 1.0 / (h_dir * h_dir);
+  const double l2 = 1.0 / (h_perp * h_perp);
+  return {l1 * c * c + l2 * s * s, (l1 - l2) * c * s, l1 * s * s + l2 * c * c};
+}
+
+/*! Simple uniform spatial hash grid over wall triangles for O(1)-amortised gap and foot queries. */
+struct WallSpatialGrid {
+  Point lo{}, hi{};
+  double h = 1.0;
+  int nx = 1, ny = 1, nz = 1;
+  std::unordered_map<uint64_t, std::vector<uint32_t>> cells;
+
+  static uint64_t Key(int ix, int iy, int iz) {
+    return (uint64_t(uint32_t(ix)) << 42) | (uint64_t(uint32_t(iy)) << 21) | uint64_t(uint32_t(iz));
+  }
+
+  void Build(const WallSurfaceMesh& wall, double cell_size) {
+    if (wall.coords.empty()) return;
+    lo = hi = wall.coords[0];
+    for (const auto& p : wall.coords) {
+      lo.x = std::min(lo.x, p.x); lo.y = std::min(lo.y, p.y); lo.z = std::min(lo.z, p.z);
+      hi.x = std::max(hi.x, p.x); hi.y = std::max(hi.y, p.y); hi.z = std::max(hi.z, p.z);
+    }
+    const double diag = Norm(Sub(hi, lo));
+    h = std::max({cell_size, diag / 128.0, 1e-6});
+    nx = std::max(1, int(std::ceil((hi.x - lo.x) / h)) + 1);
+    ny = std::max(1, int(std::ceil((hi.y - lo.y) / h)) + 1);
+    nz = std::max(1, int(std::ceil((hi.z - lo.z) / h)) + 1);
+    for (uint32_t ti = 0; ti < wall.triangles.size(); ++ti) {
+      const auto& t = wall.triangles[ti];
+      const Point a = wall.coords[t[0]], b = wall.coords[t[1]], c = wall.coords[t[2]];
+      const int ix0 = std::clamp(int(std::floor((std::min({a.x, b.x, c.x}) - lo.x) / h)), 0, nx - 1);
+      const int ix1 = std::clamp(int(std::floor((std::max({a.x, b.x, c.x}) - lo.x) / h)), 0, nx - 1);
+      const int iy0 = std::clamp(int(std::floor((std::min({a.y, b.y, c.y}) - lo.y) / h)), 0, ny - 1);
+      const int iy1 = std::clamp(int(std::floor((std::max({a.y, b.y, c.y}) - lo.y) / h)), 0, ny - 1);
+      const int iz0 = std::clamp(int(std::floor((std::min({a.z, b.z, c.z}) - lo.z) / h)), 0, nz - 1);
+      const int iz1 = std::clamp(int(std::floor((std::max({a.z, b.z, c.z}) - lo.z) / h)), 0, nz - 1);
+      for (int ix = ix0; ix <= ix1; ++ix)
+        for (int iy = iy0; iy <= iy1; ++iy)
+          for (int iz = iz0; iz <= iz1; ++iz) cells[Key(ix, iy, iz)].push_back(ti);
+    }
+  }
+
+  template <class Fn>
+  void QueryBox(Point center, double radius, Fn&& fn) const {
+    const int ix0 = std::clamp(int(std::floor((center.x - radius - lo.x) / h)), 0, nx - 1);
+    const int ix1 = std::clamp(int(std::floor((center.x + radius - lo.x) / h)), 0, nx - 1);
+    const int iy0 = std::clamp(int(std::floor((center.y - radius - lo.y) / h)), 0, ny - 1);
+    const int iy1 = std::clamp(int(std::floor((center.y + radius - lo.y) / h)), 0, ny - 1);
+    const int iz0 = std::clamp(int(std::floor((center.z - radius - lo.z) / h)), 0, nz - 1);
+    const int iz1 = std::clamp(int(std::floor((center.z + radius - lo.z) / h)), 0, nz - 1);
+    for (int ix = ix0; ix <= ix1; ++ix)
+      for (int iy = iy0; iy <= iy1; ++iy)
+        for (int iz = iz0; iz <= iz1; ++iz) {
+          const auto it = cells.find(Key(ix, iy, iz));
+          if (it != cells.end())
+            for (uint32_t ti : it->second) fn(ti);
+        }
+  }
+};
+
+/*! Closest point on triangle (a, b, c) to query point p; returns squared distance and closest vertex slot (0..2). */
+double PointTriangleDistSq(Point p, Point a, Point b, Point c, int& nearest_corner) {
+  const Vec3 ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
+  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) { nearest_corner = 0; return Dot(ap, ap); }
+  const Vec3 bp = Sub(p, b);
+  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) { nearest_corner = 1; return Dot(bp, bp); }
+  const double vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+    const double v = d1 / (d1 - d3);
+    nearest_corner = (v < 0.5) ? 0 : 1;
+    const Vec3 q = Sub(ap, Scale(ab, v));
+    return Dot(q, q);
+  }
+  const Vec3 cp = Sub(p, c);
+  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) { nearest_corner = 2; return Dot(cp, cp); }
+  const double vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+    const double w = d2 / (d2 - d6);
+    nearest_corner = (w < 0.5) ? 0 : 2;
+    const Vec3 q = Sub(ap, Scale(ac, w));
+    return Dot(q, q);
+  }
+  const double va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    nearest_corner = (w < 0.5) ? 1 : 2;
+    const Vec3 q = Sub(bp, Scale(Sub(c, b), w));
+    return Dot(q, q);
+  }
+  const double denom = 1.0 / (va + vb + vc);
+  const double v = vb * denom, w = vc * denom, u = 1.0 - v - w;
+  nearest_corner = (u >= v && u >= w) ? 0 : (v >= w ? 1 : 2);
+  const Vec3 q = Sub(ap, Add(Scale(ab, v), Scale(ac, w)));
+  return Dot(q, q);
+}
+
+/*! Transport a 2D metric from vertex u (basis e1u, e2u) to vertex v (basis e1v, e2v) and apply isotropic
+ *  gradation expansion along edge length L with ratio hgrad. */
+TangentMetric2D GradateAlongEdge(TangentMetric2D mu, Vec3 e1u, Vec3 e2u, Vec3 e1v, Vec3 e2v, double edge_len,
+                                 double hgrad, double hmin, double hmax) {
+  // Project v's tangent basis into u's tangent plane, then expand sizes by (1 + beta * L / h).
+  const double lmin = 1.0 / (hmax * hmax);
+  const double lmax = 1.0 / (hmin * hmin);
+  const double beta = std::log(std::max(1.01, hgrad));
+  // Compute u's 2x2 eigen-frame and expand each eigenvalue: h_v = h_u + beta * L.
+  const double tr = 0.5 * (mu.m00 + mu.m11);
+  const double df = 0.5 * (mu.m00 - mu.m11);
+  const double rad = std::hypot(df, mu.m01);
+  const double l1 = std::clamp(tr + rad, lmin, lmax);
+  const double l2 = std::clamp(tr - rad, lmin, lmax);
+  const double ang = (rad > 1e-30) ? 0.5 * std::atan2(mu.m01, df) : 0.0;
+  const double c = std::cos(ang), s = std::sin(ang);
+  const double h1 = std::min(hmax, 1.0 / std::sqrt(l1) + beta * edge_len);
+  const double h2 = std::min(hmax, 1.0 / std::sqrt(l2) + beta * edge_len);
+  const Vec3 d1 = Add(Scale(e1u, c), Scale(e2u, s));
+  const Vec3 d2 = Add(Scale(e1u, -s), Scale(e2u, c));
+  const double l1_g = 1.0 / (h1 * h1), l2_g = 1.0 / (h2 * h2);
+  // Express expanded tensor in v's tangent basis (e1v, e2v).
+  const double p11 = Dot(d1, e1v), p12 = Dot(d1, e2v);
+  const double p21 = Dot(d2, e1v), p22 = Dot(d2, e2v);
+  // Ensure non-degenerate projection on curved edges (orthogonalize projection norm).
+  const double m00 = std::clamp(l1_g * p11 * p11 + l2_g * p21 * p21, lmin, lmax);
+  const double m11 = std::clamp(l1_g * p12 * p12 + l2_g * p22 * p22, lmin, lmax);
+  const double m01 = l1_g * p11 * p12 + l2_g * p21 * p22;
+  return {m00, m01, m11};
+}
+
+/*! Recompute surface complexity, expected BL points/tets, and edge gradation audit on h1.metric. */
+void ComputeSurfaceSummary(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                           const std::vector<BLWallSpec>& specs, BLSurfaceTarget& h1) {
+  h1.surface_complexity = 0.0;
+  h1.expected_bl_points = 0.0;
+  h1.expected_bl_tets = 0.0;
+  const double inv_sqrt3_x4 = 4.0 / std::sqrt(3.0);
+  for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    const double area = 0.5 * Norm(Cross(Sub(wall.coords[t[1]], wall.coords[t[0]]),
+                                         Sub(wall.coords[t[2]], wall.coords[t[0]])));
+    const double rho = (h1.metric[t[0]].Density() + h1.metric[t[1]].Density() + h1.metric[t[2]].Density()) / 3.0;
+    const double rows = (frame.rows[t[0]] + frame.rows[t[1]] + frame.rows[t[2]]) / 3.0;
+    const double face_c = area * rho;
+    h1.surface_complexity += face_c;
+    const double face_tri = inv_sqrt3_x4 * face_c;
+    h1.expected_bl_points += 0.5 * face_tri * rows;
+    h1.expected_bl_tets += 3.0 * face_tri * rows;
+  }
+  h1.expected_triangles = inv_sqrt3_x4 * h1.surface_complexity;
+
+  // Edge gradation audit: max ratio h_v / (h_u + ln(hgrad)*L) across wall edges.
+  double max_ratio = 1.0;
+  for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    const double beta = std::log(std::max(1.01, specs[wall.tri_spec[ti]].hgrad));
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t u = t[k], v = t[(k + 1) % 3];
+      const double L = Norm(Sub(wall.coords[v], wall.coords[u]));
+      const double hu = h1.metric[u].Sizes()[0];
+      const double hv = h1.metric[v].Sizes()[0];
+      const double r1 = hv / std::max(1e-30, hu + beta * L);
+      const double r2 = hu / std::max(1e-30, hv + beta * L);
+      max_ratio = std::max({max_ratio, r1, r2});
+    }
+  }
+  h1.max_edge_gradation_ratio = max_ratio;
+}
+
+/*! Apply iterative 2D surface metric gradation along wall edges. */
+void GradateSurfaceMetrics(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                           const std::vector<BLWallSpec>& specs, std::vector<TangentMetric2D>& metrics) {
+  const size_t nv = wall.coords.size();
+  std::vector<std::vector<std::pair<uint32_t, double>>> adj(nv);
+  for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t u = t[k], v = t[(k + 1) % 3];
+      const double L = Norm(Sub(wall.coords[v], wall.coords[u]));
+      adj[u].push_back({v, L});
+      adj[v].push_back({u, L});
+    }
+  }
+  for (int iter = 0; iter < 16; ++iter) {
+    bool changed = false;
+    for (uint32_t u = 0; u < nv; ++u) {
+      const auto& sp = specs[frame.vertex_spec[u]];
+      for (const auto& [v, L] : adj[u]) {
+        const auto propagated = GradateAlongEdge(metrics[u], frame.tangent1[u], frame.tangent2[u],
+                                                 frame.tangent1[v], frame.tangent2[v], L, sp.hgrad, sp.hmin, sp.hmax);
+        const auto next = Intersect2D(metrics[v], propagated);
+        if (next.Density() > metrics[v].Density() * (1.0 + 1e-4)) {
+          metrics[v] = next;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+}
+
+}  // namespace
+
+void WallSurfaceMesh::BuildIndex() {
+  id_to_index.clear();
+  id_to_index.reserve(vertex_ids.size());
+  for (uint32_t i = 0; i < vertex_ids.size(); ++i) id_to_index[vertex_ids[i]] = i;
+}
+
+WallSurfaceMesh ExtractWallSurface(const SU2Native3D::PlanarReference& reference,
+                                   const std::map<int, uint32_t>& marker_to_spec, bool inward_normals) {
+  WallSurfaceMesh wall;
+  if (marker_to_spec.empty()) return wall;
+  for (const auto& [fid, facet] : reference.Facets()) {
+    const auto mit = marker_to_spec.find(facet.marker);
+    if (mit == marker_to_spec.end()) continue;
+    std::array<uint32_t, 3> tri{};
+    for (int k = 0; k < 3; ++k) {
+      const Id vid = facet.v[k].id;
+      const auto it = wall.id_to_index.find(vid);
+      if (it == wall.id_to_index.end()) {
+        const uint32_t idx = uint32_t(wall.vertex_ids.size());
+        wall.id_to_index.emplace(vid, idx);
+        wall.vertex_ids.push_back(vid);
+        wall.coords.push_back(facet.v[k].p);
+        tri[k] = idx;
+      } else {
+        tri[k] = it->second;
+      }
+    }
+    if (inward_normals) std::swap(tri[1], tri[2]);
+    wall.triangles.push_back(tri);
+    wall.tri_spec.push_back(mit->second);
+  }
+  return wall;
+}
+
+double TangentMetric2D::Density() const {
+  const double det = std::max(0.0, m00 * m11 - m01 * m01);
+  return std::sqrt(det);
+}
+
+std::array<double, 2> TangentMetric2D::Sizes() const {
+  const double tr = 0.5 * (m00 + m11);
+  const double df = 0.5 * (m00 - m11);
+  const double rad = std::hypot(df, m01);
+  const double lmax = std::max(1e-30, tr + rad);
+  const double lmin = std::max(1e-30, tr - rad);
+  return {1.0 / std::sqrt(lmax), 1.0 / std::sqrt(lmin)};
+}
+
+Tensor TangentMetric2D::Lift3D(const Vec3& e1, const Vec3& e2, const Vec3& n, double h_normal) const {
+  const double ln = 1.0 / (h_normal * h_normal);
+  Tensor out{};
+  // M_3D = m00 (e1 e1^T) + m01 (e1 e2^T + e2 e1^T) + m11 (e2 e2^T) + ln (n n^T).
+  auto sym = [&](int r, int c) {
+    return m00 * e1[r] * e1[c] + m01 * (e1[r] * e2[c] + e2[r] * e1[c]) + m11 * e2[r] * e2[c] + ln * n[r] * n[c];
+  };
+  out.xx = sym(0, 0);
+  out.xy = sym(0, 1);
+  out.xz = sym(0, 2);
+  out.yy = sym(1, 1);
+  out.yz = sym(1, 2);
+  out.zz = sym(2, 2);
+  return out;
+}
+
+double AnalyticBLRows(double h0, double growth, double thickness) {
+  if (!(h0 > 0.0 && growth > 1.0 && thickness > 0.0)) return 0.0;
+  // Exact geometric progression sum: h0 * (g^N - 1) / (g - 1) = thickness => N = ln(1 + (g - 1)*T/h0) / ln(g).
+  return std::log(1.0 + (growth - 1.0) * thickness / h0) / std::log(growth);
+}
+
+bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reason) {
+  for (const auto& s : specs) {
+    if (s.marker.empty() || !(std::isfinite(s.h0) && s.h0 > 0.0) || !(std::isfinite(s.growth) && s.growth > 1.0) ||
+        !(std::isfinite(s.thickness) && s.thickness > 0.0) || !(std::isfinite(s.hgrad) && s.hgrad > 1.0) ||
+        !(std::isfinite(s.crease_angle_deg) && s.crease_angle_deg > 0.0 && s.crease_angle_deg < 180.0) ||
+        !(std::isfinite(s.hmin) && s.hmin > 0.0 && std::isfinite(s.hmax) && s.hmax >= s.hmin)) {
+      reason = "Invalid BLWallSpec parameter (requires h0>0, growth>1, thickness>0, hgrad>1).";
+      return false;
+    }
+  }
+  reason.clear();
+  return true;
+}
+
+BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs) {
+  BLWallFrame frame;
+  const size_t nv = wall.coords.size();
+  const size_t nt = wall.triangles.size();
+  if (nv == 0 || nt == 0 || specs.empty()) return frame;
+
+  frame.normal.assign(nv, {0.0, 0.0, 0.0});
+  frame.growth_dir.assign(nv, {0.0, 0.0, 0.0});
+  frame.tangent1.assign(nv, {1.0, 0.0, 0.0});
+  frame.tangent2.assign(nv, {0.0, 1.0, 0.0});
+  frame.k1.assign(nv, 0.0);
+  frame.k2.assign(nv, 0.0);
+  frame.t_raw.assign(nv, 0.0);
+  frame.t_loc.assign(nv, 0.0);
+  frame.rows.assign(nv, 0.0);
+  frame.crease_kind.assign(nv, 0);
+  frame.crease_dir.assign(nv, {0.0, 0.0, 0.0});
+  frame.vertex_spec.assign(nv, 0);
+
+  // 1. Face normals, areas, vertex incident triangles, and edge-to-triangle adjacency.
+  std::vector<Vec3> face_n(nt);
+  std::vector<double> face_area(nt, 0.0);
+  std::vector<std::vector<uint32_t>> v_tris(nv);
+  std::vector<std::vector<uint32_t>> v_nbrs(nv);
+  struct EdgeFaces { uint32_t f0 = UINT32_MAX, f1 = UINT32_MAX; };
+  std::unordered_map<uint64_t, EdgeFaces> edge_map;
+  edge_map.reserve(nt * 2);
+
+  for (uint32_t ti = 0; ti < nt; ++ti) {
+    const auto& t = wall.triangles[ti];
+    const Vec3 cr = Cross(Sub(wall.coords[t[1]], wall.coords[t[0]]), Sub(wall.coords[t[2]], wall.coords[t[0]]));
+    const double area = 0.5 * Norm(cr);
+    face_area[ti] = area;
+    face_n[ti] = Normalize(cr);
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t u = t[k], v = t[(k + 1) % 3];
+      frame.normal[u] = Add(frame.normal[u], Scale(face_n[ti], area));
+      frame.vertex_spec[u] = wall.tri_spec[ti];
+      v_tris[u].push_back(ti);
+      v_nbrs[u].push_back(v);
+      v_nbrs[v].push_back(u);
+      const uint32_t lo = std::min(u, v), hi = std::max(u, v);
+      const uint64_t ek = (uint64_t(lo) << 32) | uint64_t(hi);
+      auto& ef = edge_map[ek];
+      if (ef.f0 == UINT32_MAX) ef.f0 = ti;
+      else ef.f1 = ti;
+    }
+  }
+  for (uint32_t v = 0; v < nv; ++v) {
+    frame.normal[v] = Normalize(frame.normal[v]);
+    frame.growth_dir[v] = frame.normal[v];
+    BuildTangentBasis(frame.normal[v], frame.tangent1[v], frame.tangent2[v]);
+    frame.t_raw[v] = specs[frame.vertex_spec[v]].thickness;
+    std::sort(v_nbrs[v].begin(), v_nbrs[v].end());
+    v_nbrs[v].erase(std::unique(v_nbrs[v].begin(), v_nbrs[v].end()), v_nbrs[v].end());
+  }
+
+  // 2. Sharp crease detection (convex vs concave) + concave corner angle for Decision 5.
+  std::vector<double> concave_tan_half(nv, 1e9);
+  for (const auto& [ek, ef] : edge_map) {
+    if (ef.f1 == UINT32_MAX) continue;
+    const uint32_t u = uint32_t(ek >> 32), v = uint32_t(ek & 0xffffffffULL);
+    const double cos_turn = std::clamp(Dot(face_n[ef.f0], face_n[ef.f1]), -1.0, 1.0);
+    const double turn_deg = std::acos(cos_turn) * (180.0 / kPi);
+    const double thresh = specs[frame.vertex_spec[u]].crease_angle_deg;
+    if (turn_deg <= thresh) continue;
+
+    // Determine convexity: find opposite vertex w0 in f0 and w1 in f1; if (w1 - u) . n0 > 0, it bends into fluid = CONCAVE.
+    const auto& t0 = wall.triangles[ef.f0];
+    const auto& t1 = wall.triangles[ef.f1];
+    uint32_t w1 = t1[0];
+    for (int k = 0; k < 3; ++k) if (t1[k] != u && t1[k] != v) w1 = t1[k];
+    const bool concave = Dot(Sub(wall.coords[w1], wall.coords[u]), face_n[ef.f0]) > 0.0;
+    const uint8_t kind = concave ? 2 : 1;
+    const Vec3 edir = Normalize(Sub(wall.coords[v], wall.coords[u]));
+    const Vec3 bisector = Normalize(Add(face_n[ef.f0], face_n[ef.f1]));
+    const double fluid_angle = kPi - std::acos(cos_turn);  // fluid-side angle theta in (0, pi)
+    const double th = std::tan(0.5 * std::max(0.05, fluid_angle));
+    for (uint32_t vv : {u, v}) {
+      if (kind >= frame.crease_kind[vv]) {
+        frame.crease_kind[vv] = kind;
+        frame.crease_dir[vv] = edir;
+      }
+      if (concave) {
+        frame.growth_dir[vv] = bisector;
+        concave_tan_half[vv] = std::min(concave_tan_half[vv], th);
+      }
+    }
+  }
+  for (uint32_t v = 0; v < nv; ++v) {
+    if (frame.crease_kind[v] == 1) ++frame.convex_crease_vertices;
+    else if (frame.crease_kind[v] == 2) ++frame.concave_crease_vertices;
+  }
+
+  // 3. Concave sharp-edge thickness limit: multi-source Dijkstra along wall edges from concave crease vertices.
+  if (frame.concave_crease_vertices > 0) {
+    std::vector<double> dist(nv, 1e30);
+    std::vector<double> src_tan(nv, 1e9);
+    using QItem = std::pair<double, uint32_t>;
+    std::priority_queue<QItem, std::vector<QItem>, std::greater<QItem>> pq;
+    for (uint32_t v = 0; v < nv; ++v) {
+      if (frame.crease_kind[v] == 2) {
+        dist[v] = 0.0;
+        src_tan[v] = concave_tan_half[v];
+        pq.push({0.0, v});
+      }
+    }
+    while (!pq.empty()) {
+      const auto [d, u] = pq.top();
+      pq.pop();
+      if (d > dist[u]) continue;
+      for (uint32_t w : v_nbrs[u]) {
+        const double nd = d + Norm(Sub(wall.coords[w], wall.coords[u]));
+        if (nd < dist[w] && nd <= specs[frame.vertex_spec[w]].thickness * 4.0) {
+          dist[w] = nd;
+          src_tan[w] = src_tan[u];
+          pq.push({nd, w});
+        }
+      }
+    }
+    for (uint32_t v = 0; v < nv; ++v) {
+      if (frame.crease_kind[v] == 2) {
+        // Keep first height h0 at the concave corner; thickness tapers to h0 at the crease itself.
+        const double lim = std::max(specs[frame.vertex_spec[v]].h0, frame.t_raw[v] * 0.1);
+        if (lim < frame.t_raw[v]) { frame.t_raw[v] = lim; ++frame.corner_limited_vertices; }
+      } else if (dist[v] < 1e20) {
+        const double lim = std::max(specs[frame.vertex_spec[v]].h0, kCornerThicknessFactor * dist[v] * src_tan[v]);
+        if (lim < frame.t_raw[v]) { frame.t_raw[v] = lim; ++frame.corner_limited_vertices; }
+      }
+    }
+  }
+
+  // 4. Signed principal curvatures (k1, k2) from vertex normal variation on 1-ring (+ convex, - concave).
+  for (uint32_t v = 0; v < nv; ++v) {
+    if (frame.crease_kind[v] != 0) continue;  // Creases handled by crease/corner rules, not smooth curvature.
+    // Fit 2x2 symmetric shape operator S = [s00 s01; s01 s11] via least squares:
+    // For neighbor w: dx = (x_w - x_v) projected to (e1, e2), dn = (n_w - n_v) projected to (e1, e2).
+    // On a sphere of radius R with outward normal into fluid (convex, k > 0): n_w - n_v ≈ +(1/R) dx => S > 0.
+    // On a concave cavity with outward normal into fluid (k < 0): n_w - n_v ≈ -(1/R) dx => S < 0.
+    double a00 = 0.0, a01 = 0.0, a11 = 0.0, b00 = 0.0, b01 = 0.0, b11 = 0.0;
+    for (uint32_t w : v_nbrs[v]) {
+      const Vec3 dx = Sub(wall.coords[w], wall.coords[v]);
+      const Vec3 dn = Sub(frame.normal[w], frame.normal[v]);
+      const double u1 = Dot(dx, frame.tangent1[v]), u2 = Dot(dx, frame.tangent2[v]);
+      const double len2 = u1 * u1 + u2 * u2;
+      if (len2 <= 1e-24) continue;
+      const double kn = Dot(dn, dx) / len2;  // Normal curvature along edge direction.
+      const double c = u1 / std::sqrt(len2), s = u2 / std::sqrt(len2);
+      // Accumulate normal curvature moments (robust even on low-valence stars).
+      a00 += c * c * c * c;
+      a01 += c * c * s * s;
+      a11 += s * s * s * s;
+      b00 += kn * c * c;
+      b11 += kn * s * s;
+      b01 += kn * c * s;
+    }
+    const double det = a00 * a11 - a01 * a01;
+    double s00 = 0.0, s11 = 0.0, s01 = 0.0;
+    if (det > 1e-18) {
+      s00 = (a11 * b00 - a01 * b11) / det;
+      s11 = (a00 * b11 - a01 * b00) / det;
+      s01 = (a01 > 1e-18) ? (0.5 * b01 / a01) : 0.0;
+    } else if (a00 + a11 > 1e-18) {
+      s00 = s11 = (b00 + b11) / (a00 + a11);
+    }
+    const double tr = 0.5 * (s00 + s11);
+    const double df = 0.5 * (s00 - s11);
+    const double rad = std::hypot(df, s01);
+    frame.k1[v] = tr + rad;
+    frame.k2[v] = tr - rad;
+    // Decision 4(a) & 5: Concave smooth wall limit T_loc <= c_curv / |k_min|.
+    const double k_min = std::min(frame.k1[v], frame.k2[v]);
+    if (k_min < -1e-12) {
+      const double lim = std::max(specs[frame.vertex_spec[v]].h0, kCurvThicknessFactor / std::abs(k_min));
+      if (lim < frame.t_raw[v]) {
+        frame.t_raw[v] = lim;
+        ++frame.curvature_limited_vertices;
+      }
+    }
+  }
+
+  // 5. Facing-wall gap limit (Decision 5): spatial grid search for non-adjacent facing triangles within 2*T.
+  double max_T = 0.0;
+  for (const auto& sp : specs) max_T = std::max(max_T, sp.thickness);
+  WallSpatialGrid grid;
+  grid.Build(wall, std::max(max_T, 1e-4));
+  std::vector<uint8_t> adj_mark(nv, 0);
+  for (uint32_t v = 0; v < nv; ++v) {
+    const double search_r = 2.0 * frame.t_raw[v];
+    if (search_r <= 0.0) continue;
+    adj_mark[v] = 1;
+    for (uint32_t w : v_nbrs[v]) adj_mark[w] = 1;
+    double min_gap = 1e30;
+    const Point pv = wall.coords[v];
+    const Vec3 dir = frame.growth_dir[v];
+    grid.QueryBox(pv, search_r, [&](uint32_t ti) {
+      const auto& t = wall.triangles[ti];
+      if (adj_mark[t[0]] || adj_mark[t[1]] || adj_mark[t[2]]) return;
+      if (Dot(face_n[ti], dir) > -0.2) return;  // Must face toward this wall.
+      // Quick centroid half-space check.
+      const Point cen{(wall.coords[t[0]].x + wall.coords[t[1]].x + wall.coords[t[2]].x) / 3.0,
+                      (wall.coords[t[0]].y + wall.coords[t[1]].y + wall.coords[t[2]].y) / 3.0,
+                      (wall.coords[t[0]].z + wall.coords[t[1]].z + wall.coords[t[2]].z) / 3.0};
+      if (Dot(Sub(cen, pv), dir) <= 0.0) return;
+      int corner = 0;
+      const double d2 = PointTriangleDistSq(pv, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]], corner);
+      if (d2 < min_gap * min_gap) min_gap = std::sqrt(d2);
+    });
+    adj_mark[v] = 0;
+    for (uint32_t w : v_nbrs[v]) adj_mark[w] = 0;
+    if (min_gap < 1e20) {
+      const double lim = std::max(specs[frame.vertex_spec[v]].h0, kGapThicknessFactor * 0.5 * min_gap);
+      if (lim < frame.t_raw[v]) {
+        frame.t_raw[v] = lim;
+        ++frame.gap_limited_vertices;
+      }
+    }
+  }
+
+  // 6. Monotone slope-limited smoothing of T_loc (never exceeds t_raw!).
+  frame.t_loc = frame.t_raw;
+  for (int iter = 0; iter < 16; ++iter) {
+    bool changed = false;
+    for (uint32_t u = 0; u < nv; ++u) {
+      for (uint32_t w : v_nbrs[u]) {
+        const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
+        const double allowed = frame.t_loc[u] + kThicknessSlopeLimit * L;
+        if (allowed < frame.t_loc[w] * (1.0 - 1e-6)) {
+          frame.t_loc[w] = std::max(specs[frame.vertex_spec[w]].h0, allowed);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  // 7. Smooth growth directions slightly near concave creases, keeping bisectors pinned.
+  if (frame.concave_crease_vertices > 0) {
+    for (int iter = 0; iter < 4; ++iter) {
+      auto next_dir = frame.growth_dir;
+      for (uint32_t v = 0; v < nv; ++v) {
+        if (frame.crease_kind[v] == 2) continue;
+        Vec3 sum = Scale(frame.growth_dir[v], 2.0);
+        for (uint32_t w : v_nbrs[v]) sum = Add(sum, frame.growth_dir[w]);
+        const Vec3 cand = Normalize(sum);
+        if (Dot(cand, frame.normal[v]) > 0.25) next_dir[v] = cand;
+      }
+      frame.growth_dir.swap(next_dir);
+    }
+  }
+
+  // 8. Analytic row counts up to t_loc.
+  for (uint32_t v = 0; v < nv; ++v) {
+    const auto& sp = specs[frame.vertex_spec[v]];
+    frame.rows[v] = AnalyticBLRows(sp.h0, sp.growth, frame.t_loc[v]);
+  }
+  return frame;
+}
+
+BLSurfaceTarget BuildBLSurfaceTarget(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                     const std::vector<BLWallSpec>& specs,
+                                     const std::vector<VolumeSensorSample>& local_samples,
+                                     double surface_tolerance) {
+  BLSurfaceTarget h1;
+  const size_t nv = wall.coords.size();
+  if (nv == 0 || wall.triangles.empty() || specs.empty()) return h1;
+
+  // 1. Decision 6: Each rank projects its local volume sensor samples within d <= T_loc onto the closest wall vertex
+  //    in that vertex's fixed tangent basis (e1, e2), carrying tangential size back via (1 + k_i d)^{-1}, and merges
+  //    exact 2x2 SPD tensors (preserving full anisotropy!) across ranks via one Allgather.
+  double max_T = 0.0;
+  for (const auto& sp : specs) max_T = std::max(max_T, sp.thickness);
+  WallSpatialGrid grid;
+  grid.Build(wall, std::max(max_T, 1e-4));
+
+  std::vector<TangentMetric2D> local_m(nv);
+  for (uint32_t v = 0; v < nv; ++v) {
+    const double lmin = 1.0 / (specs[frame.vertex_spec[v]].hmax * specs[frame.vertex_spec[v]].hmax);
+    local_m[v] = {lmin, 0.0, lmin};
+  }
+  uint64_t local_hits = 0;
+  for (const auto& sample : local_samples) {
+    double best_d2 = max_T * max_T;
+    uint32_t best_v = UINT32_MAX;
+    grid.QueryBox(sample.p, max_T, [&](uint32_t ti) {
+      const auto& t = wall.triangles[ti];
+      int corner = 0;
+      const double d2 = PointTriangleDistSq(sample.p, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]], corner);
+      if (d2 <= best_d2) {
+        best_d2 = d2;
+        best_v = t[corner];
+      }
+    });
+    if (best_v == UINT32_MAX) continue;
+    const double d = std::sqrt(best_d2);
+    if (d > frame.t_loc[best_v] * (1.0 + 1e-9)) continue;
+    ++local_hits;
+
+    // Decision 4: Carry tangential size at distance d back to the wall: M_wall = A^T M_d A, A = diag(1 + k1*d, 1 + k2*d).
+    const double a1 = std::max(0.2, 1.0 + frame.k1[best_v] * d);
+    const double a2 = std::max(0.2, 1.0 + frame.k2[best_v] * d);
+    const Vec3& e1 = frame.tangent1[best_v];
+    const Vec3& e2 = frame.tangent2[best_v];
+    const auto& sp = specs[frame.vertex_spec[best_v]];
+    const auto m2 = RestrictToTangent(sample.sensor, e1, e2, sp.hmin, sp.hmax);
+    const TangentMetric2D carried{m2.m00 * a1 * a1, m2.m01 * a1 * a2, m2.m11 * a2 * a2};
+    local_m[best_v] = Intersect2D(local_m[best_v], carried);
+  }
+
+  // Merge exact 2x2 tangent metrics across ranks deterministically (sorted by density/components before Intersect2D).
+  h1.sensor_metric.resize(nv);
+  if (world.size > 1) {
+    h1.column_hits_global = CPassiveComm::Allreduce(local_hits, CPassiveComm::Op::SUM, world.comm);
+    std::vector<double> send_buf(nv * 3);
+    for (size_t v = 0; v < nv; ++v) {
+      send_buf[3 * v + 0] = local_m[v].m00;
+      send_buf[3 * v + 1] = local_m[v].m01;
+      send_buf[3 * v + 2] = local_m[v].m11;
+    }
+    std::vector<double> recv_buf(nv * 3 * size_t(world.size));
+    SU2_MPI::Allgather(send_buf.data(), int(send_buf.size()), MPI_DOUBLE,
+                       recv_buf.data(), int(send_buf.size()), MPI_DOUBLE, world.comm);
+    std::vector<TangentMetric2D> rank_list(size_t(world.size));
+    for (size_t v = 0; v < nv; ++v) {
+      for (int r = 0; r < world.size; ++r) {
+        const size_t off = (size_t(r) * nv + v) * 3;
+        rank_list[r] = {recv_buf[off], recv_buf[off + 1], recv_buf[off + 2]};
+      }
+      std::sort(rank_list.begin(), rank_list.end(), [](const TangentMetric2D& a, const TangentMetric2D& b) {
+        return std::make_tuple(a.Density(), a.m00, a.m11, a.m01) > std::make_tuple(b.Density(), b.m00, b.m11, b.m01);
+      });
+      TangentMetric2D merged = rank_list[0];
+      for (int r = 1; r < world.size; ++r) merged = Intersect2D(merged, rank_list[r]);
+      h1.sensor_metric[v] = merged;
+    }
+  } else {
+    h1.column_hits_global = local_hits;
+    h1.sensor_metric.swap(local_m);
+  }
+
+  // 2. Build mandatory floor_metric (directional curvature + crease D1 law).
+  h1.floor_metric.resize(nv);
+  h1.metric.resize(nv);
+  for (uint32_t v = 0; v < nv; ++v) {
+    const auto& sp = specs[frame.vertex_spec[v]];
+    const double lmin = 1.0 / (sp.hmax * sp.hmax);
+
+    // Mandatory floor: start from hmax isotropic.
+    TangentMetric2D fl{lmin, 0.0, lmin};
+    // Directional curvature sizing for Hausdorff tolerance: h_curv <= sqrt(8 * tol / |k|).
+    if (surface_tolerance > 0.0) {
+      const double h_c1 = std::abs(frame.k1[v]) > 1e-12
+                              ? std::clamp(std::sqrt(8.0 * surface_tolerance / std::abs(frame.k1[v])), sp.hmin, sp.hmax)
+                              : sp.hmax;
+      const double h_c2 = std::abs(frame.k2[v]) > 1e-12
+                              ? std::clamp(std::sqrt(8.0 * surface_tolerance / std::abs(frame.k2[v])), sp.hmin, sp.hmax)
+                              : sp.hmax;
+      fl = Intersect2D(fl, {1.0 / (h_c1 * h_c1), 0.0, 1.0 / (h_c2 * h_c2)});
+    }
+    // Crease D1 law: across-crease size = h0, along-crease keeps metric/hmax.
+    if (frame.crease_kind[v] != 0) {
+      const double c_al = Dot(frame.crease_dir[v], frame.tangent1[v]);
+      const double s_al = Dot(frame.crease_dir[v], frame.tangent2[v]);
+      const double norm_al = std::hypot(c_al, s_al);
+      if (norm_al > 1e-12) {
+        const double ca = c_al / norm_al, sa = s_al / norm_al;
+        const double h_across = std::clamp(sp.h0, sp.hmin, sp.hmax);
+        // Across direction is perpendicular to crease_dir: (-sa, ca).
+        fl = Intersect2D(fl, MetricFromFrame2D(-sa, ca, h_across, sp.hmax));
+      }
+    }
+    h1.floor_metric[v] = fl;
+    h1.metric[v] = Intersect2D(h1.sensor_metric[v], h1.floor_metric[v]);
+  }
+
+  // 3. 2D surface metric gradation along wall edges (eliminates 31x tangential jumps between rays).
+  GradateSurfaceMetrics(wall, frame, specs, h1.metric);
+  ComputeSurfaceSummary(wall, frame, specs, h1);
+  return h1;
+}
+
+BLComplexityBudget SolveBLComplexityBudget(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                           const std::vector<BLWallSpec>& specs, BLSurfaceTarget& h1,
+                                           double outer_sensor_complexity, double target_complexity) {
+  BLComplexityBudget budget;
+  budget.target_complexity = target_complexity;
+  if (h1.Empty() || !(target_complexity > 0.0)) return budget;
+
+  auto eval = [&](double alpha, bool gradate) {
+    std::vector<TangentMetric2D> m(wall.coords.size());
+    for (size_t v = 0; v < wall.coords.size(); ++v) {
+      m[v] = (alpha > 0.0) ? Intersect2D(Scale2D(h1.sensor_metric[v], alpha), h1.floor_metric[v]) : h1.floor_metric[v];
+    }
+    if (gradate) GradateSurfaceMetrics(wall, frame, specs, m);
+    double c_bl = 0.0;
+    const double inv_sqrt3_x2 = 2.0 / std::sqrt(3.0);
+    for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+      const auto& t = wall.triangles[ti];
+      const double area = 0.5 * Norm(Cross(Sub(wall.coords[t[1]], wall.coords[t[0]]),
+                                           Sub(wall.coords[t[2]], wall.coords[t[0]])));
+      const double r_avg = (m[t[0]].Density() + m[t[1]].Density() + m[t[2]].Density()) / 3.0;
+      const double rows = (frame.rows[t[0]] + frame.rows[t[1]] + frame.rows[t[2]]) / 3.0;
+      c_bl += inv_sqrt3_x2 * area * r_avg * rows;
+    }
+    // Scaling 3D sensor metric M by alpha scales sqrt(det(alpha*M)) = alpha^{3/2} * sqrt(det(M)).
+    const double c_out = (alpha > 0.0) ? std::pow(alpha, 1.5) * std::max(0.0, outer_sensor_complexity) : 0.0;
+    return std::pair<double, double>{c_bl, c_out};
+  };
+
+  budget.bl_min_complexity = eval(0.0, true).first;
+  if (budget.bl_min_complexity >= target_complexity) {
+    budget.overshoot = true;
+    budget.sensor_scale_alpha = 1e-6;  // Keep mandatory h0/g/curvature/crease intact; minimal sensor contribution.
+  } else {
+    double lo = 1e-6, hi = 1.0;
+    while (eval(hi, false).first + eval(hi, false).second < target_complexity && hi < 1e6) hi *= 2.0;
+    while (eval(lo, false).first + eval(lo, false).second > target_complexity && lo > 1e-12) lo *= 0.5;
+    // Fast ungraded bracket, then 16 graded bisection steps for <1% accuracy including 2D surface gradation.
+    for (int it = 0; it < 16; ++it) {
+      const double mid = std::sqrt(lo * hi);
+      const auto [cb, co] = eval(mid, false);
+      if (cb + co < target_complexity) lo = mid;
+      else hi = mid;
+    }
+    lo = std::max(1e-12, lo * 0.25);
+    hi = std::min(1e6, hi * 4.0);
+    for (int it = 0; it < 18; ++it) {
+      const double mid = std::sqrt(lo * hi);
+      const auto [cb, co] = eval(mid, true);
+      if (cb + co < target_complexity) lo = mid;
+      else hi = mid;
+    }
+    budget.sensor_scale_alpha = std::sqrt(lo * hi);
+  }
+
+  // Update H1 effective metric with the chosen alpha and re-apply 2D surface gradation.
+  for (size_t v = 0; v < wall.coords.size(); ++v)
+    h1.metric[v] = Intersect2D(Scale2D(h1.sensor_metric[v], budget.sensor_scale_alpha), h1.floor_metric[v]);
+  GradateSurfaceMetrics(wall, frame, specs, h1.metric);
+  ComputeSurfaceSummary(wall, frame, specs, h1);
+
+  budget.bl_complexity = h1.expected_bl_points;
+  budget.outer_complexity = std::pow(budget.sensor_scale_alpha, 1.5) * std::max(0.0, outer_sensor_complexity);
+  budget.total_complexity = budget.bl_complexity + budget.outer_complexity;
+  return budget;
+}
+
+size_t ApplySurfaceTargetH1(Owned& working, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                            const BLSurfaceTarget& h1, const std::vector<BLWallSpec>& specs) {
+  if (h1.Empty()) return 0;
+  size_t updated = 0;
+  for (auto& entry : working) {
+    auto& row = entry.second;
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto it = wall.id_to_index.find(row.cell.v[k].id);
+      if (it == wall.id_to_index.end()) continue;
+      const uint32_t vi = it->second;
+      // Lift the 2D tangent target to 3D using h_large as the normal size during the surface pass H4
+      // so surface edge lengths see ONLY the tangent-plane metric (zero h0/sin leak!).
+      const double h_neutral = h1.metric[vi].Sizes()[1];
+      row.sensor[k] = h1.metric[vi].Lift3D(frame.tangent1[vi], frame.tangent2[vi], frame.normal[vi], h_neutral);
+      ++updated;
+    }
+  }
+  return updated;
+}
+
+}  // namespace SU2NativeLocal3D
