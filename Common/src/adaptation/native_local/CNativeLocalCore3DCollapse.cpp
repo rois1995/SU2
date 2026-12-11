@@ -247,6 +247,22 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
     if (!(SmallestAltitude(points_[face[0]].node.p, points_[face[1]].node.p, points_[face[2]].node.p) >= limit))
       return refused(Reason::Near);
   }
+  // BL-5b opt-in 2D surface-triangle angle & valence guard (OFF by default: surface_collapse_min_cos = -2.0).
+  if (options_.surface_collapse_min_cos > -1.0) {
+    if (skin_k.points.size() + diagonals.size() > 10) return refused(Reason::Shape);
+    for (const auto& face : children) {
+      const Point a = points_[face[0]].node.p, b = points_[face[1]].node.p, c = points_[face[2]].node.p;
+      const double la = std::hypot(b.x - c.x, b.y - c.y, b.z - c.z);
+      const double lb = std::hypot(a.x - c.x, a.y - c.y, a.z - c.z);
+      const double lc = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      const double denom_a = 2.0 * lb * lc, denom_b = 2.0 * la * lc, denom_c = 2.0 * la * lb;
+      if (denom_a <= 1e-30 || denom_b <= 1e-30 || denom_c <= 1e-30) return refused(Reason::Shape);
+      const double ca = (lb * lb + lc * lc - la * la) / denom_a;
+      const double cb = (la * la + lc * lc - lb * lb) / denom_b;
+      const double cc = (la * la + lb * lb - lc * lc) / denom_c;
+      if (std::min({ca, cb, cc}) < options_.surface_collapse_min_cos) return refused(Reason::Shape);
+    }
+  }
 
   // The entry mesh is embedded and conforming. The nonnegative caps and the
   // positive new cells share the old cavity boundary and fill it once by degree.

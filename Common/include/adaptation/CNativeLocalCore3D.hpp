@@ -158,6 +158,9 @@ struct CoreOptions {
   // surface edges before the PORT1A splits. The worker sets it exactly with `closure`.
   bool surface_flips = false;
   std::unordered_set<uint64_t>* patch_memo = nullptr;
+  // BL-5b (opt-in, default OFF so Euler Mode S is byte-identical): reject surface collapses that create a 2D
+  // surface triangle with interior angle cosine below this threshold (e.g. cos(135 deg) = -0.7071) or valence > 10.
+  double surface_collapse_min_cos = -2.0;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
 };

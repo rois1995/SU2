@@ -1265,19 +1265,37 @@ struct RemeshRun {
       const double h_tol_pre = control.wall_heights.tolerance;
       const bool pre_has_bl = (pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
       if (!pre_has_bl && LocalSurfaceEligible(preparation)) {
-        // Joint BL complexity budget (BL-1): reserve complexity for the extruded BL layers so RunLocalCore adapts
-        // WING3D and the outer volume cleanly without exceeding the surface-overlay ceiling or 19 GiB job budget!
+        // Joint BL complexity budget (BL-1) + surface/outer aspect-ratio cap (AR_outer <= 5):
+        // ADAP_ARMAX=1E6 is for the wall-normal BL direction only; capping tangential/outer sensor AR prevents
+        // 178-deg sliver triangles and high-valence skewed TE fans during pre-BL surface adaptation!
         double max_rows = 1.0;
         for (const auto& s : specs) max_rows = std::max(max_rows, bl::AnalyticBLRows(s.h0, s.growth, s.thickness));
         const double outer_frac = 1.0 / (1.0 + 0.15 * max_rows);
         const double tensor_scale = std::pow(outer_frac, 2.0 / 3.0);
+        constexpr double kMaxOuterAR = 5.0;
+        constexpr double kMinEigRatio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
         for (auto& [cid, row] : working) {
           for (unsigned k = 0; k < 4; ++k) {
-            row.sensor[k].xx *= tensor_scale; row.sensor[k].xy *= tensor_scale; row.sensor[k].xz *= tensor_scale;
-            row.sensor[k].yy *= tensor_scale; row.sensor[k].yz *= tensor_scale; row.sensor[k].zz *= tensor_scale;
+            auto& t = row.sensor[k];
+            su2double m[3][3] = {{t.xx * tensor_scale, t.xy * tensor_scale, t.xz * tensor_scale},
+                                 {t.xy * tensor_scale, t.yy * tensor_scale, t.yz * tensor_scale},
+                                 {t.xz * tensor_scale, t.yz * tensor_scale, t.zz * tensor_scale}};
+            su2double vec[3][3], val[3], work[3];
+            CBlasStructure::EigenDecomposition(m, vec, val, 3, work);
+            const double lmax = std::max({SU2_TYPE::GetValue(val[0]), SU2_TYPE::GetValue(val[1]), SU2_TYPE::GetValue(val[2]), 1e-12});
+            const double lfloor = lmax * kMinEigRatio;
+            double lam[3]{std::max(SU2_TYPE::GetValue(val[0]), lfloor),
+                          std::max(SU2_TYPE::GetValue(val[1]), lfloor),
+                          std::max(SU2_TYPE::GetValue(val[2]), lfloor)};
+            double r[3][3]{};
+            for (int i = 0; i < 3; ++i)
+              for (int j = 0; j < 3; ++j)
+                for (int e = 0; e < 3; ++e)
+                  r[i][j] += SU2_TYPE::GetValue(vec[i][e]) * lam[e] * SU2_TYPE::GetValue(vec[j][e]);
+            t = {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
           }
         }
-        RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true);
+        RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678);
       }
     }
 
@@ -1420,6 +1438,7 @@ struct RemeshRun {
     unsigned layers_built = 0;
     size_t bl_tets_built = 0;
     double max_T_built = 0.0;
+    std::unordered_map<Id, double> outer_skin_h;
     if (!already_has_bl) {
       const auto frame = bl::BuildBLWallFrame(wall, specs);
       Id p_base = 0, c_base = 0;
@@ -1451,6 +1470,10 @@ struct RemeshRun {
         const auto& a = wall.coords[v];
         const auto& b = ms.extrusion.outer_skin.coords[v];
         max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+        const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
+        const auto& sp = specs[frame.vertex_spec[v]];
+        const double h_last = sp.h0 * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
+        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], 1.5 * h_last);
       }
     } else {
       // Event 2 / normalization stage 1: BL already satisfies H9; protect all cells touching wall vertices or within T.
@@ -1486,6 +1509,85 @@ struct RemeshRun {
     bl::IdSequence pids(max_p, workers.rank, workers.size), cids(max_c, workers.rank, workers.size);
     size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
     if (!outer_cells.empty()) {
+      // Smooth outer-skin transition metric (BL-5b): propagate last BL layer height h_last outward through outer_cells
+      // with ADAP_HGRAD so H8 refines a clean geometric transition from outer_skin into the farfield (no TE jump!).
+      if (!outer_skin_h.empty()) {
+        const double hgrad = std::max(1.2, SU2_TYPE::GetValue(config.GetAdap_Hgrad()));
+        const double hmin = std::max(1e-6, SU2_TYPE::GetValue(config.GetAdap_Hmin()));
+        const double hmax = std::max(hmin, SU2_TYPE::GetValue(config.GetAdap_Hmax()));
+        std::unordered_map<Id, double> h_node;
+        h_node.reserve(outer_cells.size());
+        for (const auto& [cid, row] : outer_cells) {
+          for (unsigned k = 0; k < 4; ++k) {
+            const Id pid = row.cell.v[k].id;
+            const auto oit = outer_skin_h.find(pid);
+            if (oit != outer_skin_h.end()) h_node[pid] = std::clamp(oit->second, hmin, hmax);
+            else h_node.emplace(pid, hmax);
+          }
+        }
+        const double slope = hgrad - 1.0;
+        for (int sweep = 0; sweep < 8; ++sweep) {
+          for (const auto& [cid, row] : outer_cells) {
+            const auto& v = row.cell.v;
+            for (unsigned i = 0; i < 4; ++i) {
+              const double hi = h_node.at(v[i].id);
+              for (unsigned j = i + 1; j < 4; ++j) {
+                const double L = std::hypot(v[j].p.x - v[i].p.x, v[j].p.y - v[i].p.y, v[j].p.z - v[i].p.z);
+                double& hj = h_node.at(v[j].id);
+                if (hi + slope * L < hj) hj = hi + slope * L;
+                if (hj + slope * L < hi) h_node.at(v[i].id) = hj + slope * L;
+              }
+            }
+          }
+          // Sync h_node across MPI ranks so every shared border vertex gets the bit-identical minimum size!
+          if (workers.size > 1) {
+#ifdef HAVE_MPI
+            struct HNodePair { uint64_t id; double h; };
+            std::vector<HNodePair> loc_h;
+            loc_h.reserve(h_node.size());
+            for (const auto& [pid, hv] : h_node) if (hv < hmax * 0.999) loc_h.push_back({uint64_t(pid), hv});
+            int loc_bytes = int(loc_h.size() * sizeof(HNodePair));
+            std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
+            MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+            int tot_bytes = 0;
+            for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+            std::vector<HNodePair> all_h(size_t(tot_bytes) / sizeof(HNodePair));
+            MPI_Allgatherv(loc_h.data(), loc_bytes, MPI_BYTE, all_h.data(), counts.data(), displs.data(),
+                           MPI_BYTE, workers.comm);
+            for (const auto& hp : all_h) {
+              auto it = h_node.find(Id(hp.id));
+              if (it != h_node.end() && hp.h < it->second) it->second = hp.h;
+            }
+#endif
+          }
+        }
+        auto apply_h_node = [&](Owned& target_cells) {
+          for (auto& [cid, row] : target_cells) {
+            for (unsigned k = 0; k < 4; ++k) {
+              const auto hit = h_node.find(row.cell.v[k].id);
+              if (hit == h_node.end()) continue;
+              const double h = hit->second;
+              if (h >= hmax * 0.99) continue;
+              const double lreq = 1.0 / (h * h);
+              auto& t = row.sensor[k];
+              su2double m[3][3] = {{t.xx, t.xy, t.xz}, {t.xy, t.yy, t.yz}, {t.xz, t.yz, t.zz}};
+              su2double vec[3][3], val[3], work[3];
+              CBlasStructure::EigenDecomposition(m, vec, val, 3, work);
+              double lam[3]{std::max(SU2_TYPE::GetValue(val[0]), lreq),
+                            std::max(SU2_TYPE::GetValue(val[1]), lreq),
+                            std::max(SU2_TYPE::GetValue(val[2]), lreq)};
+              double r[3][3]{};
+              for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                  for (int e = 0; e < 3; ++e)
+                    r[i][j] += SU2_TYPE::GetValue(vec[i][e]) * lam[e] * SU2_TYPE::GetValue(vec[j][e]);
+              t = {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
+            }
+          }
+        };
+        apply_h_node(outer_cells);
+        apply_h_node(bl_cells);
+      }
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
       const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/true);
       outer_mesh.WriteBack(outer_cells, cids);
@@ -1561,7 +1663,23 @@ struct RemeshRun {
         budget.maximum_bytes = trial.kernel.memory_ceiling;
         budget.maximum_work = SIZE_MAX / 4;
         budget.maximum_integer_bits = SIZE_MAX / 4;
-        auto priv_ref = preparation.pending->state.original->PrivateParameters(Patch{}, &budget);
+        // Seed PrivateParameters with one existing face per marker (explicitly including SYMMETRY, WING3D, FARFIELD).
+        Patch hint_patch;
+        std::unordered_set<int> seeded_markers;
+        for (const auto& [fk, sf] : old_params->Surface()) {
+          const int mk = preparation.pending->state.original->Get(sf.facet).marker;
+          if (!seeded_markers.insert(mk).second) continue;
+          const auto* r0 = old_params->Find(sf.v[0]);
+          const auto* r1 = old_params->Find(sf.v[1]);
+          const auto* r2 = old_params->Find(sf.v[2]);
+          if (r0 && r1 && r2) {
+            Cell dummy;
+            dummy.id = sf.facet;
+            dummy.v[0] = r0->node; dummy.v[1] = r1->node; dummy.v[2] = r2->node; dummy.v[3] = r0->node;
+            hint_patch.cells.push_back(dummy);
+          }
+        }
+        auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
         BoundaryPoints new_bpts;
         for (const auto& [pid, pf] : bdy_pts) {
           const auto* rec = old_params->Find(pid);
@@ -1612,7 +1730,7 @@ struct RemeshRun {
   }
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
-                               bool enable_surface) {
+                               bool enable_surface, double surface_collapse_min_cos = -2.0) {
     namespace core = SU2NativeLocal3D;
     SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
     SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
@@ -1673,6 +1791,7 @@ struct RemeshRun {
       options.distance_error_cut = true;
       options.outward_collapses = true;
       options.cap_repair = true;
+      options.surface_collapse_min_cos = surface_collapse_min_cos;
     }
     options.patch_repair = patch_enabled;
     if (patch_enabled) options.patch_memo = &*patch_memo;
