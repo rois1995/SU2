@@ -43,6 +43,7 @@ struct WallSurfaceMesh {
   std::vector<Point> coords;
   std::vector<std::array<uint32_t, 3>> triangles;  ///< Indices into coords/vertex_ids; CCW viewed from fluid.
   std::vector<uint32_t> tri_spec;                  ///< Index into wall_specs for each triangle.
+  std::vector<std::array<double, 3>> plane_normal; ///< Optional per-vertex symmetry/plane constraint normal (zero = free).
   std::unordered_map<Id, uint32_t> id_to_index;
 
   void BuildIndex();
@@ -75,6 +76,7 @@ struct BLWallFrame {
   std::vector<double> t_raw;                      ///< Unsmoothed local thickness limit <= T.
   std::vector<double> t_loc;                      ///< Slope-smoothed local thickness limit <= t_raw <= T.
   std::vector<double> rows;                       ///< Analytic normal row count to t_loc.
+  std::vector<double> miter_scale;                ///< Exact secant miter factor 1/cos(theta) >= 1 for crease vertices.
   std::vector<uint8_t> crease_kind;               ///< 0 = smooth, 1 = convex crease, 2 = concave crease.
   std::vector<std::array<double, 3>> crease_dir;  ///< Unit direction along crease (zero if smooth).
   std::vector<uint32_t> vertex_spec;              ///< Primary BLWallSpec index per wall vertex.

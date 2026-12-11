@@ -8,6 +8,9 @@
 #include "catch.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalBL3D.hpp"
 #include <cmath>
+#include <fstream>
+#include <iostream>
+#include <sstream>
 
 using namespace SU2NativeLocal3D;
 
@@ -495,5 +498,229 @@ TEST_CASE("BL-3 H6 conforming pinch-out on concave corner and front-collision st
     CHECK(max_z_bot > 0.0015);
     CHECK(min_z_top < 0.0085);
     CHECK(max_z_bot < min_z_top);  // Zero front collision; clean gap left for H8 outer volume!
+  }
+}
+
+TEST_CASE("BL-4 ONERA M6 WING3D real-geometry H1b/H6/H5/stitch/H9/Directory validation", "[.][NativeLocalBL3DM6]") {
+  World world;
+  const std::string mesh_path =
+      "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/"
+      "dc17_18_completion_v1/staged57/m6_inputs/euler_original_force_seed_v1/m6.su2";
+  std::ifstream in(mesh_path);
+  REQUIRE(in.good());
+
+  // 1. Parse m6.su2 (303,359 tets, 61,330 points, WING3D 38,800 triangles, SYMMETRY 8,094 triangles).
+  std::vector<std::array<uint64_t, 4>> all_tets;
+  std::vector<Point> all_pts;
+  std::vector<std::array<uint64_t, 3>> wing_tris;
+  std::unordered_set<uint64_t> sym_pts;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.rfind("NELEM=", 0) == 0) {
+      const size_t ne = std::stoull(line.substr(6));
+      all_tets.resize(ne);
+      for (size_t i = 0; i < ne; ++i) {
+        int vtk = 0;
+        uint64_t a, b, c, d, idx;
+        in >> vtk >> a >> b >> c >> d >> idx;
+        all_tets[i] = {a, b, c, d};
+      }
+    } else if (line.rfind("NPOIN=", 0) == 0) {
+      const size_t np = std::stoull(line.substr(6));
+      all_pts.resize(np);
+      for (size_t i = 0; i < np; ++i) {
+        double x, y, z;
+        uint64_t idx;
+        in >> x >> y >> z >> idx;
+        all_pts[i] = {x, y, z};
+      }
+    } else if (line.rfind("MARKER_TAG=", 0) == 0) {
+      std::string tag = line.substr(11);
+      tag.erase(0, tag.find_first_not_of(" \t\r\n"));
+      tag.erase(tag.find_last_not_of(" \t\r\n") + 1);
+      std::string eline;
+      std::getline(in, eline);
+      const size_t me = std::stoull(eline.substr(eline.find('=') + 1));
+      for (size_t i = 0; i < me; ++i) {
+        int vtk = 0;
+        uint64_t a, b, c;
+        in >> vtk >> a >> b >> c;
+        if (tag == "WING3D") wing_tris.push_back({a, b, c});
+        else if (tag == "SYMMETRY") { sym_pts.insert(a); sym_pts.insert(b); sym_pts.insert(c); }
+      }
+    }
+  }
+  REQUIRE(all_pts.size() == 61330);
+  REQUIRE(all_tets.size() == 303359);
+  REQUIRE(wing_tris.size() == 38800);
+
+  // 2. Build replicated WallSurfaceMesh for WING3D with fluid-pointing normals (verified against adjacent volume tet).
+  //    Map each WING3D face to its opposite interior tet vertex so orientation is guaranteed into fluid!
+  struct FKey3 {
+    std::array<uint64_t, 3> v;
+    bool operator==(const FKey3& o) const { return v == o.v; }
+  };
+  struct FKey3H {
+    size_t operator()(const FKey3& k) const {
+      uint64_t h = 14695981039346656037ULL;
+      for (auto x : k.v) h = (h ^ x) * 1099511628211ULL;
+      return size_t(h);
+    }
+  };
+  auto mk3 = [](uint64_t a, uint64_t b, uint64_t c) {
+    std::array<uint64_t, 3> k{a, b, c};
+    std::sort(k.begin(), k.end());
+    return FKey3{k};
+  };
+  std::unordered_map<FKey3, size_t, FKey3H> wing_map;
+  wing_map.reserve(wing_tris.size() * 2);
+  for (size_t i = 0; i < wing_tris.size(); ++i) wing_map.emplace(mk3(wing_tris[i][0], wing_tris[i][1], wing_tris[i][2]), i);
+
+  std::vector<uint64_t> opp_vertex(wing_tris.size(), UINT64_MAX);
+  for (size_t ti = 0; ti < all_tets.size(); ++ti) {
+    const auto& t = all_tets[ti];
+    const std::array<std::array<int, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    for (int f = 0; f < 4; ++f) {
+      const auto it = wing_map.find(mk3(t[fidx[f][0]], t[fidx[f][1]], t[fidx[f][2]]));
+      if (it != wing_map.end()) opp_vertex[it->second] = t[f];
+    }
+  }
+
+  WallSurfaceMesh wall;
+  for (size_t i = 0; i < wing_tris.size(); ++i) {
+    REQUIRE(opp_vertex[i] != UINT64_MAX);
+    auto tri = wing_tris[i];
+    // Orient tri CCW as viewed from opp_vertex (so Orientation(a, b, c, opp) > 0 => normal points into fluid!).
+    if (!(SU2Native3D::Orientation(all_pts[tri[0]], all_pts[tri[1]], all_pts[tri[2]], all_pts[opp_vertex[i]]) > 0)) {
+      std::swap(tri[1], tri[2]);
+    }
+    std::array<uint32_t, 3> ltri{};
+    for (int k = 0; k < 3; ++k) {
+      const Id gid = Id(tri[k] + 1);
+      auto it = wall.id_to_index.find(gid);
+      if (it == wall.id_to_index.end()) {
+        const uint32_t idx = uint32_t(wall.vertex_ids.size());
+        wall.id_to_index.emplace(gid, idx);
+        wall.vertex_ids.push_back(gid);
+        wall.coords.push_back(all_pts[tri[k]]);
+        // Pin wing-root vertices on SYMMETRY (y=0) to stay in the y=0 plane.
+        wall.plane_normal.push_back(sym_pts.count(tri[k]) ? std::array<double, 3>{0.0, 1.0, 0.0}
+                                                          : std::array<double, 3>{0.0, 0.0, 0.0});
+        ltri[k] = idx;
+      } else {
+        ltri[k] = it->second;
+      }
+    }
+    wall.triangles.push_back(ltri);
+    wall.tri_spec.push_back(0);
+  }
+  REQUIRE(wall.coords.size() == 19506);
+
+  // 3. Build distributed Owned volume mesh across all MPI ranks.
+  Owned working;
+  for (size_t ti = 0; ti < all_tets.size(); ++ti) {
+    if (int(ti % size_t(world.size)) != world.rank) continue;
+    const auto& t = all_tets[ti];
+    SU2Native3D::OwnedCell oc;
+    oc.cell.id = Id(ti + 1);
+    oc.sensor_present = true;
+    for (int k = 0; k < 4; ++k) {
+      oc.cell.v[k] = {Id(t[k] + 1), all_pts[t[k]]};
+      oc.sensor[k] = {100.0, 0.0, 0.0, 100.0, 0.0, 100.0};
+    }
+    if (!(SU2Native3D::Orientation(oc.cell.v[0].p, oc.cell.v[1].p, oc.cell.v[2].p, oc.cell.v[3].p) > 0)) {
+      std::swap(oc.cell.v[1], oc.cell.v[2]);
+    }
+    const std::array<std::array<int, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    for (int f = 0; f < 4; ++f) {
+      const auto it = wing_map.find(mk3(oc.cell.v[fidx[f][0]].id - 1, oc.cell.v[fidx[f][1]].id - 1,
+                                        oc.cell.v[fidx[f][2]].id - 1));
+      if (it != wing_map.end()) {
+        oc.physical[f].present = true;
+        oc.physical[f].facet = Id(it->second + 1);
+      }
+    }
+    working.emplace(oc.cell.id, std::move(oc));
+  }
+
+  // 4. H1b geometric wall frame on ONERA M6 WING3D (stage-0: h0=6.4e-5, g=1.2, T=0.01).
+  const std::vector<BLWallSpec> stage0_specs{{"WING3D", 6.4e-5, 1.2, 0.01, 1.3, 60.0, 1e-6, 100.0}};
+  const auto frame0 = BuildBLWallFrame(wall, stage0_specs);
+  if (world.rank == 0) {
+    const auto [tmin, tmax] = std::minmax_element(frame0.t_loc.begin(), frame0.t_loc.end());
+    std::cout << "BL4_M6_FRAME convex_crease=" << frame0.convex_crease_vertices
+              << " concave_crease=" << frame0.concave_crease_vertices
+              << " curv_lim=" << frame0.curvature_limited_vertices
+              << " corner_lim=" << frame0.corner_limited_vertices
+              << " gap_lim=" << frame0.gap_limited_vertices
+              << " t_loc=[" << *tmin << ", " << *tmax << "]" << std::endl;
+  }
+
+  // 5. H5 first-row extrusion (h0=6.4e-5) + StitchBLIntoVolume + Directory::Build + H9 height audit on M6!
+  const Id p_base = Id(all_pts.size() + 10);
+  const Id c_base = Id(all_tets.size() + 10);
+  const auto ext_r1 = ExtrudeBLFirstRow(wall, frame0, stage0_specs, p_base, c_base);
+  REQUIRE(ext_r1.valid);
+  CHECK(ext_r1.tets.size() == 3 * wall.triangles.size());
+
+  Owned working_r1 = working;
+  const auto stitch_r1 = StitchBLIntoVolume(world, working_r1, wall, frame0, stage0_specs, ext_r1, 8.0);
+  if (world.rank == 0) {
+    std::cout << "BL4_M6_H5_STITCH valid=" << stitch_r1.valid
+              << " non_pos_vol=" << stitch_r1.non_positive_volume_cells
+              << " inserted_r0=" << stitch_r1.inserted_bl_tets
+              << " reason=" << stitch_r1.reason << std::endl;
+  }
+  REQUIRE(stitch_r1.valid);
+  SU2Native3D::Directory dir_r1(world);
+  std::string reason;
+  REQUIRE(dir_r1.Build(working_r1, reason));
+  const auto audit_r1 = VerifyBLFirstHeights(world, working_r1, wall, stage0_specs, stitch_r1.protection, 0.10);
+  if (world.rank == 0) {
+    std::cout << "BL4_M6_H9_R1 passed=" << audit_r1.passed << " faces=" << audit_r1.total_wall_faces
+              << " failed=" << audit_r1.failed_faces << " ratio=[" << audit_r1.min_ratio << ", "
+              << audit_r1.max_ratio << "]" << std::endl;
+  }
+  CHECK(audit_r1.passed);
+  CHECK(audit_r1.total_wall_faces == wall.triangles.size());
+  CHECK(audit_r1.failed_faces == 0);
+
+  // 6. H6 multi-layer extrusion on M6: stage-0 (h0=6.4e-5, ~19 layers) AND final RANS (h0=2e-6, ~38 layers)!
+  const auto ext_s0 = ExtrudeBLMultiLayer(wall, frame0, stage0_specs, p_base, c_base, 32);
+  REQUIRE(ext_s0.valid);
+  if (world.rank == 0) {
+    std::cout << "BL4_M6_H6_STAGE0 layers=" << ext_s0.layers_built << " tets=" << ext_s0.tets.size()
+              << " prisms=" << ext_s0.prisms_built << " pyramids=" << ext_s0.pyramids_built
+              << " single=" << ext_s0.single_tets_built
+              << " stop_T=" << ext_s0.stopped_by_thickness
+              << " stop_coll=" << ext_s0.stopped_by_collision
+              << " stop_val=" << ext_s0.stopped_by_validity << std::endl;
+  }
+  // Certify 100% topological conformity of the full ~19-layer M6 BL stack across all 6 ranks via Directory::Build!
+  {
+    Owned stack_s0;
+    for (size_t i = 0; i < ext_s0.tets.size(); ++i) {
+      if (int(i % size_t(world.size)) != world.rank) continue;
+      SU2Native3D::OwnedCell oc;
+      oc.cell = ext_s0.tets[i].cell;
+      oc.sensor_present = true;
+      stack_s0.emplace(oc.cell.id, std::move(oc));
+    }
+    SU2Native3D::Directory dir_s0(world);
+    REQUIRE(dir_s0.Build(stack_s0, reason));
+  }
+
+  // Final RANS h0=2e-6, g=1.2, T=0.01 (~38 layers)
+  const std::vector<BLWallSpec> final_specs{{"WING3D", 2.0e-6, 1.2, 0.01, 1.3, 60.0, 1e-6, 100.0}};
+  const auto frame_fin = BuildBLWallFrame(wall, final_specs);
+  const auto ext_fin = ExtrudeBLMultiLayer(wall, frame_fin, final_specs, p_base, c_base, 48);
+  REQUIRE(ext_fin.valid);
+  if (world.rank == 0) {
+    std::cout << "BL4_M6_H6_FINAL_2E6 layers=" << ext_fin.layers_built << " tets=" << ext_fin.tets.size()
+              << " prisms=" << ext_fin.prisms_built << " pyramids=" << ext_fin.pyramids_built
+              << " single=" << ext_fin.single_tets_built
+              << " stop_T=" << ext_fin.stopped_by_thickness
+              << " stop_coll=" << ext_fin.stopped_by_collision
+              << " stop_val=" << ext_fin.stopped_by_validity << std::endl;
   }
 }

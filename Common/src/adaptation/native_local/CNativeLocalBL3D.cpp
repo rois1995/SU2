@@ -417,6 +417,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
   frame.t_raw.assign(nv, 0.0);
   frame.t_loc.assign(nv, 0.0);
   frame.rows.assign(nv, 0.0);
+  frame.miter_scale.assign(nv, 1.0);
   frame.crease_kind.assign(nv, 0);
   frame.crease_dir.assign(nv, {0.0, 0.0, 0.0});
   frame.vertex_spec.assign(nv, 0);
@@ -485,8 +486,9 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
         frame.crease_kind[vv] = kind;
         frame.crease_dir[vv] = edir;
       }
+      // Equal-angle bisector on BOTH convex and concave creases so miter*Dot(dir, n_f) == 1.0 on both sides!
+      frame.growth_dir[vv] = bisector;
       if (concave) {
-        frame.growth_dir[vv] = bisector;
         concave_tan_half[vv] = std::min(concave_tan_half[vv], th);
       }
     }
@@ -638,7 +640,16 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     if (!changed) break;
   }
 
-  // 7. Smooth growth directions slightly near concave creases, keeping bisectors pinned.
+  // 7. Smooth growth directions slightly near concave creases, keeping bisectors pinned, and enforce any
+  //    planar symmetry constraints (e.g. wing root on y=0 SYMMETRY stays strictly in the symmetry plane).
+  auto project_plane = [&](size_t v, Vec3 d) -> Vec3 {
+    if (wall.plane_normal.size() != nv) return d;
+    const Vec3 pn = wall.plane_normal[v];
+    if (Norm(pn) <= 1e-12) return d;
+    const Vec3 proj = Sub(d, Scale(pn, Dot(d, pn)));
+    return (Norm(proj) > 1e-12) ? Normalize(proj) : d;
+  };
+  for (uint32_t v = 0; v < nv; ++v) frame.growth_dir[v] = project_plane(v, frame.growth_dir[v]);
   if (frame.concave_crease_vertices > 0) {
     for (int iter = 0; iter < 4; ++iter) {
       auto next_dir = frame.growth_dir;
@@ -646,15 +657,18 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
         if (frame.crease_kind[v] == 2) continue;
         Vec3 sum = Scale(frame.growth_dir[v], 2.0);
         for (uint32_t w : v_nbrs[v]) sum = Add(sum, frame.growth_dir[w]);
-        const Vec3 cand = Normalize(sum);
+        const Vec3 cand = project_plane(v, Normalize(sum));
         if (Dot(cand, frame.normal[v]) > 0.25) next_dir[v] = cand;
       }
       frame.growth_dir.swap(next_dir);
     }
   }
 
-  // 8. Analytic row counts up to t_loc.
+  // 8. Exact crease miter scale (1 / max(0.5, min_face_cos)) and analytic row counts up to t_loc.
   for (uint32_t v = 0; v < nv; ++v) {
+    double min_cos = 1.0;
+    for (uint32_t ti : v_tris[v]) min_cos = std::min(min_cos, Dot(frame.growth_dir[v], face_n[ti]));
+    frame.miter_scale[v] = (min_cos > 0.5) ? (1.0 / min_cos) : 2.0;
     const auto& sp = specs[frame.vertex_spec[v]];
     frame.rows[v] = AnalyticBLRows(sp.h0, sp.growth, frame.t_loc[v]);
   }
@@ -987,7 +1001,8 @@ BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFra
 
   for (size_t v = 0; v < nv; ++v) {
     const auto& sp = specs[frame.vertex_spec[v]];
-    const double step = std::min(sp.h0, frame.t_loc[v]);
+    const double miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
+    const double step = std::min(sp.h0 * miter, frame.t_loc[v]);
     const Vec3 d = frame.growth_dir[v];
     res.outer_skin.vertex_ids[v] = top_point_id_base + Id(v + 1);
     res.outer_skin.coords[v] = {wall.coords[v].x + step * d[0], wall.coords[v].y + step * d[1],
@@ -1134,8 +1149,9 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
     for (size_t v = 0; v < nv; ++v) {
       if (!step_active[v]) continue;
       const double rem = std::max(specs[frame.vertex_spec[v]].h0, frame.t_loc[v] - height_so_far[v]);
-      const double st = (layer == 1) ? std::min(specs[frame.vertex_spec[v]].h0, frame.t_loc[v])
-                                     : std::min(next_step[v], rem);
+      const double miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
+      const double st = (layer == 1) ? std::min(specs[frame.vertex_spec[v]].h0 * miter, frame.t_loc[v])
+                                     : std::min(next_step[v] * miter, rem);
       actual_step[v] = st;
       const Vec3 d = frame.growth_dir[v];
       cand_top[v] = {front.coords[v].x + st * d[0], front.coords[v].y + st * d[1], front.coords[v].z + st * d[2]};

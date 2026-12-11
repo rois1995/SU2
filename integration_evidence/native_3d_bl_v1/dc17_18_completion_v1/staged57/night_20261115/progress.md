@@ -3506,3 +3506,28 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   - Next: BL-4 (test real ONERA M6 WING3D stage-0 BL pipeline: H1b frame + H1 tangent target + joint budget + H6
     multi-layer extrusion + StitchBLIntoVolume + Directory::Build + H9 height audit on the real M6 mesh, 6 ranks,
     MemoryMax=19G).
+
+- 2026-12-11 BL-4 COMPLETE (real ONERA M6 WING3D 6-rank validation of H1b/H1/H5/StitchBLIntoVolume/H9/H6):
+  - Files: Common/include/adaptation/CNativeLocalBL3D.hpp, Common/src/adaptation/native_local/CNativeLocalBL3D.cpp,
+    UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp.
+  - Geometry/crease refinements for real 3D wings:
+    - Added optional WallSurfaceMesh::plane_normal to pin symmetry-plane root vertices (e.g. M6 y=0 SYMMETRY) strictly
+      within the symmetry plane during BL extrusion.
+    - Added exact crease miter factor (BLWallFrame::miter_scale = 1 / max(0.5, min_face_cos)) and equal-angle bisector
+      growth_dir on both convex and concave creases so miter * Dot(dir, n_f) == 1.0 on unequal-area crease facets (TE base).
+    - Added hidden 6-rank ONERA M6 fixture [.][NativeLocalBL3DM6] (keeps G1 test counts unchanged).
+  - Tests PASSED under systemd-run MemoryMax=19G MemorySwapMax=0, nice 19:
+    - [NativeLocalBL3D] at 1 / 2 / 4 ranks: 5276 / 3009 / 1887 assertions in 7 test cases.
+    - [.][NativeLocalBL3DM6] on 6 MPI ranks (23.6 s): 38815 assertions passed on all 6 ranks:
+      - H1b frame: convex_crease=401, concave_crease=0, curv_lim=451, t_loc=[4.356e-4, 0.01].
+      - H5 + StitchBLIntoVolume (h0=6.4e-5): valid=1, non_pos_vol=0 (303,359 vol + 116,400 BL = 419,759 tets),
+        SU2Native3D::Directory::Build 100% conforming across 6 ranks.
+      - H9 first-row height audit: passed=1, faces=38,800, failed=0, ratio=[0.946087, 1.06248] (100% within 10%).
+      - H6 stage-0 (h0=6.4e-5, g=1.2, T=0.01): layers=19, tets=1,767,010 (prisms=583,483, pyramids=5,523, single=5,515,
+        stop_T=19,503, stop_coll=0, stop_val=3), SU2Native3D::Directory::Build 100% conforming across 6 ranks.
+      - H6 final target (h0=2e-6, g=1.2, T=0.01): layers=38, tets=3,926,265 (prisms=1,302,091, pyramids=6,679,
+        single=6,634, stop_T=19,503, stop_coll=0, stop_val=3).
+  - Zero regression on Euler Mode S (WW1 untouched).
+  - Next: BL-5 (wire H7 protection into CNativeLocalCore3D / H8, multi-layer outer-skin cavity stitching into volume
+    for T=0.01 > initial TE/LE cell size, integrate H0..H9 into NativeRemeshRun.inc for Mode S with ADAP_BL, and run
+    the end-to-end ONERA M6 RANS loop on 6 ranks).
