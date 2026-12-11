@@ -236,6 +236,36 @@ BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfac
                                   const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
                                   double blend_radius_factor = 4.0);
 
+/*! Options for coupled multi-layer BL extrusion and volume stitching. */
+struct BLMultiStitchOptions {
+  unsigned max_layers = 64;
+  unsigned smoothing_iters = 10;   ///< Damped Jacobi harmonic push-back sweeps per layer.
+  double smoothing_omega = 0.5;    ///< Jacobi relaxation factor in (0, 1].
+  /// Volume boundary vertices that must stay fixed (e.g. FARFIELD).
+  std::unordered_set<Id> fixed_boundary_ids;
+  /// Volume boundary vertices constrained to slide on a plane (e.g. SYMMETRY: vertex_id -> unit plane normal).
+  std::unordered_map<Id, std::array<double, 3>> slip_plane_normals;
+  /// Optional FacetBinding to assign to extruded BL side faces whose 3 vertices all lie on a slip/symmetry plane.
+  SU2Native3D::FacetBinding slip_plane_binding{};
+};
+
+/*! Result of coupled multi-layer BL extrusion + harmonic volume push-back + 1-to-1 stitching. */
+struct BLMultiStitchResult {
+  bool valid = false;
+  std::string reason;
+  BLExtrusionResult extrusion;
+  BLStitchResult stitch;
+};
+
+/*! Coupled H6 + volume stitching: advances the BL layer-by-layer (up to max_layers), smoothly pushing the
+ *  distributed volume mesh with harmonic Jacobi smoothing (slip on symmetry planes, fixed on farfield),
+ *  reactively pinching out any wall vertex whose adjacent volume tet would invert, and stitching the full
+ *  multi-layer BL stack 1-to-1 into working with H7 protection marks. Collective on world. */
+BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
+                                                 const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
+                                                 Id top_point_id_base, Id cell_id_base,
+                                                 const BLMultiStitchOptions& options = {});
+
 /*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
  *  Collective on world. */
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,

@@ -26,6 +26,7 @@ constexpr double kThicknessSlopeLimit = 0.40;
 Vec3 Sub(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 Sub(Vec3 a, Vec3 b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 Vec3 Add(Vec3 a, Vec3 b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+Point Add(Point a, Vec3 b) { return {a.x + b[0], a.y + b[1], a.z + b[2]}; }
 Vec3 Scale(Vec3 a, double s) { return {a[0] * s, a[1] * s, a[2] * s}; }
 double Dot(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 Vec3 Cross(Vec3 a, Vec3 b) {
@@ -1402,6 +1403,626 @@ BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfac
   working.swap(staged);
   out.valid = true;
   return out;
+}
+
+BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
+                                                 const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
+                                                 Id top_point_id_base, Id cell_id_base,
+                                                 const BLMultiStitchOptions& options) {
+  BLMultiStitchResult result;
+  const size_t nv = wall.coords.size();
+  const size_t nt = wall.triangles.size();
+  if (nv == 0 || nt == 0 || frame.growth_dir.size() != nv || frame.t_loc.size() != nv) {
+    result.reason = "Invalid wall or frame input to ExtrudeAndStitchBLMultiLayer.";
+    return result;
+  }
+
+  // 1. Build wall-triangle lookup and find locally owned wall triangles + consistent nodal sensors.
+  std::unordered_map<FaceKey, uint32_t, FaceKeyHash> wall_face_to_tri;
+  wall_face_to_tri.reserve(nt * 2);
+  for (uint32_t ti = 0; ti < nt; ++ti) {
+    const auto& t = wall.triangles[ti];
+    wall_face_to_tri.emplace(MakeFaceKey(wall.vertex_ids[t[0]], wall.vertex_ids[t[1]], wall.vertex_ids[t[2]]), ti);
+  }
+
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+  std::vector<uint32_t> local_wall_tris;
+  std::unordered_map<uint32_t, SU2Native3D::FacetBinding> wall_tri_binding;
+  // Map each local volume vertex ID -> compact local index [0..n_local_pts)
+  std::vector<Id> local_pids;
+  std::unordered_map<Id, uint32_t> pid_to_local;
+  std::vector<Point> cur_pos;
+  std::vector<Tensor> local_sensor;
+  std::vector<uint32_t> local_to_wall;  // UINT32_MAX if not a BL wall vertex
+  std::vector<uint8_t> is_fixed;
+  std::vector<uint8_t> has_slip;
+  std::vector<Vec3> slip_n;
+
+  // Compact cell table referencing local point indices for ultra-fast Jacobi sweeps & positivity checks.
+  struct VolCellRef {
+    Id cid;
+    std::array<uint32_t, 4> pts;
+  };
+  std::vector<VolCellRef> vol_cells;
+  vol_cells.reserve(working.size());
+
+  for (const auto& [cid, row] : working) {
+    VolCellRef vc;
+    vc.cid = cid;
+    for (unsigned k = 0; k < 4; ++k) {
+      const Id pid = row.cell.v[k].id;
+      auto it = pid_to_local.find(pid);
+      if (it == pid_to_local.end()) {
+        const uint32_t idx = uint32_t(local_pids.size());
+        pid_to_local.emplace(pid, idx);
+        local_pids.push_back(pid);
+        cur_pos.push_back(row.cell.v[k].p);
+        local_sensor.push_back(row.sensor[k]);
+        const auto wit = wall.id_to_index.find(pid);
+        local_to_wall.push_back(wit != wall.id_to_index.end() ? wit->second : UINT32_MAX);
+        is_fixed.push_back(options.fixed_boundary_ids.count(pid) ? 1 : 0);
+        const auto sit = options.slip_plane_normals.find(pid);
+        if (sit != options.slip_plane_normals.end()) {
+          has_slip.push_back(1);
+          slip_n.push_back(Normalize(sit->second));
+        } else {
+          has_slip.push_back(0);
+          slip_n.push_back({0.0, 0.0, 0.0});
+        }
+        vc.pts[k] = idx;
+      } else {
+        vc.pts[k] = it->second;
+      }
+    }
+    vol_cells.push_back(vc);
+
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(row.cell.v[fidx[f][0]].id, row.cell.v[fidx[f][1]].id, row.cell.v[fidx[f][2]].id);
+      const auto it = wall_face_to_tri.find(fk);
+      if (it != wall_face_to_tri.end()) {
+        local_wall_tris.push_back(it->second);
+        wall_tri_binding[it->second] = row.physical[f];
+      }
+    }
+  }
+
+  // 2. Identify shared MPI border vertices once so Jacobi smoothing is bit-identical across all ranks!
+  std::vector<uint32_t> border_local_idx;
+  std::vector<uint32_t> border_global_slot;
+  size_t n_global_border = 0;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    std::vector<uint64_t> send_ids(local_pids.begin(), local_pids.end());
+    std::sort(send_ids.begin(), send_ids.end());
+    int local_n = int(send_ids.size());
+    std::vector<int> counts(world.size, 0), displs(world.size, 0);
+    MPI_Allgather(&local_n, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+    int total_n = 0;
+    for (int r = 0; r < world.size; ++r) {
+      displs[r] = total_n;
+      total_n += counts[r];
+    }
+    std::vector<uint64_t> all_ids(total_n);
+    MPI_Allgatherv(send_ids.data(), local_n, MPI_UINT64_T, all_ids.data(), counts.data(), displs.data(),
+                   MPI_UINT64_T, world.comm);
+    std::sort(all_ids.begin(), all_ids.end());
+    std::vector<uint64_t> shared_ids;
+    for (size_t i = 0; i + 1 < all_ids.size();) {
+      if (all_ids[i] == all_ids[i + 1]) {
+        shared_ids.push_back(all_ids[i]);
+        uint64_t v = all_ids[i];
+        while (i < all_ids.size() && all_ids[i] == v) ++i;
+      } else {
+        ++i;
+      }
+    }
+    n_global_border = shared_ids.size();
+    for (size_t slot = 0; slot < shared_ids.size(); ++slot) {
+      const auto it = pid_to_local.find(Id(shared_ids[slot]));
+      if (it != pid_to_local.end()) {
+        border_local_idx.push_back(it->second);
+        border_global_slot.push_back(uint32_t(slot));
+      }
+    }
+#endif
+  }
+
+  // 3. Replicated H6 front state (identical on all ranks) + layer-by-layer harmonic volume push-back.
+  WallSurfaceMesh front = wall;
+  std::vector<double> height_so_far(nv, 0.0);
+  std::vector<double> next_step(nv, 0.0);
+  std::vector<uint8_t> active(nv, 1);
+  for (size_t v = 0; v < nv; ++v) {
+    next_step[v] = specs[frame.vertex_spec[v]].h0;
+    if (frame.t_loc[v] <= 0.0 || next_step[v] <= 0.0) active[v] = 0;
+  }
+
+  std::vector<std::vector<uint32_t>> v_tris(nv);
+  for (uint32_t ti = 0; ti < nt; ++ti) {
+    for (int k = 0; k < 3; ++k) v_tris[wall.triangles[ti][k]].push_back(ti);
+  }
+  std::vector<std::vector<uint32_t>> v_neighbors(nv);
+  for (uint32_t ti = 0; ti < nt; ++ti) {
+    const auto& t = wall.triangles[ti];
+    for (int k = 0; k < 3; ++k) {
+      v_neighbors[t[k]].push_back(t[(k + 1) % 3]);
+      v_neighbors[t[k]].push_back(t[(k + 2) % 3]);
+    }
+  }
+  for (auto& nb : v_neighbors) {
+    std::sort(nb.begin(), nb.end());
+    nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
+  }
+
+  // Track which wall vertex each extruded column point ID belongs to (for exterior slip/symmetry side faces).
+  std::unordered_map<Id, uint32_t> bl_pid_to_wall_v;
+  bl_pid_to_wall_v.reserve(nv * (options.max_layers + 1));
+  for (size_t v = 0; v < nv; ++v) bl_pid_to_wall_v.emplace(wall.vertex_ids[v], uint32_t(v));
+
+  // Detect open wall boundary edges lying on a slip/symmetry plane (edge belongs to exactly 1 wall triangle).
+  std::unordered_set<uint64_t> slip_boundary_edges;
+  if (options.slip_plane_binding.present && wall.plane_normal.size() == nv) {
+    auto ekey = [](uint32_t a, uint32_t b) -> uint64_t {
+      if (a > b) std::swap(a, b);
+      return (uint64_t(a) << 32) | uint64_t(b);
+    };
+    std::unordered_map<uint64_t, uint32_t> edge_cnt;
+    edge_cnt.reserve(nt * 3);
+    for (uint32_t ti = 0; ti < nt; ++ti) {
+      const auto& t = wall.triangles[ti];
+      for (int k = 0; k < 3; ++k) ++edge_cnt[ekey(t[k], t[(k + 1) % 3])];
+    }
+    for (const auto& [ek, cnt] : edge_cnt) {
+      if (cnt != 1) continue;
+      const uint32_t a = uint32_t(ek >> 32), b = uint32_t(ek & 0xffffffffu);
+      if (Norm(wall.plane_normal[a]) > 0.5 && Norm(wall.plane_normal[b]) > 0.5) slip_boundary_edges.insert(ek);
+    }
+  }
+
+  auto& res = result.extrusion;
+  res.vertex_layers.assign(nv, 0);
+  res.tets.reserve(nt * 3 * std::min<unsigned>(options.max_layers, 16));
+  Id next_pid = top_point_id_base;
+  Id next_cid = cell_id_base;
+
+  const size_t n_local = local_pids.size();
+  std::vector<Vec3> du(n_local, {0.0, 0.0, 0.0});
+  std::vector<Vec3> acc_sum(n_local, {0.0, 0.0, 0.0});
+  std::vector<double> acc_cnt(n_local, 0.0);
+  std::vector<double> border_buf(n_global_border * 4, 0.0);
+  std::vector<double> border_out(n_global_border * 4, 0.0);
+  std::vector<uint8_t> vol_displaced(n_local, 0);
+
+  auto run_jacobi_smoothing = [&](const std::vector<Vec3>& wall_dx, unsigned iters) {
+    std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
+    for (size_t i = 0; i < n_local; ++i) {
+      if (local_to_wall[i] != UINT32_MAX) du[i] = wall_dx[local_to_wall[i]];
+    }
+    const double omega = std::clamp(options.smoothing_omega, 0.1, 1.0);
+    for (unsigned it = 0; it < iters; ++it) {
+      std::fill(acc_sum.begin(), acc_sum.end(), Vec3{0.0, 0.0, 0.0});
+      std::fill(acc_cnt.begin(), acc_cnt.end(), 0.0);
+      for (const auto& vc : vol_cells) {
+        const Vec3 s = Add(Add(du[vc.pts[0]], du[vc.pts[1]]), Add(du[vc.pts[2]], du[vc.pts[3]]));
+        for (int k = 0; k < 4; ++k) {
+          const uint32_t pi = vc.pts[k];
+          acc_sum[pi][0] += s[0] - du[pi][0];
+          acc_sum[pi][1] += s[1] - du[pi][1];
+          acc_sum[pi][2] += s[2] - du[pi][2];
+          acc_cnt[pi] += 3.0;
+        }
+      }
+      if (world.size > 1 && n_global_border > 0) {
+#ifdef HAVE_MPI
+        std::fill(border_buf.begin(), border_buf.end(), 0.0);
+        for (size_t b = 0; b < border_local_idx.size(); ++b) {
+          const uint32_t li = border_local_idx[b];
+          const size_t off = size_t(border_global_slot[b]) * 4;
+          border_buf[off + 0] = acc_sum[li][0];
+          border_buf[off + 1] = acc_sum[li][1];
+          border_buf[off + 2] = acc_sum[li][2];
+          border_buf[off + 3] = acc_cnt[li];
+        }
+        MPI_Allreduce(border_buf.data(), border_out.data(), int(border_buf.size()), MPI_DOUBLE, MPI_SUM, world.comm);
+        for (size_t b = 0; b < border_local_idx.size(); ++b) {
+          const uint32_t li = border_local_idx[b];
+          const size_t off = size_t(border_global_slot[b]) * 4;
+          acc_sum[li] = {border_out[off + 0], border_out[off + 1], border_out[off + 2]};
+          acc_cnt[li] = border_out[off + 3];
+        }
+#endif
+      }
+      for (size_t i = 0; i < n_local; ++i) {
+        if (local_to_wall[i] != UINT32_MAX) {
+          du[i] = wall_dx[local_to_wall[i]];
+        } else if (is_fixed[i]) {
+          du[i] = {0.0, 0.0, 0.0};
+        } else if (acc_cnt[i] > 0.0) {
+          const Vec3 avg = Scale(acc_sum[i], 1.0 / acc_cnt[i]);
+          Vec3 nxt{du[i][0] * (1.0 - omega) + avg[0] * omega,
+                   du[i][1] * (1.0 - omega) + avg[1] * omega,
+                   du[i][2] * (1.0 - omega) + avg[2] * omega};
+          if (has_slip[i]) {
+            const double dn = Dot(nxt, slip_n[i]);
+            nxt = Sub(nxt, Scale(slip_n[i], dn));
+          }
+          du[i] = nxt;
+        }
+      }
+    }
+  };
+
+  for (unsigned layer = 1; layer <= options.max_layers; ++layer) {
+    std::vector<uint8_t> step_active = active;
+    std::vector<double> actual_step(nv, 0.0);
+    std::vector<Point> cand_top(nv);
+    std::vector<Vec3> wall_dx(nv, {0.0, 0.0, 0.0});
+    size_t n_cand = 0;
+    double max_step = 0.0;
+
+    for (size_t v = 0; v < nv; ++v) {
+      cand_top[v] = front.coords[v];
+      if (!step_active[v]) continue;
+      const double rem = frame.t_loc[v] - height_so_far[v];
+      if (rem <= 1e-15 || rem < 0.25 * next_step[v]) {
+        step_active[v] = 0;
+        active[v] = 0;
+        ++res.stopped_by_thickness;
+        continue;
+      }
+      const double h = std::min(next_step[v], rem);
+      actual_step[v] = h;
+      const double miter = (v < frame.miter_scale.size()) ? frame.miter_scale[v] : 1.0;
+      const Vec3 dx = Scale(frame.growth_dir[v], h * miter);
+      wall_dx[v] = dx;
+      cand_top[v] = Add(front.coords[v], dx);
+      max_step = std::max(max_step, h * miter);
+      ++n_cand;
+    }
+    if (n_cand == 0) break;
+
+    // Reactive H6 front-collision check against non-adjacent triangles.
+    WallSpatialGrid front_grid;
+    front_grid.Build(front, std::max(max_step * 2.5, 1e-4));
+    for (size_t v = 0; v < nv; ++v) {
+      if (!step_active[v]) continue;
+      const double h = actual_step[v];
+      const double clearance_req = 1.5 * h;
+      bool collided = false;
+      front_grid.QueryBox(cand_top[v], clearance_req, [&](uint32_t ti) {
+        if (collided) return;
+        const auto& t = front.triangles[ti];
+        if (t[0] == v || t[1] == v || t[2] == v) return;
+        bool is_adj = false;
+        for (int k = 0; k < 3; ++k) {
+          if (std::binary_search(v_neighbors[v].begin(), v_neighbors[v].end(), t[k])) { is_adj = true; break; }
+        }
+        if (is_adj) return;
+        int corner = 0;
+        const double d2 = PointTriangleDistSq(cand_top[v], front.coords[t[0]], front.coords[t[1]], front.coords[t[2]], corner);
+        if (d2 < clearance_req * clearance_req) collided = true;
+      });
+      if (collided) {
+        step_active[v] = 0;
+        active[v] = 0;
+        cand_top[v] = front.coords[v];
+        wall_dx[v] = {0.0, 0.0, 0.0};
+        ++res.stopped_by_collision;
+      }
+    }
+
+    // Assign tentative global IDs for this layer.
+    std::vector<Id> new_ids(nv, 0);
+    for (size_t v = 0; v < nv; ++v) new_ids[v] = step_active[v] ? (++next_pid) : front.vertex_ids[v];
+
+    // Coupled reactive positivity filter: BOTH BL tets AND pushed-back volume tets must stay strictly positive!
+    bool any_stopped = true;
+    for (int retry = 0; retry < 16 && any_stopped; ++retry) {
+      any_stopped = false;
+      // (a) Check BL tet positivity on replicated wall triangles.
+      for (uint32_t ti = 0; ti < nt; ++ti) {
+        const auto& t = front.triangles[ti];
+        const std::array<bool, 3> act{step_active[t[0]] != 0, step_active[t[1]] != 0, step_active[t[2]] != 0};
+        if (!act[0] && !act[1] && !act[2]) continue;
+        const std::array<Node, 3> bot{{{front.vertex_ids[t[0]], front.coords[t[0]]},
+                                       {front.vertex_ids[t[1]], front.coords[t[1]]},
+                                       {front.vertex_ids[t[2]], front.coords[t[2]]}}};
+        const std::array<Node, 3> top{{{new_ids[t[0]], cand_top[t[0]]},
+                                       {new_ids[t[1]], cand_top[t[1]]},
+                                       {new_ids[t[2]], cand_top[t[2]]}}};
+        std::array<std::array<Node, 4>, 3> layer_tets;
+        int cnt = 0;
+        if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
+          for (int k = 0; k < 3; ++k) {
+            if (step_active[t[k]]) {
+              step_active[t[k]] = 0;
+              active[t[k]] = 0;
+              cand_top[t[k]] = front.coords[t[k]];
+              wall_dx[t[k]] = {0.0, 0.0, 0.0};
+              new_ids[t[k]] = front.vertex_ids[t[k]];
+              ++res.stopped_by_validity;
+              any_stopped = true;
+            }
+          }
+        }
+      }
+      if (any_stopped) continue;
+
+      // (b) Smooth harmonic push-back of the distributed volume mesh + positivity check!
+      run_jacobi_smoothing(wall_dx, options.smoothing_iters);
+      std::vector<uint8_t> stop_wall_local(nv, 0);
+      size_t bad_vol_local = 0;
+      for (const auto& vc : vol_cells) {
+        const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
+        const Point p1 = Add(cur_pos[vc.pts[1]], du[vc.pts[1]]);
+        const Point p2 = Add(cur_pos[vc.pts[2]], du[vc.pts[2]]);
+        const Point p3 = Add(cur_pos[vc.pts[3]], du[vc.pts[3]]);
+        if (!IsPositiveTet(p0, p1, p2, p3)) {
+          ++bad_vol_local;
+          bool found_wall = false;
+          for (int k = 0; k < 4; ++k) {
+            const uint32_t wv = local_to_wall[vc.pts[k]];
+            if (wv != UINT32_MAX && step_active[wv]) {
+              stop_wall_local[wv] = 1;
+              for (uint32_t nb : v_neighbors[wv]) if (step_active[nb]) stop_wall_local[nb] = 1;
+              found_wall = true;
+            }
+          }
+          if (!found_wall) {
+            // Interior volume tet inverted: damp its vertices or stop nearest wall vertices on next retry.
+            const Point ctr{(p0.x + p1.x + p2.x + p3.x) * 0.25, (p0.y + p1.y + p2.y + p3.y) * 0.25,
+                            (p0.z + p1.z + p2.z + p3.z) * 0.25};
+            double best_d2 = 1e30;
+            uint32_t best_wv = UINT32_MAX;
+            front_grid.QueryBox(ctr, std::max(max_step * 8.0, 0.05), [&](uint32_t ti) {
+              const auto& t = front.triangles[ti];
+              int corner = 0;
+              const double d2 = PointTriangleDistSq(ctr, front.coords[t[0]], front.coords[t[1]], front.coords[t[2]], corner);
+              if (d2 < best_d2 && step_active[t[corner]]) {
+                best_d2 = d2;
+                best_wv = t[corner];
+              }
+            });
+            if (best_wv != UINT32_MAX) {
+              stop_wall_local[best_wv] = 1;
+              for (uint32_t nb : v_neighbors[best_wv]) if (step_active[nb]) stop_wall_local[nb] = 1;
+            }
+          }
+        }
+      }
+      uint64_t bad_vol_global = bad_vol_local;
+      if (world.size > 1) {
+        bad_vol_global = CPassiveComm::Allreduce(uint64_t(bad_vol_local), CPassiveComm::Op::SUM, world.comm);
+      }
+      if (bad_vol_global > 0) {
+        std::vector<uint8_t> stop_wall_global = stop_wall_local;
+        if (world.size > 1) {
+#ifdef HAVE_MPI
+          MPI_Allreduce(stop_wall_local.data(), stop_wall_global.data(), int(nv), MPI_UINT8_T, MPI_MAX, world.comm);
+#endif
+        }
+        size_t newly_stopped = 0;
+        for (size_t v = 0; v < nv; ++v) {
+          if (stop_wall_global[v] && step_active[v]) {
+            step_active[v] = 0;
+            active[v] = 0;
+            cand_top[v] = front.coords[v];
+            wall_dx[v] = {0.0, 0.0, 0.0};
+            new_ids[v] = front.vertex_ids[v];
+            ++res.stopped_by_validity;
+            ++newly_stopped;
+          }
+        }
+        if (newly_stopped == 0) {
+          // Fallback: stop all remaining active vertices for this layer cleanly so zero inversions occur.
+          for (size_t v = 0; v < nv; ++v) {
+            if (step_active[v]) {
+              step_active[v] = 0;
+              active[v] = 0;
+              cand_top[v] = front.coords[v];
+              wall_dx[v] = {0.0, 0.0, 0.0};
+              new_ids[v] = front.vertex_ids[v];
+              ++res.stopped_by_validity;
+            }
+          }
+          std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
+          break;
+        }
+        any_stopped = true;
+      }
+    }
+    if (any_stopped) {
+      // Retry budget exhausted while bad_vol_global > 0: abort this layer cleanly so zero inversions are ever committed.
+      for (size_t v = 0; v < nv; ++v) {
+        if (step_active[v]) {
+          step_active[v] = 0;
+          active[v] = 0;
+          cand_top[v] = front.coords[v];
+          wall_dx[v] = {0.0, 0.0, 0.0};
+          new_ids[v] = front.vertex_ids[v];
+          ++res.stopped_by_validity;
+        }
+      }
+      std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
+    }
+
+    size_t still_active = 0;
+    for (size_t v = 0; v < nv; ++v) still_active += (step_active[v] != 0);
+    if (still_active == 0) break;
+
+    // Commit incremental harmonic displacement to volume vertices!
+    for (size_t i = 0; i < n_local; ++i) {
+      if (Norm(du[i]) > 0.0) {
+        cur_pos[i] = Add(cur_pos[i], du[i]);
+        vol_displaced[i] = 1;
+      }
+    }
+
+    // Emit conforming layer tets (prism -> 3, pyramid -> 2, single tet -> 1).
+    for (uint32_t ti = 0; ti < nt; ++ti) {
+      const auto& t = front.triangles[ti];
+      const std::array<bool, 3> act{step_active[t[0]] != 0, step_active[t[1]] != 0, step_active[t[2]] != 0};
+      if (!act[0] && !act[1] && !act[2]) continue;
+      const std::array<Node, 3> bot{{{front.vertex_ids[t[0]], front.coords[t[0]]},
+                                     {front.vertex_ids[t[1]], front.coords[t[1]]},
+                                     {front.vertex_ids[t[2]], front.coords[t[2]]}}};
+      const std::array<Node, 3> top{{{new_ids[t[0]], cand_top[t[0]]},
+                                     {new_ids[t[1]], cand_top[t[1]]},
+                                     {new_ids[t[2]], cand_top[t[2]]}}};
+      std::array<std::array<Node, 4>, 3> layer_tets;
+      int cnt = 0;
+      if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
+        result.reason = "Unexpected non-positive BL tet after coupled reactive filter.";
+        return result;
+      }
+      if (cnt == 3) ++res.prisms_built;
+      else if (cnt == 2) ++res.pyramids_built;
+      else if (cnt == 1) ++res.single_tets_built;
+
+      for (int k = 0; k < cnt; ++k) {
+        BLExtrudedTet et;
+        et.cell.id = ++next_cid;
+        et.cell.v = layer_tets[k];
+        et.layer_id = uint8_t(std::min<unsigned>(layer, 255));
+        et.wall_tri = ti;
+        et.spec_index = wall.tri_spec[ti];
+        et.on_wall = (layer == 1 && k == 0);
+        res.tets.push_back(et);
+      }
+    }
+
+    // Advance front surface.
+    for (size_t v = 0; v < nv; ++v) {
+      if (step_active[v]) {
+        front.vertex_ids[v] = new_ids[v];
+        front.coords[v] = cand_top[v];
+        bl_pid_to_wall_v.emplace(new_ids[v], uint32_t(v));
+        height_so_far[v] += actual_step[v];
+        next_step[v] *= specs[frame.vertex_spec[v]].growth;
+        ++res.vertex_layers[v];
+      }
+    }
+    res.layers_built = layer;
+  }
+
+  front.BuildIndex();
+  res.outer_skin = std::move(front);
+  res.valid = (res.layers_built > 0);
+  if (!res.valid) {
+    result.reason = "ExtrudeAndStitchBLMultiLayer built zero layers.";
+    return result;
+  }
+
+  // 4. Build final stitched mesh: update volume coordinates, remap wall IDs -> outer_skin IDs, insert BL tets.
+  auto& st = result.stitch;
+  for (size_t i = 0; i < n_local; ++i) {
+    if (vol_displaced[i] && local_to_wall[i] == UINT32_MAX) ++st.displaced_volume_vertices;
+  }
+
+  // Map every wall vertex index -> nodal sensor (guaranteed bit-identical across ranks sharing that vertex).
+  std::unordered_map<uint32_t, Tensor> wall_v_sensor;
+  for (size_t i = 0; i < n_local; ++i) {
+    if (local_to_wall[i] != UINT32_MAX) wall_v_sensor.emplace(local_to_wall[i], local_sensor[i]);
+  }
+
+  Owned staged = working;
+  size_t local_bad = 0;
+  for (size_t idx = 0; idx < vol_cells.size(); ++idx) {
+    const auto& vc = vol_cells[idx];
+    auto& row = staged.at(vc.cid);
+    const auto& orig = working.at(vc.cid);
+    bool touches_outer_skin = false;
+    for (unsigned k = 0; k < 4; ++k) {
+      const uint32_t li = vc.pts[k];
+      const uint32_t wv = local_to_wall[li];
+      if (wv != UINT32_MAX) {
+        row.cell.v[k].id = res.outer_skin.vertex_ids[wv];
+        row.cell.v[k].p = res.outer_skin.coords[wv];
+        touches_outer_skin = true;
+      } else {
+        row.cell.v[k].p = cur_pos[li];
+      }
+    }
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(orig.cell.v[fidx[f][0]].id, orig.cell.v[fidx[f][1]].id, orig.cell.v[fidx[f][2]].id);
+      const auto wit = wall_face_to_tri.find(fk);
+      if (wit != wall_face_to_tri.end()) {
+        const auto& t = wall.triangles[wit->second];
+        if (res.vertex_layers[t[0]] > 0 || res.vertex_layers[t[1]] > 0 || res.vertex_layers[t[2]] > 0) {
+          row.physical[f] = {};  // Now interior face stitched to BL outer_skin!
+        }
+      }
+    }
+    if (!IsPositiveTet(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p)) ++local_bad;
+    if (touches_outer_skin) st.protection.outer_skin_tets.insert(vc.cid);
+  }
+  const uint64_t global_bad =
+      (world.size > 1) ? CPassiveComm::Allreduce(uint64_t(local_bad), CPassiveComm::Op::SUM, world.comm) : local_bad;
+  st.non_positive_volume_cells = size_t(global_bad);
+  if (global_bad > 0) {
+    result.reason = "Coupled multi-layer BL stitch produced non-positive volume cells (rolled back).";
+    return result;
+  }
+
+  // Group BL tets by wall triangle and insert those belonging to locally owned wall triangles.
+  std::unordered_map<uint32_t, std::vector<const BLExtrudedTet*>> tri_to_tets;
+  tri_to_tets.reserve(nt);
+  for (const auto& et : res.tets) tri_to_tets[et.wall_tri].push_back(&et);
+
+  for (uint32_t ti : local_wall_tris) {
+    const auto tit = tri_to_tets.find(ti);
+    if (tit == tri_to_tets.end()) continue;
+    const auto& binding = wall_tri_binding.at(ti);
+    // Pick a valid sensor from the triangle's wall vertices (guaranteed identical on all ranks sharing that vertex).
+    const auto& t = wall.triangles[ti];
+    Tensor tri_sens{100.0, 0.0, 0.0, 100.0, 0.0, 100.0};
+    for (int c = 0; c < 3; ++c) {
+      const auto sit = wall_v_sensor.find(t[c]);
+      if (sit != wall_v_sensor.end()) { tri_sens = sit->second; break; }
+    }
+    for (const BLExtrudedTet* et : tit->second) {
+      OwnedCell oc;
+      oc.cell = et->cell;
+      oc.sensor_present = true;
+      for (unsigned k = 0; k < 4; ++k) {
+        const auto wvit = bl_pid_to_wall_v.find(oc.cell.v[k].id);
+        const auto sit = (wvit != bl_pid_to_wall_v.end()) ? wall_v_sensor.find(wvit->second) : wall_v_sensor.end();
+        oc.sensor[k] = (sit != wall_v_sensor.end()) ? sit->second : tri_sens;
+      }
+      if (et->on_wall) oc.physical[3] = binding;
+      if (!slip_boundary_edges.empty()) {
+        for (unsigned f = 0; f < 4; ++f) {
+          if (oc.physical[f].present) continue;
+          uint32_t wv[3];
+          bool ok = true;
+          for (int c = 0; c < 3; ++c) {
+            const auto it = bl_pid_to_wall_v.find(oc.cell.v[fidx[f][c]].id);
+            if (it == bl_pid_to_wall_v.end()) { ok = false; break; }
+            wv[c] = it->second;
+          }
+          if (!ok) continue;
+          // An exterior side face on a slip boundary edge has 3 vertices whose base wall vertices are {a, a, b} or {a, b, b}
+          // where (a, b) is an open slip boundary edge!
+          std::sort(wv, wv + 3);
+          const uint32_t a = wv[0], b = wv[2];
+          if (a != b && (wv[1] == a || wv[1] == b)) {
+            const uint64_t ek = (uint64_t(a) << 32) | uint64_t(b);
+            if (slip_boundary_edges.count(ek)) oc.physical[f] = options.slip_plane_binding;
+          }
+        }
+      }
+      staged.emplace(oc.cell.id, std::move(oc));
+      st.protection.cell_layer.emplace(et->cell.id, et->layer_id);
+      ++st.inserted_bl_tets;
+    }
+  }
+  for (Id id : wall.vertex_ids) st.protection.wall_vertices.insert(id);
+  for (Id id : res.outer_skin.vertex_ids) st.protection.outer_skin_vertices.insert(id);
+
+  working.swap(staged);
+  st.valid = true;
+  result.valid = true;
+  return result;
 }
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,

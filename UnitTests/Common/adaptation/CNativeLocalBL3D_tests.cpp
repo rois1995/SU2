@@ -7,6 +7,7 @@
  */
 #include "catch.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalBL3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalCore3D.hpp"
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -722,5 +723,71 @@ TEST_CASE("BL-4 ONERA M6 WING3D real-geometry H1b/H6/H5/stitch/H9/Directory vali
               << " stop_T=" << ext_fin.stopped_by_thickness
               << " stop_coll=" << ext_fin.stopped_by_collision
               << " stop_val=" << ext_fin.stopped_by_validity << std::endl;
+  }
+
+  // 7. BL-5: Coupled multi-layer ExtrudeAndStitchBLMultiLayer (full 19-layer stage-0 stack stitched into real 303k-tet
+  //    m6.su2 volume!) + Directory::Build + H9 + H7-protected H8 (CNativeLocalCore3D) outer volume pass!
+  {
+    BLMultiStitchOptions mopts;
+    mopts.max_layers = 32;
+    for (uint64_t sid : sym_pts) mopts.slip_plane_normals.emplace(Id(sid + 1), std::array<double, 3>{0.0, 1.0, 0.0});
+    // Pin farfield vertices (distance > 5.0 from origin) to fixed displacement = 0.
+    for (size_t i = 0; i < all_pts.size(); ++i) {
+      const auto& p = all_pts[i];
+      if (p.x * p.x + p.y * p.y + p.z * p.z > 25.0) mopts.fixed_boundary_ids.insert(Id(i + 1));
+    }
+
+    Owned working_multi = working;
+    const auto ms = ExtrudeAndStitchBLMultiLayer(world, working_multi, wall, frame0, stage0_specs, p_base, c_base, mopts);
+    if (world.rank == 0) {
+      std::cout << "BL5_M6_MULTI_STITCH valid=" << ms.valid << " layers=" << ms.extrusion.layers_built
+                << " bl_tets=" << ms.extrusion.tets.size() << " non_pos_vol=" << ms.stitch.non_positive_volume_cells
+                << " stop_T=" << ms.extrusion.stopped_by_thickness
+                << " stop_coll=" << ms.extrusion.stopped_by_collision
+                << " stop_val=" << ms.extrusion.stopped_by_validity
+                << " reason=" << ms.reason << std::endl;
+    }
+    REQUIRE(ms.valid);
+    REQUIRE(ms.stitch.non_positive_volume_cells == 0);
+    SU2Native3D::Directory dir_multi(world);
+    REQUIRE(dir_multi.Build(working_multi, reason));
+    const auto audit_multi = VerifyBLFirstHeights(world, working_multi, wall, stage0_specs, ms.stitch.protection, 0.10);
+    if (world.rank == 0) {
+      std::cout << "BL5_M6_MULTI_H9 passed=" << audit_multi.passed << " faces=" << audit_multi.total_wall_faces
+                << " failed=" << audit_multi.failed_faces << " ratio=[" << audit_multi.min_ratio << ", "
+                << audit_multi.max_ratio << "]" << std::endl;
+    }
+    CHECK(audit_multi.passed);
+    CHECK(audit_multi.failed_faces == 0);
+
+    // H7 protection + H8 outer volume pass using CNativeLocalCore3D::Mesh!
+    Owned bl_cells, outer_cells;
+    for (auto& [cid, row] : working_multi) {
+      if (ms.stitch.protection.IsProtectedCell(cid)) bl_cells.emplace(cid, std::move(row));
+      else outer_cells.emplace(cid, std::move(row));
+    }
+    Id max_p = 0, max_c = 0;
+    for (const auto& [cid, row] : working_multi) {
+      max_c = std::max(max_c, cid);
+      for (const auto& v : row.cell.v) max_p = std::max(max_p, v.id);
+    }
+    max_p = world.reduce<uint64_t>(max_p, CPassiveComm::Op::MAX);
+    max_c = world.reduce<uint64_t>(max_c, CPassiveComm::Op::MAX);
+    IdSequence pids(max_p, world.rank, world.size), cids(max_c, world.rank, world.size);
+    Mesh outer_mesh(outer_cells, /*allow_border=*/true);
+    const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/false);
+    outer_mesh.WriteBack(outer_cells, cids);
+    // Merge H7-protected BL cells back into adapted outer volume and verify 100% conformity + H9!
+    for (auto& [cid, row] : bl_cells) outer_cells.emplace(cid, std::move(row));
+    SU2Native3D::Directory dir_h8(world);
+    REQUIRE(dir_h8.Build(outer_cells, reason));
+    const auto audit_h8 = VerifyBLFirstHeights(world, outer_cells, wall, stage0_specs, ms.stitch.protection, 0.10);
+    if (world.rank == 0) {
+      std::cout << "BL5_M6_H8_OUTER splits=" << pstats.splits << " collapses=" << pstats.collapses
+                << " swaps=" << pstats.face_swaps << " moves=" << pstats.moves
+                << " h9_passed=" << audit_h8.passed << " h9_failed=" << audit_h8.failed_faces << std::endl;
+    }
+    CHECK(audit_h8.passed);
+    CHECK(audit_h8.failed_faces == 0);
   }
 }

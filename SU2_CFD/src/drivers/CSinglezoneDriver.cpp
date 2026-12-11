@@ -273,8 +273,12 @@ void CSinglezoneDriver::ComputeMetric() {
     solver_flow->SetHessian_Adapt(geometry, config);
   }
   profile.Mark(2);
-  /*--- ADAP_BL_METHOD= TWO_PASS: the remesher builds the boundary-layer metric itself, on its pass-A mesh. ---*/
-  const bool boundaryLayer = config->GetKind_Adap_BL_Method() != ADAP_BL_METHOD::TWO_PASS;
+  /*--- ADAP_BL_METHOD= TWO_PASS and Mode S BL: the remesher builds the boundary-layer geometry itself, so
+   *    ComputeMetric produces the pure CFD sensor metric in <1 s instead of legacy curved-atlas BL quadrature. ---*/
+  const bool modeSBL = (nDim == 3 && config->GetKind_Adap_Remesher() == ADAP_REMESHER::NATIVE_CAVITY &&
+                        config->GetAdap_Native_Local_Core() && config->GetAdap_Native_Local_Surface() &&
+                        config->GetnAdap_BL() > 0 && config->GetKind_Adap_BL_Method() != ADAP_BL_METHOD::FIRST_ROW);
+  const bool boundaryLayer = (config->GetKind_Adap_BL_Method() != ADAP_BL_METHOD::TWO_PASS) && !modeSBL;
   {
     SU2NativeTiming3D::Scope metric_timer(SU2NativeTiming3D::Operation::TargetComposition);
     solver_flow->ComputeMetric(geometry, config, nullptr, boundaryLayer, nativeReference.get(), nativeReference3D.get());

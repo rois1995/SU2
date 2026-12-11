@@ -1,4 +1,5 @@
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
+#include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
 #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
 #ifdef __GLIBC__
@@ -97,6 +98,10 @@ struct RemeshRun {
 
   size_t CertificateBytes() const { return certificates ? certificates->Bytes() : 0; }
   size_t ToleranceBytes() const { return tolerance_table ? tolerance_table->Bytes() : 0; }
+  bool UseModeSBL() const {
+    return config.GetAdap_Native_Local_Core() && config.GetAdap_Native_Local_Surface() &&
+           config.GetnAdap_BL() > 0 && !construction;
+  }
 
   void PrepareTolerances(const ReferenceState& state, size_t caller_bytes) {
     if (config.GetAdap_MarkerHausd().empty() || tolerance_table) return;
@@ -421,7 +426,7 @@ struct RemeshRun {
     auto& retained = preparation.retained;
     MetricComposition composition;
     double frozen_core = 0;
-    if (config.GetnAdap_BL()) {
+    if (config.GetnAdap_BL() && !UseModeSBL()) {
       if (!Vote(bool(compositionFactory), "Native3D configured BL requires an actual-query geometric policy.")) return;
       // shortcut: conservative wall-policy construction scratch; replace with measured peak admission for large
       // surfaces.
@@ -835,7 +840,11 @@ struct RemeshRun {
       const auto begin = workers.seconds();
       std::vector<DonorCell> stage_source;
       WorkerTrial trial{workers, kernel, worker_seconds, worker_start, valid, detail, stage_source, begin};
-      if (config.GetAdap_Native_Local_Core()) {
+      bool bl_local_completed = false;
+      if (UseModeSBL()) {
+        bl_local_completed = RunLocalBL(mesh, trial, preparation);
+        if (!bl_local_completed) valid = false;
+      } else if (config.GetAdap_Native_Local_Core()) {
         const bool eligible = !input.composition && !construction && kernel.wall_heights.empty() &&
                               kernel.region_walls.empty();
         const bool surface_requested = config.GetAdap_Native_Local_Surface();
@@ -893,10 +902,10 @@ struct RemeshRun {
           std::cout << "NATIVE3D_LOCAL_CORE rank=" << workers.rank << " applicable=0" << std::endl;
         }
       }
-      if (valid) valid = SnapshotSource(mesh, trial, *worker_source);
+      if (valid && !bl_local_completed) valid = SnapshotSource(mesh, trial, *worker_source);
       if (valid && construction) ConstructRows(preparation, input, mesh, trial);
       if (valid && construction) valid = SnapshotSource(mesh, trial, stage_source);
-      if (valid && control.maximum_seconds) {
+      if (valid && !bl_local_completed && control.maximum_seconds) {
         kernel.maximum_seconds = CPassiveComm::Allreduce(worker_seconds - (workers.seconds() - worker_start),
                                                          CPassiveComm::Op::MIN, workers.comm);
         if (!(kernel.maximum_seconds > 0)) {
@@ -908,7 +917,7 @@ struct RemeshRun {
           certificates && certificates->eligible ? certificates : nullptr);
       cert::ScopedValue<cert::HeldBounds*> bind_engine_held(
           cert::held_bounds, certificates && certificates->eligible && workers.size > 1 ? &stage_held_bounds : nullptr);
-      if (valid) ApplyMetric(preparation, input, mesh, trial);
+      if (valid && !bl_local_completed) ApplyMetric(preparation, input, mesh, trial);
     } catch (const CElectedFailure& e) {
       valid = false;
       detail = e.message;
@@ -1185,6 +1194,279 @@ struct RemeshRun {
   struct LocalCoreOutcome {
     bool installed_surface, step_c_completed;
   };
+
+  // BL-5: Distributed Mode S boundary-layer pipeline (H0 -> H1b -> ExtrudeAndStitchBLMultiLayer -> H7/H8 -> H9).
+  bool RunLocalBL(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation) {
+    namespace bl = SU2NativeLocal3D;
+    SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
+    SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
+    auto& workers = trial.workers;
+    auto& working = mesh.working;
+    const auto& state = preparation.pending->state;
+    const double t0 = workers.seconds();
+
+    // 1. H0: Build and validate BLWallSpec list from config.
+    std::vector<bl::BLWallSpec> specs;
+    std::unordered_map<int, uint32_t> marker_to_spec;
+    std::unordered_set<int> sym_markers;
+    for (size_t m = 0; m < state.marker_names.size(); ++m) {
+      if (config.GetMarker_CfgFile_KindBC(state.marker_names[m]) == SYMMETRY_PLANE) sym_markers.insert(int(m));
+    }
+    for (unsigned short b = 0; b < config.GetnAdap_BL(); ++b) {
+      const auto& layer = config.GetAdap_BL(b);
+      bl::BLWallSpec s;
+      s.marker = layer.marker;
+      s.h0 = SU2_TYPE::GetValue(layer.firstHeight);
+      s.growth = SU2_TYPE::GetValue(layer.growth);
+      s.thickness = SU2_TYPE::GetValue(layer.thickness);
+      s.hgrad = SU2_TYPE::GetValue(config.GetAdap_Hgrad());
+      s.crease_angle_deg = SU2_TYPE::GetValue(config.GetAdap_Angle());
+      s.hmin = SU2_TYPE::GetValue(config.GetAdap_Hmin());
+      s.hmax = SU2_TYPE::GetValue(config.GetAdap_Hmax());
+      const auto it = std::find(state.marker_names.begin(), state.marker_names.end(), layer.marker);
+      if (it == state.marker_names.end()) {
+        trial.detail = "Mode S BL: ADAP_BL_MARKER not found in reference state: " + layer.marker;
+        return false;
+      }
+      marker_to_spec.emplace(int(it - state.marker_names.begin()), uint32_t(specs.size()));
+      specs.push_back(s);
+    }
+    if (!bl::ValidateBLWallSpecs(specs, trial.detail)) return false;
+
+    // 2. Scan distributed working mesh for BL wall faces, symmetry-plane vertices/normals, and fixed outer boundaries.
+    const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    struct PackedTri {
+      uint64_t ids[3];
+      double coords[9];
+      uint32_t spec;
+    };
+    std::vector<PackedTri> local_tris;
+    std::unordered_map<Id, std::array<double, 3>> local_sym_n;
+    std::unordered_set<Id> fixed_bdy;
+    SU2Native3D::FacetBinding local_sym_binding{};
+    double local_h_min_ratio = 1e30, local_h_max_ratio = 0.0;
+    uint64_t local_wall_face_cnt = 0;
+
+    for (const auto& [cid, row] : working) {
+      const auto& v = row.cell.v;
+      for (unsigned f = 0; f < 4; ++f) {
+        if (!row.physical[f].present) continue;
+        const int marker = state.original->Get(row.physical[f].facet).marker;
+        const auto sit = marker_to_spec.find(marker);
+        if (sit != marker_to_spec.end()) {
+          unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+          if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
+          PackedTri pt;
+          pt.ids[0] = v[a].id; pt.ids[1] = v[b].id; pt.ids[2] = v[c].id;
+          pt.coords[0] = v[a].p.x; pt.coords[1] = v[a].p.y; pt.coords[2] = v[a].p.z;
+          pt.coords[3] = v[b].p.x; pt.coords[4] = v[b].p.y; pt.coords[5] = v[b].p.z;
+          pt.coords[6] = v[c].p.x; pt.coords[7] = v[c].p.y; pt.coords[8] = v[c].p.z;
+          pt.spec = sit->second;
+          local_tris.push_back(pt);
+          // Measure current first-row height ratio for Event-2 detection.
+          const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
+          const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
+          const double cx = dy1 * dz2 - dz1 * dy2, cy = dz1 * dx2 - dx1 * dz2, cz = dx1 * dy2 - dy1 * dx2;
+          const double area2 = std::sqrt(cx * cx + cy * cy + cz * cz);
+          const double h_cur = (area2 > 1e-30)
+              ? std::abs((v[f].p.x - v[a].p.x) * cx + (v[f].p.y - v[a].p.y) * cy + (v[f].p.z - v[a].p.z) * cz) / area2
+              : 0.0;
+          const double ratio = h_cur / specs[sit->second].h0;
+          local_h_min_ratio = std::min(local_h_min_ratio, ratio);
+          local_h_max_ratio = std::max(local_h_max_ratio, ratio);
+          ++local_wall_face_cnt;
+        } else if (sym_markers.count(marker)) {
+          if (!local_sym_binding.present) local_sym_binding = row.physical[f];
+          unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+          const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
+          const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
+          double nx = dy1 * dz2 - dz1 * dy2, ny = dz1 * dx2 - dx1 * dz2, nz = dx1 * dy2 - dy1 * dx2;
+          const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+          if (nl > 1e-30) {
+            nx /= nl; ny /= nl; nz /= nl;
+            // Canonicalize sign so normals sum coherently across faces of the same plane.
+            if (nx < -1e-6 || (std::abs(nx) <= 1e-6 && (ny < -1e-6 || (std::abs(ny) <= 1e-6 && nz < 0.0)))) {
+              nx = -nx; ny = -ny; nz = -nz;
+            }
+            for (unsigned idx : {a, b, c}) {
+              auto& acc = local_sym_n[v[idx].id];
+              acc[0] += nx; acc[1] += ny; acc[2] += nz;
+            }
+          }
+        } else {
+          for (int k = 0; k < 3; ++k) fixed_bdy.insert(v[fidx[f][k]].id);
+        }
+      }
+    }
+
+    // Replicate wall triangles and symmetry vertex normals across all worker ranks deterministically.
+    std::vector<PackedTri> all_tris = local_tris;
+    struct PackedSym { uint64_t id; double n[3]; };
+    std::vector<PackedSym> local_syms;
+    local_syms.reserve(local_sym_n.size());
+    for (const auto& [id, n] : local_sym_n) local_syms.push_back({id, {n[0], n[1], n[2]}});
+    std::vector<PackedSym> all_syms = local_syms;
+    uint64_t sym_facet_global = local_sym_binding.present ? uint64_t(local_sym_binding.facet) : 0;
+    if (workers.size > 1) {
+#ifdef HAVE_MPI
+      auto gather_pod = [&](const auto& send_vec, auto& recv_vec) {
+        using Elem = typename std::decay_t<decltype(send_vec)>::value_type;
+        int loc_bytes = int(send_vec.size() * sizeof(Elem));
+        std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
+        MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+        int tot_bytes = 0;
+        for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+        recv_vec.resize(size_t(tot_bytes) / sizeof(Elem));
+        MPI_Allgatherv(send_vec.data(), loc_bytes, MPI_BYTE, recv_vec.data(), counts.data(), displs.data(),
+                       MPI_BYTE, workers.comm);
+      };
+      gather_pod(local_tris, all_tris);
+      gather_pod(local_syms, all_syms);
+      sym_facet_global = CPassiveComm::Allreduce(sym_facet_global, CPassiveComm::Op::MAX, workers.comm);
+#endif
+    }
+
+    // Sort wall triangles canonically so every rank assigns identical local indices and global IDs.
+    std::sort(all_tris.begin(), all_tris.end(), [](const PackedTri& a, const PackedTri& b) {
+      return std::tie(a.ids[0], a.ids[1], a.ids[2]) < std::tie(b.ids[0], b.ids[1], b.ids[2]);
+    });
+    std::unordered_map<Id, std::array<double, 3>> global_sym_n;
+    for (const auto& ps : all_syms) {
+      auto& acc = global_sym_n[Id(ps.id)];
+      acc[0] += ps.n[0]; acc[1] += ps.n[1]; acc[2] += ps.n[2];
+    }
+    for (auto& [id, n] : global_sym_n) {
+      const double nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+      if (nl > 1e-30) { n[0] /= nl; n[1] /= nl; n[2] /= nl; }
+    }
+
+    bl::WallSurfaceMesh wall;
+    for (const auto& pt : all_tris) {
+      std::array<uint32_t, 3> ltri{};
+      for (int k = 0; k < 3; ++k) {
+        const Id gid = Id(pt.ids[k]);
+        auto it = wall.id_to_index.find(gid);
+        if (it == wall.id_to_index.end()) {
+          const uint32_t idx = uint32_t(wall.vertex_ids.size());
+          wall.id_to_index.emplace(gid, idx);
+          wall.vertex_ids.push_back(gid);
+          wall.coords.push_back({pt.coords[3 * k + 0], pt.coords[3 * k + 1], pt.coords[3 * k + 2]});
+          const auto sit = global_sym_n.find(gid);
+          wall.plane_normal.push_back(sit != global_sym_n.end() ? sit->second : std::array<double, 3>{0.0, 0.0, 0.0});
+          ltri[k] = idx;
+        } else {
+          ltri[k] = it->second;
+        }
+      }
+      wall.triangles.push_back(ltri);
+      wall.tri_spec.push_back(pt.spec);
+    }
+
+    const double h_min_g = (workers.size > 1)
+        ? CPassiveComm::Allreduce(local_h_min_ratio, CPassiveComm::Op::MIN, workers.comm) : local_h_min_ratio;
+    const double h_max_g = (workers.size > 1)
+        ? CPassiveComm::Allreduce(local_h_max_ratio, CPassiveComm::Op::MAX, workers.comm) : local_h_max_ratio;
+    const double h_tol = control.wall_heights.tolerance;
+    const bool already_has_bl = (h_min_g >= 1.0 - h_tol && h_max_g <= 1.0 + h_tol);
+
+    bl::BLProtectionState protection;
+    unsigned layers_built = 0;
+    size_t bl_tets_built = 0;
+    if (!already_has_bl) {
+      const auto frame = bl::BuildBLWallFrame(wall, specs);
+      Id p_base = 0, c_base = 0;
+      for (const auto& [cid, row] : working) {
+        c_base = std::max(c_base, cid);
+        for (const auto& pt : row.cell.v) p_base = std::max(p_base, pt.id);
+      }
+      p_base = workers.reduce<uint64_t>(p_base, CPassiveComm::Op::MAX);
+      c_base = workers.reduce<uint64_t>(c_base, CPassiveComm::Op::MAX);
+
+      bl::BLMultiStitchOptions mopts;
+      mopts.max_layers = 48;
+      mopts.fixed_boundary_ids = std::move(fixed_bdy);
+      mopts.slip_plane_normals = global_sym_n;
+      if (sym_facet_global > 0) {
+        mopts.slip_plane_binding.present = true;
+        mopts.slip_plane_binding.facet = Id(sym_facet_global);
+      }
+      const auto ms = bl::ExtrudeAndStitchBLMultiLayer(workers, working, wall, frame, specs,
+                                                       p_base + 10, c_base + 10, mopts);
+      if (!ms.valid || ms.stitch.non_positive_volume_cells > 0) {
+        trial.detail = "Mode S BL extrusion/stitch failed: " + ms.reason;
+        return false;
+      }
+      protection = ms.stitch.protection;
+      layers_built = ms.extrusion.layers_built;
+      bl_tets_built = ms.extrusion.tets.size();
+    } else {
+      // Event 2 / normalization stage 1: BL already satisfies H9; protect all cells touching wall vertices or within T.
+      double max_T = 0.0;
+      for (const auto& s : specs) max_T = std::max(max_T, s.thickness);
+      for (const auto& [cid, row] : working) {
+        bool near_wall = false;
+        for (unsigned k = 0; k < 4; ++k) {
+          if (wall.id_to_index.count(row.cell.v[k].id)) { near_wall = true; break; }
+        }
+        if (near_wall) protection.cell_layer.emplace(cid, uint8_t(1));
+      }
+    }
+
+    // 3. H7-protected H8 outer volume adaptation via CNativeLocalCore3D::Mesh (BL cells withheld so outer_skin is frozen).
+    Owned bl_cells, outer_cells;
+    for (auto& [cid, row] : working) {
+      if (protection.IsProtectedCell(cid)) bl_cells.emplace(cid, std::move(row));
+      else outer_cells.emplace(cid, std::move(row));
+    }
+    working.clear();
+    Id max_p = 0, max_c = 0;
+    for (const auto& [cid, row] : outer_cells) {
+      max_c = std::max(max_c, cid);
+      for (const auto& pt : row.cell.v) max_p = std::max(max_p, pt.id);
+    }
+    for (const auto& [cid, row] : bl_cells) {
+      max_c = std::max(max_c, cid);
+      for (const auto& pt : row.cell.v) max_p = std::max(max_p, pt.id);
+    }
+    max_p = workers.reduce<uint64_t>(max_p, CPassiveComm::Op::MAX);
+    max_c = workers.reduce<uint64_t>(max_c, CPassiveComm::Op::MAX);
+    bl::IdSequence pids(max_p, workers.rank, workers.size), cids(max_c, workers.rank, workers.size);
+    size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
+    if (!outer_cells.empty()) {
+      bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
+      const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/false);
+      outer_mesh.WriteBack(outer_cells, cids);
+      h8_splits = pstats.splits; h8_collapses = pstats.collapses;
+      h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
+    }
+    // Merge H7-protected BL cells back into working!
+    working.swap(outer_cells);
+    for (auto& [cid, row] : bl_cells) working.emplace(cid, std::move(row));
+
+    // 4. Final topological conformity certification (Directory::Build) + H9 mesh-face first-row height audit!
+    std::string dir_reason;
+    SU2Native3D::Directory dir(workers);
+    if (!dir.Build(working, dir_reason)) {
+      trial.detail = "Mode S BL final Directory::Build failed: " + dir_reason;
+      return false;
+    }
+    const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol);
+    if (workers.rank == 0) {
+      std::cout << "NATIVE3D_LOCAL_BL stage=" << (stats.normalization_stages - 1)
+                << " already_bl=" << already_has_bl << " layers=" << layers_built << " bl_tets=" << bl_tets_built
+                << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
+                << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves
+                << " h9_passed=" << audit.passed << " h9_faces=" << audit.total_wall_faces
+                << " h9_failed=" << audit.failed_faces << " h9_ratio=[" << audit.min_ratio << ", "
+                << audit.max_ratio << "] seconds=" << (workers.seconds() - t0) << std::endl;
+    }
+    if (!audit.passed) {
+      trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";
+      return false;
+    }
+    stats.phases[8] += workers.seconds() - t0;
+    return true;
+  }
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
                                bool enable_surface) {
@@ -1880,12 +2162,12 @@ struct RemeshRun {
     retained -= previous_policy;
     try {
       SU2NativeTiming3D::Scope target_timer(SU2NativeTiming3D::Operation::TargetComposition);
-      if (config.GetnAdap_BL()) composition = compositionFactory(config, pending->state, proposal.core, control);
+      if (config.GetnAdap_BL() && !UseModeSBL()) composition = compositionFactory(config, pending->state, proposal.core, control);
     } catch (const std::exception& e) {
       failure.Set(2, 0, e.what());
     }
     ready = Vote(!failure.Failed() && control.caller_bytes >= base_caller &&
-                     (!config.GetnAdap_BL() || (bool(composition) && bool(control.edge_breakpoints))),
+                     (!config.GetnAdap_BL() || UseModeSBL() || (bool(composition) && bool(control.edge_breakpoints))),
                  "Native3D normalized geometric policy is invalid.");
     retained = transfer_memory::Add(retained, control.caller_bytes - base_caller);
     Phase(12);
