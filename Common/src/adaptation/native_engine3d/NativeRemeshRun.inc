@@ -1265,12 +1265,11 @@ struct RemeshRun {
       const double h_tol_pre = control.wall_heights.tolerance;
       const bool pre_has_bl = (pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
       if (!pre_has_bl && LocalSurfaceEligible(preparation)) {
-        // Joint BL complexity budget (BL-1) + surface/outer aspect-ratio cap (AR_outer <= 5):
-        // ADAP_ARMAX=1E6 is for the wall-normal BL direction only; capping tangential/outer sensor AR prevents
-        // 178-deg sliver triangles and high-valence skewed TE fans during pre-BL surface adaptation!
+        // Joint BL complexity budget (BL-1 + outer_skin transition band) + surface/outer aspect-ratio cap (AR_outer <= 5):
+        // Reserves complexity for both the BL layers and the outer_skin H8 transition band so total mesh targets ~500k pts.
         double max_rows = 1.0;
         for (const auto& s : specs) max_rows = std::max(max_rows, bl::AnalyticBLRows(s.h0, s.growth, s.thickness));
-        const double outer_frac = 1.0 / (1.0 + 0.15 * max_rows);
+        const double outer_frac = 1.0 / (1.0 + 0.45 * max_rows);
         const double tensor_scale = std::pow(outer_frac, 2.0 / 3.0);
         constexpr double kMaxOuterAR = 5.0;
         constexpr double kMinEigRatio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
@@ -1296,6 +1295,13 @@ struct RemeshRun {
           }
         }
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678);
+        // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
+        if (workers.size > 1) {
+          constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+          bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
+          bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
+          RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678);
+        }
       }
     }
 
@@ -1473,18 +1479,50 @@ struct RemeshRun {
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
         const auto& sp = specs[frame.vertex_spec[v]];
         const double h_last = sp.h0 * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
-        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], 1.5 * h_last);
+        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], 1.8 * h_last);
       }
     } else {
-      // Event 2 / normalization stage 1: BL already satisfies H9; protect all cells touching wall vertices or within T.
+      // Event 2 / normalization stage 1: BL already satisfies H9; protect ALL existing BL layers (cells within max_T
+      // of the wall via multi-hop BFS + aspect-ratio guard) so H8 adapts only the unstructured outer volume!
       double max_T = 0.0;
       for (const auto& s : specs) max_T = std::max(max_T, s.thickness);
-      for (const auto& [cid, row] : working) {
-        bool near_wall = false;
-        for (unsigned k = 0; k < 4; ++k) {
-          if (wall.id_to_index.count(row.cell.v[k].id)) { near_wall = true; break; }
+      std::unordered_map<Id, double> dist_wall;
+      dist_wall.reserve(wall.id_to_index.size() * 8);
+      for (const auto& [wid, idx] : wall.id_to_index) dist_wall.emplace(wid, 0.0);
+      for (int hop = 0; hop < 48; ++hop) {
+        size_t updated = 0;
+        for (const auto& [cid, row] : working) {
+          const auto& v = row.cell.v;
+          double dmin = 1e300;
+          for (unsigned k = 0; k < 4; ++k) {
+            const auto it = dist_wall.find(v[k].id);
+            if (it != dist_wall.end() && it->second < dmin) dmin = it->second;
+          }
+          if (dmin >= max_T) continue;
+          for (unsigned k = 0; k < 4; ++k) {
+            for (unsigned j = 0; j < 4; ++j) {
+              if (k == j) continue;
+              const auto it = dist_wall.find(v[j].id);
+              if (it == dist_wall.end() || it->second >= max_T) continue;
+              const double elen = std::hypot(v[k].p.x - v[j].p.x, v[k].p.y - v[j].p.y, v[k].p.z - v[j].p.z);
+              const double cand = it->second + elen;
+              if (cand < max_T) {
+                auto& dst = dist_wall[v[k].id];
+                if (dst == 0.0 && !wall.id_to_index.count(v[k].id)) { dst = cand; ++updated; }
+                else if (cand < dst) { dst = cand; ++updated; }
+              }
+            }
+          }
         }
-        if (near_wall) protection.cell_layer.emplace(cid, uint8_t(1));
+        if (updated == 0) break;
+      }
+      for (const auto& [cid, row] : working) {
+        bool in_bl = false;
+        for (unsigned k = 0; k < 4; ++k) {
+          const auto it = dist_wall.find(row.cell.v[k].id);
+          if (it != dist_wall.end() && it->second < max_T) { in_bl = true; break; }
+        }
+        if (in_bl) protection.cell_layer.emplace(cid, uint8_t(1));
       }
     }
 
@@ -1512,7 +1550,7 @@ struct RemeshRun {
       // Smooth outer-skin transition metric (BL-5b): propagate last BL layer height h_last outward through outer_cells
       // with ADAP_HGRAD so H8 refines a clean geometric transition from outer_skin into the farfield (no TE jump!).
       if (!outer_skin_h.empty()) {
-        const double hgrad = std::max(1.2, SU2_TYPE::GetValue(config.GetAdap_Hgrad()));
+        const double hgrad = std::max(1.4, SU2_TYPE::GetValue(config.GetAdap_Hgrad()));
         const double hmin = std::max(1e-6, SU2_TYPE::GetValue(config.GetAdap_Hmin()));
         const double hmax = std::max(hmin, SU2_TYPE::GetValue(config.GetAdap_Hmax()));
         std::unordered_map<Id, double> h_node;
@@ -1621,7 +1659,8 @@ struct RemeshRun {
             PackedBdyFace bf;
             bf.facet = uint64_t(row.physical[f].facet);
             unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
-            if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
+            // Outward-oriented face matching SU2Native3D::Faces(cell)[f]: Orientation(a, b, c, opp) < 0.
+            if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
             const unsigned tri[3]{a, b, c};
             for (int k = 0; k < 3; ++k) {
               bf.ids[k] = uint64_t(v[tri[k]].id);
@@ -1646,7 +1685,7 @@ struct RemeshRun {
 #endif
         }
         const auto* old_params = preparation.pending->state.original->Parameters();
-        std::map<Id, std::pair<Point, Id>> bdy_pts;
+        std::map<Id, std::pair<Point, std::set<Id>>> bdy_pts;
         std::vector<SurfaceFace> bdy_faces;
         bdy_faces.reserve(all_bf.size());
         for (const auto& bf : all_bf) {
@@ -1655,55 +1694,116 @@ struct RemeshRun {
           sf.facet = Id(bf.facet);
           bdy_faces.push_back(sf);
           for (int k = 0; k < 3; ++k) {
-            bdy_pts.emplace(Id(bf.ids[k]), std::make_pair(Point{bf.coords[3 * k], bf.coords[3 * k + 1], bf.coords[3 * k + 2]},
-                                                          Id(bf.facet)));
+            auto& entry = bdy_pts[Id(bf.ids[k])];
+            if (entry.second.empty())
+              entry.first = Point{bf.coords[3 * k], bf.coords[3 * k + 1], bf.coords[3 * k + 2]};
+            entry.second.insert(Id(bf.facet));
+          }
+        }
+        const double t_pr = workers.seconds();
+        BoundaryPoints new_bpts;
+        std::vector<std::pair<Id, std::pair<Point, std::set<Id>>>> missing_bpts;
+        for (const auto& [pid, pf] : bdy_pts) {
+          const auto* rec = old_params->Find(pid);
+          if (rec && std::hypot(rec->node.p.x - pf.first.x, rec->node.p.y - pf.first.y, rec->node.p.z - pf.first.z) < 1e-13) {
+            new_bpts.emplace(pid, *rec);
+          } else {
+            missing_bpts.emplace_back(pid, pf);
           }
         }
         SU2NativeGeometry::AtlasBudget budget;
         budget.maximum_bytes = trial.kernel.memory_ceiling;
         budget.maximum_work = SIZE_MAX / 4;
         budget.maximum_integer_bits = SIZE_MAX / 4;
-        // Seed PrivateParameters with one existing face per marker (explicitly including SYMMETRY, WING3D, FARFIELD).
-        Patch hint_patch;
-        std::unordered_set<int> seeded_markers;
-        for (const auto& [fk, sf] : old_params->Surface()) {
-          const int mk = preparation.pending->state.original->Get(sf.facet).marker;
-          if (!seeded_markers.insert(mk).second) continue;
-          const auto* r0 = old_params->Find(sf.v[0]);
-          const auto* r1 = old_params->Find(sf.v[1]);
-          const auto* r2 = old_params->Find(sf.v[2]);
-          if (r0 && r1 && r2) {
-            Cell dummy;
-            dummy.id = sf.facet;
-            dummy.v[0] = r0->node; dummy.v[1] = r1->node; dummy.v[2] = r2->node; dummy.v[3] = r0->node;
-            hint_patch.cells.push_back(dummy);
+        // Seed PrivateParameters with up to 16 well-placed existing faces per marker (closest to missing points,
+        // binned along x so CurrentEntityHint starts right next to each new SYMMETRY BL point instead of farfield).
+        std::unordered_map<int, std::array<double, 2>> mk_xrange;
+        for (const auto& [pid, pf] : missing_bpts) {
+          for (Id fac : pf.second) {
+            const int mk = preparation.pending->state.original->Get(fac).marker;
+            auto it = mk_xrange.find(mk);
+            if (it == mk_xrange.end()) mk_xrange.emplace(mk, std::array<double, 2>{pf.first.x, pf.first.x});
+            else { it->second[0] = std::min(it->second[0], pf.first.x); it->second[1] = std::max(it->second[1], pf.first.x); }
           }
         }
-        auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
-        BoundaryPoints new_bpts;
-        for (const auto& [pid, pf] : bdy_pts) {
-          const auto* rec = old_params->Find(pid);
-          if (rec && rec->node.p.x == pf.first.x && rec->node.p.y == pf.first.y && rec->node.p.z == pf.first.z) {
-            new_bpts.emplace(pid, *rec);
-          } else {
+        Patch hint_patch;
+        if (!missing_bpts.empty()) {
+          constexpr int kBins = 16;
+          std::unordered_map<int, std::array<std::pair<double, SurfaceFace>, kBins>> best_faces;
+          for (const auto& [mk, xr] : mk_xrange) {
+            for (int b = 0; b < kBins; ++b) best_faces[mk][b] = {1e300, SurfaceFace{}};
+          }
+          for (const auto& [fk, sf] : old_params->Surface()) {
+            const int mk = preparation.pending->state.original->Get(sf.facet).marker;
+            auto xit = mk_xrange.find(mk);
+            if (xit == mk_xrange.end()) continue;
+            const auto* r0 = old_params->Find(sf.v[0]);
+            const auto* r1 = old_params->Find(sf.v[1]);
+            const auto* r2 = old_params->Find(sf.v[2]);
+            if (!r0 || !r1 || !r2) continue;
+            const double cx = (r0->node.p.x + r1->node.p.x + r2->node.p.x) / 3.0;
+            const double cy = (r0->node.p.y + r1->node.p.y + r2->node.p.y) / 3.0;
+            const double cz = (r0->node.p.z + r1->node.p.z + r2->node.p.z) / 3.0;
+            const double span = std::max(1e-9, xit->second[1] - xit->second[0]);
+            const int bin = std::clamp(int((cx - xit->second[0]) / span * kBins), 0, kBins - 1);
+            const double x_target = xit->second[0] + (bin + 0.5) * span / kBins;
+            const double d2 = (cx - x_target) * (cx - x_target) + cy * cy + cz * cz;
+            if (d2 < best_faces[mk][bin].first) best_faces[mk][bin] = {d2, sf};
+          }
+          for (const auto& [mk, arr] : best_faces) {
+            for (const auto& [d2, sf] : arr) {
+              if (d2 >= 1e299) continue;
+              hint_patch.surface.push_back(sf);
+              for (int k = 0; k < 3; ++k) {
+                const auto* rec = old_params->Find(sf.v[k]);
+                if (rec) hint_patch.parameters.emplace(sf.v[k], *rec);
+              }
+            }
+          }
+          auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
+          size_t bound_in_batch = 0;
+          std::unordered_map<Id, Point> snapped_pts;
+          snapped_pts.reserve(missing_bpts.size());
+          for (const auto& [pid, pf] : missing_bpts) {
+            if (bound_in_batch >= 256) {
+              priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
+              bound_in_batch = 0;
+            }
             const Node nd{pid, pf.first};
-            const Node bound_nd = priv_ref->BindNewPoint(nd, {pf.second});
+            const Node bound_nd = priv_ref->BindNewPoint(nd, pf.second);
+            ++bound_in_batch;
             const auto* bp = priv_ref->Parameter(bound_nd.p);
             if (bp) {
               BoundaryPoint copy = *bp;
-              copy.node = nd;
+              copy.node.id = pid;
               new_bpts.emplace(pid, copy);
-            } else if (rec) {
-              BoundaryPoint copy = *rec;
-              copy.node = nd;
-              new_bpts.emplace(pid, copy);
+              snapped_pts.emplace(pid, copy.node.p);
+            } else if (const auto* rec = old_params->Find(pid)) {
+              new_bpts.emplace(pid, *rec);
+              snapped_pts.emplace(pid, rec->node.p);
             }
           }
+          auto next_params = std::make_shared<BoundaryParameterState>(
+              old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
+              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance());
+          preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
+        } else {
+          auto next_params = std::make_shared<BoundaryParameterState>(
+              old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
+              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance());
+          preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         }
-        auto next_params = std::make_shared<BoundaryParameterState>(
-            old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
-            SU2NativeGeometry::BoundaryCoverage{}, old_params->Mobility(), &budget, old_params->GeometryTolerance());
-        preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
+        // Snap ALL boundary vertices in working bit-for-bit to new_bpts so Event 2 ImportGeometry Parameter(p) matches 100%.
+        for (auto& [cid, row] : working) {
+          for (unsigned k = 0; k < 4; ++k) {
+            const auto bit = new_bpts.find(row.cell.v[k].id);
+            if (bit != new_bpts.end()) row.cell.v[k].p = bit->second.node.p;
+          }
+        }
+        if (workers.rank == 0)
+          std::cout << "NATIVE3D_LOCAL_BL param_refresh_ok missing=" << missing_bpts.size()
+                    << " hint_faces=" << hint_patch.surface.size()
+                    << " seconds=" << (workers.seconds() - t_pr) << std::endl;
       } catch (const std::exception& e) {
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_warning=" << std::quoted(e.what()) << std::endl;

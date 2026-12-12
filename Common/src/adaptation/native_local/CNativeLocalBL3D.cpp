@@ -26,7 +26,10 @@ constexpr double kThicknessSlopeLimit = 0.40;
 Vec3 Sub(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 Sub(Vec3 a, Vec3 b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 Vec3 Add(Vec3 a, Vec3 b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
-Point Add(Point a, Vec3 b) { return {a.x + b[0], a.y + b[1], a.z + b[2]}; }
+inline double FlushSubnormal(double x) { return (std::abs(x) < 1e-300) ? 0.0 : x; }
+Point Add(Point a, Vec3 b) {
+  return {FlushSubnormal(a.x + b[0]), FlushSubnormal(a.y + b[1]), FlushSubnormal(a.z + b[2])};
+}
 Vec3 Scale(Vec3 a, double s) { return {a[0] * s, a[1] * s, a[2] * s}; }
 double Dot(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 Vec3 Cross(Vec3 a, Vec3 b) {

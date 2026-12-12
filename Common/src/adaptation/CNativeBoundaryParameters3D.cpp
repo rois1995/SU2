@@ -29,7 +29,7 @@
 namespace SU2Native3D {
 namespace {
 using State=BoundaryParameterState;
-State::Coordinate PointKey(Point p){return {p.x,p.y,p.z};}
+State::Coordinate PointKey(Point p){auto f=[](double v){return std::abs(v)<1e-300?0.0:v;};return {f(p.x),f(p.y),f(p.z)};}
 Face FaceKey(Face f){std::sort(f.begin(),f.end());return f;}
 Face FaceOrder(Face f){const auto first=std::min_element(f.begin(),f.end());std::rotate(f.begin(),first,f.end());return f;}
 State::Support BindingKey(const BoundaryPoint& p){const auto& b=p.binding;return {b.dimension,b.feature,b.u,b.v};}

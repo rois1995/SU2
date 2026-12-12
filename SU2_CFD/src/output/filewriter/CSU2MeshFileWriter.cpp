@@ -106,7 +106,9 @@ void CSU2MeshFileWriter::WriteData(string val_filename) {
     /*--- Loop over the coordinates and write the values to file. ---*/
 
     for (auto iDim = 0u; iDim < dataSorter->GetnDim(); iDim++) {
-      data << dataSorter->GetData(iDim, iPoint) << "\t";
+      auto coord = dataSorter->GetData(iDim, iPoint);
+      if (std::abs(coord) < 1e-300) coord = 0.0;
+      data << coord << "\t";
     }
 
     /*--- Write global index. ---*/

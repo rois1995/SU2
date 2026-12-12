@@ -1322,9 +1322,12 @@ bool ImportGeometry(const CConfig& config, const CGeometry& geometry, const su2a
           const auto* parameters=authority.original->Parameters();const auto found=parameters->Surface().find(Key(face));
           if(found==parameters->Surface().end() || found->second.facet!=chosen || Parity(found->second.v)!=Parity(face))
             throw std::invalid_argument("Actual boundary differs from persisted mapped topology.");
+          auto coord_eq = [](double a, double b) {
+            return (std::abs(a) < 1e-300 ? 0.0 : a) == (std::abs(b) < 1e-300 ? 0.0 : b);
+          };
           for(auto n:cell.cell.v)if(std::find(face.begin(),face.end(),n.id)!=face.end()) {
             const auto* record=parameters->Find(n.id);
-            if(!record || record->node.p.x!=n.p.x || record->node.p.y!=n.p.y || record->node.p.z!=n.p.z)
+            if(!record || !coord_eq(record->node.p.x,n.p.x) || !coord_eq(record->node.p.y,n.p.y) || !coord_eq(record->node.p.z,n.p.z))
               throw std::invalid_argument("Actual boundary differs from persisted mapped coordinates/identities.");
           }
         }
