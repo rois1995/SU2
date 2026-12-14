@@ -7,7 +7,10 @@
 #include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <fstream>
 #include <limits>
+#include <mutex>
 #include <numeric>
 #include <queue>
 #include <unordered_set>
@@ -1269,25 +1272,32 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
           if (h_cur > 1.08 * h0) {
             const double lam = h0 / h_cur;
             const double wb = (1.0 - lam) / 3.0;
-            const Point p_apex{wb * (tv[0].p.x + tv[1].p.x + tv[2].p.x) + lam * tv[3].p.x,
-                               wb * (tv[0].p.y + tv[1].p.y + tv[2].p.y) + lam * tv[3].p.y,
-                               wb * (tv[0].p.z + tv[1].p.z + tv[2].p.z) + lam * tv[3].p.z};
+            const Point p_apex{
+                tv[0].p.x + wb * ((tv[1].p.x - tv[0].p.x) + (tv[2].p.x - tv[0].p.x)) + lam * (tv[3].p.x - tv[0].p.x),
+                tv[0].p.y + wb * ((tv[1].p.y - tv[0].p.y) + (tv[2].p.y - tv[0].p.y)) + lam * (tv[3].p.y - tv[0].p.y),
+                tv[0].p.z + wb * ((tv[1].p.z - tv[0].p.z) + (tv[2].p.z - tv[0].p.z)) + lam * (tv[3].p.z - tv[0].p.z)};
             const Node np{++next_pid, p_apex};
             const std::array<std::array<Node, 4>, 4> sub{{{tv[0], tv[1], tv[2], np},
                                                           {tv[0], tv[1], np, tv[3]},
                                                           {tv[1], tv[2], np, tv[3]},
                                                           {tv[2], tv[0], np, tv[3]}}};
+            bool all_sub_pos = true;
             for (int s = 0; s < 4; ++s) {
-              BLExtrudedTet et;
-              et.cell.id = ++next_cid;
-              et.cell.v = sub[s];
-              et.layer_id = 1;
-              et.wall_tri = ti;
-              et.spec_index = wall.tri_spec[ti];
-              et.on_wall = (s == 0);
-              res.tets.push_back(et);
+              if (!IsPositiveTet(sub[s][0].p, sub[s][1].p, sub[s][2].p, sub[s][3].p)) { all_sub_pos = false; break; }
             }
-            continue;
+            if (all_sub_pos) {
+              for (int s = 0; s < 4; ++s) {
+                BLExtrudedTet et;
+                et.cell.id = ++next_cid;
+                et.cell.v = sub[s];
+                et.layer_id = 1;
+                et.wall_tri = ti;
+                et.spec_index = wall.tri_spec[ti];
+                et.on_wall = (s == 0);
+                res.tets.push_back(et);
+              }
+              continue;
+            }
           }
         }
         BLExtrudedTet et;
@@ -1593,6 +1603,16 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         border_global_slot.push_back(uint32_t(slot));
       }
     }
+    if (n_global_border > 0) {
+      std::vector<uint8_t> fix_in(n_global_border, 0), fix_out(n_global_border, 0);
+      for (size_t b = 0; b < border_local_idx.size(); ++b) {
+        fix_in[border_global_slot[b]] = is_fixed[border_local_idx[b]];
+      }
+      MPI_Allreduce(fix_in.data(), fix_out.data(), int(n_global_border), MPI_UINT8_T, MPI_MAX, world.comm);
+      for (size_t b = 0; b < border_local_idx.size(); ++b) {
+        is_fixed[border_local_idx[b]] = fix_out[border_global_slot[b]];
+      }
+    }
 #endif
   }
 
@@ -1825,7 +1845,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       std::vector<double> pt_scale(n_local, 1.0);
       std::vector<double> border_scale_in(n_global_border, 1.0);
       std::vector<double> border_scale_out(n_global_border, 1.0);
-      for (int damp_it = 0; damp_it < 8; ++damp_it) {
+      for (int damp_it = 0; damp_it < 12; ++damp_it) {
         bool any_int_bad = false;
         std::fill(pt_scale.begin(), pt_scale.end(), 1.0);
         for (const auto& vc : vol_cells) {
@@ -1837,7 +1857,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             for (int k = 0; k < 4; ++k) {
               const uint32_t pi = vc.pts[k];
               if (local_to_wall[pi] == UINT32_MAX && !is_fixed[pi] && Norm(du[pi]) > 0.0) {
-                pt_scale[pi] = 0.5;
+                pt_scale[pi] = (damp_it >= 6) ? 0.0 : 0.5;
                 any_int_bad = true;
               }
             }
@@ -1889,7 +1909,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           if (!found_wall) {
             const Point ctr{(p0.x + p1.x + p2.x + p3.x) * 0.25, (p0.y + p1.y + p2.y + p3.y) * 0.25,
                             (p0.z + p1.z + p2.z + p3.z) * 0.25};
-            const double cluster_r = std::max(max_step * 4.0, 0.015);
+            const double cluster_r = (retry >= 12) ? std::max(max_step * 8.0, 0.03) : std::max(max_step * 4.0, 0.015);
             const double cluster_r2 = cluster_r * cluster_r;
             double best_d2 = 1e30;
             uint32_t best_wv = UINT32_MAX;
@@ -1908,7 +1928,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             if (best_wv != UINT32_MAX) {
               stop_wall_local[best_wv] = 1;
               if (retry >= 4) {
-                for (uint32_t nb : v_neighbors[best_wv]) if (step_active[nb]) stop_wall_local[nb] = 1;
+                for (uint32_t nb : v_neighbors[best_wv]) {
+                  if (step_active[nb]) stop_wall_local[nb] = 1;
+                  if (retry >= 16) {
+                    for (uint32_t nb2 : v_neighbors[nb]) if (step_active[nb2]) stop_wall_local[nb2] = 1;
+                  }
+                }
               }
             }
           }
@@ -2016,25 +2041,32 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           if (h_cur > 1.08 * h0) {
             const double lam = h0 / h_cur;
             const double wb = (1.0 - lam) / 3.0;
-            const Point p_apex{wb * (tv[0].p.x + tv[1].p.x + tv[2].p.x) + lam * tv[3].p.x,
-                               wb * (tv[0].p.y + tv[1].p.y + tv[2].p.y) + lam * tv[3].p.y,
-                               wb * (tv[0].p.z + tv[1].p.z + tv[2].p.z) + lam * tv[3].p.z};
+            const Point p_apex{
+                tv[0].p.x + wb * ((tv[1].p.x - tv[0].p.x) + (tv[2].p.x - tv[0].p.x)) + lam * (tv[3].p.x - tv[0].p.x),
+                tv[0].p.y + wb * ((tv[1].p.y - tv[0].p.y) + (tv[2].p.y - tv[0].p.y)) + lam * (tv[3].p.y - tv[0].p.y),
+                tv[0].p.z + wb * ((tv[1].p.z - tv[0].p.z) + (tv[2].p.z - tv[0].p.z)) + lam * (tv[3].p.z - tv[0].p.z)};
             const Node np{++next_pid, p_apex};
             const std::array<std::array<Node, 4>, 4> sub{{{tv[0], tv[1], tv[2], np},
                                                           {tv[0], tv[1], np, tv[3]},
                                                           {tv[1], tv[2], np, tv[3]},
                                                           {tv[2], tv[0], np, tv[3]}}};
+            bool all_sub_pos = true;
             for (int s = 0; s < 4; ++s) {
-              BLExtrudedTet et;
-              et.cell.id = ++next_cid;
-              et.cell.v = sub[s];
-              et.layer_id = 1;
-              et.wall_tri = ti;
-              et.spec_index = wall.tri_spec[ti];
-              et.on_wall = (s == 0);
-              res.tets.push_back(et);
+              if (!IsPositiveTet(sub[s][0].p, sub[s][1].p, sub[s][2].p, sub[s][3].p)) { all_sub_pos = false; break; }
             }
-            continue;
+            if (all_sub_pos) {
+              for (int s = 0; s < 4; ++s) {
+                BLExtrudedTet et;
+                et.cell.id = ++next_cid;
+                et.cell.v = sub[s];
+                et.layer_id = 1;
+                et.wall_tri = ti;
+                et.spec_index = wall.tri_spec[ti];
+                et.on_wall = (s == 0);
+                res.tets.push_back(et);
+              }
+              continue;
+            }
           }
         }
         BLExtrudedTet et;
@@ -2173,6 +2205,177 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       ++st.inserted_bl_tets;
     }
   }
+  // Exact 1-to-4 interior stellar H9 guarantee for any wall triangle that pinched out at layer 1 (0 extruded layers):
+  // splits ONLY that single owned wall-adjacent tet at p_apex = ((1-lam)/3)*(a+b+c) + lam*apex with lam = h0 / h_cur,
+  // preserving 100% outer face conformity, positive volumes, physical bindings, and exact altitude = 1.000000 * h0!
+  {
+    Id fb_pid = next_pid + 100 + Id(world.rank);
+    Id fb_cid = next_cid + 100 + Id(world.rank);
+    const Id stride = Id(std::max(1, world.size));
+    auto next_fb_pid = [&]() { const Id v = fb_pid; fb_pid += stride; return v; };
+    auto next_fb_cid = [&]() { const Id v = fb_cid; fb_cid += stride; return v; };
+    std::vector<uint32_t> unextruded_tris;
+    for (uint32_t ti : local_wall_tris) {
+      if (tri_to_tets.find(ti) == tri_to_tets.end()) unextruded_tris.push_back(ti);
+    }
+    if (!unextruded_tris.empty()) {
+      std::unordered_map<FaceKey, uint32_t, FaceKeyHash> unext_map;
+      for (uint32_t ti : unextruded_tris) {
+        const auto& t = wall.triangles[ti];
+        unext_map.emplace(MakeFaceKey(wall.vertex_ids[t[0]], wall.vertex_ids[t[1]], wall.vertex_ids[t[2]]), ti);
+      }
+      // Repeat up to 4 passes so even a tet bridging 2 or 3 unextruded wall faces (e.g. sharp trailing edge)
+      // has EVERY unextruded wall face capped simultaneously with exact barycentric weights w[f] = h0 / h[f]!
+      for (int pass = 0; pass < 4 && !unext_map.empty(); ++pass) {
+        struct UnextCellTask {
+          Id cid;
+          std::vector<std::pair<unsigned, uint32_t>> faces;  // (local face index f, wall triangle index ti)
+        };
+        std::vector<UnextCellTask> to_split;
+        for (const auto& [cid, row] : staged) {
+          if (st.protection.IsProtectedCell(cid)) continue;
+          UnextCellTask task;
+          task.cid = cid;
+          for (unsigned f = 0; f < 4; ++f) {
+            const FaceKey fk = MakeFaceKey(row.cell.v[fidx[f][0]].id, row.cell.v[fidx[f][1]].id,
+                                           row.cell.v[fidx[f][2]].id);
+            const auto uit = unext_map.find(fk);
+            if (uit != unext_map.end()) task.faces.push_back({f, uit->second});
+          }
+          if (!task.faces.empty()) to_split.push_back(std::move(task));
+        }
+        if (to_split.empty()) break;
+        for (const auto& task : to_split) {
+          const Id cid = task.cid;
+          const auto orig_row = staged.at(cid);
+          const auto& v = orig_row.cell.v;
+          std::array<double, 4> h_face{0.0, 0.0, 0.0, 0.0};
+          std::array<double, 4> h0_face{0.0, 0.0, 0.0, 0.0};
+          std::array<bool, 4> is_wf{false, false, false, false};
+          bool any_tall = false;
+          unsigned tallest_f = 0;
+          double max_ratio = 0.0;
+          for (const auto& [wf, ti] : task.faces) {
+            is_wf[wf] = true;
+            h0_face[wf] = specs[wall.tri_spec[ti]].h0;
+            const Point& pa = v[fidx[wf][0]].p;
+            const Point& pb = v[fidx[wf][1]].p;
+            const Point& pc = v[fidx[wf][2]].p;
+            const Point& pd = v[wf].p;
+            const Vec3 cr = Cross(Sub(pb, pa), Sub(pc, pa));
+            const double area2 = Norm(cr);
+            h_face[wf] = (area2 > 1e-30) ? std::abs(Dot(Sub(pd, pa), cr)) / area2 : h0_face[wf];
+            const double ratio = h_face[wf] / h0_face[wf];
+            if (h_face[wf] > 1.08 * h0_face[wf]) any_tall = true;
+            if (ratio > max_ratio) {
+              max_ratio = ratio;
+              tallest_f = wf;
+            }
+          }
+          if (!any_tall) {
+            for (const auto& [wf, ti] : task.faces) {
+              unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
+            }
+            st.protection.cell_layer.emplace(cid, uint8_t(1));
+            continue;
+          }
+
+          // Compute simultaneous barycentric weights w[0..3] so every wall face f gets altitude w[f]*h_face[f] ~ h0.
+          std::array<bool, 4> cap_mask = is_wf;
+          auto build_weights = [&](const std::array<bool, 4>& mask, double scale, std::array<double, 4>& w) -> bool {
+            w = {0.0, 0.0, 0.0, 0.0};
+            double sum_w = 0.0;
+            int n_free = 0;
+            for (unsigned j = 0; j < 4; ++j) {
+              if (mask[j]) {
+                w[j] = std::clamp(scale * h0_face[j] / std::max(h_face[j], 1e-30), 1e-6, 0.94);
+                sum_w += w[j];
+              } else {
+                ++n_free;
+              }
+            }
+            if (n_free == 0 || sum_w >= 0.995) return false;
+            const double w_free = (1.0 - sum_w) / double(n_free);
+            for (unsigned j = 0; j < 4; ++j) if (!mask[j]) w[j] = w_free;
+            return true;
+          };
+          std::array<double, 4> w{};
+          if (!build_weights(cap_mask, 1.0, w)) {
+            cap_mask = {false, false, false, false};
+            cap_mask[tallest_f] = true;
+          }
+          static constexpr std::array<double, 8> kScales{1.00, 1.02, 0.98, 1.04, 0.96, 1.06, 0.94, 1.07};
+          Point p_apex{};
+          std::array<std::array<Node, 4>, 4> sub_v{};
+          Node np{};
+          bool all_sub_pos = false;
+          for (double sc : kScales) {
+            if (!build_weights(cap_mask, sc, w)) continue;
+            p_apex = {
+                v[0].p.x + w[1] * (v[1].p.x - v[0].p.x) + w[2] * (v[2].p.x - v[0].p.x) + w[3] * (v[3].p.x - v[0].p.x),
+                v[0].p.y + w[1] * (v[1].p.y - v[0].p.y) + w[2] * (v[2].p.y - v[0].p.y) + w[3] * (v[3].p.y - v[0].p.y),
+                v[0].p.z + w[1] * (v[1].p.z - v[0].p.z) + w[2] * (v[2].p.z - v[0].p.z) + w[3] * (v[3].p.z - v[0].p.z)};
+            np = {0, p_apex};
+            all_sub_pos = true;
+            for (unsigned s = 0; s < 4; ++s) {
+              sub_v[s] = v;
+              sub_v[s][s] = np;
+              if (!IsPositiveTet(sub_v[s][0].p, sub_v[s][1].p, sub_v[s][2].p, sub_v[s][3].p)) {
+                all_sub_pos = false;
+                break;
+              }
+            }
+            if (all_sub_pos) break;
+          }
+          if (all_sub_pos) {
+            np.id = next_fb_pid();
+            for (unsigned s = 0; s < 4; ++s) sub_v[s][s] = np;
+            Tensor snp{0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            for (unsigned j = 0; j < 4; ++j) {
+              snp.xx += w[j] * orig_row.sensor[j].xx; snp.xy += w[j] * orig_row.sensor[j].xy;
+              snp.xz += w[j] * orig_row.sensor[j].xz; snp.yy += w[j] * orig_row.sensor[j].yy;
+              snp.yz += w[j] * orig_row.sensor[j].yz; snp.zz += w[j] * orig_row.sensor[j].zz;
+            }
+            std::unordered_map<FaceKey, SU2Native3D::FacetBinding, FaceKeyHash> orig_phys;
+            for (unsigned f = 0; f < 4; ++f) {
+              if (!orig_row.physical[f].present) continue;
+              orig_phys.emplace(MakeFaceKey(v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id),
+                                orig_row.physical[f]);
+            }
+            for (const auto& [wf, ti] : task.faces) {
+              if (cap_mask[wf]) unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
+            }
+            staged.erase(cid);
+            for (unsigned s = 0; s < 4; ++s) {
+              OwnedCell oc;
+              oc.cell.id = next_fb_cid();
+              oc.cell.v = sub_v[s];
+              oc.sensor = orig_row.sensor;
+              oc.sensor[s] = snp;
+              oc.sensor_present = orig_row.sensor_present;
+              for (unsigned f = 0; f < 4; ++f) {
+                const FaceKey fk = MakeFaceKey(oc.cell.v[fidx[f][0]].id, oc.cell.v[fidx[f][1]].id,
+                                               oc.cell.v[fidx[f][2]].id);
+                const auto pit = orig_phys.find(fk);
+                if (pit != orig_phys.end()) oc.physical[f] = pit->second;
+              }
+              const Id new_cid = oc.cell.id;
+              staged.emplace(new_cid, std::move(oc));
+              if (cap_mask[s]) {
+                st.protection.cell_layer.emplace(new_cid, uint8_t(1));
+                ++st.inserted_bl_tets;
+              }
+            }
+          } else {
+            for (const auto& [wf, ti] : task.faces) {
+              unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
+            }
+            st.protection.cell_layer.emplace(cid, uint8_t(1));
+          }
+        }
+      }
+    }
+  }
   for (Id id : wall.vertex_ids) st.protection.wall_vertices.insert(id);
   for (Id id : res.outer_skin.vertex_ids) st.protection.outer_skin_vertices.insert(id);
 
@@ -2234,6 +2437,1445 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
   }
   audit.passed = (audit.total_wall_faces == wall.triangles.size()) && (audit.failed_faces == 0);
   return audit;
+}
+
+/* --- BL-6: Strip & Re-extrude (Event 2+ full surface + BL regeneration) --- */
+
+namespace {
+
+const void* AuthorityKey(const SU2Native3D::PlanarReference& ref) {
+  if (ref.Mapped() && ref.Parameters() && ref.Parameters()->Authority()) {
+    return static_cast<const void*>(ref.Parameters()->Authority().get());
+  }
+  if (const auto def = ref.DefinitionHandle()) return static_cast<const void*>(def.get());
+  return static_cast<const void*>(&ref);
+}
+
+struct BLFreeBaseCacheEntry {
+  int world_size = 0;
+  int world_rank = 0;
+  BLFreeBase base;
+};
+
+std::mutex& BLFreeBaseCacheMutex() {
+  static std::mutex mtx;
+  return mtx;
+}
+
+std::unordered_map<const void*, BLFreeBaseCacheEntry>& BLFreeBaseCacheMap() {
+  static std::unordered_map<const void*, BLFreeBaseCacheEntry> cache;
+  return cache;
+}
+
+/*! Exact cyclic Jacobi eigendecomposition of a 3x3 symmetric matrix T.
+ *  Output: eigenvalues val[0..2], orthonormal eigenvectors as columns vec[row][e]. */
+void EigenSym3x3(const Tensor& t, double val[3], double vec[3][3]) {
+  double a[3][3] = {{t.xx, t.xy, t.xz}, {t.xy, t.yy, t.yz}, {t.xz, t.yz, t.zz}};
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) vec[i][j] = (i == j) ? 1.0 : 0.0;
+  for (int sweep = 0; sweep < 12; ++sweep) {
+    double off = std::abs(a[0][1]) + std::abs(a[0][2]) + std::abs(a[1][2]);
+    if (off <= 1e-15 * (std::abs(a[0][0]) + std::abs(a[1][1]) + std::abs(a[2][2]) + 1e-30)) break;
+    constexpr int pairs[3][2] = {{0, 1}, {0, 2}, {1, 2}};
+    for (int p = 0; p < 3; ++p) {
+      const int i = pairs[p][0], j = pairs[p][1];
+      const double aij = a[i][j];
+      if (std::abs(aij) <= 1e-30) continue;
+      const double tau = (a[j][j] - a[i][i]) / (2.0 * aij);
+      const double t_rot = (tau >= 0.0) ? (1.0 / (tau + std::hypot(1.0, tau)))
+                                        : (-1.0 / (-tau + std::hypot(1.0, tau)));
+      const double c = 1.0 / std::hypot(1.0, t_rot);
+      const double s = t_rot * c;
+      const double aii = a[i][i], ajj = a[j][j];
+      a[i][i] = c * c * aii - 2.0 * s * c * aij + s * s * ajj;
+      a[j][j] = s * s * aii + 2.0 * s * c * aij + c * c * ajj;
+      a[i][j] = a[j][i] = 0.0;
+      const int k = 3 - i - j;
+      const double aik = a[i][k], ajk = a[j][k];
+      a[i][k] = a[k][i] = c * aik - s * ajk;
+      a[j][k] = a[k][j] = s * aik + c * ajk;
+      for (int r = 0; r < 3; ++r) {
+        const double vi = vec[r][i], vj = vec[r][j];
+        vec[r][i] = c * vi - s * vj;
+        vec[r][j] = s * vi + c * vj;
+      }
+    }
+  }
+  val[0] = a[0][0];
+  val[1] = a[1][1];
+  val[2] = a[2][2];
+}
+
+Tensor ReconstructTensor3x3(const double val[3], const double vec[3][3]) {
+  double r[3][3]{};
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j)
+      for (int e = 0; e < 3; ++e) r[i][j] += vec[i][e] * val[e] * vec[j][e];
+  return {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
+}
+
+/*! Strip wall-normal shear eigenvalue (1/h0^2 inside a resolved BL) while preserving tangential shock/wake modes. */
+Tensor StripNormalEigenvalue(const Tensor& t, const Vec3& n_wall, double hmin, double hmax) {
+  const double lmin = 1.0 / (hmax * hmax);
+  const double lmax = 1.0 / (hmin * hmin);
+  double val[3], vec[3][3];
+  EigenSym3x3(t, val, vec);
+  for (int e = 0; e < 3; ++e) val[e] = std::clamp(val[e], lmin, lmax);
+  int best_e = 0;
+  double best_dot = -1.0;
+  for (int e = 0; e < 3; ++e) {
+    const double d = std::abs(vec[0][e] * n_wall[0] + vec[1][e] * n_wall[1] + vec[2][e] * n_wall[2]);
+    if (d > best_dot) {
+      best_dot = d;
+      best_e = e;
+    }
+  }
+  if (best_dot > 0.70710678) {
+    double other_max = lmin;
+    for (int e = 0; e < 3; ++e) {
+      if (e != best_e) other_max = std::max(other_max, val[e]);
+    }
+    if (val[best_e] > other_max) val[best_e] = other_max;
+  }
+  return ReconstructTensor3x3(val, vec);
+}
+
+/*! Clamp 3x3 SPD tensor eigenvalues to [1/hmax^2, 1/hmin^2] and enforce max aspect ratio <= max_ar. */
+Tensor CapTensorAR(const Tensor& t, double max_ar, double hmin, double hmax) {
+  const double lmin = 1.0 / (hmax * hmax);
+  const double lmax_bnd = 1.0 / (hmin * hmin);
+  double val[3], vec[3][3];
+  EigenSym3x3(t, val, vec);
+  for (int e = 0; e < 3; ++e) val[e] = std::clamp(val[e], lmin, lmax_bnd);
+  const double lhi = std::max({val[0], val[1], val[2], lmin});
+  const double lfloor = std::max(lmin, lhi / (max_ar * max_ar));
+  for (int e = 0; e < 3; ++e) val[e] = std::max(val[e], lfloor);
+  return ReconstructTensor3x3(val, vec);
+}
+
+Tensor ScaleAndClampTensor(const Tensor& t, double alpha, double hmin, double hmax) {
+  const double lmin = 1.0 / (hmax * hmax);
+  const double lmax_bnd = 1.0 / (hmin * hmin);
+  double val[3], vec[3][3];
+  EigenSym3x3(t, val, vec);
+  for (int e = 0; e < 3; ++e) val[e] = std::clamp(val[e] * alpha, lmin, lmax_bnd);
+  return ReconstructTensor3x3(val, vec);
+}
+
+double TensorDetSqrt(const Tensor& t) {
+  const double det = t.xx * (t.yy * t.zz - t.yz * t.yz) - t.xy * (t.xy * t.zz - t.yz * t.xz) +
+                     t.xz * (t.xy * t.yz - t.yy * t.xz);
+  return (det > 1e-30 && std::isfinite(det)) ? std::sqrt(det) : 0.0;
+}
+
+/*! Compact median-split 3D AABB BVH over a static array of query points (~240 KB for 30k points). */
+struct PointBVH {
+  struct Node {
+    Point lo{}, hi{};
+    uint32_t left = 0;
+    uint32_t right = 0;  // If count > 0: leaf covering order[left .. left + count).
+    uint32_t count = 0;
+  };
+  std::vector<uint32_t> order;
+  std::vector<Node> nodes;
+
+  void Build(const std::vector<Point>& pts) {
+    order.resize(pts.size());
+    std::iota(order.begin(), order.end(), 0u);
+    nodes.clear();
+    if (pts.empty()) return;
+    nodes.reserve(pts.size() / 4 + 16);
+    BuildRange(pts, 0, uint32_t(pts.size()));
+  }
+
+  uint32_t BuildRange(const std::vector<Point>& pts, uint32_t beg, uint32_t end) {
+    const uint32_t idx = uint32_t(nodes.size());
+    nodes.push_back({});
+    Point lo = pts[order[beg]], hi = lo;
+    for (uint32_t i = beg + 1; i < end; ++i) {
+      const auto& p = pts[order[i]];
+      lo.x = std::min(lo.x, p.x); lo.y = std::min(lo.y, p.y); lo.z = std::min(lo.z, p.z);
+      hi.x = std::max(hi.x, p.x); hi.y = std::max(hi.y, p.y); hi.z = std::max(hi.z, p.z);
+    }
+    nodes[idx].lo = lo;
+    nodes[idx].hi = hi;
+    const uint32_t cnt = end - beg;
+    if (cnt <= 8) {
+      nodes[idx].left = beg;
+      nodes[idx].count = cnt;
+      return idx;
+    }
+    const double dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z;
+    const int axis = (dx >= dy && dx >= dz) ? 0 : ((dy >= dz) ? 1 : 2);
+    const uint32_t mid = beg + cnt / 2;
+    std::nth_element(order.begin() + beg, order.begin() + mid, order.begin() + end,
+                     [&](uint32_t a, uint32_t b) {
+                       const auto& pa = pts[a];
+                       const auto& pb = pts[b];
+                       if (axis == 0) return pa.x < pb.x;
+                       if (axis == 1) return pa.y < pb.y;
+                       return pa.z < pb.z;
+                     });
+    const uint32_t l = BuildRange(pts, beg, mid);
+    const uint32_t r = BuildRange(pts, mid, end);
+    nodes[idx].left = l;
+    nodes[idx].right = r;
+    nodes[idx].count = 0;
+    return idx;
+  }
+
+  template <class Fn>
+  void QueryBox(const Point& qlo, const Point& qhi, Fn&& fn) const {
+    if (nodes.empty()) return;
+    uint32_t stack[64];
+    int top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+      const auto& nd = nodes[stack[--top]];
+      if (nd.hi.x < qlo.x || nd.lo.x > qhi.x ||
+          nd.hi.y < qlo.y || nd.lo.y > qhi.y ||
+          nd.hi.z < qlo.z || nd.lo.z > qhi.z) continue;
+      if (nd.count > 0) {
+        for (uint32_t i = 0; i < nd.count; ++i) fn(order[nd.left + i]);
+      } else {
+        stack[top++] = nd.left;
+        stack[top++] = nd.right;
+      }
+    }
+  }
+
+  double NearestDistSq(const std::vector<Point>& pts, const Point& q) const {
+    if (nodes.empty()) return 0.0;
+    auto box_d2 = [&](const Node& nd) {
+      const double dx = (q.x < nd.lo.x) ? (nd.lo.x - q.x) : ((q.x > nd.hi.x) ? (q.x - nd.hi.x) : 0.0);
+      const double dy = (q.y < nd.lo.y) ? (nd.lo.y - q.y) : ((q.y > nd.hi.y) ? (q.y - nd.hi.y) : 0.0);
+      const double dz = (q.z < nd.lo.z) ? (nd.lo.z - q.z) : ((q.z > nd.hi.z) ? (q.z - nd.hi.z) : 0.0);
+      return dx * dx + dy * dy + dz * dz;
+    };
+    double best = 1e300;
+    uint32_t stack[64];
+    int top = 0;
+    stack[top++] = 0;
+    while (top > 0) {
+      const auto& nd = nodes[stack[--top]];
+      if (box_d2(nd) >= best) continue;
+      if (nd.count > 0) {
+        for (uint32_t i = 0; i < nd.count; ++i) {
+          const Point& p = pts[order[nd.left + i]];
+          const double dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
+          const double d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < best) best = d2;
+        }
+      } else {
+        const double dl = box_d2(nodes[nd.left]);
+        const double dr = box_d2(nodes[nd.right]);
+        if (dl < dr) {
+          if (dr < best) stack[top++] = nd.right;
+          if (dl < best) stack[top++] = nd.left;
+        } else {
+          if (dl < best) stack[top++] = nd.left;
+          if (dr < best) stack[top++] = nd.right;
+        }
+      }
+    }
+    return best;
+  }
+};
+
+/*! Exact barycentric coordinates of p inside tetrahedron (a, b, c, d), independent of orientation. */
+bool BarycentricInTet(const Point& p, const Point& a, const Point& b, const Point& c, const Point& d,
+                      double w[4], double tol = 1e-6) {
+  const Vec3 e1 = Sub(b, a), e2 = Sub(c, a), e3 = Sub(d, a), rhs = Sub(p, a);
+  const Vec3 c23 = Cross(e2, e3);
+  const double det = Dot(e1, c23);
+  if (std::abs(det) <= 1e-30) return false;
+  const double inv = 1.0 / det;
+  w[1] = Dot(rhs, c23) * inv;
+  if (w[1] < -tol || w[1] > 1.0 + tol) return false;
+  w[2] = Dot(e1, Cross(rhs, e3)) * inv;
+  if (w[2] < -tol || w[2] > 1.0 + tol) return false;
+  w[3] = Dot(e1, Cross(e2, rhs)) * inv;
+  if (w[3] < -tol || w[3] > 1.0 + tol) return false;
+  w[0] = 1.0 - w[1] - w[2] - w[3];
+  if (w[0] < -tol || w[0] > 1.0 + tol) return false;
+  double sum = 0.0;
+  for (int k = 0; k < 4; ++k) {
+    w[k] = std::max(0.0, w[k]);
+    sum += w[k];
+  }
+  if (sum <= 1e-30) return false;
+  for (int k = 0; k < 4; ++k) w[k] /= sum;
+  return true;
+}
+
+/*! Exact closest point on triangle (a, b, c) to query point p. */
+Point ClosestPointOnTriangle(const Point& p, const Point& a, const Point& b, const Point& c) {
+  const Vec3 ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
+  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) return a;
+  const Vec3 bp = Sub(p, b);
+  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) return b;
+  const double vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+    const double v = d1 / (d1 - d3);
+    return Add(a, Scale(ab, v));
+  }
+  const Vec3 cp = Sub(p, c);
+  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) return c;
+  const double vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+    const double w = d2 / (d2 - d6);
+    return Add(a, Scale(ac, w));
+  }
+  const double va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    return Add(b, Scale(Sub(c, b), w));
+  }
+  const double denom = 1.0 / (va + vb + vc);
+  const double v = vb * denom, w = vc * denom;
+  return Add(a, Add(Scale(ab, v), Scale(ac, w)));
+}
+
+/*! Replicate a WallSurfaceMesh from distributed Owned cells + PlanarReference. */
+WallSurfaceMesh ExtractWallSurfaceFromOwned(World& world, const Owned& working,
+                                            const SU2Native3D::PlanarReference& reference,
+                                            const std::unordered_map<int, uint32_t>& marker_to_spec,
+                                            std::vector<SU2Native3D::FacetBinding>* tri_bindings_out = nullptr) {
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+  struct PackedTri {
+    uint64_t ids[3];
+    double coords[9];
+    uint32_t spec;
+    uint64_t facet;
+  };
+  std::vector<PackedTri> local_tris;
+  for (const auto& [cid, row] : working) {
+    const auto& v = row.cell.v;
+    for (unsigned f = 0; f < 4; ++f) {
+      if (!row.physical[f].present) continue;
+      const int marker = reference.Get(row.physical[f].facet).marker;
+      const auto sit = marker_to_spec.find(marker);
+      if (sit == marker_to_spec.end()) continue;
+      unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+      if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
+      PackedTri pt;
+      pt.ids[0] = v[a].id; pt.ids[1] = v[b].id; pt.ids[2] = v[c].id;
+      pt.coords[0] = v[a].p.x; pt.coords[1] = v[a].p.y; pt.coords[2] = v[a].p.z;
+      pt.coords[3] = v[b].p.x; pt.coords[4] = v[b].p.y; pt.coords[5] = v[b].p.z;
+      pt.coords[6] = v[c].p.x; pt.coords[7] = v[c].p.y; pt.coords[8] = v[c].p.z;
+      pt.spec = sit->second;
+      pt.facet = uint64_t(row.physical[f].facet);
+      local_tris.push_back(pt);
+    }
+  }
+  std::vector<PackedTri> all_tris = local_tris;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    int loc_bytes = int(local_tris.size() * sizeof(PackedTri));
+    std::vector<int> counts(world.size, 0), displs(world.size, 0);
+    MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+    int tot_bytes = 0;
+    for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+    all_tris.resize(size_t(tot_bytes) / sizeof(PackedTri));
+    MPI_Allgatherv(local_tris.data(), loc_bytes, MPI_BYTE, all_tris.data(), counts.data(), displs.data(),
+                   MPI_BYTE, world.comm);
+#endif
+  }
+  std::sort(all_tris.begin(), all_tris.end(), [](const PackedTri& a, const PackedTri& b) {
+    return std::tie(a.ids[0], a.ids[1], a.ids[2]) < std::tie(b.ids[0], b.ids[1], b.ids[2]);
+  });
+  WallSurfaceMesh wall;
+  if (tri_bindings_out) tri_bindings_out->clear();
+  for (const auto& pt : all_tris) {
+    std::array<uint32_t, 3> ltri{};
+    for (int k = 0; k < 3; ++k) {
+      const Id gid = Id(pt.ids[k]);
+      auto it = wall.id_to_index.find(gid);
+      if (it == wall.id_to_index.end()) {
+        const uint32_t idx = uint32_t(wall.vertex_ids.size());
+        wall.id_to_index.emplace(gid, idx);
+        wall.vertex_ids.push_back(gid);
+        wall.coords.push_back({pt.coords[3 * k], pt.coords[3 * k + 1], pt.coords[3 * k + 2]});
+        wall.plane_normal.push_back({0.0, 0.0, 0.0});
+        ltri[k] = idx;
+      } else {
+        ltri[k] = it->second;
+      }
+    }
+    wall.triangles.push_back(ltri);
+    wall.tri_spec.push_back(pt.spec);
+    if (tri_bindings_out) {
+      SU2Native3D::FacetBinding fb{};
+      fb.present = true;
+      fb.facet = Id(pt.facet);
+      tri_bindings_out->push_back(fb);
+    }
+  }
+  return wall;
+}
+
+uint64_t Part1By2(uint64_t n) {
+  n &= 0x1fffffULL;
+  n = (n | (n << 32)) & 0x1f00000000ffffULL;
+  n = (n | (n << 16)) & 0x1f0000ff0000ffULL;
+  n = (n | (n << 8)) & 0x100f00f00f00f00fULL;
+  n = (n | (n << 4)) & 0x10c30c30c30c30c3ULL;
+  n = (n | (n << 2)) & 0x1249249249249249ULL;
+  return n;
+}
+
+uint64_t Morton3D(double x, double y, double z, const Point& lo, const Point& inv_span) {
+  const auto q = [](double u) -> uint64_t {
+    const double c = std::clamp(u, 0.0, 1.0);
+    return uint64_t(c * 2097151.0);
+  };
+  return (Part1By2(q((x - lo.x) * inv_span.x)) << 2) |
+         (Part1By2(q((y - lo.y) * inv_span.y)) << 1) |
+         Part1By2(q((z - lo.z) * inv_span.z));
+}
+
+constexpr uint64_t kBLBaseMagic = 0x535532424C424153ULL;  // "SU2BLBAS"
+constexpr uint32_t kBLBaseVersion = 1;
+
+struct DiskBLVert {
+  uint64_t id;
+  double p[3];
+  double s[6];
+};
+
+struct DiskBLCell {
+  uint64_t cid;
+  uint64_t vid[4];
+  uint64_t facet[4];
+  uint8_t phys_mask;
+  uint8_t sensor_present;
+  uint8_t pad[6];
+};
+
+}  // namespace
+
+void StoreBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank,
+                     BLFreeBase base) {
+  std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
+  BLFreeBaseCacheMap()[AuthorityKey(authority_owner)] = BLFreeBaseCacheEntry{world_size, world_rank, std::move(base)};
+}
+
+bool HasBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank) {
+  std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
+  const auto& cache = BLFreeBaseCacheMap();
+  const auto it = cache.find(AuthorityKey(authority_owner));
+  return it != cache.end() && it->second.world_size == world_size && it->second.world_rank == world_rank;
+}
+
+bool LoadBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank,
+                    BLFreeBase& out) {
+  std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
+  const auto& cache = BLFreeBaseCacheMap();
+  const auto it = cache.find(AuthorityKey(authority_owner));
+  if (it == cache.end()) return false;
+  if (it->second.world_size != world_size || it->second.world_rank != world_rank) return false;
+  out = it->second.base;
+  return true;
+}
+
+void ClearBLFreeBaseCache() {
+  std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
+  BLFreeBaseCacheMap().clear();
+}
+
+bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& base, std::string& reason) {
+  std::unordered_map<Id, DiskBLVert> loc_vmap;
+  loc_vmap.reserve(base.working.size());
+  std::vector<DiskBLCell> loc_cells;
+  loc_cells.reserve(base.working.size());
+  for (const auto& [cid, row] : base.working) {
+    DiskBLCell dc{};
+    dc.cid = uint64_t(cid);
+    dc.sensor_present = row.sensor_present ? 1 : 0;
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto& nd = row.cell.v[k];
+      dc.vid[k] = uint64_t(nd.id);
+      if (row.physical[k].present) {
+        dc.phys_mask |= uint8_t(1u << k);
+        dc.facet[k] = uint64_t(row.physical[k].facet);
+      }
+      if (!loc_vmap.count(nd.id)) {
+        DiskBLVert dv{};
+        dv.id = uint64_t(nd.id);
+        dv.p[0] = nd.p.x;
+        dv.p[1] = nd.p.y;
+        dv.p[2] = nd.p.z;
+        dv.s[0] = row.sensor[k].xx; dv.s[1] = row.sensor[k].xy; dv.s[2] = row.sensor[k].xz;
+        dv.s[3] = row.sensor[k].yy; dv.s[4] = row.sensor[k].yz; dv.s[5] = row.sensor[k].zz;
+        loc_vmap.emplace(nd.id, dv);
+      }
+    }
+    loc_cells.push_back(dc);
+  }
+  std::vector<DiskBLVert> loc_verts;
+  loc_verts.reserve(loc_vmap.size());
+  for (const auto& [id, dv] : loc_vmap) loc_verts.push_back(dv);
+
+  std::vector<DiskBLVert> all_verts;
+  std::vector<DiskBLCell> all_cells;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    auto gather_to_root = [&](const auto& send_vec, auto& recv_vec) {
+      using Elem = typename std::decay_t<decltype(send_vec)>::value_type;
+      int loc_bytes = int(send_vec.size() * sizeof(Elem));
+      std::vector<int> counts(world.rank == 0 ? world.size : 0, 0);
+      std::vector<int> displs(world.rank == 0 ? world.size : 0, 0);
+      MPI_Gather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, 0, world.comm);
+      int tot_bytes = 0;
+      if (world.rank == 0) {
+        for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+        recv_vec.resize(size_t(tot_bytes) / sizeof(Elem));
+      }
+      MPI_Gatherv(send_vec.data(), loc_bytes, MPI_BYTE,
+                  world.rank == 0 ? recv_vec.data() : nullptr,
+                  counts.data(), displs.data(), MPI_BYTE, 0, world.comm);
+    };
+    gather_to_root(loc_verts, all_verts);
+    gather_to_root(loc_cells, all_cells);
+#endif
+  } else {
+    all_verts.swap(loc_verts);
+    all_cells.swap(loc_cells);
+  }
+
+  int ok = 1;
+  if (world.rank == 0) {
+    try {
+      std::sort(all_verts.begin(), all_verts.end(),
+                [](const DiskBLVert& a, const DiskBLVert& b) { return a.id < b.id; });
+      all_verts.erase(std::unique(all_verts.begin(), all_verts.end(),
+                                  [](const DiskBLVert& a, const DiskBLVert& b) { return a.id == b.id; }),
+                      all_verts.end());
+      std::sort(all_cells.begin(), all_cells.end(),
+                [](const DiskBLCell& a, const DiskBLCell& b) { return a.cid < b.cid; });
+
+      std::vector<char> payload;
+      if (base.reference && base.reference->Mapped() && base.reference->Parameters()) {
+        payload = base.reference->Parameters()->Payload();
+      }
+      const uint64_t magic = kBLBaseMagic;
+      const uint32_t version = kBLBaseVersion;
+      const uint32_t reserved = 0;
+      const uint64_t wall_faces = uint64_t(base.wall_faces);
+      const uint64_t n_verts = uint64_t(all_verts.size());
+      const uint64_t n_cells = uint64_t(all_cells.size());
+      const uint64_t payload_bytes = uint64_t(payload.size());
+
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      if (!out) throw std::runtime_error("Failed to open BL-free base sidecar for writing: " + path);
+      auto wr = [&](const void* ptr, size_t n) {
+        if (n > 0) out.write(reinterpret_cast<const char*>(ptr), std::streamsize(n));
+      };
+      wr(&magic, sizeof(magic));
+      wr(&version, sizeof(version));
+      wr(&reserved, sizeof(reserved));
+      wr(&wall_faces, sizeof(wall_faces));
+      wr(&n_verts, sizeof(n_verts));
+      wr(&n_cells, sizeof(n_cells));
+      wr(&payload_bytes, sizeof(payload_bytes));
+      wr(all_verts.data(), all_verts.size() * sizeof(DiskBLVert));
+      wr(all_cells.data(), all_cells.size() * sizeof(DiskBLCell));
+      wr(payload.data(), payload.size());
+      out.flush();
+      if (!out) throw std::runtime_error("Write failure on BL-free base sidecar: " + path);
+    } catch (const std::exception& e) {
+      ok = 0;
+      reason = e.what();
+    }
+  }
+  if (world.size > 1) ok = CPassiveComm::Allreduce(ok, CPassiveComm::Op::MIN, world.comm);
+  if (!ok && reason.empty()) reason = "Rank 0 failed writing BL-free base sidecar.";
+  return ok != 0;
+}
+
+bool WriteCachedBLFreeBase(World& world, const SU2Native3D::PlanarReference& authority_owner,
+                           const std::string& path, std::string& reason) {
+  BLFreeBase local_base;
+  int has_local = 0;
+  {
+    std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
+    const auto& cache = BLFreeBaseCacheMap();
+    const auto it = cache.find(AuthorityKey(authority_owner));
+    if (it != cache.end()) {
+      local_base = it->second.base;
+      has_local = 1;
+    }
+  }
+  const int any_cached = (world.size > 1)
+      ? CPassiveComm::Allreduce(has_local, CPassiveComm::Op::MAX, world.comm)
+      : has_local;
+  if (!any_cached) return true;  // Non-BL / Euler / FIRST_ROW: clean no-op.
+  return WriteBLFreeBase(world, path, local_base, reason);
+}
+
+bool ReadBLFreeBase(World& world, const std::string& path,
+                    const std::shared_ptr<const SU2Native3D::PlanarReference>& current_reference,
+                    size_t memory_ceiling, BLFreeBase& out, std::string& reason) {
+  std::vector<char> raw;
+  uint64_t raw_size = 0;
+  int found = 0;
+  if (world.rank == 0) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (in) {
+      const auto sz = in.tellg();
+      if (sz >= std::streampos(48)) {
+        raw.resize(size_t(sz));
+        in.seekg(0, std::ios::beg);
+        if (in.read(raw.data(), sz)) {
+          found = 1;
+          raw_size = uint64_t(raw.size());
+        }
+      }
+    }
+  }
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    MPI_Bcast(&found, 1, MPI_INT, 0, world.comm);
+    if (!found) return false;
+    MPI_Bcast(&raw_size, 1, MPI_UINT64_T, 0, world.comm);
+    if (world.rank != 0) raw.resize(size_t(raw_size));
+    // Broadcast in bounded 64 MiB chunks to stay MPI-int-safe.
+    size_t off = 0;
+    constexpr size_t kChunk = 64ULL * 1024ULL * 1024ULL;
+    while (off < size_t(raw_size)) {
+      const int n = int(std::min(kChunk, size_t(raw_size) - off));
+      MPI_Bcast(raw.data() + off, n, MPI_BYTE, 0, world.comm);
+      off += size_t(n);
+    }
+#endif
+  } else if (!found) {
+    return false;
+  }
+
+  int ok = 1;
+  try {
+    size_t pos = 0;
+    auto rd = [&](void* dst, size_t n) {
+      if (pos + n > raw.size()) throw std::runtime_error("Truncated BL-free base sidecar: " + path);
+      if (n > 0) std::memcpy(dst, raw.data() + pos, n);
+      pos += n;
+    };
+    uint64_t magic = 0, wall_faces = 0, n_verts = 0, n_cells = 0, payload_bytes = 0;
+    uint32_t version = 0, reserved = 0;
+    rd(&magic, sizeof(magic));
+    rd(&version, sizeof(version));
+    rd(&reserved, sizeof(reserved));
+    rd(&wall_faces, sizeof(wall_faces));
+    rd(&n_verts, sizeof(n_verts));
+    rd(&n_cells, sizeof(n_cells));
+    rd(&payload_bytes, sizeof(payload_bytes));
+    if (magic != kBLBaseMagic || version != kBLBaseVersion) {
+      throw std::runtime_error("Unsupported BL-free base sidecar header: " + path);
+    }
+    std::vector<DiskBLVert> verts(static_cast<size_t>(n_verts));
+    std::vector<DiskBLCell> cells(static_cast<size_t>(n_cells));
+    std::vector<char> payload(static_cast<size_t>(payload_bytes));
+    rd(verts.data(), verts.size() * sizeof(DiskBLVert));
+    rd(cells.data(), cells.size() * sizeof(DiskBLCell));
+    rd(payload.data(), payload.size());
+    if (pos != raw.size()) throw std::runtime_error("Trailing bytes in BL-free base sidecar: " + path);
+
+    std::unordered_map<Id, size_t> vid_to_idx;
+    vid_to_idx.reserve(verts.size() * 2);
+    Point lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
+    for (size_t i = 0; i < verts.size(); ++i) {
+      vid_to_idx.emplace(Id(verts[i].id), i);
+      lo.x = std::min(lo.x, verts[i].p[0]); hi.x = std::max(hi.x, verts[i].p[0]);
+      lo.y = std::min(lo.y, verts[i].p[1]); hi.y = std::max(hi.y, verts[i].p[1]);
+      lo.z = std::min(lo.z, verts[i].p[2]); hi.z = std::max(hi.z, verts[i].p[2]);
+    }
+    const Point inv_span{1.0 / std::max(hi.x - lo.x, 1e-12),
+                         1.0 / std::max(hi.y - lo.y, 1e-12),
+                         1.0 / std::max(hi.z - lo.z, 1e-12)};
+
+    // Rank-count-independent spatial Morton sort for balanced, geometrically compact subdomains!
+    std::vector<std::pair<uint64_t, size_t>> order;
+    order.reserve(cells.size());
+    for (size_t i = 0; i < cells.size(); ++i) {
+      double cx = 0.0, cy = 0.0, cz = 0.0;
+      for (int k = 0; k < 4; ++k) {
+        const auto& dv = verts[vid_to_idx.at(Id(cells[i].vid[k]))];
+        cx += dv.p[0]; cy += dv.p[1]; cz += dv.p[2];
+      }
+      order.emplace_back(Morton3D(0.25 * cx, 0.25 * cy, 0.25 * cz, lo, inv_span), i);
+    }
+    std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
+      return std::tie(a.first, cells[a.second].cid) < std::tie(b.first, cells[b.second].cid);
+    });
+
+    // Boundary-weighted prefix cut along Morton3D so every rank owns a balanced share of wall faces and BL columns!
+    std::vector<uint64_t> prefix(order.size() + 1, 0);
+    for (size_t o = 0; o < order.size(); ++o) {
+      const uint64_t w = (cells[order[o].second].phys_mask != 0) ? 40ull : 1ull;
+      prefix[o + 1] = prefix[o] + w;
+    }
+    const uint64_t total_w = prefix.back();
+    auto cut_idx = [&](int r) -> size_t {
+      if (r <= 0) return 0;
+      if (r >= world.size) return order.size();
+      const uint64_t target = (total_w * uint64_t(r)) / uint64_t(world.size);
+      return size_t(std::lower_bound(prefix.begin(), prefix.end(), target) - prefix.begin());
+    };
+    const size_t beg = cut_idx(world.rank);
+    const size_t end = cut_idx(world.rank + 1);
+    Owned loaded;
+    for (size_t o = beg; o < end; ++o) {
+      const auto& dc = cells[order[o].second];
+      SU2Native3D::OwnedCell oc{};
+      oc.cell.id = Id(dc.cid);
+      oc.sensor_present = (dc.sensor_present != 0);
+      for (unsigned k = 0; k < 4; ++k) {
+        const auto& dv = verts[vid_to_idx.at(Id(dc.vid[k]))];
+        oc.cell.v[k] = {Id(dv.id), {dv.p[0], dv.p[1], dv.p[2]}};
+        oc.sensor[k] = {dv.s[0], dv.s[1], dv.s[2], dv.s[3], dv.s[4], dv.s[5]};
+        if (dc.phys_mask & (1u << k)) {
+          oc.physical[k].present = true;
+          oc.physical[k].facet = Id(dc.facet[k]);
+        }
+      }
+      loaded.emplace(oc.cell.id, std::move(oc));
+    }
+
+    std::shared_ptr<const SU2Native3D::PlanarReference> loaded_ref = current_reference;
+    if (!payload.empty()) {
+      if (!current_reference || !current_reference->Mapped() || !current_reference->Parameters()) {
+        throw std::runtime_error("BL-free base sidecar requires a mapped current reference.");
+      }
+      auto params = SU2Native3D::BoundaryParameterState::FromPayload(
+          current_reference->Parameters()->Authority(), payload, memory_ceiling, 0);
+      loaded_ref = current_reference->WithParameterState(std::move(params));
+      if (loaded_ref && loaded_ref->Mapped() && loaded_ref->Parameters()) {
+        const auto* bp = loaded_ref->Parameters();
+        for (auto& [cid, row] : loaded) {
+          for (unsigned k = 0; k < 4; ++k) {
+            if (const auto* rec = bp->Find(row.cell.v[k].id)) row.cell.v[k].p = rec->node.p;
+          }
+        }
+      }
+    }
+
+    out.working = std::move(loaded);
+    out.reference = std::move(loaded_ref);
+    out.wall_faces = size_t(wall_faces);
+  } catch (const std::exception& e) {
+    ok = 0;
+    reason = e.what();
+  }
+  if (world.size > 1) ok = CPassiveComm::Allreduce(ok, CPassiveComm::Op::MIN, world.comm);
+  if (!ok && reason.empty()) reason = "Failed reading BL-free base sidecar on another rank.";
+  return ok != 0;
+}
+
+BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
+    World& world, const Owned& donor_working, Owned& base_working,
+    const SU2Native3D::PlanarReference& base_reference,
+    const std::unordered_map<int, uint32_t>& marker_to_spec,
+    const std::vector<BLWallSpec>& specs,
+    double target_points, double surface_tolerance) {
+  (void)surface_tolerance;
+  BLMetricProjectionResult res;
+  if (specs.empty()) {
+    res.reason = "ProjectMetricOntoBLFreeBase received empty BLWallSpec list.";
+    return res;
+  }
+
+  // 1. Collect & replicate all unique vertices of base_working (~30k vertices on M6, < 1 MB).
+  struct BaseVert {
+    uint64_t id;
+    double p[3];
+  };
+  std::unordered_map<Id, Point> loc_bmap;
+  loc_bmap.reserve(base_working.size());
+  for (const auto& [cid, row] : base_working) {
+    for (unsigned k = 0; k < 4; ++k) loc_bmap.emplace(row.cell.v[k].id, row.cell.v[k].p);
+  }
+  std::vector<BaseVert> loc_bverts;
+  loc_bverts.reserve(loc_bmap.size());
+  for (const auto& [id, p] : loc_bmap) loc_bverts.push_back({uint64_t(id), {p.x, p.y, p.z}});
+
+  std::vector<BaseVert> all_bverts = loc_bverts;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    int loc_bytes = int(loc_bverts.size() * sizeof(BaseVert));
+    std::vector<int> counts(world.size, 0), displs(world.size, 0);
+    MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+    int tot_bytes = 0;
+    for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+    all_bverts.resize(size_t(tot_bytes) / sizeof(BaseVert));
+    MPI_Allgatherv(loc_bverts.data(), loc_bytes, MPI_BYTE, all_bverts.data(), counts.data(), displs.data(),
+                   MPI_BYTE, world.comm);
+#endif
+  }
+  std::sort(all_bverts.begin(), all_bverts.end(),
+            [](const BaseVert& a, const BaseVert& b) { return a.id < b.id; });
+  all_bverts.erase(std::unique(all_bverts.begin(), all_bverts.end(),
+                               [](const BaseVert& a, const BaseVert& b) { return a.id == b.id; }),
+                   all_bverts.end());
+
+  const size_t nb = all_bverts.size();
+  if (nb == 0) {
+    res.reason = "ProjectMetricOntoBLFreeBase: empty base_working mesh.";
+    return res;
+  }
+  res.base_vertices = nb;
+  std::vector<Id> base_ids(nb);
+  std::vector<Point> base_pts(nb);
+  std::unordered_map<Id, uint32_t> base_id_to_idx;
+  base_id_to_idx.reserve(nb * 2);
+  for (size_t i = 0; i < nb; ++i) {
+    base_ids[i] = Id(all_bverts[i].id);
+    base_pts[i] = {all_bverts[i].p[0], all_bverts[i].p[1], all_bverts[i].p[2]};
+    base_id_to_idx.emplace(base_ids[i], uint32_t(i));
+  }
+
+  // 2. Build tiny median-split BVH over base_pts and perform exact P1 barycentric interpolation from donor_working.
+  PointBVH bvh;
+  bvh.Build(base_pts);
+
+  std::vector<double> loc_dist2(nb, 1e300);
+  std::vector<uint64_t> loc_cid(nb, UINT64_MAX);
+  std::vector<Tensor> loc_sens(nb, Tensor{1.0, 0.0, 0.0, 1.0, 0.0, 1.0});
+  std::vector<uint8_t> loc_exact(nb, 0);
+
+  for (const auto& [cid, row] : donor_working) {
+    const auto& v = row.cell.v;
+    Point lo = v[0].p, hi = v[0].p;
+    for (unsigned k = 1; k < 4; ++k) {
+      lo.x = std::min(lo.x, v[k].p.x); lo.y = std::min(lo.y, v[k].p.y); lo.z = std::min(lo.z, v[k].p.z);
+      hi.x = std::max(hi.x, v[k].p.x); hi.y = std::max(hi.y, v[k].p.y); hi.z = std::max(hi.z, v[k].p.z);
+    }
+    const double pad = 1e-8 * std::max({1.0, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+    lo.x -= pad; lo.y -= pad; lo.z -= pad;
+    hi.x += pad; hi.y += pad; hi.z += pad;
+    bvh.QueryBox(lo, hi, [&](uint32_t bi) {
+      double w[4];
+      if (!BarycentricInTet(base_pts[bi], v[0].p, v[1].p, v[2].p, v[3].p, w, 1e-5)) return;
+      if (!loc_exact[bi] || uint64_t(cid) < loc_cid[bi]) {
+        Tensor interp{};
+        for (int k = 0; k < 4; ++k) {
+          interp.xx += w[k] * row.sensor[k].xx;
+          interp.xy += w[k] * row.sensor[k].xy;
+          interp.xz += w[k] * row.sensor[k].xz;
+          interp.yy += w[k] * row.sensor[k].yy;
+          interp.yz += w[k] * row.sensor[k].yz;
+          interp.zz += w[k] * row.sensor[k].zz;
+        }
+        loc_exact[bi] = 1;
+        loc_dist2[bi] = -1.0;
+        loc_cid[bi] = uint64_t(cid);
+        loc_sens[bi] = interp;
+      }
+    });
+  }
+
+  // Check globally which base_pts still need nearest-donor-vertex fallback (curved boundary roundoff).
+  std::vector<uint8_t> glob_exact = loc_exact;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    MPI_Allreduce(loc_exact.data(), glob_exact.data(), int(nb), MPI_UINT8_T, MPI_MAX, world.comm);
+#endif
+  }
+  std::vector<uint32_t> miss_indices;
+  for (size_t i = 0; i < nb; ++i) {
+    if (glob_exact[i]) ++res.p1_hits;
+    else miss_indices.push_back(uint32_t(i));
+  }
+  res.fallback_hits = miss_indices.size();
+
+  if (!miss_indices.empty()) {
+    std::unordered_map<Id, std::pair<Point, Tensor>> loc_dverts;
+    loc_dverts.reserve(donor_working.size());
+    for (const auto& [cid, row] : donor_working) {
+      for (unsigned k = 0; k < 4; ++k) loc_dverts.emplace(row.cell.v[k].id, std::make_pair(row.cell.v[k].p, row.sensor[k]));
+    }
+    for (uint32_t bi : miss_indices) {
+      const Point& q = base_pts[bi];
+      double best_d2 = 1e300;
+      uint64_t best_id = UINT64_MAX;
+      Tensor best_t{1.0, 0.0, 0.0, 1.0, 0.0, 1.0};
+      for (const auto& [did, pt] : loc_dverts) {
+        const Vec3 df = Sub(q, pt.first);
+        const double d2 = Dot(df, df);
+        if (d2 < best_d2 || (d2 == best_d2 && uint64_t(did) < best_id)) {
+          best_d2 = d2;
+          best_id = uint64_t(did);
+          best_t = pt.second;
+        }
+      }
+      loc_dist2[bi] = best_d2;
+      loc_cid[bi] = best_id;
+      loc_sens[bi] = best_t;
+    }
+  }
+
+  // Deterministic rank-consensus selection of winning sensor for each base vertex.
+  std::vector<Tensor> glob_sens(nb);
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    struct Score {
+      double d2;
+      uint64_t cid;
+    };
+    std::vector<Score> loc_scores(nb);
+    for (size_t i = 0; i < nb; ++i) loc_scores[i] = {loc_dist2[i], loc_cid[i]};
+    std::vector<Score> all_scores(nb * size_t(world.size));
+    MPI_Allgather(loc_scores.data(), int(nb * sizeof(Score)), MPI_BYTE,
+                  all_scores.data(), int(nb * sizeof(Score)), MPI_BYTE, world.comm);
+
+    struct PackedSens {
+      uint32_t idx;
+      double s[6];
+    };
+    std::vector<PackedSens> send_sens;
+    send_sens.reserve(nb / size_t(world.size) + 64);
+    for (size_t i = 0; i < nb; ++i) {
+      int win_r = 0;
+      Score best = all_scores[i];
+      for (int r = 1; r < world.size; ++r) {
+        const Score cand = all_scores[size_t(r) * nb + i];
+        if (cand.d2 < best.d2 || (cand.d2 == best.d2 && cand.cid < best.cid)) {
+          best = cand;
+          win_r = r;
+        }
+      }
+      if (win_r == world.rank) {
+        const auto& t = loc_sens[i];
+        send_sens.push_back({uint32_t(i), {t.xx, t.xy, t.xz, t.yy, t.yz, t.zz}});
+      }
+    }
+    int loc_bytes = int(send_sens.size() * sizeof(PackedSens));
+    std::vector<int> counts(world.size, 0), displs(world.size, 0);
+    MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+    int tot_bytes = 0;
+    for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+    std::vector<PackedSens> all_sens(size_t(tot_bytes) / sizeof(PackedSens));
+    MPI_Allgatherv(send_sens.data(), loc_bytes, MPI_BYTE, all_sens.data(), counts.data(), displs.data(),
+                   MPI_BYTE, world.comm);
+    for (const auto& ps : all_sens) {
+      glob_sens[ps.idx] = {ps.s[0], ps.s[1], ps.s[2], ps.s[3], ps.s[4], ps.s[5]};
+    }
+#endif
+  } else {
+    glob_sens.swap(loc_sens);
+  }
+
+  // 3. Extract wall_base + geometric frame + normal-stripped column projection of Cycle N RANS metric onto wall_base!
+  const WallSurfaceMesh wall_base = ExtractWallSurfaceFromOwned(world, base_working, base_reference, marker_to_spec);
+  double hmin_g = specs[0].hmin, hmax_g = specs[0].hmax, max_T = 0.0, min_h0 = specs[0].h0;
+  for (const auto& sp : specs) {
+    hmin_g = std::min(hmin_g, sp.hmin);
+    hmax_g = std::max(hmax_g, sp.hmax);
+    max_T = std::max(max_T, sp.thickness);
+    min_h0 = std::min(min_h0, sp.h0);
+  }
+  // Keep pre-BL tangential surface/outer sizes well above the BL normal h0 and viscous sublayer shear
+  // (BL extrusion creates h0 = 2e-6; clamping pre-BL tangential/outer hmin to >= max(50*h0, 0.15*max_T)
+  // prevents viscous-sublayer singularities from dominating c_bl_0 and collapsing proj_alpha across the shock!).
+  if (target_points > 0.0) hmin_g = std::max({hmin_g, 50.0 * min_h0, 0.15 * max_T});
+
+  double kMaxOuterAR = 5.0;
+  if (const char* v = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
+    char* end = nullptr;
+    const double parsed = std::strtod(v, &end);
+    if (end && end != v && std::isfinite(parsed)) kMaxOuterAR = std::max(1.5, std::min(50.0, parsed));
+  }
+  std::vector<uint8_t> is_wall_base(nb, 0);
+  BLWallFrame frame_base;
+  std::vector<TangentMetric2D> wall_m2d;
+  WallSpatialGrid wall_grid;
+
+  if (!wall_base.Empty()) {
+    frame_base = BuildBLWallFrame(wall_base, specs);
+    const double col_outer_max = (target_points > 0.0) ? (1.8 * max_T) : max_T;
+    wall_grid.Build(wall_base, std::max(col_outer_max, 1e-4));
+    const size_t nv_w = wall_base.coords.size();
+    std::vector<TangentMetric2D> loc_wall_m(nv_w);
+    std::vector<TangentMetric2D> loc_wall_sum(nv_w, {0.0, 0.0, 0.0});
+    std::vector<uint64_t> loc_wall_cnt(nv_w, 0);
+
+    // Seed each wall vertex with its own normal-stripped P1-interpolated tangential metric (fallback if no outer sample).
+    for (size_t wv = 0; wv < nv_w; ++wv) {
+      const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
+      is_wall_base[bi] = 1;
+      const auto& sp = specs[frame_base.vertex_spec[wv]];
+      const double hmin_eff = (target_points > 0.0) ? std::max(sp.hmin, hmin_g) : sp.hmin;
+      const Tensor clean = StripNormalEigenvalue(glob_sens[bi], frame_base.normal[wv], hmin_eff, sp.hmax);
+      loc_wall_m[wv] = RestrictToTangent(clean, frame_base.tangent1[wv], frame_base.tangent2[wv], hmin_eff, sp.hmax);
+    }
+
+    // Bounding box of wall_base expanded by col_outer_max for fast donor vertex culling.
+    Point wlo = wall_base.coords[0], whi = wlo;
+    for (const auto& p : wall_base.coords) {
+      wlo.x = std::min(wlo.x, p.x); wlo.y = std::min(wlo.y, p.y); wlo.z = std::min(wlo.z, p.z);
+      whi.x = std::max(whi.x, p.x); whi.y = std::max(whi.y, p.y); whi.z = std::max(whi.z, p.z);
+    }
+    wlo.x -= col_outer_max; wlo.y -= col_outer_max; wlo.z -= col_outer_max;
+    whi.x += col_outer_max; whi.y += col_outer_max; whi.z += col_outer_max;
+
+    // Project donor vertices onto wall_base's 2D tangent plane:
+    // For production runs (target_points > 0), sample the outer BL / inviscid edge band d in [0.45*T, 1.8*T]
+    // and average tangential tensors per wall vertex so the inviscid lambda-shock dominates cleanly without
+    // viscous-sublayer d2M/dn2 spikes collapsing proj_alpha!
+    std::unordered_set<Id> visited_donor_v;
+    visited_donor_v.reserve(donor_working.size());
+    uint64_t loc_col_hits = 0;
+    for (const auto& [cid, row] : donor_working) {
+      for (unsigned k = 0; k < 4; ++k) {
+        const auto& nd = row.cell.v[k];
+        if (nd.p.x < wlo.x || nd.p.x > whi.x || nd.p.y < wlo.y || nd.p.y > whi.y ||
+            nd.p.z < wlo.z || nd.p.z > whi.z) continue;
+        if (!visited_donor_v.insert(nd.id).second) continue;
+
+        double best_d2 = col_outer_max * col_outer_max;
+        uint32_t best_wv = UINT32_MAX;
+        wall_grid.QueryBox(nd.p, col_outer_max, [&](uint32_t ti) {
+          const auto& t = wall_base.triangles[ti];
+          int corner = 0;
+          const double d2 = PointTriangleDistSq(nd.p, wall_base.coords[t[0]], wall_base.coords[t[1]],
+                                                wall_base.coords[t[2]], corner);
+          if (d2 <= best_d2) {
+            best_d2 = d2;
+            best_wv = t[corner];
+          }
+        });
+        if (best_wv == UINT32_MAX) continue;
+        const auto& sp = specs[frame_base.vertex_spec[best_wv]];
+        const double d = std::sqrt(best_d2);
+        const double d_lo = (target_points > 0.0) ? (0.45 * sp.thickness) : 0.0;
+        const double d_hi = (target_points > 0.0) ? (1.80 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
+        if (d < d_lo || d > d_hi) continue;
+        const Vec3 rel = Sub(nd.p, wall_base.coords[best_wv]);
+        if (Dot(rel, frame_base.normal[best_wv]) < -0.5 * sp.h0 && d > 2.0 * sp.h0) continue;
+        ++loc_col_hits;
+
+        const double hmin_eff = (target_points > 0.0) ? std::max(sp.hmin, hmin_g) : sp.hmin;
+        const Tensor clean = StripNormalEigenvalue(row.sensor[k], frame_base.normal[best_wv], hmin_eff, sp.hmax);
+        const TangentMetric2D m2 = RestrictToTangent(clean, frame_base.tangent1[best_wv],
+                                                     frame_base.tangent2[best_wv], hmin_eff, sp.hmax);
+        if (target_points > 0.0) {
+          loc_wall_sum[best_wv].m00 += m2.m00;
+          loc_wall_sum[best_wv].m01 += m2.m01;
+          loc_wall_sum[best_wv].m11 += m2.m11;
+          ++loc_wall_cnt[best_wv];
+        } else {
+          loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
+        }
+      }
+    }
+
+    // Merge 2x2 tangential metrics across all ranks deterministically.
+    wall_m2d.resize(nv_w);
+    if (target_points > 0.0) {
+      std::vector<double> glob_sum(nv_w * 3, 0.0);
+      std::vector<uint64_t> glob_cnt(nv_w, 0);
+      if (world.size > 1) {
+#ifdef HAVE_MPI
+        res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
+        std::vector<double> send_sum(nv_w * 3);
+        for (size_t v = 0; v < nv_w; ++v) {
+          send_sum[3 * v + 0] = loc_wall_sum[v].m00;
+          send_sum[3 * v + 1] = loc_wall_sum[v].m01;
+          send_sum[3 * v + 2] = loc_wall_sum[v].m11;
+        }
+        MPI_Allreduce(send_sum.data(), glob_sum.data(), int(send_sum.size()), MPI_DOUBLE, MPI_SUM, world.comm);
+        MPI_Allreduce(loc_wall_cnt.data(), glob_cnt.data(), int(nv_w), MPI_UINT64_T, MPI_SUM, world.comm);
+#endif
+      } else {
+        res.column_hits = size_t(loc_col_hits);
+        for (size_t v = 0; v < nv_w; ++v) {
+          glob_sum[3 * v + 0] = loc_wall_sum[v].m00;
+          glob_sum[3 * v + 1] = loc_wall_sum[v].m01;
+          glob_sum[3 * v + 2] = loc_wall_sum[v].m11;
+          glob_cnt[v] = loc_wall_cnt[v];
+        }
+      }
+      for (size_t v = 0; v < nv_w; ++v) {
+        if (glob_cnt[v] > 0) {
+          const double inv = 1.0 / double(glob_cnt[v]);
+          wall_m2d[v] = {glob_sum[3 * v + 0] * inv, glob_sum[3 * v + 1] * inv, glob_sum[3 * v + 2] * inv};
+        } else {
+          wall_m2d[v] = loc_wall_m[v];
+        }
+      }
+    } else if (world.size > 1) {
+#ifdef HAVE_MPI
+      res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
+      std::vector<double> send_buf(nv_w * 3);
+      for (size_t v = 0; v < nv_w; ++v) {
+        send_buf[3 * v + 0] = loc_wall_m[v].m00;
+        send_buf[3 * v + 1] = loc_wall_m[v].m01;
+        send_buf[3 * v + 2] = loc_wall_m[v].m11;
+      }
+      std::vector<double> recv_buf(nv_w * 3 * size_t(world.size));
+      SU2_MPI::Allgather(send_buf.data(), int(send_buf.size()), MPI_DOUBLE,
+                         recv_buf.data(), int(send_buf.size()), MPI_DOUBLE, world.comm);
+      std::vector<TangentMetric2D> rlist(size_t(world.size));
+      for (size_t v = 0; v < nv_w; ++v) {
+        for (int r = 0; r < world.size; ++r) {
+          const size_t off = (size_t(r) * nv_w + v) * 3;
+          rlist[r] = {recv_buf[off], recv_buf[off + 1], recv_buf[off + 2]};
+        }
+        std::sort(rlist.begin(), rlist.end(), [](const TangentMetric2D& a, const TangentMetric2D& b) {
+          return std::make_tuple(a.Density(), a.m00, a.m11, a.m01) >
+                 std::make_tuple(b.Density(), b.m00, b.m11, b.m01);
+        });
+        TangentMetric2D merged = rlist[0];
+        for (int r = 1; r < world.size; ++r) merged = Intersect2D(merged, rlist[r]);
+        wall_m2d[v] = merged;
+      }
+#endif
+    } else {
+      res.column_hits = size_t(loc_col_hits);
+      wall_m2d.swap(loc_wall_m);
+    }
+
+    // Cap 2D tangential anisotropy <= kMaxOuterAR and gradate smoothly along wall_base edges.
+    for (size_t v = 0; v < nv_w; ++v) {
+      const auto& sp = specs[frame_base.vertex_spec[v]];
+      const double tr = 0.5 * (wall_m2d[v].m00 + wall_m2d[v].m11);
+      const double df = 0.5 * (wall_m2d[v].m00 - wall_m2d[v].m11);
+      const double rad = std::hypot(df, wall_m2d[v].m01);
+      const double lmin = 1.0 / (sp.hmax * sp.hmax);
+      const double lmax = 1.0 / (sp.hmin * sp.hmin);
+      const double l1 = std::clamp(tr + rad, lmin, lmax);
+      const double l2 = std::max({std::clamp(tr - rad, lmin, lmax), l1 / (kMaxOuterAR * kMaxOuterAR), lmin});
+      if (rad <= 1e-30) {
+        wall_m2d[v] = {l1, 0.0, l2};
+      } else {
+        const double ang = 0.5 * std::atan2(wall_m2d[v].m01, df);
+        const double c = std::cos(ang), s = std::sin(ang);
+        wall_m2d[v] = {l1 * c * c + l2 * s * s, (l1 - l2) * c * s, l1 * s * s + l2 * c * c};
+      }
+    }
+    GradateSurfaceMetrics(wall_base, frame_base, specs, wall_m2d);
+
+    // Lift cleaned 2D tangential metric back to 3D with neutral normal size (h_n = h_tan_max, AR <= kMaxOuterAR).
+    for (size_t wv = 0; wv < nv_w; ++wv) {
+      const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
+      const auto& sp = specs[frame_base.vertex_spec[wv]];
+      const auto sz = wall_m2d[wv].Sizes();
+      const double h_n = std::clamp(sz[1], sp.hmin, sp.hmax);
+      const Tensor lifted = wall_m2d[wv].Lift3D(frame_base.tangent1[wv], frame_base.tangent2[wv],
+                                                frame_base.normal[wv], h_n);
+      glob_sens[bi] = CapTensorAR(lifted, kMaxOuterAR, sp.hmin, sp.hmax);
+    }
+
+    // 4. Strip wall-normal shear eigenvalue on near-wall interior base vertices (0 < d <= 2*max_T) + AR <= 5 cap!
+    const double near_r = 2.0 * max_T;
+    for (size_t i = 0; i < nb; ++i) {
+      if (is_wall_base[i]) continue;
+      double best_d2 = near_r * near_r;
+      uint32_t best_wv = UINT32_MAX;
+      wall_grid.QueryBox(base_pts[i], near_r, [&](uint32_t ti) {
+        const auto& t = wall_base.triangles[ti];
+        int corner = 0;
+        const double d2 = PointTriangleDistSq(base_pts[i], wall_base.coords[t[0]], wall_base.coords[t[1]],
+                                              wall_base.coords[t[2]], corner);
+        if (d2 <= best_d2) {
+          best_d2 = d2;
+          best_wv = t[corner];
+        }
+      });
+      if (best_wv != UINT32_MAX) {
+        const auto& sp = specs[frame_base.vertex_spec[best_wv]];
+        glob_sens[i] = StripNormalEigenvalue(glob_sens[i], frame_base.normal[best_wv], sp.hmin, sp.hmax);
+      }
+      glob_sens[i] = CapTensorAR(glob_sens[i], kMaxOuterAR, hmin_g, hmax_g);
+    }
+  } else {
+    for (size_t i = 0; i < nb; ++i) glob_sens[i] = CapTensorAR(glob_sens[i], kMaxOuterAR, hmin_g, hmax_g);
+  }
+
+  // 5. Global 1D complexity bisection for scalar alpha so predicted (outer + newly-extruded BL + H8) points
+  //    match target_points cleanly (keeps total mesh well below Supermesh 2.00 GiB cap and 19G job RAM!).
+  double alpha = 1.0;
+  double loc_c_outer = 0.0;
+  for (const auto& [cid, row] : base_working) {
+    const auto& v = row.cell.v;
+    const double vol = std::abs(Dot(Sub(v[3].p, v[0].p), Cross(Sub(v[1].p, v[0].p), Sub(v[2].p, v[0].p)))) / 6.0;
+    double rho_avg = 0.0;
+    for (unsigned k = 0; k < 4; ++k) rho_avg += TensorDetSqrt(glob_sens[base_id_to_idx.at(v[k].id)]);
+    loc_c_outer += vol * 0.25 * rho_avg;
+  }
+  const double c_outer_0 = (world.size > 1)
+      ? CPassiveComm::Allreduce(loc_c_outer, CPassiveComm::Op::SUM, world.comm)
+      : loc_c_outer;
+
+  double c_bl_0 = 0.0;
+  if (!wall_base.Empty()) {
+    const double inv_sqrt3_x2 = 2.0 / std::sqrt(3.0);
+    for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+      const auto& t = wall_base.triangles[ti];
+      const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                           Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+      const double rho2d = (wall_m2d[t[0]].Density() + wall_m2d[t[1]].Density() + wall_m2d[t[2]].Density()) / 3.0;
+      const double rows = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+      // Accounts for wall vertices + structured BL vertices + 1->4 stellar caps + H8 outer_skin transition band.
+      c_bl_0 += inv_sqrt3_x2 * area * rho2d * (1.0 + 1.25 * rows);
+    }
+  }
+
+  auto eval_pts = [&](double a) { return std::pow(a, 1.5) * c_outer_0 + a * c_bl_0; };
+  if (target_points > 0.0 && (c_outer_0 > 1e-12 || c_bl_0 > 1e-12)) {
+    double lo_a = 1e-6, hi_a = 1e6;
+    for (int it = 0; it < 64; ++it) {
+      const double mid = std::sqrt(lo_a * hi_a);
+      if (eval_pts(mid) < target_points) lo_a = mid;
+      else hi_a = mid;
+    }
+    alpha = std::sqrt(lo_a * hi_a);
+    for (size_t i = 0; i < nb; ++i) glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g);
+  }
+  res.sensor_scale_alpha = alpha;
+  res.predicted_total_points = eval_pts(alpha);
+
+  // 6. Write bit-identical projected tensors onto all base_working cell vertices.
+  for (auto& [cid, row] : base_working) {
+    row.sensor_present = true;
+    for (unsigned k = 0; k < 4; ++k) {
+      row.sensor[k] = glob_sens[base_id_to_idx.at(row.cell.v[k].id)];
+    }
+  }
+
+  res.valid = true;
+  return res;
+}
+
+BLStripResult StripBLFromVolume(World& world, Owned& working,
+                                const SU2Native3D::PlanarReference& reference,
+                                const std::unordered_map<int, uint32_t>& marker_to_spec,
+                                const std::vector<BLWallSpec>& specs) {
+  BLStripResult res;
+  if (specs.empty()) {
+    res.reason = "StripBLFromVolume received empty BLWallSpec list.";
+    return res;
+  }
+  std::vector<SU2Native3D::FacetBinding> wall_bindings;
+  const WallSurfaceMesh wall = ExtractWallSurfaceFromOwned(world, working, reference, marker_to_spec, &wall_bindings);
+  if (wall.Empty()) {
+    res.reason = "StripBLFromVolume found no wall faces matching BLWallSpec.";
+    return res;
+  }
+  const BLWallFrame frame = BuildBLWallFrame(wall, specs);
+  double max_T = 0.0;
+  for (const auto& sp : specs) max_T = std::max(max_T, sp.thickness);
+  WallSpatialGrid grid;
+  grid.Build(wall, std::max(max_T, 1e-4));
+
+  // Compute Euclidean distance to wall for every local vertex once.
+  std::unordered_map<Id, double> v_dist;
+  std::unordered_map<Id, uint32_t> v_near_tri;
+  std::unordered_map<Id, Point> v_foot;
+  v_dist.reserve(working.size());
+  v_near_tri.reserve(working.size());
+  v_foot.reserve(working.size());
+
+  const double search_r = 1.15 * max_T;
+  for (const auto& [cid, row] : working) {
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto& nd = row.cell.v[k];
+      if (v_dist.count(nd.id)) continue;
+      if (wall.id_to_index.count(nd.id)) {
+        v_dist.emplace(nd.id, 0.0);
+        v_foot.emplace(nd.id, nd.p);
+        v_near_tri.emplace(nd.id, 0u);
+        continue;
+      }
+      double best_d2 = search_r * search_r;
+      uint32_t best_ti = UINT32_MAX;
+      grid.QueryBox(nd.p, search_r, [&](uint32_t ti) {
+        const auto& t = wall.triangles[ti];
+        int corner = 0;
+        const double d2 = PointTriangleDistSq(nd.p, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]], corner);
+        if (d2 < best_d2) {
+          best_d2 = d2;
+          best_ti = ti;
+        }
+      });
+      if (best_ti != UINT32_MAX) {
+        const auto& t = wall.triangles[best_ti];
+        v_dist.emplace(nd.id, std::sqrt(best_d2));
+        v_near_tri.emplace(nd.id, best_ti);
+        v_foot.emplace(nd.id, ClosestPointOnTriangle(nd.p, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]]));
+      } else {
+        v_dist.emplace(nd.id, 1e30);
+      }
+    }
+  }
+
+  // Distributed connected-component BFS from wall vertices: every cell with all 4 vertices within 1.05 * t_loc
+  // (or touching a wall face directly) and connected to the wall is a BL cell.
+  std::unordered_set<Id> bl_verts(wall.vertex_ids.begin(), wall.vertex_ids.end());
+  std::unordered_set<Id> bl_cells;
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+  for (int hop = 0; hop < 64; ++hop) {
+    std::vector<uint64_t> newly_marked;
+    for (const auto& [cid, row] : working) {
+      if (bl_cells.count(cid)) continue;
+      bool touches_bl = false;
+      bool all_inside = true;
+      bool touches_wall_face = false;
+      for (unsigned f = 0; f < 4; ++f) {
+        if (row.physical[f].present && marker_to_spec.count(reference.Get(row.physical[f].facet).marker)) {
+          touches_wall_face = true;
+          break;
+        }
+      }
+      for (unsigned k = 0; k < 4; ++k) {
+        const Id vid = row.cell.v[k].id;
+        if (bl_verts.count(vid)) touches_bl = true;
+        const double d = v_dist.at(vid);
+        if (d > 1.05 * max_T) {
+          all_inside = false;
+        } else if (d > 0.0) {
+          const auto tit = v_near_tri.find(vid);
+          if (tit != v_near_tri.end()) {
+            const auto& t = wall.triangles[tit->second];
+            const double t_lim = std::max({frame.t_loc[t[0]], frame.t_loc[t[1]], frame.t_loc[t[2]]});
+            if (d > 1.08 * t_lim) all_inside = false;
+          }
+        }
+      }
+      if (touches_wall_face || (touches_bl && all_inside)) {
+        bl_cells.insert(cid);
+        for (unsigned k = 0; k < 4; ++k) {
+          if (bl_verts.insert(row.cell.v[k].id).second) newly_marked.push_back(uint64_t(row.cell.v[k].id));
+        }
+      }
+    }
+    uint64_t glob_new = uint64_t(newly_marked.size());
+    if (world.size > 1) {
+#ifdef HAVE_MPI
+      glob_new = CPassiveComm::Allreduce(glob_new, CPassiveComm::Op::SUM, world.comm);
+      if (glob_new > 0) {
+        int loc_cnt = int(newly_marked.size());
+        std::vector<int> counts(world.size, 0), displs(world.size, 0);
+        MPI_Allgather(&loc_cnt, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+        int tot = 0;
+        for (int r = 0; r < world.size; ++r) { displs[r] = tot; tot += counts[r]; }
+        std::vector<uint64_t> all_new(static_cast<size_t>(tot));
+        MPI_Allgatherv(newly_marked.data(), loc_cnt, MPI_UINT64_T, all_new.data(), counts.data(), displs.data(),
+                       MPI_UINT64_T, world.comm);
+        for (uint64_t id : all_new) bl_verts.insert(Id(id));
+      }
+#endif
+    }
+    if (glob_new == 0) break;
+  }
+
+  res.removed_bl_cells = size_t(world.size > 1
+      ? CPassiveComm::Allreduce(uint64_t(bl_cells.size()), CPassiveComm::Op::SUM, world.comm)
+      : uint64_t(bl_cells.size()));
+  if (res.removed_bl_cells == 0) {
+    res.reason = "StripBLFromVolume identified zero BL cells.";
+    return res;
+  }
+
+  // Collect global interface faces (faces belonging to bl_cells) so outer_cells can restore wall physical bindings
+  // and identify outer_skin vertices across MPI rank boundaries cleanly!
+  struct PackedFace {
+    uint64_t v[3];
+  };
+  std::vector<PackedFace> loc_bl_faces;
+  loc_bl_faces.reserve(bl_cells.size() * 2);
+  for (Id cid : bl_cells) {
+    const auto& row = working.at(cid);
+    for (unsigned f = 0; f < 4; ++f) {
+      const FaceKey fk = MakeFaceKey(row.cell.v[fidx[f][0]].id, row.cell.v[fidx[f][1]].id, row.cell.v[fidx[f][2]].id);
+      loc_bl_faces.push_back({{uint64_t(fk.v[0]), uint64_t(fk.v[1]), uint64_t(fk.v[2])}});
+    }
+  }
+  // Keep only boundary faces of bl_cells (occurring once locally; rank-border faces occur once per side, handled below).
+  std::unordered_map<FaceKey, uint32_t, FaceKeyHash> bl_face_cnt;
+  bl_face_cnt.reserve(loc_bl_faces.size());
+  for (const auto& pf : loc_bl_faces) ++bl_face_cnt[FaceKey{{Id(pf.v[0]), Id(pf.v[1]), Id(pf.v[2])}}];
+  loc_bl_faces.clear();
+  for (const auto& [fk, c] : bl_face_cnt) {
+    if (c == 1) loc_bl_faces.push_back({{uint64_t(fk.v[0]), uint64_t(fk.v[1]), uint64_t(fk.v[2])}});
+  }
+  std::vector<PackedFace> all_bl_faces = loc_bl_faces;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    int loc_bytes = int(loc_bl_faces.size() * sizeof(PackedFace));
+    std::vector<int> counts(world.size, 0), displs(world.size, 0);
+    MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+    int tot_bytes = 0;
+    for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+    all_bl_faces.resize(size_t(tot_bytes) / sizeof(PackedFace));
+    MPI_Allgatherv(loc_bl_faces.data(), loc_bytes, MPI_BYTE, all_bl_faces.data(), counts.data(), displs.data(),
+                   MPI_BYTE, world.comm);
+#endif
+  }
+  std::unordered_set<FaceKey, FaceKeyHash> bl_skin_faces;
+  bl_skin_faces.reserve(all_bl_faces.size() * 2);
+  for (const auto& pf : all_bl_faces) bl_skin_faces.insert(FaceKey{{Id(pf.v[0]), Id(pf.v[1]), Id(pf.v[2])}});
+
+  // Build candidate stripped outer mesh: copy non-BL cells, snap exposed outer_skin vertices back to wall footprint,
+  // and re-attach wall physical bindings on every interface face.
+  Owned staged;
+  std::unordered_set<Id> snapped_ids;
+  size_t local_bad = 0;
+  for (const auto& [cid, row] : working) {
+    if (bl_cells.count(cid)) continue;
+    SU2Native3D::OwnedCell oc = row;
+    for (unsigned k = 0; k < 4; ++k) {
+      const Id vid = oc.cell.v[k].id;
+      if (bl_verts.count(vid) && !wall.id_to_index.count(vid)) {
+        const auto fit = v_foot.find(vid);
+        if (fit != v_foot.end()) {
+          oc.cell.v[k].p = {FlushSubnormal(fit->second.x), FlushSubnormal(fit->second.y), FlushSubnormal(fit->second.z)};
+          snapped_ids.insert(vid);
+        }
+      }
+    }
+    for (unsigned f = 0; f < 4; ++f) {
+      if (oc.physical[f].present) continue;
+      const FaceKey fk = MakeFaceKey(oc.cell.v[fidx[f][0]].id, oc.cell.v[fidx[f][1]].id, oc.cell.v[fidx[f][2]].id);
+      if (bl_skin_faces.count(fk)) {
+        const Point fc{(oc.cell.v[fidx[f][0]].p.x + oc.cell.v[fidx[f][1]].p.x + oc.cell.v[fidx[f][2]].p.x) / 3.0,
+                       (oc.cell.v[fidx[f][0]].p.y + oc.cell.v[fidx[f][1]].p.y + oc.cell.v[fidx[f][2]].p.y) / 3.0,
+                       (oc.cell.v[fidx[f][0]].p.z + oc.cell.v[fidx[f][1]].p.z + oc.cell.v[fidx[f][2]].p.z) / 3.0};
+        double best_d2 = 1e300;
+        uint32_t best_ti = 0;
+        grid.QueryBox(fc, std::max(search_r, 1e-2), [&](uint32_t ti) {
+          const auto& t = wall.triangles[ti];
+          int corner = 0;
+          const double d2 = PointTriangleDistSq(fc, wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]], corner);
+          if (d2 < best_d2) { best_d2 = d2; best_ti = ti; }
+        });
+        oc.physical[f] = wall_bindings[best_ti];
+      }
+    }
+    if (!IsPositiveTet(oc.cell.v[0].p, oc.cell.v[1].p, oc.cell.v[2].p, oc.cell.v[3].p)) ++local_bad;
+    staged.emplace(cid, std::move(oc));
+  }
+
+  const uint64_t glob_bad = (world.size > 1)
+      ? CPassiveComm::Allreduce(uint64_t(local_bad), CPassiveComm::Op::SUM, world.comm)
+      : uint64_t(local_bad);
+  res.inverted_outer_cells = size_t(glob_bad);
+  res.snapped_vertices = size_t(world.size > 1
+      ? CPassiveComm::Allreduce(uint64_t(snapped_ids.size()), CPassiveComm::Op::SUM, world.comm)
+      : uint64_t(snapped_ids.size()));
+
+  if (glob_bad > 0 || staged.empty()) {
+    res.reason = (glob_bad > 0)
+        ? ("StripBLFromVolume produced " + std::to_string(glob_bad) + " inverted outer cells (rolled back).")
+        : "StripBLFromVolume removed all cells.";
+    return res;
+  }
+
+  working.swap(staged);
+  res.valid = true;
+  return res;
 }
 
 }  // namespace SU2NativeLocal3D

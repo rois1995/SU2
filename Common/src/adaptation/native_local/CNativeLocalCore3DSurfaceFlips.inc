@@ -121,6 +121,118 @@ Slot ThirdPoint(const Face& face, Edge edge) {
   return NoSlot;
 }
 
+/*! 2D anisotropic metric quality Q_M in [0, 1] of a surface triangle (1 = metric-equilateral). */
+double SurfaceTriangleMetricQuality(const std::vector<PointRow>& points, const Face& face) {
+  const auto& p0 = points[face[0]].node.p;
+  const auto& p1 = points[face[1]].node.p;
+  const auto& p2 = points[face[2]].node.p;
+  const auto& t0 = points[face[0]].tensor;
+  const auto& t1 = points[face[1]].tensor;
+  const auto& t2 = points[face[2]].tensor;
+  const double mxx = (t0.xx + t1.xx + t2.xx) / 3.0;
+  const double mxy = (t0.xy + t1.xy + t2.xy) / 3.0;
+  const double mxz = (t0.xz + t1.xz + t2.xz) / 3.0;
+  const double myy = (t0.yy + t1.yy + t2.yy) / 3.0;
+  const double myz = (t0.yz + t1.yz + t2.yz) / 3.0;
+  const double mzz = (t0.zz + t1.zz + t2.zz) / 3.0;
+  const auto quad = [&](double ax, double ay, double az, double bx, double by, double bz) {
+    return ax * (mxx * bx + mxy * by + mxz * bz) + ay * (mxy * bx + myy * by + myz * bz) +
+           az * (mxz * bx + myz * by + mzz * bz);
+  };
+  const double ux = p1.x - p0.x, uy = p1.y - p0.y, uz = p1.z - p0.z;
+  const double vx = p2.x - p0.x, vy = p2.y - p0.y, vz = p2.z - p0.z;
+  const double wx = p2.x - p1.x, wy = p2.y - p1.y, wz = p2.z - p1.z;
+  const double g11 = quad(ux, uy, uz, ux, uy, uz);
+  const double g12 = quad(ux, uy, uz, vx, vy, vz);
+  const double g22 = quad(vx, vy, vz, vx, vy, vz);
+  const double lw2 = quad(wx, wy, wz, wx, wy, wz);
+  const double denom = g11 + g22 + lw2;
+  if (!(denom > 0.0)) return 0.0;
+  const double det = std::max(0.0, g11 * g22 - g12 * g12);
+  constexpr double kTwoSqrt3 = 3.4641016151377544;
+  return std::min(1.0, kTwoSqrt3 * std::sqrt(det) / denom);
+}
+
+/*! Minimum interior angle cosine of a 3D triangle (smaller = more obtuse; cos(150 deg) = -0.866). */
+double SurfaceTriangleMinCos(const std::vector<PointRow>& points, const Face& face) {
+  const Point p[3] = {points[face[0]].node.p, points[face[1]].node.p, points[face[2]].node.p};
+  double min_cos = 1.0;
+  for (unsigned k = 0; k < 3; ++k) {
+    const auto& a = p[k];
+    const auto& b = p[(k + 1) % 3];
+    const auto& c = p[(k + 2) % 3];
+    const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+    const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+    const double lu = std::sqrt(ux * ux + uy * uy + uz * uz);
+    const double lv = std::sqrt(vx * vx + vy * vy + vz * vz);
+    if (!(lu > 0.0 && lv > 0.0)) return -1.0;
+    const double cs = std::max(-1.0, std::min(1.0, (ux * vx + uy * vy + uz * vz) / (lu * lv)));
+    min_cos = std::min(min_cos, cs);
+  }
+  return min_cos;
+}
+
+/*! True when face traverses edge[0] -> edge[1] in its cyclic CCW order. */
+bool FaceHasDirectedEdge(const Face& face, Edge edge) {
+  for (unsigned k = 0; k < 3; ++k)
+    if (face[k] == edge[0] && face[(k + 1) % 3] == edge[1]) return true;
+  return false;
+}
+
+/*! Evaluates whether flipping interior surface diagonal (a,b) -> (c,d) between oriented faces f0, f1 is convex in the
+ *  local tangent plane and strictly improves 2D anisotropic metric quality or relieves an obtuse (>145 deg) angle. */
+bool SurfaceQuadQualityImproves(const std::vector<PointRow>& points, const Face& f0, const Face& f1, Edge edge, Slot c,
+                                Slot d, double* score_out = nullptr) {
+  const auto cross_vec = [&](const Face& f) {
+    const auto& p0 = points[f[0]].node.p;
+    const auto& p1 = points[f[1]].node.p;
+    const auto& p2 = points[f[2]].node.p;
+    const double ux = p1.x - p0.x, uy = p1.y - p0.y, uz = p1.z - p0.z;
+    const double vx = p2.x - p0.x, vy = p2.y - p0.y, vz = p2.z - p0.z;
+    return std::array<double, 3>{uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
+  };
+  const auto dot3 = [](const std::array<double, 3>& u, const std::array<double, 3>& v) {
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  };
+  const auto unit3 = [&](const std::array<double, 3>& u, std::array<double, 3>& out) {
+    const double n = std::sqrt(dot3(u, u));
+    if (!(n > 0.0)) return false;
+    out = {u[0] / n, u[1] / n, u[2] / n};
+    return true;
+  };
+  std::array<double, 3> u0{}, u1{};
+  if (!unit3(cross_vec(f0), u0) || !unit3(cross_vec(f1), u1)) return false;
+  // Do not flip across sharp creases (> ~78 deg dihedral).
+  if (!(dot3(u0, u1) > 0.2)) return false;
+  const std::array<double, 3> navg{u0[0] + u1[0], u0[1] + u1[1], u0[2] + u1[2]};
+
+  // Identify oriented CCW quad a -> d_ccw -> b -> c_ccw -> a so flipped faces (a, d_ccw, c_ccw) & (b, c_ccw, d_ccw)
+  // have outward normals matching navg iff the quad is strictly convex in the tangent plane.
+  Slot c_ccw = c, d_ccw = d;
+  if (FaceHasDirectedEdge(f1, edge)) std::swap(c_ccw, d_ccw);
+  const Face t0{edge[0], d_ccw, c_ccw};
+  const Face t1{edge[1], c_ccw, d_ccw};
+  const auto nt0 = cross_vec(t0);
+  const auto nt1 = cross_vec(t1);
+  if (!(dot3(nt0, navg) > 0.0 && dot3(nt1, navg) > 0.0)) return false;
+  std::array<double, 3> ut0{}, ut1{};
+  if (!unit3(nt0, ut0) || !unit3(nt1, ut1)) return false;
+  if (!(dot3(ut0, ut1) > 0.2)) return false;
+
+  const double q_old = std::min(SurfaceTriangleMetricQuality(points, f0), SurfaceTriangleMetricQuality(points, f1));
+  const double q_new = std::min(SurfaceTriangleMetricQuality(points, t0), SurfaceTriangleMetricQuality(points, t1));
+  const double cos_old = std::min(SurfaceTriangleMinCos(points, f0), SurfaceTriangleMinCos(points, f1));
+  const double cos_new = std::min(SurfaceTriangleMinCos(points, t0), SurfaceTriangleMinCos(points, t1));
+
+  constexpr double kCos145 = -0.8191520442889918;
+  constexpr double kCos150 = -0.8660254037844386;
+  const bool obtuse_relief = (cos_old < kCos145) && (cos_new > cos_old + 0.02) && (q_new >= q_old * 0.90);
+  const bool metric_gain = (q_new > q_old * 1.05 + 1e-4) && (cos_new >= std::min(cos_old, kCos150));
+  if (!obtuse_relief && !metric_gain) return false;
+  if (score_out) *score_out = obtuse_relief ? (-10.0 + cos_old) : -(q_new - q_old);
+  return true;
+}
+
 /*! Runs one geometry query of a flip trial with the exception classes of the patch step (CandidateCall in
  *  CNativeLocalCore3DPatch.cpp): an admission, work or deadline denial (std::length_error), an allocation failure and
  *  an exact std::logic_error end the pass; any other exception refuses this flip only (false). */
@@ -162,7 +274,7 @@ class SurfaceFlipSweep {
  public:
   /*! `wedge_bound`: the agreed largest wedge height of the pass start (Mesh::SurfaceFlipStage; 0 without one). */
   SurfaceFlipSweep(Mesh& mesh, SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
-                   double wedge_bound)
+                   double wedge_bound, bool quality_mode = false)
       : mesh_(mesh),
         geometry_(geometry),
         cell_limit_(cell_limit),
@@ -172,10 +284,13 @@ class SurfaceFlipSweep {
         report_(stats.report),
         resolution_(geometry.Limit()),
         gap_bound_(std::max(GapBound(geometry), wedge_bound)),
-        export_limit_(remote ? SurfaceFlipExportLimit() : SIZE_MAX) {}
+        export_limit_((remote && !quality_mode) ? SurfaceFlipExportLimit() : SIZE_MAX),
+        quality_mode_(quality_mode) {}
 
   /*! Runs the sweep; returns the live cells that the flips made (sorted by slot). */
   std::vector<SU2Native3D::Cell> Run();
+  /*! Runs quality-driven 2D surface edge-swaps; returns number of flips committed. */
+  size_t RunQuality();
 
  private:
   using FacePhysical = std::vector<std::pair<Face, FacetBinding>>;
@@ -204,6 +319,7 @@ class SurfaceFlipSweep {
     Mesh::Plan plan;
     FacePhysical physical;
     double drift = 0;
+    Edge new_edge{NoSlot, NoSlot};
     std::array<Face, 2> replaced{}, created{};
     size_t orientation_fans = 0;  // print-only: fans skipped by the orientation test before the one that passed
   };
@@ -219,6 +335,7 @@ class SurfaceFlipSweep {
 
   // The sweep.
   std::vector<Candidate> Candidates(const EdgeSet& refused) const;
+  std::vector<Candidate> QualityCandidates(const EdgeSet& refused, const EdgeSet& created) const;
   Readiness Ready(const Candidate& candidate, const EdgeSet& refused) const;
   Trial Try(Edge edge, Slot seed);
   void Install(const Trial& trial);
@@ -240,6 +357,8 @@ class SurfaceFlipSweep {
   bool Bad(const Vertices& vertices) const;
   size_t BadCells(const std::vector<Slot>& cells) const;
   size_t BadCells(const Mesh::Plan& plan) const;
+  double WorstMargin(const std::vector<Slot>& cells) const;
+  double WorstMargin(const Mesh::Plan& plan) const;
   double Altitude(const Face& face) const;
   double Far(const Face& face, Id facet);
   SurfaceFace AsSurface(const Face& face, Id facet) const;
@@ -269,6 +388,7 @@ class SurfaceFlipSweep {
   // be reused by a later flip; Run keeps the live ones), at most export_limit_ of them.
   std::vector<Slot> made_;
   size_t export_limit_;
+  bool quality_mode_ = false;
 };
 
 // ---- The sweep ---------------------------------------------------------------------------------------------------
@@ -412,8 +532,14 @@ SurfaceFlipSweep::Trial SurfaceFlipSweep::Try(Edge edge, Slot seed) {
   if (trial.refusal == SurfaceFlipRefusal::None) trial.refusal = CheckSurface(shell, trial);
   if (trial.refusal == SurfaceFlipRefusal::None && BadCells(trial.plan) > BadCells(shell.ring.cells))
     trial.refusal = SurfaceFlipRefusal::Bad;
+  if (trial.refusal == SurfaceFlipRefusal::None && quality_mode_) {
+    const double worst_old = WorstMargin(shell.ring.cells);
+    const double worst_new = WorstMargin(trial.plan);
+    if (worst_new < std::min(worst_old * 0.95, BadMargin)) trial.refusal = SurfaceFlipRefusal::Bad;
+  }
   if (trial.refusal == SurfaceFlipRefusal::None && Touches(shell, trial)) trial.refusal = SurfaceFlipRefusal::Contact;
   if (trial.refusal == SurfaceFlipRefusal::None && remote_) trial.refusal = CheckRemoteGap(shell, trial);
+  if (trial.refusal == SurfaceFlipRefusal::None) trial.new_edge = {shell.c, shell.d};
   return trial;
 }
 
@@ -422,7 +548,7 @@ void SurfaceFlipSweep::Install(const Trial& trial) {
   // closure branch is rebuilt after the core (BuildSurfaceState with the patch step's skin-edit reduction).
   mesh_.RememberWorkPoints(trial.plan);
   const auto slots = mesh_.Commit(trial.plan, mesh_.sweep_);
-  if (remote_) Record(slots);
+  if (remote_ && !quality_mode_) Record(slots);
   geometry_.MarkSkinChanged();
   if (index_) index_->Committed(slots, stats_.surface, report_);
   if (remote_) {
@@ -451,8 +577,13 @@ SurfaceFlipRefusal SurfaceFlipSweep::CheckShell(Edge edge, Slot seed, Shell& she
   shell.c = ThirdPoint(shell.faces[0], edge);
   shell.d = ThirdPoint(shell.faces[1], edge);
   if (shell.c == NoSlot || shell.d == NoSlot || shell.c == shell.d) return SurfaceFlipRefusal::Degenerate;
-  if (!(Mesh::Length(mesh_.points_[shell.c], mesh_.points_[shell.d]) < mesh_.Length(edge)))
-    return SurfaceFlipRefusal::Progress;
+  if (quality_mode_) {
+    if (!SurfaceQuadQualityImproves(mesh_.points_, shell.faces[0], shell.faces[1], edge, shell.c, shell.d))
+      return SurfaceFlipRefusal::Progress;
+  } else {
+    if (!(Mesh::Length(mesh_.points_[shell.c], mesh_.points_[shell.d]) < mesh_.Length(edge)))
+      return SurfaceFlipRefusal::Progress;
+  }
   const auto guard = mesh_.FlipEdgeRefusal(shell.c, shell.d, PatchMaximumCells);
   if (guard == Mesh::FlipNewEdge::Border) return SurfaceFlipRefusal::NewBorder;
   if (guard == Mesh::FlipNewEdge::Exists) return SurfaceFlipRefusal::Exists;
@@ -664,6 +795,112 @@ size_t SurfaceFlipSweep::BadCells(const Mesh::Plan& plan) const {
   return std::count_if(plan.fresh.begin(), plan.fresh.end(), [this](const auto& cell) { return Bad(cell.vertices); });
 }
 
+double SurfaceFlipSweep::WorstMargin(const std::vector<Slot>& cells) const {
+  double worst = INFINITY;
+  for (const auto cell : cells) {
+    try {
+      worst = std::min(worst, mesh_.Margin(mesh_.cells_[cell].vertices));
+    } catch (const std::runtime_error&) {
+      return 0.0;
+    }
+  }
+  return worst;
+}
+
+double SurfaceFlipSweep::WorstMargin(const Mesh::Plan& plan) const {
+  double worst = INFINITY;
+  for (const auto& cell : plan.fresh) {
+    try {
+      worst = std::min(worst, mesh_.Margin(cell.vertices));
+    } catch (const std::runtime_error&) {
+      return 0.0;
+    }
+  }
+  return worst;
+}
+
+std::vector<Candidate> SurfaceFlipSweep::QualityCandidates(const EdgeSet& refused, const EdgeSet& created) const {
+  struct PairInfo {
+    Edge edge{};
+    Slot seed = NoSlot;
+    Face faces[2]{};
+    unsigned count = 0;
+  };
+  std::map<SurfaceEdge, PairInfo> map;
+  for (const auto face : mesh_.PhysicalFaces()) {
+    const auto f = OrientedFace(mesh_.cells_[face.cell].vertices, face.face);
+    for (const auto edge : FaceEdges(f)) {
+      const auto ids = Ids(mesh_.points_, edge);
+      if (refused.count(ids) || created.count(ids)) continue;
+      if (mesh_.points_[edge[0]].border || mesh_.points_[edge[1]].border) continue;
+      if (geometry_.Feature(ids) || geometry_.FrozenSeamEdge(ids)) continue;
+      auto& info = map[ids];
+      if (info.count == 0) {
+        info.edge = mesh_.ById(edge);
+        info.seed = face.cell;
+        info.faces[0] = f;
+        info.count = 1;
+      } else if (info.count == 1) {
+        info.faces[1] = f;
+        info.count = 2;
+      } else {
+        info.count = 3;
+      }
+    }
+  }
+  std::vector<Candidate> candidates;
+  for (const auto& [ids, info] : map) {
+    if (info.count != 2) continue;
+    const Slot c = ThirdPoint(info.faces[0], info.edge);
+    const Slot d = ThirdPoint(info.faces[1], info.edge);
+    if (c == NoSlot || d == NoSlot || c == d) continue;
+    double score = 0.0;
+    if (!SurfaceQuadQualityImproves(mesh_.points_, info.faces[0], info.faces[1], info.edge, c, d, &score)) continue;
+    candidates.push_back({EdgeUse{info.edge, info.seed}, ids, score});
+  }
+  std::sort(candidates.begin(), candidates.end());
+  return candidates;
+}
+
+size_t SurfaceFlipSweep::RunQuality() {
+  constexpr unsigned kQualitySweeps = 4;
+  EdgeSet refused;
+  EdgeSet created;
+  size_t total_flipped = 0;
+  for (unsigned sweep = 0; sweep < kQualitySweeps; ++sweep) {
+    ++mesh_.sweep_;
+    const auto candidates = QualityCandidates(refused, created);
+    if (candidates.empty()) break;
+    size_t flipped = 0;
+    for (const auto& candidate : candidates) {
+      const auto& [edge, seed] = candidate.use;
+      const auto& cell = mesh_.cells_[seed];
+      if (!cell.live || cell.stamp == mesh_.sweep_ || !Has(cell.vertices, edge[0]) || !Has(cell.vertices, edge[1]))
+        continue;
+      const auto ring = mesh_.EdgeRing(edge, seed, SurfaceFlipRingLimit);
+      if (ring.oversize) {
+        refused.insert(candidate.ids);
+        continue;
+      }
+      const auto edited = [this](Slot c) { return mesh_.cells_[c].stamp == mesh_.sweep_; };
+      if (std::any_of(ring.cells.begin(), ring.cells.end(), edited)) continue;
+      Trial trial = Try(edge, seed);
+      if (trial.refusal == SurfaceFlipRefusal::None) {
+        Install(trial);
+        if (trial.new_edge[0] != NoSlot && trial.new_edge[1] != NoSlot)
+          created.insert(Ids(mesh_.points_, trial.new_edge));
+        ++flipped;
+        ++total_flipped;
+      } else {
+        refused.insert(candidate.ids);
+      }
+    }
+    if (!flipped) break;
+  }
+  if (total_flipped > 0) mesh_.MarkUnresolved();
+  return total_flipped;
+}
+
 double SurfaceFlipSweep::Altitude(const Face& face) const {
   // The smallest altitude of the face in units of the rule-2 resolution.
   const auto& p = mesh_.points_;
@@ -718,6 +955,12 @@ size_t SurfaceFlipSweep::CountLong() const {
 std::vector<SU2Native3D::Cell> Mesh::SurfaceFlips(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
                                                   RemoteSurface* remote, double wedge_bound) {
   return SurfaceFlipSweep(*this, geometry, cell_limit, stats, remote, wedge_bound).Run();
+}
+
+size_t Mesh::SurfaceQualitySwaps(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats,
+                                 RemoteSurface* remote) {
+  return SurfaceFlipSweep(*this, geometry, cell_limit, stats, remote, /*wedge_bound=*/0.0, /*quality_mode=*/true)
+      .RunQuality();
 }
 
 double Mesh::SurfaceFlipWedge() const {

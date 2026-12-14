@@ -8,7 +8,9 @@
 #include "catch.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalCore3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalSurface3D.hpp"
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -796,5 +798,508 @@ TEST_CASE("BL-4 ONERA M6 WING3D real-geometry H1b/H6/H5/stitch/H9/Directory vali
     }
     CHECK(audit_h8.passed);
     CHECK(audit_h8.failed_faces == 0);
+  }
+}
+
+namespace {
+
+/*! Helper: build a fully physical-bound unit cube [0,1]^3 with marker 0 = bottom WALL (z=0), marker 1 = other 5 sides,
+ *  distributed across world ranks, plus a real mapped PlanarReference / BoundaryParameterState. */
+void MakeMappedCubeWithBottomWall(World& world, int n, Owned& working, WallSurfaceMesh& wall,
+                                  std::shared_ptr<const SU2Native3D::PlanarReference>& reference,
+                                  Id& max_vid, Id& max_cid,
+                                  std::function<Point(int, int, int)> custom_pt = nullptr) {
+  working.clear();
+  wall = WallSurfaceMesh{};
+  const auto vid_of = [&](int i, int j, int k) -> Id {
+    return Id(1 + (k * (n + 1) + j) * (n + 1) + i);
+  };
+  const auto pt_of = [&](int i, int j, int k) -> Point {
+    if (custom_pt) return custom_pt(i, j, k);
+    return {double(i) / double(n), double(j) / double(n), double(k) / double(n)};
+  };
+  std::map<Id, SU2Native3D::Node> all_nodes;
+  for (int k = 0; k <= n; ++k)
+    for (int j = 0; j <= n; ++j)
+      for (int i = 0; i <= n; ++i) all_nodes.emplace(vid_of(i, j, k), SU2Native3D::Node{vid_of(i, j, k), pt_of(i, j, k)});
+
+  // Build all cells deterministically on every rank first so facets and BoundaryParameterState match globally.
+  const std::array<std::array<int, 4>, 6> split6{{{0, 1, 3, 7}, {0, 1, 5, 7}, {0, 2, 3, 7},
+                                                  {0, 2, 6, 7}, {0, 4, 5, 7}, {0, 4, 6, 7}}};
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+  struct FullCell {
+    SU2Native3D::OwnedCell oc;
+    int owner;
+  };
+  std::vector<FullCell> all_cells;
+  std::vector<SU2Native3D::Facet> facets;
+  std::vector<SU2Native3D::SurfaceFace> surf_faces;
+  std::map<Id, double> facet_errors;
+  Id next_cid = 1, next_fid = 1;
+
+  for (int k = 0; k < n; ++k) {
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < n; ++i) {
+        const Id c[8]{vid_of(i, j, k),     vid_of(i + 1, j, k),     vid_of(i, j + 1, k),     vid_of(i + 1, j + 1, k),
+                      vid_of(i, j, k + 1), vid_of(i + 1, j, k + 1), vid_of(i, j + 1, k + 1), vid_of(i + 1, j + 1, k + 1)};
+        const Point p[8]{pt_of(i, j, k),     pt_of(i + 1, j, k),     pt_of(i, j + 1, k),     pt_of(i + 1, j + 1, k),
+                         pt_of(i, j, k + 1), pt_of(i + 1, j, k + 1), pt_of(i, j + 1, k + 1), pt_of(i + 1, j + 1, k + 1)};
+        const int owner = (i * world.size) / n;
+        for (int s = 0; s < 6; ++s) {
+          SU2Native3D::OwnedCell oc;
+          oc.cell.id = next_cid++;
+          oc.sensor_present = true;
+          for (int q = 0; q < 4; ++q) {
+            oc.cell.v[q] = {c[split6[s][q]], p[split6[s][q]]};
+            oc.sensor[q] = {16.0, 0.0, 0.0, 16.0, 0.0, 16.0};  // h = 0.25 isotropic
+          }
+          if (!(SU2Native3D::Orientation(oc.cell.v[0].p, oc.cell.v[1].p, oc.cell.v[2].p, oc.cell.v[3].p) > 0))
+            std::swap(oc.cell.v[2], oc.cell.v[3]);
+          // Detect boundary faces of the cube [0,1]^3.
+          for (unsigned f = 0; f < 4; ++f) {
+            unsigned a = fidx[f][0], b = fidx[f][1], d = fidx[f][2];
+            const Point& pa = oc.cell.v[a].p;
+            const Point& pb = oc.cell.v[b].p;
+            const Point& pd = oc.cell.v[d].p;
+            const bool on_z0 = (pa.z == 0.0 && pb.z == 0.0 && pd.z == 0.0);
+            const bool on_z1 = (pa.z == 1.0 && pb.z == 1.0 && pd.z == 1.0);
+            const bool on_x0 = (pa.x == 0.0 && pb.x == 0.0 && pd.x == 0.0);
+            const bool on_x1 = (pa.x == 1.0 && pb.x == 1.0 && pd.x == 1.0);
+            const bool on_y0 = (pa.y == 0.0 && pb.y == 0.0 && pd.y == 0.0);
+            const bool on_y1 = (pa.y == 1.0 && pb.y == 1.0 && pd.y == 1.0);
+            if (!(on_z0 || on_z1 || on_x0 || on_x1 || on_y0 || on_y1)) continue;
+            // Outward orientation: Orientation(a, b, d, opp) < 0.
+            if (!(SU2Native3D::Orientation(oc.cell.v[a].p, oc.cell.v[b].p, oc.cell.v[d].p, oc.cell.v[f].p) < 0))
+              std::swap(b, d);
+            const Id fid = next_fid++;
+            const int marker = on_z0 ? 0 : 1;
+            oc.physical[f].present = true;
+            oc.physical[f].facet = fid;
+            facets.push_back({fid, marker, {oc.cell.v[a], oc.cell.v[b], oc.cell.v[d]}});
+            surf_faces.push_back({{oc.cell.v[a].id, oc.cell.v[b].id, oc.cell.v[d].id}, fid});
+            facet_errors.emplace(fid, 1e-12);
+          }
+          all_cells.push_back({std::move(oc), owner});
+        }
+      }
+    }
+  }
+
+  for (auto& fc : all_cells) {
+    if (fc.owner == world.rank) working.emplace(fc.oc.cell.id, std::move(fc.oc));
+  }
+  max_vid = vid_of(n, n, n);
+  max_cid = next_cid;
+
+  // Build WallSurfaceMesh for bottom wall (z = 0, marker 0) with fluid-pointing normals (+z).
+  for (const auto& fac : facets) {
+    if (fac.marker != 0) continue;
+    // Outward normal of z=0 is -z; swap (1,2) so wall normal points into fluid (+z).
+    const SU2Native3D::Node tri[3]{fac.v[0], fac.v[2], fac.v[1]};
+    std::array<uint32_t, 3> ltri{};
+    for (int q = 0; q < 3; ++q) {
+      auto it = wall.id_to_index.find(tri[q].id);
+      if (it == wall.id_to_index.end()) {
+        const uint32_t idx = uint32_t(wall.vertex_ids.size());
+        wall.id_to_index.emplace(tri[q].id, idx);
+        wall.vertex_ids.push_back(tri[q].id);
+        wall.coords.push_back(tri[q].p);
+        wall.plane_normal.push_back({0.0, 0.0, 0.0});
+        ltri[q] = idx;
+      } else {
+        ltri[q] = it->second;
+      }
+    }
+    wall.triangles.push_back(ltri);
+    wall.tri_spec.push_back(0);
+  }
+
+  // Build real mapped PlanarReference + BoundaryParameterState with EntityGeometry.
+  auto def = std::make_shared<SU2Native3D::PlanarReference>(facets);
+  auto mapped = std::make_shared<SU2NativeGeometry::MappedFacetReference>(def, facet_errors, 71, SIZE_MAX, false);
+  SU2NativeGeometry::AtlasBudget budget;
+  budget.maximum_bytes = 512ULL * 1024ULL * 1024ULL;
+  budget.maximum_work = SIZE_MAX / 4;
+  budget.maximum_integer_bits = SIZE_MAX / 4;
+  SU2NativeGeometry::MobilityPolicy policy;
+  std::string reason;
+  REQUIRE(mapped->BuildMobilityPolicy(45.0, {{0, 2}, {1, 2}}, policy, budget, reason));
+  SU2Native3D::BoundaryPoints bpts;
+  for (const auto& sf : surf_faces) {
+    for (Id pid : sf.v) {
+      if (!bpts.count(pid)) bpts.emplace(pid, SU2Native3D::BoundaryPoint{all_nodes.at(pid), mapped->Vertex(pid)});
+    }
+  }
+  const SU2Native3D::BoundaryParameterState initial(mapped, bpts, surf_faces, 1, budget.maximum_bytes, 0, {}, policy,
+                                                    &budget);
+  const auto entity = initial.WithEntityGeometry(1e-4, budget, budget.maximum_bytes);
+  reference = SU2Native3D::PlanarReference::WithParameters(def, entity);
+}
+
+WallSurfaceMesh CollectWallFaces(World& world, const Owned& working, const SU2Native3D::PlanarReference& ref,
+                                 int wall_marker) {
+  const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+  struct PT { uint64_t ids[3]; double c[9]; };
+  std::vector<PT> loc;
+  for (const auto& [cid, row] : working) {
+    const auto& v = row.cell.v;
+    for (unsigned f = 0; f < 4; ++f) {
+      if (!row.physical[f].present || ref.Get(row.physical[f].facet).marker != wall_marker) continue;
+      unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+      if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
+      loc.push_back({{v[a].id, v[b].id, v[c].id},
+                     {v[a].p.x, v[a].p.y, v[a].p.z, v[b].p.x, v[b].p.y, v[b].p.z, v[c].p.x, v[c].p.y, v[c].p.z}});
+    }
+  }
+  std::vector<PT> all = loc;
+  if (world.size > 1) {
+#ifdef HAVE_MPI
+    int lb = int(loc.size() * sizeof(PT));
+    std::vector<int> cnt(world.size, 0), dsp(world.size, 0);
+    MPI_Allgather(&lb, 1, MPI_INT, cnt.data(), 1, MPI_INT, world.comm);
+    int tb = 0;
+    for (int r = 0; r < world.size; ++r) { dsp[r] = tb; tb += cnt[r]; }
+    all.resize(size_t(tb) / sizeof(PT));
+    MPI_Allgatherv(loc.data(), lb, MPI_BYTE, all.data(), cnt.data(), dsp.data(), MPI_BYTE, world.comm);
+#endif
+  }
+  std::sort(all.begin(), all.end(), [](const PT& a, const PT& b) {
+    return std::tie(a.ids[0], a.ids[1], a.ids[2]) < std::tie(b.ids[0], b.ids[1], b.ids[2]);
+  });
+  WallSurfaceMesh wall;
+  for (const auto& pt : all) {
+    std::array<uint32_t, 3> ltri{};
+    for (int q = 0; q < 3; ++q) {
+      const Id gid = Id(pt.ids[q]);
+      auto it = wall.id_to_index.find(gid);
+      if (it == wall.id_to_index.end()) {
+        const uint32_t idx = uint32_t(wall.vertex_ids.size());
+        wall.id_to_index.emplace(gid, idx);
+        wall.vertex_ids.push_back(gid);
+        wall.coords.push_back({pt.c[3 * q], pt.c[3 * q + 1], pt.c[3 * q + 2]});
+        wall.plane_normal.push_back({0.0, 0.0, 0.0});
+        ltri[q] = idx;
+      } else {
+        ltri[q] = it->second;
+      }
+    }
+    wall.triangles.push_back(ltri);
+    wall.tri_spec.push_back(0);
+  }
+  return wall;
+}
+
+}  // namespace
+
+TEST_CASE("BL-6 Option 1 Strip & Re-extrude: Event 1 -> RANS metric change -> Event 2 surface re-adapt & H9 (MPI)",
+          "[NativeLocalBL3D]") {
+  World world;
+  ClearBLFreeBaseCache();
+
+  // 1. Event 1: build mapped distributed unit cube (n=3 -> 162 tets, 18 WALL faces) & snapshot BLFreeBase.
+  Owned working_e1;
+  WallSurfaceMesh wall_e1;
+  std::shared_ptr<const SU2Native3D::PlanarReference> ref_e1;
+  Id max_vid = 0, max_cid = 0;
+  MakeMappedCubeWithBottomWall(world, 3, working_e1, wall_e1, ref_e1, max_vid, max_cid);
+  REQUIRE(wall_e1.triangles.size() == 18);
+  REQUIRE(ref_e1->Mapped());
+
+  const std::vector<BLWallSpec> specs{{"WALL", 2.0e-3, 1.35, 0.015, 1.4, 60.0, 1e-4, 10.0}};
+  const std::unordered_map<int, uint32_t> marker_to_spec{{0, 0}};
+
+  // Save BLFreeBase both in-memory and to a disk sidecar to verify isolated-restart round-trip!
+  BLFreeBase snap;
+  snap.working = working_e1;
+  snap.reference = ref_e1;
+  snap.wall_faces = wall_e1.triangles.size();
+  StoreBLFreeBase(*ref_e1, world.size, world.rank, snap);
+
+  const std::string sidecar = "/tmp/su2_bl6_unit_test_base_" + std::to_string(world.size) + ".native_bl_base";
+  std::string io_reason;
+  REQUIRE(WriteBLFreeBase(world, sidecar, snap, io_reason));
+
+  // Extrude Event 1 multi-layer BL and verify Directory::Build + H9 100%.
+  const auto frame_e1 = BuildBLWallFrame(wall_e1, specs);
+  BLMultiStitchOptions mopts;
+  mopts.max_layers = 10;
+  const auto ms_e1 = ExtrudeAndStitchBLMultiLayer(world, working_e1, wall_e1, frame_e1, specs,
+                                                  max_vid + 10, max_cid + 10, mopts);
+  REQUIRE(ms_e1.valid);
+  REQUIRE(ms_e1.stitch.non_positive_volume_cells == 0);
+  REQUIRE(ms_e1.extrusion.layers_built >= 4);
+  {
+    SU2Native3D::Directory dir1(world);
+    std::string reason;
+    REQUIRE(dir1.Build(working_e1, reason));
+    const auto audit1 = VerifyBLFirstHeights(world, working_e1, wall_e1, specs, ms_e1.stitch.protection, 0.10);
+    CHECK(audit1.passed);
+    CHECK(audit1.failed_faces == 0);
+    CHECK(audit1.total_wall_faces == 18);
+  }
+
+  // 2. Inject Cycle 1 RANS metric onto Event 1 BL mesh:
+  //    - Huge wall-normal shear eigenvalue lambda_z = 1e6 inside z <= T (must be stripped, NOT leaked!)
+  //    - ~2.2x finer tangential metric on WALL (h_tan = 0.145 -> lambda_x = lambda_y = 48.0 vs initial 9.0)
+  for (auto& [cid, row] : working_e1) {
+    row.sensor_present = true;
+    for (unsigned k = 0; k < 4; ++k) {
+      const double z = row.cell.v[k].p.z;
+      if (z <= 0.025) {
+        row.sensor[k] = {48.0, 0.0, 0.0, 48.0, 0.0, 1.0e6};
+      } else {
+        row.sensor[k] = {9.0, 0.0, 0.0, 9.0, 0.0, 9.0};
+      }
+    }
+  }
+
+  // 3. Event 2 (Approach 1B via disk sidecar reload): read BLFreeBase from disk, project Cycle 1 RANS metric,
+  //    adapt WALL surface + volume with StateSurfaceGeometry, rebuild BoundaryParameterState, re-extrude BL + H8!
+  BLFreeBase reloaded;
+  REQUIRE(ReadBLFreeBase(world, sidecar, ref_e1, 512ULL * 1024ULL * 1024ULL, reloaded, io_reason));
+  REQUIRE(reloaded.Valid());
+  {
+    SU2Native3D::Directory dir_reload(world);
+    std::string reason;
+    REQUIRE(dir_reload.Build(reloaded.working, reason));
+  }
+
+  const auto proj = ProjectMetricOntoBLFreeBase(world, working_e1, reloaded.working, *reloaded.reference,
+                                                marker_to_spec, specs, /*target_points=*/0.0);
+  REQUIRE(proj.valid);
+  CHECK(proj.p1_hits > 0);
+  CHECK(proj.column_hits > 0);
+
+  // Verify normal eigenvalue leak (1e6) was stripped while tangential shock metric (~156) was preserved!
+  double max_wall_lzz = 0.0, max_wall_lxx = 0.0;
+  for (const auto& [cid, row] : reloaded.working) {
+    for (unsigned k = 0; k < 4; ++k) {
+      if (row.cell.v[k].p.z == 0.0) {
+        max_wall_lzz = std::max(max_wall_lzz, row.sensor[k].zz);
+        max_wall_lxx = std::max(max_wall_lxx, row.sensor[k].xx);
+      }
+    }
+  }
+  max_wall_lzz = world.reduce<double>(max_wall_lzz, CPassiveComm::Op::MAX);
+  max_wall_lxx = world.reduce<double>(max_wall_lxx, CPassiveComm::Op::MAX);
+  CHECK(max_wall_lzz < 5000.0);   // 1e6 normal BL eigenvalue stripped!
+  CHECK(max_wall_lxx > 40.0);     // 48.0 tangential metric preserved!
+
+  // Real surface + volume adaptation on the reloaded BL-free base using StateSurfaceGeometry!
+  SU2NativeGeometry::AtlasBudget sbudget;
+  sbudget.maximum_bytes = 512ULL * 1024ULL * 1024ULL;
+  sbudget.maximum_work = SIZE_MAX / 4;
+  sbudget.maximum_integer_bits = SIZE_MAX / 4;
+  StateSurfaceGeometry surf_geom(reloaded.reference, sbudget);
+  Id pmax = 0, cmax = 0;
+  for (const auto& [cid, row] : reloaded.working) {
+    cmax = std::max(cmax, cid);
+    for (const auto& v : row.cell.v) pmax = std::max(pmax, v.id);
+  }
+  pmax = world.reduce<uint64_t>(pmax, CPassiveComm::Op::MAX);
+  cmax = world.reduce<uint64_t>(cmax, CPassiveComm::Op::MAX);
+  IdSequence pids_s(pmax, world.rank, world.size), cids_s(cmax, world.rank, world.size);
+
+  MemoryBudget mbudget{512ULL * 1024ULL * 1024ULL, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  auto meeting = MeetBorderPoints(world, reloaded.working, mbudget, 0, false);
+
+  CoreOptions copts;
+  copts.surface_splits = true;
+  copts.wall_collapses = true;
+  copts.surface_collapses = true;
+  copts.distance_error_cut = true;
+  Mesh surf_mesh(reloaded.working, world.size > 1);
+  surf_mesh.MarkBorderSurface(meeting);
+  const auto sstats = surf_mesh.RunPass(pids_s, reloaded.working.size() * 8 + 1000, /*report=*/false, copts, &surf_geom);
+  surf_mesh.WriteBack(reloaded.working, cids_s);
+  const uint64_t total_surf_splits = world.reduce<uint64_t>(uint64_t(surf_geom.Splits()), CPassiveComm::Op::SUM);
+  CHECK(total_surf_splits > 0);
+  if (world.size > 1) surf_geom.Exchange(world, mbudget, 0);
+
+  const auto rebuilt_surf = BuildSurfaceState(world, reloaded.working, surf_geom, mbudget, 0);
+  REQUIRE(rebuilt_surf.state != nullptr);
+  auto ref_e2 = reloaded.reference->WithParameterState(rebuilt_surf.state);
+  REQUIRE(ref_e2->Mapped());
+
+  const WallSurfaceMesh wall_e2 = CollectWallFaces(world, reloaded.working, *ref_e2, 0);
+  CHECK(wall_e2.triangles.size() > wall_e1.triangles.size());  // Surface genuinely re-adapted!
+
+  // Re-extrude a fresh multi-layer BL on the re-adapted Event 2 wall surface + H8 outer pass!
+  Id pmax2 = 0, cmax2 = 0;
+  for (const auto& [cid, row] : reloaded.working) {
+    cmax2 = std::max(cmax2, cid);
+    for (const auto& v : row.cell.v) pmax2 = std::max(pmax2, v.id);
+  }
+  pmax2 = world.reduce<uint64_t>(pmax2, CPassiveComm::Op::MAX);
+  cmax2 = world.reduce<uint64_t>(cmax2, CPassiveComm::Op::MAX);
+  const auto frame_e2 = BuildBLWallFrame(wall_e2, specs);
+  const auto ms_e2 = ExtrudeAndStitchBLMultiLayer(world, reloaded.working, wall_e2, frame_e2, specs,
+                                                  pmax2 + 10, cmax2 + 10, mopts);
+  REQUIRE(ms_e2.valid);
+  REQUIRE(ms_e2.stitch.non_positive_volume_cells == 0);
+  REQUIRE(ms_e2.extrusion.layers_built >= 4);
+
+  // H7-protected H8 outer volume pass.
+  Owned bl2, outer2;
+  for (auto& [cid, row] : reloaded.working) {
+    if (ms_e2.stitch.protection.IsProtectedCell(cid)) bl2.emplace(cid, std::move(row));
+    else outer2.emplace(cid, std::move(row));
+  }
+  Id pmax3 = 0, cmax3 = 0;
+  for (const auto& [cid, row] : reloaded.working) {
+    cmax3 = std::max(cmax3, cid);
+    for (const auto& v : row.cell.v) pmax3 = std::max(pmax3, v.id);
+  }
+  pmax3 = world.reduce<uint64_t>(pmax3, CPassiveComm::Op::MAX);
+  cmax3 = world.reduce<uint64_t>(cmax3, CPassiveComm::Op::MAX);
+  IdSequence pids_h8(pmax3, world.rank, world.size), cids_h8(cmax3, world.rank, world.size);
+  Mesh h8_mesh(outer2, /*allow_border=*/true);
+  h8_mesh.RunPass(pids_h8, outer2.size() * 4 + 500, /*report=*/false);
+  h8_mesh.WriteBack(outer2, cids_h8);
+  for (auto& [cid, row] : bl2) outer2.emplace(cid, std::move(row));
+
+  SU2Native3D::Directory dir_e2(world);
+  std::string reason_e2;
+  REQUIRE(dir_e2.Build(outer2, reason_e2));
+  const auto audit_e2 = VerifyBLFirstHeights(world, outer2, wall_e2, specs, ms_e2.stitch.protection, 0.10);
+  CHECK(audit_e2.passed);
+  CHECK(audit_e2.failed_faces == 0);
+  CHECK(audit_e2.total_wall_faces == wall_e2.triangles.size());
+  CHECK(audit_e2.min_ratio >= 0.9);
+  CHECK(audit_e2.max_ratio <= 1.1);
+
+  // 4. Secondary fallback (Approach 1A): topological StripBLFromVolume on Event 1 BL mesh -> conforming & re-extrudable!
+  const auto stripped = StripBLFromVolume(world, working_e1, *ref_e1, marker_to_spec, specs);
+  REQUIRE(stripped.valid);
+  CHECK(stripped.removed_bl_cells > 0);
+  CHECK(stripped.inverted_outer_cells == 0);
+  {
+    SU2Native3D::Directory dir_strip(world);
+    std::string reason_s;
+    REQUIRE(dir_strip.Build(working_e1, reason_s));
+  }
+
+  if (world.rank == 0) std::remove(sidecar.c_str());
+  ClearBLFreeBaseCache();
+}
+
+TEST_CASE("Mode S opt-in 2D surface edge-swap relieves obtuse angles and aligns anisotropic metric (MPI)",
+          "[NativeLocalBL3D]") {
+  World world;
+  Owned working_base;
+  WallSurfaceMesh wall_base;
+  std::shared_ptr<const SU2Native3D::PlanarReference> ref_base;
+  Id max_vid = 0, max_cid = 0;
+  // 6x6x6 mapped unit cube with vertex (i=2, j=1, k=0) shifted strictly inside rank 0 toward the diagonal
+  // (1/6, 1/6) -- (2/6, 2/6), creating an obtuse (~164 deg) interior wall triangle while keeping all 3D tets positive
+  // and keeping BoundaryParameterState 100% consistent with the perturbed coordinates.
+  auto custom_pt = [](int i, int j, int k) -> Point {
+    if (k == 0 && i == 2 && j == 1) return {0.262, 0.238, 0.0};
+    return {double(i) / 6.0, double(j) / 6.0, double(k) / 6.0};
+  };
+  MakeMappedCubeWithBottomWall(world, 6, working_base, wall_base, ref_base, max_vid, max_cid, custom_pt);
+  REQUIRE(ref_base->Mapped());
+
+  // Set an anisotropic metric stretched along (-1, 1) (AR = 6) so flipping (1,1) -> (-1,1) also improves Q_M.
+  for (auto& [cid, row] : working_base) {
+    for (unsigned k = 0; k < 4; ++k) {
+      row.sensor[k] = {18.5, 17.5, 0.0, 18.5, 0.0, 16.0};
+    }
+  }
+
+  auto max_wall_angle_deg = [&](const Owned& mesh, const SU2Native3D::PlanarReference& ref) -> double {
+    double loc_max = 0.0;
+    constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+    for (const auto& [cid, row] : mesh) {
+      for (unsigned f = 0; f < 4; ++f) {
+        if (!row.physical[f].present || ref.Get(row.physical[f].facet).marker != 0) continue;
+        Point tri[3];
+        unsigned t = 0;
+        for (unsigned k = 0; k < 4; ++k)
+          if (k != f) tri[t++] = row.cell.v[k].p;
+        for (unsigned k = 0; k < 3; ++k) {
+          const auto& a = tri[k];
+          const auto& b = tri[(k + 1) % 3];
+          const auto& c = tri[(k + 2) % 3];
+          const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+          const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+          const double lu = std::sqrt(ux * ux + uy * uy + uz * uz);
+          const double lv = std::sqrt(vx * vx + vy * vy + vz * vz);
+          if (lu > 0.0 && lv > 0.0) {
+            const double cs = std::max(-1.0, std::min(1.0, (ux * vx + uy * vy + uz * vz) / (lu * lv)));
+            loc_max = std::max(loc_max, std::acos(cs) * kRadToDeg);
+          }
+        }
+      }
+    }
+    return world.reduce<double>(loc_max, CPassiveComm::Op::MAX);
+  };
+
+  const double initial_max_ang = max_wall_angle_deg(working_base, *ref_base);
+  REQUIRE(initial_max_ang > 155.0);
+
+  // Verify every initial tet has positive volume after perturbation.
+  for (const auto& [cid, row] : working_base) {
+    REQUIRE(SU2Native3D::Orientation(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p) > 0);
+  }
+
+  // Case 1: Default (enable_surface_swap = false) -> zero surface skin edits, obtuse angle untouched!
+  {
+    Owned working_off = working_base;
+    SU2NativeGeometry::AtlasBudget sbudget;
+    sbudget.maximum_bytes = 256ULL * 1024ULL * 1024ULL;
+    sbudget.maximum_work = SIZE_MAX / 4;
+    sbudget.maximum_integer_bits = SIZE_MAX / 4;
+    StateSurfaceGeometry surf_geom(ref_base, sbudget);
+    MemoryBudget mbudget{256ULL * 1024ULL * 1024ULL, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+    auto meeting = MeetBorderPoints(world, working_off, mbudget, 0, false);
+    IdSequence pids(max_vid, world.rank, world.size), cids(max_cid, world.rank, world.size);
+    CoreOptions copts;
+    copts.enable_surface_swap = false;
+    Mesh mesh_off(working_off, world.size > 1);
+    mesh_off.MarkBorderSurface(meeting);
+    mesh_off.RunPass(pids, working_off.size() * 4 + 500, /*report=*/false, copts, &surf_geom);
+    mesh_off.WriteBack(working_off, cids);
+    const uint64_t edits_off = world.reduce<uint64_t>(uint64_t(surf_geom.SkinEdits()), CPassiveComm::Op::SUM);
+    CHECK(edits_off == 0);
+    CHECK(max_wall_angle_deg(working_off, *ref_base) == Approx(initial_max_ang));
+  }
+
+  // Case 2: Opt-in (enable_surface_swap = true) -> flips obtuse/misaligned surface diagonals, preserves conformity & state!
+  {
+    Owned working_on = working_base;
+    SU2NativeGeometry::AtlasBudget sbudget;
+    sbudget.maximum_bytes = 256ULL * 1024ULL * 1024ULL;
+    sbudget.maximum_work = SIZE_MAX / 4;
+    sbudget.maximum_integer_bits = SIZE_MAX / 4;
+    StateSurfaceGeometry surf_geom(ref_base, sbudget);
+    MemoryBudget mbudget{256ULL * 1024ULL * 1024ULL, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+    auto meeting = MeetBorderPoints(world, working_on, mbudget, 0, false);
+    IdSequence pids(max_vid, world.rank, world.size), cids(max_cid, world.rank, world.size);
+    CoreOptions copts;
+    copts.enable_surface_swap = true;
+    Mesh mesh_on(working_on, world.size > 1);
+    mesh_on.MarkBorderSurface(meeting);
+    mesh_on.RunPass(pids, working_on.size() * 4 + 500, /*report=*/false, copts, &surf_geom);
+    mesh_on.WriteBack(working_on, cids);
+
+    const uint64_t edits_on = world.reduce<uint64_t>(uint64_t(surf_geom.SkinEdits()), CPassiveComm::Op::SUM);
+    CHECK(edits_on > 0);
+    const double after_max_ang = max_wall_angle_deg(working_on, *ref_base);
+    CHECK(after_max_ang < initial_max_ang - 15.0);
+
+    for (const auto& [cid, row] : working_on) {
+      REQUIRE(SU2Native3D::Orientation(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p) > 0);
+    }
+    SU2Native3D::Directory dir(world);
+    std::string reason;
+    REQUIRE(dir.Build(working_on, reason));
+
+    if (world.size > 1) surf_geom.Exchange(world, mbudget, 0);
+    const auto rebuilt = BuildSurfaceState(world, working_on, surf_geom, mbudget, 0, /*report=*/false,
+                                           /*skin_edits_reduced=*/true);
+    REQUIRE(rebuilt.state != nullptr);
+    auto ref_after = ref_base->WithParameterState(rebuilt.state);
+    REQUIRE(ref_after->Mapped());
   }
 }

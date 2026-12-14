@@ -532,13 +532,17 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
     if (options.surface_flips && surface) cell_limit = SurfaceFlipStage(*surface, cell_limit, stats, remote, exchange);
     if (options.port1_split) Port1Splits(point_ids, cell_limit, stats);
     if (options.closure) QualityWork(point_ids, cell_limit, stats);
+    if (options.closure && options.enable_surface_swap && surface)
+      SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
   } else {
     // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
     if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+    if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     LengthWork(point_ids, cell_limit, stats);
     quality_start = ReportClock(stats);
     QualityWork(point_ids, cell_limit, stats);
+    if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
     // Patches run before the cap repair, so CAP1 writes back its own last edits.
     if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);

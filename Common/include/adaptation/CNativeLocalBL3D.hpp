@@ -272,4 +272,77 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,
                                    double tolerance = 0.10);
 
+/* --- BL-6: Strip & Re-extrude (Event 2+ full surface + BL regeneration) --- */
+
+/*! Lightweight pre-BL base mesh + matching BoundaryParameterState reference saved right before BL extrusion. */
+struct BLFreeBase {
+  Owned working;                                                   ///< Conforming BL-free volume mesh (rank-local).
+  std::shared_ptr<const SU2Native3D::PlanarReference> reference;   ///< Matching PlanarReference / BoundaryParameterState.
+  size_t wall_faces = 0;                                           ///< Global BL wall face count at capture time.
+  bool Valid() const { return bool(reference) && reference->Mapped(); }
+};
+
+/*! Process-local in-memory cache of the most recent BLFreeBase per immutable authority & communicator shape.
+ *  Strictly Mode S BL only; avoids modifying SU2Native3D::ReferenceState or Euler WW1 storage accounting. */
+void StoreBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank,
+                     BLFreeBase base);
+bool HasBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank);
+bool LoadBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int world_size, int world_rank,
+                    BLFreeBase& out);
+void ClearBLFreeBaseCache();
+
+/*! Persist/restore a rank-count-independent binary sidecar `<mesh_path>.native_bl_base` alongside `.native_ref`
+ *  so isolated disk restarts can run full Strip & Re-extrude without an in-memory base. Collective on world. */
+bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& base, std::string& reason);
+bool WriteCachedBLFreeBase(World& world, const SU2Native3D::PlanarReference& authority_owner,
+                           const std::string& path, std::string& reason);
+bool ReadBLFreeBase(World& world, const std::string& path,
+                    const std::shared_ptr<const SU2Native3D::PlanarReference>& current_reference,
+                    size_t memory_ceiling, BLFreeBase& out, std::string& reason);
+
+/*! Summary of projecting a Cycle N RANS donor metric onto a BL-free base mesh for Event 2+ Strip & Re-extrude. */
+struct BLMetricProjectionResult {
+  bool valid = false;
+  std::string reason;
+  size_t base_vertices = 0;
+  size_t p1_hits = 0;           ///< Base vertices interpolated via exact P1 barycentric donor tet lookup.
+  size_t fallback_hits = 0;     ///< Base vertices resolved via nearest-donor-vertex fallback.
+  size_t column_hits = 0;       ///< Donor vertices projected onto wall tangent plane within 0 <= d <= thickness.
+  double sensor_scale_alpha = 1.0;
+  double predicted_total_points = 0.0;
+};
+
+/*! Project the distributed Cycle N RANS metric (held in donor_working) onto a BL-free base_working mesh:
+ *  1) Exact distributed P1 barycentric interpolation (with nearest-donor-vertex fallback for curved boundaries);
+ *  2) Column tangential projection (0 <= d <= thickness) onto wall 2D tangent plane (e1, e2) with normal-eigenvalue
+ *     stripping (eliminating the 1/h0^2 BL normal eigenvalue leak while preserving shock/wake tangential anisotropy);
+ *  3) Normal-component stripping on near-wall interior vertices (0 < d <= 2*T) + outer AR <= 5.0 cap;
+ *  4) 1D bisection on global scalar alpha so predicted (outer + newly-extruded BL + H8) points hit target_points
+ *     (when target_points > 0; if target_points <= 0, alpha = 1.0 is preserved verbatim).
+ *  Collective on world. */
+BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
+    World& world, const Owned& donor_working, Owned& base_working,
+    const SU2Native3D::PlanarReference& base_reference,
+    const std::unordered_map<int, uint32_t>& marker_to_spec,
+    const std::vector<BLWallSpec>& specs,
+    double target_points, double surface_tolerance = 0.0);
+
+/*! Result of Approach 1A topological BL strip directly from a distributed BL volume mesh. */
+struct BLStripResult {
+  bool valid = false;
+  std::string reason;
+  size_t removed_bl_cells = 0;
+  size_t snapped_vertices = 0;
+  size_t inverted_outer_cells = 0;
+};
+
+/*! Secondary fallback (Approach 1A): topologically strip extruded BL cells from a distributed BL mesh,
+ *  snapping exposed outer_skin vertices back onto their closest wall surface footprint and restoring
+ *  wall physical bindings while certifying strict positivity (rolling back cleanly on any inversion).
+ *  Collective on world. */
+BLStripResult StripBLFromVolume(World& world, Owned& working,
+                                const SU2Native3D::PlanarReference& reference,
+                                const std::unordered_map<int, uint32_t>& marker_to_spec,
+                                const std::vector<BLWallSpec>& specs);
+
 }  // namespace SU2NativeLocal3D

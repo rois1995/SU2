@@ -43,6 +43,7 @@
 #include "../../../Common/include/adaptation/CMMGInterface.hpp"
 #include "../../../Common/include/adaptation/CNativeRemesher.hpp"
 #include "../../../Common/include/adaptation/CNativeRemesher3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../Common/include/adaptation/CNativeReferenceIO3D.hpp"
 #include "../../../Common/include/adaptation/CNativeImport2D.hpp"
 #include "../../../Common/include/adaptation/CNativeReferenceIO.hpp"
@@ -1850,6 +1851,15 @@ void CSinglezoneDriver::WriteAdaptedMesh(unsigned long iCycle, unsigned long fir
           SU2Native3D::ReferenceStorageLimit3D,false,SU2_MPI::GetComm());
       if(nativeFirstRow3D)caller_bytes=transfer_memory::Add(caller_bytes,nativeFirstRow3D->ResidentBytes());
       SU2Native3D::WriteReference(fileName+config->GetMesh_Out_FileExtension()+".native_ref",*nativeReference3D,ceiling,caller_bytes);
+      if(config->GetnAdap_BL() && config->GetKind_Adap_BL_Method()==ADAP_BL_METHOD::METRIC &&
+         config->GetAdap_Native_Local_Core()){
+        std::string blBaseReason;
+        SU2Native3D::World blWorld(SU2_MPI::GetComm());
+        if(!SU2NativeLocal3D::WriteCachedBLFreeBase(
+              blWorld,*nativeReference3D->original,
+              fileName+config->GetMesh_Out_FileExtension()+".native_bl_base",blBaseReason))
+          SU2_MPI::Error("Failed to write Native3D BL-free base sidecar: "+blBaseReason,CURRENT_FUNCTION);
+      }
       if(nativeFirstRow3D && nativeFirstRow3D->committed && rank==MASTER_NODE)
         SU2NativeBLPipeline3D::WriteContinuation(fileName+config->GetMesh_Out_FileExtension()+".native_rows",*nativeFirstRow3D,
                                                  fileName+config->GetMesh_Out_FileExtension());

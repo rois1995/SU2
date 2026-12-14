@@ -19,6 +19,7 @@
 #include "../../include/geometry/CGeometry.hpp"
 #include <chrono>
 #include <exception>
+#include <fstream>
 #include <optional>
 #include <unistd.h>
 #include <sys/resource.h>

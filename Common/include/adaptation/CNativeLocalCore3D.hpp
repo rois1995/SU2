@@ -161,6 +161,10 @@ struct CoreOptions {
   // BL-5b (opt-in, default OFF so Euler Mode S is byte-identical): reject surface collapses that create a 2D
   // surface triangle with interior angle cosine below this threshold (e.g. cos(135 deg) = -0.7071) or valence > 10.
   double surface_collapse_min_cos = -2.0;
+  // Opt-in 2D surface edge-swap (default OFF so Euler Mode S is byte-identical): flip interior surface diagonals
+  // (a,b) -> (c,d) with their 3D volumetric shell when 2D anisotropic metric quality improves or obtuse angles (>145 deg)
+  // are relieved while preserving exact positive 3D volumes, shell quality, Hausdorff, entity and MPI contact safety.
+  bool enable_surface_swap = false;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
 };
@@ -662,6 +666,8 @@ class Mesh {
   double SurfaceFlipWedge() const;
   size_t SurfaceFlipStage(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote,
                           const FlipExchange* exchange);
+  // Opt-in quality-driven 2D surface edge-swap (CNativeLocalCore3DSurfaceFlips.inc); rank-local, returns flips made.
+  size_t SurfaceQualitySwaps(SurfaceGeometry& geometry, size_t cell_limit, PassStats& stats, RemoteSurface* remote);
   std::vector<PhysicalFace> PhysicalFaces() const;
   SU2Native3D::SurfaceFace SurfaceFaceAt(PhysicalFace face) const;
   std::pair<Edge, double> LongestSurfaceEdge(const std::array<Edge, 3>& edges) const;

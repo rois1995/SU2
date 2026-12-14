@@ -517,7 +517,22 @@ struct RemeshRun {
     Owned working = std::move(imported.cells);  // Private import already owns this map; no duplicate is needed.
     std::vector<DonorCell> migrated;
     const std::vector<DonorCell>* worker_source = &imported.original;
-    const bool repartition = config.GetAdap_Native_Repartition() || stats.workers < parent.size;
+    // Event 2+ Mode S BL Strip & Re-extrude: when a BL-free base is already available (in-memory or `.native_bl_base`
+    // sidecar) and all ranks are workers, skip ParMETIS repartitioning & donor migration of the multi-million-tet
+    // incoming BL mesh that RunLocalBL will immediately sample and discard (saves ~6.5 GiB peak RSS on M6!).
+    bool bl_strip_ready = false;
+    if (UseModeSBL() && stats.workers == parent.size && preparation.pending && preparation.pending->state.original) {
+      int has_mem = SU2NativeLocal3D::HasBLFreeBase(*preparation.pending->state.original, parent.size, parent.rank) ? 1 : 0;
+      if (parent.size > 1) has_mem = CPassiveComm::Allreduce(has_mem, CPassiveComm::Op::MIN, parent.comm);
+      int has_disk = 0;
+      if (!has_mem && parent.rank == 0) {
+        std::ifstream test_sidecar(config.GetMesh_FileName() + ".native_bl_base", std::ios::binary);
+        has_disk = test_sidecar.good() ? 1 : 0;
+      }
+      if (!has_mem && parent.size > 1) has_disk = CPassiveComm::Allreduce(has_disk, CPassiveComm::Op::MAX, parent.comm);
+      bl_strip_ready = (has_mem != 0) || (has_disk != 0);
+    }
+    const bool repartition = (config.GetAdap_Native_Repartition() || stats.workers < parent.size) && !bl_strip_ready;
     WorkerMesh mesh{working, migrated, worker_source, repartition, ready};
     Partition(preparation, input, mesh);
     // Index and weight teardown is part of source preparation.
@@ -720,7 +735,7 @@ struct RemeshRun {
       // The worker trial and the engine have ended; the return-to-CFD donor build must not sit on their freed heap.
       ReleaseFreedHeap();
       std::shared_ptr<const PreparedComplexity3D> prepared;
-      Reassess(preparation, input, mesh, return_source, prepared);
+      if (!UseModeSBL()) Reassess(preparation, input, mesh, return_source, prepared);
       Phase(13);
       if (ready && stage == 1 && stats.complexity.estimated) {
         const double target = SU2_TYPE::GetValue(config.GetAdap_Complexity());
@@ -728,7 +743,7 @@ struct RemeshRun {
             std::max(target * 1e-6, stats.complexity.uncertainty + stats.normalization.estimate.uncertainty))
           stats.normalization.reason = "correction_stage_limit_budget_residual";
       }
-      if (!ready || stage == 1 || !normalizer.propose || !prepared) break;
+      if (!ready || stage == 1 || UseModeSBL() || !normalizer.propose || !prepared) break;
       if (!Normalize(preparation, input, mesh, return_source, prepared)) break;
     }
   }
@@ -1233,11 +1248,13 @@ struct RemeshRun {
     }
     if (!bl::ValidateBLWallSpecs(specs, trial.detail)) return false;
 
-    // 1b. Quick pre-check: if the mesh does not yet have a BL (Event 1) and surface adaptation is eligible,
-    //     run Mode S surface+volume adaptation (RunLocalCore) FIRST so WING3D adapts tangentially to the CFD shock/LE/TE!
+    // 1b. Detect whether incoming mesh already has a BL (Event 2+) and measure incoming WING3D face count.
     const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
+    bool pre_has_bl = false;
+    uint64_t wing_faces_before = 0;
     {
       double pre_min = 1e30, pre_max = 0.0;
+      uint64_t loc_wf = 0;
       for (const auto& [cid, row] : working) {
         const auto& v = row.cell.v;
         for (unsigned f = 0; f < 4; ++f) {
@@ -1245,6 +1262,7 @@ struct RemeshRun {
           const int marker = state.original->Get(row.physical[f].facet).marker;
           const auto sit = marker_to_spec.find(marker);
           if (sit == marker_to_spec.end()) continue;
+          ++loc_wf;
           unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
           const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
           const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
@@ -1262,17 +1280,70 @@ struct RemeshRun {
           ? CPassiveComm::Allreduce(pre_min, CPassiveComm::Op::MIN, workers.comm) : pre_min;
       const double pre_max_g = (workers.size > 1)
           ? CPassiveComm::Allreduce(pre_max, CPassiveComm::Op::MAX, workers.comm) : pre_max;
+      wing_faces_before = (workers.size > 1)
+          ? CPassiveComm::Allreduce(loc_wf, CPassiveComm::Op::SUM, workers.comm) : loc_wf;
       const double h_tol_pre = control.wall_heights.tolerance;
-      const bool pre_has_bl = (pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
-      if (!pre_has_bl && LocalSurfaceEligible(preparation)) {
-        // Joint BL complexity budget (BL-1 + outer_skin transition band) + surface/outer aspect-ratio cap (AR_outer <= 5):
-        // Reserves complexity for both the BL layers and the outer_skin H8 transition band so total mesh targets ~500k pts.
+      pre_has_bl = (wing_faces_before > 0 && pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
+    }
+
+    std::string base_source = "fresh";
+    double t_proj = 0.0, t_pre_bl = 0.0;
+    double proj_alpha = 1.0;
+    size_t proj_p1_hits = 0, proj_fb_hits = 0, proj_col_hits = 0;
+
+    auto env_surface_swap = [](bool default_val) -> bool {
+      if (const char* v = std::getenv("SU2_NATIVE_SURFACE_SWAP")) {
+        if (std::string(v) == "0") return false;
+        if (std::string(v) == "1") return true;
+      }
+      return default_val;
+    };
+    auto env_surface_ar = []() -> double {
+      if (const char* v = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
+        char* end = nullptr;
+        const double parsed = std::strtod(v, &end);
+        if (end && end != v && std::isfinite(parsed)) return std::max(1.5, std::min(50.0, parsed));
+      }
+      return 5.0;
+    };
+
+    auto run_pre_bl_surface_adapt = [&]() {
+      const double t_sb = workers.seconds();
+      if (LocalSurfaceEligible(preparation)) {
+        const bool do_swap = env_surface_swap(/*default_val=*/true);
+        RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
+                     /*enable_surface_swap=*/do_swap);
+        // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
+        if (workers.size > 1) {
+          constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+          bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
+          bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
+          RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
+                       /*enable_surface_swap=*/do_swap);
+        }
+      }
+      t_pre_bl += workers.seconds() - t_sb;
+    };
+
+    auto count_wall_faces = [&](const Owned& cells, const SU2Native3D::PlanarReference& ref) -> size_t {
+      uint64_t loc = 0;
+      for (const auto& [cid, row] : cells) {
+        for (unsigned f = 0; f < 4; ++f) {
+          if (row.physical[f].present && marker_to_spec.count(ref.Get(row.physical[f].facet).marker)) ++loc;
+        }
+      }
+      return size_t((workers.size > 1) ? CPassiveComm::Allreduce(loc, CPassiveComm::Op::SUM, workers.comm) : loc);
+    };
+
+    if (!pre_has_bl) {
+      // Event 1: scale pre-BL metric to reserve budget for BL + H8, adapt WING3D + outer volume, then snapshot BLFreeBase.
+      if (LocalSurfaceEligible(preparation)) {
         double max_rows = 1.0;
         for (const auto& s : specs) max_rows = std::max(max_rows, bl::AnalyticBLRows(s.h0, s.growth, s.thickness));
-        const double outer_frac = 1.0 / (1.0 + 0.45 * max_rows);
+        const double outer_frac = 1.0 / (1.0 + 0.85 * max_rows);
         const double tensor_scale = std::pow(outer_frac, 2.0 / 3.0);
-        constexpr double kMaxOuterAR = 5.0;
-        constexpr double kMinEigRatio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
+        const double kMaxOuterAR = env_surface_ar();
+        const double kMinEigRatio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
         for (auto& [cid, row] : working) {
           for (unsigned k = 0; k < 4; ++k) {
             auto& t = row.sensor[k];
@@ -1294,18 +1365,100 @@ struct RemeshRun {
             t = {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
           }
         }
-        RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678);
-        // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
-        if (workers.size > 1) {
-          constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
-          bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
-          bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
-          RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678);
+        run_pre_bl_surface_adapt();
+      }
+      // Snapshot the lightweight BL-free pre-BL mesh & matching BoundaryParameterState for Event 2+ Strip & Re-extrude!
+      if (preparation.pending->state.original->Mapped()) {
+        bl::BLFreeBase snap;
+        snap.working = working;
+        snap.reference = preparation.pending->state.original;
+        snap.wall_faces = count_wall_faces(working, *snap.reference);
+        bl::StoreBLFreeBase(*preparation.pending->state.original, workers.size, workers.rank, std::move(snap));
+      }
+    } else {
+      // Event 2+: Option 1 — Strip & Re-extrude!
+      // Primary 1B: reload lightweight BL-free base (in-memory cache, or `<mesh>.native_bl_base` on isolated disk restart),
+      // project the new Cycle N RANS metric onto it (with normal-eigenvalue stripping + column projection + complexity
+      // bisection), release the old BL mesh immediately to keep RSS low, re-adapt WING3D + volume, and re-extrude BL!
+      const double t_p0 = workers.seconds();
+      bl::BLFreeBase base;
+      int mem_ok = bl::LoadBLFreeBase(*preparation.pending->state.original, workers.size, workers.rank, base) ? 1 : 0;
+      if (workers.size > 1) mem_ok = CPassiveComm::Allreduce(mem_ok, CPassiveComm::Op::MIN, workers.comm);
+      bool have_base = (mem_ok != 0);
+      if (have_base) {
+        base_source = "memory";
+      } else {
+        std::string disk_reason;
+        const std::string sidecar_path = config.GetMesh_FileName() + ".native_bl_base";
+        if (bl::ReadBLFreeBase(workers, sidecar_path, preparation.pending->state.original,
+                               trial.kernel.memory_ceiling, base, disk_reason)) {
+          have_base = true;
+          base_source = "disk";
         }
+      }
+
+      const double target_pts = 0.22 * SU2_TYPE::GetValue(config.GetAdap_Complexity());
+      if (have_base) {
+        const auto proj = bl::ProjectMetricOntoBLFreeBase(
+            workers, working, base.working, *base.reference, marker_to_spec, specs,
+            target_pts, control.surface_tolerance);
+        if (!proj.valid) {
+          trial.detail = "Mode S BL Strip & Re-extrude metric projection failed: " + proj.reason;
+          return false;
+        }
+        proj_alpha = proj.sensor_scale_alpha;
+        proj_p1_hits = proj.p1_hits;
+        proj_fb_hits = proj.fallback_hits;
+        proj_col_hits = proj.column_hits;
+        t_proj = workers.seconds() - t_p0;
+
+        // Release the incoming multi-million-tet BL mesh BEFORE running pre-BL RunLocalCore so peak RSS stays low!
+        Owned().swap(working);
+        ReleaseFreedHeap();
+        working = std::move(base.working);
+        preparation.pending->state.original = std::move(base.reference);
+
+        // Adapt WING3D surface + outer volume to the newly projected Cycle N RANS metric!
+        run_pre_bl_surface_adapt();
+
+        // Update cached BL-free base to the newly adapted pre-BL mesh for Event 3+ and `.native_bl_base` output!
+        if (preparation.pending->state.original->Mapped()) {
+          bl::BLFreeBase snap;
+          snap.working = working;
+          snap.reference = preparation.pending->state.original;
+          snap.wall_faces = count_wall_faces(working, *snap.reference);
+          bl::StoreBLFreeBase(*preparation.pending->state.original, workers.size, workers.rank, std::move(snap));
+        }
+      } else {
+        // Secondary fallback 1A: topological BL strip directly from the incoming BL volume mesh (for legacy restarts
+        // without `.native_bl_base`).
+        Owned donor_copy = working;
+        const auto stripped = bl::StripBLFromVolume(workers, working, *preparation.pending->state.original,
+                                                    marker_to_spec, specs);
+        if (!stripped.valid) {
+          trial.detail = "Mode S BL Strip & Re-extrude fallback (1A) failed and no .native_bl_base was found: " +
+                         stripped.reason;
+          return false;
+        }
+        base_source = "strip";
+        const auto proj = bl::ProjectMetricOntoBLFreeBase(
+            workers, donor_copy, working, *preparation.pending->state.original, marker_to_spec, specs,
+            target_pts, control.surface_tolerance);
+        Owned().swap(donor_copy);
+        ReleaseFreedHeap();
+        if (!proj.valid) {
+          trial.detail = "Mode S BL Strip & Re-extrude (1A) metric projection failed: " + proj.reason;
+          return false;
+        }
+        proj_alpha = proj.sensor_scale_alpha;
+        proj_p1_hits = proj.p1_hits;
+        proj_fb_hits = proj.fallback_hits;
+        proj_col_hits = proj.column_hits;
+        t_proj = workers.seconds() - t_p0;
       }
     }
 
-    // 2. Scan distributed working mesh for BL wall faces, symmetry-plane vertices/normals, and fixed outer boundaries.
+    // 2. Scan distributed BL-free working mesh for BL wall faces, symmetry-plane normals, and fixed outer boundaries.
     struct PackedTri {
       uint64_t ids[3];
       double coords[9];
@@ -1315,8 +1468,6 @@ struct RemeshRun {
     std::unordered_map<Id, std::array<double, 3>> local_sym_n;
     std::unordered_set<Id> fixed_bdy;
     SU2Native3D::FacetBinding local_sym_binding{};
-    double local_h_min_ratio = 1e30, local_h_max_ratio = 0.0;
-    uint64_t local_wall_face_cnt = 0;
 
     for (const auto& [cid, row] : working) {
       const auto& v = row.cell.v;
@@ -1334,18 +1485,6 @@ struct RemeshRun {
           pt.coords[6] = v[c].p.x; pt.coords[7] = v[c].p.y; pt.coords[8] = v[c].p.z;
           pt.spec = sit->second;
           local_tris.push_back(pt);
-          // Measure current first-row height ratio for Event-2 detection.
-          const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
-          const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
-          const double cx = dy1 * dz2 - dz1 * dy2, cy = dz1 * dx2 - dx1 * dz2, cz = dx1 * dy2 - dy1 * dx2;
-          const double area2 = std::sqrt(cx * cx + cy * cy + cz * cz);
-          const double h_cur = (area2 > 1e-30)
-              ? std::abs((v[f].p.x - v[a].p.x) * cx + (v[f].p.y - v[a].p.y) * cy + (v[f].p.z - v[a].p.z) * cz) / area2
-              : 0.0;
-          const double ratio = h_cur / specs[sit->second].h0;
-          local_h_min_ratio = std::min(local_h_min_ratio, ratio);
-          local_h_max_ratio = std::max(local_h_max_ratio, ratio);
-          ++local_wall_face_cnt;
         } else if (sym_markers.count(marker)) {
           if (!local_sym_binding.present) local_sym_binding = row.physical[f];
           unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
@@ -1393,6 +1532,9 @@ struct RemeshRun {
       };
       gather_pod(local_tris, all_tris);
       gather_pod(local_syms, all_syms);
+      std::vector<uint64_t> local_fixed(fixed_bdy.begin(), fixed_bdy.end()), all_fixed;
+      gather_pod(local_fixed, all_fixed);
+      for (uint64_t fid : all_fixed) fixed_bdy.insert(Id(fid));
       sym_facet_global = CPassiveComm::Allreduce(sym_facet_global, CPassiveComm::Op::MAX, workers.comm);
 #endif
     }
@@ -1433,24 +1575,28 @@ struct RemeshRun {
       wall.tri_spec.push_back(pt.spec);
     }
 
-    const double h_min_g = (workers.size > 1)
-        ? CPassiveComm::Allreduce(local_h_min_ratio, CPassiveComm::Op::MIN, workers.comm) : local_h_min_ratio;
-    const double h_max_g = (workers.size > 1)
-        ? CPassiveComm::Allreduce(local_h_max_ratio, CPassiveComm::Op::MAX, workers.comm) : local_h_max_ratio;
     const double h_tol = control.wall_heights.tolerance;
-    const bool already_has_bl = (h_min_g >= 1.0 - h_tol && h_max_g <= 1.0 + h_tol);
+    const bool already_has_bl = pre_has_bl;
 
+    // 2b. Unified multi-layer BL extrusion (runs identically on Event 1 AND Event 2+ after Strip & Re-extrude!).
+    const double t_ext0 = workers.seconds();
     bl::BLProtectionState protection;
     unsigned layers_built = 0;
     size_t bl_tets_built = 0;
     double max_T_built = 0.0;
     std::unordered_map<Id, double> outer_skin_h;
-    if (!already_has_bl) {
+    {
       const auto frame = bl::BuildBLWallFrame(wall, specs);
       Id p_base = 0, c_base = 0;
       for (const auto& [cid, row] : working) {
         c_base = std::max(c_base, cid);
         for (const auto& pt : row.cell.v) p_base = std::max(p_base, pt.id);
+      }
+      if (mesh.worker_source) {
+        for (const auto& donor : *mesh.worker_source) {
+          c_base = std::max(c_base, donor.cell.id);
+          for (const auto& pt : donor.cell.v) p_base = std::max(p_base, pt.id);
+        }
       }
       p_base = workers.reduce<uint64_t>(p_base, CPassiveComm::Op::MAX);
       c_base = workers.reduce<uint64_t>(c_base, CPassiveComm::Op::MAX);
@@ -1479,54 +1625,14 @@ struct RemeshRun {
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
         const auto& sp = specs[frame.vertex_spec[v]];
         const double h_last = sp.h0 * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
-        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], 1.8 * h_last);
-      }
-    } else {
-      // Event 2 / normalization stage 1: BL already satisfies H9; protect ALL existing BL layers (cells within max_T
-      // of the wall via multi-hop BFS + aspect-ratio guard) so H8 adapts only the unstructured outer volume!
-      double max_T = 0.0;
-      for (const auto& s : specs) max_T = std::max(max_T, s.thickness);
-      std::unordered_map<Id, double> dist_wall;
-      dist_wall.reserve(wall.id_to_index.size() * 8);
-      for (const auto& [wid, idx] : wall.id_to_index) dist_wall.emplace(wid, 0.0);
-      for (int hop = 0; hop < 48; ++hop) {
-        size_t updated = 0;
-        for (const auto& [cid, row] : working) {
-          const auto& v = row.cell.v;
-          double dmin = 1e300;
-          for (unsigned k = 0; k < 4; ++k) {
-            const auto it = dist_wall.find(v[k].id);
-            if (it != dist_wall.end() && it->second < dmin) dmin = it->second;
-          }
-          if (dmin >= max_T) continue;
-          for (unsigned k = 0; k < 4; ++k) {
-            for (unsigned j = 0; j < 4; ++j) {
-              if (k == j) continue;
-              const auto it = dist_wall.find(v[j].id);
-              if (it == dist_wall.end() || it->second >= max_T) continue;
-              const double elen = std::hypot(v[k].p.x - v[j].p.x, v[k].p.y - v[j].p.y, v[k].p.z - v[j].p.z);
-              const double cand = it->second + elen;
-              if (cand < max_T) {
-                auto& dst = dist_wall[v[k].id];
-                if (dst == 0.0 && !wall.id_to_index.count(v[k].id)) { dst = cand; ++updated; }
-                else if (cand < dst) { dst = cand; ++updated; }
-              }
-            }
-          }
-        }
-        if (updated == 0) break;
-      }
-      for (const auto& [cid, row] : working) {
-        bool in_bl = false;
-        for (unsigned k = 0; k < 4; ++k) {
-          const auto it = dist_wall.find(row.cell.v[k].id);
-          if (it != dist_wall.end() && it->second < max_T) { in_bl = true; break; }
-        }
-        if (in_bl) protection.cell_layer.emplace(cid, uint8_t(1));
+        const double h_skin = std::max(2.0 * h_last, 5.0e-4);
+        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], h_skin);
       }
     }
+    const double t_extrude = workers.seconds() - t_ext0;
 
     // 3. H7-protected H8 outer volume adaptation via CNativeLocalCore3D::Mesh (BL cells withheld so outer_skin is frozen).
+    const double t_h8_0 = workers.seconds();
     Owned bl_cells, outer_cells;
     for (auto& [cid, row] : working) {
       if (protection.IsProtectedCell(cid)) bl_cells.emplace(cid, std::move(row));
@@ -1541,6 +1647,12 @@ struct RemeshRun {
     for (const auto& [cid, row] : bl_cells) {
       max_c = std::max(max_c, cid);
       for (const auto& pt : row.cell.v) max_p = std::max(max_p, pt.id);
+    }
+    if (mesh.worker_source) {
+      for (const auto& donor : *mesh.worker_source) {
+        max_c = std::max(max_c, donor.cell.id);
+        for (const auto& pt : donor.cell.v) max_p = std::max(max_p, pt.id);
+      }
     }
     max_p = workers.reduce<uint64_t>(max_p, CPassiveComm::Op::MAX);
     max_c = workers.reduce<uint64_t>(max_c, CPassiveComm::Op::MAX);
@@ -1635,6 +1747,7 @@ struct RemeshRun {
     // Merge H7-protected BL cells back into working!
     working.swap(outer_cells);
     for (auto& [cid, row] : bl_cells) working.emplace(cid, std::move(row));
+    const double t_h8 = workers.seconds() - t_h8_0;
 
     // 4. Final topological conformity certification (Directory::Build) + H9 mesh-face first-row height audit!
     std::string dir_reason;
@@ -1643,8 +1756,9 @@ struct RemeshRun {
       trial.detail = "Mode S BL final Directory::Build failed: " + dir_reason;
       return false;
     }
-    // 4b. Refresh mapped BoundaryParameterState for new/moved SYMMETRY boundary triangles so Event 2 ImportGeometry passes!
-    if (!already_has_bl && preparation.pending->state.original->Mapped()) {
+    // 4b. Refresh mapped BoundaryParameterState for new/moved SYMMETRY boundary triangles (Event 1 AND Event 2+!).
+    double t_param = 0.0;
+    if (preparation.pending->state.original->Mapped()) {
       try {
         struct PackedBdyFace {
           uint64_t ids[3];
@@ -1800,10 +1914,11 @@ struct RemeshRun {
             if (bit != new_bpts.end()) row.cell.v[k].p = bit->second.node.p;
           }
         }
+        t_param = workers.seconds() - t_pr;
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_ok missing=" << missing_bpts.size()
                     << " hint_faces=" << hint_patch.surface.size()
-                    << " seconds=" << (workers.seconds() - t_pr) << std::endl;
+                    << " seconds=" << t_param << std::endl;
       } catch (const std::exception& e) {
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_warning=" << std::quoted(e.what()) << std::endl;
@@ -1813,13 +1928,24 @@ struct RemeshRun {
     const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol);
     if (workers.rank == 0) {
       std::cout << "NATIVE3D_LOCAL_BL stage=" << (stats.normalization_stages - 1)
-                << " already_bl=" << already_has_bl << " layers=" << layers_built << " bl_tets=" << bl_tets_built
+                << " already_bl=" << already_has_bl
+                << " strip_reextrude=" << (already_has_bl ? 1 : 0)
+                << " base_source=" << base_source
+                << " wing_faces_before=" << wing_faces_before
+                << " wing_faces_after=" << wall.triangles.size()
+                << " wing_pts_after=" << wall.vertex_ids.size()
+                << " proj_alpha=" << proj_alpha
+                << " proj_p1=" << proj_p1_hits << " proj_fb=" << proj_fb_hits << " proj_col=" << proj_col_hits
+                << " layers=" << layers_built << " bl_tets=" << bl_tets_built
                 << " max_T=" << max_T_built
                 << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
                 << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves
                 << " h9_passed=" << audit.passed << " h9_faces=" << audit.total_wall_faces
                 << " h9_failed=" << audit.failed_faces << " h9_ratio=[" << audit.min_ratio << ", "
-                << audit.max_ratio << "] seconds=" << (workers.seconds() - t0) << std::endl;
+                << audit.max_ratio << "]"
+                << " t_proj=" << t_proj << " t_pre_bl=" << t_pre_bl
+                << " t_extrude=" << t_extrude << " t_h8=" << t_h8 << " t_param=" << t_param
+                << " seconds=" << (workers.seconds() - t0) << std::endl;
     }
     if (!audit.passed) {
       trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";
@@ -1830,7 +1956,8 @@ struct RemeshRun {
   }
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
-                               bool enable_surface, double surface_collapse_min_cos = -2.0) {
+                               bool enable_surface, double surface_collapse_min_cos = -2.0,
+                               bool enable_surface_swap = false) {
     namespace core = SU2NativeLocal3D;
     SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
     SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
@@ -1892,6 +2019,12 @@ struct RemeshRun {
       options.outward_collapses = true;
       options.cap_repair = true;
       options.surface_collapse_min_cos = surface_collapse_min_cos;
+      bool swap_on = enable_surface_swap;
+      if (const char* env_swap = std::getenv("SU2_NATIVE_SURFACE_SWAP")) {
+        if (std::string(env_swap) == "1") swap_on = true;
+        else if (std::string(env_swap) == "0") swap_on = false;
+      }
+      options.enable_surface_swap = swap_on;
     }
     options.patch_repair = patch_enabled;
     if (patch_enabled) options.patch_memo = &*patch_memo;
@@ -2161,7 +2294,9 @@ struct RemeshRun {
         error("Unknown shifted mesh probe error");
       }
     }
-    const bool installed = surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds, patch_enabled);
+    const bool installed =
+        surface && InstallLocalSurface(preparation, working, trial, *surface, budget, exchange_seconds,
+                                       patch_enabled || options.enable_surface_swap);
     return {installed, options.surface_collapses};
   }
 

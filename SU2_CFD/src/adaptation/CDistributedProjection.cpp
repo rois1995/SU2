@@ -180,9 +180,44 @@ CDistributedProjection::CDistributedProjection(const CGeometry& donorIn, const s
   const unsigned long size = SU2_MPI::GetSize();
   unsigned long maxBoxes = (nDim == 2) ? 32 : 64;
   while (maxBoxes > 1 && size * maxBoxes > (1ul << 20)) maxBoxes /= 2;
-  std::vector<unsigned long> boxOfElem;
-  regionBoxes = BisectionBoxes(nDim, boxes, centroids, maxBoxes, &boxOfElem);
-  for (auto i = 0ul; i < elems.size(); ++i) elems[i].group = boxOfElem[i];
+  if (nDim == 3 && config.GetnAdap_BL() > 0 && !elems.empty() && domainSize > 0.0) {
+    /*--- Multi-scale 3D BL meshes span ~10^7 in element size (2e-6 m BL to 100 m farfield). Stratifying region boxes
+     *    by scale relative to domainSize prevents coarse farfield elements from mixing with fine BL elements inside a
+     *    single bounding box (no effect on the P1 transfer results; Euler / non-BL paths keep BisectionBoxes). ---*/
+    std::vector<unsigned long> buckets[3];
+    for (auto i = 0ul; i < elems.size(); ++i) {
+      const double* lo = &boxes[i * 2 * nDim];
+      const double* hi = lo + nDim;
+      const double span = std::max({hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]});
+      const double rel = span / domainSize;
+      const int b = (rel < 2.5e-4) ? 0 : ((rel < 2.5e-3) ? 1 : 2);
+      buckets[b].push_back(i);
+    }
+    const unsigned long bucketCap[3] = {64ul, 64ul, 256ul};
+    regionBoxes.clear();
+    unsigned long boxOffset = 0;
+    for (int b = 0; b < 3; ++b) {
+      if (buckets[b].empty()) continue;
+      std::vector<double> subBoxes(buckets[b].size() * 2 * nDim);
+      std::vector<double> subCtr(buckets[b].size() * nDim);
+      for (auto j = 0ul; j < buckets[b].size(); ++j) {
+        const auto ei = buckets[b][j];
+        std::copy_n(&boxes[ei * 2 * nDim], 2 * nDim, &subBoxes[j * 2 * nDim]);
+        std::copy_n(&centroids[ei * nDim], nDim, &subCtr[j * nDim]);
+      }
+      unsigned long cap = bucketCap[b];
+      while (cap > 1 && size * (boxOffset + cap) > (1ul << 20)) cap /= 2;
+      std::vector<unsigned long> subGroup;
+      auto rBoxes = BisectionBoxes(nDim, subBoxes, subCtr, cap, &subGroup);
+      for (auto j = 0ul; j < buckets[b].size(); ++j) elems[buckets[b][j]].group = boxOffset + subGroup[j];
+      boxOffset += rBoxes.size() / (2 * nDim);
+      regionBoxes.insert(regionBoxes.end(), rBoxes.begin(), rBoxes.end());
+    }
+  } else {
+    std::vector<unsigned long> boxOfElem;
+    regionBoxes = BisectionBoxes(nDim, boxes, centroids, maxBoxes, &boxOfElem);
+    for (auto i = 0ul; i < elems.size(); ++i) elems[i].group = boxOfElem[i];
+  }
   regions.Build(nDim, regionBoxes);
   summary.timeSetup = SU2_TYPE::GetValue(SU2_MPI::Wtime() - start);
   (void)rank;
@@ -342,83 +377,21 @@ void CDistributedProjection::Supermesh(std::vector<FillEntry>& fills, size_t cal
 
   /*--- Import plan, count pass (nothing stored per element yet): the region boxes that each owned donor element's
    *    inflated box intersects; per box of every rank the number of elements it will import, per rank the distinct
-   *    elements sent to it, the (owned element, importer rank) pairs. ---*/
-  const size_t nBoxAll = regions.GetnBox();
-  std::vector<uint64_t> boxCount(nBoxAll, 0), distinct(size, 0);
-  size_t nHit = 0;
+   *    elements sent to it, the (owned element, importer rank) pairs. For 3D BL meshes (ADAP_BL > 0), if a single
+   *    region box exceeds the unchanged 2.00 GiB transfer budget while still holding >1 target element, subdivide
+   *    only those oversized boxes in half (pure batching refinement; zero change to the ceiling or P1 result). ---*/
+  size_t nBoxAll = 0, nHit = 0;
   unsigned long pairsOwned = 0;
-  {
-    std::vector<unsigned long> ids;
-    for (auto e = 0ul; e < nOwnedD; ++e) {
-      const double* lo = &inflatedD[e * 2 * nDim];
-      regions.BoxesIntersecting(lo, lo + nDim, ids);
-      nHit += ids.size();
-      int last = -1;
-      for (const auto b : ids) {
-        boxCount[b]++;
-        if (regions.BoxRank(b) != last) {
-          distinct[regions.BoxRank(b)]++;
-          pairsOwned++;
-        }
-        last = regions.BoxRank(b);
-      }
-    }
-  }
-  ownerPairs = pairsOwned;
-  const auto nLocalBox = regionBoxes.size() / (2 * nDim);
-  std::vector<uint64_t> importCount(nLocalBox, 0);
+  size_t nLocalBox = 0;
+  std::vector<uint64_t> importCount;
   uint64_t distinctImport = 0;
   size_t planBytes = 0;
-  {
-    /*--- Per destination rank: the counts of its boxes, then the number of distinct elements sent to it. ---*/
-    std::vector<uint64_t> send;
-    send.reserve(nBoxAll + size);
-    std::vector<size_t> sendCount(size), recvCount;
-    for (int t = 0; t < size; ++t) {
-      send.insert(send.end(), boxCount.begin() + regions.FirstBox(t), boxCount.begin() + regions.FirstBox(t + 1));
-      send.push_back(distinct[t]);
-      sendCount[t] = regions.FirstBox(t + 1) - regions.FirstBox(t) + 1;
-    }
-    const auto received = CPassiveComm::Alltoallv(send, sendCount, recvCount);
-    /*--- Typed exchange: the sent array, the received bytes and their typed copy, staging and counts. ---*/
-    planBytes = Add(Mul(Add(Mul(2, nBoxAll + size), Mul(3, Mul(size, nLocalBox + 1))), sizeof(uint64_t)),
-                    TransportBytes(size), Mul(3 * size, sizeof(size_t)));
-    for (size_t i = 0; i < received.size(); ++i) {
-      const auto j = i % (nLocalBox + 1);
-      if (j < nLocalBox) {
-        importCount[j] += received[i];
-      } else {
-        distinctImport += received[i];
-      }
-    }
-  }
-  boxCount = std::vector<uint64_t>();
-  distinct = std::vector<uint64_t>();
-
-  /*--- Memory ceiling (5.17), admission before the import data is allocated. Live during the whole import: resident
-   *    structures (with the target arrays of this projection), the caller's arrays, the fill stencils (bound: every
-   *    owned dual piece, grown by push_back), the target volume terms, the persistent coverage records and their index
-   *    (reserved for the distinct imported elements), the routing of the owned elements (CSR), the plan arrays, the
-   *    node stamps, the per-group element lists, the per-peer counts. ---*/
   unsigned long nOwnedPieces = 0, nOwnerElems = 0;
   for (const auto& elem : elems) {
     nOwnerElems += elem.owner;
     for (unsigned short k = 0; k < nNode; ++k) nOwnedPieces += elem.nodes[k] < nRow;
   }
   const size_t fillBound = GrowthBound(nOwnedPieces, sizeof(FillEntry));
-  const size_t persistent = Mul(distinctImport, sizeof(Coverage) + sizeof(CoverageKey));
-  const size_t routingBytes = Add(Mul(nHit, sizeof(unsigned long)), Mul(nOwnedD + 1, sizeof(size_t)));
-  const size_t listBytes = Add(Mul(pairsOwned, sizeof(unsigned long)), Mul(size + 1, sizeof(size_t)));
-  const size_t fixedBytes = Add(Mul(nLocalBox, sizeof(uint64_t) + sizeof(uint32_t)), Mul(4 * nBoxAll, sizeof(uint32_t)),
-                                TransportBytes(size), Mul(donor.GetnPoint(), sizeof(unsigned long)),
-                                Mul(nOwnerElems, sizeof(double)), Mul(8 * size, 8), regions.QueryBytes(), 4096);
-  const size_t sliverBound = Add(SliversBytes(distinctImport, pairsOwned, nOwnedD), persistent, fillBound);
-  auto liveBaseline = [&]() { return Add(GetMemory(), callerBytes, fillBound, routingBytes, listBytes, fixedBytes); };
-  const size_t planPeak = Add(liveBaseline(), persistent, planBytes);
-  predicted = planPeak;
-
-  /*--- Elements imported per group (upper bound from the per-box counts) and the bound of a group's import: the
-   *    sub-mesh phases, or the smallest sub-rounds (one element per peer and round). ---*/
   const size_t perElemWire = 8 * (1 + nNode) + nNode * (8 + 8 * nDim + recordBytes);
   const size_t reservedPerElem =
       sizeof(SubElem) + nNode * (sizeof(uint64_t) + nDim * sizeof(passivedouble) + recordBytes);
@@ -429,46 +402,197 @@ void CDistributedProjection::Supermesh(std::vector<FillEntry>& fills, size_t cal
                               TransportBytes(size), Mul(32, size), nNode * sizeof(unsigned long));
     return Add(groupExtra, std::max(SubMeshBytes(nElem, nElem * nNode), rounds));
   };
+
+  size_t persistent = 0, base = 0, budget = 0, routingBytes = 0, listBytes = 0, fixedBytes = 0;
+  auto liveBaseline = [&]() { return Add(GetMemory(), callerBytes, fillBound, routingBytes, listBytes, fixedBytes); };
   CLocalFailure failure;
-  size_t budget = 0;
-  const size_t base = Add(liveBaseline(), persistent);
-  {
-    /*--- Smallest ceiling that admits this projection (every region box its own group, K at its largest). ---*/
-    size_t minimum = std::max(planPeak, Add(GetMemory(), callerBytes, sliverBound));
-    for (auto b = 0ul; b < nLocalBox; ++b) minimum = std::max(minimum, Add(base, groupNeed(importCount[b])));
-    lastMinimumCeiling = CPassiveComm::AllreduceMax(static_cast<unsigned long>(minimum));
-  }
-  if (std::max(planPeak, Add(GetMemory(), callerBytes, sliverBound)) > ceiling) {
-    const bool slivers = planPeak <= ceiling;
-    failure.Set(1, rank,
-                "Strong local coarsening: the target-centric conservative transfer would need " +
-                    std::to_string(slivers ? Add(GetMemory(), callerBytes, sliverBound) : planPeak) + " bytes of " +
-                    (slivers ? "owner coverage data" : "resident and coverage data") + " on rank " +
-                    std::to_string(rank) + ", more than the memory ceiling of the transfer (" +
-                    std::to_string(ceiling) + " bytes).");
-  } else {
-    budget = ceiling - base;
-  }
-  std::vector<uint32_t> localGroup(nLocalBox, 0);
-  unsigned long nLocalGroup = nLocalBox > 0 ? 1 : 0;
-  uint64_t used = 0;
-  /*--- One group if the whole distinct import fits (the per-box counts count an element once per box). ---*/
-  const bool oneGroup = !failure.Failed() && groupNeed(distinctImport) <= budget;
-  for (auto b = 0ul; b < nLocalBox && !failure.Failed() && !oneGroup; ++b) {
-    if (groupNeed(importCount[b]) > budget) {
+  std::vector<uint32_t> localGroup;
+  unsigned long nLocalGroup = 0;
+  bool oneGroup = false;
+
+  const int maxRefineRounds = (nDim == 3 && config.GetnAdap_BL() > 0) ? 8 : 0;
+  for (int refineRound = 0;; ++refineRound) {
+    nBoxAll = regions.GetnBox();
+    std::vector<uint64_t> boxCount(nBoxAll, 0), distinct(size, 0);
+    nHit = 0;
+    pairsOwned = 0;
+    {
+      std::vector<unsigned long> ids;
+      for (auto e = 0ul; e < nOwnedD; ++e) {
+        const double* lo = &inflatedD[e * 2 * nDim];
+        regions.BoxesIntersecting(lo, lo + nDim, ids);
+        nHit += ids.size();
+        int last = -1;
+        for (const auto b : ids) {
+          boxCount[b]++;
+          if (regions.BoxRank(b) != last) {
+            distinct[regions.BoxRank(b)]++;
+            pairsOwned++;
+          }
+          last = regions.BoxRank(b);
+        }
+      }
+    }
+    ownerPairs = pairsOwned;
+    nLocalBox = regionBoxes.size() / (2 * nDim);
+    importCount.assign(nLocalBox, 0);
+    distinctImport = 0;
+    planBytes = 0;
+    {
+      /*--- Per destination rank: the counts of its boxes, then the number of distinct elements sent to it. ---*/
+      std::vector<uint64_t> send;
+      send.reserve(nBoxAll + size);
+      std::vector<size_t> sendCount(size), recvCount;
+      for (int t = 0; t < size; ++t) {
+        send.insert(send.end(), boxCount.begin() + regions.FirstBox(t), boxCount.begin() + regions.FirstBox(t + 1));
+        send.push_back(distinct[t]);
+        sendCount[t] = regions.FirstBox(t + 1) - regions.FirstBox(t) + 1;
+      }
+      const auto received = CPassiveComm::Alltoallv(send, sendCount, recvCount);
+      /*--- Typed exchange: the sent array, the received bytes and their typed copy, staging and counts. ---*/
+      planBytes = Add(Mul(Add(Mul(2, nBoxAll + size), Mul(3, Mul(size, nLocalBox + 1))), sizeof(uint64_t)),
+                      TransportBytes(size), Mul(3 * size, sizeof(size_t)));
+      for (size_t i = 0; i < received.size(); ++i) {
+        const auto j = i % (nLocalBox + 1);
+        if (j < nLocalBox) {
+          importCount[j] += received[i];
+        } else {
+          distinctImport += received[i];
+        }
+      }
+    }
+    boxCount = std::vector<uint64_t>();
+    distinct = std::vector<uint64_t>();
+
+    /*--- Memory ceiling (5.17), admission before the import data is allocated. ---*/
+    persistent = Mul(distinctImport, sizeof(Coverage) + sizeof(CoverageKey));
+    routingBytes = Add(Mul(nHit, sizeof(unsigned long)), Mul(nOwnedD + 1, sizeof(size_t)));
+    listBytes = Add(Mul(pairsOwned, sizeof(unsigned long)), Mul(size + 1, sizeof(size_t)));
+    fixedBytes = Add(Mul(nLocalBox, sizeof(uint64_t) + sizeof(uint32_t)), Mul(4 * nBoxAll, sizeof(uint32_t)),
+                     TransportBytes(size), Mul(donor.GetnPoint(), sizeof(unsigned long)),
+                     Mul(nOwnerElems, sizeof(double)), Mul(8 * size, 8), regions.QueryBytes(), 4096);
+    const size_t sliverBound = Add(SliversBytes(distinctImport, pairsOwned, nOwnedD), persistent, fillBound);
+    const size_t planPeak = Add(liveBaseline(), persistent, planBytes);
+    predicted = planPeak;
+
+    failure = CLocalFailure();
+    budget = 0;
+    base = Add(liveBaseline(), persistent);
+    {
+      size_t minimum = std::max(planPeak, Add(GetMemory(), callerBytes, sliverBound));
+      for (auto b = 0ul; b < nLocalBox; ++b) minimum = std::max(minimum, Add(base, groupNeed(importCount[b])));
+      lastMinimumCeiling = CPassiveComm::AllreduceMax(static_cast<unsigned long>(minimum));
+    }
+    if (std::max(planPeak, Add(GetMemory(), callerBytes, sliverBound)) > ceiling) {
+      const bool slivers = planPeak <= ceiling;
       failure.Set(1, rank,
                   "Strong local coarsening: the target-centric conservative transfer would need " +
-                      std::to_string(Add(base, groupNeed(importCount[b]))) +
-                      " bytes to import the donor elements of one region box on rank " + std::to_string(rank) +
-                      ", more than the memory ceiling of the transfer (" + std::to_string(ceiling) + " bytes).");
-      break;
+                      std::to_string(slivers ? Add(GetMemory(), callerBytes, sliverBound) : planPeak) + " bytes of " +
+                      (slivers ? "owner coverage data" : "resident and coverage data") + " on rank " +
+                      std::to_string(rank) + ", more than the memory ceiling of the transfer (" +
+                      std::to_string(ceiling) + " bytes).");
+    } else {
+      budget = ceiling - base;
     }
-    if (groupNeed(used + importCount[b]) > budget) {
-      nLocalGroup++;
-      used = 0;
+
+    oneGroup = !failure.Failed() && groupNeed(distinctImport) <= budget;
+    if (refineRound < maxRefineRounds) {
+      const bool anyFailed = (CPassiveComm::AllreduceMax(static_cast<unsigned long>(failure.Failed() ? 1 : 0)) > 0);
+      std::vector<unsigned long> boxElemCount(nLocalBox, 0);
+      for (const auto& elem : elems) boxElemCount[elem.group]++;
+      std::vector<unsigned char> splitBox(nLocalBox, 0);
+      unsigned long localSplit = 0;
+      if (anyFailed) {
+        /*--- Tightening false-positive multi-scale boxes reduces distinctImport & pairsOwned (owner coverage) too! ---*/
+        for (auto b = 0ul; b < nLocalBox; ++b) {
+          if (boxElemCount[b] > 1 && importCount[b] > 65536ul && importCount[b] > 8ul * boxElemCount[b] &&
+              nLocalBox + localSplit < 4096ul) {
+            splitBox[b] = 1;
+            ++localSplit;
+          }
+        }
+      } else if (!oneGroup) {
+        for (auto b = 0ul; b < nLocalBox; ++b) {
+          if (groupNeed(importCount[b]) > budget && boxElemCount[b] > 1 && nLocalBox + localSplit < 4096ul) {
+            splitBox[b] = 1;
+            ++localSplit;
+          }
+        }
+      }
+      if (CPassiveComm::AllreduceMax(localSplit) > 0) {
+        if (localSplit > 0) {
+          std::vector<std::vector<unsigned long>> boxMembers(nLocalBox);
+          for (auto b = 0ul; b < nLocalBox; ++b) {
+            if (splitBox[b]) boxMembers[b].reserve(boxElemCount[b]);
+          }
+          for (auto i = 0ul; i < elems.size(); ++i) {
+            if (splitBox[elems[i].group]) boxMembers[elems[i].group].push_back(i);
+          }
+          std::vector<double> nextBoxes;
+          nextBoxes.reserve((nLocalBox + localSplit) * 2 * nDim);
+          std::vector<unsigned long> remap(nLocalBox, 0);
+          std::vector<unsigned long> nextGroup(elems.size(), 0);
+          for (auto b = 0ul; b < nLocalBox; ++b) {
+            if (!splitBox[b]) {
+              remap[b] = nextBoxes.size() / (2 * nDim);
+              nextBoxes.insert(nextBoxes.end(), regionBoxes.begin() + b * 2 * nDim,
+                               regionBoxes.begin() + (b + 1) * 2 * nDim);
+            } else {
+              const auto& members = boxMembers[b];
+              std::vector<double> subBoxes(members.size() * 2 * nDim);
+              std::vector<double> subCtr(members.size() * nDim, 0.0);
+              for (auto j = 0ul; j < members.size(); ++j) {
+                const auto& elem = elems[members[j]];
+                double* lo = &subBoxes[j * 2 * nDim];
+                double* hi = lo + nDim;
+                for (unsigned short k = 0; k < nNode; ++k) {
+                  passivedouble x[3];
+                  PointCoord(target, elem.nodes[k], nDim, x);
+                  for (unsigned short iDim = 0; iDim < nDim; ++iDim) {
+                    lo[iDim] = (k == 0) ? x[iDim] : std::min(lo[iDim], x[iDim]);
+                    hi[iDim] = (k == 0) ? x[iDim] : std::max(hi[iDim], x[iDim]);
+                    subCtr[j * nDim + iDim] += x[iDim] / nNode;
+                  }
+                }
+                CADTElemClass::InflateBox(nDim, lo, hi);
+              }
+              std::vector<unsigned long> subGrp;
+              auto splitRes = BisectionBoxes(nDim, subBoxes, subCtr, 2ul, &subGrp);
+              const unsigned long baseIdx = nextBoxes.size() / (2 * nDim);
+              for (auto j = 0ul; j < members.size(); ++j) nextGroup[members[j]] = baseIdx + subGrp[j];
+              nextBoxes.insert(nextBoxes.end(), splitRes.begin(), splitRes.end());
+            }
+          }
+          for (auto i = 0ul; i < elems.size(); ++i) {
+            elems[i].group = splitBox[elems[i].group] ? nextGroup[i] : remap[elems[i].group];
+          }
+          regionBoxes.swap(nextBoxes);
+        }
+        regions.Build(nDim, regionBoxes);
+        continue;
+      }
     }
-    used += importCount[b];
-    localGroup[b] = nLocalGroup - 1;
+
+    localGroup.assign(nLocalBox, 0);
+    nLocalGroup = nLocalBox > 0 ? 1 : 0;
+    uint64_t used = 0;
+    for (auto b = 0ul; b < nLocalBox && !failure.Failed() && !oneGroup; ++b) {
+      if (groupNeed(importCount[b]) > budget) {
+        failure.Set(1, rank,
+                    "Strong local coarsening: the target-centric conservative transfer would need " +
+                        std::to_string(Add(base, groupNeed(importCount[b]))) +
+                        " bytes to import the donor elements of one region box on rank " + std::to_string(rank) +
+                        ", more than the memory ceiling of the transfer (" + std::to_string(ceiling) + " bytes).");
+        break;
+      }
+      if (groupNeed(used + importCount[b]) > budget) {
+        nLocalGroup++;
+        used = 0;
+      }
+      used += importCount[b];
+      localGroup[b] = nLocalGroup - 1;
+    }
+    break;
   }
   CollectiveFailure(failure, CURRENT_FUNCTION);
   {
