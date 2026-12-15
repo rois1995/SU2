@@ -1148,8 +1148,9 @@ void Mesh::ApplyAnisotropicHausdorffMetric(const SurfaceGeometry& geometry) {
       (options_.surface_geom_angle_deg > 0.0)
           ? std::sin(0.5 * std::min(options_.surface_geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0)
           : 0.0;
-  const double h_floor = 2.0 * eps;
+  const double h_floor = 10.0 * eps;
   const double l_cap = 1.0 / (h_floor * h_floor);
+  const double k_cap = 1.0 / (5.0 * eps);
   constexpr double kGeomARMax = 15.0;
   constexpr double kMinEigRatio = 1.0 / (kGeomARMax * kGeomARMax);
 
@@ -1177,13 +1178,13 @@ void Mesh::ApplyAnisotropicHausdorffMetric(const SurfaceGeometry& geometry) {
     size_t used = 0;
     const auto& pv = points_[v].node.p;
     for (const Slot u : nb) {
-      if (dot3(nv, normals[u]) < 0.5) continue;  // skip across sharp creases
+      if (dot3(nv, normals[u]) < 0.7) continue;  // skip across sharp creases (>45 deg)
       const auto& pu = points_[u].node.p;
       const Vec3 dx{pu.x - pv.x, pu.y - pv.y, pu.z - pv.z};
       const double len2 = dot3(dx, dx);
       if (!(len2 > 1e-24)) continue;
       const Vec3 dn{normals[u][0] - nv[0], normals[u][1] - nv[1], normals[u][2] - nv[2]};
-      const double kappa = dot3(dn, dx) / len2;
+      const double kappa = std::clamp(dot3(dn, dx) / len2, -k_cap, k_cap);
       double c = dot3(dx, t1), s = dot3(dx, t2);
       const double tlen = std::hypot(c, s);
       if (!(tlen > 1e-12)) continue;
