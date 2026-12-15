@@ -325,7 +325,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     const SU2Native3D::PlanarReference& base_reference,
     const std::unordered_map<int, uint32_t>& marker_to_spec,
     const std::vector<BLWallSpec>& specs,
-    double target_points, double surface_tolerance = 0.0);
+    double target_points, double surface_tolerance = 0.0,
+    bool hausd_aniso = false, double geom_angle_deg = 0.0);
 
 /*! Result of Approach 1A topological BL strip directly from a distributed BL volume mesh. */
 struct BLStripResult {

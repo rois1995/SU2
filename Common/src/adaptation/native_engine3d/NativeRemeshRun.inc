@@ -1401,7 +1401,8 @@ struct RemeshRun {
       if (have_base) {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, working, base.working, *base.reference, marker_to_spec, specs,
-            target_pts, control.surface_tolerance);
+            target_pts, control.surface_tolerance,
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()));
         if (!proj.valid) {
           trial.detail = "Mode S BL Strip & Re-extrude metric projection failed: " + proj.reason;
           return false;

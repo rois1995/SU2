@@ -3205,8 +3205,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     const SU2Native3D::PlanarReference& base_reference,
     const std::unordered_map<int, uint32_t>& marker_to_spec,
     const std::vector<BLWallSpec>& specs,
-    double target_points, double surface_tolerance) {
-  (void)surface_tolerance;
+    double target_points, double surface_tolerance,
+    bool hausd_aniso, double geom_angle_deg) {
   BLMetricProjectionResult res;
   if (specs.empty()) {
     res.reason = "ProjectMetricOntoBLFreeBase received empty BLWallSpec list.";
@@ -3522,6 +3522,104 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     } else {
       res.column_hits = size_t(loc_col_hits);
       wall_m2d.swap(loc_wall_m);
+    }
+
+    // Optional opt-in anisotropic principal-curvature Hausdorff metric (ADAP_HAUSD_ANISO=YES + ADAP_GEOM_ANGLE):
+    // computed once on the replicated global wall_base BEFORE 2D/3D gradation and complexity normalization so
+    // surface & volume metrics stay smoothly gradated and 100% MPI-invariant (zero bad_listed jump!).
+    if (hausd_aniso && surface_tolerance > 0.0) {
+      std::vector<std::vector<uint32_t>> w_nbrs(nv_w);
+      for (const auto& t : wall_base.triangles) {
+        for (int k = 0; k < 3; ++k) {
+          const uint32_t u = t[k], w = t[(k + 1) % 3];
+          w_nbrs[u].push_back(w);
+          w_nbrs[w].push_back(u);
+        }
+      }
+      const double eps = surface_tolerance;
+      const double sin_half_ang =
+          (geom_angle_deg > 0.0) ? std::sin(0.5 * std::min(geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0) : 0.0;
+      const double h_floor = std::max(10.0 * eps, hmin_g);
+      const double l_cap = 1.0 / (h_floor * h_floor);
+      const double k_cap = 1.0 / (5.0 * eps);
+      const double min_geom_ratio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
+
+      for (size_t v = 0; v < nv_w; ++v) {
+        auto& nb = w_nbrs[v];
+        std::sort(nb.begin(), nb.end());
+        nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
+        const Vec3& nv = frame_base.normal[v];
+        const Vec3& t1 = frame_base.tangent1[v];
+        const Vec3& t2 = frame_base.tangent2[v];
+        double ata[3][3]{}, atb[3]{};
+        double max_k = 0.0;
+        size_t used = 0;
+        for (uint32_t u : nb) {
+          if (Dot(nv, frame_base.normal[u]) < 0.7) continue;  // skip sharp creases (>45 deg)
+          const Vec3 dx = Sub(wall_base.coords[u], wall_base.coords[v]);
+          const double len2 = Dot(dx, dx);
+          if (!(len2 > 1e-24)) continue;
+          const Vec3 dn = Sub(frame_base.normal[u], nv);
+          const double kappa = std::clamp(Dot(dn, dx) / len2, -k_cap, k_cap);
+          double c = Dot(dx, t1), s = Dot(dx, t2);
+          const double tlen = std::hypot(c, s);
+          if (!(tlen > 1e-12)) continue;
+          c /= tlen; s /= tlen;
+          const double row[3] = {c * c, 2.0 * c * s, s * s};
+          for (int i = 0; i < 3; ++i) {
+            atb[i] += row[i] * kappa;
+            for (int j = 0; j < 3; ++j) ata[i][j] += row[i] * row[j];
+          }
+          max_k = std::max(max_k, std::abs(kappa));
+          ++used;
+        }
+        if (used < 3 || max_k < 1e-9) continue;
+        for (int i = 0; i < 3; ++i) ata[i][i] += 1e-12;
+        double h[3]{0.0, 0.0, 0.0};
+        bool solved = true;
+        for (int col = 0; col < 3; ++col) {
+          int piv = col;
+          for (int r = col + 1; r < 3; ++r)
+            if (std::abs(ata[r][col]) > std::abs(ata[piv][col])) piv = r;
+          if (std::abs(ata[piv][col]) < 1e-18) { solved = false; break; }
+          if (piv != col) {
+            for (int j = col; j < 3; ++j) std::swap(ata[col][j], ata[piv][j]);
+            std::swap(atb[col], atb[piv]);
+          }
+          for (int r = col + 1; r < 3; ++r) {
+            const double f = ata[r][col] / ata[col][col];
+            for (int j = col; j < 3; ++j) ata[r][j] -= f * ata[col][j];
+            atb[r] -= f * atb[col];
+          }
+        }
+        if (!solved) continue;
+        for (int r = 2; r >= 0; --r) {
+          double sum = atb[r];
+          for (int j = r + 1; j < 3; ++j) sum -= ata[r][j] * h[j];
+          h[r] = sum / ata[r][r];
+        }
+        const double tr = 0.5 * (h[0] + h[2]);
+        const double df = 0.5 * (h[0] - h[2]);
+        const double rad = std::hypot(df, h[1]);
+        double k1 = std::abs(tr + rad), k2 = std::abs(tr - rad);
+        double ang = (rad > 1e-30) ? (0.5 * std::atan2(h[1], df)) : 0.0;
+        if (k2 > k1) { std::swap(k1, k2); ang += 0.5 * 3.14159265358979323846; }
+        const auto eig_for_k = [&](double k) -> double {
+          if (!(k > 1e-12)) return 0.0;
+          double h_sz = std::sqrt(8.0 * eps / k);
+          if (sin_half_ang > 0.0) h_sz = std::max(h_sz, 2.0 * sin_half_ang / k);
+          h_sz = std::max(h_sz, h_floor);
+          return std::min(l_cap, 1.0 / (h_sz * h_sz));
+        };
+        const double lg1 = eig_for_k(k1);
+        if (!(lg1 > 0.0)) continue;
+        const double lg2 = std::max(eig_for_k(k2), lg1 * min_geom_ratio);
+        const double ca = std::cos(ang), sa = std::sin(ang);
+        const TangentMetric2D m_geom{lg1 * ca * ca + lg2 * sa * sa,
+                                     (lg1 - lg2) * ca * sa,
+                                     lg1 * sa * sa + lg2 * ca * ca};
+        wall_m2d[v] = Intersect2D(wall_m2d[v], m_geom);
+      }
     }
 
     // Cap 2D tangential anisotropy <= kMaxOuterAR and gradate smoothly along wall_base edges.

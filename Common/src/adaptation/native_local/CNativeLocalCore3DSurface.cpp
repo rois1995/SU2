@@ -1337,7 +1337,6 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
     return std::nullopt;
   };
   report(stats.surface.faces_in, stats.surface.points_in);
-  if (options_.surface_hausd_aniso) ApplyAnisotropicHausdorffMetric(geometry);
   SurfaceLength(geometry, point_ids, cell_limit, stats);
   if (count_short) stats.surface.short_after_l = short_edges("after_l");
   SurfaceDistance(geometry, point_ids, cell_limit, stats);
