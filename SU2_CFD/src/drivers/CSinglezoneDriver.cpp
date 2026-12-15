@@ -635,6 +635,10 @@ void CSinglezoneDriver::RunAdaptationLoop() {
     initialRunState.SetCFL(level.flowCFL);
 
     const bool replaced = ReplaceMesh(mesh, *transfer);
+    if (!replaced) {
+      SU2_MPI::Error("Mesh adaptation failed at cycle " + std::to_string(iCycle + 1) +
+                     ": remesher did not produce an accepted mesh.", CURRENT_FUNCTION);
+    }
 
     config->SetAdap_FlowLevel(iLevel);
     output->SetResidualReduction(level.residualReduction);
