@@ -1934,6 +1934,14 @@ bool CSinglezoneDriver::ReplaceMesh(const CRemeshResult& remeshed, CSolutionTran
     cout << endl << "---------------------------- Replace the Mesh ---------------------------" << endl;
 
   auto* config = config_container[ZONE_0];
+  struct TransferCeilingGuard {
+    size_t prev = GetTransferMemoryCeiling();
+    bool active = false;
+    explicit TransferCeilingGuard(size_t limit) {
+      if (limit > prev) { SetTransferMemoryCeiling(limit); active = true; }
+    }
+    ~TransferCeilingGuard() { if (active) SetTransferMemoryCeiling(prev); }
+  } transfer_ceiling_guard(config->GetAdap_Native_MemoryLimit());
 
   if (remeshed.slices.nDim != nDim) {
     SU2_MPI::Error("The new mesh has " + to_string(remeshed.slices.nDim) + " dimensions, the problem has " +
