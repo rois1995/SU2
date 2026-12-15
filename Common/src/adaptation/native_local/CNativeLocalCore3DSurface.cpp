@@ -1298,6 +1298,10 @@ void Mesh::ApplyAnisotropicHausdorffMetric(const SurfaceGeometry& geometry) {
           for (int q = 0; q < 3; ++q) Mw[a][b] += B[p][a] * Mloc[p][q] * B[q][b];
     points_[v].tensor = {Mw[0][0], Mw[0][1], Mw[0][2], Mw[1][1], Mw[1][2], Mw[2][2]};
   }
+  // Keep Mesh::Check() frozen-point snapshot consistent for non-border surface vertices updated by M_geom.
+  for (auto& saved : frozen_) {
+    if (!points_[saved.slot].border && !points_[saved.slot].removed) saved.tensor = points_[saved.slot].tensor;
+  }
 }
 
 void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
