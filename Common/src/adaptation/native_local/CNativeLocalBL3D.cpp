@@ -935,6 +935,17 @@ using SU2Native3D::OwnedCell;
 /*! Signed volume proxy (6 * tet volume); strictly > 0 for a valid right-handed SU2Native3D tetrahedron. */
 bool IsPositiveTet(Point a, Point b, Point c, Point d) { return Orientation(a, b, c, d) > 0; }
 
+/*! Euclidean altitude-to-max-edge ratio hmin / lmax in [0, 0.816]; prevents 1e-14 sliver squashing during BL push-back. */
+double TetHeightRatio(Point a, Point b, Point c, Point d) {
+  const Vec3 ab = Sub(b, a), ac = Sub(c, a), ad = Sub(d, a);
+  const Vec3 bc = Sub(c, b), bd = Sub(d, b), cd = Sub(d, c);
+  const double vol6 = std::abs(Dot(ab, Cross(ac, ad)));
+  const double max_a2 = std::max({Norm(Cross(bc, bd)), Norm(Cross(ac, ad)), Norm(Cross(ab, ad)), Norm(Cross(ab, ac))});
+  const double lmax = std::max({Norm(ab), Norm(ac), Norm(ad), Norm(bc), Norm(bd), Norm(cd)});
+  if (!(max_a2 > 0.0 && lmax > 0.0)) return 0.0;
+  return vol6 / (max_a2 * lmax);
+}
+
 /*! Canonical 3-tetrahedra split of a triangular prism (bottom CCW b0,b1,b2 -> top t0,t1,t2).
  *  Uses global vertex IDs so every shared lateral quad picks the identical diagonal across adjacent prisms and ranks. */
 std::array<std::array<Node, 4>, 3> SplitPrismCanonical(const std::array<Node, 3>& bot,
@@ -1741,7 +1752,20 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     }
   };
 
+  // Record initial outer-tet height ratio so multi-layer push-back never cumulatively squashes outer tets into 1e-14 slivers.
+  std::vector<double> min_vol_ratio(vol_cells.size(), 0.0);
+  for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+    const auto& vc = vol_cells[ci];
+    const double r0 = TetHeightRatio(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]], cur_pos[vc.pts[2]], cur_pos[vc.pts[3]]);
+    min_vol_ratio[ci] = std::min(1e-3, 0.5 * r0);
+  }
+
   for (unsigned layer = 1; layer <= options.max_layers; ++layer) {
+    auto is_valid_pushed_tet = [&](size_t ci, Point p0, Point p1, Point p2, Point p3) -> bool {
+      if (!IsPositiveTet(p0, p1, p2, p3)) return false;
+      if (layer == 1) return true;  // Layer 1 (h0) stays strictly positivity-only so H9 is never compromised.
+      return TetHeightRatio(p0, p1, p2, p3) >= min_vol_ratio[ci];
+    };
     std::vector<uint8_t> step_active = active;
     std::vector<double> actual_step(nv, 0.0);
     std::vector<Point> cand_top(nv);
@@ -1848,12 +1872,13 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       for (int damp_it = 0; damp_it < 12; ++damp_it) {
         bool any_int_bad = false;
         std::fill(pt_scale.begin(), pt_scale.end(), 1.0);
-        for (const auto& vc : vol_cells) {
+        for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+          const auto& vc = vol_cells[ci];
           const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
           const Point p1 = Add(cur_pos[vc.pts[1]], du[vc.pts[1]]);
           const Point p2 = Add(cur_pos[vc.pts[2]], du[vc.pts[2]]);
           const Point p3 = Add(cur_pos[vc.pts[3]], du[vc.pts[3]]);
-          if (!IsPositiveTet(p0, p1, p2, p3)) {
+          if (!is_valid_pushed_tet(ci, p0, p1, p2, p3)) {
             for (int k = 0; k < 4; ++k) {
               const uint32_t pi = vc.pts[k];
               if (local_to_wall[pi] == UINT32_MAX && !is_fixed[pi] && Norm(du[pi]) > 0.0) {
@@ -1888,12 +1913,13 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
       std::vector<uint8_t> stop_wall_local(nv, 0);
       size_t bad_vol_local = 0;
-      for (const auto& vc : vol_cells) {
+      for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+        const auto& vc = vol_cells[ci];
         const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
         const Point p1 = Add(cur_pos[vc.pts[1]], du[vc.pts[1]]);
         const Point p2 = Add(cur_pos[vc.pts[2]], du[vc.pts[2]]);
         const Point p3 = Add(cur_pos[vc.pts[3]], du[vc.pts[3]]);
-        if (!IsPositiveTet(p0, p1, p2, p3)) {
+        if (!is_valid_pushed_tet(ci, p0, p1, p2, p3)) {
           ++bad_vol_local;
           bool found_wall = false;
           for (int k = 0; k < 4; ++k) {
@@ -3398,8 +3424,6 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     wall_grid.Build(wall_base, std::max(col_outer_max, 1e-4));
     const size_t nv_w = wall_base.coords.size();
     std::vector<TangentMetric2D> loc_wall_m(nv_w);
-    std::vector<TangentMetric2D> loc_wall_sum(nv_w, {0.0, 0.0, 0.0});
-    std::vector<uint64_t> loc_wall_cnt(nv_w, 0);
 
     // Seed each wall vertex with its own normal-stripped P1-interpolated tangential metric (fallback if no outer sample).
     for (size_t wv = 0; wv < nv_w; ++wv) {
@@ -3449,8 +3473,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         if (best_wv == UINT32_MAX) continue;
         const auto& sp = specs[frame_base.vertex_spec[best_wv]];
         const double d = std::sqrt(best_d2);
-        const double d_lo = (target_points > 0.0) ? (0.45 * sp.thickness) : 0.0;
-        const double d_hi = (target_points > 0.0) ? (1.80 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
+        const double d_lo = (target_points > 0.0) ? (0.60 * sp.thickness) : 0.0;
+        const double d_hi = (target_points > 0.0) ? (1.50 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
         if (d < d_lo || d > d_hi) continue;
         const Vec3 rel = Sub(nd.p, wall_base.coords[best_wv]);
         if (Dot(rel, frame_base.normal[best_wv]) < -0.5 * sp.h0 && d > 2.0 * sp.h0) continue;
@@ -3460,52 +3484,15 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         const Tensor clean = StripNormalEigenvalue(row.sensor[k], frame_base.normal[best_wv], hmin_eff, sp.hmax);
         const TangentMetric2D m2 = RestrictToTangent(clean, frame_base.tangent1[best_wv],
                                                      frame_base.tangent2[best_wv], hmin_eff, sp.hmax);
-        if (target_points > 0.0) {
-          loc_wall_sum[best_wv].m00 += m2.m00;
-          loc_wall_sum[best_wv].m01 += m2.m01;
-          loc_wall_sum[best_wv].m11 += m2.m11;
-          ++loc_wall_cnt[best_wv];
-        } else {
-          loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
-        }
+        // Use exact Intersect2D (metric envelope) across the outer BL band [0.6*T, 1.5*T] so thin shocks
+        // are preserved at full strength on WING3D instead of being diluted by arithmetic column averaging.
+        loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
       }
     }
 
-    // Merge 2x2 tangential metrics across all ranks deterministically.
+    // Merge 2x2 tangential metrics across all ranks deterministically via Intersect2D.
     wall_m2d.resize(nv_w);
-    if (target_points > 0.0) {
-      std::vector<double> glob_sum(nv_w * 3, 0.0);
-      std::vector<uint64_t> glob_cnt(nv_w, 0);
-      if (world.size > 1) {
-#ifdef HAVE_MPI
-        res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
-        std::vector<double> send_sum(nv_w * 3);
-        for (size_t v = 0; v < nv_w; ++v) {
-          send_sum[3 * v + 0] = loc_wall_sum[v].m00;
-          send_sum[3 * v + 1] = loc_wall_sum[v].m01;
-          send_sum[3 * v + 2] = loc_wall_sum[v].m11;
-        }
-        MPI_Allreduce(send_sum.data(), glob_sum.data(), int(send_sum.size()), MPI_DOUBLE, MPI_SUM, world.comm);
-        MPI_Allreduce(loc_wall_cnt.data(), glob_cnt.data(), int(nv_w), MPI_UINT64_T, MPI_SUM, world.comm);
-#endif
-      } else {
-        res.column_hits = size_t(loc_col_hits);
-        for (size_t v = 0; v < nv_w; ++v) {
-          glob_sum[3 * v + 0] = loc_wall_sum[v].m00;
-          glob_sum[3 * v + 1] = loc_wall_sum[v].m01;
-          glob_sum[3 * v + 2] = loc_wall_sum[v].m11;
-          glob_cnt[v] = loc_wall_cnt[v];
-        }
-      }
-      for (size_t v = 0; v < nv_w; ++v) {
-        if (glob_cnt[v] > 0) {
-          const double inv = 1.0 / double(glob_cnt[v]);
-          wall_m2d[v] = {glob_sum[3 * v + 0] * inv, glob_sum[3 * v + 1] * inv, glob_sum[3 * v + 2] * inv};
-        } else {
-          wall_m2d[v] = loc_wall_m[v];
-        }
-      }
-    } else if (world.size > 1) {
+    if (world.size > 1) {
 #ifdef HAVE_MPI
       res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
       std::vector<double> send_buf(nv_w * 3);

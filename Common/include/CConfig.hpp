@@ -1337,9 +1337,11 @@ private:
             Adap_ARmax,                     /*!< \brief Maximum cell aspect ratio. */
             Adap_Hgrad,                     /*!< \brief Size gradation of the remesher. */
             Adap_Hausd,                     /*!< \brief Hausdorff distance of the remeshed boundaries. */
+            Adap_Geom_Angle,                /*!< \brief Opt-in angular floor (degrees) for curved surface discretization (0 = off). */
             Adap_Angle;                     /*!< \brief Sharp angle detection threshold of the remesher (degrees). */
   unsigned long Adap_Complexity;            /*!< \brief Target complexity of the final metric. */
   bool Adap_Loop = false;                   /*!< \brief Run the mesh adaptation loop. */
+  bool Adap_Hausd_Aniso = false;            /*!< \brief Opt-in anisotropic principal-curvature Hausdorff surface metric. */
   bool Adap_Adj_Lambda = false;             /*!< \brief Capture the residual adjoint lambda (stage G). */
   bool Adap_Goal_Wall_Extrapolation = true; /*!< \brief GOAL: reconstruct the normal momentum lambda at Euler walls. */
   bool Adap_Adj_Lambda_Check = false;       /*!< \brief Developer check of lambda by finite differences. */
@@ -10475,6 +10477,8 @@ public:
    */
   su2double GetAdap_Hausd(void) const { return Adap_Hausd; }
   const map<string, double>& GetAdap_MarkerHausd() const { return Adap_MarkerHausd; }
+  bool GetAdap_Hausd_Aniso(void) const { return Adap_Hausd_Aniso; }
+  su2double GetAdap_Geom_Angle(void) const { return Adap_Geom_Angle; }
 
   /*!
    * \brief Get the sharp angle detection threshold of the remesher (degrees).

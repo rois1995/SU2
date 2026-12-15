@@ -3356,6 +3356,10 @@ void CConfig::SetConfig_Options() {
    * \ingroup Config */
   all_options.emplace("ADAP_HAUSD", true);
   option_map.emplace("ADAP_HAUSD", new COptionAdapHausd(Adap_Hausd, Adap_MarkerHausd));
+  /*!\brief ADAP_HAUSD_ANISO \n DESCRIPTION: Opt-in anisotropic principal-curvature Hausdorff metric on curved surfaces (default NO) \ingroup Config */
+  addBoolOption("ADAP_HAUSD_ANISO", Adap_Hausd_Aniso, false);
+  /*!\brief ADAP_GEOM_ANGLE \n DESCRIPTION: Opt-in angular turning floor in degrees for curved surface Hausdorff subdivision (0 = disabled) \ingroup Config */
+  addDoubleOption("ADAP_GEOM_ANGLE", Adap_Geom_Angle, 0.0);
   /*!\brief ADAP_ANGLE \n DESCRIPTION: Sharp angle detection threshold of the remesher, in degrees \ingroup Config */
   addDoubleOption("ADAP_ANGLE", Adap_Angle, 45.0);
   /*!\brief ADAP_ISO_CORNER \n DESCRIPTION: Isotropic metric at sharp corners of walls (2D): where the wall turns by more

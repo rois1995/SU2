@@ -1876,9 +1876,13 @@ struct RemeshRun {
           }
           auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
           size_t bound_in_batch = 0;
-          std::unordered_map<Id, Point> snapped_pts;
-          snapped_pts.reserve(missing_bpts.size());
+          std::vector<BoundaryPoint> local_bound;
+          local_bound.reserve(missing_bpts.size() / std::max(1, workers.size) + 1);
+          size_t idx = 0;
           for (const auto& [pid, pf] : missing_bpts) {
+            const bool mine = (workers.size <= 1) || (int(idx % size_t(workers.size)) == workers.rank);
+            ++idx;
+            if (!mine) continue;
             if (bound_in_batch >= 256) {
               priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
               bound_in_batch = 0;
@@ -1890,12 +1894,22 @@ struct RemeshRun {
             if (bp) {
               BoundaryPoint copy = *bp;
               copy.node.id = pid;
-              new_bpts.emplace(pid, copy);
-              snapped_pts.emplace(pid, copy.node.p);
+              local_bound.push_back(std::move(copy));
             } else if (const auto* rec = old_params->Find(pid)) {
-              new_bpts.emplace(pid, *rec);
-              snapped_pts.emplace(pid, rec->node.p);
+              local_bound.push_back(*rec);
             }
+          }
+          std::vector<BoundaryPoint> all_bound;
+          if (workers.size > 1) {
+            std::vector<std::vector<BoundaryPoint>> outgoing(size_t(workers.size), local_bound);
+            bool admitted = false;
+            all_bound = workers.exchange(outgoing, &admitted, trial.kernel.memory_ceiling, trial.kernel.caller_bytes);
+            if (!admitted) throw std::length_error("Mode S BL param_refresh exchange exceeded working-storage ceiling.");
+          } else {
+            all_bound = std::move(local_bound);
+          }
+          for (const auto& bp : all_bound) {
+            new_bpts.emplace(bp.node.id, bp);
           }
           auto next_params = std::make_shared<BoundaryParameterState>(
               old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
@@ -2025,6 +2039,8 @@ struct RemeshRun {
         else if (std::string(env_swap) == "0") swap_on = false;
       }
       options.enable_surface_swap = swap_on;
+      options.surface_hausd_aniso = config.GetAdap_Hausd_Aniso();
+      options.surface_geom_angle_deg = SU2_TYPE::GetValue(config.GetAdap_Geom_Angle());
     }
     options.patch_repair = patch_enabled;
     if (patch_enabled) options.patch_memo = &*patch_memo;

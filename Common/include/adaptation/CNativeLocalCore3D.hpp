@@ -165,6 +165,9 @@ struct CoreOptions {
   // (a,b) -> (c,d) with their 3D volumetric shell when 2D anisotropic metric quality improves or obtuse angles (>145 deg)
   // are relieved while preserving exact positive 3D volumes, shell quality, Hausdorff, entity and MPI contact safety.
   bool enable_surface_swap = false;
+  // Opt-in anisotropic Hausdorff curvature metric + angular turning floor (default OFF so Euler Mode S is byte-identical).
+  bool surface_hausd_aniso = false;
+  double surface_geom_angle_deg = 0.0;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
 };
@@ -693,6 +696,7 @@ class Mesh {
   LengthChoice ChooseLengthEdge(Edge edge, const Ring& ring, const SurfaceEdgeSet& refused,
                                 const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
                                 size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
+  void ApplyAnisotropicHausdorffMetric(const SurfaceGeometry& geometry);
   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
