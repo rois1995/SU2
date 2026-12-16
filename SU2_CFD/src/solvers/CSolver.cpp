@@ -2750,12 +2750,51 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
 
   const bool budgetBL=geometricBL && config->GetAdap_BL_Budget();
 
+  /*--- In 3D Mode S BL (Strip & Re-extrude), the inner boundary layer (wall_dist < 0.60 * T) is stripped and
+   *    re-extruded geometrically; only the outer-BL band [0.60*T, 1.50*T] and outer volume drive surface/volume
+   *    adaptation. Exclude inner-BL points from sensor normalization, 3D gradation (so tiny h0 does not propagate
+   *    outward into TE/wake), and donor complexity normalization. Zero effect on Euler Mode S or non-Mode-S paths. ---*/
+  const bool modeSBLStripMetric =
+      nativeMetric && !geometricBL && nDim == 3 && !replay && givenMetric == nullptr &&
+      config->GetAdap_Native_Local_Core() && config->GetAdap_Native_Local_Surface() &&
+      config->GetnAdap_BL() > 0;
+  double blExcludeDist = 0.0;
+  if (modeSBLStripMetric) {
+    for (unsigned short iBL = 0; iBL < config->GetnAdap_BL(); ++iBL)
+      blExcludeDist = std::max(blExcludeDist, SU2_TYPE::GetValue(config->GetAdap_BL(iBL).thickness));
+    blExcludeDist *= 0.60;
+  }
+  bool excludeInnerBL = false;
+  vector<uint8_t> isInnerBL;
+  unsigned long globalExcludedInnerBL = 0, globalOwnedPoints = 0;
+  if (modeSBLStripMetric && blExcludeDist > 0.0) {
+    passivedouble localMaxWD = 0.0, globalMaxWD = 0.0;
+    for (auto point = 0ul; point < nPointDomain; ++point)
+      localMaxWD = std::max(localMaxWD, SU2_TYPE::GetValue(geometry->nodes->GetWall_Distance(point)));
+    CPassiveComm::Allreduce(&localMaxWD, &globalMaxWD, 1, CPassiveComm::Op::MAX);
+    if (globalMaxWD > blExcludeDist) {
+      excludeInnerBL = true;
+      isInnerBL.assign(nPoint, 0);
+      unsigned long localExcluded = 0;
+      for (auto point = 0ul; point < nPoint; ++point) {
+        if (SU2_TYPE::GetValue(geometry->nodes->GetWall_Distance(point)) < blExcludeDist) {
+          isInnerBL[point] = 1;
+          if (point < nPointDomain) ++localExcluded;
+        }
+      }
+      const unsigned long localOwned = nPointDomain;
+      CPassiveComm::Allreduce(&localExcluded, &globalExcludedInnerBL, 1, CPassiveComm::Op::SUM);
+      CPassiveComm::Allreduce(&localOwned, &globalOwnedPoints, 1, CPassiveComm::Op::SUM);
+    }
+  }
+
   /*--- Normalize each sensor before decomposition and determinant powers. The Lp metric is homogeneous
    *    in H, so this preserves its shape while removing dependence on sensor units and avoiding overflow.
    *    Passive scaling is only a numerical preconditioner; it cancels analytically in the normalized metric. ---*/
   vector<passivedouble> localHessianScale(nSensor, 0.0), hessianScale(nSensor, 0.0);
   if (givenMetric == nullptr && !replay) {
     for (auto point = 0ul; point < nPointDomain; ++point) {
+      if (excludeInnerBL && isInnerBL[point]) continue;
       for (auto sensor = 0u; sensor < nSensor; ++sensor) {
         su2double H[3][3] = {{0.0}};
         base_nodes->GetHessianMat(point, sensor, H);
@@ -2832,6 +2871,7 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
     vector<unsigned char> present(sensorTerms.size(), 0);
     vector<passivedouble> localReference(nSensor, std::numeric_limits<passivedouble>::lowest()), reference(nSensor);
     for (unsigned long iPoint = 0; iPoint < nPointDomain; ++iPoint) {
+      if (excludeInnerBL && isInnerBL[iPoint]) continue;
       const su2double volume = geometry->nodes->GetVolume(iPoint);
       for (auto iSensor = 0u; iSensor < nSensor; ++iSensor) {
         su2double vec[3][3], val[3];
@@ -3175,11 +3215,15 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
       previous = blMetric;
       unsigned long localNeedsUpdate = 0, globalNeedsUpdate = 0;
       for (auto point = 0ul; point < nPointDomain; ++point) {
+        if (excludeInnerBL && isInnerBL[point]) {
+          changed[point] = false;
+          continue;
+        }
         // Retry attempted corrections even if bounds left the tensor unchanged; that is not a certificate.
         const bool own = changed[point] || sourceChanged[point];
         const bool active = own ||
             std::any_of(metricNeighbors[point].begin(), metricNeighbors[point].end(),
-                        [&](auto neighbor) { return sourceChanged[neighbor]; });
+                        [&](auto neighbor) { return !(excludeInnerBL && isInnerBL[neighbor]) && sourceChanged[neighbor]; });
         changed[point] = false;
         if (!active) continue;
         ++totalGradedPoints;
@@ -3198,6 +3242,7 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
         }
         auto& current = blMetric[point];
         for (const auto neighbor : metricNeighbors[point]) {
+          if (excludeInnerBL && isInnerBL[neighbor]) continue;
           if (reuseInverse && !sourceChanged[neighbor]) continue;
           su2double delta[3] = {}, distance2 = 0, transported[3][3] = {}, whitened[3][3] = {};
           for (auto i = 0u; i < nDim; ++i)
@@ -3439,8 +3484,10 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
           }else accumulate(integration3D);
         }
       } else {
-        for (auto point = 0ul; point < nPointDomain; ++point)
+        for (auto point = 0ul; point < nPointDomain; ++point) {
+          if (excludeInnerBL && isInnerBL[point]) continue;
           local += density(blMetric[point]) * geometry->nodes->GetVolume(point);
+        }
       }
     }
     if(!boundedComplexity) {
@@ -3806,7 +3853,9 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
     passivedouble localRatio[2] = {1,1}, globalRatio[2] = {};
     unsigned long localBad[2] = {}, globalBad[2] = {};
     for (auto point = 0ul; point < nPointDomain; ++point) {
+      if (excludeInnerBL && isInnerBL[point]) continue;
       for (const auto neighbor : metricNeighbors[point]) {
+        if (excludeInnerBL && isInnerBL[neighbor]) continue;
         const auto* x = geometry->nodes->GetCoord(point); const auto* y = geometry->nodes->GetCoord(neighbor);
         const auto sensor = transportRatio(blMetric[point],blMetric[neighbor],x,y);
         const auto combined = transportRatio(composed[point],composed[neighbor],x,y);
@@ -3839,7 +3888,8 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
       for (auto i = 0u; i < nDim; ++i) val[i] = fmax(val[i], isoEigenvalue[iPoint]);
     }
     boundEigenvalues(scale, val);
-    localCoreComplexity += sqrt(determinant(val))*geometry->nodes->GetVolume(iPoint);
+    if (!(excludeInnerBL && isInnerBL[iPoint]))
+      localCoreComplexity += sqrt(determinant(val))*geometry->nodes->GetVolume(iPoint);
     if (nativeMetric) {
       for (auto i = 0u; i < nDim; ++i)
         for (auto j = 0u; j < nDim; ++j) metric[i][j] = blMetric[iPoint].m[i][j];
@@ -3849,10 +3899,12 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
     base_nodes->SetMetricMat(iPoint, metric);
 
     const su2double density = sqrt(determinant(val));
-    localMinDensity = fmin(localMinDensity, density);
-    localMaxDensity = fmax(localMaxDensity, density);
-    localMaxAR = fmax(localMaxAR, sqrt(*max_element(val, val + nDim) / *min_element(val, val + nDim)));
-    localComplexity += density * geometry->nodes->GetVolume(iPoint);
+    if (!(excludeInnerBL && isInnerBL[iPoint])) {
+      localMinDensity = fmin(localMinDensity, density);
+      localMaxDensity = fmax(localMaxDensity, density);
+      localMaxAR = fmax(localMaxAR, sqrt(*max_element(val, val + nDim) / *min_element(val, val + nDim)));
+      localComplexity += density * geometry->nodes->GetVolume(iPoint);
+    }
   }
 
   su2double minDensity = 0.0, maxDensity = 0.0, maxAR = 0.0, totComplexity = 0.0;
@@ -3902,6 +3954,11 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
     cout << (nativeMetric ? "Mesh complexity after native constraints: " : "Mesh complexity: ")
          << metricComplexityFinal << " (ADAP_COMPLEXITY= " << complexity << ")." << endl;
     if (nativeMetric) {
+      if (excludeInnerBL) {
+        cout << "Native3D Mode S BL metric exclusion: excluded " << globalExcludedInnerBL << " of "
+             << globalOwnedPoints << " owned inner-BL points (wall_dist < " << blExcludeDist
+             << " m) from gradation and complexity." << endl;
+      }
       cout << "Sensor metric complexity before gradation: " << coreComplexity << "." << endl;
       cout << "Sensor-only donor complexity after gradation: " << totComplexity << "." << endl;
       cout << "Native geometric integration: " << quadraturePoints << " points, preparation " << geometryTime << " s." << endl;
