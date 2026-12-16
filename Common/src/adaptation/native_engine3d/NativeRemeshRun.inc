@@ -1312,14 +1312,14 @@ struct RemeshRun {
       if (LocalSurfaceEligible(preparation)) {
         const bool do_swap = env_surface_swap(/*default_val=*/true);
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                     /*enable_surface_swap=*/do_swap);
+                     /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/1e-4);
         // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
         if (workers.size > 1) {
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
           bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                       /*enable_surface_swap=*/do_swap);
+                       /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/1e-4);
         }
       }
       t_pre_bl += workers.seconds() - t_sb;
@@ -1740,7 +1740,10 @@ struct RemeshRun {
         apply_h_node(bl_cells);
       }
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
-      const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/true);
+      bl::CoreOptions h8_opts;
+      h8_opts.cap_repair = true;
+      h8_opts.min_euclidean_tet_ratio = 1e-4;
+      const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/true, h8_opts);
       outer_mesh.WriteBack(outer_cells, cids);
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
       h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
@@ -1972,7 +1975,7 @@ struct RemeshRun {
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
                                bool enable_surface, double surface_collapse_min_cos = -2.0,
-                               bool enable_surface_swap = false) {
+                               bool enable_surface_swap = false, double min_euclidean_tet_ratio = 0.0) {
     namespace core = SU2NativeLocal3D;
     SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
     SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
@@ -2042,6 +2045,7 @@ struct RemeshRun {
       options.enable_surface_swap = swap_on;
       options.surface_hausd_aniso = config.GetAdap_Hausd_Aniso();
       options.surface_geom_angle_deg = SU2_TYPE::GetValue(config.GetAdap_Geom_Angle());
+      options.min_euclidean_tet_ratio = min_euclidean_tet_ratio;
     }
     options.patch_repair = patch_enabled;
     if (patch_enabled) options.patch_memo = &*patch_memo;

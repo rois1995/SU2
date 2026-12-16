@@ -168,6 +168,8 @@ struct CoreOptions {
   // Opt-in anisotropic Hausdorff curvature metric + angular turning floor (default OFF so Euler Mode S is byte-identical).
   bool surface_hausd_aniso = false;
   double surface_geom_angle_deg = 0.0;
+  // Opt-in Euclidean altitude-to-max-edge floor (hmin / lmax) preventing 1e-14 slivers in outer/pre-BL volume passes (0 = OFF).
+  double min_euclidean_tet_ratio = 0.0;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
 };
@@ -600,6 +602,7 @@ class Mesh {
   struct SurfaceCollapseTrial {
     Plan plan;
     std::vector<SU2Native3D::SurfaceFace> children;
+    std::vector<std::array<double, 3>> child_edge_lens;
     std::vector<Vertices> outward_caps;
     double reverse_max = 0;
     SurfaceCollapseRefusal refusal = SurfaceCollapseRefusal::None;
@@ -612,6 +615,7 @@ class Mesh {
   bool FloatPositive(Vertices vertices) const;
   bool TrialPositive(Vertices vertices) const;
   bool ExactlyPositive(const Plan& plan) const;
+  double EuclideanTetRatio(Vertices vertices) const;
   static bool TrialEdgeShorter(const PointRow& a, const PointRow& b, double limit);
   bool Blocked(Vertices vertices) const;
   bool Blocked(const std::vector<Slot>& cells) const;

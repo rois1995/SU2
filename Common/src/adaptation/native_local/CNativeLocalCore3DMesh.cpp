@@ -163,6 +163,26 @@ void Mesh::BuildFaces(bool allow_border) {
   }
 }
 
+double Mesh::EuclideanTetRatio(Vertices vertices) const {
+  const Point a = points_[vertices[0]].node.p, b = points_[vertices[1]].node.p,
+              c = points_[vertices[2]].node.p, d = points_[vertices[3]].node.p;
+  const auto sub = [](Point u, Point v) { return std::array<double, 3>{u.x - v.x, u.y - v.y, u.z - v.z}; };
+  const auto cross = [](const std::array<double, 3>& u, const std::array<double, 3>& v) {
+    return std::array<double, 3>{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+  };
+  const auto dot = [](const std::array<double, 3>& u, const std::array<double, 3>& v) {
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  };
+  const auto norm = [&](const std::array<double, 3>& u) { return std::sqrt(dot(u, u)); };
+  const auto ab = sub(b, a), ac = sub(c, a), ad = sub(d, a);
+  const auto bc = sub(c, b), bd = sub(d, b), cd = sub(d, c);
+  const double vol6 = std::abs(dot(ab, cross(ac, ad)));
+  const double max_a2 = std::max({norm(cross(bc, bd)), norm(cross(ac, ad)), norm(cross(ab, ad)), norm(cross(ab, ac))});
+  const double lmax = std::max({norm(ab), norm(ac), norm(ad), norm(bc), norm(bd), norm(cd)});
+  if (!(max_a2 > 0.0 && lmax > 0.0)) return 0.0;
+  return vol6 / (max_a2 * lmax);
+}
+
 Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertices>& fresh,
                          const std::vector<ReplacedFace>& replaced,
                          const std::vector<std::pair<Face, FacetBinding>>* physical) const {
@@ -226,12 +246,22 @@ Mesh::Plan Mesh::Prepare(const std::vector<Slot>& old, const std::vector<Vertice
   }
 
   std::map<Face, FaceUse> internal;
+  double req_ratio = 0.0;
+  if (options_.min_euclidean_tet_ratio > 0.0) {
+    double old_min = std::numeric_limits<double>::infinity();
+    for (auto slot : old) old_min = std::min(old_min, EuclideanTetRatio(cells_[slot].vertices));
+    req_ratio = std::min(options_.min_euclidean_tet_ratio, old_min);
+  }
   plan.fresh.reserve(fresh.size());
   for (const auto& vertices : fresh) {
     if (std::any_of(vertices.begin(), vertices.end(),
                     [this](Slot point) { return point >= points_.size() || points_[point].removed; }))
       return plan;
     if (!(collapse_faces ? FloatPositive(vertices) : TrialPositive(vertices))) {
+      plan.refusal = Refusal::Validity;
+      return plan;
+    }
+    if (req_ratio > 0.0 && EuclideanTetRatio(vertices) < req_ratio) {
       plan.refusal = Refusal::Validity;
       return plan;
     }

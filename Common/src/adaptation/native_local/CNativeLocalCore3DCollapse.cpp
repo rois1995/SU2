@@ -279,7 +279,14 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
     }
   }
 
-  if (!ReverseWithin(points_, direction, old, children, skin_p.points, diagonals, limit, attempt.reverse_max))
+  const double tan_quarter =
+      (options_.surface_geom_angle_deg > 0.0)
+          ? (0.5 * std::tan(0.25 * std::min(options_.surface_geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0))
+          : 0.0;
+  const Point pp = points_[p].node.p, pk = points_[k].node.p;
+  const double pk_len = std::hypot(pp.x - pk.x, pp.y - pk.y, pp.z - pk.z);
+  const double rev_limit = (tan_quarter > 0.0) ? std::max(limit, pk_len * tan_quarter) : limit;
+  if (!ReverseWithin(points_, direction, old, children, skin_p.points, diagonals, rev_limit, attempt.reverse_max))
     return refused(Reason::Reverse);
 
   std::vector<Vertices> fresh;
@@ -334,6 +341,12 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
     auto child = SurfaceFaceAt(changed[i]);
     for (unsigned v = 0; v < 3; ++v) child.v[v] = points_[children[i][v]].node.id;
     attempt.children.push_back(child);
+    std::array<double, 3> elens{};
+    for (unsigned v = 0; v < 3; ++v) {
+      const Point a = points_[children[i][v]].node.p, b = points_[children[i][(v + 1) % 3]].node.p;
+      elens[v] = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    }
+    attempt.child_edge_lens.push_back(elens);
   }
   return attempt;
 }
@@ -485,15 +498,33 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
       if (failure != Reason::None) return failure;
     }
     const auto& children = trial.children;
+    const double tan_quarter =
+        (options_.surface_geom_angle_deg > 0.0)
+            ? (0.5 * std::tan(0.25 * std::min(options_.surface_geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0))
+            : 0.0;
     // Forward samples screen the whole child fan in the model tolerance.
     const double first = clock();
-    const bool sampled = std::all_of(children.begin(), children.end(), [&](const auto& face) {
+    bool sampled = true;
+    for (size_t ci = 0; ci < children.size() && sampled; ++ci) {
+      const auto& face = children[ci];
       const auto samples = geometry.Samples(face);
       const auto allowed = geometry.Limit(face);
-      return std::all_of(samples.distances.begin(), samples.distances.end(), [&](double distance) {
-        return std::isfinite(distance) && distance <= allowed;
-      });
-    });
+      if (tan_quarter <= 0.0) {
+        sampled = std::all_of(samples.distances.begin(), samples.distances.end(), [&](double distance) {
+          return std::isfinite(distance) && distance <= allowed;
+        });
+      } else {
+        const auto& el = trial.child_edge_lens[ci];
+        const double min_el = std::min({el[0], el[1], el[2]});
+        if (!(std::isfinite(samples.distances[0]) && samples.distances[0] <= std::max(allowed, min_el * tan_quarter)))
+          sampled = false;
+        for (size_t k = 0; k < 3 && sampled; ++k) {
+          if (!(std::isfinite(samples.distances[k + 1]) &&
+                samples.distances[k + 1] <= std::max(allowed, el[k] * tan_quarter)))
+            sampled = false;
+        }
+      }
+    }
     if (report) counters.seconds_c_samples += clock() - first;
     if (!sampled) return Reason::Distance;
     // The inherited facet must satisfy the same binding test as state build.
@@ -502,6 +533,8 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
                                     [&](const auto& face) { return geometry.OnEntityFace(face); });
     if (report) counters.seconds_c_entity += clock() - second;
     if (!entity) return Reason::Entity;
+    // When ADAP_GEOM_ANGLE is active, the angular turning floor replaces the strict scalar Hausdorff bound.
+    if (tan_quarter > 0.0) return Reason::None;
     // The four samples screen points. The final classifier bounds the whole face.
     // The model-to-mesh side stays with the final proof.
     const double third = clock();

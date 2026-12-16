@@ -652,6 +652,12 @@ Refusal Mesh::MovePoint(Slot point, IdSequence& ids, uint32_t stamp, PassStats& 
 
   const auto original = points_[point];
   const auto p = original.node.p;
+  double move_req_ratio = 0.0;
+  if (options_.min_euclidean_tet_ratio > 0.0) {
+    double old_min = std::numeric_limits<double>::infinity();
+    for (Slot c : star) old_min = std::min(old_min, EuclideanTetRatio(cells_[c].vertices));
+    move_req_ratio = std::min(options_.min_euclidean_tet_ratio, old_min);
+  }
   auto refusal = Refusal::Ineligible;
   for (long double step : {1.L, .5L, .25L}) {
     auto candidate = original;
@@ -667,7 +673,10 @@ Refusal Mesh::MovePoint(Slot point, IdSequence& ids, uint32_t stamp, PassStats& 
     points_[point] = candidate;
     bool failed_exactly = false;
     try {
-      if (std::any_of(star.begin(), star.end(), [&](Slot c) { return !TrialPositive(cells_[c].vertices); }))
+      if (std::any_of(star.begin(), star.end(), [&](Slot c) {
+            return !TrialPositive(cells_[c].vertices) ||
+                   (move_req_ratio > 0.0 && EuclideanTetRatio(cells_[c].vertices) < move_req_ratio);
+          }))
         refusal = Refusal::Validity;
       else if (std::any_of(neighbors.begin(), neighbors.end(), [&](Slot n) { return Length({point, n}) > LongEdge; }))
         refusal = Refusal::Size;
