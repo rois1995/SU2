@@ -310,6 +310,7 @@ struct BLMetricProjectionResult {
   size_t fallback_hits = 0;     ///< Base vertices resolved via nearest-donor-vertex fallback.
   size_t column_hits = 0;       ///< Donor vertices projected onto wall tangent plane within 0 <= d <= thickness.
   double sensor_scale_alpha = 1.0;
+  double outer_scale_alpha = 1.0;
   double predicted_total_points = 0.0;
 };
 

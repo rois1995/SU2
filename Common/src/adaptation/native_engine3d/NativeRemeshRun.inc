@@ -1289,6 +1289,7 @@ struct RemeshRun {
     std::string base_source = "fresh";
     double t_proj = 0.0, t_pre_bl = 0.0;
     double proj_alpha = 1.0;
+    double proj_alpha_outer = 1.0;
     size_t proj_p1_hits = 0, proj_fb_hits = 0, proj_col_hits = 0;
 
     auto env_surface_swap = [](bool default_val) -> bool {
@@ -1411,6 +1412,7 @@ struct RemeshRun {
           return false;
         }
         proj_alpha = proj.sensor_scale_alpha;
+        proj_alpha_outer = proj.outer_scale_alpha;
         proj_p1_hits = proj.p1_hits;
         proj_fb_hits = proj.fallback_hits;
         proj_col_hits = proj.column_hits;
@@ -1455,6 +1457,7 @@ struct RemeshRun {
           return false;
         }
         proj_alpha = proj.sensor_scale_alpha;
+        proj_alpha_outer = proj.outer_scale_alpha;
         proj_p1_hits = proj.p1_hits;
         proj_fb_hits = proj.fallback_hits;
         proj_col_hits = proj.column_hits;
@@ -1957,6 +1960,7 @@ struct RemeshRun {
                 << " wing_faces_after=" << wall.triangles.size()
                 << " wing_pts_after=" << wall.vertex_ids.size()
                 << " proj_alpha=" << proj_alpha
+                << " proj_alpha_outer=" << proj_alpha_outer
                 << " proj_p1=" << proj_p1_hits << " proj_fb=" << proj_fb_hits << " proj_col=" << proj_col_hits
                 << " layers=" << layers_built << " bl_tets=" << bl_tets_built
                 << " max_T=" << max_T_built

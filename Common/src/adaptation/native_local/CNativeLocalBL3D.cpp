@@ -3654,9 +3654,14 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     }
 
     // 4. Strip wall-normal shear eigenvalue on near-wall interior base vertices (0 < d <= 2*max_T) + AR <= 5 cap!
+    //    Also record blend_t in [0, 1] (0 on wall, 1 beyond 2*max_T) for smooth wall/outer alpha decoupling.
     const double near_r = 2.0 * max_T;
+    std::vector<double> blend_t(nb, 1.0);
     for (size_t i = 0; i < nb; ++i) {
-      if (is_wall_base[i]) continue;
+      if (is_wall_base[i]) {
+        blend_t[i] = 0.0;
+        continue;
+      }
       double best_d2 = near_r * near_r;
       uint32_t best_wv = UINT32_MAX;
       wall_grid.QueryBox(base_pts[i], near_r, [&](uint32_t ti) {
@@ -3672,28 +3677,14 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       if (best_wv != UINT32_MAX) {
         const auto& sp = specs[frame_base.vertex_spec[best_wv]];
         glob_sens[i] = StripNormalEigenvalue(glob_sens[i], frame_base.normal[best_wv], sp.hmin, sp.hmax);
+        blend_t[i] = (near_r > 1e-12) ? std::clamp(std::sqrt(best_d2) / near_r, 0.0, 1.0) : 1.0;
       }
       glob_sens[i] = CapTensorAR(glob_sens[i], kMaxOuterAR, hmin_g, hmax_g);
     }
-  } else {
-    for (size_t i = 0; i < nb; ++i) glob_sens[i] = CapTensorAR(glob_sens[i], kMaxOuterAR, hmin_g, hmax_g);
-  }
 
-  // 5. Global 1D complexity bisection for scalar alpha so predicted (outer + newly-extruded BL + H8) points
-  //    match target_points cleanly (keeps total mesh well below Supermesh 2.00 GiB cap and 19G job RAM!).
-  double alpha = 1.0;
-  double loc_c_outer = 0.0;
-  for (const auto& [cid, row] : base_working) {
-    const auto& v = row.cell.v;
-    const double vol = std::abs(Dot(Sub(v[3].p, v[0].p), Cross(Sub(v[1].p, v[0].p), Sub(v[2].p, v[0].p)))) / 6.0;
-    double rho_avg = 0.0;
-    for (unsigned k = 0; k < 4; ++k) rho_avg += TensorDetSqrt(glob_sens[base_id_to_idx.at(v[k].id)]);
-    loc_c_outer += vol * 0.25 * rho_avg;
-  }
-  const double c_outer_0 = (world.size > 1)
-      ? CPassiveComm::Allreduce(loc_c_outer, CPassiveComm::Op::SUM, world.comm)
-      : loc_c_outer;
-
+  // 5. Decoupled complexity scaling for wall/BL (alpha_wall) vs outer volume (alpha_outer), smoothly blended
+  //    in log-space across d in [0, 2*max_T] so the high BL layer multiplier (~48x) cannot starve outer shocks.
+  double alpha_wall = 1.0, alpha_outer = 1.0;
   double c_bl_0 = 0.0;
   if (!wall_base.Empty()) {
     const double inv_sqrt3_x2 = 2.0 / std::sqrt(3.0);
@@ -3708,19 +3699,72 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     }
   }
 
-  auto eval_pts = [&](double a) { return std::pow(a, 1.5) * c_outer_0 + a * c_bl_0; };
-  if (target_points > 0.0 && (c_outer_0 > 1e-12 || c_bl_0 > 1e-12)) {
-    double lo_a = 1e-6, hi_a = 1e6;
-    for (int it = 0; it < 64; ++it) {
-      const double mid = std::sqrt(lo_a * hi_a);
-      if (eval_pts(mid) < target_points) lo_a = mid;
-      else hi_a = mid;
-    }
-    alpha = std::sqrt(lo_a * hi_a);
-    for (size_t i = 0; i < nb; ++i) glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g);
+  struct LocalTet {
+    double vol;
+    uint32_t idx[4];
+  };
+  std::vector<LocalTet> loc_tets;
+  loc_tets.reserve(base_working.size());
+  for (const auto& [cid, row] : base_working) {
+    const auto& v = row.cell.v;
+    const double vol = std::abs(Dot(Sub(v[3].p, v[0].p), Cross(Sub(v[1].p, v[0].p), Sub(v[2].p, v[0].p)))) / 6.0;
+    loc_tets.push_back({vol, {base_id_to_idx.at(v[0].id), base_id_to_idx.at(v[1].id),
+                              base_id_to_idx.at(v[2].id), base_id_to_idx.at(v[3].id)}});
   }
-  res.sensor_scale_alpha = alpha;
-  res.predicted_total_points = eval_pts(alpha);
+
+  auto eval_outer_clamped = [&](double aw, double ao) {
+    const double log_aw = std::log(aw);
+    const double log_ao = std::log(ao);
+    std::vector<double> rho(nb);
+    for (size_t i = 0; i < nb; ++i) {
+      const double ai = std::exp((1.0 - blend_t[i]) * log_aw + blend_t[i] * log_ao);
+      rho[i] = TensorDetSqrt(ScaleAndClampTensor(glob_sens[i], ai, hmin_g, hmax_g));
+    }
+    double loc_c = 0.0;
+    for (const auto& t : loc_tets) {
+      loc_c += t.vol * 0.25 * (rho[t.idx[0]] + rho[t.idx[1]] + rho[t.idx[2]] + rho[t.idx[3]]);
+    }
+    return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
+  };
+
+  double predicted_outer = 0.0;
+  if (target_points > 0.0) {
+    double bl_frac = 0.50;
+    if (const char* v = std::getenv("SU2_NATIVE_BL_BUDGET_FRAC")) {
+      char* end = nullptr;
+      const double parsed = std::strtod(v, &end);
+      if (end && end != v && std::isfinite(parsed)) bl_frac = std::clamp(parsed, 0.15, 0.85);
+    }
+    const double target_bl = (c_bl_0 > 1e-12) ? (bl_frac * target_points) : 0.0;
+    const double target_outer = target_points - target_bl;
+    if (c_bl_0 > 1e-12) alpha_wall = std::clamp(target_bl / c_bl_0, 1e-6, 1e6);
+
+    double lo_o = 1e-6, hi_o = 1e6;
+    for (int it = 0; it < 28; ++it) {
+      const double mid = std::sqrt(lo_o * hi_o);
+      if (eval_outer_clamped(alpha_wall, mid) < target_outer) lo_o = mid;
+      else hi_o = mid;
+    }
+    alpha_outer = std::sqrt(lo_o * hi_o);
+    predicted_outer = eval_outer_clamped(alpha_wall, alpha_outer);
+
+    const double log_aw = std::log(alpha_wall);
+    const double log_ao = std::log(alpha_outer);
+    for (size_t i = 0; i < nb; ++i) {
+      const double ai = std::exp((1.0 - blend_t[i]) * log_aw + blend_t[i] * log_ao);
+      glob_sens[i] = ScaleAndClampTensor(glob_sens[i], ai, hmin_g, hmax_g);
+    }
+  } else {
+    predicted_outer = eval_outer_clamped(1.0, 1.0);
+  }
+  res.sensor_scale_alpha = alpha_wall;
+  res.outer_scale_alpha = alpha_outer;
+  res.predicted_total_points = predicted_outer + alpha_wall * c_bl_0;
+  } else {
+    for (size_t i = 0; i < nb; ++i) glob_sens[i] = CapTensorAR(glob_sens[i], kMaxOuterAR, hmin_g, hmax_g);
+    res.sensor_scale_alpha = 1.0;
+    res.outer_scale_alpha = 1.0;
+  }
 
   // 6. Write bit-identical projected tensors onto all base_working cell vertices.
   for (auto& [cid, row] : base_working) {
