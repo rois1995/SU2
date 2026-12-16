@@ -119,20 +119,47 @@ SurfaceFace Rotated(SurfaceFace face) {
   return face;
 }
 
-bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face) {
+std::array<double, 4> SampleLimits(double base_allowed, double geom_angle_deg,
+                                   const std::array<Point, 3>* corners) {
+  if (geom_angle_deg <= 0.0 || !corners) return {base_allowed, base_allowed, base_allowed, base_allowed};
+  const double tan_quarter = 0.5 * std::tan(0.25 * std::min(geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0);
+  std::array<double, 4> limits{};
+  double min_len = std::numeric_limits<double>::infinity();
+  for (size_t k = 0; k < 3; ++k) {
+    const Point& a = (*corners)[k];
+    const Point& b = (*corners)[(k + 1) % 3];
+    const double len = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    min_len = std::min(min_len, len);
+    limits[k + 1] = std::max(base_allowed, len * tan_quarter);
+  }
+  limits[0] = std::max(base_allowed, min_len * tan_quarter);
+  return limits;
+}
+
+bool OffSurface(SurfaceGeometry& geometry, const SurfaceFace& face, double geom_angle_deg = 0.0,
+                const std::array<Point, 3>* corners = nullptr) {
   const auto samples = geometry.Samples(face);
   const double allowed = geometry.Limit(face);
-  return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
+  if (geom_angle_deg <= 0.0 || !corners)
+    return std::any_of(samples.distances.begin(), samples.distances.end(), [&](double d) { return !(d <= allowed); });
+  const auto limits = SampleLimits(allowed, geom_angle_deg, corners);
+  for (size_t k = 0; k < 4; ++k)
+    if (!(samples.distances[k] <= limits[k])) return true;
+  return false;
 }
 
 /*! QC1 2.3c: the largest sampled distance above the core limit (0 when every sample is inside; a sample that is not
  *  a number counts as infinite). The same samples decide OffSurface, so a face is off exactly when this is above 0. */
-double SampledExcess(SurfaceGeometry& geometry, const SurfaceFace& face) {
+double SampledExcess(SurfaceGeometry& geometry, const SurfaceFace& face, double geom_angle_deg = 0.0,
+                     const std::array<Point, 3>* corners = nullptr) {
   const auto samples = geometry.Samples(face);
   const double allowed = geometry.Limit(face);
+  const auto limits = SampleLimits(allowed, geom_angle_deg, corners);
   double excess = 0;
-  for (const double d : samples.distances)
-    if (!(d <= allowed)) excess = std::max(excess, std::isfinite(d) ? d - allowed : HUGE_VAL);
+  for (size_t k = 0; k < 4; ++k) {
+    const double d = samples.distances[k];
+    if (!(d <= limits[k])) excess = std::max(excess, std::isfinite(d) ? d - limits[k] : HUGE_VAL);
+  }
   return excess;
 }
 
@@ -473,8 +500,22 @@ std::vector<PatchRepair::Seed> PatchRepair::Seeds() {
 
 bool PatchRepair::HasOffFace(Slot cell) {
   const auto& row = mesh_.cells_[cell];
-  for (unsigned k = 0; k < 4; ++k)
-    if (row.neighbors[k] == Physical && OffSurface(geometry_, Rotated(mesh_.SurfaceFaceAt({cell, k})))) return true;
+  const double geom_angle = mesh_.options_.surface_geom_angle_deg;
+  for (unsigned k = 0; k < 4; ++k) {
+    if (row.neighbors[k] != Physical) continue;
+    const auto face = Rotated(mesh_.SurfaceFaceAt({cell, k}));
+    if (geom_angle <= 0.0) {
+      if (OffSurface(geometry_, face)) return true;
+    } else {
+      const auto f_slots = OrientedFace(row.vertices, k);
+      std::array<Point, 3> corners{};
+      for (size_t j = 0; j < 3; ++j) {
+        for (size_t s = 0; s < 3; ++s)
+          if (mesh_.points_[f_slots[s]].node.id == face.v[j]) corners[j] = mesh_.points_[f_slots[s]].node.p;
+      }
+      if (OffSurface(geometry_, face, geom_angle, &corners)) return true;
+    }
+  }
   return false;
 }
 
@@ -625,9 +666,19 @@ PatchRefusal PatchRepair::Copy(Attempt& patch) {
       row.sensor[k] = donor.sensor[k] = point.tensor;
       if (cells[slot].neighbors[k] != Physical) continue;
       const auto face = Rotated(mesh_.SurfaceFaceAt({slot, k}));
+      const double geom_angle = mesh_.options_.surface_geom_angle_deg;
+      std::array<Point, 3> corners{};
+      const std::array<Point, 3>* corners_ptr = nullptr;
+      if (geom_angle > 0.0) {
+        const auto f_slots = OrientedFace(cells[slot].vertices, k);
+        for (size_t j = 0; j < 3; ++j)
+          for (size_t s = 0; s < 3; ++s)
+            if (points[f_slots[s]].node.id == face.v[j]) corners[j] = points[f_slots[s]].node.p;
+        corners_ptr = &corners;
+      }
       patch.input.surface.push_back(face);
-      patch.old_faces.push_back({face.v, row.physical[k], OffSurface(geometry_, face)});
-      if (FarRule(patch)) patch.old_faces.back().excess = SampledExcess(geometry_, face);
+      patch.old_faces.push_back({face.v, row.physical[k], OffSurface(geometry_, face, geom_angle, corners_ptr)});
+      if (FarRule(patch)) patch.old_faces.back().excess = SampledExcess(geometry_, face, geom_angle, corners_ptr);
       patch.off_before += patch.old_faces.back().off;
       patch.old_skin.insert(face.v.begin(), face.v.end());
     }
@@ -1006,20 +1057,39 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
   tally.debt_rule = DebtRule(patch);
   bool inside = true;
   size_t new_off = 0;
+  const double geom_angle = mesh_.options_.surface_geom_angle_deg;
+  std::unordered_map<Id, Point> id_to_pos;
+  if (geom_angle > 0.0) {
+    for (const auto& cell : patch.input.cells)
+      for (const auto& node : cell.v) id_to_pos.emplace(node.id, node.p);
+    for (const auto& pt : patch.publish) id_to_pos[pt.node.id] = pt.node.p;
+  }
   if (!CandidateCall([&] {
         for (const auto& face : patch.final_faces) {
           const bool old = std::any_of(patch.old_faces.begin(), patch.old_faces.end(),
                                        [&](const SkinFace& other) { return face.Same(other); });
           if (old) continue;
           const SurfaceFace query{face.ids, face.binding.facet};
-          const bool within = geometry_.WithinTolerance(query);
+          std::array<Point, 3> corners{};
+          const std::array<Point, 3>* corners_ptr = nullptr;
+          if (geom_angle > 0.0) {
+            bool all_found = true;
+            for (size_t j = 0; j < 3; ++j) {
+              const auto it = id_to_pos.find(query.v[j]);
+              if (it == id_to_pos.end()) { all_found = false; break; }
+              corners[j] = it->second;
+            }
+            if (all_found) corners_ptr = &corners;
+          }
+          const bool off = OffSurface(geometry_, query, geom_angle, corners_ptr);
+          const bool within = geometry_.WithinTolerance(query) || (corners_ptr && !off);
           if ((!within && !far) || !geometry_.OnEntityFace(query)) {
             inside = false;
             return;
           }
           tally.far_faces += !within;
-          new_off += !within || OffSurface(geometry_, query);
-          if (far) tally.new_excess = std::max(tally.new_excess, SampledExcess(geometry_, query));
+          new_off += !within || off;
+          if (far) tally.new_excess = std::max(tally.new_excess, SampledExcess(geometry_, query, geom_angle, corners_ptr));
         }
       }))
     return PatchRefusal::SubError;

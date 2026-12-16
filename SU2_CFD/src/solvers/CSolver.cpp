@@ -3316,6 +3316,203 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
    *    Both orders are in use in other codes. Decision of 2026-11-23: the native remesher keeps the first
    *      order, so that the target holds for the metric that the mesh follows. Do not change one order into
    *      the other without a new decision. ---*/
+  /*--- Opt-in anisotropic principal-curvature Hausdorff metric (ADAP_HAUSD_ANISO= YES) on 3D solid walls:
+   *    replicated across ranks for 100% MPI-invariant curvature estimation, then intersected into blMetric BEFORE
+   *    gradeNativeMetric() so the surface geometric demand is smoothly gradated into the 3D volume for both Euler
+   *    Mode S and Mode S BL (starting from Cycle 1). Disabled by default (NO) -> zero effect on WW1 / legacy runs. ---*/
+  const bool useAnisoHausd = nativeMetric && nDim == 3 && !replay && givenMetric == nullptr &&
+                             config->GetAdap_Surface() && config->GetAdap_Hausd_Aniso() &&
+                             SU2_TYPE::GetValue(config->GetAdap_Hausd()) > 0.0;
+  vector<CBoundaryLayerMetric::Tensor> anisoGeomMetric;
+  vector<uint8_t> hasAnisoGeom;
+  if (useAnisoHausd) {
+    struct SurfTri {
+      unsigned long gid[3];
+      double p[3][3];
+    };
+    vector<SurfTri> locTris;
+    for (unsigned short iMarker = 0; iMarker < config->GetnMarker_All(); ++iMarker) {
+      if (!config->GetSolid_Wall(iMarker)) continue;
+      for (unsigned long iElem = 0; iElem < geometry->GetnElem_Bound(iMarker); ++iElem) {
+        const auto* elem = geometry->bound[iMarker][iElem];
+        if (elem->GetnNodes() != 3) continue;
+        SurfTri st{};
+        for (unsigned k = 0; k < 3; ++k) {
+          const auto lp = elem->GetNode(k);
+          st.gid[k] = geometry->nodes->GetGlobalIndex(lp);
+          for (unsigned d = 0; d < 3; ++d) st.p[k][d] = SU2_TYPE::GetValue(geometry->nodes->GetCoord(lp, d));
+        }
+        locTris.push_back(st);
+      }
+    }
+    vector<SurfTri> allTris = locTris;
+    if (size > 1) {
+#ifdef HAVE_MPI
+      int locBytes = static_cast<int>(locTris.size() * sizeof(SurfTri));
+      vector<int> counts(size, 0), displs(size, 0);
+      SU2_MPI::Allgather(&locBytes, 1, MPI_INT, counts.data(), 1, MPI_INT, SU2_MPI::GetComm());
+      int totBytes = 0;
+      for (int r = 0; r < size; ++r) { displs[r] = totBytes; totBytes += counts[r]; }
+      allTris.resize(static_cast<size_t>(totBytes) / sizeof(SurfTri));
+      SU2_MPI::Allgatherv(locTris.data(), locBytes, MPI_BYTE, allTris.data(), counts.data(), displs.data(),
+                          MPI_BYTE, SU2_MPI::GetComm());
+#endif
+    }
+    if (!allTris.empty()) {
+      std::unordered_map<unsigned long, uint32_t> gidToIdx;
+      vector<std::array<double, 3>> wCoords;
+      vector<std::array<uint32_t, 3>> wTris;
+      wTris.reserve(allTris.size());
+      for (const auto& st : allTris) {
+        std::array<uint32_t, 3> tri{};
+        for (unsigned k = 0; k < 3; ++k) {
+          auto [it, ins] = gidToIdx.emplace(st.gid[k], static_cast<uint32_t>(wCoords.size()));
+          if (ins) wCoords.push_back({st.p[k][0], st.p[k][1], st.p[k][2]});
+          tri[k] = it->second;
+        }
+        wTris.push_back(tri);
+      }
+      const size_t nv = wCoords.size();
+      using Vec3 = std::array<double, 3>;
+      auto dot3 = [](const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+      auto cross3 = [](const Vec3& a, const Vec3& b) {
+        return Vec3{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+      };
+      auto norm3 = [&](const Vec3& a) { return std::sqrt(dot3(a, a)); };
+      vector<Vec3> wNorm(nv, {0.0, 0.0, 0.0});
+      vector<vector<uint32_t>> wNbrs(nv);
+      for (const auto& t : wTris) {
+        const Vec3& p0 = wCoords[t[0]], &p1 = wCoords[t[1]], &p2 = wCoords[t[2]];
+        const Vec3 fn = cross3({p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]},
+                               {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]});
+        for (unsigned k = 0; k < 3; ++k) {
+          for (unsigned d = 0; d < 3; ++d) wNorm[t[k]][d] += fn[d];
+          const uint32_t u = t[k], w = t[(k + 1) % 3];
+          wNbrs[u].push_back(w);
+          wNbrs[w].push_back(u);
+        }
+      }
+      for (size_t v = 0; v < nv; ++v) {
+        const double n = norm3(wNorm[v]);
+        if (n > 0.0) for (unsigned d = 0; d < 3; ++d) wNorm[v][d] /= n;
+      }
+      const double eps = SU2_TYPE::GetValue(config->GetAdap_Hausd());
+      const double geomAngle = SU2_TYPE::GetValue(config->GetAdap_Geom_Angle());
+      const double sinHalf =
+          (geomAngle > 0.0) ? std::sin(0.5 * std::min(geomAngle, 89.0) * 3.14159265358979323846 / 180.0) : 0.0;
+      const double hFloor = std::max(10.0 * eps, SU2_TYPE::GetValue(config->GetAdap_Hmin()));
+      const double lCap = 1.0 / (hFloor * hFloor);
+      const double kCap = 1.0 / (5.0 * eps);
+      double kMaxGeomAR = 5.0;
+      if (const char* envAr = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
+        char* end = nullptr;
+        const double parsed = std::strtod(envAr, &end);
+        if (end && end != envAr && std::isfinite(parsed)) kMaxGeomAR = std::max(1.5, std::min(50.0, parsed));
+      }
+      const double minGeomRatio = 1.0 / (kMaxGeomAR * kMaxGeomAR);
+      vector<CBoundaryLayerMetric::Tensor> wGeom(nv);
+      vector<uint8_t> wHasGeom(nv, 0);
+      for (size_t v = 0; v < nv; ++v) {
+        const Vec3& nv3 = wNorm[v];
+        if (!(norm3(nv3) > 0.5)) continue;
+        const Vec3 ref = (std::abs(nv3[0]) < 0.8) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+        Vec3 t1 = cross3(nv3, ref);
+        const double nt1 = norm3(t1);
+        if (!(nt1 > 0.0)) continue;
+        for (unsigned d = 0; d < 3; ++d) t1[d] /= nt1;
+        const Vec3 t2 = cross3(nv3, t1);
+        auto& nb = wNbrs[v];
+        std::sort(nb.begin(), nb.end());
+        nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
+        double ata[3][3]{}, atb[3]{}, maxK = 0.0;
+        size_t used = 0;
+        for (uint32_t u : nb) {
+          if (dot3(nv3, wNorm[u]) < 0.7) continue;
+          const Vec3 dx{wCoords[u][0] - wCoords[v][0], wCoords[u][1] - wCoords[v][1], wCoords[u][2] - wCoords[v][2]};
+          const double len2 = dot3(dx, dx);
+          if (!(len2 > 1e-24)) continue;
+          const Vec3 dn{wNorm[u][0] - nv3[0], wNorm[u][1] - nv3[1], wNorm[u][2] - nv3[2]};
+          const double kappa = std::clamp(dot3(dn, dx) / len2, -kCap, kCap);
+          double c = dot3(dx, t1), s = dot3(dx, t2);
+          const double tlen = std::hypot(c, s);
+          if (!(tlen > 1e-12)) continue;
+          c /= tlen; s /= tlen;
+          const double row[3] = {c * c, 2.0 * c * s, s * s};
+          for (int i = 0; i < 3; ++i) {
+            atb[i] += row[i] * kappa;
+            for (int j = 0; j < 3; ++j) ata[i][j] += row[i] * row[j];
+          }
+          maxK = std::max(maxK, std::abs(kappa));
+          ++used;
+        }
+        if (used < 3 || maxK < 1e-9) continue;
+        for (int i = 0; i < 3; ++i) ata[i][i] += 1e-12;
+        double h[3]{0.0, 0.0, 0.0};
+        bool solved = true;
+        for (int col = 0; col < 3; ++col) {
+          int piv = col;
+          for (int r = col + 1; r < 3; ++r)
+            if (std::abs(ata[r][col]) > std::abs(ata[piv][col])) piv = r;
+          if (std::abs(ata[piv][col]) < 1e-18) { solved = false; break; }
+          if (piv != col) {
+            for (int j = col; j < 3; ++j) std::swap(ata[col][j], ata[piv][j]);
+            std::swap(atb[col], atb[piv]);
+          }
+          for (int r = col + 1; r < 3; ++r) {
+            const double f = ata[r][col] / ata[col][col];
+            for (int j = col; j < 3; ++j) ata[r][j] -= f * ata[col][j];
+            atb[r] -= f * atb[col];
+          }
+        }
+        if (!solved) continue;
+        for (int r = 2; r >= 0; --r) {
+          double sum = atb[r];
+          for (int j = r + 1; j < 3; ++j) sum -= ata[r][j] * h[j];
+          h[r] = sum / ata[r][r];
+        }
+        const double tr = 0.5 * (h[0] + h[2]);
+        const double df = 0.5 * (h[0] - h[2]);
+        const double rad = std::hypot(df, h[1]);
+        double k1 = std::abs(tr + rad), k2 = std::abs(tr - rad);
+        double ang = (rad > 1e-30) ? (0.5 * std::atan2(h[1], df)) : 0.0;
+        if (k2 > k1) { std::swap(k1, k2); ang += 0.5 * 3.14159265358979323846; }
+        auto eigForK = [&](double k) -> double {
+          if (!(k > 1e-12)) return 0.0;
+          double hSz = std::sqrt(8.0 * eps / k);
+          if (sinHalf > 0.0) hSz = std::max(hSz, 2.0 * sinHalf / k);
+          hSz = std::max(hSz, hFloor);
+          return std::min(lCap, 1.0 / (hSz * hSz));
+        };
+        const double lg1 = eigForK(k1);
+        if (!(lg1 > 0.0)) continue;
+        const double lg2 = std::max(eigForK(k2), lg1 * minGeomRatio);
+        const double ca = std::cos(ang), sa = std::sin(ang);
+        const double g00 = lg1 * ca * ca + lg2 * sa * sa;
+        const double g01 = (lg1 - lg2) * ca * sa;
+        const double g11 = lg1 * sa * sa + lg2 * ca * ca;
+        const double gLoc[3][3] = {{g00, g01, 0.0}, {g01, g11, 0.0}, {0.0, 0.0, lg2}};
+        const Vec3 B[3] = {t1, t2, nv3};
+        for (int a = 0; a < 3; ++a)
+          for (int b = 0; b < 3; ++b) {
+            double valM = 0.0;
+            for (int p = 0; p < 3; ++p)
+              for (int q = 0; q < 3; ++q) valM += B[p][a] * gLoc[p][q] * B[q][b];
+            wGeom[v].m[a][b] = valM;
+          }
+        wHasGeom[v] = 1;
+      }
+      anisoGeomMetric.resize(nPointDomain);
+      hasAnisoGeom.assign(nPointDomain, 0);
+      for (unsigned long iPoint = 0; iPoint < nPointDomain; ++iPoint) {
+        const auto it = gidToIdx.find(geometry->nodes->GetGlobalIndex(iPoint));
+        if (it != gidToIdx.end() && wHasGeom[it->second]) {
+          anisoGeomMetric[iPoint] = wGeom[it->second];
+          hasAnisoGeom[iPoint] = 1;
+        }
+      }
+    }
+  }
+
   auto complexityError = [&](su2double logScale) {
     ++complexityTrials;
     integrationUncertainty=0;
@@ -3329,7 +3526,20 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
       boundEigenvalues(scale, val);
       if (nativeMetric) {
         CBlasStructure::EigenRecomposition(blMetric[iPoint].m, blFrames[iPoint].m, val, nDim);
-        localSmallest = fmin(localSmallest, *min_element(val, val + nDim));
+        if (!hasAnisoGeom.empty() && hasAnisoGeom[iPoint]) {
+          su2double intersected[3][3];
+          IntersectMetrics(nDim, blMetric[iPoint].m, anisoGeomMetric[iPoint].m, intersected);
+          for (auto i = 0u; i < nDim; ++i)
+            for (auto j = 0u; j < nDim; ++j)
+              blMetric[iPoint].m[i][j] = 0.5 * (intersected[i][j] + intersected[j][i]);
+          su2double gvec[3][3], gval[3], gwork[3];
+          CBlasStructure::EigenDecomposition(blMetric[iPoint].m, gvec, gval, nDim, gwork);
+          boundEigenvalues(1, gval);
+          CBlasStructure::EigenRecomposition(blMetric[iPoint].m, gvec, gval, nDim);
+          localSmallest = fmin(localSmallest, *min_element(gval, gval + nDim));
+        } else {
+          localSmallest = fmin(localSmallest, *min_element(val, val + nDim));
+        }
       } else local += sqrt(determinant(val)) * geometry->nodes->GetVolume(iPoint);
     }
     if (nativeMetric) {

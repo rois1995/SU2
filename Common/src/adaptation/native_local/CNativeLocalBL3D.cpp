@@ -3285,7 +3285,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       double w[4];
       if (!BarycentricInTet(base_pts[bi], v[0].p, v[1].p, v[2].p, v[3].p, w, 1e-5)) return;
       if (!loc_exact[bi] || uint64_t(cid) < loc_cid[bi]) {
-        Tensor interp{};
+        Tensor interp{0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         for (int k = 0; k < 4; ++k) {
           interp.xx += w[k] * row.sensor[k].xx;
           interp.xy += w[k] * row.sensor[k].xy;

@@ -1449,7 +1449,8 @@ struct RemeshRun {
         base_source = "strip";
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, donor_copy, working, *preparation.pending->state.original, marker_to_spec, specs,
-            target_pts, control.surface_tolerance);
+            target_pts, control.surface_tolerance,
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()));
         Owned().swap(donor_copy);
         ReleaseFreedHeap();
         if (!proj.valid) {

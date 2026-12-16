@@ -911,10 +911,29 @@ double SurfaceFlipSweep::Far(const Face& face, Id facet) {
   // The largest sampled distance of the face (centroid and edge midpoints) over its face limit.
   const auto surface = AsSurface(face, facet);
   const auto samples = geometry_.Samples(surface);
-  double worst = 0;
-  for (const double distance : samples.distances)
-    worst = std::max(worst, std::isfinite(distance) ? distance : INFINITY);
-  return worst / geometry_.Limit(surface);
+  const double base_allowed = geometry_.Limit(surface);
+  const double geom_angle = mesh_.options_.surface_geom_angle_deg;
+  if (geom_angle <= 0.0) {
+    double worst = 0;
+    for (const double distance : samples.distances)
+      worst = std::max(worst, std::isfinite(distance) ? distance : INFINITY);
+    return worst / base_allowed;
+  }
+  const double tan_quarter = 0.5 * std::tan(0.25 * std::min(geom_angle, 89.0) * 3.14159265358979323846 / 180.0);
+  const auto& p = mesh_.points_;
+  double min_len = std::numeric_limits<double>::infinity();
+  double worst_ratio = 0.0;
+  for (size_t k = 0; k < 3; ++k) {
+    const double len = Distance(p, Edge{face[k], face[(k + 1) % 3]});
+    min_len = std::min(min_len, len);
+    const double allowed = std::max(base_allowed, len * tan_quarter);
+    const double d = samples.distances[k + 1];
+    worst_ratio = std::max(worst_ratio, std::isfinite(d) ? (d / allowed) : INFINITY);
+  }
+  const double centroid_allowed = std::max(base_allowed, min_len * tan_quarter);
+  const double d0 = samples.distances[0];
+  worst_ratio = std::max(worst_ratio, std::isfinite(d0) ? (d0 / centroid_allowed) : INFINITY);
+  return worst_ratio;
 }
 
 SurfaceFace SurfaceFlipSweep::AsSurface(const Face& face, Id facet) const {

@@ -700,7 +700,6 @@ class Mesh {
   LengthChoice ChooseLengthEdge(Edge edge, const Ring& ring, const SurfaceEdgeSet& refused,
                                 const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
                                 size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
-  void ApplyAnisotropicHausdorffMetric(const SurfaceGeometry& geometry);
   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
