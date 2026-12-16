@@ -1757,7 +1757,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
     const auto& vc = vol_cells[ci];
     const double r0 = TetHeightRatio(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]], cur_pos[vc.pts[2]], cur_pos[vc.pts[3]]);
-    min_vol_ratio[ci] = std::min(1e-3, 0.5 * r0);
+    min_vol_ratio[ci] = std::min(options.min_outer_tet_ratio, 0.5 * r0);
   }
 
   for (unsigned layer = 1; layer <= options.max_layers; ++layer) {

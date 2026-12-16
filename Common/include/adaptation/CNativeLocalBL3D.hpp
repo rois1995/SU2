@@ -241,6 +241,7 @@ struct BLMultiStitchOptions {
   unsigned max_layers = 64;
   unsigned smoothing_iters = 10;   ///< Damped Jacobi harmonic push-back sweeps per layer.
   double smoothing_omega = 0.5;    ///< Jacobi relaxation factor in (0, 1].
+  double min_outer_tet_ratio = 1e-3;  ///< Min Euclidean hmin/lmax floor for pushed-back outer tets.
   /// Volume boundary vertices that must stay fixed (e.g. FARFIELD).
   std::unordered_set<Id> fixed_boundary_ids;
   /// Volume boundary vertices constrained to slide on a plane (e.g. SYMMETRY: vertex_id -> unit plane normal).

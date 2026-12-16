@@ -1307,19 +1307,22 @@ struct RemeshRun {
       return 5.0;
     };
 
+    const double ar_ext = std::max(2.0, std::min(SU2_TYPE::GetValue(config.GetAdap_ARmax()), env_surface_ar()));
+    const double min_tet_ratio = std::clamp(1.0 / (50.0 * ar_ext), 1e-5, 1e-2);
+
     auto run_pre_bl_surface_adapt = [&]() {
       const double t_sb = workers.seconds();
       if (LocalSurfaceEligible(preparation)) {
         const bool do_swap = env_surface_swap(/*default_val=*/true);
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                     /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/1e-4);
+                     /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
         // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
         if (workers.size > 1) {
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
           bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                       /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/1e-4);
+                       /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
         }
       }
       t_pre_bl += workers.seconds() - t_sb;
@@ -1604,6 +1607,7 @@ struct RemeshRun {
 
       bl::BLMultiStitchOptions mopts;
       mopts.max_layers = 48;
+      mopts.min_outer_tet_ratio = min_tet_ratio;
       mopts.fixed_boundary_ids = std::move(fixed_bdy);
       mopts.slip_plane_normals = global_sym_n;
       if (sym_facet_global > 0) {
@@ -1742,7 +1746,7 @@ struct RemeshRun {
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
       bl::CoreOptions h8_opts;
       h8_opts.cap_repair = true;
-      h8_opts.min_euclidean_tet_ratio = 1e-4;
+      h8_opts.min_euclidean_tet_ratio = min_tet_ratio;
       const auto pstats = outer_mesh.RunPass(pids, outer_cells.size() * 4 + 1000, /*report=*/true, h8_opts);
       outer_mesh.WriteBack(outer_cells, cids);
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
