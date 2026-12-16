@@ -6783,8 +6783,13 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
   Adap_BL.clear();
   if (nAdap_BL_Marker > 0 || nAdap_BL_FirstHeight > 0 || nAdap_BL_Growth > 0 || nAdap_BL_Thickness > 0) {
     if (!Compute_Metric) SU2_MPI::Error("ADAP_BL_MARKER needs COMPUTE_METRIC= YES.", CURRENT_FUNCTION);
-    vector<su2double> hmins{Adap_Hmin};
-    for (const auto& level : Adap_Levels) hmins.push_back(level.hmin);
+    const bool modeSExtrudedBL =
+        Kind_Adap_Remesher == ADAP_REMESHER::NATIVE_CAVITY && Adap_Native_Local_Core && Adap_Native_Local_Surface;
+    vector<su2double> hmins;
+    if (!modeSExtrudedBL) {
+      hmins.push_back(Adap_Hmin);
+      for (const auto& level : Adap_Levels) hmins.push_back(level.hmin);
+    }
     const auto error = ExpandAdap_BoundaryLayers(
         vector<string>(Adap_BL_Marker, Adap_BL_Marker + nAdap_BL_Marker),
         vector<su2double>(Adap_BL_FirstHeight, Adap_BL_FirstHeight + nAdap_BL_FirstHeight),
