@@ -323,10 +323,27 @@ size_t MarkLongEdgeEnds(const OwnedCell& row, const BorderMeeting& meeting, std:
     }
   return marked;
 }
+/*! Mode S BL opt-in: marks each surface meeting point that ends an edge of this owned row shorter than ShortEdge,
+ *  so trapped fine surface strips along rank borders move strictly interior and can coarsen in the next pass. */
+size_t MarkShortSurfaceEdgeEnds(const OwnedCell& row, const BorderMeeting& meeting, std::vector<bool>& pulled) {
+  size_t marked = 0;
+  for (unsigned a = 0; a < 4; ++a)
+    for (unsigned b = a + 1; b < 4; ++b) {
+      if (!(NodalEdgeLength(row, a, b) < ShortEdge)) continue;
+      for (const unsigned end : {a, b}) {
+        const auto* point = meeting.Find(row.cell.v[end].id);
+        if (!point || !point->surface) continue;
+        const size_t index = point - meeting.points.data();
+        marked += !pulled[index];
+        pulled[index] = true;
+      }
+    }
+  return marked;
+}
 }  // namespace
 
 FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
-                        bool pull_long) {
+                        bool pull_long, bool pull_short_surface) {
   if (world.size == 1) return {};
   using transfer_memory::Add;
   using transfer_memory::Bytes;
@@ -361,6 +378,8 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
           const auto marked = MarkLongEdgeEnds(entry.second, meeting, pulled);
           if (report) stats.long_marked += marked;
         }
+      if (pull_short_surface)
+        for (const auto& entry : owned) MarkShortSurfaceEdgeEnds(entry.second, meeting, pulled);
       std::vector<size_t> sizes(world.size, 0);
       for (size_t k = 0; k < points; ++k) {
         if (!pulled[k]) continue;

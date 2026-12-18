@@ -483,7 +483,8 @@ struct FocusStats {
  *  pull_long (PORT1A, PORT1 plan 2.1 step 1): the round also marks the border points that end a long edge of an owned
  *  cell, so the cells around long border edges move to one rank when no other mark competes (best effort). */
 FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
-                        size_t exchange_ceiling = SIZE_MAX, bool pull_long = false);
+                        size_t exchange_ceiling = SIZE_MAX, bool pull_long = false,
+                        bool pull_short_surface = false);
 
 /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
 class Mesh {

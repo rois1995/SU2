@@ -1317,11 +1317,14 @@ struct RemeshRun {
         const bool do_swap = env_surface_swap(/*default_val=*/true);
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                      /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
-        // Pull any remaining long TE/surface rank-border edges strictly interior and close them in a fast 2nd pass!
+        // Pull any remaining long OR short surface rank-border edges strictly interior (2 rings so both collapse
+        // endpoints and their surface stars live on one rank) and close them in a fast 2nd pass!
         if (workers.size > 1) {
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
-          bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true);
+          for (int r = 0; r < 2; ++r)
+            bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true,
+                             /*pull_short_surface=*/true);
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                        /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
         }
