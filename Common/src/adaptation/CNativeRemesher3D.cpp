@@ -296,7 +296,9 @@ void CNativeRemesher3D::CheckSupport(const CConfig& config, const CGeometry& geo
         failure.Set(1, b, "ADAP_BL_MARKER: " + config.GetAdap_BL(b).marker + " is not a wall marker.");
   if (!config.GetAdap_Surface())
     failure.Set(1, 0, "Native3D currently requires ADAP_SURFACE= YES; fixed surfaces are not validated.");
-  if (SU2_TYPE::GetValue(config.GetAdap_Hessian_Noise()) != 0)
+  const bool mode_s_bl =
+      config.GetAdap_Native_Local_Core() && config.GetAdap_Native_Local_Surface() && config.GetnAdap_BL() > 0;
+  if (!mode_s_bl && SU2_TYPE::GetValue(config.GetAdap_Hessian_Noise()) != 0)
     failure.Set(1, 0, "Native3D validation requires ADAP_HESSIAN_NOISE= 0.");
   CollectiveFailure(failure, CURRENT_FUNCTION);
 }
