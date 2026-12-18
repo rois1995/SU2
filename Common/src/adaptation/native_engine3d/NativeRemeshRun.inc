@@ -1401,7 +1401,8 @@ struct RemeshRun {
         }
       }
 
-      const double target_pts = 0.22 * SU2_TYPE::GetValue(config.GetAdap_Complexity());
+      // In 3D a unit mesh of complexity C has ~C/sqrt(2) (~0.70*C) total vertices (BL + outer combined).
+      const double target_pts = 0.70 * SU2_TYPE::GetValue(config.GetAdap_Complexity());
       if (have_base) {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, working, base.working, *base.reference, marker_to_spec, specs,
