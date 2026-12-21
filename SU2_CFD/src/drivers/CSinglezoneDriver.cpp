@@ -64,7 +64,7 @@
 namespace {
 /*! Compute rank-local variable first-height samples {x, y, z, h0_raw} on ADAP_BL_MARKER wall vertices
  *  from local y+ (viscous sublayer) or inverse Spalding law of the wall (coarse / non-BL mesh). */
-void PopulateBLWallH0Samples(const CConfig& config, const CGeometry& geometry, const CSolver* flow,
+void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow,
                              CRemesher& remesher) {
   auto* native3d = dynamic_cast<CNativeRemesher3D*>(&remesher);
   if (!native3d) return;
@@ -109,7 +109,7 @@ void PopulateBLWallH0Samples(const CConfig& config, const CGeometry& geometry, c
     const double h0_lo = bit->second.first;
     const double h0_hi = bit->second.second;
     for (unsigned long iVertex = 0; iVertex < geometry.GetnVertex(iMarker); ++iVertex) {
-      const auto* vtx = geometry.vertex[iMarker][iVertex];
+      auto* vtx = geometry.vertex[iMarker][iVertex];
       const unsigned long iPoint = vtx->GetNode();
       if (!geometry.nodes->GetDomain(iPoint)) continue;
       const double y1 = SU2_TYPE::GetValue(vtx->GetNearestNeighborDistance());
