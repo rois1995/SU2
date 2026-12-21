@@ -1,5 +1,53 @@
 # Adaptation timings and computational work
 
+## Mode S BL (`BL-11c`, `CAD-1g`) MPI Strong Scaling & OpenCASCADE STEP CAD, 2026-12-21
+
+Binary: commit `e33b112f54` (`codex/native-3d-bl`), linked natively against OpenCASCADE 7.8.1 (`-Denable-occt=true`, `TKDESTEP`, `TKBRep`, `TKShHealing`), executed on CFDHub (`aero-ag.q` 1–16c, `aero-ags.q` 32c, `aero-aggpu.q` 64c) with `ADAP_NATIVE_RANKS= NP`, `SU2_NATIVE_BL_SURFACE_AR= 20`, `alpha_wall >= 0.50 * alpha_outer`, and `ADAP_BL_ADAPT_FIRST_HEIGHT= YES`.
+
+### OpenCASCADE STEP CAD promotion (`CAD-1g`, HLPW5 TC1 `CRMHL_ReferenceSolid_WingBody_09222022.stp`)
+- MPI-sharded promotion on 32 cores (`683790`): `unit=IN` (deterministic `BRepBuilderAPI_Transform` from OCCT MM), `cad_faces=33`, `cad_edges=144`, **`facets_matched=85,104 / 85,104` (100.0%)**, `curved=77,483`, `flat=7,621`, `cad_curve_edges=3,110`, promotion wall time `~30 s` (down from >20 min serial). Unlocked curved surface adaptation and per-marker `ADAP_HAUSD` on Cycle 0.
+
+### ONERA M6 Strong Scaling (Cycle 1, ~4.0M tets, 25.4k wing faces, 41 BL layers, `H9 = 100%`)
+
+| Cores | Metric (s) | Remesh (s) | `t_proj` (s) | `t_preBL` (s) | `t_extrude` (s) | `t_h8` (s) | `t_param` (s) | Replace (s) | Transfer tot (s) | Transfer supermesh (s) | Transfer import (s) | 2-cycle Wall (s) | Peak Job RAM |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 249.58 | 976.6* | — | — | — | — | — | — | — | — | — | — | 10.4 GB |
+| 2 | 94.55 | 2488.8 | 61.49 | 1520.4 | 328.33 | 321.05 | 120.11 | — | — | — | — | — | — |
+| 4 | 21.69 | 379.0 | 11.31 | 213.4 | 55.63 | 53.89 | 21.59 | 276.20 | 255.70 | 232.20 | 9.62 | 4484.1 | 21.9 GB |
+| 8 | 15.69 | 225.8 | 10.20 | 122.1 | 28.39 | 17.27 | 14.02 | 145.38 | 133.70 | 121.80 | 8.68 | 2447.2 | 25.0 GB |
+| 16 | 10.16 | 153.0 | 9.51 | 81.7 | 21.90 | 2.49 | 10.37 | 92.09 | 85.24 | 77.40 | 8.58 | 1480.2 | 30.7 GB |
+| 32 | 5.14 | 107.9 | 9.38 | 53.5 | 14.11 | 1.00 | 7.70 | 49.67 | 38.06 | 32.95 | 8.57 | 784.1 | 46.4 GB |
+| 64 | 2.86 | 77.2 | 11.47 | 32.0 | 14.07 | 0.53 | 6.43 | 39.49 | 21.07 | 17.29 | 7.46 | 491.7 | 70.8 GB |
+
+*\*`np=1` rejected in `Remesh` (single-rank working-storage admission on 4.0M-tet BL mesh).*
+**Speedups (`4c → 64c`, 16× cores):** `Metric` 7.6×, `t_preBL` 6.7×, `t_h8` 101.7×, `Replace` 7.0×, `Transfer` 12.1× (76% efficiency), 2-cycle Wall 9.1×.
+**Serial plateaus identified:** `t_proj` (flat 9.4–11.5 s), `t_extrude` (plateaus at 14.1 s at 32→64c), `Transfer import` (7.5–9.6 s, donor imbalance ratio 12.6× at 64c).
+
+### HLPW5 TC1 Strong Scaling (Cycle 1, 1.22M → 5.1M BL tets, 77,264 wing faces, 6 wall markers, `H9 = 100%`)
+
+| Cores | `t_extrude` (s) | `t_h8` (s) | Transfer tot (s) | Transfer supermesh (s) | Transfer import (s) | Peak Job RAM |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 301.85 | 964.93 | 951.70 | 867.50 | 10.29 | — |
+| 4 | 89.68 | 155.97 | 187.00 | 173.60 | 4.02 | — |
+| 8 | 56.06 | 74.17 | 82.49 | 76.98 | 3.26 | — |
+| 16 | 48.30 | 51.71 | 48.27 | 44.67 | 3.33 | — |
+| 32 | 31.35 | 16.88 | 18.39 | 14.61 | 3.27 | 52.4 GB |
+| 64 | 28.81 | 5.27 | 9.86 | 7.97 | 1.93 | 93.4 GB |
+
+**Speedups (`2c → 64c`, 32× cores):** `t_extrude` 10.5× (plateaus at ~29 s at 32→64c), `t_h8` 183×, `Transfer` 96.5× (`4c → 64c`: 19.0× super-linear).
+
+## QC1 build696 (core closure of the leftovers), adopted 2026-12-04
+
+| Clean A/B, frozen G5 event 1 (A B B A A B) | Native s (3 runs) | Mean s | Bad q / J at quality entry | H | Engine quality phase r0 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A build-695 driver | 384.5 / 384.4 / 383.8 | 384.2 | 362 / 313 | 56 | 54.0-54.6 |
+| B build-696 driver (QC1) | 343.1 / 341.4 / 342.0 | 342.2 | 74 / 70 | 8 | 21.1-21.9 |
+
+QC1 is 10.9 % faster on event 1; the engine quality phase falls from about 54 s to about 22 s because 80 % fewer bad cells
+reach it. G5 S1 / S2 native maxima 452.4 / 139.8 s and 487.0 / 184.1 s (identical files). CL11 native 310.8 / 129.7 /
+148.3 / 172.0 s at host load 11-26 (CL10 291.3 / 114.5 / 106.5 / 97.4 s at load 5-8; the CFD cycles were also 1.5-2.8x
+slower: contention, not QC1). Peak sum 7.88 GB. [QC1 report](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/QC1/QC1_REPORT.md)
+
 ## TOL2 build687 and the CL4 capability run
 
 | Standing S run | Native event 1 / 2 s | Construction event 1 / 2 s | Quality event 1 / 2 s | Final proof event 1 / 2 s | Isolated restart s |
