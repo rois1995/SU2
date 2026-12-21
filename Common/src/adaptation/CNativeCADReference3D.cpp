@@ -212,11 +212,12 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
   if (req_unit == "AUTO") {
     req_unit = is_step ? DetectStepNativeUnit(filename) : "MM";
   }
+  if (req_unit == "INCH" || req_unit == "INCHES") req_unit = "IN";
   impl->resolved_unit = req_unit;
-  Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
 
   if (is_step) {
     STEPControl_Reader reader;
+    Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE STEPControl_Reader failed to read: " + filename);
@@ -224,6 +225,7 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     impl->shape = reader.OneShape();
   } else if (is_iges) {
     IGESControl_Reader reader;
+    Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE IGESControl_Reader failed to read: " + filename);
