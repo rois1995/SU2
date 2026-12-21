@@ -4370,4 +4370,5 @@ size_t FinitePlaneReference::ResidentBytes()const {
   return transfer_memory::Add(sizeof(*this),reference->ResidentBytes(),transfer_memory::Bytes(components),transfer_memory::Bytes(borders),
       transfer_memory::Mul(nodes.size(),sizeof(decltype(nodes)::value_type)+4*sizeof(void*)));
 }
+bool MappedFacetReference::ValidCubicNet(const CubicNet& net) { return PositiveCubicJacobian(net); }
 } // namespace SU2NativeGeometry

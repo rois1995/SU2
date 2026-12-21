@@ -354,6 +354,39 @@ if get_option('enable-mmg')
   su2_cpp_args += '-DHAVE_MMG'
 endif
 
+# OpenCASCADE (OCCT) CAD reference geometry for native 3D adaptation (STEP/IGES/BREP)
+if get_option('enable-occt')
+  cpp = meson.get_compiler('cpp')
+  occt_root = get_option('occt_root')
+  occt_lib_dirs = [occt_root / 'lib', occt_root / 'lib64']
+  occt_inc_dir = occt_root / 'include' / 'opencascade'
+  occt_libs = []
+  # OCCT 7.8+ consolidated STEP/IGES into TKDESTEP / TKDEIGES; OCCT <= 7.7 uses TKSTEP* / TKIGES.
+  occt_destep = cpp.find_library('TKDESTEP', dirs: occt_lib_dirs, required: false)
+  if occt_destep.found()
+    occt_libs += [occt_destep, cpp.find_library('TKDEIGES', dirs: occt_lib_dirs, required: true)]
+  else
+    foreach libname : ['TKSTEP', 'TKSTEPAttr', 'TKSTEPBase', 'TKSTEP209', 'TKIGES']
+      occt_libs += cpp.find_library(libname, dirs: occt_lib_dirs, required: true)
+    endforeach
+  endif
+  foreach libname : ['TKXSBase', 'TKShHealing', 'TKTopAlgo', 'TKGeomAlgo', 'TKBRep',
+                     'TKGeomBase', 'TKG3d', 'TKG2d', 'TKMath', 'TKernel']
+    occt_libs += cpp.find_library(libname, dirs: occt_lib_dirs, required: true)
+  endforeach
+  occt_libs += [dependency('threads'), cpp.find_library('dl', required: false)]
+  occt_rpath = ['-Wl,-rpath,' + occt_root / 'lib', '-Wl,-rpath,' + occt_root / 'lib64']
+  occt_dep = declare_dependency(include_directories: include_directories(occt_inc_dir, is_system: true),
+                                dependencies: occt_libs,
+                                link_args: occt_rpath)
+  occt_test = '''#include <STEPControl_Reader.hxx>
+  int main() { STEPControl_Reader reader; return 0; }'''
+  assert(cpp.links(occt_test, dependencies: occt_dep, name: 'OpenCASCADE (OCCT) library'),
+         'Cannot link OpenCASCADE from ' + occt_root + '. Set -Docct_root to the OCCT installation prefix.')
+  su2_deps     += occt_dep
+  su2_cpp_args += '-DHAVE_OCCT'
+endif
+
 mel_dep = declare_dependency(include_directories: 'externals/mel')
 su2_deps += mel_dep
 

@@ -1392,6 +1392,8 @@ private:
   bool Adap_BL_AdaptFirstHeight = false;    /*!< \brief Adapt BL first cell height from local y+ (ADAP_BL_ADAPT_FIRST_HEIGHT). */
   su2double Adap_BL_FirstHeightMax = 0.0;   /*!< \brief Maximum BL first cell height when adapting from y+ (0 = auto 0.05*T). */
   su2double Adap_BL_YPlusTarget = 1.0;      /*!< \brief Target y+ for variable BL first cell height (ADAP_BL_YPLUS_TARGET). */
+  string Adap_CAD_File;                     /*!< \brief Optional CAD file (.stp/.igs/.brep) for native 3D reference geometry (ADAP_CAD_FILE). */
+  string Adap_CAD_Unit;                     /*!< \brief Length unit override for CAD import: AUTO, MM, M, INCH (ADAP_CAD_UNIT). */
   bool Adap_BL_LocalHmax = true;           /*!< \brief MMG local hmax on the boundary-layer wall markers. */
   ADAP_BL_METHOD Kind_Adap_BL_Method;      /*!< \brief How the near-wall cells are built (ADAP_BL_METHOD). */
   unsigned long Adap_BL_H0Ramp = 0;        /*!< \brief First-height ramp N (ADAP_BL_H0_RAMP, 0 = off). */
@@ -10528,6 +10530,8 @@ public:
   bool GetAdap_BL_AdaptFirstHeight() const { return Adap_BL_AdaptFirstHeight; }
   su2double GetAdap_BL_FirstHeightMax() const { return Adap_BL_FirstHeightMax; }
   su2double GetAdap_BL_YPlusTarget() const { return Adap_BL_YPlusTarget; }
+  const string& GetAdap_CAD_File() const { return Adap_CAD_File; }
+  const string& GetAdap_CAD_Unit() const { return Adap_CAD_Unit; }
 
   /*!
    * \brief Get the boundary-layer metric of a wall marker (ADAP_BL_*), in the order of ADAP_BL_MARKER.

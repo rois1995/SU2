@@ -3527,7 +3527,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
   // prevents viscous-sublayer singularities from dominating c_bl_0 and collapsing proj_alpha across the shock!).
   if (target_points > 0.0) hmin_g = std::max({hmin_g, 50.0 * min_h0, 0.15 * max_T});
 
-  double kMaxOuterAR = 12.0;
+  double kMaxOuterAR = 20.0;
   if (const char* v = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
     char* end = nullptr;
     const double parsed = std::strtod(v, &end);
@@ -4020,7 +4020,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     alpha_outer = std::sqrt(lo_o * hi_o);
 
     if (!wall_base.Empty()) {
-      const double clamped_aw = std::clamp(alpha_wall, 0.15 * alpha_outer, alpha_outer);
+      const double clamped_aw = std::clamp(alpha_wall, 0.50 * alpha_outer, alpha_outer);
       if (clamped_aw != alpha_wall) {
         alpha_wall = clamped_aw;
         lift_wall_2d(alpha_wall);

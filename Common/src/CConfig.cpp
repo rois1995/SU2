@@ -3414,6 +3414,8 @@ void CConfig::SetConfig_Options() {
   addBoolOption("ADAP_BL_ADAPT_FIRST_HEIGHT", Adap_BL_AdaptFirstHeight, false);
   addDoubleOption("ADAP_BL_FIRST_HEIGHT_MAX", Adap_BL_FirstHeightMax, 0.0);
   addDoubleOption("ADAP_BL_YPLUS_TARGET", Adap_BL_YPlusTarget, 1.0);
+  addStringOption("ADAP_CAD_FILE", Adap_CAD_File, string("NONE"));
+  addStringOption("ADAP_CAD_UNIT", Adap_CAD_Unit, string("AUTO"));
   addBoolOption("ADAP_BL_LOCAL_HMAX", Adap_BL_LocalHmax, true);
   /*!\brief ADAP_BL_METHOD \n DESCRIPTION: How the near-wall cells are built: METRIC (one remesh with the boundary-layer
    * metric) or TWO_PASS (2D: pass A resets the near-wall band and resamples the wall on the reference wall with a

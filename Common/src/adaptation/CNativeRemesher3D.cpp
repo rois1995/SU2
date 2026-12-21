@@ -12,6 +12,7 @@
 #include "../../include/adaptation/CNativeLocalCore3D.hpp"
 #include "../../include/adaptation/CNativeMetricTransport3D.hpp"
 #include "../../include/adaptation/CNativeAffineReference.hpp"
+#include "../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../include/adaptation/CNativeRuntimeProfile3D.hpp"
 #include "../../include/adaptation/CNativeReferenceIO3D.hpp"
 #include "../../include/CConfig.hpp"

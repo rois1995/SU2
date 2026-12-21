@@ -364,6 +364,10 @@ struct RemeshRun {
     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, stats.imported.maximum_native_bytes);
     Phase(2);
     if (!ready) return;
+    const bool has_cad_file = !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE";
+    if (has_cad_file && !pending->state.original->Mapped()) {
+      if (!PromoteReference(pending)) return;
+    }
     const auto imported_bytes = transfer_memory::Add(retained, OwnedStorageBytes(imported.cells),
         transfer_memory::Bytes(imported.original), CertificateBytes());
     PrepareTolerances(pending->state, imported_bytes);
@@ -402,14 +406,33 @@ struct RemeshRun {
         std::set<int> planar;
         for (size_t m = 0; m < pending->state.marker_names.size(); ++m)
           if (config.GetMarker_CfgFile_KindBC(pending->state.marker_names[m]) == SYMMETRY_PLANE) planar.insert(int(m));
-        size_t fitted = 0;
-        const auto fittedReference =
-            SU2Native3D::FitPlanarMarkers(pending->state.original, pending->state.facets, planar, 1e-13, fitted);
-        pending->state.original =
-            SU2Native3D::PromoteFacetedReference(fittedReference, pending->state.facets, 1e-13, declared);
-        if (parent.rank == 0)
-          std::cout << "DC17 symmetry planes fitted: " << fitted << " of the components of " << planar.size()
-                    << " symmetry marker(s)" << std::endl;
+        const std::string& cad_file = config.GetAdap_CAD_File();
+        if (!cad_file.empty() && cad_file != "NONE") {
+          SU2NativeCAD::CADPromotionStats cad_stats;
+          pending->state.original = SU2NativeCAD::PromoteCADReference(
+              pending->state.original, pending->state.facets, planar, cad_file, config.GetAdap_CAD_Unit(),
+              1e-13, declared, cad_stats);
+          if (parent.rank == 0) {
+            std::cout << "CAD reference promoted: file=" << cad_file
+                      << " unit=" << cad_stats.resolved_unit
+                      << " cad_faces=" << cad_stats.cad_faces
+                      << " cad_edges=" << cad_stats.cad_edges
+                      << " facets_matched=" << cad_stats.facets_matched << "/" << pending->state.facets.size()
+                      << " curved=" << cad_stats.facets_curved
+                      << " flat=" << cad_stats.facets_flat_fallback
+                      << " cad_curve_edges=" << cad_stats.edges_on_cad_curve
+                      << " max_dist=" << cad_stats.max_vertex_dist << std::endl;
+          }
+        } else {
+          size_t fitted = 0;
+          const auto fittedReference =
+              SU2Native3D::FitPlanarMarkers(pending->state.original, pending->state.facets, planar, 1e-13, fitted);
+          pending->state.original =
+              SU2Native3D::PromoteFacetedReference(fittedReference, pending->state.facets, 1e-13, declared);
+          if (parent.rank == 0)
+            std::cout << "DC17 symmetry planes fitted: " << fitted << " of the components of " << planar.size()
+                      << " symmetry marker(s)" << std::endl;
+        }
         control.surface_tolerance = std::max(control.surface_tolerance, declared);
       } catch (const std::exception& e) {
         promotion.Set(2, 0, e.what());

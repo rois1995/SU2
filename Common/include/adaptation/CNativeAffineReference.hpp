@@ -362,6 +362,7 @@ class MappedFacetReference {
                                                  const MobilityPolicy&) const;
   /*! Physical displacement from the original flat facet, including realization error. */
   double EnvelopeError(Id facet)const;
+  static bool ValidCubicNet(const CubicNet& net);
   /*! Outward bound between a flat realized child and its curved parameter patch. */
   double SurfaceError(Id facet,const std::array<SurfaceBinding,3>& binding,
                       const std::array<Point,3>& realized)const;

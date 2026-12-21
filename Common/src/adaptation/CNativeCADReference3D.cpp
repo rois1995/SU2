@@ -1,0 +1,678 @@
+/*!
+ * \file CNativeCADReference3D.cpp
+ * \brief OpenCASCADE (OCCT) CAD reference geometry backend for native 3D adaptation.
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+#include "../../include/adaptation/CNativeCADReference3D.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#ifdef HAVE_OCCT
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepLProp_SLProps.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_Surface.hxx>
+#include <IFSelect_ReturnStatus.hxx>
+#include <IGESControl_Reader.hxx>
+#include <Interface_Static.hxx>
+#include <STEPControl_Reader.hxx>
+#include <ShapeAnalysis_Surface.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs_Orientation.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
+#endif
+
+namespace SU2NativeCAD {
+
+bool Available() {
+#ifdef HAVE_OCCT
+  return true;
+#else
+  return false;
+#endif
+}
+
+namespace {
+
+inline Point Add(Point a, Point b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Point Sub(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Point Scale(Point a, double s) { return {a.x * s, a.y * s, a.z * s}; }
+inline double Dot(Point a, Point b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline double NormSq(Point a) { return Dot(a, a); }
+inline double Norm(Point a) { return std::sqrt(NormSq(a)); }
+inline Point Cross(Point a, Point b) {
+  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+inline Point Lerp(Point a, Point b, double t) {
+  const double s = 1.0 - t;
+  return {s * a.x + t * b.x, s * a.y + t * b.y, s * a.z + t * b.z};
+}
+
+std::string ToLower(std::string s) {
+  for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+std::string ToUpper(std::string s) {
+  for (char& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
+  return s;
+}
+
+}  // namespace
+
+#ifndef HAVE_OCCT
+
+struct CADModel3D::Impl {
+  std::string unit;
+};
+
+CADModel3D::CADModel3D(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+CADModel3D::~CADModel3D() = default;
+
+std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string&, const std::string&) {
+  throw std::runtime_error(
+      "ADAP_CAD_FILE requires SU2 built with OpenCASCADE support (-Denable-occt=true -Docct_root=<prefix>).");
+}
+size_t CADModel3D::NumFaces() const { return 0; }
+size_t CADModel3D::NumEdges() const { return 0; }
+const std::string& CADModel3D::ResolvedUnit() const { return impl_->unit; }
+CADProjection CADModel3D::ProjectToFace(Point, int, const Point*, double) const { return {}; }
+CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool) const { return {}; }
+int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return -1; }
+bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { return false; }
+
+std::shared_ptr<const PlanarReference> PromoteCADReference(
+    std::shared_ptr<const PlanarReference>, const std::vector<Facet>&, const std::set<int>&,
+    const std::string&, const std::string&, double, double&, CADPromotionStats&, size_t) {
+  throw std::runtime_error(
+      "ADAP_CAD_FILE requires SU2 built with OpenCASCADE support (-Denable-occt=true -Docct_root=<prefix>).");
+}
+
+#else  // HAVE_OCCT
+
+namespace {
+
+std::string DetectStepNativeUnit(const std::string& filename) {
+  std::ifstream in(filename);
+  if (!in) return "MM";
+  std::string line;
+  bool found_inch = false;
+  bool found_mm = false;
+  bool found_m = false;
+  size_t lines = 0;
+  while (std::getline(in, line) && lines < 50000) {
+    ++lines;
+    if (line.find("CONVERSION_BASED_UNIT") != std::string::npos &&
+        (line.find("'INCH'") != std::string::npos || line.find("'inch'") != std::string::npos)) {
+      found_inch = true;
+    } else if (line.find("LENGTH_UNIT") != std::string::npos && line.find("SI_UNIT") != std::string::npos) {
+      if (line.find(".MILLI.") != std::string::npos) found_mm = true;
+      else if (line.find(".METRE.") != std::string::npos) found_m = true;
+    }
+  }
+  if (found_inch) return "INCH";
+  if (found_m && !found_mm) return "M";
+  return "MM";
+}
+
+struct AABB {
+  double xmin = 0, ymin = 0, zmin = 0;
+  double xmax = 0, ymax = 0, zmax = 0;
+  bool valid = false;
+
+  double MinDistSq(Point p) const {
+    if (!valid) return std::numeric_limits<double>::infinity();
+    double dx = 0.0, dy = 0.0, dz = 0.0;
+    if (p.x < xmin) dx = xmin - p.x;
+    else if (p.x > xmax) dx = p.x - xmax;
+    if (p.y < ymin) dy = ymin - p.y;
+    else if (p.y > ymax) dy = p.y - ymax;
+    if (p.z < zmin) dz = zmin - p.z;
+    else if (p.z > zmax) dz = p.z - zmax;
+    return dx * dx + dy * dy + dz * dz;
+  }
+};
+
+struct FaceRecord {
+  TopoDS_Face face;
+  Handle(Geom_Surface) surface;
+  Handle(ShapeAnalysis_Surface) analyzer;
+  AABB box;
+  double umin = 0, umax = 0, vmin = 0, vmax = 0;
+  bool reversed = false;
+};
+
+struct EdgeRecord {
+  TopoDS_Edge edge;
+  Handle(Geom_Curve) curve;
+  AABB box;
+  double first = 0, last = 0;
+  Point p_first{}, p_last{};
+};
+
+AABB FromBndBox(const Bnd_Box& b) {
+  AABB out;
+  if (b.IsVoid()) return out;
+  b.Get(out.xmin, out.ymin, out.zmin, out.xmax, out.ymax, out.zmax);
+  out.valid = true;
+  return out;
+}
+
+}  // namespace
+
+struct CADModel3D::Impl {
+  TopoDS_Shape shape;
+  std::string resolved_unit;
+  std::vector<FaceRecord> faces;
+  std::vector<EdgeRecord> edges;
+};
+
+CADModel3D::CADModel3D(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+CADModel3D::~CADModel3D() = default;
+
+std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, const std::string& unit) {
+  if (filename.empty() || filename == "NONE")
+    throw std::invalid_argument("Empty ADAP_CAD_FILE path.");
+
+  auto impl = std::make_unique<Impl>();
+  const std::string lower = ToLower(filename);
+  std::string req_unit = ToUpper(unit.empty() ? std::string("AUTO") : unit);
+
+  const bool is_step = (lower.size() >= 4 && lower.substr(lower.size() - 4) == ".stp") ||
+                       (lower.size() >= 5 && lower.substr(lower.size() - 5) == ".step");
+  const bool is_iges = (lower.size() >= 4 && lower.substr(lower.size() - 4) == ".igs") ||
+                       (lower.size() >= 5 && lower.substr(lower.size() - 5) == ".iges");
+  const bool is_brep = (lower.size() >= 5 && lower.substr(lower.size() - 5) == ".brep") ||
+                       (lower.size() >= 4 && lower.substr(lower.size() - 4) == ".brp");
+
+  if (req_unit == "AUTO") {
+    req_unit = is_step ? DetectStepNativeUnit(filename) : "MM";
+  }
+  impl->resolved_unit = req_unit;
+  Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
+
+  if (is_step) {
+    STEPControl_Reader reader;
+    const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
+    if (status != IFSelect_RetDone)
+      throw std::runtime_error("OpenCASCADE STEPControl_Reader failed to read: " + filename);
+    reader.TransferRoots();
+    impl->shape = reader.OneShape();
+  } else if (is_iges) {
+    IGESControl_Reader reader;
+    const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
+    if (status != IFSelect_RetDone)
+      throw std::runtime_error("OpenCASCADE IGESControl_Reader failed to read: " + filename);
+    reader.TransferRoots();
+    impl->shape = reader.OneShape();
+  } else if (is_brep) {
+    BRep_Builder builder;
+    if (!BRepTools::Read(impl->shape, filename.c_str(), builder))
+      throw std::runtime_error("OpenCASCADE BRepTools::Read failed to read: " + filename);
+  } else {
+    throw std::invalid_argument("Unsupported ADAP_CAD_FILE extension (expected .stp/.step/.igs/.iges/.brep): " +
+                                filename);
+  }
+
+  if (impl->shape.IsNull())
+    throw std::runtime_error("OpenCASCADE loaded an empty CAD shape from: " + filename);
+
+  TopTools_IndexedMapOfShape face_map;
+  TopExp::MapShapes(impl->shape, TopAbs_FACE, face_map);
+  impl->faces.reserve(size_t(face_map.Extent()));
+  for (int i = 1; i <= face_map.Extent(); ++i) {
+    const TopoDS_Face face = TopoDS::Face(face_map(i));
+    Handle(Geom_Surface) surf = BRep_Tool::Surface(face);
+    if (surf.IsNull()) continue;
+    FaceRecord rec;
+    rec.face = face;
+    rec.surface = surf;
+    rec.analyzer = new ShapeAnalysis_Surface(surf);
+    BRepTools::UVBounds(face, rec.umin, rec.umax, rec.vmin, rec.vmax);
+    Bnd_Box b;
+    BRepBndLib::AddOptimal(face, b, Standard_False, Standard_False);
+    rec.box = FromBndBox(b);
+    rec.reversed = (face.Orientation() == TopAbs_REVERSED);
+    if (rec.box.valid) impl->faces.push_back(std::move(rec));
+  }
+
+  TopTools_IndexedMapOfShape edge_map;
+  TopExp::MapShapes(impl->shape, TopAbs_EDGE, edge_map);
+  impl->edges.reserve(size_t(edge_map.Extent()));
+  for (int i = 1; i <= edge_map.Extent(); ++i) {
+    const TopoDS_Edge edge = TopoDS::Edge(edge_map(i));
+    if (BRep_Tool::Degenerated(edge)) continue;
+    double first = 0.0, last = 0.0;
+    Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+    if (curve.IsNull() || !(last > first)) continue;
+    EdgeRecord rec;
+    rec.edge = edge;
+    rec.curve = curve;
+    rec.first = first;
+    rec.last = last;
+    const gp_Pnt p0 = curve->Value(first);
+    const gp_Pnt p1 = curve->Value(last);
+    rec.p_first = {p0.X(), p0.Y(), p0.Z()};
+    rec.p_last = {p1.X(), p1.Y(), p1.Z()};
+    Bnd_Box b;
+    BRepBndLib::AddOptimal(edge, b, Standard_False, Standard_False);
+    rec.box = FromBndBox(b);
+    if (rec.box.valid) impl->edges.push_back(std::move(rec));
+  }
+
+  if (impl->faces.empty())
+    throw std::runtime_error("OpenCASCADE CAD model contains zero faces: " + filename);
+
+  return std::shared_ptr<const CADModel3D>(new CADModel3D(std::move(impl)));
+}
+
+size_t CADModel3D::NumFaces() const { return impl_->faces.size(); }
+size_t CADModel3D::NumEdges() const { return impl_->edges.size(); }
+const std::string& CADModel3D::ResolvedUnit() const { return impl_->resolved_unit; }
+
+CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool with_curvature) const {
+  CADProjection out;
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
+  const auto& rec = impl_->faces[size_t(face_id)];
+  try {
+    const gp_Pnt qp(query.x, query.y, query.z);
+    gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-9);
+    const double u = std::clamp(uv.X(), rec.umin, rec.umax);
+    const double v = std::clamp(uv.Y(), rec.vmin, rec.vmax);
+    const gp_Pnt sp = rec.surface->Value(u, v);
+    out.point = {sp.X(), sp.Y(), sp.Z()};
+    out.distance = Norm(Sub(query, out.point));
+    out.face_id = face_id;
+    out.valid = std::isfinite(out.distance);
+
+    BRepAdaptor_Surface adaptor(rec.face, Standard_False);
+    BRepLProp_SLProps props(adaptor, u, v, with_curvature ? 2 : 1, 1e-9);
+    if (props.IsNormalDefined()) {
+      gp_Dir n = props.Normal();
+      if (rec.reversed) n.Reverse();
+      out.normal = {n.X(), n.Y(), n.Z()};
+    }
+    if (with_curvature && props.IsCurvatureDefined()) {
+      out.k1 = props.MaxCurvature();
+      out.k2 = props.MinCurvature();
+      gp_Dir d1, d2;
+      props.CurvatureDirections(d1, d2);
+      out.d1 = {d1.X(), d1.Y(), d1.Z()};
+      out.d2 = {d2.X(), d2.Y(), d2.Z()};
+      out.has_curvature = std::isfinite(out.k1) && std::isfinite(out.k2);
+    }
+  } catch (const Standard_Failure&) {
+    out.valid = false;
+  }
+  return out;
+}
+
+CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point* ref_normal,
+                                        double max_dist) const {
+  CADProjection best;
+  best.distance = max_dist;
+
+  auto accept_better = [&](const CADProjection& cand) -> bool {
+    if (!cand.valid || !(cand.distance <= best.distance)) return false;
+    if (ref_normal && NormSq(cand.normal) > 0.25 && NormSq(*ref_normal) > 0.25) {
+      const double align = std::abs(Dot(cand.normal, *ref_normal));
+      // Reject opposite/orthogonal side on thin walls unless it is strictly much closer.
+      if (align < 0.25 && best.valid && cand.distance > 0.25 * best.distance) return false;
+    }
+    return true;
+  };
+
+  if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size()) {
+    const auto cand = ProjectOnSpecificFace(query, hint_face, false);
+    if (accept_better(cand)) best = cand;
+  }
+
+  // Sort candidate faces by AABB lower-bound distance for fast branch-and-bound pruning.
+  std::vector<std::pair<double, int>> order;
+  order.reserve(impl_->faces.size());
+  const double max_d2 = best.valid ? (best.distance * best.distance * 1.0001 + 1e-18)
+                                   : (max_dist < 1e15 ? max_dist * max_dist : std::numeric_limits<double>::infinity());
+  for (size_t i = 0; i < impl_->faces.size(); ++i) {
+    if (int(i) == hint_face) continue;
+    const double d2 = impl_->faces[i].box.MinDistSq(query);
+    if (d2 <= max_d2) order.emplace_back(d2, int(i));
+  }
+  std::sort(order.begin(), order.end());
+
+  for (const auto& [d2, fid] : order) {
+    if (best.valid && d2 > best.distance * best.distance * 1.0001 + 1e-18) break;
+    const auto cand = ProjectOnSpecificFace(query, fid, false);
+    if (accept_better(cand)) best = cand;
+  }
+  return best;
+}
+
+bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
+  const auto& rec = impl_->edges[size_t(edge_id)];
+  Point best_p = rec.p_first;
+  double best_d = Norm(Sub(query, rec.p_first));
+  const double d_last = Norm(Sub(query, rec.p_last));
+  if (d_last < best_d) {
+    best_d = d_last;
+    best_p = rec.p_last;
+  }
+  try {
+    GeomAPI_ProjectPointOnCurve proj(gp_Pnt(query.x, query.y, query.z), rec.curve, rec.first, rec.last);
+    if (proj.NbPoints() > 0) {
+      const gp_Pnt p = proj.NearestPoint();
+      const Point cand{p.X(), p.Y(), p.Z()};
+      const double cd = Norm(Sub(query, cand));
+      if (cd < best_d) {
+        best_d = cd;
+        best_p = cand;
+      }
+    }
+  } catch (const Standard_Failure&) {
+    // Endpoint fallback already populated.
+  }
+  projected = best_p;
+  dist = best_d;
+  return std::isfinite(dist);
+}
+
+int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const {
+  int best_id = -1;
+  double best_d = max_dist;
+  Point best_p{};
+
+  std::vector<std::pair<double, int>> order;
+  const double max_d2 = max_dist * max_dist;
+  for (size_t i = 0; i < impl_->edges.size(); ++i) {
+    const double d2 = impl_->edges[i].box.MinDistSq(query);
+    if (d2 <= max_d2) order.emplace_back(d2, int(i));
+  }
+  std::sort(order.begin(), order.end());
+
+  for (const auto& [d2, eid] : order) {
+    if (best_id >= 0 && d2 > best_d * best_d * 1.0001 + 1e-18) break;
+    Point cand_p{};
+    double cand_d = 0.0;
+    if (ProjectOnSpecificEdge(query, eid, cand_p, cand_d) && cand_d < best_d) {
+      best_d = cand_d;
+      best_p = cand_p;
+      best_id = eid;
+    }
+  }
+  if (best_id >= 0) {
+    projected = best_p;
+    dist = best_d;
+  }
+  return best_id;
+}
+
+std::shared_ptr<const PlanarReference> PromoteCADReference(
+    std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
+    const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
+    double relative_error, double& declared_error, CADPromotionStats& stats, size_t ceiling) {
+  if (!reference || facets.empty())
+    throw std::invalid_argument("Native3D CAD promotion needs a reference and its facets.");
+  if (!(relative_error > 0.0) || !std::isfinite(relative_error))
+    throw std::invalid_argument("Native3D CAD promotion error must be finite and positive.");
+
+  stats = CADPromotionStats{};
+  const auto cad = CADModel3D::Load(cad_file, cad_unit);
+  stats.cad_faces = cad->NumFaces();
+  stats.cad_edges = cad->NumEdges();
+  stats.resolved_unit = cad->ResolvedUnit();
+
+  long double scale = 0.0L;
+  for (const auto& f : facets)
+    for (const auto& x : f.v)
+      scale = std::max({scale, std::abs((long double)x.p.x), std::abs((long double)x.p.y), std::abs((long double)x.p.z)});
+  declared_error = double(relative_error * std::max(1.0L, scale));
+
+  // 1. Fit planar markers (e.g. symmetry planes) first so they stay exact affine planes.
+  size_t fitted_planes = 0;
+  auto fitted_ref = SU2Native3D::FitPlanarMarkers(reference, facets, planar_markers, relative_error, fitted_planes, ceiling);
+
+  // 2. Associate each non-affine facet to its closest CAD TopoDS_Face (using centroid + facet normal).
+  std::map<Id, int> facet_cad_face;
+  std::map<Id, Point> facet_normal;
+  for (const auto& f : facets) {
+    const Point n_raw = Cross(Sub(f.v[1].p, f.v[0].p), Sub(f.v[2].p, f.v[0].p));
+    const double n_len = Norm(n_raw);
+    const Point n_unit = (n_len > 1e-30) ? Scale(n_raw, 1.0 / n_len) : Point{0, 0, 0};
+    facet_normal[f.id] = n_unit;
+    if (fitted_ref->Affine().count(f.id)) {
+      facet_cad_face[f.id] = -1;
+      continue;
+    }
+    const Point c = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
+    const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
+                                        Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
+    const auto proj = cad->ProjectToFace(c, -1, (n_len > 1e-30) ? &n_unit : nullptr, 0.5 * edge_scale);
+    if (proj.valid && proj.face_id >= 0) {
+      facet_cad_face[f.id] = proj.face_id;
+      ++stats.facets_matched;
+      stats.max_vertex_dist = std::max(stats.max_vertex_dist, proj.distance);
+    } else {
+      facet_cad_face[f.id] = -1;
+    }
+  }
+
+  // 3. Build canonical edge -> incident facets map and compute CAD-fitted cubic Bezier edge controls (b1, b2).
+  using CanonEdge = std::pair<Id, Id>;
+  struct EdgeInfo {
+    Point p0{}, p1{};
+    std::vector<Id> inc_facets;
+    std::array<Point, 2> ctrl{};  // b1 (near p0), b2 (near p1)
+    bool curved = false;
+  };
+  std::map<CanonEdge, EdgeInfo> edge_map;
+  for (const auto& f : facets) {
+    for (unsigned k = 0; k < 3; ++k) {
+      const auto& a = f.v[k];
+      const auto& b = f.v[(k + 1) % 3];
+      const bool flip = a.id > b.id;
+      const CanonEdge key = flip ? CanonEdge{b.id, a.id} : CanonEdge{a.id, b.id};
+      auto& info = edge_map[key];
+      if (info.inc_facets.empty()) {
+        info.p0 = flip ? b.p : a.p;
+        info.p1 = flip ? a.p : b.p;
+        info.ctrl[0] = Lerp(info.p0, info.p1, 1.0 / 3.0);
+        info.ctrl[1] = Lerp(info.p0, info.p1, 2.0 / 3.0);
+      }
+      info.inc_facets.push_back(f.id);
+    }
+  }
+
+  for (auto& [key, info] : edge_map) {
+    bool any_affine = false;
+    int cad_f0 = -1;
+    bool same_cad_face = true;
+    for (Id fid : info.inc_facets) {
+      if (fitted_ref->Affine().count(fid)) any_affine = true;
+      const int cf = facet_cad_face.at(fid);
+      if (cf < 0) same_cad_face = false;
+      else if (cad_f0 < 0) cad_f0 = cf;
+      else if (cf != cad_f0) same_cad_face = false;
+    }
+    // Keep edges on affine/symmetry planes strictly straight so they stay on the affine carrier.
+    if (any_affine || cad_f0 < 0) continue;
+
+    const double L = Norm(Sub(info.p1, info.p0));
+    if (!(L > 1e-15)) continue;
+    const Point q1 = Lerp(info.p0, info.p1, 1.0 / 3.0);
+    const Point q2 = Lerp(info.p0, info.p1, 2.0 / 3.0);
+    Point s1 = q1, s2 = q2;
+    bool got_cad = false;
+
+    // If edge separates two CAD faces (or lies on a B-Rep edge), project onto exact CAD curve.
+    const double edge_tol = std::max(1e-4 * L, 1e-7);
+    if (!same_cad_face || info.inc_facets.size() != 2) {
+      Point ep0{}, ep1{};
+      double d0 = 0.0, d1 = 0.0;
+      const int eid = cad->ProjectToAnyEdge(info.p0, edge_tol, ep0, d0);
+      if (eid >= 0 && cad->ProjectOnSpecificEdge(info.p1, eid, ep1, d1) && d1 <= edge_tol) {
+        double ds1 = 0.0, ds2 = 0.0;
+        if (cad->ProjectOnSpecificEdge(q1, eid, s1, ds1) && cad->ProjectOnSpecificEdge(q2, eid, s2, ds2) &&
+            ds1 <= 0.25 * L && ds2 <= 0.25 * L) {
+          got_cad = true;
+          ++stats.edges_on_cad_curve;
+        }
+      }
+    } else {
+      const auto pr1 = cad->ProjectOnSpecificFace(q1, cad_f0, false);
+      const auto pr2 = cad->ProjectOnSpecificFace(q2, cad_f0, false);
+      if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
+        s1 = pr1.point;
+        s2 = pr2.point;
+        got_cad = true;
+      }
+    }
+
+    if (!got_cad) continue;
+    // Exact 4-point cubic Bezier interpolation through (p0, s1 at t=1/3, s2 at t=2/3, p1):
+    // b1 = (-5*p0 + 18*s1 - 9*s2 + 2*p1) / 6,  b2 = (2*p0 - 9*s1 + 18*s2 - 5*p1) / 6
+    Point b1{
+        (-5.0 * info.p0.x + 18.0 * s1.x - 9.0 * s2.x + 2.0 * info.p1.x) / 6.0,
+        (-5.0 * info.p0.y + 18.0 * s1.y - 9.0 * s2.y + 2.0 * info.p1.y) / 6.0,
+        (-5.0 * info.p0.z + 18.0 * s1.z - 9.0 * s2.z + 2.0 * info.p1.z) / 6.0,
+    };
+    Point b2{
+        (2.0 * info.p0.x - 9.0 * s1.x + 18.0 * s2.x - 5.0 * info.p1.x) / 6.0,
+        (2.0 * info.p0.y - 9.0 * s1.y + 18.0 * s2.y - 5.0 * info.p1.y) / 6.0,
+        (2.0 * info.p0.z - 9.0 * s1.z + 18.0 * s2.z - 5.0 * info.p1.z) / 6.0,
+    };
+    // Guard against excessive bulge on ultra-coarse facets spanning sharp fillets.
+    const double bulge = std::max(Norm(Sub(b1, q1)), Norm(Sub(b2, q2)));
+    if (bulge > 0.30 * L) {
+      const double damp = (0.30 * L) / bulge;
+      b1 = Add(q1, Scale(Sub(b1, q1), damp));
+      b2 = Add(q2, Scale(Sub(b2, q2), damp));
+    }
+    info.ctrl[0] = b1;
+    info.ctrl[1] = b2;
+    info.curved = (bulge > 1e-14 * L);
+  }
+
+  // 4. Assemble 10-point CubicNet per facet and certify PositiveCubicJacobian (with safe flat-edge fallback).
+  auto build_facet_net = [&](const Facet& f, bool use_cad_center) -> SU2NativeGeometry::MappedFacetReference::CubicNet {
+    SU2NativeGeometry::MappedFacetReference::CubicNet net{};
+    net[0] = f.v[0].p;
+    net[1] = f.v[1].p;
+    net[2] = f.v[2].p;
+    const unsigned slots[3][2] = {{3, 4}, {5, 6}, {7, 8}};
+    for (unsigned k = 0; k < 3; ++k) {
+      const auto& a = f.v[k];
+      const auto& b = f.v[(k + 1) % 3];
+      const bool flip = a.id > b.id;
+      const CanonEdge key = flip ? CanonEdge{b.id, a.id} : CanonEdge{a.id, b.id};
+      const auto& info = edge_map.at(key);
+      net[slots[k][0]] = flip ? info.ctrl[1] : info.ctrl[0];
+      net[slots[k][1]] = flip ? info.ctrl[0] : info.ctrl[1];
+    }
+    // Standard PN-triangle center fallback:
+    const Point e_avg = Scale(Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8])), 1.0 / 6.0);
+    const Point v_avg = Scale(Add(Add(net[0], net[1]), net[2]), 1.0 / 3.0);
+    net[9] = Add(e_avg, Scale(Sub(e_avg, v_avg), 0.5));
+
+    const int cf = facet_cad_face.at(f.id);
+    if (use_cad_center && cf >= 0 && !fitted_ref->Affine().count(f.id)) {
+      const auto pr = cad->ProjectOnSpecificFace(v_avg, cf, false);
+      const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
+                                          Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
+      if (pr.valid && pr.distance <= 0.25 * edge_scale) {
+        // Solve b111 so TrianglePatch(net, 1/3, 1/3, 1/3) == pr.point:
+        // TrianglePatch(1/3,1/3,1/3) = (v0+v1+v2)/27 + (e_sum)/9 + (2/9)*b111
+        // => b111 = 4.5*P_c - (v0+v1+v2)/6 - 0.5*e_sum
+        const Point v_sum = Add(Add(net[0], net[1]), net[2]);
+        const Point e_sum = Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8]));
+        net[9] = Sub(Sub(Scale(pr.point, 4.5), Scale(v_sum, 1.0 / 6.0)), Scale(e_sum, 0.5));
+      }
+    }
+    return net;
+  };
+
+  SU2NativeGeometry::MappedFacetReference::CurvedNets curves;
+  std::map<Id, double> errors;
+
+  // Two-pass certification: if any facet fails ValidCubicNet, straighten its 3 edges and re-verify neighbors.
+  for (int pass = 0; pass < 3; ++pass) {
+    curves.clear();
+    std::vector<CanonEdge> to_straighten;
+    for (const auto& f : facets) {
+      auto net = build_facet_net(f, pass == 0);
+      if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
+        net = build_facet_net(f, false);  // try PN-triangle center first
+      }
+      if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
+        for (unsigned k = 0; k < 3; ++k) {
+          const Id a = f.v[k].id, b = f.v[(k + 1) % 3].id;
+          to_straighten.push_back(a < b ? CanonEdge{a, b} : CanonEdge{b, a});
+        }
+      }
+      curves.emplace(f.id, net);
+    }
+    if (to_straighten.empty()) break;
+    for (const auto& key : to_straighten) {
+      auto& info = edge_map.at(key);
+      info.ctrl[0] = Lerp(info.p0, info.p1, 1.0 / 3.0);
+      info.ctrl[1] = Lerp(info.p0, info.p1, 2.0 / 3.0);
+      info.curved = false;
+    }
+  }
+
+  for (const auto& f : facets) {
+    const auto& net = curves.at(f.id);
+    const bool ok = SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net);
+    if (!ok) {
+      throw std::runtime_error("CAD promotion could not certify positive cubic Jacobian on facet " +
+                               std::to_string(f.id));
+    }
+    const Point v_avg = Scale(Add(Add(net[0], net[1]), net[2]), 1.0 / 3.0);
+    const double bulge = Norm(Sub(net[9], v_avg));
+    if (bulge > 1e-14) ++stats.facets_curved;
+    else ++stats.facets_flat_fallback;
+    errors.emplace(f.id, declared_error);
+    stats.max_patch_error = std::max(stats.max_patch_error, declared_error);
+  }
+
+  auto authority = std::make_shared<SU2NativeGeometry::MappedFacetReference>(
+      fitted_ref, errors, 7, ceiling, /*reference_components=*/false, curves);
+  SU2Native3D::BoundaryPoints points;
+  std::vector<SU2Native3D::SurfaceFace> skin;
+  skin.reserve(facets.size());
+  for (const auto& f : facets) {
+    skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+    for (const auto& x : f.v) points.emplace(x.id, SU2Native3D::BoundaryPoint{x, authority->Vertex(x.id)});
+  }
+  return PlanarReference::WithParameters(
+      fitted_ref, std::make_shared<SU2Native3D::BoundaryParameterState>(authority, points, skin, 1, ceiling));
+}
+
+#endif  // HAVE_OCCT
+
+}  // namespace SU2NativeCAD
