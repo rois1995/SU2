@@ -3446,7 +3446,8 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
           ++used;
         }
         if (used < 3 || maxK < 1e-9) continue;
-        for (int i = 0; i < 3; ++i) ata[i][i] += 1e-12;
+        // Tikhonov ridge regularization prevents rank-2 degree-4 stars from blowing up cond(ata) ~ 1e12.
+        for (int i = 0; i < 3; ++i) ata[i][i] += 1e-2;
         double h[3]{0.0, 0.0, 0.0};
         bool solved = true;
         for (int col = 0; col < 3; ++col) {
@@ -3473,7 +3474,8 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
         const double tr = 0.5 * (h[0] + h[2]);
         const double df = 0.5 * (h[0] - h[2]);
         const double rad = std::hypot(df, h[1]);
-        double k1 = std::abs(tr + rad), k2 = std::abs(tr - rad);
+        double k1 = std::min(std::abs(tr + rad), 2.0 * maxK);
+        double k2 = std::min(std::abs(tr - rad), 2.0 * maxK);
         double ang = (rad > 1e-30) ? (0.5 * std::atan2(h[1], df)) : 0.0;
         if (k2 > k1) { std::swap(k1, k2); ang += 0.5 * 3.14159265358979323846; }
         auto eigForK = [&](double k) -> double {
