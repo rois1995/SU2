@@ -630,6 +630,24 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     }
   }
 
+  // 5b. Isotropic-transition thickness cap: never extrude structured BL layers thicker than 1.5x the local
+  //     tangential surface edge length (avoids tall vertical prisms on fine LE/TE curvature while preserving full
+  //     thickness T where the surface is coarser, e.g. under the main shock / rear wing).
+  for (uint32_t v = 0; v < nv; ++v) {
+    if (v_nbrs[v].empty()) continue;
+    double h_edge_min = 1e30;
+    for (uint32_t w : v_nbrs[v]) {
+      const double L = Norm(Sub(wall.coords[w], wall.coords[v]));
+      if (L > 1e-12) h_edge_min = std::min(h_edge_min, L);
+    }
+    if (h_edge_min < 1e20) {
+      const auto& sp = specs[frame.vertex_spec[v]];
+      const double t_iso = 1.5 * h_edge_min / std::max(sp.growth - 1.0, 0.05);
+      const double t_cap = std::max(0.10 * sp.thickness, t_iso);
+      if (t_cap < frame.t_raw[v]) frame.t_raw[v] = t_cap;
+    }
+  }
+
   // 6. Monotone slope-limited smoothing of T_loc (never exceeds t_raw!).
   frame.t_loc = frame.t_raw;
   for (int iter = 0; iter < 16; ++iter) {
@@ -3407,7 +3425,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
   // prevents viscous-sublayer singularities from dominating c_bl_0 and collapsing proj_alpha across the shock!).
   if (target_points > 0.0) hmin_g = std::max({hmin_g, 50.0 * min_h0, 0.15 * max_T});
 
-  double kMaxOuterAR = 5.0;
+  double kMaxOuterAR = 12.0;
   if (const char* v = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
     char* end = nullptr;
     const double parsed = std::strtod(v, &end);
@@ -3723,17 +3741,10 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     }
   };
 
-  auto eval_outer_clamped = [&](double aw, double ao) {
-    const double log_aw = std::log(aw);
-    const double log_ao = std::log(ao);
+  auto eval_outer_clamped = [&](double a) {
     std::vector<double> rho(nb);
     for (size_t i = 0; i < nb; ++i) {
-      if (is_wall_base[i]) {
-        rho[i] = TensorDetSqrt(glob_sens[i]);
-      } else {
-        const double ai = std::exp((1.0 - blend_t[i]) * log_aw + blend_t[i] * log_ao);
-        rho[i] = TensorDetSqrt(ScaleAndClampTensor(glob_sens[i], ai, hmin_g, hmax_g));
-      }
+      rho[i] = TensorDetSqrt(ScaleAndClampTensor(glob_sens[i], a, hmin_g, hmax_g));
     }
     double loc_c = 0.0;
     for (const auto& t : loc_tets) {
@@ -3742,56 +3753,32 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
   };
 
+  // Single unified global scale alpha multiplying the flow-sensor metric identically on wall & outer volume
+  // (keeping m_geom unscaled), solving N_BL(alpha) + N_outer(alpha) = target_points with zero ad-hoc split.
   double predicted_outer = 0.0;
   double predicted_bl = 0.0;
   if (target_points > 0.0) {
-    double bl_frac = 0.72;
-    if (const char* v = std::getenv("SU2_NATIVE_BL_BUDGET_FRAC")) {
-      char* end = nullptr;
-      const double parsed = std::strtod(v, &end);
-      if (end && end != v && std::isfinite(parsed)) bl_frac = std::clamp(parsed, 0.15, 0.85);
-    }
-    const double target_bl = !wall_base.Empty() ? (bl_frac * target_points) : 0.0;
-    const double target_outer = (1.0 - bl_frac) * target_points / 1.4;
-
-    if (!wall_base.Empty()) {
-      double lo_w = 1e-5, hi_w = 1e4;
-      for (int it = 0; it < 28; ++it) {
-        const double mid = std::sqrt(lo_w * hi_w);
-        if (eval_bl_clamped(mid) < target_bl) lo_w = mid;
-        else hi_w = mid;
-      }
-      alpha_wall = std::sqrt(lo_w * hi_w);
-      lift_wall_2d(alpha_wall);
-    }
-
-    double lo_o = 1e-6, hi_o = 1e6;
+    constexpr double kInvSqrt2 = 0.7071067811865475;
+    double lo = 1e-6, hi = 1e4;
     for (int it = 0; it < 28; ++it) {
-      const double mid = std::sqrt(lo_o * hi_o);
-      if (eval_outer_clamped(alpha_wall, mid) < target_outer) lo_o = mid;
-      else hi_o = mid;
+      const double mid = std::sqrt(lo * hi);
+      const double n_tot = eval_bl_clamped(mid) + kInvSqrt2 * eval_outer_clamped(mid);
+      if (n_tot < target_points) lo = mid;
+      else hi = mid;
     }
-    alpha_outer = std::sqrt(lo_o * hi_o);
-
-    // Never let geometric curvature alone crush the flow sensor on flat shock regions below 0.25*alpha_outer.
-    if (!wall_base.Empty() && alpha_wall < 0.25 * alpha_outer) {
-      alpha_wall = 0.25 * alpha_outer;
-      lift_wall_2d(alpha_wall);
-    }
+    alpha_wall = alpha_outer = std::sqrt(lo * hi);
+    if (!wall_base.Empty()) lift_wall_2d(alpha_wall);
     predicted_bl = eval_bl_clamped(alpha_wall);
-    predicted_outer = eval_outer_clamped(alpha_wall, alpha_outer);
+    predicted_outer = kInvSqrt2 * eval_outer_clamped(alpha_outer);
 
-    const double log_aw = std::log(alpha_wall);
-    const double log_ao = std::log(alpha_outer);
     for (size_t i = 0; i < nb; ++i) {
       if (is_wall_base[i]) continue;
-      const double ai = std::exp((1.0 - blend_t[i]) * log_aw + blend_t[i] * log_ao);
-      glob_sens[i] = ScaleAndClampTensor(glob_sens[i], ai, hmin_g, hmax_g);
+      glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha_outer, hmin_g, hmax_g);
     }
   } else {
-    lift_wall_2d(1.0);
+    if (!wall_base.Empty()) lift_wall_2d(1.0);
     predicted_bl = eval_bl_clamped(1.0);
-    predicted_outer = eval_outer_clamped(1.0, 1.0);
+    predicted_outer = eval_outer_clamped(1.0);
   }
   res.sensor_scale_alpha = alpha_wall;
   res.outer_scale_alpha = alpha_outer;
