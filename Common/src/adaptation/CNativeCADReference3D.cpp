@@ -22,6 +22,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepLProp_SLProps.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -46,6 +47,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 #endif
 
 namespace SU2NativeCAD {
@@ -223,8 +225,8 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
 
   if (is_step) {
     STEPControl_Reader reader;
-    Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
-    reader.SetSystemLengthUnit(length_unit_mm);
+    Interface_Static::SetCVal("xstep.cascade.unit", "MM");
+    reader.SetSystemLengthUnit(1.0);
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE STEPControl_Reader failed to read: " + filename);
@@ -232,7 +234,7 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     impl->shape = reader.OneShape();
   } else if (is_iges) {
     IGESControl_Reader reader;
-    Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
+    Interface_Static::SetCVal("xstep.cascade.unit", "MM");
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE IGESControl_Reader failed to read: " + filename);
@@ -249,6 +251,13 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
 
   if (impl->shape.IsNull())
     throw std::runtime_error("OpenCASCADE loaded an empty CAD shape from: " + filename);
+
+  // Convert deterministically from OCCT internal MM to the requested/native length unit.
+  if (std::abs(length_unit_mm - 1.0) > 1e-12) {
+    gp_Trsf trsf;
+    trsf.SetScale(gp_Pnt(0.0, 0.0, 0.0), 1.0 / length_unit_mm);
+    impl->shape = BRepBuilderAPI_Transform(impl->shape, trsf, Standard_True).Shape();
+  }
 
   TopTools_IndexedMapOfShape face_map;
   TopExp::MapShapes(impl->shape, TopAbs_FACE, face_map);
