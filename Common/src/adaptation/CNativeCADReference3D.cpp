@@ -213,11 +213,18 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     req_unit = is_step ? DetectStepNativeUnit(filename) : "MM";
   }
   if (req_unit == "INCH" || req_unit == "INCHES") req_unit = "IN";
+  if (req_unit == "METER" || req_unit == "METRE") req_unit = "M";
   impl->resolved_unit = req_unit;
+  double length_unit_mm = 1.0;
+  if (req_unit == "IN") length_unit_mm = 25.4;
+  else if (req_unit == "FT" || req_unit == "FOOT") length_unit_mm = 304.8;
+  else if (req_unit == "CM") length_unit_mm = 10.0;
+  else if (req_unit == "M") length_unit_mm = 1000.0;
 
   if (is_step) {
     STEPControl_Reader reader;
     Interface_Static::SetCVal("xstep.cascade.unit", req_unit.c_str());
+    reader.SetSystemLengthUnit(length_unit_mm);
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE STEPControl_Reader failed to read: " + filename);
