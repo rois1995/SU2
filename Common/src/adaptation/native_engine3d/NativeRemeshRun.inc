@@ -87,6 +87,7 @@ struct RemeshRun {
   cert::Event* certificates;
   bool surface_mode;
   int probe;
+  const std::vector<std::array<double, 4>>* bl_wall_h0_samples = nullptr;
   std::optional<SU2_Comm> certificate_comm{};
   std::string reason{};
   SU2NativeGeometry::AtlasBudget target_event_budget{};
@@ -1232,12 +1233,18 @@ struct RemeshRun {
       bl::BLWallSpec s;
       s.marker = layer.marker;
       s.h0 = SU2_TYPE::GetValue(layer.firstHeight);
+      s.h0_max = SU2_TYPE::GetValue(config.GetAdap_BL_FirstHeightMax());
       s.growth = SU2_TYPE::GetValue(layer.growth);
       s.thickness = SU2_TYPE::GetValue(layer.thickness);
       s.hgrad = SU2_TYPE::GetValue(config.GetAdap_Hgrad());
       s.crease_angle_deg = SU2_TYPE::GetValue(config.GetAdap_Angle());
       s.hmin = SU2_TYPE::GetValue(config.GetAdap_Hmin());
       s.hmax = SU2_TYPE::GetValue(config.GetAdap_Hmax());
+      {
+        const auto& mhausd = config.GetAdap_MarkerHausd();
+        const auto hit = mhausd.find(layer.marker);
+        s.hausd = (hit != mhausd.end()) ? hit->second : control.surface_tolerance;
+      }
       const auto it = std::find(state.marker_names.begin(), state.marker_names.end(), layer.marker);
       if (it == state.marker_names.end()) {
         trial.detail = "Mode S BL: ADAP_BL_MARKER not found in reference state: " + layer.marker;
@@ -1254,7 +1261,7 @@ struct RemeshRun {
     uint64_t wing_faces_before = 0;
     {
       double pre_min = 1e30, pre_max = 0.0;
-      uint64_t loc_wf = 0;
+      uint64_t loc_wf = 0, loc_thin_wf = 0;
       for (const auto& [cid, row] : working) {
         const auto& v = row.cell.v;
         for (unsigned f = 0; f < 4; ++f) {
@@ -1274,6 +1281,8 @@ struct RemeshRun {
           const double ratio = h_cur / specs[sit->second].h0;
           pre_min = std::min(pre_min, ratio);
           pre_max = std::max(pre_max, ratio);
+          const double h_tan = std::sqrt(std::max(0.5 * area2, 1e-30));
+          if (h_cur < 0.05 * h_tan) ++loc_thin_wf;
         }
       }
       const double pre_min_g = (workers.size > 1)
@@ -1282,8 +1291,14 @@ struct RemeshRun {
           ? CPassiveComm::Allreduce(pre_max, CPassiveComm::Op::MAX, workers.comm) : pre_max;
       wing_faces_before = (workers.size > 1)
           ? CPassiveComm::Allreduce(loc_wf, CPassiveComm::Op::SUM, workers.comm) : loc_wf;
+      const uint64_t thin_wf_g = (workers.size > 1)
+          ? CPassiveComm::Allreduce(loc_thin_wf, CPassiveComm::Op::SUM, workers.comm) : loc_thin_wf;
       const double h_tol_pre = control.wall_heights.tolerance;
-      pre_has_bl = (wing_faces_before > 0 && pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
+      if (config.GetAdap_BL_AdaptFirstHeight()) {
+        pre_has_bl = (wing_faces_before > 0 && (thin_wf_g * 2 >= wing_faces_before));
+      } else {
+        pre_has_bl = (wing_faces_before > 0 && pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
+      }
     }
 
     std::string base_source = "fresh";
@@ -1597,8 +1612,28 @@ struct RemeshRun {
     size_t bl_tets_built = 0;
     double max_T_built = 0.0;
     std::unordered_map<Id, double> outer_skin_h;
+    std::vector<bl::WallH0Sample> all_h0_samples;
+    if (config.GetAdap_BL_AdaptFirstHeight() && bl_wall_h0_samples) {
+      std::vector<bl::WallH0Sample> loc_s;
+      loc_s.reserve(bl_wall_h0_samples->size());
+      for (const auto& s : *bl_wall_h0_samples) loc_s.push_back({{s[0], s[1], s[2]}, s[3]});
+      if (workers.size > 1) {
+#ifdef HAVE_MPI
+        int loc_bytes = int(loc_s.size() * sizeof(bl::WallH0Sample));
+        std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
+        MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+        int tot_bytes = 0;
+        for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+        all_h0_samples.resize(size_t(tot_bytes) / sizeof(bl::WallH0Sample));
+        MPI_Allgatherv(loc_s.data(), loc_bytes, MPI_BYTE, all_h0_samples.data(), counts.data(), displs.data(),
+                       MPI_BYTE, workers.comm);
+#endif
+      } else {
+        all_h0_samples.swap(loc_s);
+      }
+    }
+    const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples);
     {
-      const auto frame = bl::BuildBLWallFrame(wall, specs);
       Id p_base = 0, c_base = 0;
       for (const auto& [cid, row] : working) {
         c_base = std::max(c_base, cid);
@@ -1637,7 +1672,8 @@ struct RemeshRun {
         max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
         const auto& sp = specs[frame.vertex_spec[v]];
-        const double h_last = sp.h0 * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
+        const double h0_v = (v < frame.h0_loc.size()) ? frame.h0_loc[v] : sp.h0;
+        const double h_last = h0_v * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
         const double h_skin = std::max(2.0 * h_last, 5.0e-4);
         outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], h_skin);
       }
@@ -1955,12 +1991,15 @@ struct RemeshRun {
       }
     }
 
-    const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol);
+    const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol, &frame);
     if (workers.rank == 0) {
+      double h0_min_loc = 1e30, h0_max_loc = 0.0;
+      for (double hv : frame.h0_loc) { h0_min_loc = std::min(h0_min_loc, hv); h0_max_loc = std::max(h0_max_loc, hv); }
       std::cout << "NATIVE3D_LOCAL_BL stage=" << (stats.normalization_stages - 1)
                 << " already_bl=" << already_has_bl
                 << " strip_reextrude=" << (already_has_bl ? 1 : 0)
                 << " base_source=" << base_source
+                << " h0_range=[" << h0_min_loc << ", " << h0_max_loc << "]"
                 << " wing_faces_before=" << wing_faces_before
                 << " wing_faces_after=" << wall.triangles.size()
                 << " wing_pts_after=" << wall.vertex_ids.size()

@@ -35,6 +35,14 @@ struct BLWallSpec {
   double crease_angle_deg = 60.0;  ///< Dihedral turn threshold for sharp creases (degrees).
   double hmin = 1e-6;              ///< Global minimum metric size floor.
   double hmax = 100.0;             ///< Global maximum metric size ceiling.
+  double hausd = 0.0;              ///< Optional per-marker Hausdorff tolerance (> 0 overrides scalar surface_tolerance).
+  double h0_max = 0.0;             ///< Upper bound on variable first height (> 0; 0 = auto 0.05*thickness).
+};
+
+/*! One wall-vertex target first-height sample computed from local y+ / Spalding law. */
+struct WallH0Sample {
+  Point p{};
+  double h0 = 0.0;
 };
 
 /*! Replicated wall surface mesh (vertices + triangles oriented with outward normal pointing into the fluid). */
@@ -75,6 +83,7 @@ struct BLWallFrame {
   std::vector<double> k1, k2;                     ///< Signed principal curvatures (+ convex, - concave).
   std::vector<double> t_raw;                      ///< Unsmoothed local thickness limit <= T.
   std::vector<double> t_loc;                      ///< Slope-smoothed local thickness limit <= t_raw <= T.
+  std::vector<double> h0_loc;                     ///< Per-vertex first-layer normal height (constant sp.h0 or y+-adapted).
   std::vector<double> rows;                       ///< Analytic normal row count to t_loc.
   std::vector<double> miter_scale;                ///< Exact secant miter factor 1/cos(theta) >= 1 for crease vertices.
   std::vector<uint8_t> crease_kind;               ///< 0 = smooth, 1 = convex crease, 2 = concave crease.
@@ -127,8 +136,9 @@ double AnalyticBLRows(double h0, double growth, double thickness);
 /*! Validate H0 specs locally (strict positivity and finite bounds). */
 bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reason);
 
-/*! H1b: Build geometric wall frame, curvatures, creases, and T_loc <= T (deterministic, geometry-only). */
-BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs);
+/*! H1b: Build geometric wall frame, curvatures, creases, h0_loc, and T_loc <= T (deterministic). */
+BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
+                             const std::vector<WallH0Sample>* h0_samples = nullptr);
 
 /*! H1: Build tangent-plane wall surface target with Decision 6 column projection, curvature & crease floors,
  *  and 2D surface metric gradation. Collective on world (one Allreduce(MAX) over fixed tangent directions). */
@@ -268,10 +278,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                                                  const BLMultiStitchOptions& options = {});
 
 /*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
- *  Collective on world. */
+ *  When `frame` is provided with non-empty `h0_loc`, checks against each face's mean local target h0. Collective on world. */
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,
-                                   double tolerance = 0.10);
+                                   double tolerance = 0.10, const BLWallFrame* frame = nullptr);
 
 /* --- BL-6: Strip & Re-extrude (Event 2+ full surface + BL regeneration) --- */
 

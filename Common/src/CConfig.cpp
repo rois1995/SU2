@@ -3411,6 +3411,9 @@ void CConfig::SetConfig_Options() {
   /*!\brief ADAP_BL_FIRST_HEIGHT_TOL \n DESCRIPTION: Native remeshers: relative tolerance T of the first wall-normal cell
    * height, |h - h0| / h0 <= T on every boundary-layer wall face (inclusive, 0 < T < 1) \ingroup Config */
   addDoubleOption("ADAP_BL_FIRST_HEIGHT_TOL", Adap_BL_FirstHeightTol, 0.10);
+  addBoolOption("ADAP_BL_ADAPT_FIRST_HEIGHT", Adap_BL_AdaptFirstHeight, false);
+  addDoubleOption("ADAP_BL_FIRST_HEIGHT_MAX", Adap_BL_FirstHeightMax, 0.0);
+  addDoubleOption("ADAP_BL_YPLUS_TARGET", Adap_BL_YPlusTarget, 1.0);
   addBoolOption("ADAP_BL_LOCAL_HMAX", Adap_BL_LocalHmax, true);
   /*!\brief ADAP_BL_METHOD \n DESCRIPTION: How the near-wall cells are built: METRIC (one remesh with the boundary-layer
    * metric) or TWO_PASS (2D: pass A resets the near-wall band and resamples the wall on the reference wall with a
@@ -6542,7 +6545,9 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
     SU2_MPI::Error("ADAP_HGRAD must be a finite value > 1.", CURRENT_FUNCTION);
   }
   if (!Adap_MarkerHausd.empty() && Kind_Adap_Remesher == ADAP_REMESHER::NATIVE_CAVITY) {
-    if (nAdap_BL_Marker)
+    const bool modeSBL = Adap_Native_Local_Core && Adap_Native_Local_Surface &&
+                         Kind_Adap_BL_Method != ADAP_BL_METHOD::FIRST_ROW;
+    if (nAdap_BL_Marker && !modeSBL)
       SU2_MPI::Error("ADAP_HAUSD per marker is not available with the native boundary layer yet.", CURRENT_FUNCTION);
     double strict = std::numeric_limits<double>::max();
     for (const auto& entry : Adap_MarkerHausd) {

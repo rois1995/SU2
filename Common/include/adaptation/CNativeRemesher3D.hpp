@@ -104,6 +104,10 @@ class CNativeRemesher3D final : public CRemesher {
   void SetConstruction(ConstructionFactory construct, std::function<void()> accepted = {}) {
     construction=std::move(construct);constructionAccepted=std::move(accepted);
   }
+  /*! Optional rank-local wall first-height samples {x, y, z, h0_raw} for ADAP_BL_ADAPT_FIRST_HEIGHT= YES. */
+  void SetBLWallH0Samples(std::vector<std::array<double, 4>> samples) {
+    bl_wall_h0_samples = std::move(samples);
+  }
 
  private:
   std::shared_ptr<SU2Native3D::ReferenceState> reference;
@@ -113,5 +117,6 @@ class CNativeRemesher3D final : public CRemesher {
   ConstructionFactory construction;
   std::function<void()> constructionAccepted;
   std::shared_ptr<SU2Native3D::geometry_certificates::Owner> geometryCertificates;
+  std::vector<std::array<double, 4>> bl_wall_h0_samples;
   SU2Native3D::RemeshStats stats;
 };

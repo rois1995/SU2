@@ -1389,6 +1389,9 @@ private:
   bool Adap_BL_Budget = false;
   su2double Adap_BL_ProtectDistance = 0.0, Adap_BL_OuterGrowthMax = 0.0;
   su2double Adap_BL_FirstHeightTol = 0.10;  /*!< \brief Relative first-height tolerance of the native remeshers. */
+  bool Adap_BL_AdaptFirstHeight = false;    /*!< \brief Adapt BL first cell height from local y+ (ADAP_BL_ADAPT_FIRST_HEIGHT). */
+  su2double Adap_BL_FirstHeightMax = 0.0;   /*!< \brief Maximum BL first cell height when adapting from y+ (0 = auto 0.05*T). */
+  su2double Adap_BL_YPlusTarget = 1.0;      /*!< \brief Target y+ for variable BL first cell height (ADAP_BL_YPLUS_TARGET). */
   bool Adap_BL_LocalHmax = true;           /*!< \brief MMG local hmax on the boundary-layer wall markers. */
   ADAP_BL_METHOD Kind_Adap_BL_Method;      /*!< \brief How the near-wall cells are built (ADAP_BL_METHOD). */
   unsigned long Adap_BL_H0Ramp = 0;        /*!< \brief First-height ramp N (ADAP_BL_H0_RAMP, 0 = off). */
@@ -10522,6 +10525,9 @@ public:
    * \brief Relative first wall-normal height tolerance |h - h0| / h0 of the native remeshers (ADAP_BL_FIRST_HEIGHT_TOL).
    */
   su2double GetAdap_BL_FirstHeightTol() const { return Adap_BL_FirstHeightTol; }
+  bool GetAdap_BL_AdaptFirstHeight() const { return Adap_BL_AdaptFirstHeight; }
+  su2double GetAdap_BL_FirstHeightMax() const { return Adap_BL_FirstHeightMax; }
+  su2double GetAdap_BL_YPlusTarget() const { return Adap_BL_YPlusTarget; }
 
   /*!
    * \brief Get the boundary-layer metric of a wall marker (ADAP_BL_*), in the order of ADAP_BL_MARKER.

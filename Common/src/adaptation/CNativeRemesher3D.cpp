@@ -375,7 +375,8 @@ CRemeshResult CNativeRemesher3D::Remesh(const CConfig& config, const CGeometry& 
                 geometryCertificates,
                 certificates ? &*certificates : nullptr,
                 surface_mode,
-                int(probe)};
+                int(probe),
+                &bl_wall_h0_samples};
   run.Run();
   if (certificates) {
     certificates->Report(stats.workers, stats.normalization_stages ? stats.normalization_stages - 1 : 0,

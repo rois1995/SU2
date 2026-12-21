@@ -61,6 +61,97 @@
 #include <memory>
 #include <sstream>
 
+namespace {
+/*! Compute rank-local variable first-height samples {x, y, z, h0_raw} on ADAP_BL_MARKER wall vertices
+ *  from local y+ (viscous sublayer) or inverse Spalding law of the wall (coarse / non-BL mesh). */
+void PopulateBLWallH0Samples(const CConfig& config, const CGeometry& geometry, const CSolver* flow,
+                             CRemesher& remesher) {
+  auto* native3d = dynamic_cast<CNativeRemesher3D*>(&remesher);
+  if (!native3d) return;
+  if (!config.GetAdap_BL_AdaptFirstHeight() || config.GetnAdap_BL() == 0 || !flow) {
+    native3d->SetBLWallH0Samples({});
+    return;
+  }
+  const double yplus_target = std::max(1e-3, SU2_TYPE::GetValue(config.GetAdap_BL_YPlusTarget()));
+  const double cfg_h0_max = SU2_TYPE::GetValue(config.GetAdap_BL_FirstHeightMax());
+  std::unordered_map<std::string, std::pair<double, double>> bl_bounds;
+  for (unsigned short b = 0; b < config.GetnAdap_BL(); ++b) {
+    const auto& layer = config.GetAdap_BL(b);
+    const double h0_lo = SU2_TYPE::GetValue(layer.firstHeight);
+    const double h0_hi = (cfg_h0_max > 0.0) ? std::max(h0_lo, cfg_h0_max)
+                                            : std::max(h0_lo, 0.05 * SU2_TYPE::GetValue(layer.thickness));
+    bl_bounds.emplace(layer.marker, std::make_pair(h0_lo, h0_hi));
+  }
+
+  // Exact monotone bisection for Spalding's law: y+ * u+ = Re_y = y1 * u_t / nu_w.
+  auto spalding_yplus = [](double re_y) -> double {
+    if (!(re_y > 0.0)) return 0.0;
+    if (re_y <= 1.0) return std::sqrt(re_y);
+    constexpr double kappa = 0.41;
+    constexpr double exp_m_kB = 0.11860037664246605;  // exp(-0.41 * 5.2)
+    double lo = 1e-6, hi = std::min(std::sqrt(re_y), 50.0);
+    for (int it = 0; it < 28; ++it) {
+      const double u = 0.5 * (lo + hi);
+      const double ku = kappa * u;
+      const double yp = u + exp_m_kB * (std::exp(ku) - 1.0 - ku - 0.5 * ku * ku - (ku * ku * ku) / 6.0);
+      if (u * yp < re_y) lo = u;
+      else hi = u;
+    }
+    const double u_sol = 0.5 * (lo + hi);
+    return (u_sol > 1e-12) ? (re_y / u_sol) : std::sqrt(re_y);
+  };
+
+  std::vector<std::array<double, 4>> samples;
+  const auto* nodes = flow->GetNodes();
+  for (unsigned short iMarker = 0; iMarker < config.GetnMarker_All(); ++iMarker) {
+    const auto bit = bl_bounds.find(config.GetMarker_All_TagBound(iMarker));
+    if (bit == bl_bounds.end()) continue;
+    const double h0_lo = bit->second.first;
+    const double h0_hi = bit->second.second;
+    for (unsigned long iVertex = 0; iVertex < geometry.GetnVertex(iMarker); ++iVertex) {
+      const auto* vtx = geometry.vertex[iMarker][iVertex];
+      const unsigned long iPoint = vtx->GetNode();
+      if (!geometry.nodes->GetDomain(iPoint)) continue;
+      const double y1 = SU2_TYPE::GetValue(vtx->GetNearestNeighborDistance());
+      const double yp_cur = SU2_TYPE::GetValue(flow->GetYPlus(iMarker, iVertex));
+      double h0_raw = h0_hi;
+      if (y1 > 0.0 && yp_cur > 1e-9 && yp_cur <= 5.0) {
+        h0_raw = y1 * (yplus_target / yp_cur);
+      } else if (y1 > 0.0 && nodes) {
+        const unsigned long iNbr = vtx->GetNormal_Neighbor();
+        const double rho = SU2_TYPE::GetValue(nodes->GetDensity(iPoint));
+        const double mu = SU2_TYPE::GetValue(nodes->GetLaminarViscosity(iPoint));
+        const double nu = (rho > 1e-20) ? (mu / rho) : 0.0;
+        const auto* nrm = vtx->GetNormal();
+        double nx = SU2_TYPE::GetValue(nrm[0]), ny = SU2_TYPE::GetValue(nrm[1]), nz = SU2_TYPE::GetValue(nrm[2]);
+        const double nlen = std::sqrt(nx * nx + ny * ny + nz * nz);
+        double vx = SU2_TYPE::GetValue(nodes->GetVelocity(iNbr, 0));
+        double vy = SU2_TYPE::GetValue(nodes->GetVelocity(iNbr, 1));
+        double vz = SU2_TYPE::GetValue(nodes->GetVelocity(iNbr, 2));
+        if (nlen > 1e-30) {
+          nx /= nlen; ny /= nlen; nz /= nlen;
+          const double vn = vx * nx + vy * ny + vz * nz;
+          vx -= vn * nx; vy -= vn * ny; vz -= vn * nz;
+        }
+        const double u_tan = std::sqrt(vx * vx + vy * vy + vz * vz);
+        if (nu > 1e-20 && u_tan > 1e-12) {
+          const double yp_est = spalding_yplus(y1 * u_tan / nu);
+          if (yp_est > 1e-9) h0_raw = y1 * (yplus_target / yp_est);
+        } else if (yp_cur > 1e-9) {
+          h0_raw = y1 * (yplus_target / yp_cur);
+        }
+      }
+      if (!std::isfinite(h0_raw)) h0_raw = h0_hi;
+      h0_raw = std::clamp(h0_raw, h0_lo, h0_hi);
+      samples.push_back({SU2_TYPE::GetValue(geometry.nodes->GetCoord(iPoint, 0)),
+                         SU2_TYPE::GetValue(geometry.nodes->GetCoord(iPoint, 1)),
+                         SU2_TYPE::GetValue(geometry.nodes->GetCoord(iPoint, 2)), h0_raw});
+    }
+  }
+  native3d->SetBLWallH0Samples(std::move(samples));
+}
+}  // namespace
+
 CSinglezoneDriver::CSinglezoneDriver(char* confFile,
                        unsigned short val_nZone,
                        SU2_Comm MPICommunicator) : CDriver(confFile,
@@ -622,6 +713,8 @@ void CSinglezoneDriver::RunAdaptationLoop() {
     /*--- Postprocess just built the metric of this solve, with this cycle's options. Consume it directly,
      *    as in the time-window loop; public RemeshFromMetric still refreshes potentially changed solutions. ---*/
     if (remeshDiagnostic) remeshDiagnostic(*remesher, iCycle + 1);
+    PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+                            solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
     const auto mesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
                                       solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
 
@@ -1196,6 +1289,8 @@ void CSinglezoneDriver::RunTimeAdaptationLoop() {
              << ")." << endl;
       }
 
+      PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+                              solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
       const auto mesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
                                         solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
       const auto remeshTime = SU2_MPI::Wtime() - adaptStart;

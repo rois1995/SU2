@@ -3329,14 +3329,20 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
     struct SurfTri {
       unsigned long gid[3];
       double p[3][3];
+      double hausd;
     };
+    const auto& markerHausdMap = config->GetAdap_MarkerHausd();
+    const double defaultHausd = SU2_TYPE::GetValue(config->GetAdap_Hausd());
     vector<SurfTri> locTris;
     for (unsigned short iMarker = 0; iMarker < config->GetnMarker_All(); ++iMarker) {
       if (!config->GetSolid_Wall(iMarker)) continue;
+      const auto hit = markerHausdMap.find(config->GetMarker_All_TagBound(iMarker));
+      const double mEps = (hit != markerHausdMap.end()) ? hit->second : defaultHausd;
       for (unsigned long iElem = 0; iElem < geometry->GetnElem_Bound(iMarker); ++iElem) {
         const auto* elem = geometry->bound[iMarker][iElem];
         if (elem->GetnNodes() != 3) continue;
         SurfTri st{};
+        st.hausd = mEps;
         for (unsigned k = 0; k < 3; ++k) {
           const auto lp = elem->GetNode(k);
           st.gid[k] = geometry->nodes->GetGlobalIndex(lp);
@@ -3362,12 +3368,18 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
       std::unordered_map<unsigned long, uint32_t> gidToIdx;
       vector<std::array<double, 3>> wCoords;
       vector<std::array<uint32_t, 3>> wTris;
+      vector<double> wEps;
       wTris.reserve(allTris.size());
       for (const auto& st : allTris) {
         std::array<uint32_t, 3> tri{};
         for (unsigned k = 0; k < 3; ++k) {
           auto [it, ins] = gidToIdx.emplace(st.gid[k], static_cast<uint32_t>(wCoords.size()));
-          if (ins) wCoords.push_back({st.p[k][0], st.p[k][1], st.p[k][2]});
+          if (ins) {
+            wCoords.push_back({st.p[k][0], st.p[k][1], st.p[k][2]});
+            wEps.push_back(st.hausd);
+          } else {
+            wEps[it->second] = std::min(wEps[it->second], st.hausd);
+          }
           tri[k] = it->second;
         }
         wTris.push_back(tri);
@@ -3396,13 +3408,10 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
         const double n = norm3(wNorm[v]);
         if (n > 0.0) for (unsigned d = 0; d < 3; ++d) wNorm[v][d] /= n;
       }
-      const double eps = SU2_TYPE::GetValue(config->GetAdap_Hausd());
       const double geomAngle = SU2_TYPE::GetValue(config->GetAdap_Geom_Angle());
       const double sinHalf =
           (geomAngle > 0.0) ? std::sin(0.5 * std::min(geomAngle, 89.0) * 3.14159265358979323846 / 180.0) : 0.0;
-      const double hFloor = std::max(10.0 * eps, SU2_TYPE::GetValue(config->GetAdap_Hmin()));
-      const double lCap = 1.0 / (hFloor * hFloor);
-      const double kCap = 1.0 / (5.0 * eps);
+      const double hMinCfg = SU2_TYPE::GetValue(config->GetAdap_Hmin());
       double kMaxGeomAR = 5.0;
       if (const char* envAr = std::getenv("SU2_NATIVE_BL_SURFACE_AR")) {
         char* end = nullptr;
@@ -3413,6 +3422,10 @@ void CSolver::ComputeMetric(CGeometry *geometry, const CConfig *config, const ve
       vector<CBoundaryLayerMetric::Tensor> wGeom(nv);
       vector<uint8_t> wHasGeom(nv, 0);
       for (size_t v = 0; v < nv; ++v) {
+        const double eps = (wEps[v] > 0.0) ? wEps[v] : defaultHausd;
+        const double hFloor = std::max(10.0 * eps, hMinCfg);
+        const double lCap = 1.0 / (hFloor * hFloor);
+        const double kCap = 1.0 / (5.0 * eps);
         const Vec3& nv3 = wNorm[v];
         if (!(norm3(nv3) > 0.5)) continue;
         const Vec3 ref = (std::abs(nv3[0]) < 0.8) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};

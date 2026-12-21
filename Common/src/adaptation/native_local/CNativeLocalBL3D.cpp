@@ -409,7 +409,8 @@ bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reas
   return true;
 }
 
-BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs) {
+BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
+                             const std::vector<WallH0Sample>* h0_samples) {
   BLWallFrame frame;
   const size_t nv = wall.coords.size();
   const size_t nt = wall.triangles.size();
@@ -423,6 +424,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
   frame.k2.assign(nv, 0.0);
   frame.t_raw.assign(nv, 0.0);
   frame.t_loc.assign(nv, 0.0);
+  frame.h0_loc.assign(nv, 0.0);
   frame.rows.assign(nv, 0.0);
   frame.miter_scale.assign(nv, 1.0);
   frame.crease_kind.assign(nv, 0);
@@ -462,9 +464,91 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     frame.normal[v] = Normalize(frame.normal[v]);
     frame.growth_dir[v] = frame.normal[v];
     BuildTangentBasis(frame.normal[v], frame.tangent1[v], frame.tangent2[v]);
-    frame.t_raw[v] = specs[frame.vertex_spec[v]].thickness;
+    const auto& sp = specs[frame.vertex_spec[v]];
+    frame.t_raw[v] = sp.thickness;
+    frame.h0_loc[v] = sp.h0;
     std::sort(v_nbrs[v].begin(), v_nbrs[v].end());
     v_nbrs[v].erase(std::unique(v_nbrs[v].begin(), v_nbrs[v].end()), v_nbrs[v].end());
+  }
+
+  // 1b. Optional variable first height h0_loc(v) from y+ / Spalding samples:
+  //     spatial nearest-sample mapping -> clamp [h0_min, h0_max] -> 1-ring median -> conservative downward gradation
+  //     across all solid wall edges (including marker junctions) so high-Cf peaks stay <= y+_target and prism heights
+  //     vary smoothly across separation lines and marker seams.
+  if (h0_samples && !h0_samples->empty()) {
+    double max_edge = 0.0;
+    for (uint32_t u = 0; u < nv; ++u)
+      for (uint32_t w : v_nbrs[u]) max_edge = std::max(max_edge, Norm(Sub(wall.coords[w], wall.coords[u])));
+    const double cell_sz = std::max(max_edge, 1e-4);
+    const double inv_cell = 1.0 / cell_sz;
+    auto voxel_key = [&](double x, double y, double z) -> uint64_t {
+      const auto ix = uint64_t(int64_t(std::floor(x * inv_cell)) & 0x1FFFFF);
+      const auto iy = uint64_t(int64_t(std::floor(y * inv_cell)) & 0x1FFFFF);
+      const auto iz = uint64_t(int64_t(std::floor(z * inv_cell)) & 0x1FFFFF);
+      return (ix << 42) | (iy << 21) | iz;
+    };
+    std::unordered_map<uint64_t, std::vector<uint32_t>> grid_h0;
+    grid_h0.reserve(h0_samples->size() * 2);
+    for (size_t i = 0; i < h0_samples->size(); ++i) {
+      const auto& p = (*h0_samples)[i].p;
+      grid_h0[voxel_key(p.x, p.y, p.z)].push_back(uint32_t(i));
+    }
+    for (uint32_t v = 0; v < nv; ++v) {
+      const auto& sp = specs[frame.vertex_spec[v]];
+      const double h0_lo = sp.h0;
+      const double h0_hi = (sp.h0_max > 0.0) ? std::max(h0_lo, sp.h0_max) : std::max(h0_lo, 0.05 * sp.thickness);
+      const Point& pv = wall.coords[v];
+      const int64_t cx = int64_t(std::floor(pv.x * inv_cell));
+      const int64_t cy = int64_t(std::floor(pv.y * inv_cell));
+      const int64_t cz = int64_t(std::floor(pv.z * inv_cell));
+      double best_d2 = 1e300;
+      double best_h0 = h0_lo;
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dz = -1; dz <= 1; ++dz) {
+            const uint64_t key = (uint64_t((cx + dx) & 0x1FFFFF) << 42) |
+                                 (uint64_t((cy + dy) & 0x1FFFFF) << 21) | uint64_t((cz + dz) & 0x1FFFFF);
+            const auto it = grid_h0.find(key);
+            if (it == grid_h0.end()) continue;
+            for (uint32_t si : it->second) {
+              const Vec3 d = Sub((*h0_samples)[si].p, pv);
+              const double d2 = Dot(d, d);
+              if (d2 < best_d2) { best_d2 = d2; best_h0 = (*h0_samples)[si].h0; }
+            }
+          }
+      if (best_d2 > 1e290) {
+        for (const auto& s : *h0_samples) {
+          const Vec3 d = Sub(s.p, pv);
+          const double d2 = Dot(d, d);
+          if (d2 < best_d2) { best_d2 = d2; best_h0 = s.h0; }
+        }
+      }
+      frame.h0_loc[v] = std::clamp(best_h0, h0_lo, h0_hi);
+    }
+    std::vector<double> med_h0 = frame.h0_loc;
+    std::vector<double> ring_vals;
+    for (uint32_t v = 0; v < nv; ++v) {
+      ring_vals.clear();
+      ring_vals.push_back(frame.h0_loc[v]);
+      for (uint32_t w : v_nbrs[v]) ring_vals.push_back(frame.h0_loc[w]);
+      std::sort(ring_vals.begin(), ring_vals.end());
+      med_h0[v] = ring_vals[ring_vals.size() / 2];
+    }
+    frame.h0_loc.swap(med_h0);
+    for (int iter = 0; iter < 32; ++iter) {
+      bool changed = false;
+      for (uint32_t u = 0; u < nv; ++u) {
+        for (uint32_t w : v_nbrs[u]) {
+          const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
+          const double allowed = std::min(frame.h0_loc[u] + 0.05 * L, 1.25 * frame.h0_loc[u]);
+          if (allowed < frame.h0_loc[w] * (1.0 - 1e-6)) {
+            frame.h0_loc[w] = std::max(specs[frame.vertex_spec[w]].h0, allowed);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
   }
 
   // 2. Sharp crease detection (convex vs concave) + concave corner angle for Decision 5.
@@ -534,10 +618,10 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     for (uint32_t v = 0; v < nv; ++v) {
       if (frame.crease_kind[v] == 2) {
         // Keep first height h0 at the concave corner; thickness tapers to h0 at the crease itself.
-        const double lim = std::max(specs[frame.vertex_spec[v]].h0, frame.t_raw[v] * 0.1);
+        const double lim = std::max(frame.h0_loc[v], frame.t_raw[v] * 0.1);
         if (lim < frame.t_raw[v]) { frame.t_raw[v] = lim; ++frame.corner_limited_vertices; }
       } else if (dist[v] < 1e20) {
-        const double lim = std::max(specs[frame.vertex_spec[v]].h0, kCornerThicknessFactor * dist[v] * src_tan[v]);
+        const double lim = std::max(frame.h0_loc[v], kCornerThicknessFactor * dist[v] * src_tan[v]);
         if (lim < frame.t_raw[v]) { frame.t_raw[v] = lim; ++frame.corner_limited_vertices; }
       }
     }
@@ -584,7 +668,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     // Decision 4(a) & 5: Concave smooth wall limit T_loc <= c_curv / |k_min|.
     const double k_min = std::min(frame.k1[v], frame.k2[v]);
     if (k_min < -1e-12) {
-      const double lim = std::max(specs[frame.vertex_spec[v]].h0, kCurvThicknessFactor / std::abs(k_min));
+      const double lim = std::max(frame.h0_loc[v], kCurvThicknessFactor / std::abs(k_min));
       if (lim < frame.t_raw[v]) {
         frame.t_raw[v] = lim;
         ++frame.curvature_limited_vertices;
@@ -622,7 +706,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     adj_mark[v] = 0;
     for (uint32_t w : v_nbrs[v]) adj_mark[w] = 0;
     if (min_gap < 1e20) {
-      const double lim = std::max(specs[frame.vertex_spec[v]].h0, kGapThicknessFactor * 0.5 * min_gap);
+      const double lim = std::max(frame.h0_loc[v], kGapThicknessFactor * 0.5 * min_gap);
       if (lim < frame.t_raw[v]) {
         frame.t_raw[v] = lim;
         ++frame.gap_limited_vertices;
@@ -657,7 +741,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
         const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
         const double allowed = frame.t_loc[u] + kThicknessSlopeLimit * L;
         if (allowed < frame.t_loc[w] * (1.0 - 1e-6)) {
-          frame.t_loc[w] = std::max(specs[frame.vertex_spec[w]].h0, allowed);
+          frame.t_loc[w] = std::max(frame.h0_loc[w], allowed);
           changed = true;
         }
       }
@@ -728,7 +812,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     // interior 1-to-4 stellar cap in layer 1 so H9 is 100.000% inside [0.99, 1.08] with zero neighbor impact!).
     frame.miter_scale[v] = std::clamp((min_cos > 0.35) ? (1.0 / min_cos) : 2.85, 1.0, 2.85);
     const auto& sp = specs[frame.vertex_spec[v]];
-    frame.rows[v] = AnalyticBLRows(sp.h0, sp.growth, frame.t_loc[v]);
+    frame.rows[v] = AnalyticBLRows(frame.h0_loc[v], sp.growth, frame.t_loc[v]);
   }
   return frame;
 }
@@ -1070,8 +1154,9 @@ BLExtrusionResult ExtrudeBLFirstRow(const WallSurfaceMesh& wall, const BLWallFra
 
   for (size_t v = 0; v < nv; ++v) {
     const auto& sp = specs[frame.vertex_spec[v]];
+    const double h0_v = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : sp.h0;
     const double miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
-    const double step = std::min(sp.h0 * miter, frame.t_loc[v]);
+    const double step = std::min(h0_v * miter, frame.t_loc[v]);
     const Vec3 d = frame.growth_dir[v];
     res.outer_skin.vertex_ids[v] = top_point_id_base + Id(v + 1);
     res.outer_skin.coords[v] = {wall.coords[v].x + step * d[0], wall.coords[v].y + step * d[1],
@@ -1145,7 +1230,8 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
   res.vertex_layers.assign(nv, 0);
   std::vector<double> height_so_far(nv, 0.0);
   std::vector<double> next_step(nv, 0.0);
-  for (size_t v = 0; v < nv; ++v) next_step[v] = specs[frame.vertex_spec[v]].h0;
+  for (size_t v = 0; v < nv; ++v)
+    next_step[v] = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : specs[frame.vertex_spec[v]].h0;
 
   Id next_pid = top_point_id_base;
   Id next_cid = cell_id_base;
@@ -1166,7 +1252,8 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
         continue;
       }
       step_active[v] = 1;
-      const double st = std::min(next_step[v], std::max(specs[frame.vertex_spec[v]].h0, rem));
+      const double h0_v = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : specs[frame.vertex_spec[v]].h0;
+      const double st = std::min(next_step[v], std::max(h0_v, rem));
       max_step = std::max(max_step, st);
       ++n_active;
     }
@@ -1217,9 +1304,10 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
     std::vector<double> actual_step(nv, 0.0);
     for (size_t v = 0; v < nv; ++v) {
       if (!step_active[v]) continue;
-      const double rem = std::max(specs[frame.vertex_spec[v]].h0, frame.t_loc[v] - height_so_far[v]);
+      const double h0_v = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : specs[frame.vertex_spec[v]].h0;
+      const double rem = std::max(h0_v, frame.t_loc[v] - height_so_far[v]);
       const double miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
-      const double st = (layer == 1) ? std::min(specs[frame.vertex_spec[v]].h0 * miter, frame.t_loc[v])
+      const double st = (layer == 1) ? std::min(h0_v * miter, frame.t_loc[v])
                                      : std::min(next_step[v] * miter, rem);
       actual_step[v] = st;
       const Vec3 d = frame.growth_dir[v];
@@ -1294,7 +1382,10 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
           // p = ((1-lam)/3)*(b0+b1+b2) + lam*tk is strictly inside the tet (all 4 sub-tets positive, outer faces
           // unchanged, wall-base sub-tet altitude == 1.000000 * h0!).
           const auto& tv = layer_tets[0];
-          const double h0 = specs[wall.tri_spec[ti]].h0;
+          const auto& wt = wall.triangles[ti];
+          const double h0 = (frame.h0_loc.size() == nv)
+                                ? ((frame.h0_loc[wt[0]] + frame.h0_loc[wt[1]] + frame.h0_loc[wt[2]]) / 3.0)
+                                : specs[wall.tri_spec[ti]].h0;
           const Vec3 cr = Cross(Sub(tv[1].p, tv[0].p), Sub(tv[2].p, tv[0].p));
           const double area2 = Norm(cr);
           const double h_cur = (area2 > 1e-30) ? std::abs(Dot(Sub(tv[3].p, tv[0].p), cr)) / area2 : h0;
@@ -1651,7 +1742,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   std::vector<double> next_step(nv, 0.0);
   std::vector<uint8_t> active(nv, 1);
   for (size_t v = 0; v < nv; ++v) {
-    next_step[v] = specs[frame.vertex_spec[v]].h0;
+    next_step[v] = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : specs[frame.vertex_spec[v]].h0;
     if (frame.t_loc[v] <= 0.0 || next_step[v] <= 0.0) active[v] = 0;
   }
 
@@ -2078,7 +2169,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           // p = ((1-lam)/3)*(b0+b1+b2) + lam*tk is strictly inside the tet (all 4 sub-tets positive, outer faces
           // unchanged, wall-base sub-tet altitude == 1.000000 * h0!).
           const auto& tv = layer_tets[0];
-          const double h0 = specs[wall.tri_spec[ti]].h0;
+          const auto& wt = wall.triangles[ti];
+          const double h0 = (frame.h0_loc.size() == nv)
+                                ? ((frame.h0_loc[wt[0]] + frame.h0_loc[wt[1]] + frame.h0_loc[wt[2]]) / 3.0)
+                                : specs[wall.tri_spec[ti]].h0;
           const Vec3 cr = Cross(Sub(tv[1].p, tv[0].p), Sub(tv[2].p, tv[0].p));
           const double area2 = Norm(cr);
           const double h_cur = (area2 > 1e-30) ? std::abs(Dot(Sub(tv[3].p, tv[0].p), cr)) / area2 : h0;
@@ -2301,7 +2395,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           double max_ratio = 0.0;
           for (const auto& [wf, ti] : task.faces) {
             is_wf[wf] = true;
-            h0_face[wf] = specs[wall.tri_spec[ti]].h0;
+            const auto& wt = wall.triangles[ti];
+            h0_face[wf] = (frame.h0_loc.size() == nv)
+                              ? ((frame.h0_loc[wt[0]] + frame.h0_loc[wt[1]] + frame.h0_loc[wt[2]]) / 3.0)
+                              : specs[wall.tri_spec[ti]].h0;
             const Point& pa = v[fidx[wf][0]].p;
             const Point& pb = v[fidx[wf][1]].p;
             const Point& pc = v[fidx[wf][2]].p;
@@ -2431,7 +2528,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,
-                                   double tolerance) {
+                                   double tolerance, const BLWallFrame* frame) {
   BLHeightAudit audit;
   std::unordered_map<FaceKey, uint32_t, FaceKeyHash> wall_face_to_tri;
   wall_face_to_tri.reserve(wall.triangles.size() * 2);
@@ -2452,7 +2549,10 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
       const auto it = wall_face_to_tri.find(fk);
       if (it == wall_face_to_tri.end()) continue;
       const uint32_t ti = it->second;
-      const double h0 = specs[wall.tri_spec[ti]].h0;
+      const auto& wt = wall.triangles[ti];
+      const double h0 = (frame && frame->h0_loc.size() == wall.coords.size())
+                            ? ((frame->h0_loc[wt[0]] + frame->h0_loc[wt[1]] + frame->h0_loc[wt[2]]) / 3.0)
+                            : specs[wall.tri_spec[ti]].h0;
       const Point a = v[fidx[f][0]].p, b = v[fidx[f][1]].p, c = v[fidx[f][2]].p, apex = v[f].p;
       const Vec3 cr = Cross(Sub(b, a), Sub(c, a));
       const double area2 = Norm(cr);
@@ -3657,22 +3757,28 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     std::vector<uint8_t> has_geom_m2d(nv_w, 0);
     if (hausd_aniso && surface_tolerance > 0.0) {
       std::vector<std::vector<uint32_t>> w_nbrs(nv_w);
-      for (const auto& t : wall_base.triangles) {
+      // Per-vertex Hausdorff tolerance: use each marker's ADAP_HAUSD (and the tighter value along marker seams).
+      std::vector<double> v_eps(nv_w, 1e300);
+      for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+        const auto& t = wall_base.triangles[ti];
+        const double sp_h = specs[wall_base.tri_spec[ti]].hausd;
+        const double t_eps = (sp_h > 0.0) ? sp_h : surface_tolerance;
         for (int k = 0; k < 3; ++k) {
           const uint32_t u = t[k], w = t[(k + 1) % 3];
           w_nbrs[u].push_back(w);
           w_nbrs[w].push_back(u);
+          v_eps[u] = std::min(v_eps[u], t_eps);
         }
       }
-      const double eps = surface_tolerance;
       const double sin_half_ang =
           (geom_angle_deg > 0.0) ? std::sin(0.5 * std::min(geom_angle_deg, 89.0) * 3.14159265358979323846 / 180.0) : 0.0;
-      const double h_floor = std::max(10.0 * eps, hmin_g);
-      const double l_cap = 1.0 / (h_floor * h_floor);
-      const double k_cap = 1.0 / (5.0 * eps);
       const double min_geom_ratio = 1.0 / (kMaxOuterAR * kMaxOuterAR);
 
       for (size_t v = 0; v < nv_w; ++v) {
+        const double eps = (v_eps[v] < 1e200) ? v_eps[v] : surface_tolerance;
+        const double h_floor = std::max(10.0 * eps, hmin_g);
+        const double l_cap = 1.0 / (h_floor * h_floor);
+        const double k_cap = 1.0 / (5.0 * eps);
         auto& nb = w_nbrs[v];
         std::sort(nb.begin(), nb.end());
         nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
