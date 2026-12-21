@@ -236,6 +236,34 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
   if(!SU2Native3D::ImportGeometry(config,geometry,nullptr,pending,imported,reason,importedStats,
                                 ceiling,held)) failure.Set(2,0,reason);
   CollectiveFailure(failure,CURRENT_FUNCTION);
+  if (pending.original && !pending.original->Mapped() && pending.original->Analytic().empty() &&
+      pending.original->Affine().empty() && !config.GetAdap_CAD_File().empty() &&
+      config.GetAdap_CAD_File() != "NONE") {
+    try {
+      std::set<int> planar;
+      for (size_t m = 0; m < pending.marker_names.size(); ++m)
+        if (config.GetMarker_CfgFile_KindBC(pending.marker_names[m]) == SYMMETRY_PLANE) planar.insert(int(m));
+      double declared = 0.0;
+      SU2NativeCAD::CADPromotionStats cad_stats;
+      pending.original = SU2NativeCAD::PromoteCADReference(
+          pending.original, pending.facets, planar, config.GetAdap_CAD_File(), config.GetAdap_CAD_Unit(),
+          1e-13, declared, cad_stats, ceiling);
+      if (SU2_MPI::GetRank() == MASTER_NODE) {
+        std::cout << "CAD reference promoted: file=" << config.GetAdap_CAD_File()
+                  << " unit=" << cad_stats.resolved_unit
+                  << " cad_faces=" << cad_stats.cad_faces
+                  << " cad_edges=" << cad_stats.cad_edges
+                  << " facets_matched=" << cad_stats.facets_matched << "/" << pending.facets.size()
+                  << " curved=" << cad_stats.facets_curved
+                  << " flat=" << cad_stats.facets_flat_fallback
+                  << " cad_curve_edges=" << cad_stats.edges_on_cad_curve
+                  << " max_dist=" << cad_stats.max_vertex_dist << std::endl;
+      }
+    } catch (const std::exception& e) {
+      failure.Set(2, 0, e.what());
+    }
+    CollectiveFailure(failure, CURRENT_FUNCTION);
+  }
   try {
     std::optional<MarkerTolerance3D> table;
     PrepareMarkerTolerance(config, pending, ceiling, held, table);
