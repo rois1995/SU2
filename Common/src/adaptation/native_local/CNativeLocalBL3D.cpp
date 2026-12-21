@@ -3441,16 +3441,23 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     const double col_outer_max = (target_points > 0.0) ? (1.8 * max_T) : max_T;
     wall_grid.Build(wall_base, std::max(col_outer_max, 1e-4));
     const size_t nv_w = wall_base.coords.size();
-    std::vector<TangentMetric2D> loc_wall_m(nv_w);
+    const bool use_outer_avg = (target_points > 0.0);
+    std::vector<TangentMetric2D> loc_wall_m(nv_w, {0.0, 0.0, 0.0});
+    std::vector<uint64_t> loc_wall_cnt(nv_w, 0);
 
-    // Seed each wall vertex with its own normal-stripped P1-interpolated tangential metric (fallback if no outer sample).
+    // Mark wall vertices in base_working. For unit tests (target_points <= 0), seed with the
+    // normal-stripped wall metric and take the Intersect2D envelope across [0, T]. For production
+    // runs (target_points > 0), NEVER mix the viscous-sublayer wall-vertex Hessian into the outer
+    // band [0.6*T, 1.5*T]: average only outer samples so tilted wall-normal BL eigenvectors cannot
+    // inject fake sub-millimeter tangential spikes on smooth walls.
     for (size_t wv = 0; wv < nv_w; ++wv) {
       const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
       is_wall_base[bi] = 1;
-      const auto& sp = specs[frame_base.vertex_spec[wv]];
-      const double hmin_eff = (target_points > 0.0) ? std::max(sp.hmin, hmin_g) : sp.hmin;
-      const Tensor clean = StripNormalEigenvalue(glob_sens[bi], frame_base.normal[wv], hmin_eff, sp.hmax);
-      loc_wall_m[wv] = RestrictToTangent(clean, frame_base.tangent1[wv], frame_base.tangent2[wv], hmin_eff, sp.hmax);
+      if (!use_outer_avg) {
+        const auto& sp = specs[frame_base.vertex_spec[wv]];
+        const Tensor clean = StripNormalEigenvalue(glob_sens[bi], frame_base.normal[wv], sp.hmin, sp.hmax);
+        loc_wall_m[wv] = RestrictToTangent(clean, frame_base.tangent1[wv], frame_base.tangent2[wv], sp.hmin, sp.hmax);
+      }
     }
 
     // Bounding box of wall_base expanded by col_outer_max for fast donor vertex culling.
@@ -3463,9 +3470,9 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     whi.x += col_outer_max; whi.y += col_outer_max; whi.z += col_outer_max;
 
     // Project donor vertices onto wall_base's 2D tangent plane:
-    // For production runs (target_points > 0), sample the outer BL / inviscid edge band d in [0.45*T, 1.8*T]
+    // For production runs (target_points > 0), sample the outer BL / inviscid edge band d in [0.60*T, 1.50*T]
     // and average tangential tensors per wall vertex so the inviscid lambda-shock dominates cleanly without
-    // viscous-sublayer d2M/dn2 spikes collapsing proj_alpha!
+    // viscous-sublayer d2M/dn2 spikes or single-vertex pyramid noise creating spurious surface refinement.
     std::unordered_set<Id> visited_donor_v;
     visited_donor_v.reserve(donor_working.size());
     uint64_t loc_col_hits = 0;
@@ -3491,26 +3498,117 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         if (best_wv == UINT32_MAX) continue;
         const auto& sp = specs[frame_base.vertex_spec[best_wv]];
         const double d = std::sqrt(best_d2);
-        const double d_lo = (target_points > 0.0) ? (0.60 * sp.thickness) : 0.0;
-        const double d_hi = (target_points > 0.0) ? (1.50 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
+        const double d_lo = use_outer_avg ? (0.60 * sp.thickness) : 0.0;
+        const double d_hi = use_outer_avg ? (1.50 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
         if (d < d_lo || d > d_hi) continue;
         const Vec3 rel = Sub(nd.p, wall_base.coords[best_wv]);
         if (Dot(rel, frame_base.normal[best_wv]) < -0.5 * sp.h0 && d > 2.0 * sp.h0) continue;
         ++loc_col_hits;
 
-        const double hmin_eff = (target_points > 0.0) ? std::max(sp.hmin, hmin_g) : sp.hmin;
+        const double hmin_eff = use_outer_avg ? std::max(sp.hmin, hmin_g) : sp.hmin;
         const Tensor clean = StripNormalEigenvalue(row.sensor[k], frame_base.normal[best_wv], hmin_eff, sp.hmax);
         const TangentMetric2D m2 = RestrictToTangent(clean, frame_base.tangent1[best_wv],
                                                      frame_base.tangent2[best_wv], hmin_eff, sp.hmax);
-        // Use exact Intersect2D (metric envelope) across the outer BL band [0.6*T, 1.5*T] so thin shocks
-        // are preserved at full strength on WING3D instead of being diluted by arithmetic column averaging.
-        loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
+        if (use_outer_avg) {
+          loc_wall_m[best_wv].m00 += m2.m00;
+          loc_wall_m[best_wv].m01 += m2.m01;
+          loc_wall_m[best_wv].m11 += m2.m11;
+          ++loc_wall_cnt[best_wv];
+        } else {
+          loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
+        }
       }
     }
 
-    // Merge 2x2 tangential metrics across all ranks deterministically via Intersect2D.
-    wall_m2d.resize(nv_w);
-    if (world.size > 1) {
+    // Merge 2x2 tangential metrics across all ranks deterministically.
+    wall_m2d.resize(nv_w, {0.0, 0.0, 0.0});
+    if (use_outer_avg) {
+      std::vector<uint64_t> tot_cnt(nv_w, 0);
+      if (world.size > 1) {
+#ifdef HAVE_MPI
+        res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
+        std::vector<double> send_buf(nv_w * 4);
+        for (size_t v = 0; v < nv_w; ++v) {
+          send_buf[4 * v + 0] = loc_wall_m[v].m00;
+          send_buf[4 * v + 1] = loc_wall_m[v].m01;
+          send_buf[4 * v + 2] = loc_wall_m[v].m11;
+          send_buf[4 * v + 3] = double(loc_wall_cnt[v]);
+        }
+        std::vector<double> recv_buf(nv_w * 4, 0.0);
+        SU2_MPI::Allreduce(send_buf.data(), recv_buf.data(), int(send_buf.size()), MPI_DOUBLE, MPI_SUM, world.comm);
+        for (size_t v = 0; v < nv_w; ++v) {
+          const double cnt = recv_buf[4 * v + 3];
+          if (cnt > 0.5) {
+            const double inv = 1.0 / cnt;
+            wall_m2d[v] = {recv_buf[4 * v + 0] * inv, recv_buf[4 * v + 1] * inv, recv_buf[4 * v + 2] * inv};
+            tot_cnt[v] = uint64_t(std::llround(cnt));
+          }
+        }
+#endif
+      } else {
+        res.column_hits = size_t(loc_col_hits);
+        for (size_t v = 0; v < nv_w; ++v) {
+          if (loc_wall_cnt[v] > 0) {
+            const double inv = 1.0 / double(loc_wall_cnt[v]);
+            wall_m2d[v] = {loc_wall_m[v].m00 * inv, loc_wall_m[v].m01 * inv, loc_wall_m[v].m11 * inv};
+            tot_cnt[v] = loc_wall_cnt[v];
+          }
+        }
+      }
+      // Fill any wall vertex with zero outer samples by averaging adjacent wall vertices that have
+      // valid outer samples (up to 4 rings), falling back to the wall vertex only if isolated.
+      std::vector<uint8_t> has_val(nv_w, 0);
+      size_t n_missing = 0;
+      for (size_t v = 0; v < nv_w; ++v) {
+        if (tot_cnt[v] > 0) has_val[v] = 1;
+        else ++n_missing;
+      }
+      if (n_missing > 0) {
+        std::vector<std::vector<uint32_t>> nbrs(nv_w);
+        for (const auto& t : wall_base.triangles) {
+          for (int k = 0; k < 3; ++k) {
+            const uint32_t u = t[k], w = t[(k + 1) % 3];
+            nbrs[u].push_back(w);
+            nbrs[w].push_back(u);
+          }
+        }
+        for (int pass = 0; pass < 4 && n_missing > 0; ++pass) {
+          std::vector<TangentMetric2D> next_m = wall_m2d;
+          std::vector<uint8_t> next_has = has_val;
+          size_t filled = 0;
+          for (size_t v = 0; v < nv_w; ++v) {
+            if (has_val[v]) continue;
+            TangentMetric2D acc{0.0, 0.0, 0.0};
+            size_t cnt = 0;
+            for (uint32_t nb_v : nbrs[v]) {
+              if (!has_val[nb_v]) continue;
+              acc.m00 += wall_m2d[nb_v].m00;
+              acc.m01 += wall_m2d[nb_v].m01;
+              acc.m11 += wall_m2d[nb_v].m11;
+              ++cnt;
+            }
+            if (cnt > 0) {
+              const double inv = 1.0 / double(cnt);
+              next_m[v] = {acc.m00 * inv, acc.m01 * inv, acc.m11 * inv};
+              next_has[v] = 1;
+              ++filled;
+            }
+          }
+          wall_m2d.swap(next_m);
+          has_val.swap(next_has);
+          n_missing -= filled;
+          if (filled == 0) break;
+        }
+        for (size_t v = 0; v < nv_w; ++v) {
+          if (has_val[v]) continue;
+          const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[v]);
+          const auto& sp = specs[frame_base.vertex_spec[v]];
+          const double hmin_eff = std::max(sp.hmin, hmin_g);
+          const Tensor clean = StripNormalEigenvalue(glob_sens[bi], frame_base.normal[v], hmin_eff, sp.hmax);
+          wall_m2d[v] = RestrictToTangent(clean, frame_base.tangent1[v], frame_base.tangent2[v], hmin_eff, sp.hmax);
+        }
+      }
+    } else if (world.size > 1) {
 #ifdef HAVE_MPI
       res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
       std::vector<double> send_buf(nv_w * 3);
