@@ -17,6 +17,9 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
 
 #ifdef HAVE_OCCT
 #include <BRepAdaptor_Curve.hxx>
@@ -105,7 +108,7 @@ size_t CADModel3D::NumFaces() const { return 0; }
 size_t CADModel3D::NumEdges() const { return 0; }
 const std::string& CADModel3D::ResolvedUnit() const { return impl_->unit; }
 CADProjection CADModel3D::ProjectToFace(Point, int, const Point*, double) const { return {}; }
-CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool) const { return {}; }
+CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool, bool) const { return {}; }
 int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return -1; }
 bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { return false; }
 
@@ -312,13 +315,14 @@ size_t CADModel3D::NumFaces() const { return impl_->faces.size(); }
 size_t CADModel3D::NumEdges() const { return impl_->edges.size(); }
 const std::string& CADModel3D::ResolvedUnit() const { return impl_->resolved_unit; }
 
-CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool with_curvature) const {
+CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool with_curvature,
+                                                bool need_normal) const {
   CADProjection out;
   if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
   const auto& rec = impl_->faces[size_t(face_id)];
   try {
     const gp_Pnt qp(query.x, query.y, query.z);
-    gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-9);
+    gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-6);
     const double u = std::clamp(uv.X(), rec.umin, rec.umax);
     const double v = std::clamp(uv.Y(), rec.vmin, rec.vmax);
     const gp_Pnt sp = rec.surface->Value(u, v);
@@ -327,21 +331,23 @@ CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool w
     out.face_id = face_id;
     out.valid = std::isfinite(out.distance);
 
-    BRepAdaptor_Surface adaptor(rec.face, Standard_False);
-    BRepLProp_SLProps props(adaptor, u, v, with_curvature ? 2 : 1, 1e-9);
-    if (props.IsNormalDefined()) {
-      gp_Dir n = props.Normal();
-      if (rec.reversed) n.Reverse();
-      out.normal = {n.X(), n.Y(), n.Z()};
-    }
-    if (with_curvature && props.IsCurvatureDefined()) {
-      out.k1 = props.MaxCurvature();
-      out.k2 = props.MinCurvature();
-      gp_Dir d1, d2;
-      props.CurvatureDirections(d1, d2);
-      out.d1 = {d1.X(), d1.Y(), d1.Z()};
-      out.d2 = {d2.X(), d2.Y(), d2.Z()};
-      out.has_curvature = std::isfinite(out.k1) && std::isfinite(out.k2);
+    if (need_normal || with_curvature) {
+      BRepAdaptor_Surface adaptor(rec.face, Standard_False);
+      BRepLProp_SLProps props(adaptor, u, v, with_curvature ? 2 : 1, 1e-7);
+      if (props.IsNormalDefined()) {
+        gp_Dir n = props.Normal();
+        if (rec.reversed) n.Reverse();
+        out.normal = {n.X(), n.Y(), n.Z()};
+      }
+      if (with_curvature && props.IsCurvatureDefined()) {
+        out.k1 = props.MaxCurvature();
+        out.k2 = props.MinCurvature();
+        gp_Dir d1, d2;
+        props.CurvatureDirections(d1, d2);
+        out.d1 = {d1.X(), d1.Y(), d1.Z()};
+        out.d2 = {d2.X(), d2.Y(), d2.Z()};
+        out.has_curvature = std::isfinite(out.k1) && std::isfinite(out.k2);
+      }
     }
   } catch (const Standard_Failure&) {
     out.valid = false;
@@ -353,6 +359,7 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
                                         double max_dist) const {
   CADProjection best;
   best.distance = max_dist;
+  const bool need_n = (ref_normal != nullptr);
 
   auto accept_better = [&](const CADProjection& cand) -> bool {
     if (!cand.valid || !(cand.distance <= best.distance)) return false;
@@ -365,8 +372,13 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
   };
 
   if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size()) {
-    const auto cand = ProjectOnSpecificFace(query, hint_face, false);
-    if (accept_better(cand)) best = cand;
+    const auto cand = ProjectOnSpecificFace(query, hint_face, false, need_n);
+    if (accept_better(cand)) {
+      best = cand;
+      // Fast path: if the hint face matches tightly with aligned normal, skip scanning other CAD faces.
+      const bool aligned = !ref_normal || (NormSq(cand.normal) > 0.25 && std::abs(Dot(cand.normal, *ref_normal)) >= 0.5);
+      if (aligned && best.distance <= 1e-3 * max_dist) return best;
+    }
   }
 
   // Sort candidate faces by AABB lower-bound distance for fast branch-and-bound pruning.
@@ -383,8 +395,12 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
 
   for (const auto& [d2, fid] : order) {
     if (best.valid && d2 > best.distance * best.distance * 1.0001 + 1e-18) break;
-    const auto cand = ProjectOnSpecificFace(query, fid, false);
-    if (accept_better(cand)) best = cand;
+    const auto cand = ProjectOnSpecificFace(query, fid, false, need_n);
+    if (accept_better(cand)) {
+      best = cand;
+      const bool aligned = !ref_normal || (NormSq(cand.normal) > 0.25 && std::abs(Dot(cand.normal, *ref_normal)) >= 0.5);
+      if (aligned && best.distance <= 1e-4 * max_dist) break;
+    }
   }
   return best;
 }
@@ -473,32 +489,55 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   size_t fitted_planes = 0;
   auto fitted_ref = SU2Native3D::FitPlanarMarkers(reference, facets, planar_markers, relative_error, fitted_planes, ceiling);
 
-  // 2. Associate each non-affine facet to its closest CAD TopoDS_Face (using centroid + facet normal).
-  std::map<Id, int> facet_cad_face;
-  std::map<Id, Point> facet_normal;
-  for (const auto& f : facets) {
+  int mpi_rank = 0, mpi_size = 1;
+#ifdef HAVE_MPI
+  int mpi_init = 0;
+  MPI_Initialized(&mpi_init);
+  if (mpi_init) {
+    MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
+  }
+#endif
+
+  // 2. Associate each non-affine facet to its closest CAD TopoDS_Face (MPI-sharded + spatial hint_face).
+  const size_t nf = facets.size();
+  std::vector<int> loc_cad_face(nf, -1);
+  double loc_max_dist = 0.0;
+  int last_face = -1;
+  for (size_t i = size_t(mpi_rank); i < nf; i += size_t(mpi_size)) {
+    const auto& f = facets[i];
+    if (fitted_ref->Affine().count(f.id)) continue;
     const Point n_raw = Cross(Sub(f.v[1].p, f.v[0].p), Sub(f.v[2].p, f.v[0].p));
     const double n_len = Norm(n_raw);
     const Point n_unit = (n_len > 1e-30) ? Scale(n_raw, 1.0 / n_len) : Point{0, 0, 0};
-    facet_normal[f.id] = n_unit;
-    if (fitted_ref->Affine().count(f.id)) {
-      facet_cad_face[f.id] = -1;
-      continue;
-    }
     const Point c = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
     const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
                                         Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
-    const auto proj = cad->ProjectToFace(c, -1, (n_len > 1e-30) ? &n_unit : nullptr, 0.5 * edge_scale);
+    const auto proj = cad->ProjectToFace(c, last_face, (n_len > 1e-30) ? &n_unit : nullptr, 0.5 * edge_scale);
     if (proj.valid && proj.face_id >= 0) {
-      facet_cad_face[f.id] = proj.face_id;
-      ++stats.facets_matched;
-      stats.max_vertex_dist = std::max(stats.max_vertex_dist, proj.distance);
-    } else {
-      facet_cad_face[f.id] = -1;
+      loc_cad_face[i] = proj.face_id;
+      last_face = proj.face_id;
+      loc_max_dist = std::max(loc_max_dist, proj.distance);
     }
   }
+  std::vector<int> glob_cad_face(nf, -1);
+#ifdef HAVE_MPI
+  if (mpi_size > 1) {
+    MPI_Allreduce(loc_cad_face.data(), glob_cad_face.data(), int(nf), MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    MPI_Allreduce(&loc_max_dist, &stats.max_vertex_dist, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  } else
+#endif
+  {
+    glob_cad_face.swap(loc_cad_face);
+    stats.max_vertex_dist = loc_max_dist;
+  }
+  std::map<Id, int> facet_cad_face;
+  for (size_t i = 0; i < nf; ++i) {
+    facet_cad_face[facets[i].id] = glob_cad_face[i];
+    if (glob_cad_face[i] >= 0) ++stats.facets_matched;
+  }
 
-  // 3. Build canonical edge -> incident facets map and compute CAD-fitted cubic Bezier edge controls (b1, b2).
+  // 3. Build canonical edge -> incident facets map and compute CAD-fitted cubic Bezier edge controls (MPI-sharded).
   using CanonEdge = std::pair<Id, Id>;
   struct EdgeInfo {
     Point p0{}, p1{};
@@ -524,7 +563,18 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     }
   }
 
-  for (auto& [key, info] : edge_map) {
+  std::vector<EdgeInfo*> edge_list;
+  edge_list.reserve(edge_map.size());
+  for (auto& kv : edge_map) edge_list.push_back(&kv.second);
+  const size_t ne = edge_list.size();
+  std::vector<double> loc_edge_buf(ne * 6, 0.0);
+  std::vector<int> loc_edge_flags(ne, 0);  // bit 0: curved, bit 1: on_cad_curve
+
+  for (size_t ei = size_t(mpi_rank); ei < ne; ei += size_t(mpi_size)) {
+    const auto& info = *edge_list[ei];
+    Point b1 = info.ctrl[0], b2 = info.ctrl[1];
+    int flags = 0;
+
     bool any_affine = false;
     int cad_f0 = -1;
     bool same_cad_face = true;
@@ -535,67 +585,120 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       else if (cad_f0 < 0) cad_f0 = cf;
       else if (cf != cad_f0) same_cad_face = false;
     }
-    // Keep edges on affine/symmetry planes strictly straight so they stay on the affine carrier.
-    if (any_affine || cad_f0 < 0) continue;
 
-    const double L = Norm(Sub(info.p1, info.p0));
-    if (!(L > 1e-15)) continue;
-    const Point q1 = Lerp(info.p0, info.p1, 1.0 / 3.0);
-    const Point q2 = Lerp(info.p0, info.p1, 2.0 / 3.0);
-    Point s1 = q1, s2 = q2;
-    bool got_cad = false;
+    if (!any_affine && cad_f0 >= 0) {
+      const double L = Norm(Sub(info.p1, info.p0));
+      if (L > 1e-15) {
+        const Point q1 = Lerp(info.p0, info.p1, 1.0 / 3.0);
+        const Point q2 = Lerp(info.p0, info.p1, 2.0 / 3.0);
+        Point s1 = q1, s2 = q2;
+        bool got_cad = false;
 
-    // If edge separates two CAD faces (or lies on a B-Rep edge), project onto exact CAD curve.
-    const double edge_tol = std::max(1e-4 * L, 1e-7);
-    if (!same_cad_face || info.inc_facets.size() != 2) {
-      Point ep0{}, ep1{};
-      double d0 = 0.0, d1 = 0.0;
-      const int eid = cad->ProjectToAnyEdge(info.p0, edge_tol, ep0, d0);
-      if (eid >= 0 && cad->ProjectOnSpecificEdge(info.p1, eid, ep1, d1) && d1 <= edge_tol) {
-        double ds1 = 0.0, ds2 = 0.0;
-        if (cad->ProjectOnSpecificEdge(q1, eid, s1, ds1) && cad->ProjectOnSpecificEdge(q2, eid, s2, ds2) &&
-            ds1 <= 0.25 * L && ds2 <= 0.25 * L) {
-          got_cad = true;
-          ++stats.edges_on_cad_curve;
+        const double edge_tol = std::max(1e-3 * L, 1e-6);
+        if (!same_cad_face || info.inc_facets.size() != 2) {
+          Point ep0{}, ep1{};
+          double d0 = 0.0, d1 = 0.0;
+          const int eid = cad->ProjectToAnyEdge(info.p0, edge_tol, ep0, d0);
+          if (eid >= 0 && cad->ProjectOnSpecificEdge(info.p1, eid, ep1, d1) && d1 <= edge_tol) {
+            double ds1 = 0.0, ds2 = 0.0;
+            if (cad->ProjectOnSpecificEdge(q1, eid, s1, ds1) && cad->ProjectOnSpecificEdge(q2, eid, s2, ds2) &&
+                ds1 <= 0.25 * L && ds2 <= 0.25 * L) {
+              got_cad = true;
+              flags |= 2;
+            }
+          }
+        } else {
+          const auto pr1 = cad->ProjectOnSpecificFace(q1, cad_f0, false, false);
+          const auto pr2 = cad->ProjectOnSpecificFace(q2, cad_f0, false, false);
+          if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
+            s1 = pr1.point;
+            s2 = pr2.point;
+            got_cad = true;
+          }
+        }
+
+        if (got_cad) {
+          b1 = {
+              (-5.0 * info.p0.x + 18.0 * s1.x - 9.0 * s2.x + 2.0 * info.p1.x) / 6.0,
+              (-5.0 * info.p0.y + 18.0 * s1.y - 9.0 * s2.y + 2.0 * info.p1.y) / 6.0,
+              (-5.0 * info.p0.z + 18.0 * s1.z - 9.0 * s2.z + 2.0 * info.p1.z) / 6.0,
+          };
+          b2 = {
+              (2.0 * info.p0.x - 9.0 * s1.x + 18.0 * s2.x - 5.0 * info.p1.x) / 6.0,
+              (2.0 * info.p0.y - 9.0 * s1.y + 18.0 * s2.y - 5.0 * info.p1.y) / 6.0,
+              (2.0 * info.p0.z - 9.0 * s1.z + 18.0 * s2.z - 5.0 * info.p1.z) / 6.0,
+          };
+          const double bulge = std::max(Norm(Sub(b1, q1)), Norm(Sub(b2, q2)));
+          if (bulge > 0.30 * L) {
+            const double damp = (0.30 * L) / bulge;
+            b1 = Add(q1, Scale(Sub(b1, q1), damp));
+            b2 = Add(q2, Scale(Sub(b2, q2), damp));
+          }
+          if (bulge > 1e-12 * L) flags |= 1;
         }
       }
-    } else {
-      const auto pr1 = cad->ProjectOnSpecificFace(q1, cad_f0, false);
-      const auto pr2 = cad->ProjectOnSpecificFace(q2, cad_f0, false);
-      if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
-        s1 = pr1.point;
-        s2 = pr2.point;
-        got_cad = true;
-      }
     }
-
-    if (!got_cad) continue;
-    // Exact 4-point cubic Bezier interpolation through (p0, s1 at t=1/3, s2 at t=2/3, p1):
-    // b1 = (-5*p0 + 18*s1 - 9*s2 + 2*p1) / 6,  b2 = (2*p0 - 9*s1 + 18*s2 - 5*p1) / 6
-    Point b1{
-        (-5.0 * info.p0.x + 18.0 * s1.x - 9.0 * s2.x + 2.0 * info.p1.x) / 6.0,
-        (-5.0 * info.p0.y + 18.0 * s1.y - 9.0 * s2.y + 2.0 * info.p1.y) / 6.0,
-        (-5.0 * info.p0.z + 18.0 * s1.z - 9.0 * s2.z + 2.0 * info.p1.z) / 6.0,
-    };
-    Point b2{
-        (2.0 * info.p0.x - 9.0 * s1.x + 18.0 * s2.x - 5.0 * info.p1.x) / 6.0,
-        (2.0 * info.p0.y - 9.0 * s1.y + 18.0 * s2.y - 5.0 * info.p1.y) / 6.0,
-        (2.0 * info.p0.z - 9.0 * s1.z + 18.0 * s2.z - 5.0 * info.p1.z) / 6.0,
-    };
-    // Guard against excessive bulge on ultra-coarse facets spanning sharp fillets.
-    const double bulge = std::max(Norm(Sub(b1, q1)), Norm(Sub(b2, q2)));
-    if (bulge > 0.30 * L) {
-      const double damp = (0.30 * L) / bulge;
-      b1 = Add(q1, Scale(Sub(b1, q1), damp));
-      b2 = Add(q2, Scale(Sub(b2, q2), damp));
-    }
-    info.ctrl[0] = b1;
-    info.ctrl[1] = b2;
-    info.curved = (bulge > 1e-14 * L);
+    loc_edge_buf[6 * ei + 0] = b1.x;
+    loc_edge_buf[6 * ei + 1] = b1.y;
+    loc_edge_buf[6 * ei + 2] = b1.z;
+    loc_edge_buf[6 * ei + 3] = b2.x;
+    loc_edge_buf[6 * ei + 4] = b2.y;
+    loc_edge_buf[6 * ei + 5] = b2.z;
+    loc_edge_flags[ei] = flags;
   }
 
-  // 4. Assemble 10-point CubicNet per facet and certify PositiveCubicJacobian (with safe flat-edge fallback).
-  auto build_facet_net = [&](const Facet& f, bool use_cad_center) -> SU2NativeGeometry::MappedFacetReference::CubicNet {
+  std::vector<double> glob_edge_buf(ne * 6, 0.0);
+  std::vector<int> glob_edge_flags(ne, 0);
+#ifdef HAVE_MPI
+  if (mpi_size > 1) {
+    MPI_Allreduce(loc_edge_buf.data(), glob_edge_buf.data(), int(ne * 6), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_edge_flags.data(), glob_edge_flags.data(), int(ne), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  } else
+#endif
+  {
+    glob_edge_buf.swap(loc_edge_buf);
+    glob_edge_flags.swap(loc_edge_flags);
+  }
+  for (size_t ei = 0; ei < ne; ++ei) {
+    edge_list[ei]->ctrl[0] = {glob_edge_buf[6 * ei + 0], glob_edge_buf[6 * ei + 1], glob_edge_buf[6 * ei + 2]};
+    edge_list[ei]->ctrl[1] = {glob_edge_buf[6 * ei + 3], glob_edge_buf[6 * ei + 4], glob_edge_buf[6 * ei + 5]};
+    edge_list[ei]->curved = (glob_edge_flags[ei] & 1) != 0;
+    if ((glob_edge_flags[ei] & 2) != 0) ++stats.edges_on_cad_curve;
+  }
+
+  // 4. Precompute CAD centroid projections (MPI-sharded) and assemble 10-point CubicNet per facet.
+  std::vector<double> loc_ctr_buf(nf * 3, 0.0);
+  std::vector<int> loc_ctr_ok(nf, 0);
+  for (size_t i = size_t(mpi_rank); i < nf; i += size_t(mpi_size)) {
+    const auto& f = facets[i];
+    const int cf = glob_cad_face[i];
+    if (cf < 0 || fitted_ref->Affine().count(f.id)) continue;
+    const Point v_avg = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
+    const auto pr = cad->ProjectOnSpecificFace(v_avg, cf, false, false);
+    const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
+                                        Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
+    if (pr.valid && pr.distance <= 0.25 * edge_scale) {
+      loc_ctr_buf[3 * i + 0] = pr.point.x;
+      loc_ctr_buf[3 * i + 1] = pr.point.y;
+      loc_ctr_buf[3 * i + 2] = pr.point.z;
+      loc_ctr_ok[i] = 1;
+    }
+  }
+  std::vector<double> glob_ctr_buf(nf * 3, 0.0);
+  std::vector<int> glob_ctr_ok(nf, 0);
+#ifdef HAVE_MPI
+  if (mpi_size > 1) {
+    MPI_Allreduce(loc_ctr_buf.data(), glob_ctr_buf.data(), int(nf * 3), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_ctr_ok.data(), glob_ctr_ok.data(), int(nf), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  } else
+#endif
+  {
+    glob_ctr_buf.swap(loc_ctr_buf);
+    glob_ctr_ok.swap(loc_ctr_ok);
+  }
+
+  auto build_facet_net = [&](size_t fi, bool use_cad_center) -> SU2NativeGeometry::MappedFacetReference::CubicNet {
+    const auto& f = facets[fi];
     SU2NativeGeometry::MappedFacetReference::CubicNet net{};
     net[0] = f.v[0].p;
     net[1] = f.v[1].p;
@@ -610,24 +713,15 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       net[slots[k][0]] = flip ? info.ctrl[1] : info.ctrl[0];
       net[slots[k][1]] = flip ? info.ctrl[0] : info.ctrl[1];
     }
-    // Standard PN-triangle center fallback:
     const Point e_avg = Scale(Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8])), 1.0 / 6.0);
     const Point v_avg = Scale(Add(Add(net[0], net[1]), net[2]), 1.0 / 3.0);
     net[9] = Add(e_avg, Scale(Sub(e_avg, v_avg), 0.5));
 
-    const int cf = facet_cad_face.at(f.id);
-    if (use_cad_center && cf >= 0 && !fitted_ref->Affine().count(f.id)) {
-      const auto pr = cad->ProjectOnSpecificFace(v_avg, cf, false);
-      const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
-                                          Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
-      if (pr.valid && pr.distance <= 0.25 * edge_scale) {
-        // Solve b111 so TrianglePatch(net, 1/3, 1/3, 1/3) == pr.point:
-        // TrianglePatch(1/3,1/3,1/3) = (v0+v1+v2)/27 + (e_sum)/9 + (2/9)*b111
-        // => b111 = 4.5*P_c - (v0+v1+v2)/6 - 0.5*e_sum
-        const Point v_sum = Add(Add(net[0], net[1]), net[2]);
-        const Point e_sum = Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8]));
-        net[9] = Sub(Sub(Scale(pr.point, 4.5), Scale(v_sum, 1.0 / 6.0)), Scale(e_sum, 0.5));
-      }
+    if (use_cad_center && glob_ctr_ok[fi]) {
+      const Point pr_pt{glob_ctr_buf[3 * fi + 0], glob_ctr_buf[3 * fi + 1], glob_ctr_buf[3 * fi + 2]};
+      const Point v_sum = Add(Add(net[0], net[1]), net[2]);
+      const Point e_sum = Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8]));
+      net[9] = Sub(Sub(Scale(pr_pt, 4.5), Scale(v_sum, 1.0 / 6.0)), Scale(e_sum, 0.5));
     }
     return net;
   };
@@ -639,10 +733,11 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   for (int pass = 0; pass < 3; ++pass) {
     curves.clear();
     std::vector<CanonEdge> to_straighten;
-    for (const auto& f : facets) {
-      auto net = build_facet_net(f, pass == 0);
+    for (size_t fi = 0; fi < nf; ++fi) {
+      const auto& f = facets[fi];
+      auto net = build_facet_net(fi, pass == 0);
       if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
-        net = build_facet_net(f, false);  // try PN-triangle center first
+        net = build_facet_net(fi, false);  // try PN-triangle center first
       }
       if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
         for (unsigned k = 0; k < 3; ++k) {

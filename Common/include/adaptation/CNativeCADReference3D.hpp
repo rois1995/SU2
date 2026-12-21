@@ -66,7 +66,8 @@ class CADModel3D {
                               double max_dist = 1e30) const;
 
   /*! Project query directly onto a specific CAD face index in [0, NumFaces()). */
-  CADProjection ProjectOnSpecificFace(Point query, int face_id, bool with_curvature = false) const;
+  CADProjection ProjectOnSpecificFace(Point query, int face_id, bool with_curvature = false,
+                                      bool need_normal = true) const;
 
   /*! Closest point on any CAD B-Rep edge within max_dist; returns edge index or -1. */
   int ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const;
