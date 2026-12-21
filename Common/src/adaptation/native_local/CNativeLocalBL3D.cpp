@@ -540,7 +540,9 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
       for (uint32_t u = 0; u < nv; ++u) {
         for (uint32_t w : v_nbrs[u]) {
           const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
-          const double allowed = std::min(frame.h0_loc[u] + 0.05 * L, 1.25 * frame.h0_loc[u]);
+          // Edge ratio <= 1.14 guarantees 3 / (1 + 1.14 + 1.14) = 0.915 > 0.90 so every prism wall-base tet
+          // passes the +/-10% H9 first-height audit against its face mean target h0.
+          const double allowed = std::min(frame.h0_loc[u] + 0.05 * L, 1.14 * frame.h0_loc[u]);
           if (allowed < frame.h0_loc[w] * (1.0 - 1e-6)) {
             frame.h0_loc[w] = std::max(specs[frame.vertex_spec[w]].h0, allowed);
             changed = true;
