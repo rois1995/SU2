@@ -125,12 +125,10 @@ std::string DetectStepNativeUnit(const std::string& filename) {
   bool found_inch = false;
   bool found_mm = false;
   bool found_m = false;
-  size_t lines = 0;
-  while (std::getline(in, line) && lines < 50000) {
-    ++lines;
-    if (line.find("CONVERSION_BASED_UNIT") != std::string::npos &&
-        (line.find("'INCH'") != std::string::npos || line.find("'inch'") != std::string::npos)) {
-      found_inch = true;
+  while (std::getline(in, line)) {
+    if (line.find("CONVERSION_BASED_UNIT") != std::string::npos) {
+      const std::string up = ToUpper(line);
+      if (up.find("'INCH'") != std::string::npos || up.find("INCH") != std::string::npos) found_inch = true;
     } else if (line.find("LENGTH_UNIT") != std::string::npos && line.find("SI_UNIT") != std::string::npos) {
       if (line.find(".MILLI.") != std::string::npos) found_mm = true;
       else if (line.find(".METRE.") != std::string::npos) found_m = true;
@@ -653,8 +651,10 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
                                std::to_string(f.id));
     }
     const Point v_avg = Scale(Add(Add(net[0], net[1]), net[2]), 1.0 / 3.0);
+    const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
+                                        Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
     const double bulge = Norm(Sub(net[9], v_avg));
-    if (bulge > 1e-14) ++stats.facets_curved;
+    if (bulge > 1e-10 * edge_scale) ++stats.facets_curved;
     else ++stats.facets_flat_fallback;
     errors.emplace(f.id, declared_error);
     stats.max_patch_error = std::max(stats.max_patch_error, declared_error);
