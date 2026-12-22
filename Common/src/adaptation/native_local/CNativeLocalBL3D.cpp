@@ -810,9 +810,10 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     for (uint32_t ti : v_tris[v]) {
       min_cos = std::min(min_cos, Dot(frame.growth_dir[v], face_n[ti]));
     }
-    // Exact lower-bound miter (every incident face has h >= 1.0 * h0; any face with h > 1.08 * h0 gets an exact
-    // interior 1-to-4 stellar cap in layer 1 so H9 is 100.000% inside [0.99, 1.08] with zero neighbor impact!).
-    frame.miter_scale[v] = std::clamp((min_cos > 0.35) ? (1.0 / min_cos) : 2.85, 1.0, 2.85);
+    // Exact lower-bound miter for layer 1 (every incident face has h >= 1.0 * h0 even on acute curved CAD creases;
+    // any face with h > 1.08 * h0 gets an exact interior 1-to-4 stellar cap in layer 1 so H9 stays inside [0.99, 1.08]).
+    // Layers >= 2 cap miter at 2.85 to avoid over-extrusion at sharp creases.
+    frame.miter_scale[v] = std::clamp((min_cos > 0.08) ? (1.0 / min_cos) : 12.5, 1.0, 12.5);
     const auto& sp = specs[frame.vertex_spec[v]];
     frame.rows[v] = AnalyticBLRows(frame.h0_loc[v], sp.growth, frame.t_loc[v]);
   }
@@ -1308,7 +1309,8 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
       if (!step_active[v]) continue;
       const double h0_v = (frame.h0_loc.size() == nv) ? frame.h0_loc[v] : specs[frame.vertex_spec[v]].h0;
       const double rem = std::max(h0_v, frame.t_loc[v] - height_so_far[v]);
-      const double miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
+      const double raw_miter = (frame.miter_scale.size() == nv) ? frame.miter_scale[v] : 1.0;
+      const double miter = (layer == 1) ? raw_miter : std::min(raw_miter, 2.85);
       const double st = (layer == 1) ? std::min(h0_v * miter, frame.t_loc[v])
                                      : std::min(next_step[v] * miter, rem);
       actual_step[v] = st;
@@ -1896,7 +1898,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
       const double h = std::min(next_step[v], rem);
       actual_step[v] = h;
-      const double miter = (v < frame.miter_scale.size()) ? frame.miter_scale[v] : 1.0;
+      const double raw_miter = (v < frame.miter_scale.size()) ? frame.miter_scale[v] : 1.0;
+      const double miter = (layer == 1) ? raw_miter : std::min(raw_miter, 2.85);
       const Vec3 dx = Scale(frame.growth_dir[v], h * miter);
       wall_dx[v] = dx;
       cand_top[v] = Add(front.coords[v], dx);
