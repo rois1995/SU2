@@ -1447,8 +1447,8 @@ struct RemeshRun {
         }
       }
 
-      // In 3D a unit mesh of complexity C has ~C/sqrt(2) (~0.70*C) total vertices (BL + outer combined).
-      const double target_pts = 0.70 * SU2_TYPE::GetValue(config.GetAdap_Complexity());
+      // BL-15b: pass nominal target complexity directly to the coherent post-gradation global normalizer (no 0.70 factor).
+      const double target_pts = SU2_TYPE::GetValue(config.GetAdap_Complexity());
       if (have_base) {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, working, base.working, *base.reference, marker_to_spec, specs,
@@ -1638,6 +1638,7 @@ struct RemeshRun {
     bl::BLProtectionState protection;
     unsigned layers_built = 0;
     size_t bl_tets_built = 0;
+    size_t exact_bl_pts = 0;
     double max_T_built = 0.0;
     std::unordered_map<Id, double> outer_skin_h;
     std::vector<bl::WallH0Sample> all_h0_samples;
@@ -1733,11 +1734,13 @@ struct RemeshRun {
       protection = ms.stitch.protection;
       layers_built = ms.extrusion.layers_built;
       bl_tets_built = ms.extrusion.tets.size();
+      exact_bl_pts = 0;
       for (size_t v = 0; v < wall.coords.size(); ++v) {
         const auto& a = wall.coords[v];
         const auto& b = ms.extrusion.outer_skin.coords[v];
         max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
+        exact_bl_pts += 1u + nlay;
         const auto& sp = specs[frame.vertex_spec[v]];
         const double h0_v = (v < frame.h0_loc.size()) ? frame.h0_loc[v] : sp.h0;
         const double h_last = h0_v * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
@@ -2073,7 +2076,7 @@ struct RemeshRun {
                 << " proj_alpha=" << proj_alpha
                 << " proj_alpha_outer=" << proj_alpha_outer
                 << " proj_p1=" << proj_p1_hits << " proj_fb=" << proj_fb_hits << " proj_col=" << proj_col_hits
-                << " layers=" << layers_built << " bl_tets=" << bl_tets_built
+                << " layers=" << layers_built << " bl_tets=" << bl_tets_built << " exact_bl_pts=" << exact_bl_pts
                 << " max_T=" << max_T_built
                 << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
                 << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves

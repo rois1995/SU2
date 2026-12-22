@@ -4171,10 +4171,42 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
   };
 
-  // Unified single-alpha complexity solve for the mixed BL (alpha^1 * N_layers) + outer volume (1.4 * alpha^(3/2))
-  // system: N_BL(alpha) + 1.4 * C_outer(alpha) = target_points.
-  // Eliminates the empirical bl_frac split, alpha_wall/alpha_outer mismatch, and artificial wall-to-outer blending.
-  auto eval_outer_unified = [&](double a, bool include_geom) {
+  // BL-15b: Coherent single-alpha post-gradation global complexity normalizer:
+  //   C_BL_post(alpha) + 1.4 * C_outer_post(alpha) = target_points
+  // Both BL and outer volume use the EXACT SAME post-gradated surface metric M_S(alpha) = Gradate(Cap(M_geom \cap alpha M_flow))
+  // with (1 + rows), eliminating the empirical 0.70 factor, 1.25 multiplier, 0.85 threshold, and pre/post mismatch.
+  struct PostEval {
+    double c_surf = 0.0;
+    double c_bl = 0.0;
+    double c_outer_10 = 0.0;
+    double c_outer_14 = 0.0;
+  };
+  const double inv_s3_2_b15 = 2.0 / std::sqrt(3.0);
+  std::vector<double> wall_tri_area(wall_base.triangles.size(), 0.0);
+  std::vector<double> wall_tri_rows(wall_base.triangles.size(), 0.0);
+  for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+    const auto& t = wall_base.triangles[ti];
+    wall_tri_area[ti] = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                         Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+    wall_tri_rows[ti] = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+  }
+  std::vector<uint32_t> wall_to_base_idx(nv_w, 0);
+  for (size_t wv = 0; wv < nv_w; ++wv) wall_to_base_idx[wv] = base_id_to_idx.at(wall_base.vertex_ids[wv]);
+
+  auto eval_total_post = [&](double a) -> PostEval {
+    PostEval out;
+    std::vector<TangentMetric2D> m_post(nv_w);
+    if (!wall_base.Empty()) {
+      for (size_t v = 0; v < nv_w; ++v) m_post[v] = combine_wall_2d(v, a);
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_post);
+      for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+        const auto& t = wall_base.triangles[ti];
+        const double r = (m_post[t[0]].Density() + m_post[t[1]].Density() + m_post[t[2]].Density()) / 3.0;
+        const double dv = inv_s3_2_b15 * wall_tri_area[ti] * r;
+        out.c_surf += dv;
+        out.c_bl += dv * (1.0 + wall_tri_rows[ti]);
+      }
+    }
     std::vector<double> rho(nb);
     for (size_t i = 0; i < nb; ++i) {
       if (!is_wall_base[i]) {
@@ -4182,36 +4214,51 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       }
     }
     for (size_t wv = 0; wv < nv_w; ++wv) {
-      const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
       const auto& sp = specs[frame_base.vertex_spec[wv]];
-      TangentMetric2D m2d = include_geom
-          ? combine_wall_2d(wv, a)
-          : cap_2d({wall_m2d[wv].m00 * a, wall_m2d[wv].m01 * a, wall_m2d[wv].m11 * a}, sp);
-      const auto sz = m2d.Sizes();
+      const auto sz = m_post[wv].Sizes();
       const double h_n = std::clamp(sz[1], sp.hmin, sp.hmax);
-      rho[bi] = m2d.Density() / std::max(h_n, 1e-30);
+      rho[wall_to_base_idx[wv]] = m_post[wv].Density() / std::max(h_n, 1e-30);
     }
     double loc_c = 0.0;
     for (const auto& t : loc_tets) {
       loc_c += t.vol * 0.25 * (rho[t.idx[0]] + rho[t.idx[1]] + rho[t.idx[2]] + rho[t.idx[3]]);
     }
-    return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
+    out.c_outer_10 = (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
+    out.c_outer_14 = 1.4 * out.c_outer_10;
+    return out;
   };
 
   double predicted_outer = 0.0;
   double predicted_bl = 0.0;
   if (target_points > 0.0) {
-    const double geom_bl_floor = !wall_base.Empty() ? eval_bl_clamped(0.0, /*include_geom=*/true) : 0.0;
-    const bool include_geom_in_solve = (geom_bl_floor < 0.85 * target_points);
-    double lo = 1e-6, hi = 1e6;
-    for (int it = 0; it < 32; ++it) {
-      const double mid = std::sqrt(lo * hi);
-      const double n_bl = !wall_base.Empty() ? eval_bl_clamped(mid, include_geom_in_solve) : 0.0;
-      const double n_out = 1.4 * eval_outer_unified(mid, include_geom_in_solve);
-      if (n_bl + n_out < target_points) lo = mid;
-      else hi = mid;
+    const double t_b0 = world.seconds();
+    const PostEval c_min = eval_total_post(0.0);
+    const double c_min_tot = c_min.c_bl + c_min.c_outer_14;
+    double alpha = 1e-6;
+    int bisect_iters = 0;
+    bool floor_exceeded = (target_points <= c_min_tot);
+    if (floor_exceeded) {
+      if (world.rank == 0) {
+        std::cout << "BL15B_FLOOR_EXCEEDED target=" << target_points << " c_min_tot=" << c_min_tot
+                  << " c_min_bl=" << c_min.c_bl << " c_min_outer14=" << c_min.c_outer_14 << std::endl;
+      }
+      alpha = 1e-6;
+    } else {
+      double lo = 1e-6, hi = 1e6;
+      for (int it = 0; it < 28; ++it) {
+        ++bisect_iters;
+        const double mid = std::sqrt(lo * hi);
+        const PostEval ev = eval_total_post(mid);
+        const double tot = ev.c_bl + ev.c_outer_14;
+        if (std::abs(tot - target_points) <= 1e-3 * target_points) {
+          lo = hi = mid;
+          break;
+        }
+        if (tot < target_points) lo = mid;
+        else hi = mid;
+      }
+      alpha = std::sqrt(lo * hi);
     }
-    double alpha = std::sqrt(lo * hi);
     if (const char* ao = std::getenv("SU2_NATIVE_BL_ALPHA_OVERRIDE")) {
       const double v = std::atof(ao);
       if (v > 0.0) alpha = v;
@@ -4219,27 +4266,19 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     alpha_wall = alpha;
     alpha_outer = alpha;
 
-    // Exact bisection outer_14 BEFORE scaling glob_sens (fixes double-scaling bug in predicted_outer!).
-    const double outer_10_bisection = eval_outer_unified(alpha, include_geom_in_solve);
-    const double outer_14_bisection = 1.4 * outer_10_bisection;
-    if (std::getenv("SU2_NATIVE_BL15A_DIAG") && world.rank == 0 && !wall_base.Empty()) {
-      std::vector<TangentMetric2D> m_post(nv_w);
-      for (size_t v = 0; v < nv_w; ++v) m_post[v] = combine_wall_2d(v, alpha);
-      GradateSurfaceMetrics(wall_base, frame_base, specs, m_post);
-      const double inv_s3_2 = 2.0 / std::sqrt(3.0);
-      double cs = 0.0, cb100 = 0.0, cb125 = 0.0;
-      for (const auto& t : wall_base.triangles) {
-        const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
-                                             Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
-        const double r = (m_post[t[0]].Density() + m_post[t[1]].Density() + m_post[t[2]].Density()) / 3.0;
-        const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
-        cs += inv_s3_2 * area * r;
-        cb100 += inv_s3_2 * area * r * (1.0 + rw);
-        cb125 += inv_s3_2 * area * r * (1.0 + 1.25 * rw);
-      }
-      std::cout << "BL15A_MODEL alpha=" << alpha << " c_surf_post=" << cs << " c_bl_100_post=" << cb100
-                << " c_bl_125_post=" << cb125 << " c_outer_10=" << outer_10_bisection
-                << " c_outer_14=" << outer_14_bisection << std::endl;
+    const PostEval ev_final = eval_total_post(alpha);
+    const double t_bisect = world.seconds() - t_b0;
+    const double outer_10_bisection = ev_final.c_outer_10;
+    const double outer_14_bisection = ev_final.c_outer_14;
+    const double geom_bl_floor = c_min.c_bl;
+    const bool include_geom_in_solve = true;
+    if (world.rank == 0) {
+      std::cout << "BL15B_SOLVE target=" << target_points << " c_min=" << c_min_tot
+                << " floor_exceeded=" << int(floor_exceeded) << " alpha=" << alpha
+                << " c_surf_post=" << ev_final.c_surf << " c_bl_post=" << ev_final.c_bl
+                << " c_outer_10=" << ev_final.c_outer_10 << " c_outer_14=" << ev_final.c_outer_14
+                << " pred_tot=" << (ev_final.c_bl + ev_final.c_outer_14)
+                << " iters=" << bisect_iters << " t_bisect=" << t_bisect << std::endl;
     }
 
     const char* bl14b_dump = std::getenv("SU2_NATIVE_BL14B_DUMP");
@@ -4428,7 +4467,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       if (is_wall_base[i]) continue;
       glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g);
     }
-    predicted_bl = eval_bl_clamped(alpha, /*include_geom=*/true);
+    predicted_bl = ev_final.c_bl;
     predicted_outer = outer_14_bisection;
     if (world.rank == 0 && std::getenv("SU2_NATIVE_BL13_DIAG") && !wall_base.Empty()) {
       auto diag_2d = [&](const char* tag, const std::vector<TangentMetric2D>& mets) {
