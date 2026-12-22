@@ -60,6 +60,7 @@ class CADModel3D {
   size_t NumFaces() const;
   size_t NumEdges() const;
   const std::string& ResolvedUnit() const;
+  double Diagonal() const;
 
   /*! Exact closest point on a CAD face (optional hint_face and preferred outward normal for thin-wall disambiguation). */
   CADProjection ProjectToFace(Point query, int hint_face = -1, const Point* ref_normal = nullptr,
@@ -92,6 +93,6 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
     const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
     double relative_error, double& declared_error, CADPromotionStats& stats,
-    size_t ceiling = SIZE_MAX);
+    size_t ceiling = SIZE_MAX, const std::set<int>& excluded_markers = {});
 
 }  // namespace SU2NativeCAD

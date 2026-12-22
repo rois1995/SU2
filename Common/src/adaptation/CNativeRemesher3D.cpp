@@ -240,14 +240,19 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
       pending.original->Affine().empty() && !config.GetAdap_CAD_File().empty() &&
       config.GetAdap_CAD_File() != "NONE") {
     try {
-      std::set<int> planar;
-      for (size_t m = 0; m < pending.marker_names.size(); ++m)
-        if (config.GetMarker_CfgFile_KindBC(pending.marker_names[m]) == SYMMETRY_PLANE) planar.insert(int(m));
+      std::set<int> planar, excluded;
+      for (size_t m = 0; m < pending.marker_names.size(); ++m) {
+        const auto kind = config.GetMarker_CfgFile_KindBC(pending.marker_names[m]);
+        if (kind == SYMMETRY_PLANE) planar.insert(int(m));
+        else if (kind == FAR_FIELD || kind == INLET_FLOW || kind == OUTLET_FLOW ||
+                 kind == SUPERSONIC_INLET || kind == SUPERSONIC_OUTLET || kind == RIEMANN_BOUNDARY)
+          excluded.insert(int(m));
+      }
       double declared = 0.0;
       SU2NativeCAD::CADPromotionStats cad_stats;
       pending.original = SU2NativeCAD::PromoteCADReference(
           pending.original, pending.facets, planar, config.GetAdap_CAD_File(), config.GetAdap_CAD_Unit(),
-          1e-13, declared, cad_stats, ceiling);
+          1e-13, declared, cad_stats, ceiling, excluded);
       if (SU2_MPI::GetRank() == MASTER_NODE) {
         std::cout << "CAD reference promoted: file=" << config.GetAdap_CAD_File()
                   << " unit=" << cad_stats.resolved_unit

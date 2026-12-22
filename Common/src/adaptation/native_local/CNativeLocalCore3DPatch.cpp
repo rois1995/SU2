@@ -477,7 +477,7 @@ void PatchRepair::Run() {
     if (report_) ++counts_.attempts;
     // The cheap surface rungs first (QC1 2.5); a seed that a rung repaired gets no optimizer patch.
     if (mesh_.options_.surface_rungs && (FlipRung(seed->cell) || MoveRung(seed->cell))) continue;
-    Repair(seed->cell);
+    if (!mesh_.options_.skip_legacy_patch_optimizer) Repair(seed->cell);
   }
 }
 
@@ -1082,7 +1082,7 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
             if (all_found) corners_ptr = &corners;
           }
           const bool off = OffSurface(geometry_, query, geom_angle, corners_ptr);
-          const bool within = geometry_.WithinTolerance(query) || (corners_ptr && !off);
+          const bool within = (corners_ptr && !off) || geometry_.WithinTolerance(query);
           if ((!within && !far) || !geometry_.OnEntityFace(query)) {
             inside = false;
             return;

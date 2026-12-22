@@ -107,6 +107,7 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string&, const std
 size_t CADModel3D::NumFaces() const { return 0; }
 size_t CADModel3D::NumEdges() const { return 0; }
 const std::string& CADModel3D::ResolvedUnit() const { return impl_->unit; }
+double CADModel3D::Diagonal() const { return 0.0; }
 CADProjection CADModel3D::ProjectToFace(Point, int, const Point*, double) const { return {}; }
 CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool, bool) const { return {}; }
 int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return -1; }
@@ -114,7 +115,7 @@ bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { retu
 
 std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference>, const std::vector<Facet>&, const std::set<int>&,
-    const std::string&, const std::string&, double, double&, CADPromotionStats&, size_t) {
+    const std::string&, const std::string&, double, double&, CADPromotionStats&, size_t, const std::set<int>&) {
   throw std::runtime_error(
       "ADAP_CAD_FILE requires SU2 built with OpenCASCADE support (-Denable-occt=true -Docct_root=<prefix>).");
 }
@@ -194,6 +195,7 @@ struct CADModel3D::Impl {
   std::string resolved_unit;
   std::vector<FaceRecord> faces;
   std::vector<EdgeRecord> edges;
+  double diagonal = 0.0;
 };
 
 CADModel3D::CADModel3D(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -308,12 +310,21 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
   if (impl->faces.empty())
     throw std::runtime_error("OpenCASCADE CAD model contains zero faces: " + filename);
 
+  Bnd_Box full_box;
+  BRepBndLib::AddOptimal(impl->shape, full_box, Standard_False, Standard_False);
+  if (!full_box.IsVoid()) {
+    const AABB fb = FromBndBox(full_box);
+    const double dx = fb.xmax - fb.xmin, dy = fb.ymax - fb.ymin, dz = fb.zmax - fb.zmin;
+    impl->diagonal = std::sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
   return std::shared_ptr<const CADModel3D>(new CADModel3D(std::move(impl)));
 }
 
 size_t CADModel3D::NumFaces() const { return impl_->faces.size(); }
 size_t CADModel3D::NumEdges() const { return impl_->edges.size(); }
 const std::string& CADModel3D::ResolvedUnit() const { return impl_->resolved_unit; }
+double CADModel3D::Diagonal() const { return impl_->diagonal; }
 
 CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool with_curvature,
                                                 bool need_normal) const {
@@ -467,7 +478,8 @@ int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected,
 std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
     const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
-    double relative_error, double& declared_error, CADPromotionStats& stats, size_t ceiling) {
+    double relative_error, double& declared_error, CADPromotionStats& stats, size_t ceiling,
+    const std::set<int>& excluded_markers) {
   if (!reference || facets.empty())
     throw std::invalid_argument("Native3D CAD promotion needs a reference and its facets.");
   if (!(relative_error > 0.0) || !std::isfinite(relative_error))
@@ -499,21 +511,24 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   }
 #endif
 
-  // 2. Associate each non-affine facet to its closest CAD TopoDS_Face (MPI-sharded + spatial hint_face).
+  // 2. Associate each non-affine, non-excluded wall facet to its closest CAD TopoDS_Face (MPI-sharded + hint_face).
   const size_t nf = facets.size();
+  const double cad_diag = cad->Diagonal();
+  const double max_cad_search = (cad_diag > 0.0) ? (0.05 * cad_diag) : 1e30;
   std::vector<int> loc_cad_face(nf, -1);
   double loc_max_dist = 0.0;
   int last_face = -1;
   for (size_t i = size_t(mpi_rank); i < nf; i += size_t(mpi_size)) {
     const auto& f = facets[i];
-    if (fitted_ref->Affine().count(f.id)) continue;
+    if (fitted_ref->Affine().count(f.id) || excluded_markers.count(f.marker)) continue;
     const Point n_raw = Cross(Sub(f.v[1].p, f.v[0].p), Sub(f.v[2].p, f.v[0].p));
     const double n_len = Norm(n_raw);
     const Point n_unit = (n_len > 1e-30) ? Scale(n_raw, 1.0 / n_len) : Point{0, 0, 0};
     const Point c = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
     const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
                                         Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
-    const auto proj = cad->ProjectToFace(c, last_face, (n_len > 1e-30) ? &n_unit : nullptr, 0.5 * edge_scale);
+    const double search_rad = std::min(0.25 * edge_scale, max_cad_search);
+    const auto proj = cad->ProjectToFace(c, last_face, (n_len > 1e-30) ? &n_unit : nullptr, search_rad);
     if (proj.valid && proj.face_id >= 0) {
       loc_cad_face[i] = proj.face_id;
       last_face = proj.face_id;

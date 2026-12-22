@@ -403,15 +403,20 @@ struct RemeshRun {
         // DC-17: symmetry-plane markers (configuration kinds) get fitted affine plane authorities first, so their
         // interior original vertices can slide on the promoted reference (any plane orientation); the fit contract is
         // the promotion's own declared mapping error (code review 1: a looser fit would fail the promotion)
-        std::set<int> planar;
-        for (size_t m = 0; m < pending->state.marker_names.size(); ++m)
-          if (config.GetMarker_CfgFile_KindBC(pending->state.marker_names[m]) == SYMMETRY_PLANE) planar.insert(int(m));
+        std::set<int> planar, excluded;
+        for (size_t m = 0; m < pending->state.marker_names.size(); ++m) {
+          const auto kind = config.GetMarker_CfgFile_KindBC(pending->state.marker_names[m]);
+          if (kind == SYMMETRY_PLANE) planar.insert(int(m));
+          else if (kind == FAR_FIELD || kind == INLET_FLOW || kind == OUTLET_FLOW ||
+                   kind == SUPERSONIC_INLET || kind == SUPERSONIC_OUTLET || kind == RIEMANN_BOUNDARY)
+            excluded.insert(int(m));
+        }
         const std::string& cad_file = config.GetAdap_CAD_File();
         if (!cad_file.empty() && cad_file != "NONE") {
           SU2NativeCAD::CADPromotionStats cad_stats;
           pending->state.original = SU2NativeCAD::PromoteCADReference(
               pending->state.original, pending->state.facets, planar, cad_file, config.GetAdap_CAD_Unit(),
-              1e-13, declared, cad_stats);
+              1e-13, declared, cad_stats, SIZE_MAX, excluded);
           if (parent.rank == 0) {
             std::cout << "CAD reference promoted: file=" << cad_file
                       << " unit=" << cad_stats.resolved_unit
@@ -2123,6 +2128,8 @@ struct RemeshRun {
       options.min_euclidean_tet_ratio = min_euclidean_tet_ratio;
     }
     options.patch_repair = patch_enabled;
+    options.skip_legacy_patch_optimizer =
+        (!config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE");
     if (patch_enabled) options.patch_memo = &*patch_memo;
     for (unsigned pass = 1; pass <= last; ++pass) {
       const double begin = report ? workers.seconds() : 0;

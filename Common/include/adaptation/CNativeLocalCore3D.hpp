@@ -145,6 +145,9 @@ struct CoreOptions {
   // Patch repair (ZR1). patch_skip: the pass runs without it (the border moves after the pass); patch_only: the
   // pass runs only the patch step, its check and its report. patch_memo: refused regions of one RunLocalCore call.
   bool patch_repair = false, patch_skip = false, patch_only = false;
+  // When true (CAD-promoted curved CubicNets), run cheap surface rungs (FlipRung/MoveRung) without invoking the
+  // legacy OptimizeMetricMesh exact-interval QuerySurfaceUnion loop. Default false keeps non-CAD runs bit-identical.
+  bool skip_legacy_patch_optimizer = false;
   // QC1 closure pass (with patch_only): the quality sweep runs before the patches, and the patches use the closure
   // rules (attempt cap, debt acceptance, far faces with bounded sampled excess).
   bool closure = false;
