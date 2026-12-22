@@ -523,7 +523,13 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
           if (d2 < best_d2) { best_d2 = d2; best_h0 = s.h0; }
         }
       }
-      frame.h0_loc[v] = std::clamp(best_h0, h0_lo, h0_hi);
+      double min_e = 1e30;
+      for (uint32_t w : v_nbrs[v]) {
+        const double L = Norm(Sub(wall.coords[w], wall.coords[v]));
+        if (L > 1e-12) min_e = std::min(min_e, L);
+      }
+      const double h0_mesh_cap = (min_e < 1e20) ? std::max(h0_lo, 0.20 * min_e) : h0_hi;
+      frame.h0_loc[v] = std::clamp(best_h0, h0_lo, std::min(h0_hi, h0_mesh_cap));
     }
     std::vector<double> med_h0 = frame.h0_loc;
     std::vector<double> ring_vals;
@@ -813,7 +819,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     // Exact lower-bound miter for layer 1 (every incident face has h >= 1.0 * h0 even on very sharp curved CAD creases;
     // any face with h > 1.08 * h0 gets an exact interior 1-to-4 stellar cap in layer 1 so H9 stays inside [0.99, 1.08]).
     // Layers >= 2 cap miter at 2.85 to avoid over-extrusion at sharp creases.
-    frame.miter_scale[v] = std::clamp((min_cos > 0.025) ? (1.0 / min_cos) : 40.0, 1.0, 40.0);
+    frame.miter_scale[v] = std::clamp((min_cos > 0.08) ? (1.0 / min_cos) : 12.5, 1.0, 12.5);
     const auto& sp = specs[frame.vertex_spec[v]];
     frame.rows[v] = AnalyticBLRows(frame.h0_loc[v], sp.growth, frame.t_loc[v]);
   }
