@@ -10,6 +10,7 @@
 #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <iostream>
 #include <sstream>
@@ -17,6 +18,43 @@
 namespace SU2NativeLocal3D {
 namespace {
 using Reason = SurfaceCollapseRefusal;
+
+// Strictly env-gated (SU2_NATIVE_BL14C_C4=1) regional collapse refusal diagnostic for ONERA M6.
+struct BL14CC4CollapseTracker {
+  // 0:LE, 1:TE, 2:Tip, 3:InnerShock, 4:OuterShock, 5:Rest
+  static constexpr size_t kReg = 6;
+  static constexpr size_t kReasons = static_cast<size_t>(Reason::Contact) + 1;
+  size_t tried[kReg]{};
+  size_t accepted[kReg]{};
+  size_t dir_ref[kReg][kReasons]{};
+  size_t bl5b_val[kReg]{};
+  size_t bl5b_ang[kReg]{};
+  double rev_dist_sum[kReg]{};
+  size_t rev_dist_n[kReg]{};
+  static bool Active() {
+    static const bool on = (std::getenv("SU2_NATIVE_BL14C_C4") != nullptr);
+    return on;
+  }
+  static size_t Classify(Point p) {
+    const double yb = p.y / 1.1963;
+    const double c = 0.8059 + (0.4510 - 0.8059) * std::clamp(yb, 0.0, 1.0);
+    const double xc = (p.x - p.y * 0.5773502691896257) / std::max(c, 1e-12);
+    if (yb >= 0.96) return 2;
+    if (xc <= 0.05) return 0;
+    if (xc >= 0.95) return 1;
+    if (p.z > 0.0 && yb < 0.60 && xc >= 0.30 && xc <= 0.72) return 3;
+    if (p.z > 0.0 && yb >= 0.60 && yb < 0.96 && xc >= 0.12 && xc <= 0.68) return 4;
+    return 5;
+  }
+  void Reset() {
+    for (size_t r = 0; r < kReg; ++r) {
+      tried[r] = accepted[r] = bl5b_val[r] = bl5b_ang[r] = rev_dist_n[r] = 0;
+      rev_dist_sum[r] = 0.0;
+      for (size_t k = 0; k < kReasons; ++k) dir_ref[r][k] = 0;
+    }
+  }
+};
+BL14CC4CollapseTracker g_bl14c_c4;
 
 unsigned FailureOrder(Reason reason, bool contact) {
   const auto order = static_cast<unsigned>(reason);
@@ -249,7 +287,15 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
   }
   // BL-5b opt-in 2D surface-triangle angle & valence guard (OFF by default: surface_collapse_min_cos = -2.0).
   if (options_.surface_collapse_min_cos > -1.0) {
-    if (skin_k.points.size() + diagonals.size() > 10) return refused(Reason::Shape);
+    if (skin_k.points.size() + diagonals.size() > 10) {
+      if (BL14CC4CollapseTracker::Active()) {
+        const Point mp{0.5 * (points_[p].node.p.x + points_[k].node.p.x),
+                       0.5 * (points_[p].node.p.y + points_[k].node.p.y),
+                       0.5 * (points_[p].node.p.z + points_[k].node.p.z)};
+        ++g_bl14c_c4.bl5b_val[BL14CC4CollapseTracker::Classify(mp)];
+      }
+      return refused(Reason::Shape);
+    }
     for (const auto& face : children) {
       const Point a = points_[face[0]].node.p, b = points_[face[1]].node.p, c = points_[face[2]].node.p;
       const double la = std::hypot(b.x - c.x, b.y - c.y, b.z - c.z);
@@ -260,7 +306,15 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
       const double ca = (lb * lb + lc * lc - la * la) / denom_a;
       const double cb = (la * la + lc * lc - lb * lb) / denom_b;
       const double cc = (la * la + lb * lb - lc * lc) / denom_c;
-      if (std::min({ca, cb, cc}) < options_.surface_collapse_min_cos) return refused(Reason::Shape);
+      if (std::min({ca, cb, cc}) < options_.surface_collapse_min_cos) {
+        if (BL14CC4CollapseTracker::Active()) {
+          const Point mp{0.5 * (points_[p].node.p.x + points_[k].node.p.x),
+                         0.5 * (points_[p].node.p.y + points_[k].node.p.y),
+                         0.5 * (points_[p].node.p.z + points_[k].node.p.z)};
+          ++g_bl14c_c4.bl5b_ang[BL14CC4CollapseTracker::Classify(mp)];
+        }
+        return refused(Reason::Shape);
+      }
     }
   }
 
@@ -286,8 +340,15 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
   const Point pp = points_[p].node.p, pk = points_[k].node.p;
   const double pk_len = std::hypot(pp.x - pk.x, pp.y - pk.y, pp.z - pk.z);
   const double rev_limit = (tan_quarter > 0.0) ? std::max(limit, pk_len * tan_quarter) : limit;
-  if (!ReverseWithin(points_, direction, old, children, skin_p.points, diagonals, rev_limit, attempt.reverse_max))
+  if (!ReverseWithin(points_, direction, old, children, skin_p.points, diagonals, rev_limit, attempt.reverse_max)) {
+    if (BL14CC4CollapseTracker::Active()) {
+      const Point mp{0.5 * (pp.x + pk.x), 0.5 * (pp.y + pk.y), 0.5 * (pp.z + pk.z)};
+      const size_t r = BL14CC4CollapseTracker::Classify(mp);
+      g_bl14c_c4.rev_dist_sum[r] += attempt.reverse_max;
+      ++g_bl14c_c4.rev_dist_n[r];
+    }
     return refused(Reason::Reverse);
+  }
 
   std::vector<Vertices> fresh;
   std::vector<Slot> incident;
@@ -461,8 +522,16 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
   const auto parents = SurfaceParents(edge, ring);
   std::array<SurfaceCollapseTrial, 2> trials{PrepareSurfaceCollapse(edge, ring, parents, geometry),
                                             PrepareSurfaceCollapse({edge[1], edge[0]}, ring, parents, geometry)};
+  const bool c4_on = BL14CC4CollapseTracker::Active();
+  const size_t c4_reg = c4_on ? BL14CC4CollapseTracker::Classify(
+                                    Point{0.5 * (points_[edge[0]].node.p.x + points_[edge[1]].node.p.x),
+                                          0.5 * (points_[edge[0]].node.p.y + points_[edge[1]].node.p.y),
+                                          0.5 * (points_[edge[0]].node.p.z + points_[edge[1]].node.p.z)})
+                              : 0;
+  if (c4_on) ++g_bl14c_c4.tried[c4_reg];
   const auto count = [&](Reason reason) {
     if (report && reason != Reason::None) ++counters.c_refusals[static_cast<unsigned>(reason)];
+    if (c4_on && reason != Reason::None) ++g_bl14c_c4.dir_ref[c4_reg][static_cast<unsigned>(reason)];
   };
   if (report)
     for (const auto& trial : trials) {
@@ -562,6 +631,7 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
     const auto removed = points_[edge[i]].node.id;
     const auto kept = points_[edge[1 - i]].node.id;
     RememberWorkPoints(trial.plan);
+    if (c4_on) ++g_bl14c_c4.accepted[c4_reg];
     const auto slots = Commit(trial.plan, stamp);
     if (options_.outward_collapses) contact->index.Committed(slots, counters, report);
     frozen_.erase(std::remove_if(frozen_.begin(), frozen_.end(), [&](const auto& row) {
@@ -581,5 +651,27 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
     return Reason::None;
   }
   return (trials[0].failure_order > trials[1].failure_order ? trials[0] : trials[1]).refusal;
+}
+
+void DumpBL14CC4CollapseStats(int rank) {
+  static constexpr const char* kRegNames[6] = {"LE", "TE", "Tip", "InnerShock", "OuterShock", "Rest"};
+  static constexpr std::array<const char*, static_cast<size_t>(Reason::Contact) + 1> kNames{
+      "None", "Protected", "Border", "Ineligible", "BorderKeeper", "FeatureChord", "Link", "Near", "Outward",
+      "Reverse", "Topology", "Size", "Shape", "Validity", "Distance", "Entity", "Bound", "ContactRemote", "Contact"};
+  std::ostringstream oss;
+  for (size_t r = 0; r < BL14CC4CollapseTracker::kReg; ++r) {
+    if (g_bl14c_c4.tried[r] == 0) continue;
+    oss << "BL14C_C4_COL rank=" << rank << " reg=" << kRegNames[r]
+        << " tried=" << g_bl14c_c4.tried[r] << " acc=" << g_bl14c_c4.accepted[r]
+        << " bl5b_val=" << g_bl14c_c4.bl5b_val[r] << " bl5b_ang=" << g_bl14c_c4.bl5b_ang[r];
+    if (g_bl14c_c4.rev_dist_n[r] > 0)
+      oss << " rev_d_avg=" << (g_bl14c_c4.rev_dist_sum[r] / double(g_bl14c_c4.rev_dist_n[r]));
+    for (size_t k = 1; k < kNames.size(); ++k) {
+      if (g_bl14c_c4.dir_ref[r][k] > 0) oss << ' ' << kNames[k] << '=' << g_bl14c_c4.dir_ref[r][k];
+    }
+    oss << '\n';
+  }
+  std::cout << oss.str();
+  g_bl14c_c4.Reset();
 }
 }  // namespace SU2NativeLocal3D

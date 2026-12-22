@@ -1101,6 +1101,8 @@ void Mesh::SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, Remo
   if (stats.report) stats.surface.seconds_c = ReportClock(true) - begin;
 }
 
+void DumpBL14CC4CollapseStats(int rank);
+
 void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                        RemoteSurface* remote) {
   const SurfaceQueryScratch query_scratch(stats.report && options_.surface_collapses
@@ -1132,17 +1134,76 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
     }
     return std::nullopt;
   };
+  const bool c4_on = (std::getenv("SU2_NATIVE_BL14C_C4") != nullptr);
+  auto c4_reg_of = [](Point p) -> size_t {
+    const double yb = p.y / 1.1963;
+    const double c = 0.8059 + (0.4510 - 0.8059) * std::clamp(yb, 0.0, 1.0);
+    const double xc = (p.x - p.y * 0.5773502691896257) / std::max(c, 1e-12);
+    if (yb >= 0.96) return 2;
+    if (xc <= 0.05) return 0;
+    if (xc >= 0.95) return 1;
+    if (p.z > 0.0 && yb < 0.60 && xc >= 0.30 && xc <= 0.72) return 3;
+    if (p.z > 0.0 && yb >= 0.60 && yb < 0.96 && xc >= 0.12 && xc <= 0.68) return 4;
+    return 5;
+  };
+  auto c4_face_counts = [&]() -> std::array<size_t, 6> {
+    std::array<size_t, 6> cnt{};
+    for (const auto pf : PhysicalFaces()) {
+      const auto fv = OrientedFace(cells_[pf.cell].vertices, pf.face);
+      const Point a = points_[fv[0]].node.p, b = points_[fv[1]].node.p, c = points_[fv[2]].node.p;
+      ++cnt[c4_reg_of({(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0})];
+    }
+    return cnt;
+  };
+  std::array<size_t, 6> c4_in{}, c4_l{}, c4_d{}, c4_c{};
+  if (c4_on) c4_in = c4_face_counts();
   report(stats.surface.faces_in, stats.surface.points_in);
   SurfaceLength(geometry, point_ids, cell_limit, stats);
+  if (c4_on) c4_l = c4_face_counts();
   if (count_short) stats.surface.short_after_l = short_edges("after_l");
   SurfaceDistance(geometry, point_ids, cell_limit, stats);
+  if (c4_on) c4_d = c4_face_counts();
   if (count_short) stats.surface.short_after_d = short_edges("after_d");
   report(stats.surface.faces_before_c, stats.surface.points_before_c);
   if (options_.surface_collapses) SurfaceCollapseWork(geometry, stats, remote);
+  if (c4_on) c4_c = c4_face_counts();
   if (count_short)
     stats.surface.short_after_c = options_.surface_collapses ? short_edges("after_c") : stats.surface.short_after_d;
   MarkUnresolved();
   report(stats.surface.faces_out, stats.surface.points_out);
+  if (c4_on) {
+    static constexpr const char* kRegNames[6] = {"LE", "TE", "Tip", "InnerShock", "OuterShock", "Rest"};
+    std::array<std::vector<double>, 6> elens;
+    std::array<size_t, 6> n_lt07{}, n_lt09{}, n_gt14{};
+    std::set<SurfaceEdge> seen_e;
+    for (const auto pf : PhysicalFaces()) {
+      const auto fv = OrientedFace(cells_[pf.cell].vertices, pf.face);
+      for (unsigned k = 0; k < 3; ++k) {
+        const Edge e = ById({fv[k], fv[(k + 1) % 3]});
+        const SurfaceEdge ids = Ids(points_, e);
+        if (!seen_e.insert(ids).second) continue;
+        const Point a = points_[e[0]].node.p, b = points_[e[1]].node.p;
+        const size_t r = c4_reg_of({0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z)});
+        const double lm = Length(e);
+        elens[r].push_back(lm);
+        if (lm < 0.7) ++n_lt07[r];
+        if (lm < 0.9) ++n_lt09[r];
+        if (lm > 1.4) ++n_gt14[r];
+      }
+    }
+    std::ostringstream oss;
+    for (size_t r = 0; r < 6; ++r) {
+      auto& v = elens[r];
+      std::sort(v.begin(), v.end());
+      auto pct = [&](double q) { return v.empty() ? 0.0 : v[std::min(v.size() - 1, size_t(q * v.size()))]; };
+      oss << "BL14C_C4_PASS reg=" << kRegNames[r] << " in=" << c4_in[r] << " afterL=" << c4_l[r]
+          << " afterD=" << c4_d[r] << " afterC=" << c4_c[r] << " edges=" << v.size()
+          << " lt07=" << n_lt07[r] << " lt09=" << n_lt09[r] << " gt14=" << n_gt14[r]
+          << " lm_p10=" << pct(0.1) << " lm_p50=" << pct(0.5) << " lm_p90=" << pct(0.9) << "\n";
+    }
+    std::cout << oss.str();
+    DumpBL14CC4CollapseStats(SU2_MPI::GetRank());
+  }
   if (stats.report) {
     EdgeSet long_edges;
     for (const auto face : PhysicalFaces())

@@ -4236,6 +4236,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         return arr.back().first;
       };
       std::vector<TangentMetric2D> m_geom_pre(nv_w), m_geom_eucl(nv_w), m_geom_mlen(nv_w);
+      std::vector<TangentMetric2D> m_geom_rodr(nv_w), m_geom_algn(nv_w);
       std::vector<TangentMetric2D> m_flow_pre(nv_w), m_comp_pre(nv_w), m_comp_eucl(nv_w), m_comp_mlen(nv_w);
       for (size_t v = 0; v < nv_w; ++v) {
         const auto& sp = specs[frame_base.vertex_spec[v]];
@@ -4247,6 +4248,83 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       GradateSurfaceMetrics(wall_base, frame_base, specs, m_geom_eucl);
       m_geom_mlen = m_geom_pre;
       GradateSurfaceMetricsMetricLength(wall_base, frame_base, specs, m_geom_mlen);
+      // C3 diagnostic controls: (a) Rodrigues rotation transport between tangent planes, (b) artificially aligned eigen-frames.
+      {
+        std::vector<std::vector<std::pair<uint32_t, double>>> adj_l(nv_w);
+        for (const auto& t : wall_base.triangles)
+          for (int k = 0; k < 3; ++k) {
+            const uint32_t u = t[k], v = t[(k + 1) % 3];
+            const double L = Norm(Sub(wall_base.coords[v], wall_base.coords[u]));
+            adj_l[u].push_back({v, L});
+            adj_l[v].push_back({u, L});
+          }
+        auto rot_rodrigues = [](Vec3 d, Vec3 nu, Vec3 nv_vec) -> Vec3 {
+          const double cd = std::clamp(Dot(nu, nv_vec), -1.0, 1.0);
+          if (cd > 1.0 - 1e-12) return d;
+          const Vec3 ax = Cross(nu, nv_vec);
+          const double s = Norm(ax);
+          if (s < 1e-12) return d;
+          const Vec3 k = Scale(ax, 1.0 / s);
+          return Add(Add(Scale(d, cd), Scale(Cross(k, d), s)), Scale(k, Dot(k, d) * (1.0 - cd)));
+        };
+        m_geom_rodr = m_geom_pre;
+        for (int iter = 0; iter < 16; ++iter) {
+          bool ch = false;
+          for (uint32_t u = 0; u < nv_w; ++u) {
+            const auto& sp = specs[frame_base.vertex_spec[u]];
+            const double beta = std::log(std::max(1.01, sp.hgrad));
+            const double lmin = 1.0 / (sp.hmax * sp.hmax), lmax = 1.0 / (sp.hmin * sp.hmin);
+            const auto& mu = m_geom_rodr[u];
+            const double tr = 0.5 * (mu.m00 + mu.m11), df = 0.5 * (mu.m00 - mu.m11), rad = std::hypot(df, mu.m01);
+            const double l1 = std::clamp(tr + rad, lmin, lmax), l2 = std::clamp(tr - rad, lmin, lmax);
+            const double ang = (rad > 1e-30) ? 0.5 * std::atan2(mu.m01, df) : 0.0;
+            const double c = std::cos(ang), s = std::sin(ang);
+            const Vec3 d1 = Add(Scale(frame_base.tangent1[u], c), Scale(frame_base.tangent2[u], s));
+            const Vec3 d2 = Add(Scale(frame_base.tangent1[u], -s), Scale(frame_base.tangent2[u], c));
+            for (const auto& [v, L] : adj_l[u]) {
+              const double h1 = std::min(sp.hmax, 1.0 / std::sqrt(l1) + beta * L);
+              const double h2 = std::min(sp.hmax, 1.0 / std::sqrt(l2) + beta * L);
+              const double l1g = 1.0 / (h1 * h1), l2g = 1.0 / (h2 * h2);
+              const Vec3 r1 = rot_rodrigues(d1, frame_base.normal[u], frame_base.normal[v]);
+              const Vec3 r2 = rot_rodrigues(d2, frame_base.normal[u], frame_base.normal[v]);
+              const double p11 = Dot(r1, frame_base.tangent1[v]), p12 = Dot(r1, frame_base.tangent2[v]);
+              const double p21 = Dot(r2, frame_base.tangent1[v]), p22 = Dot(r2, frame_base.tangent2[v]);
+              const TangentMetric2D prop{std::clamp(l1g * p11 * p11 + l2g * p21 * p21, lmin, lmax),
+                                         l1g * p11 * p12 + l2g * p21 * p22,
+                                         std::clamp(l1g * p12 * p12 + l2g * p22 * p22, lmin, lmax)};
+              const auto nxt = Intersect2D(m_geom_rodr[v], prop);
+              if (nxt.Density() > m_geom_rodr[v].Density() * (1.0 + 1e-4)) { m_geom_rodr[v] = nxt; ch = true; }
+            }
+          }
+          if (!ch) break;
+        }
+        m_geom_algn = m_geom_pre;
+        for (int iter = 0; iter < 16; ++iter) {
+          bool ch = false;
+          for (uint32_t u = 0; u < nv_w; ++u) {
+            const auto& sp = specs[frame_base.vertex_spec[u]];
+            const double beta = std::log(std::max(1.01, sp.hgrad));
+            const double lmin = 1.0 / (sp.hmax * sp.hmax), lmax = 1.0 / (sp.hmin * sp.hmin);
+            const auto sz_u = m_geom_algn[u].Sizes();
+            for (const auto& [v, L] : adj_l[u]) {
+              const double h1p = std::min(sp.hmax, sz_u[0] + beta * L);
+              const double h2p = std::min(sp.hmax, sz_u[1] + beta * L);
+              const auto& mv = m_geom_algn[v];
+              const double tr = 0.5 * (mv.m00 + mv.m11), df = 0.5 * (mv.m00 - mv.m11), rad = std::hypot(df, mv.m01);
+              const double l1v = std::clamp(tr + rad, lmin, lmax), l2v = std::clamp(tr - rad, lmin, lmax);
+              const double l1n = std::max(l1v, 1.0 / (h1p * h1p));
+              const double l2n = std::max(l2v, 1.0 / (h2p * h2p));
+              if (std::sqrt(l1n * l2n) > std::sqrt(l1v * l2v) * (1.0 + 1e-4)) {
+                const double ang = (rad > 1e-30) ? 0.5 * std::atan2(mv.m01, df) : 0.0;
+                const double c = std::cos(ang), s = std::sin(ang);
+                m_geom_algn[v] = {l1n * c * c + l2n * s * s, (l1n - l2n) * c * s, l1n * s * s + l2n * c * c};
+                ch = true;
+              }
+            }
+          }
+          if (!ch) break;
+        }
+      }
       m_comp_eucl = m_comp_pre;
       GradateSurfaceMetrics(wall_base, frame_base, specs, m_comp_eucl);
       m_comp_mlen = m_comp_pre;
@@ -4271,6 +4349,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       };
       rep_grad("geom_pregrad", m_geom_pre);
       rep_grad("geom_eucl_grad", m_geom_eucl);
+      rep_grad("geom_rodrigues_grad", m_geom_rodr);
+      rep_grad("geom_aligned_grad", m_geom_algn);
       rep_grad("geom_mlen_grad", m_geom_mlen);
       rep_grad("flow_pregrad", m_flow_pre);
       rep_grad("composed_pregrad", m_comp_pre);
@@ -4285,7 +4365,7 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
                 << std::endl;
       if (bl14b_dump && bl14b_dump[0] != '\0') {
         std::ofstream ofs(bl14b_dump);
-        ofs << "xc,yc,zc,area,rows,rho_geom,rho_geom_eucl,rho_geom_mlen,rho_flow,rho_pre,rho_eucl,rho_mlen,ar_geom,ar_geom_eucl,ar_geom_mlen,ar_flow,ar_eucl,ar_mlen\n";
+        ofs << "xc,yc,zc,area,rows,rho_geom,rho_geom_eucl,rho_geom_rodr,rho_geom_algn,rho_geom_mlen,rho_flow,rho_pre,rho_eucl,rho_mlen,ar_geom,ar_geom_eucl,ar_geom_rodr,ar_geom_algn,ar_geom_mlen,ar_flow,ar_eucl,ar_mlen\n";
         auto tri_rho = [&](const std::vector<TangentMetric2D>& m, const std::array<uint32_t, 3>& t) {
           return (m[t[0]].Density() + m[t[1]].Density() + m[t[2]].Density()) / 3.0;
         };
@@ -4308,10 +4388,12 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
           const double area = 0.5 * Norm(Cross(Sub(p1, p0), Sub(p2, p0)));
           const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
           ofs << xc << "," << yc << "," << zc << "," << area << "," << rw << ","
-              << tri_rho(m_geom_pre, t) << "," << tri_rho(m_geom_eucl, t) << "," << tri_rho(m_geom_mlen, t) << ","
+              << tri_rho(m_geom_pre, t) << "," << tri_rho(m_geom_eucl, t) << ","
+              << tri_rho(m_geom_rodr, t) << "," << tri_rho(m_geom_algn, t) << "," << tri_rho(m_geom_mlen, t) << ","
               << tri_rho(m_flow_pre, t) << "," << tri_rho(m_comp_pre, t) << ","
               << tri_rho(m_comp_eucl, t) << "," << tri_rho(m_comp_mlen, t) << ","
-              << tri_ar(m_geom_pre, t) << "," << tri_ar(m_geom_eucl, t) << "," << tri_ar(m_geom_mlen, t) << ","
+              << tri_ar(m_geom_pre, t) << "," << tri_ar(m_geom_eucl, t) << ","
+              << tri_ar(m_geom_rodr, t) << "," << tri_ar(m_geom_algn, t) << "," << tri_ar(m_geom_mlen, t) << ","
               << tri_ar(m_flow_pre, t) << "," << tri_ar(m_comp_eucl, t) << "," << tri_ar(m_comp_mlen, t) << "\n";
         }
       }
