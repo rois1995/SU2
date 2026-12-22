@@ -323,6 +323,60 @@ void GradateSurfaceMetrics(const WallSurfaceMesh& wall, const BLWallFrame& frame
   }
 }
 
+/*! Apply iterative 2D surface metric gradation using Alauzet metric-length expansion:
+ *  l_M(e) = sqrt(e^T M_u e), M_{u->v} = M_u / (1 + beta * l_M(e))^2, transported to v's tangent plane. */
+void GradateSurfaceMetricsMetricLength(const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                       const std::vector<BLWallSpec>& specs, std::vector<TangentMetric2D>& metrics) {
+  const size_t nv = wall.coords.size();
+  std::vector<std::vector<std::pair<uint32_t, Vec3>>> adj_e(nv);
+  for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+    const auto& t = wall.triangles[ti];
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t u = t[k], v = t[(k + 1) % 3];
+      adj_e[u].push_back({v, Sub(wall.coords[v], wall.coords[u])});
+      adj_e[v].push_back({u, Sub(wall.coords[u], wall.coords[v])});
+    }
+  }
+  for (int iter = 0; iter < 16; ++iter) {
+    bool changed = false;
+    for (uint32_t u = 0; u < nv; ++u) {
+      const auto& sp = specs[frame.vertex_spec[u]];
+      const double beta = std::log(std::max(1.01, sp.hgrad));
+      const double lmin = 1.0 / (sp.hmax * sp.hmax);
+      const double lmax = 1.0 / (sp.hmin * sp.hmin);
+      const auto& mu = metrics[u];
+      const double tr = 0.5 * (mu.m00 + mu.m11);
+      const double df = 0.5 * (mu.m00 - mu.m11);
+      const double rad = std::hypot(df, mu.m01);
+      const double l1 = std::clamp(tr + rad, lmin, lmax);
+      const double l2 = std::clamp(tr - rad, lmin, lmax);
+      const double ang = (rad > 1e-30) ? 0.5 * std::atan2(mu.m01, df) : 0.0;
+      const double c = std::cos(ang), s = std::sin(ang);
+      const Vec3 d1 = Add(Scale(frame.tangent1[u], c), Scale(frame.tangent2[u], s));
+      const Vec3 d2 = Add(Scale(frame.tangent1[u], -s), Scale(frame.tangent2[u], c));
+      for (const auto& [v, evec] : adj_e[u]) {
+        const double du1 = Dot(evec, frame.tangent1[u]);
+        const double du2 = Dot(evec, frame.tangent2[u]);
+        const double lm = std::sqrt(std::max(mu.m00 * du1 * du1 + 2.0 * mu.m01 * du1 * du2 + mu.m11 * du2 * du2, 0.0));
+        const double inv_e2 = 1.0 / ((1.0 + beta * lm) * (1.0 + beta * lm));
+        const double l1g = std::clamp(l1 * inv_e2, lmin, lmax);
+        const double l2g = std::clamp(l2 * inv_e2, lmin, lmax);
+        const double p11 = Dot(d1, frame.tangent1[v]), p12 = Dot(d1, frame.tangent2[v]);
+        const double p21 = Dot(d2, frame.tangent1[v]), p22 = Dot(d2, frame.tangent2[v]);
+        const TangentMetric2D prop{std::clamp(l1g * p11 * p11 + l2g * p21 * p21, lmin, lmax),
+                                   l1g * p11 * p12 + l2g * p21 * p22,
+                                   std::clamp(l1g * p12 * p12 + l2g * p22 * p22, lmin, lmax)};
+        const auto next = Intersect2D(metrics[v], prop);
+        if (next.Density() > metrics[v].Density() * (1.0 + 1e-4)) {
+          metrics[v] = next;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+}
+
 }  // namespace
 
 void WallSurfaceMesh::BuildIndex() {
@@ -4081,7 +4135,12 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
   auto lift_wall_2d = [&](double aw) {
     std::vector<TangentMetric2D> final_m2d(nv_w);
     for (size_t v = 0; v < nv_w; ++v) final_m2d[v] = combine_wall_2d(v, aw);
-    GradateSurfaceMetrics(wall_base, frame_base, specs, final_m2d);
+    const char* mg_env = std::getenv("SU2_NATIVE_BL_METRIC_GRAD");
+    if (mg_env && mg_env[0] == '1') {
+      GradateSurfaceMetricsMetricLength(wall_base, frame_base, specs, final_m2d);
+    } else {
+      GradateSurfaceMetrics(wall_base, frame_base, specs, final_m2d);
+    }
     for (size_t wv = 0; wv < nv_w; ++wv) {
       const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
       const auto& sp = specs[frame_base.vertex_spec[wv]];
@@ -4159,7 +4218,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     // Exact bisection outer_14 BEFORE scaling glob_sens (fixes double-scaling bug in predicted_outer!).
     const double outer_14_bisection = 1.4 * eval_outer_unified(alpha, include_geom_in_solve);
 
-    if (bl13b && world.rank == 0 && !wall_base.Empty()) {
+    const char* bl14b_dump = std::getenv("SU2_NATIVE_BL14B_DUMP");
+    if ((bl13b || (bl14b_dump && bl14b_dump[0] != '\0')) && world.rank == 0 && !wall_base.Empty()) {
       const double inv_s3_2 = 2.0 / std::sqrt(3.0);
       double tot_a = 0.0;
       std::vector<double> va(nv_w, 0.0);
@@ -4175,47 +4235,22 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         for (const auto& [val, w] : arr) { acc += w; if (acc >= tgt) return val; }
         return arr.back().first;
       };
-      std::vector<TangentMetric2D> m_comp_pre(nv_w), m_comp_eucl(nv_w), m_comp_mlen(nv_w);
-      for (size_t v = 0; v < nv_w; ++v) m_comp_pre[v] = combine_wall_2d(v, alpha);
+      std::vector<TangentMetric2D> m_geom_pre(nv_w), m_geom_eucl(nv_w), m_geom_mlen(nv_w);
+      std::vector<TangentMetric2D> m_flow_pre(nv_w), m_comp_pre(nv_w), m_comp_eucl(nv_w), m_comp_mlen(nv_w);
+      for (size_t v = 0; v < nv_w; ++v) {
+        const auto& sp = specs[frame_base.vertex_spec[v]];
+        m_geom_pre[v] = has_geom_m2d[v] ? cap_2d(geom_m2d[v], sp) : cap_2d({0.0, 0.0, 0.0}, sp);
+        m_flow_pre[v] = cap_2d({wall_m2d[v].m00 * alpha, wall_m2d[v].m01 * alpha, wall_m2d[v].m11 * alpha}, sp);
+        m_comp_pre[v] = combine_wall_2d(v, alpha);
+      }
+      m_geom_eucl = m_geom_pre;
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_geom_eucl);
+      m_geom_mlen = m_geom_pre;
+      GradateSurfaceMetricsMetricLength(wall_base, frame_base, specs, m_geom_mlen);
       m_comp_eucl = m_comp_pre;
       GradateSurfaceMetrics(wall_base, frame_base, specs, m_comp_eucl);
       m_comp_mlen = m_comp_pre;
-      std::vector<std::vector<std::pair<uint32_t, Vec3>>> adj_e(nv_w);
-      for (const auto& t : wall_base.triangles)
-        for (int k = 0; k < 3; ++k) {
-          const uint32_t u = t[k], v = t[(k+1)%3];
-          adj_e[u].push_back({v, Sub(wall_base.coords[v], wall_base.coords[u])});
-          adj_e[v].push_back({u, Sub(wall_base.coords[u], wall_base.coords[v])});
-        }
-      for (int it = 0; it < 16; ++it) {
-        bool ch = false;
-        for (uint32_t u = 0; u < nv_w; ++u) {
-          const auto& sp = specs[frame_base.vertex_spec[u]];
-          const double beta = std::log(std::max(1.01, sp.hgrad));
-          const double lmin = 1.0 / (sp.hmax * sp.hmax), lmax = 1.0 / (sp.hmin * sp.hmin);
-          const auto& mu = m_comp_mlen[u];
-          const double tr = 0.5*(mu.m00+mu.m11), df = 0.5*(mu.m00-mu.m11), rad = std::hypot(df, mu.m01);
-          const double l1 = std::clamp(tr+rad, lmin, lmax), l2 = std::clamp(tr-rad, lmin, lmax);
-          const double ang = (rad > 1e-30) ? 0.5*std::atan2(mu.m01, df) : 0.0;
-          const double c = std::cos(ang), s = std::sin(ang);
-          const Vec3 d1 = Add(Scale(frame_base.tangent1[u], c), Scale(frame_base.tangent2[u], s));
-          const Vec3 d2 = Add(Scale(frame_base.tangent1[u], -s), Scale(frame_base.tangent2[u], c));
-          for (const auto& [v, evec] : adj_e[u]) {
-            const double du1 = Dot(evec, frame_base.tangent1[u]), du2 = Dot(evec, frame_base.tangent2[u]);
-            const double lm = std::sqrt(std::max(mu.m00*du1*du1 + 2*mu.m01*du1*du2 + mu.m11*du2*du2, 0.0));
-            const double inv_e2 = 1.0 / ((1.0 + beta * lm) * (1.0 + beta * lm));
-            const double l1g = std::clamp(l1 * inv_e2, lmin, lmax), l2g = std::clamp(l2 * inv_e2, lmin, lmax);
-            const double p11 = Dot(d1, frame_base.tangent1[v]), p12 = Dot(d1, frame_base.tangent2[v]);
-            const double p21 = Dot(d2, frame_base.tangent1[v]), p22 = Dot(d2, frame_base.tangent2[v]);
-            const TangentMetric2D prop{std::clamp(l1g*p11*p11 + l2g*p21*p21, lmin, lmax),
-                                       l1g*p11*p12 + l2g*p21*p22,
-                                       std::clamp(l1g*p12*p12 + l2g*p22*p22, lmin, lmax)};
-            const auto nxt = Intersect2D(m_comp_mlen[v], prop);
-            if (nxt.Density() > m_comp_mlen[v].Density() * (1.0 + 1e-4)) { m_comp_mlen[v] = nxt; ch = true; }
-          }
-        }
-        if (!ch) break;
-      }
+      GradateSurfaceMetricsMetricLength(wall_base, frame_base, specs, m_comp_mlen);
       auto rep_grad = [&](const char* tag, const std::vector<TangentMetric2D>& mets) {
         double cs = 0, cb125 = 0, cb100 = 0;
         std::vector<std::pair<double,double>> ars;
@@ -4234,6 +4269,11 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
         std::cout << "BL14A_GRAD tag=" << tag << " surf_v=" << cs << " bl_125=" << cb125 << " bl_100=" << cb100
                   << " ar_a_p10/p50/p90=" << wp_pair(ars, 0.1) << "/" << wp_pair(ars, 0.5) << "/" << wp_pair(ars, 0.9) << std::endl;
       };
+      rep_grad("geom_pregrad", m_geom_pre);
+      rep_grad("geom_eucl_grad", m_geom_eucl);
+      rep_grad("geom_mlen_grad", m_geom_mlen);
+      rep_grad("flow_pregrad", m_flow_pre);
+      rep_grad("composed_pregrad", m_comp_pre);
       rep_grad("composed_eucl_grad", m_comp_eucl);
       rep_grad("composed_mlen_grad", m_comp_mlen);
       std::cout << "BL14A_BISECT p1_hits=" << res.column_hits << "/" << nv_w
@@ -4243,6 +4283,38 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
                 << " outer_share_pct=" << (100.0 * outer_14_bisection / std::max(target_points, 1.0))
                 << " ratio_bl_outer=" << (eval_bl_clamped(alpha, include_geom_in_solve) / std::max(outer_14_bisection, 1e-9))
                 << std::endl;
+      if (bl14b_dump && bl14b_dump[0] != '\0') {
+        std::ofstream ofs(bl14b_dump);
+        ofs << "xc,yc,zc,area,rows,rho_geom,rho_geom_eucl,rho_geom_mlen,rho_flow,rho_pre,rho_eucl,rho_mlen,ar_geom,ar_geom_eucl,ar_geom_mlen,ar_flow,ar_eucl,ar_mlen\n";
+        auto tri_rho = [&](const std::vector<TangentMetric2D>& m, const std::array<uint32_t, 3>& t) {
+          return (m[t[0]].Density() + m[t[1]].Density() + m[t[2]].Density()) / 3.0;
+        };
+        auto tri_ar = [&](const std::vector<TangentMetric2D>& m, const std::array<uint32_t, 3>& t) {
+          double s = 0.0;
+          for (int k = 0; k < 3; ++k) {
+            const auto sz = m[t[k]].Sizes();
+            s += sz[1] / std::max(sz[0], 1e-30);
+          }
+          return s / 3.0;
+        };
+        for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+          const auto& t = wall_base.triangles[ti];
+          const auto& p0 = wall_base.coords[t[0]];
+          const auto& p1 = wall_base.coords[t[1]];
+          const auto& p2 = wall_base.coords[t[2]];
+          const double xc = (p0.x + p1.x + p2.x) / 3.0;
+          const double yc = (p0.y + p1.y + p2.y) / 3.0;
+          const double zc = (p0.z + p1.z + p2.z) / 3.0;
+          const double area = 0.5 * Norm(Cross(Sub(p1, p0), Sub(p2, p0)));
+          const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+          ofs << xc << "," << yc << "," << zc << "," << area << "," << rw << ","
+              << tri_rho(m_geom_pre, t) << "," << tri_rho(m_geom_eucl, t) << "," << tri_rho(m_geom_mlen, t) << ","
+              << tri_rho(m_flow_pre, t) << "," << tri_rho(m_comp_pre, t) << ","
+              << tri_rho(m_comp_eucl, t) << "," << tri_rho(m_comp_mlen, t) << ","
+              << tri_ar(m_geom_pre, t) << "," << tri_ar(m_geom_eucl, t) << "," << tri_ar(m_geom_mlen, t) << ","
+              << tri_ar(m_flow_pre, t) << "," << tri_ar(m_comp_eucl, t) << "," << tri_ar(m_comp_mlen, t) << "\n";
+        }
+      }
     }
 
     if (!wall_base.Empty()) lift_wall_2d(alpha);
