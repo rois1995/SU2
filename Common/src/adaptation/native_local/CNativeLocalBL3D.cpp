@@ -4211,12 +4211,36 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       if (n_bl + n_out < target_points) lo = mid;
       else hi = mid;
     }
-    const double alpha = std::sqrt(lo * hi);
+    double alpha = std::sqrt(lo * hi);
+    if (const char* ao = std::getenv("SU2_NATIVE_BL_ALPHA_OVERRIDE")) {
+      const double v = std::atof(ao);
+      if (v > 0.0) alpha = v;
+    }
     alpha_wall = alpha;
     alpha_outer = alpha;
 
     // Exact bisection outer_14 BEFORE scaling glob_sens (fixes double-scaling bug in predicted_outer!).
-    const double outer_14_bisection = 1.4 * eval_outer_unified(alpha, include_geom_in_solve);
+    const double outer_10_bisection = eval_outer_unified(alpha, include_geom_in_solve);
+    const double outer_14_bisection = 1.4 * outer_10_bisection;
+    if (std::getenv("SU2_NATIVE_BL15A_DIAG") && world.rank == 0 && !wall_base.Empty()) {
+      std::vector<TangentMetric2D> m_post(nv_w);
+      for (size_t v = 0; v < nv_w; ++v) m_post[v] = combine_wall_2d(v, alpha);
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_post);
+      const double inv_s3_2 = 2.0 / std::sqrt(3.0);
+      double cs = 0.0, cb100 = 0.0, cb125 = 0.0;
+      for (const auto& t : wall_base.triangles) {
+        const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                             Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+        const double r = (m_post[t[0]].Density() + m_post[t[1]].Density() + m_post[t[2]].Density()) / 3.0;
+        const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+        cs += inv_s3_2 * area * r;
+        cb100 += inv_s3_2 * area * r * (1.0 + rw);
+        cb125 += inv_s3_2 * area * r * (1.0 + 1.25 * rw);
+      }
+      std::cout << "BL15A_MODEL alpha=" << alpha << " c_surf_post=" << cs << " c_bl_100_post=" << cb100
+                << " c_bl_125_post=" << cb125 << " c_outer_10=" << outer_10_bisection
+                << " c_outer_14=" << outer_14_bisection << std::endl;
+    }
 
     const char* bl14b_dump = std::getenv("SU2_NATIVE_BL14B_DUMP");
     if ((bl13b || (bl14b_dump && bl14b_dump[0] != '\0')) && world.rank == 0 && !wall_base.Empty()) {
