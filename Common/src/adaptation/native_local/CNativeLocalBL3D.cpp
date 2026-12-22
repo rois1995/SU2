@@ -3984,62 +3984,61 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
   };
 
-  // Decoupled scaling for BL (scales as alpha^1 * N_layers) vs outer volume (scales as alpha^(3/2)),
-  // keeping m_geom unscaled and smoothly blending across d in [0, 2*max_T].
+  // Unified single-alpha complexity solve for the mixed BL (alpha^1 * N_layers) + outer volume (1.4 * alpha^(3/2))
+  // system: N_BL(alpha) + 1.4 * C_outer(alpha) = target_points.
+  // Eliminates the empirical bl_frac split, alpha_wall/alpha_outer mismatch, and artificial wall-to-outer blending.
+  auto eval_outer_unified = [&](double a, bool include_geom) {
+    std::vector<double> rho(nb);
+    for (size_t i = 0; i < nb; ++i) {
+      if (!is_wall_base[i]) {
+        rho[i] = TensorDetSqrt(ScaleAndClampTensor(glob_sens[i], a, hmin_g, hmax_g));
+      }
+    }
+    for (size_t wv = 0; wv < nv_w; ++wv) {
+      const uint32_t bi = base_id_to_idx.at(wall_base.vertex_ids[wv]);
+      const auto& sp = specs[frame_base.vertex_spec[wv]];
+      TangentMetric2D m2d = include_geom
+          ? combine_wall_2d(wv, a)
+          : cap_2d({wall_m2d[wv].m00 * a, wall_m2d[wv].m01 * a, wall_m2d[wv].m11 * a}, sp);
+      const auto sz = m2d.Sizes();
+      const double h_n = std::clamp(sz[1], sp.hmin, sp.hmax);
+      rho[bi] = m2d.Density() / std::max(h_n, 1e-30);
+    }
+    double loc_c = 0.0;
+    for (const auto& t : loc_tets) {
+      loc_c += t.vol * 0.25 * (rho[t.idx[0]] + rho[t.idx[1]] + rho[t.idx[2]] + rho[t.idx[3]]);
+    }
+    return (world.size > 1) ? CPassiveComm::Allreduce(loc_c, CPassiveComm::Op::SUM, world.comm) : loc_c;
+  };
+
   double predicted_outer = 0.0;
   double predicted_bl = 0.0;
   if (target_points > 0.0) {
-    double bl_frac = 0.60;
-    if (const char* v = std::getenv("SU2_NATIVE_BL_BUDGET_FRAC")) {
-      char* end = nullptr;
-      const double parsed = std::strtod(v, &end);
-      if (end && end != v && std::isfinite(parsed)) bl_frac = std::clamp(parsed, 0.15, 0.85);
+    const double geom_bl_floor = !wall_base.Empty() ? eval_bl_clamped(0.0, /*include_geom=*/true) : 0.0;
+    const bool include_geom_in_solve = (geom_bl_floor < 0.85 * target_points);
+    double lo = 1e-6, hi = 1e6;
+    for (int it = 0; it < 32; ++it) {
+      const double mid = std::sqrt(lo * hi);
+      const double n_bl = !wall_base.Empty() ? eval_bl_clamped(mid, include_geom_in_solve) : 0.0;
+      const double n_out = 1.4 * eval_outer_unified(mid, include_geom_in_solve);
+      if (n_bl + n_out < target_points) lo = mid;
+      else hi = mid;
     }
-    const double target_bl = !wall_base.Empty() ? (bl_frac * target_points) : 0.0;
-    const double target_outer = (1.0 - bl_frac) * target_points / 1.4;
+    const double alpha = std::sqrt(lo * hi);
+    alpha_wall = alpha;
+    alpha_outer = alpha;
 
-    if (!wall_base.Empty()) {
-      // Solve alpha_wall on the flow-sensor complexity alone so curved LE/TE m_geom cannot crush
-      // the flow sensor on flat shocks when m_geom alone exceeds target_bl.
-      double lo_w = 1e-5, hi_w = 1e4;
-      for (int it = 0; it < 28; ++it) {
-        const double mid = std::sqrt(lo_w * hi_w);
-        if (eval_bl_clamped(mid, /*include_geom=*/false) < target_bl) lo_w = mid;
-        else hi_w = mid;
-      }
-      alpha_wall = std::sqrt(lo_w * hi_w);
-      lift_wall_2d(alpha_wall);
-    }
-
-    double lo_o = 1e-6, hi_o = 1e6;
-    for (int it = 0; it < 28; ++it) {
-      const double mid = std::sqrt(lo_o * hi_o);
-      if (eval_outer_clamped(alpha_wall, mid) < target_outer) lo_o = mid;
-      else hi_o = mid;
-    }
-    alpha_outer = std::sqrt(lo_o * hi_o);
-
-    if (!wall_base.Empty()) {
-      const double clamped_aw = std::clamp(alpha_wall, 0.50 * alpha_outer, alpha_outer);
-      if (clamped_aw != alpha_wall) {
-        alpha_wall = clamped_aw;
-        lift_wall_2d(alpha_wall);
-      }
-    }
-    predicted_bl = eval_bl_clamped(alpha_wall);
-    predicted_outer = eval_outer_clamped(alpha_wall, alpha_outer);
-
-    const double log_aw = std::log(alpha_wall);
-    const double log_ao = std::log(alpha_outer);
+    if (!wall_base.Empty()) lift_wall_2d(alpha);
     for (size_t i = 0; i < nb; ++i) {
       if (is_wall_base[i]) continue;
-      const double ai = std::exp((1.0 - blend_t[i]) * log_aw + blend_t[i] * log_ao);
-      glob_sens[i] = ScaleAndClampTensor(glob_sens[i], ai, hmin_g, hmax_g);
+      glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g);
     }
+    predicted_bl = eval_bl_clamped(alpha, /*include_geom=*/true);
+    predicted_outer = 1.4 * eval_outer_clamped(alpha, alpha);
   } else {
     if (!wall_base.Empty()) lift_wall_2d(1.0);
     predicted_bl = eval_bl_clamped(1.0);
-    predicted_outer = eval_outer_clamped(1.0, 1.0);
+    predicted_outer = 1.4 * eval_outer_clamped(1.0, 1.0);
   }
   res.sensor_scale_alpha = alpha_wall;
   res.outer_scale_alpha = alpha_outer;
