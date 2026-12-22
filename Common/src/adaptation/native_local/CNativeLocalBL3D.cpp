@@ -810,10 +810,10 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     for (uint32_t ti : v_tris[v]) {
       min_cos = std::min(min_cos, Dot(frame.growth_dir[v], face_n[ti]));
     }
-    // Exact lower-bound miter for layer 1 (every incident face has h >= 1.0 * h0 even on acute curved CAD creases;
+    // Exact lower-bound miter for layer 1 (every incident face has h >= 1.0 * h0 even on very sharp curved CAD creases;
     // any face with h > 1.08 * h0 gets an exact interior 1-to-4 stellar cap in layer 1 so H9 stays inside [0.99, 1.08]).
     // Layers >= 2 cap miter at 2.85 to avoid over-extrusion at sharp creases.
-    frame.miter_scale[v] = std::clamp((min_cos > 0.08) ? (1.0 / min_cos) : 12.5, 1.0, 12.5);
+    frame.miter_scale[v] = std::clamp((min_cos > 0.025) ? (1.0 / min_cos) : 40.0, 1.0, 40.0);
     const auto& sp = specs[frame.vertex_spec[v]];
     frame.rows[v] = AnalyticBLRows(frame.h0_loc[v], sp.growth, frame.t_loc[v]);
   }
@@ -2567,7 +2567,16 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
       local_max = std::max(local_max, ratio);
       ++local_total;
       if (std::abs(ratio - 1.0) <= tolerance && IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)) ++local_pass;
-      else ++local_fail;
+      else {
+        if (local_fail < 8) {
+          std::cout << "NATIVE3D_BL_H9_FAIL rank=" << world.rank << " tri=" << ti << " ratio=" << ratio
+                    << " h_actual=" << h_actual << " h0=" << h0
+                    << " pos=" << IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)
+                    << " xyz=" << ((a.x + b.x + c.x) / 3.0) << "," << ((a.y + b.y + c.y) / 3.0) << ","
+                    << ((a.z + b.z + c.z) / 3.0) << std::endl;
+        }
+        ++local_fail;
+      }
     }
   }
 
