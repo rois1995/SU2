@@ -3425,7 +3425,8 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     const std::unordered_map<int, uint32_t>& marker_to_spec,
     const std::vector<BLWallSpec>& specs,
     double target_points, double surface_tolerance,
-    bool hausd_aniso, double geom_angle_deg) {
+    bool hausd_aniso, double geom_angle_deg,
+    const std::vector<WallH0Sample>* h0_samples) {
   BLMetricProjectionResult res;
   if (specs.empty()) {
     res.reason = "ProjectMetricOntoBLFreeBase received empty BLWallSpec list.";
@@ -4279,6 +4280,72 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
                 << " c_outer_10=" << ev_final.c_outer_10 << " c_outer_14=" << ev_final.c_outer_14
                 << " pred_tot=" << (ev_final.c_bl + ev_final.c_outer_14)
                 << " iters=" << bisect_iters << " t_bisect=" << t_bisect << std::endl;
+    }
+    if (std::getenv("SU2_NATIVE_BL15C_DIAG") && !wall_base.Empty()) {
+      // C2: compare constant-h0 vs varh0 local layer prediction on the exact same post-gradated M_S(alpha).
+      std::vector<TangentMetric2D> m_post(nv_w);
+      for (size_t v = 0; v < nv_w; ++v) m_post[v] = combine_wall_2d(v, alpha);
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_post);
+      if (world.rank == 0 && h0_samples && !h0_samples->empty()) {
+        const auto frame_v = BuildBLWallFrame(wall_base, specs, h0_samples);
+        double cb_v = 0.0, area_tot = 0.0, rw_c_sum = 0.0, rw_v_sum = 0.0;
+        for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+          const auto& t = wall_base.triangles[ti];
+          const double r = (m_post[t[0]].Density() + m_post[t[1]].Density() + m_post[t[2]].Density()) / 3.0;
+          const double rwc = wall_tri_rows[ti];
+          const double rwv = (frame_v.rows[t[0]] + frame_v.rows[t[1]] + frame_v.rows[t[2]]) / 3.0;
+          const double dv = inv_s3_2_b15 * wall_tri_area[ti] * r;
+          cb_v += dv * (1.0 + rwv);
+          area_tot += wall_tri_area[ti];
+          rw_c_sum += wall_tri_area[ti] * rwc;
+          rw_v_sum += wall_tri_area[ti] * rwv;
+        }
+        std::cout << "BL15C_C2 target=" << target_points << " alpha=" << alpha
+                  << " c_bl_const=" << ev_final.c_bl << " c_bl_varh0=" << cb_v
+                  << " avg_rows_const=" << (rw_c_sum / std::max(area_tot, 1e-30))
+                  << " avg_rows_varh0=" << (rw_v_sum / std::max(area_tot, 1e-30)) << std::endl;
+      }
+      // C3 (predicted): integrate 1.4 * sqrt(det M_V(alpha)) over 7 disjoint outer-volume spatial regions.
+      auto classify_vol = [](double x, double y, double z) -> int {
+        const double r = std::sqrt(x * x + y * y + z * z);
+        if (r > 3.0) return 0;            // Farfield
+        if (y < 0.002) return 1;          // Symmetry band
+        const double yb = y / 1.1963;
+        const double c = 0.8059 + (0.4510 - 0.8059) * std::clamp(yb, 0.0, 1.0);
+        const double x_le = y * 0.5773502691896257;
+        const double xc = (x - x_le) / std::max(c, 1e-12);
+        const bool in_wing_xy = (yb <= 1.04 && xc >= -0.05 && xc <= 1.05);
+        if (in_wing_xy && std::abs(z) <= 0.06) return 2;                       // BL_Transition / immediate wing box
+        if (yb <= 1.05 && z > 0.06 && z <= 0.45 && xc >= 0.05 && xc <= 0.80) return 4;  // VolShock
+        if (yb <= 1.15 && xc > 1.05 && x < 2.5 && std::abs(z) <= 0.20) return 5;        // Wake
+        if (r <= 1.8 && yb <= 1.3 && std::abs(z) <= 0.5) return 3;             // NearField
+        return 6;                                                               // RestVolume
+      };
+      std::vector<double> rho(nb);
+      for (size_t i = 0; i < nb; ++i)
+        if (!is_wall_base[i]) rho[i] = TensorDetSqrt(ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g));
+      for (size_t wv = 0; wv < nv_w; ++wv) {
+        const auto& sp = specs[frame_base.vertex_spec[wv]];
+        const double h_n = std::clamp(m_post[wv].Sizes()[1], sp.hmin, sp.hmax);
+        rho[wall_to_base_idx[wv]] = m_post[wv].Density() / std::max(h_n, 1e-30);
+      }
+      std::array<double, 7> loc_reg{};
+      for (const auto& t : loc_tets) {
+        double xc = 0, yc = 0, zc = 0;
+        for (int k = 0; k < 4; ++k) {
+          xc += base_pts[t.idx[k]].x; yc += base_pts[t.idx[k]].y; zc += base_pts[t.idx[k]].z;
+        }
+        const int rg = classify_vol(0.25 * xc, 0.25 * yc, 0.25 * zc);
+        loc_reg[rg] += 1.4 * t.vol * 0.25 * (rho[t.idx[0]] + rho[t.idx[1]] + rho[t.idx[2]] + rho[t.idx[3]]);
+      }
+      std::array<double, 7> glob_reg{};
+      for (int rg = 0; rg < 7; ++rg)
+        glob_reg[rg] = (world.size > 1) ? CPassiveComm::Allreduce(loc_reg[rg], CPassiveComm::Op::SUM, world.comm) : loc_reg[rg];
+      if (world.rank == 0) {
+        std::cout << "BL15C_C3_PRED target=" << target_points << " Farfield=" << glob_reg[0]
+                  << " Symmetry=" << glob_reg[1] << " BLTrans=" << glob_reg[2] << " NearField=" << glob_reg[3]
+                  << " VolShock=" << glob_reg[4] << " Wake=" << glob_reg[5] << " RestVol=" << glob_reg[6] << std::endl;
+      }
     }
 
     const char* bl14b_dump = std::getenv("SU2_NATIVE_BL14B_DUMP");

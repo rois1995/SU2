@@ -1447,13 +1447,40 @@ struct RemeshRun {
         }
       }
 
+      // Gather varh0 samples upfront so both ProjectMetricOntoBLFreeBase (C2) and BuildBLWallFrame share them.
+      std::vector<bl::WallH0Sample> pre_h0_samples;
+      if (config.GetAdap_BL_AdaptFirstHeight() && bl_wall_h0_samples) {
+        std::vector<bl::WallH0Sample> loc_s;
+        loc_s.reserve(bl_wall_h0_samples->size());
+        for (const auto& s : *bl_wall_h0_samples) loc_s.push_back({{s[0], s[1], s[2]}, s[3]});
+        if (workers.size > 1) {
+#ifdef HAVE_MPI
+          int loc_bytes = int(loc_s.size() * sizeof(bl::WallH0Sample));
+          std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
+          MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+          int tot_bytes = 0;
+          for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+          pre_h0_samples.resize(size_t(tot_bytes) / sizeof(bl::WallH0Sample));
+          MPI_Allgatherv(loc_s.data(), loc_bytes, MPI_BYTE, pre_h0_samples.data(), counts.data(), displs.data(),
+                         MPI_BYTE, workers.comm);
+#endif
+        } else {
+          pre_h0_samples.swap(loc_s);
+        }
+      }
+
       // BL-15b: pass nominal target complexity directly to the coherent post-gradation global normalizer (no 0.70 factor).
-      const double target_pts = SU2_TYPE::GetValue(config.GetAdap_Complexity());
+      double target_pts = SU2_TYPE::GetValue(config.GetAdap_Complexity());
+      if (const char* tov = std::getenv("SU2_NATIVE_BL15B_TARGET_OVERRIDE")) {
+        const double v = std::atof(tov);
+        if (v > 0.0) target_pts = v;
+      }
       if (have_base) {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, working, base.working, *base.reference, marker_to_spec, specs,
             target_pts, control.surface_tolerance,
-            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()));
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()),
+            pre_h0_samples.empty() ? nullptr : &pre_h0_samples);
         if (!proj.valid) {
           trial.detail = "Mode S BL Strip & Re-extrude metric projection failed: " + proj.reason;
           return false;
@@ -1497,7 +1524,8 @@ struct RemeshRun {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, donor_copy, working, *preparation.pending->state.original, marker_to_spec, specs,
             target_pts, control.surface_tolerance,
-            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()));
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()),
+            pre_h0_samples.empty() ? nullptr : &pre_h0_samples);
         Owned().swap(donor_copy);
         ReleaseFreedHeap();
         if (!proj.valid) {
@@ -2061,6 +2089,78 @@ struct RemeshRun {
       }
     }
 
+    if (std::getenv("SU2_NATIVE_BL15C_DIAG")) {
+      // C3 (realized): deduplicated global non-BL outer volume vertex counts across the exact same 7 spatial regions.
+      std::unordered_set<Id> bl_vids;
+      for (const auto& [cid, row] : working) {
+        if (!protection.IsProtectedCell(cid)) continue;
+        for (unsigned k = 0; k < 4; ++k) bl_vids.insert(row.cell.v[k].id);
+      }
+      // Note: outer_skin vertices sit on both BL and outer cells; exclude all BL-cell vertices so BL + Outer = Total.
+      struct VRec { uint64_t id; int32_t reg; int32_t prov; };
+      auto classify_vol = [](double x, double y, double z) -> int32_t {
+        const double r = std::sqrt(x * x + y * y + z * z);
+        if (r > 3.0) return 0;
+        if (y < 0.002) return 1;
+        const double yb = y / 1.1963;
+        const double c = 0.8059 + (0.4510 - 0.8059) * std::clamp(yb, 0.0, 1.0);
+        const double x_le = y * 0.5773502691896257;
+        const double xc = (x - x_le) / std::max(c, 1e-12);
+        const bool in_wing_xy = (yb <= 1.04 && xc >= -0.05 && xc <= 1.05);
+        if (in_wing_xy && std::abs(z) <= 0.06) return 2;
+        if (yb <= 1.05 && z > 0.06 && z <= 0.45 && xc >= 0.05 && xc <= 0.80) return 4;
+        if (yb <= 1.15 && xc > 1.05 && x < 2.5 && std::abs(z) <= 0.20) return 5;
+        if (r <= 1.8 && yb <= 1.3 && std::abs(z) <= 0.5) return 3;
+        return 6;
+      };
+      std::unordered_map<Id, VRec> loc_outer;
+      for (const auto& [cid, row] : working) {
+        if (protection.IsProtectedCell(cid)) continue;
+        for (unsigned k = 0; k < 4; ++k) {
+          const auto& pt = row.cell.v[k];
+          if (bl_vids.count(pt.id)) continue;
+          if (!loc_outer.count(pt.id))
+            loc_outer.emplace(pt.id, VRec{uint64_t(pt.id), classify_vol(pt.p.x, pt.p.y, pt.p.z), 0});
+        }
+      }
+      // Also gather all BL vertex IDs across ranks so rank-border outer-skin vertices are cleanly excluded everywhere!
+      std::vector<uint64_t> loc_bl_ids(bl_vids.begin(), bl_vids.end());
+      std::vector<VRec> loc_vec;
+      loc_vec.reserve(loc_outer.size());
+      for (const auto& [id, rec] : loc_outer) loc_vec.push_back(rec);
+#ifdef HAVE_MPI
+      int nb_loc = int(loc_bl_ids.size());
+      std::vector<int> bcnt(workers.size, 0), bdisp(workers.size, 0);
+      MPI_Gather(&nb_loc, 1, MPI_INT, bcnt.data(), 1, MPI_INT, 0, workers.comm);
+      int btot = 0;
+      if (workers.rank == 0) for (int r = 0; r < workers.size; ++r) { bdisp[r] = btot; btot += bcnt[r]; }
+      std::vector<uint64_t> all_bl_ids(workers.rank == 0 ? size_t(btot) : 0);
+      MPI_Gatherv(loc_bl_ids.data(), nb_loc, MPI_UINT64_T, all_bl_ids.data(), bcnt.data(), bdisp.data(),
+                  MPI_UINT64_T, 0, workers.comm);
+
+      int no_loc = int(loc_vec.size() * sizeof(VRec));
+      std::vector<int> ocnt(workers.size, 0), odisp(workers.size, 0);
+      MPI_Gather(&no_loc, 1, MPI_INT, ocnt.data(), 1, MPI_INT, 0, workers.comm);
+      int otot = 0;
+      if (workers.rank == 0) for (int r = 0; r < workers.size; ++r) { odisp[r] = otot; otot += ocnt[r]; }
+      std::vector<VRec> all_outer(workers.rank == 0 ? size_t(otot) / sizeof(VRec) : 0);
+      MPI_Gatherv(loc_vec.data(), no_loc, MPI_BYTE, all_outer.data(), ocnt.data(), odisp.data(),
+                  MPI_BYTE, 0, workers.comm);
+      if (workers.rank == 0) {
+        std::unordered_set<uint64_t> glob_bl(all_bl_ids.begin(), all_bl_ids.end());
+        std::unordered_set<uint64_t> seen_out;
+        std::array<size_t, 7> cnt_reg{};
+        for (const auto& rec : all_outer) {
+          if (glob_bl.count(rec.id)) continue;
+          if (seen_out.insert(rec.id).second) ++cnt_reg[rec.reg];
+        }
+        std::cout << "BL15C_C3_REAL glob_bl=" << glob_bl.size() << " glob_outer=" << seen_out.size()
+                  << " Farfield=" << cnt_reg[0] << " Symmetry=" << cnt_reg[1] << " BLTrans=" << cnt_reg[2]
+                  << " NearField=" << cnt_reg[3] << " VolShock=" << cnt_reg[4] << " Wake=" << cnt_reg[5]
+                  << " RestVol=" << cnt_reg[6] << std::endl;
+      }
+#endif
+    }
     const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol, &frame);
     if (workers.rank == 0) {
       double h0_min_loc = 1e30, h0_max_loc = 0.0;
