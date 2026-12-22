@@ -1410,10 +1410,6 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
         if (!BuildLayerTriangleTets(bot, top, act, tmp, cnt)) {
           for (int k = 0; k < 3; ++k) {
             if (step_active[t[k]]) {
-              if (cad2_on && layer == 1 && cad2_l1_stop_reason[t[k]] == 0) {
-                cad2_l1_stop_reason[t[k]] = 3;
-                cad2_l1_stop_retry[t[k]] = retry;
-              }
               step_active[t[k]] = 0;
               res.vertex_stopped[t[k]] = 1;
               ++res.stopped_by_validity;
@@ -2141,8 +2137,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                 cad2_l1_stop_retry[wv] = retry;
                 if (cad2_l1_stop_detail[wv].empty()) {
                   std::ostringstream ds;
-                  ds << "vol_tet_cid=" << vc.cid << " ids=[" << local_ids[vc.pts[0]] << "," << local_ids[vc.pts[1]]
-                     << "," << local_ids[vc.pts[2]] << "," << local_ids[vc.pts[3]] << "]"
+                  ds << "vol_tet_cid=" << vc.cid << " ids=[" << local_pids[vc.pts[0]] << "," << local_pids[vc.pts[1]]
+                     << "," << local_pids[vc.pts[2]] << "," << local_pids[vc.pts[3]] << "]"
                      << " pre_vol_pos=" << IsPositiveTet(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]], cur_pos[vc.pts[2]], cur_pos[vc.pts[3]])
                      << " du_norms=[" << Norm(du[vc.pts[0]]) << "," << Norm(du[vc.pts[1]]) << ","
                      << Norm(du[vc.pts[2]]) << "," << Norm(du[vc.pts[3]]) << "]";
