@@ -2588,10 +2588,24 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
       if (std::abs(ratio - 1.0) <= tolerance && IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)) ++local_pass;
       else {
         if (local_fail < 8) {
+          const Vec3 fn = (area2 > 1e-30) ? Scale(cr, 1.0 / area2) : Vec3{0, 0, 0};
+          const double d_a = Norm(Sub(apex, a)), d_b = Norm(Sub(apex, b)), d_c = Norm(Sub(apex, c));
+          const bool apex_wall = protection.wall_vertices.count(v[f].id) > 0;
           std::cout << "NATIVE3D_BL_H9_FAIL rank=" << world.rank << " tri=" << ti << " ratio=" << ratio
                     << " h_actual=" << h_actual << " h0=" << h0
                     << " pos=" << IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)
-                    << " xyz=" << ((a.x + b.x + c.x) / 3.0) << "," << ((a.y + b.y + c.y) / 3.0) << ","
+                    << " apex_wall=" << apex_wall << " apex_id=" << v[f].id
+                    << " min_d=" << std::min({d_a, d_b, d_c});
+          if (frame && frame->miter_scale.size() == wall.coords.size()) {
+            std::cout << " miter=[" << frame->miter_scale[wt[0]] << "," << frame->miter_scale[wt[1]] << ","
+                      << frame->miter_scale[wt[2]] << "]"
+                      << " t_loc=[" << frame->t_loc[wt[0]] << "," << frame->t_loc[wt[1]] << ","
+                      << frame->t_loc[wt[2]] << "]"
+                      << " cos=[" << std::abs(Dot(frame->growth_dir[wt[0]], fn)) << ","
+                      << std::abs(Dot(frame->growth_dir[wt[1]], fn)) << ","
+                      << std::abs(Dot(frame->growth_dir[wt[2]], fn)) << "]";
+          }
+          std::cout << " xyz=" << ((a.x + b.x + c.x) / 3.0) << "," << ((a.y + b.y + c.y) / 3.0) << ","
                     << ((a.z + b.z + c.z) / 3.0) << std::endl;
         }
         ++local_fail;
@@ -3594,105 +3608,188 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       }
     }
 
-    // Bounding box of wall_base expanded by col_outer_max for fast donor vertex culling.
-    Point wlo = wall_base.coords[0], whi = wlo;
-    for (const auto& p : wall_base.coords) {
-      wlo.x = std::min(wlo.x, p.x); wlo.y = std::min(wlo.y, p.y); wlo.z = std::min(wlo.z, p.z);
-      whi.x = std::max(whi.x, p.x); whi.y = std::max(whi.y, p.y); whi.z = std::max(whi.z, p.z);
-    }
-    wlo.x -= col_outer_max; wlo.y -= col_outer_max; wlo.z -= col_outer_max;
-    whi.x += col_outer_max; whi.y += col_outer_max; whi.z += col_outer_max;
+    // BL-14a: Exact P1 barycentric (SPD-preserving) interpolation of the donor 3D CFD metric at the geometric
+    // BL outer edge x_T(v) = x_wall(v) + t_loc(v) * growth_dir(v), replacing the Intersect2D column envelope
+    // over [0.6*T, 1.5*T]. For unit tests (target_points <= 0), keep the legacy [0, T] column projection.
+    const bool bl13b = (std::getenv("SU2_NATIVE_BL13_DIAG") != nullptr);
+    wall_m2d.assign(nv_w, {0.0, 0.0, 0.0});
+    std::vector<uint8_t> has_val(nv_w, 0);
 
-    // Project donor vertices onto wall_base's 2D tangent plane:
-    // For production runs (target_points > 0), sample the outer BL / inviscid edge band d in [0.60*T, 1.50*T]
-    // and take Intersect2D strictly among outer samples (followed by a 2nd-largest-neighbor spike filter).
-    std::unordered_set<Id> visited_donor_v;
-    visited_donor_v.reserve(donor_working.size());
-    uint64_t loc_col_hits = 0;
-    for (const auto& [cid, row] : donor_working) {
-      for (unsigned k = 0; k < 4; ++k) {
-        const auto& nd = row.cell.v[k];
-        if (nd.p.x < wlo.x || nd.p.x > whi.x || nd.p.y < wlo.y || nd.p.y > whi.y ||
-            nd.p.z < wlo.z || nd.p.z > whi.z) continue;
-        if (!visited_donor_v.insert(nd.id).second) continue;
+    if (use_outer_only) {
+      std::vector<Point> wall_t_pts(nv_w);
+      for (size_t wv = 0; wv < nv_w; ++wv) {
+        wall_t_pts[wv] = Add(wall_base.coords[wv], Scale(frame_base.growth_dir[wv], frame_base.t_loc[wv]));
+      }
+      PointBVH wall_t_bvh;
+      wall_t_bvh.Build(wall_t_pts);
 
-        double best_d2 = col_outer_max * col_outer_max;
-        uint32_t best_wv = UINT32_MAX;
-        wall_grid.QueryBox(nd.p, col_outer_max, [&](uint32_t ti) {
-          const auto& t = wall_base.triangles[ti];
-          int corner = 0;
-          const double d2 = PointTriangleDistSq(nd.p, wall_base.coords[t[0]], wall_base.coords[t[1]],
-                                                wall_base.coords[t[2]], corner);
-          if (d2 <= best_d2) {
-            best_d2 = d2;
-            best_wv = t[corner];
+      std::vector<uint64_t> loc_tcid(nv_w, UINT64_MAX);
+      std::vector<Tensor> loc_tsens(nv_w, Tensor{1.0, 0.0, 0.0, 1.0, 0.0, 1.0});
+      std::vector<uint8_t> loc_texact(nv_w, 0);
+
+      for (const auto& [cid, row] : donor_working) {
+        const auto& v = row.cell.v;
+        Point lo = v[0].p, hi = v[0].p;
+        for (unsigned k = 1; k < 4; ++k) {
+          lo.x = std::min(lo.x, v[k].p.x); lo.y = std::min(lo.y, v[k].p.y); lo.z = std::min(lo.z, v[k].p.z);
+          hi.x = std::max(hi.x, v[k].p.x); hi.y = std::max(hi.y, v[k].p.y); hi.z = std::max(hi.z, v[k].p.z);
+        }
+        const double pad = 1e-8 * std::max({1.0, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+        lo.x -= pad; lo.y -= pad; lo.z -= pad;
+        hi.x += pad; hi.y += pad; hi.z += pad;
+        wall_t_bvh.QueryBox(lo, hi, [&](uint32_t wv) {
+          double w[4];
+          if (!BarycentricInTet(wall_t_pts[wv], v[0].p, v[1].p, v[2].p, v[3].p, w, 1e-5)) return;
+          if (!loc_texact[wv] || uint64_t(cid) < loc_tcid[wv]) {
+            double wsum = 0.0;
+            for (int k = 0; k < 4; ++k) { w[k] = std::max(0.0, w[k]); wsum += w[k]; }
+            const double inv_w = (wsum > 1e-30) ? (1.0 / wsum) : 0.25;
+            Tensor interp{0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            for (int k = 0; k < 4; ++k) {
+              const double wk = (wsum > 1e-30) ? (w[k] * inv_w) : 0.25;
+              interp.xx += wk * row.sensor[k].xx;
+              interp.xy += wk * row.sensor[k].xy;
+              interp.xz += wk * row.sensor[k].xz;
+              interp.yy += wk * row.sensor[k].yy;
+              interp.yz += wk * row.sensor[k].yz;
+              interp.zz += wk * row.sensor[k].zz;
+            }
+            loc_texact[wv] = 1;
+            loc_tcid[wv] = uint64_t(cid);
+            loc_tsens[wv] = interp;
           }
         });
-        if (best_wv == UINT32_MAX) continue;
-        const auto& sp = specs[frame_base.vertex_spec[best_wv]];
-        const double d = std::sqrt(best_d2);
-        const double d_lo = use_outer_only ? (0.60 * sp.thickness) : 0.0;
-        const double d_hi = use_outer_only ? (1.50 * sp.thickness) : (sp.thickness * (1.0 + 1e-9));
-        if (d < d_lo || d > d_hi) continue;
-        const Vec3 rel = Sub(nd.p, wall_base.coords[best_wv]);
-        if (Dot(rel, frame_base.normal[best_wv]) < -0.5 * sp.h0 && d > 2.0 * sp.h0) continue;
-        ++loc_col_hits;
-
-        const double hmin_eff = use_outer_only ? std::max(sp.hmin, hmin_g) : sp.hmin;
-        const Tensor clean = StripNormalEigenvalue(row.sensor[k], frame_base.normal[best_wv], hmin_eff, sp.hmax);
-        const TangentMetric2D m2 = RestrictToTangent(clean, frame_base.tangent1[best_wv],
-                                                     frame_base.tangent2[best_wv], hmin_eff, sp.hmax);
-        if (!loc_wall_hit[best_wv]) {
-          loc_wall_m[best_wv] = m2;
-          loc_wall_hit[best_wv] = 1;
-        } else {
-          loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2);
-        }
       }
-    }
 
-    // Merge 2x2 tangential metrics across all ranks deterministically via Intersect2D (only over ranks with hits).
-    wall_m2d.resize(nv_w, {0.0, 0.0, 0.0});
-    std::vector<uint8_t> has_val(nv_w, 0);
-    if (world.size > 1) {
+      // Deterministic MPI rank-consensus (smallest donor cid wins) -> bit-identical across any rank count.
+      std::vector<Tensor> glob_tsens(nv_w);
+      if (world.size > 1) {
 #ifdef HAVE_MPI
-      res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
-      std::vector<double> send_buf(nv_w * 4);
-      for (size_t v = 0; v < nv_w; ++v) {
-        send_buf[4 * v + 0] = loc_wall_m[v].m00;
-        send_buf[4 * v + 1] = loc_wall_m[v].m01;
-        send_buf[4 * v + 2] = loc_wall_m[v].m11;
-        send_buf[4 * v + 3] = double(loc_wall_hit[v]);
-      }
-      std::vector<double> recv_buf(nv_w * 4 * size_t(world.size));
-      SU2_MPI::Allgather(send_buf.data(), int(send_buf.size()), MPI_DOUBLE,
-                         recv_buf.data(), int(send_buf.size()), MPI_DOUBLE, world.comm);
-      std::vector<TangentMetric2D> rlist;
-      rlist.reserve(size_t(world.size));
-      for (size_t v = 0; v < nv_w; ++v) {
-        rlist.clear();
-        for (int r = 0; r < world.size; ++r) {
-          const size_t off = (size_t(r) * nv_w + v) * 4;
-          if (recv_buf[off + 3] > 0.5) rlist.push_back({recv_buf[off], recv_buf[off + 1], recv_buf[off + 2]});
+        std::vector<uint64_t> all_tcid(nv_w * size_t(world.size), UINT64_MAX);
+        MPI_Allgather(loc_tcid.data(), int(nv_w), MPI_UINT64_T, all_tcid.data(), int(nv_w), MPI_UINT64_T, world.comm);
+        struct PackedWallT { uint32_t wv; double s[6]; };
+        std::vector<PackedWallT> send_t;
+        send_t.reserve(nv_w / size_t(world.size) + 64);
+        for (size_t wv = 0; wv < nv_w; ++wv) {
+          int win_r = -1;
+          uint64_t best_c = UINT64_MAX;
+          for (int r = 0; r < world.size; ++r) {
+            const uint64_t c = all_tcid[size_t(r) * nv_w + wv];
+            if (c < best_c) { best_c = c; win_r = r; }
+          }
+          if (win_r >= 0) {
+            has_val[wv] = 1;
+            if (win_r == world.rank) {
+              const auto& t = loc_tsens[wv];
+              send_t.push_back({uint32_t(wv), {t.xx, t.xy, t.xz, t.yy, t.yz, t.zz}});
+            }
+          }
         }
-        if (rlist.empty()) continue;
-        std::sort(rlist.begin(), rlist.end(), [](const TangentMetric2D& a, const TangentMetric2D& b) {
-          return std::make_tuple(a.Density(), a.m00, a.m11, a.m01) >
-                 std::make_tuple(b.Density(), b.m00, b.m11, b.m01);
-        });
-        TangentMetric2D merged = rlist[0];
-        for (size_t r = 1; r < rlist.size(); ++r) merged = Intersect2D(merged, rlist[r]);
-        wall_m2d[v] = merged;
-        has_val[v] = 1;
-      }
+        int loc_bytes = int(send_t.size() * sizeof(PackedWallT));
+        std::vector<int> counts(world.size, 0), displs(world.size, 0);
+        MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, world.comm);
+        int tot_bytes = 0;
+        for (int r = 0; r < world.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
+        std::vector<PackedWallT> all_t(size_t(tot_bytes) / sizeof(PackedWallT));
+        MPI_Allgatherv(send_t.data(), loc_bytes, MPI_BYTE, all_t.data(), counts.data(), displs.data(),
+                       MPI_BYTE, world.comm);
+        for (const auto& pt : all_t) {
+          glob_tsens[pt.wv] = {pt.s[0], pt.s[1], pt.s[2], pt.s[3], pt.s[4], pt.s[5]};
+        }
 #endif
-    } else {
-      res.column_hits = size_t(loc_col_hits);
-      for (size_t v = 0; v < nv_w; ++v) {
-        if (loc_wall_hit[v]) {
-          wall_m2d[v] = loc_wall_m[v];
-          has_val[v] = 1;
+      } else {
+        for (size_t wv = 0; wv < nv_w; ++wv) {
+          if (loc_texact[wv]) { has_val[wv] = 1; glob_tsens[wv] = loc_tsens[wv]; }
         }
+      }
+
+      size_t exact_t_hits = 0;
+      for (size_t wv = 0; wv < nv_w; ++wv) {
+        if (!has_val[wv]) continue;
+        ++exact_t_hits;
+        const auto& sp = specs[frame_base.vertex_spec[wv]];
+        const double hmin_eff = std::max(sp.hmin, hmin_g);
+        const Tensor clean = StripNormalEigenvalue(glob_tsens[wv], frame_base.normal[wv], hmin_eff, sp.hmax);
+        wall_m2d[wv] = RestrictToTangent(clean, frame_base.tangent1[wv], frame_base.tangent2[wv], hmin_eff, sp.hmax);
+      }
+      res.column_hits = exact_t_hits;
+    } else {
+      // Legacy [0, T] column projection for unit tests (target_points <= 0).
+      Point wlo = wall_base.coords[0], whi = wlo;
+      for (const auto& p : wall_base.coords) {
+        wlo.x = std::min(wlo.x, p.x); wlo.y = std::min(wlo.y, p.y); wlo.z = std::min(wlo.z, p.z);
+        whi.x = std::max(whi.x, p.x); whi.y = std::max(whi.y, p.y); whi.z = std::max(whi.z, p.z);
+      }
+      wlo.x -= col_outer_max; wlo.y -= col_outer_max; wlo.z -= col_outer_max;
+      whi.x += col_outer_max; whi.y += col_outer_max; whi.z += col_outer_max;
+
+      std::unordered_set<Id> visited_donor_v;
+      visited_donor_v.reserve(donor_working.size());
+      uint64_t loc_col_hits = 0;
+      for (const auto& [cid, row] : donor_working) {
+        for (unsigned k = 0; k < 4; ++k) {
+          const auto& nd = row.cell.v[k];
+          if (nd.p.x < wlo.x || nd.p.x > whi.x || nd.p.y < wlo.y || nd.p.y > whi.y ||
+              nd.p.z < wlo.z || nd.p.z > whi.z) continue;
+          if (!visited_donor_v.insert(nd.id).second) continue;
+
+          double best_d2 = col_outer_max * col_outer_max;
+          uint32_t best_wv = UINT32_MAX;
+          wall_grid.QueryBox(nd.p, col_outer_max, [&](uint32_t ti) {
+            const auto& t = wall_base.triangles[ti];
+            int corner = 0;
+            const double d2 = PointTriangleDistSq(nd.p, wall_base.coords[t[0]], wall_base.coords[t[1]],
+                                                  wall_base.coords[t[2]], corner);
+            if (d2 <= best_d2) { best_d2 = d2; best_wv = t[corner]; }
+          });
+          if (best_wv == UINT32_MAX) continue;
+          const auto& sp = specs[frame_base.vertex_spec[best_wv]];
+          const double d = std::sqrt(best_d2);
+          if (d > sp.thickness * (1.0 + 1e-9)) continue;
+          const Vec3 rel = Sub(nd.p, wall_base.coords[best_wv]);
+          if (Dot(rel, frame_base.normal[best_wv]) < -0.5 * sp.h0 && d > 2.0 * sp.h0) continue;
+          ++loc_col_hits;
+
+          const Tensor clean = StripNormalEigenvalue(row.sensor[k], frame_base.normal[best_wv], sp.hmin, sp.hmax);
+          const TangentMetric2D m2 = RestrictToTangent(clean, frame_base.tangent1[best_wv],
+                                                       frame_base.tangent2[best_wv], sp.hmin, sp.hmax);
+          if (!loc_wall_hit[best_wv]) { loc_wall_m[best_wv] = m2; loc_wall_hit[best_wv] = 1; }
+          else { loc_wall_m[best_wv] = Intersect2D(loc_wall_m[best_wv], m2); }
+        }
+      }
+      if (world.size > 1) {
+#ifdef HAVE_MPI
+        res.column_hits = size_t(CPassiveComm::Allreduce(loc_col_hits, CPassiveComm::Op::SUM, world.comm));
+        std::vector<double> send_buf(nv_w * 4);
+        for (size_t v = 0; v < nv_w; ++v) {
+          send_buf[4 * v + 0] = loc_wall_m[v].m00; send_buf[4 * v + 1] = loc_wall_m[v].m01;
+          send_buf[4 * v + 2] = loc_wall_m[v].m11; send_buf[4 * v + 3] = double(loc_wall_hit[v]);
+        }
+        std::vector<double> recv_buf(nv_w * 4 * size_t(world.size));
+        SU2_MPI::Allgather(send_buf.data(), int(send_buf.size()), MPI_DOUBLE,
+                           recv_buf.data(), int(send_buf.size()), MPI_DOUBLE, world.comm);
+        std::vector<TangentMetric2D> rlist;
+        rlist.reserve(size_t(world.size));
+        for (size_t v = 0; v < nv_w; ++v) {
+          rlist.clear();
+          for (int r = 0; r < world.size; ++r) {
+            const size_t off = (size_t(r) * nv_w + v) * 4;
+            if (recv_buf[off + 3] > 0.5) rlist.push_back({recv_buf[off], recv_buf[off + 1], recv_buf[off + 2]});
+          }
+          if (rlist.empty()) continue;
+          std::sort(rlist.begin(), rlist.end(), [](const TangentMetric2D& a, const TangentMetric2D& b) {
+            return std::make_tuple(a.Density(), a.m00, a.m11, a.m01) >
+                   std::make_tuple(b.Density(), b.m00, b.m11, b.m01);
+          });
+          TangentMetric2D merged = rlist[0];
+          for (size_t r = 1; r < rlist.size(); ++r) merged = Intersect2D(merged, rlist[r]);
+          wall_m2d[v] = merged; has_val[v] = 1;
+        }
+#endif
+      } else {
+        res.column_hits = size_t(loc_col_hits);
+        for (size_t v = 0; v < nv_w; ++v)
+          if (loc_wall_hit[v]) { wall_m2d[v] = loc_wall_m[v]; has_val[v] = 1; }
       }
     }
 
@@ -4059,13 +4156,154 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
     alpha_wall = alpha;
     alpha_outer = alpha;
 
+    // Exact bisection outer_14 BEFORE scaling glob_sens (fixes double-scaling bug in predicted_outer!).
+    const double outer_14_bisection = 1.4 * eval_outer_unified(alpha, include_geom_in_solve);
+
+    if (bl13b && world.rank == 0 && !wall_base.Empty()) {
+      const double inv_s3_2 = 2.0 / std::sqrt(3.0);
+      double tot_a = 0.0;
+      std::vector<double> va(nv_w, 0.0);
+      for (const auto& t : wall_base.triangles) {
+        const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                             Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+        tot_a += area;
+        for (int k = 0; k < 3; ++k) va[t[k]] += area / 3.0;
+      }
+      auto wp_pair = [&](std::vector<std::pair<double,double>>& arr, double q) {
+        std::sort(arr.begin(), arr.end());
+        double acc = 0.0, tgt = q * tot_a;
+        for (const auto& [val, w] : arr) { acc += w; if (acc >= tgt) return val; }
+        return arr.back().first;
+      };
+      std::vector<TangentMetric2D> m_comp_pre(nv_w), m_comp_eucl(nv_w), m_comp_mlen(nv_w);
+      for (size_t v = 0; v < nv_w; ++v) m_comp_pre[v] = combine_wall_2d(v, alpha);
+      m_comp_eucl = m_comp_pre;
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_comp_eucl);
+      m_comp_mlen = m_comp_pre;
+      std::vector<std::vector<std::pair<uint32_t, Vec3>>> adj_e(nv_w);
+      for (const auto& t : wall_base.triangles)
+        for (int k = 0; k < 3; ++k) {
+          const uint32_t u = t[k], v = t[(k+1)%3];
+          adj_e[u].push_back({v, Sub(wall_base.coords[v], wall_base.coords[u])});
+          adj_e[v].push_back({u, Sub(wall_base.coords[u], wall_base.coords[v])});
+        }
+      for (int it = 0; it < 16; ++it) {
+        bool ch = false;
+        for (uint32_t u = 0; u < nv_w; ++u) {
+          const auto& sp = specs[frame_base.vertex_spec[u]];
+          const double beta = std::log(std::max(1.01, sp.hgrad));
+          const double lmin = 1.0 / (sp.hmax * sp.hmax), lmax = 1.0 / (sp.hmin * sp.hmin);
+          const auto& mu = m_comp_mlen[u];
+          const double tr = 0.5*(mu.m00+mu.m11), df = 0.5*(mu.m00-mu.m11), rad = std::hypot(df, mu.m01);
+          const double l1 = std::clamp(tr+rad, lmin, lmax), l2 = std::clamp(tr-rad, lmin, lmax);
+          const double ang = (rad > 1e-30) ? 0.5*std::atan2(mu.m01, df) : 0.0;
+          const double c = std::cos(ang), s = std::sin(ang);
+          const Vec3 d1 = Add(Scale(frame_base.tangent1[u], c), Scale(frame_base.tangent2[u], s));
+          const Vec3 d2 = Add(Scale(frame_base.tangent1[u], -s), Scale(frame_base.tangent2[u], c));
+          for (const auto& [v, evec] : adj_e[u]) {
+            const double du1 = Dot(evec, frame_base.tangent1[u]), du2 = Dot(evec, frame_base.tangent2[u]);
+            const double lm = std::sqrt(std::max(mu.m00*du1*du1 + 2*mu.m01*du1*du2 + mu.m11*du2*du2, 0.0));
+            const double inv_e2 = 1.0 / ((1.0 + beta * lm) * (1.0 + beta * lm));
+            const double l1g = std::clamp(l1 * inv_e2, lmin, lmax), l2g = std::clamp(l2 * inv_e2, lmin, lmax);
+            const double p11 = Dot(d1, frame_base.tangent1[v]), p12 = Dot(d1, frame_base.tangent2[v]);
+            const double p21 = Dot(d2, frame_base.tangent1[v]), p22 = Dot(d2, frame_base.tangent2[v]);
+            const TangentMetric2D prop{std::clamp(l1g*p11*p11 + l2g*p21*p21, lmin, lmax),
+                                       l1g*p11*p12 + l2g*p21*p22,
+                                       std::clamp(l1g*p12*p12 + l2g*p22*p22, lmin, lmax)};
+            const auto nxt = Intersect2D(m_comp_mlen[v], prop);
+            if (nxt.Density() > m_comp_mlen[v].Density() * (1.0 + 1e-4)) { m_comp_mlen[v] = nxt; ch = true; }
+          }
+        }
+        if (!ch) break;
+      }
+      auto rep_grad = [&](const char* tag, const std::vector<TangentMetric2D>& mets) {
+        double cs = 0, cb125 = 0, cb100 = 0;
+        std::vector<std::pair<double,double>> ars;
+        for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+          const auto& t = wall_base.triangles[ti];
+          const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                               Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+          const double r = (mets[t[0]].Density() + mets[t[1]].Density() + mets[t[2]].Density()) / 3.0;
+          const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+          cs += inv_s3_2 * area * r; cb125 += inv_s3_2 * area * r * (1.0 + 1.25 * rw); cb100 += inv_s3_2 * area * r * (1.0 + rw);
+        }
+        for (size_t v = 0; v < nv_w; ++v) {
+          const auto sz = mets[v].Sizes();
+          ars.push_back({sz[1] / std::max(sz[0], 1e-30), va[v]});
+        }
+        std::cout << "BL14A_GRAD tag=" << tag << " surf_v=" << cs << " bl_125=" << cb125 << " bl_100=" << cb100
+                  << " ar_a_p10/p50/p90=" << wp_pair(ars, 0.1) << "/" << wp_pair(ars, 0.5) << "/" << wp_pair(ars, 0.9) << std::endl;
+      };
+      rep_grad("composed_eucl_grad", m_comp_eucl);
+      rep_grad("composed_mlen_grad", m_comp_mlen);
+      std::cout << "BL14A_BISECT p1_hits=" << res.column_hits << "/" << nv_w
+                << " target=" << target_points << " alpha=" << alpha
+                << " bl_pre=" << eval_bl_clamped(alpha, include_geom_in_solve)
+                << " outer_14_true=" << outer_14_bisection
+                << " outer_share_pct=" << (100.0 * outer_14_bisection / std::max(target_points, 1.0))
+                << " ratio_bl_outer=" << (eval_bl_clamped(alpha, include_geom_in_solve) / std::max(outer_14_bisection, 1e-9))
+                << std::endl;
+    }
+
     if (!wall_base.Empty()) lift_wall_2d(alpha);
     for (size_t i = 0; i < nb; ++i) {
       if (is_wall_base[i]) continue;
       glob_sens[i] = ScaleAndClampTensor(glob_sens[i], alpha, hmin_g, hmax_g);
     }
     predicted_bl = eval_bl_clamped(alpha, /*include_geom=*/true);
-    predicted_outer = 1.4 * eval_outer_clamped(alpha, alpha);
+    predicted_outer = outer_14_bisection;
+    if (world.rank == 0 && std::getenv("SU2_NATIVE_BL13_DIAG") && !wall_base.Empty()) {
+      auto diag_2d = [&](const char* tag, const std::vector<TangentMetric2D>& mets) {
+        const double inv_s3_2 = 2.0 / std::sqrt(3.0);
+        double c_surf = 0.0, c_bl125 = 0.0, c_bl100 = 0.0, tot_a = 0.0;
+        std::vector<std::pair<double, double>> ar_a;
+        ar_a.reserve(nv_w);
+        std::vector<double> va(nv_w, 0.0);
+        for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
+          const auto& t = wall_base.triangles[ti];
+          const double area = 0.5 * Norm(Cross(Sub(wall_base.coords[t[1]], wall_base.coords[t[0]]),
+                                               Sub(wall_base.coords[t[2]], wall_base.coords[t[0]])));
+          tot_a += area;
+          for (int k = 0; k < 3; ++k) va[t[k]] += area / 3.0;
+          const double r = (mets[t[0]].Density() + mets[t[1]].Density() + mets[t[2]].Density()) / 3.0;
+          const double rw = (frame_base.rows[t[0]] + frame_base.rows[t[1]] + frame_base.rows[t[2]]) / 3.0;
+          c_surf += inv_s3_2 * area * r;
+          c_bl125 += inv_s3_2 * area * r * (1.0 + 1.25 * rw);
+          c_bl100 += inv_s3_2 * area * r * (1.0 + rw);
+        }
+        for (size_t v = 0; v < nv_w; ++v) {
+          const auto sz = mets[v].Sizes();
+          ar_a.push_back({sz[1] / std::max(sz[0], 1e-30), va[v]});
+        }
+        std::sort(ar_a.begin(), ar_a.end());
+        auto wp = [&](double q) {
+          double acc = 0.0, tgt = q * tot_a;
+          for (const auto& [val, w] : ar_a) { acc += w; if (acc >= tgt) return val; }
+          return ar_a.back().first;
+        };
+        std::cout << "BL13_DIAG stage=" << tag << " surf_v=" << c_surf << " bl_125=" << c_bl125
+                  << " bl_100=" << c_bl100 << " ar_a_p10=" << wp(0.10) << " ar_a_p50=" << wp(0.50)
+                  << " ar_a_p90=" << wp(0.90) << std::endl;
+      };
+      std::vector<TangentMetric2D> m_geom_only(nv_w), m_flow_only(nv_w), m_comp_pre(nv_w), m_comp_post(nv_w);
+      for (size_t v = 0; v < nv_w; ++v) {
+        const auto& sp = specs[frame_base.vertex_spec[v]];
+        m_geom_only[v] = has_geom_m2d[v] ? cap_2d(geom_m2d[v], sp) : cap_2d({0.0, 0.0, 0.0}, sp);
+        m_flow_only[v] = cap_2d({wall_m2d[v].m00 * alpha, wall_m2d[v].m01 * alpha, wall_m2d[v].m11 * alpha}, sp);
+        m_comp_pre[v] = combine_wall_2d(v, alpha);
+      }
+      m_comp_post = m_comp_pre;
+      GradateSurfaceMetrics(wall_base, frame_base, specs, m_comp_post);
+      std::cout << "BL13_NORM target=" << target_points << " alpha=" << alpha
+                << " c_min_geom_bl125=" << geom_bl_floor << " bl_flow_only=" << eval_bl_clamped(alpha, false)
+                << " bl_comp_pre=" << predicted_bl << " outer_14=" << predicted_outer
+                << " outer_10=" << (predicted_outer / 1.4) << " include_geom=" << int(include_geom_in_solve)
+                << std::endl;
+      diag_2d("geom_only_pregrad", m_geom_only);
+      diag_2d("flow_only_alpha", m_flow_only);
+      diag_2d("composed_pregrad", m_comp_pre);
+      diag_2d("composed_postgrad", m_comp_post);
+    }
   } else {
     if (!wall_base.Empty()) lift_wall_2d(1.0);
     predicted_bl = eval_bl_clamped(1.0);
