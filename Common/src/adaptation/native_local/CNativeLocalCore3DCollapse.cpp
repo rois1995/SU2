@@ -347,33 +347,19 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
     if (!(SmallestAltitude(points_[face[0]].node.p, points_[face[1]].node.p, points_[face[2]].node.p) >= limit))
       return refused(Reason::Near);
   }
-  // BL-5b opt-in 2D surface-triangle angle & valence guard (OFF by default: surface_collapse_min_cos = -2.0).
+  // BL-14d: metric-space 2D surface-triangle angle & valence guard (OFF by default: surface_collapse_min_cos = -2.0).
   g_d1_last_bl5b_sub = 0;
   if (options_.surface_collapse_min_cos > -1.0) {
     if (skin_k.points.size() + diagonals.size() > 10) {
       g_d1_last_bl5b_sub = 1;
-      if (g_d1_track_wing && !g_d1_metric_angle_mode) ++g_bl14d.bl5b_val[g_d1_cur_reg];
+      if (g_d1_track_wing) ++g_bl14d.bl5b_val[g_d1_cur_reg];
       return refused(Reason::Shape);
     }
     for (const auto& face : children) {
-      double min_c = 1.0;
-      if (g_d1_metric_angle_mode) {
-        min_c = MinTriangleCosMetric(points_[face[0]], points_[face[1]], points_[face[2]]);
-      } else {
-        const Point a = points_[face[0]].node.p, b = points_[face[1]].node.p, c = points_[face[2]].node.p;
-        const double la = std::hypot(b.x - c.x, b.y - c.y, b.z - c.z);
-        const double lb = std::hypot(a.x - c.x, a.y - c.y, a.z - c.z);
-        const double lc = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-        const double denom_a = 2.0 * lb * lc, denom_b = 2.0 * la * lc, denom_c = 2.0 * la * lb;
-        if (denom_a <= 1e-30 || denom_b <= 1e-30 || denom_c <= 1e-30) return refused(Reason::Shape);
-        const double ca = (lb * lb + lc * lc - la * la) / denom_a;
-        const double cb = (la * la + lc * lc - lb * lb) / denom_b;
-        const double cc = (la * la + lb * lb - lc * lc) / denom_c;
-        min_c = std::min({ca, cb, cc});
-      }
+      const double min_c = MinTriangleCosMetric(points_[face[0]], points_[face[1]], points_[face[2]]);
       if (min_c < options_.surface_collapse_min_cos) {
         g_d1_last_bl5b_sub = 2;
-        if (g_d1_track_wing && !g_d1_metric_angle_mode) ++g_bl14d.bl5b_ang[g_d1_cur_reg];
+        if (g_d1_track_wing) ++g_bl14d.bl5b_ang[g_d1_cur_reg];
         return refused(Reason::Shape);
       }
     }
@@ -742,43 +728,6 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
         }
     }
     return Reason::None;
-  }
-  // D1 counterfactual: when BOTH directions failed on WING3D and at least one failed specifically by Euclidean bl5b_ang,
-  // re-evaluate that direction read-only under metric-space angle (<=135 deg) without mutating mesh or certificates!
-  if (d0_is_wing) {
-    for (unsigned i = 0; i < 2; ++i) {
-      if (trials[i].refusal != Reason::Shape || bl5b_sub[i] != 2) continue;
-      ++g_bl14d.cf_eucl_ang[d0_reg];
-      g_bl14d.uniq_cf_eucl[d0_reg].insert(d0_eid);
-      const Edge dir = (i == 0) ? edge : Edge{edge[1], edge[0]};
-      g_d1_metric_angle_mode = true;
-      g_d1_track_wing = false;
-      auto cf = PrepareSurfaceCollapse(dir, ring, parents, geometry);
-      const int cf_sub = g_d1_last_bl5b_sub;
-      g_d1_metric_angle_mode = false;
-      if (cf.refusal == Reason::Shape && cf_sub == 2) continue;  // Still failed metric angle
-      ++g_bl14d.cf_pass_mang[d0_reg];
-      g_bl14d.uniq_cf_mang[d0_reg].insert(d0_eid);
-      if (cf.refusal == Reason::Outward || cf.refusal == Reason::Reverse) {
-        ++g_bl14d.cf_next_ref[d0_reg][static_cast<unsigned>(cf.refusal)];
-        continue;
-      }
-      ++g_bl14d.cf_pass_rev[d0_reg];
-      g_bl14d.uniq_cf_rev[d0_reg].insert(d0_eid);
-      Reason final_r = cf.refusal;
-      if (final_r == Reason::None) {
-        auto* certs = SU2Native3D::geometry_certificates::active;
-        const size_t c0 = certs ? certs->core.size() : 0;
-        final_r = test_geometry(cf);
-        if (certs) certs->core.resize(c0);
-      }
-      if (final_r == Reason::None) {
-        ++g_bl14d.cf_pass_all[d0_reg];
-        g_bl14d.uniq_cf_all[d0_reg].insert(d0_eid);
-      } else {
-        ++g_bl14d.cf_next_ref[d0_reg][static_cast<unsigned>(final_r)];
-      }
-    }
   }
   return (trials[0].failure_order > trials[1].failure_order ? trials[0] : trials[1]).refusal;
 }
