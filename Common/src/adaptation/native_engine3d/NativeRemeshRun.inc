@@ -1660,7 +1660,46 @@ struct RemeshRun {
         all_h0_samples.swap(loc_s);
       }
     }
-    const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples);
+    std::vector<double> wall_vol_alt_cap;
+    if (!all_h0_samples.empty() && !wall.vertex_ids.empty()) {
+      const size_t nv_w = wall.vertex_ids.size();
+      std::unordered_map<Id, uint32_t> wid_map;
+      wid_map.reserve(nv_w * 2);
+      for (uint32_t i = 0; i < nv_w; ++i) wid_map.emplace(wall.vertex_ids[i], i);
+      std::vector<double> loc_alt(nv_w, 1e30);
+      static constexpr int opp[4][3] = {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}};
+      for (const auto& [cid, row] : working) {
+        const auto& v = row.cell.v;
+        for (int k = 0; k < 4; ++k) {
+          const auto it = wid_map.find(v[k].id);
+          if (it == wid_map.end()) continue;
+          const Point& a = v[opp[k][0]].p;
+          const Point& b = v[opp[k][1]].p;
+          const Point& c = v[opp[k][2]].p;
+          const Point& p = v[k].p;
+          const double abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+          const double acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
+          const double cx = aby * acz - abz * acy;
+          const double cy = abz * acx - abx * acz;
+          const double cz = abx * acy - aby * acx;
+          const double area2 = std::sqrt(cx * cx + cy * cy + cz * cz);
+          if (area2 > 1e-30) {
+            const double alt = std::abs((p.x - a.x) * cx + (p.y - a.y) * cy + (p.z - a.z) * cz) / area2;
+            if (alt < loc_alt[it->second]) loc_alt[it->second] = alt;
+          }
+        }
+      }
+      wall_vol_alt_cap.assign(nv_w, 1e30);
+      if (workers.size > 1) {
+#ifdef HAVE_MPI
+        MPI_Allreduce(loc_alt.data(), wall_vol_alt_cap.data(), int(nv_w), MPI_DOUBLE, MPI_MIN, workers.comm);
+#endif
+      } else {
+        wall_vol_alt_cap.swap(loc_alt);
+      }
+    }
+    const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples,
+                                            wall_vol_alt_cap.empty() ? nullptr : &wall_vol_alt_cap);
     {
       Id p_base = 0, c_base = 0;
       for (const auto& [cid, row] : working) {

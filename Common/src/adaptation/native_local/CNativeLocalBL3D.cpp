@@ -410,7 +410,8 @@ bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reas
 }
 
 BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
-                             const std::vector<WallH0Sample>* h0_samples) {
+                             const std::vector<WallH0Sample>* h0_samples,
+                             const std::vector<double>* vol_alt_cap) {
   BLWallFrame frame;
   const size_t nv = wall.coords.size();
   const size_t nt = wall.triangles.size();
@@ -541,6 +542,18 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
       med_h0[v] = ring_vals[ring_vals.size() / 2];
     }
     frame.h0_loc.swap(med_h0);
+    // Cap variable h0_loc AFTER 1-ring median and BEFORE 1.14x downward gradation so no sharp tip/tail-cone
+    // requests a first-row height larger than 0.35x the adjacent pre-BL volume tet altitude (which would invert
+    // the volume tet on layer 1 and leave the face unextruded). Never goes below sp.h0 (y+<=1 preserved).
+    if (vol_alt_cap && vol_alt_cap->size() == nv) {
+      for (uint32_t v = 0; v < nv; ++v) {
+        const double alt = (*vol_alt_cap)[v];
+        if (alt < 1e20) {
+          const double h0_lo = specs[frame.vertex_spec[v]].h0;
+          frame.h0_loc[v] = std::min(frame.h0_loc[v], std::max(h0_lo, 0.35 * alt));
+        }
+      }
+    }
     for (int iter = 0; iter < 32; ++iter) {
       bool changed = false;
       for (uint32_t u = 0; u < nv; ++u) {

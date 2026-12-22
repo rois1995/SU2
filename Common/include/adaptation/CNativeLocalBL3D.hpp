@@ -138,7 +138,8 @@ bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reas
 
 /*! H1b: Build geometric wall frame, curvatures, creases, h0_loc, and T_loc <= T (deterministic). */
 BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
-                             const std::vector<WallH0Sample>* h0_samples = nullptr);
+                             const std::vector<WallH0Sample>* h0_samples = nullptr,
+                             const std::vector<double>* vol_alt_cap = nullptr);
 
 /*! H1: Build tangent-plane wall surface target with Decision 6 column projection, curvature & crease floors,
  *  and 2D surface metric gradation. Collective on world (one Allreduce(MAX) over fixed tangent directions). */
