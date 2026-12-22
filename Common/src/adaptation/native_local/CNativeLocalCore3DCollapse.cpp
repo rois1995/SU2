@@ -11,19 +11,47 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <limits>
 #include <iostream>
 #include <sstream>
+#include <unordered_set>
 
 namespace SU2NativeLocal3D {
 namespace {
 using Reason = SurfaceCollapseRefusal;
 
-// Strictly env-gated (SU2_NATIVE_BL14C_C4=1) regional collapse refusal diagnostic for ONERA M6.
-struct BL14CC4CollapseTracker {
-  // 0:LE, 1:TE, 2:Tip, 3:InnerShock, 4:OuterShock, 5:Rest
+// Metric-space cosine of angle at vertex a in triangle (a, b, c) under 3D SPD tensor M = (M_a+M_b+M_c)/3.
+double MinTriangleCosMetric(const PointRow& pa, const PointRow& pb, const PointRow& pc) {
+  const double mxx = (pa.tensor.xx + pb.tensor.xx + pc.tensor.xx) / 3.0;
+  const double mxy = (pa.tensor.xy + pb.tensor.xy + pc.tensor.xy) / 3.0;
+  const double mxz = (pa.tensor.xz + pb.tensor.xz + pc.tensor.xz) / 3.0;
+  const double myy = (pa.tensor.yy + pb.tensor.yy + pc.tensor.yy) / 3.0;
+  const double myz = (pa.tensor.yz + pb.tensor.yz + pc.tensor.yz) / 3.0;
+  const double mzz = (pa.tensor.zz + pb.tensor.zz + pc.tensor.zz) / 3.0;
+  auto mdot = [&](const Point& p0, const Point& p1, const Point& q0, const Point& q1) {
+    const double ux = p1.x - p0.x, uy = p1.y - p0.y, uz = p1.z - p0.z;
+    const double vx = q1.x - q0.x, vy = q1.y - q0.y, vz = q1.z - q0.z;
+    return ux * (mxx * vx + mxy * vy + mxz * vz) +
+           uy * (mxy * vx + myy * vy + myz * vz) +
+           uz * (mxz * vx + myz * vy + mzz * vz);
+  };
+  auto corner_cos = [&](const Point& v, const Point& p1, const Point& p2) {
+    const double uu = mdot(v, p1, v, p1);
+    const double vv = mdot(v, p2, v, p2);
+    if (uu <= 1e-30 || vv <= 1e-30) return -2.0;
+    return mdot(v, p1, v, p2) / std::sqrt(uu * vv);
+  };
+  return std::min({corner_cos(pa.node.p, pb.node.p, pc.node.p),
+                   corner_cos(pb.node.p, pc.node.p, pa.node.p),
+                   corner_cos(pc.node.p, pa.node.p, pb.node.p)});
+}
+
+// Strictly env-gated (SU2_NATIVE_BL14D_DIAG=1) D0 + D1 counterfactual diagnostic on WING3D.
+struct BL14DD0D1Tracker {
   static constexpr size_t kReg = 6;
   static constexpr size_t kReasons = static_cast<size_t>(Reason::Contact) + 1;
+  size_t non_wing_tried = 0;
   size_t tried[kReg]{};
   size_t accepted[kReg]{};
   size_t dir_ref[kReg][kReasons]{};
@@ -31,9 +59,30 @@ struct BL14CC4CollapseTracker {
   size_t bl5b_ang[kReg]{};
   double rev_dist_sum[kReg]{};
   size_t rev_dist_n[kReg]{};
+  size_t extreme_rev_logged = 0;
+  // D1 counterfactual (for directions refused by Euclidean bl5b_ang on WING3D):
+  size_t cf_eucl_ang[kReg]{};
+  size_t cf_pass_mang[kReg]{};
+  size_t cf_pass_rev[kReg]{};
+  size_t cf_pass_all[kReg]{};
+  size_t cf_next_ref[kReg][kReasons]{};
+  // Per-pass unique edge sets for D1 (packed as high/low 32-bit or string key via pair hash)
+  std::set<std::pair<Id, Id>> uniq_tried[kReg];
+  std::set<std::pair<Id, Id>> uniq_cf_eucl[kReg];
+  std::set<std::pair<Id, Id>> uniq_cf_mang[kReg];
+  std::set<std::pair<Id, Id>> uniq_cf_rev[kReg];
+  std::set<std::pair<Id, Id>> uniq_cf_all[kReg];
+
   static bool Active() {
-    static const bool on = (std::getenv("SU2_NATIVE_BL14C_C4") != nullptr);
+    static const bool on = (std::getenv("SU2_NATIVE_BL14D_DIAG") != nullptr);
     return on;
+  }
+  static int WingMarker() {
+    static const int wm = []() {
+      const char* e = std::getenv("SU2_NATIVE_BL14D_WING_MARKER");
+      return (e && e[0] != '\0') ? std::atoi(e) : 2;
+    }();
+    return wm;
   }
   static size_t Classify(Point p) {
     const double yb = p.y / 1.1963;
@@ -47,14 +96,27 @@ struct BL14CC4CollapseTracker {
     return 5;
   }
   void Reset() {
+    non_wing_tried = 0;
+    extreme_rev_logged = 0;
     for (size_t r = 0; r < kReg; ++r) {
       tried[r] = accepted[r] = bl5b_val[r] = bl5b_ang[r] = rev_dist_n[r] = 0;
+      cf_eucl_ang[r] = cf_pass_mang[r] = cf_pass_rev[r] = cf_pass_all[r] = 0;
       rev_dist_sum[r] = 0.0;
-      for (size_t k = 0; k < kReasons; ++k) dir_ref[r][k] = 0;
+      for (size_t k = 0; k < kReasons; ++k) { dir_ref[r][k] = 0; cf_next_ref[r][k] = 0; }
+      uniq_tried[r].clear();
+      uniq_cf_eucl[r].clear();
+      uniq_cf_mang[r].clear();
+      uniq_cf_rev[r].clear();
+      uniq_cf_all[r].clear();
     }
   }
 };
-BL14CC4CollapseTracker g_bl14c_c4;
+BL14DD0D1Tracker g_bl14d;
+thread_local bool g_d1_metric_angle_mode = false;
+thread_local int g_d1_last_bl5b_sub = 0;  // 1=val, 2=ang
+thread_local bool g_d1_track_wing = false;
+thread_local size_t g_d1_cur_reg = 0;
+thread_local int g_d1_cur_marker = -1;
 
 unsigned FailureOrder(Reason reason, bool contact) {
   const auto order = static_cast<unsigned>(reason);
@@ -286,33 +348,32 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
       return refused(Reason::Near);
   }
   // BL-5b opt-in 2D surface-triangle angle & valence guard (OFF by default: surface_collapse_min_cos = -2.0).
+  g_d1_last_bl5b_sub = 0;
   if (options_.surface_collapse_min_cos > -1.0) {
     if (skin_k.points.size() + diagonals.size() > 10) {
-      if (BL14CC4CollapseTracker::Active()) {
-        const Point mp{0.5 * (points_[p].node.p.x + points_[k].node.p.x),
-                       0.5 * (points_[p].node.p.y + points_[k].node.p.y),
-                       0.5 * (points_[p].node.p.z + points_[k].node.p.z)};
-        ++g_bl14c_c4.bl5b_val[BL14CC4CollapseTracker::Classify(mp)];
-      }
+      g_d1_last_bl5b_sub = 1;
+      if (g_d1_track_wing && !g_d1_metric_angle_mode) ++g_bl14d.bl5b_val[g_d1_cur_reg];
       return refused(Reason::Shape);
     }
     for (const auto& face : children) {
-      const Point a = points_[face[0]].node.p, b = points_[face[1]].node.p, c = points_[face[2]].node.p;
-      const double la = std::hypot(b.x - c.x, b.y - c.y, b.z - c.z);
-      const double lb = std::hypot(a.x - c.x, a.y - c.y, a.z - c.z);
-      const double lc = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-      const double denom_a = 2.0 * lb * lc, denom_b = 2.0 * la * lc, denom_c = 2.0 * la * lb;
-      if (denom_a <= 1e-30 || denom_b <= 1e-30 || denom_c <= 1e-30) return refused(Reason::Shape);
-      const double ca = (lb * lb + lc * lc - la * la) / denom_a;
-      const double cb = (la * la + lc * lc - lb * lb) / denom_b;
-      const double cc = (la * la + lb * lb - lc * lc) / denom_c;
-      if (std::min({ca, cb, cc}) < options_.surface_collapse_min_cos) {
-        if (BL14CC4CollapseTracker::Active()) {
-          const Point mp{0.5 * (points_[p].node.p.x + points_[k].node.p.x),
-                         0.5 * (points_[p].node.p.y + points_[k].node.p.y),
-                         0.5 * (points_[p].node.p.z + points_[k].node.p.z)};
-          ++g_bl14c_c4.bl5b_ang[BL14CC4CollapseTracker::Classify(mp)];
-        }
+      double min_c = 1.0;
+      if (g_d1_metric_angle_mode) {
+        min_c = MinTriangleCosMetric(points_[face[0]], points_[face[1]], points_[face[2]]);
+      } else {
+        const Point a = points_[face[0]].node.p, b = points_[face[1]].node.p, c = points_[face[2]].node.p;
+        const double la = std::hypot(b.x - c.x, b.y - c.y, b.z - c.z);
+        const double lb = std::hypot(a.x - c.x, a.y - c.y, a.z - c.z);
+        const double lc = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+        const double denom_a = 2.0 * lb * lc, denom_b = 2.0 * la * lc, denom_c = 2.0 * la * lb;
+        if (denom_a <= 1e-30 || denom_b <= 1e-30 || denom_c <= 1e-30) return refused(Reason::Shape);
+        const double ca = (lb * lb + lc * lc - la * la) / denom_a;
+        const double cb = (la * la + lc * lc - lb * lb) / denom_b;
+        const double cc = (la * la + lb * lb - lc * lc) / denom_c;
+        min_c = std::min({ca, cb, cc});
+      }
+      if (min_c < options_.surface_collapse_min_cos) {
+        g_d1_last_bl5b_sub = 2;
+        if (g_d1_track_wing && !g_d1_metric_angle_mode) ++g_bl14d.bl5b_ang[g_d1_cur_reg];
         return refused(Reason::Shape);
       }
     }
@@ -341,11 +402,15 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
   const double pk_len = std::hypot(pp.x - pk.x, pp.y - pk.y, pp.z - pk.z);
   const double rev_limit = (tan_quarter > 0.0) ? std::max(limit, pk_len * tan_quarter) : limit;
   if (!ReverseWithin(points_, direction, old, children, skin_p.points, diagonals, rev_limit, attempt.reverse_max)) {
-    if (BL14CC4CollapseTracker::Active()) {
-      const Point mp{0.5 * (pp.x + pk.x), 0.5 * (pp.y + pk.y), 0.5 * (pp.z + pk.z)};
-      const size_t r = BL14CC4CollapseTracker::Classify(mp);
-      g_bl14c_c4.rev_dist_sum[r] += attempt.reverse_max;
-      ++g_bl14c_c4.rev_dist_n[r];
+    if (g_d1_track_wing && !g_d1_metric_angle_mode) {
+      g_bl14d.rev_dist_sum[g_d1_cur_reg] += attempt.reverse_max;
+      ++g_bl14d.rev_dist_n[g_d1_cur_reg];
+      if (attempt.reverse_max > 5e-4 && g_bl14d.extreme_rev_logged < 12) {
+        ++g_bl14d.extreme_rev_logged;
+        std::cout << "BL14D_D0_EXTREME_REV marker=" << g_d1_cur_marker << " reg=" << g_d1_cur_reg
+                  << " p=(" << pp.x << "," << pp.y << "," << pp.z << ") pk_mm=" << (pk_len * 1e3)
+                  << " rev_mm=" << (attempt.reverse_max * 1e3) << " lim_mm=" << (rev_limit * 1e3) << '\n';
+      }
     }
     return refused(Reason::Reverse);
   }
@@ -520,18 +585,46 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
   edge = ById(edge);
   const auto ring = EdgeRing(edge, seed);
   const auto parents = SurfaceParents(edge, ring);
-  std::array<SurfaceCollapseTrial, 2> trials{PrepareSurfaceCollapse(edge, ring, parents, geometry),
-                                            PrepareSurfaceCollapse({edge[1], edge[0]}, ring, parents, geometry)};
-  const bool c4_on = BL14CC4CollapseTracker::Active();
-  const size_t c4_reg = c4_on ? BL14CC4CollapseTracker::Classify(
-                                    Point{0.5 * (points_[edge[0]].node.p.x + points_[edge[1]].node.p.x),
-                                          0.5 * (points_[edge[0]].node.p.y + points_[edge[1]].node.p.y),
-                                          0.5 * (points_[edge[0]].node.p.z + points_[edge[1]].node.p.z)})
-                              : 0;
-  if (c4_on) ++g_bl14c_c4.tried[c4_reg];
+  const bool d0_on = BL14DD0D1Tracker::Active();
+  int d0_marker = -1;
+  bool d0_is_wing = false;
+  size_t d0_reg = 0;
+  std::pair<Id, Id> d0_eid{0, 0};
+  if (d0_on) {
+    if (!parents.empty()) {
+      if (const auto* sg = dynamic_cast<const StateSurfaceGeometry*>(&geometry)) {
+        const Id fid = Bindings(parents[0].cell)[parents[0].face].facet;
+        d0_marker = sg->State().Geometry().Reference().Get(fid).marker;
+      }
+    }
+    d0_is_wing = (d0_marker == BL14DD0D1Tracker::WingMarker());
+    if (d0_is_wing) {
+      const Point mp{0.5 * (points_[edge[0]].node.p.x + points_[edge[1]].node.p.x),
+                     0.5 * (points_[edge[0]].node.p.y + points_[edge[1]].node.p.y),
+                     0.5 * (points_[edge[0]].node.p.z + points_[edge[1]].node.p.z)};
+      d0_reg = BL14DD0D1Tracker::Classify(mp);
+      const Id a = points_[edge[0]].node.id, b = points_[edge[1]].node.id;
+      d0_eid = {std::min(a, b), std::max(a, b)};
+      ++g_bl14d.tried[d0_reg];
+      g_bl14d.uniq_tried[d0_reg].insert(d0_eid);
+    } else {
+      ++g_bl14d.non_wing_tried;
+    }
+  }
+  g_d1_track_wing = d0_is_wing;
+  g_d1_cur_reg = d0_reg;
+  g_d1_cur_marker = d0_marker;
+  g_d1_metric_angle_mode = false;
+  std::array<int, 2> bl5b_sub{0, 0};
+  std::array<SurfaceCollapseTrial, 2> trials;
+  trials[0] = PrepareSurfaceCollapse(edge, ring, parents, geometry);
+  bl5b_sub[0] = g_d1_last_bl5b_sub;
+  trials[1] = PrepareSurfaceCollapse({edge[1], edge[0]}, ring, parents, geometry);
+  bl5b_sub[1] = g_d1_last_bl5b_sub;
+  g_d1_track_wing = false;
   const auto count = [&](Reason reason) {
     if (report && reason != Reason::None) ++counters.c_refusals[static_cast<unsigned>(reason)];
-    if (c4_on && reason != Reason::None) ++g_bl14c_c4.dir_ref[c4_reg][static_cast<unsigned>(reason)];
+    if (d0_is_wing && reason != Reason::None) ++g_bl14d.dir_ref[d0_reg][static_cast<unsigned>(reason)];
   };
   if (report)
     for (const auto& trial : trials) {
@@ -631,7 +724,7 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
     const auto removed = points_[edge[i]].node.id;
     const auto kept = points_[edge[1 - i]].node.id;
     RememberWorkPoints(trial.plan);
-    if (c4_on) ++g_bl14c_c4.accepted[c4_reg];
+    if (d0_is_wing) ++g_bl14d.accepted[d0_reg];
     const auto slots = Commit(trial.plan, stamp);
     if (options_.outward_collapses) contact->index.Committed(slots, counters, report);
     frozen_.erase(std::remove_if(frozen_.begin(), frozen_.end(), [&](const auto& row) {
@@ -650,28 +743,77 @@ SurfaceCollapseRefusal Mesh::CollapseSurface(Edge edge, Slot seed, SurfaceGeomet
     }
     return Reason::None;
   }
+  // D1 counterfactual: when BOTH directions failed on WING3D and at least one failed specifically by Euclidean bl5b_ang,
+  // re-evaluate that direction read-only under metric-space angle (<=135 deg) without mutating mesh or certificates!
+  if (d0_is_wing) {
+    for (unsigned i = 0; i < 2; ++i) {
+      if (trials[i].refusal != Reason::Shape || bl5b_sub[i] != 2) continue;
+      ++g_bl14d.cf_eucl_ang[d0_reg];
+      g_bl14d.uniq_cf_eucl[d0_reg].insert(d0_eid);
+      const Edge dir = (i == 0) ? edge : Edge{edge[1], edge[0]};
+      g_d1_metric_angle_mode = true;
+      g_d1_track_wing = false;
+      auto cf = PrepareSurfaceCollapse(dir, ring, parents, geometry);
+      const int cf_sub = g_d1_last_bl5b_sub;
+      g_d1_metric_angle_mode = false;
+      if (cf.refusal == Reason::Shape && cf_sub == 2) continue;  // Still failed metric angle
+      ++g_bl14d.cf_pass_mang[d0_reg];
+      g_bl14d.uniq_cf_mang[d0_reg].insert(d0_eid);
+      if (cf.refusal == Reason::Outward || cf.refusal == Reason::Reverse) {
+        ++g_bl14d.cf_next_ref[d0_reg][static_cast<unsigned>(cf.refusal)];
+        continue;
+      }
+      ++g_bl14d.cf_pass_rev[d0_reg];
+      g_bl14d.uniq_cf_rev[d0_reg].insert(d0_eid);
+      Reason final_r = cf.refusal;
+      if (final_r == Reason::None) {
+        auto* certs = SU2Native3D::geometry_certificates::active;
+        const size_t c0 = certs ? certs->core.size() : 0;
+        final_r = test_geometry(cf);
+        if (certs) certs->core.resize(c0);
+      }
+      if (final_r == Reason::None) {
+        ++g_bl14d.cf_pass_all[d0_reg];
+        g_bl14d.uniq_cf_all[d0_reg].insert(d0_eid);
+      } else {
+        ++g_bl14d.cf_next_ref[d0_reg][static_cast<unsigned>(final_r)];
+      }
+    }
+  }
   return (trials[0].failure_order > trials[1].failure_order ? trials[0] : trials[1]).refusal;
 }
 
-void DumpBL14CC4CollapseStats(int rank) {
+void DumpBL14DD0D1CollapseStats(int rank, int pass_idx) {
   static constexpr const char* kRegNames[6] = {"LE", "TE", "Tip", "InnerShock", "OuterShock", "Rest"};
   static constexpr std::array<const char*, static_cast<size_t>(Reason::Contact) + 1> kNames{
       "None", "Protected", "Border", "Ineligible", "BorderKeeper", "FeatureChord", "Link", "Near", "Outward",
       "Reverse", "Topology", "Size", "Shape", "Validity", "Distance", "Entity", "Bound", "ContactRemote", "Contact"};
   std::ostringstream oss;
-  for (size_t r = 0; r < BL14CC4CollapseTracker::kReg; ++r) {
-    if (g_bl14c_c4.tried[r] == 0) continue;
-    oss << "BL14C_C4_COL rank=" << rank << " reg=" << kRegNames[r]
-        << " tried=" << g_bl14c_c4.tried[r] << " acc=" << g_bl14c_c4.accepted[r]
-        << " bl5b_val=" << g_bl14c_c4.bl5b_val[r] << " bl5b_ang=" << g_bl14c_c4.bl5b_ang[r];
-    if (g_bl14c_c4.rev_dist_n[r] > 0)
-      oss << " rev_d_avg=" << (g_bl14c_c4.rev_dist_sum[r] / double(g_bl14c_c4.rev_dist_n[r]));
+  oss << "BL14D_D0_NONWING pass=" << pass_idx << " rank=" << rank << " non_wing_tried=" << g_bl14d.non_wing_tried << '\n';
+  for (size_t r = 0; r < BL14DD0D1Tracker::kReg; ++r) {
+    if (g_bl14d.tried[r] == 0) continue;
+    oss << "BL14D_D0_COL pass=" << pass_idx << " rank=" << rank << " reg=" << kRegNames[r]
+        << " tried=" << g_bl14d.tried[r] << " uniq=" << g_bl14d.uniq_tried[r].size()
+        << " acc=" << g_bl14d.accepted[r]
+        << " bl5b_val=" << g_bl14d.bl5b_val[r] << " bl5b_ang=" << g_bl14d.bl5b_ang[r]
+        << " rev_n=" << g_bl14d.rev_dist_n[r] << " rev_sum=" << g_bl14d.rev_dist_sum[r];
     for (size_t k = 1; k < kNames.size(); ++k) {
-      if (g_bl14c_c4.dir_ref[r][k] > 0) oss << ' ' << kNames[k] << '=' << g_bl14c_c4.dir_ref[r][k];
+      if (g_bl14d.dir_ref[r][k] > 0) oss << ' ' << kNames[k] << '=' << g_bl14d.dir_ref[r][k];
     }
     oss << '\n';
+    if (g_bl14d.cf_eucl_ang[r] > 0) {
+      oss << "BL14D_D1_CF pass=" << pass_idx << " rank=" << rank << " reg=" << kRegNames[r]
+          << " eucl_dir=" << g_bl14d.cf_eucl_ang[r] << " mang_dir=" << g_bl14d.cf_pass_mang[r]
+          << " rev_dir=" << g_bl14d.cf_pass_rev[r] << " all_dir=" << g_bl14d.cf_pass_all[r]
+          << " eucl_u=" << g_bl14d.uniq_cf_eucl[r].size() << " mang_u=" << g_bl14d.uniq_cf_mang[r].size()
+          << " rev_u=" << g_bl14d.uniq_cf_rev[r].size() << " all_u=" << g_bl14d.uniq_cf_all[r].size();
+      for (size_t k = 1; k < kNames.size(); ++k) {
+        if (g_bl14d.cf_next_ref[r][k] > 0) oss << " next_" << kNames[k] << '=' << g_bl14d.cf_next_ref[r][k];
+      }
+      oss << '\n';
+    }
   }
   std::cout << oss.str();
-  g_bl14c_c4.Reset();
+  g_bl14d.Reset();
 }
 }  // namespace SU2NativeLocal3D
