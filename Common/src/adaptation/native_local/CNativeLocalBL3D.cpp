@@ -1410,6 +1410,10 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
         if (!BuildLayerTriangleTets(bot, top, act, tmp, cnt)) {
           for (int k = 0; k < 3; ++k) {
             if (step_active[t[k]]) {
+              if (cad2_on && layer == 1 && cad2_l1_stop_reason[t[k]] == 0) {
+                cad2_l1_stop_reason[t[k]] = 3;
+                cad2_l1_stop_retry[t[k]] = retry;
+              }
               step_active[t[k]] = 0;
               res.vertex_stopped[t[k]] = 1;
               ++res.stopped_by_validity;
@@ -1946,6 +1950,16 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     min_vol_ratio[ci] = std::min(options.min_outer_tet_ratio, 0.5 * r0);
   }
 
+  // Strictly env-gated CAD-2 Layer-1 provenance tracker (zero effect when SU2_NATIVE_CAD2_DIAG is unset).
+  const char* cad2_dir = std::getenv("SU2_NATIVE_CAD2_DIAG");
+  const bool cad2_on = (cad2_dir && cad2_dir[0] != '\0');
+  const Id cad2_p_base_start = next_pid;
+  std::vector<int> cad2_l1_stop_reason(nv, 0);   // 0=ok, 1=thick, 2=collision, 3=bl_val, 4=vol_direct, 5=vol_cluster, 6=fallback
+  std::vector<int> cad2_l1_stop_retry(nv, -1);
+  std::vector<double> cad2_l1_init_step(nv, 0.0);
+  std::vector<Point> cad2_l1_cand_top(nv);
+  std::vector<std::string> cad2_l1_stop_detail(nv);
+
   for (unsigned layer = 1; layer <= options.max_layers; ++layer) {
     auto is_valid_pushed_tet = [&](size_t ci, Point p0, Point p1, Point p2, Point p3) -> bool {
       if (!IsPositiveTet(p0, p1, p2, p3)) return false;
@@ -1976,6 +1990,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       const Vec3 dx = Scale(frame.growth_dir[v], h * miter);
       wall_dx[v] = dx;
       cand_top[v] = Add(front.coords[v], dx);
+      if (cad2_on && layer == 1) {
+        cad2_l1_init_step[v] = h * miter;
+        cad2_l1_cand_top[v] = cand_top[v];
+      }
       max_step = std::max(max_step, h * miter);
       ++n_cand;
     }
@@ -2003,6 +2021,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         if (d2 < clearance_req * clearance_req) collided = true;
       });
       if (collided) {
+        if (cad2_on && layer == 1) { cad2_l1_stop_reason[v] = 2; cad2_l1_stop_retry[v] = -1; }
         step_active[v] = 0;
         active[v] = 0;
         cand_top[v] = front.coords[v];
@@ -2035,6 +2054,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
           for (int k = 0; k < 3; ++k) {
             if (step_active[t[k]]) {
+              if (cad2_on && layer == 1 && cad2_l1_stop_reason[t[k]] == 0) {
+                cad2_l1_stop_reason[t[k]] = 3;
+                cad2_l1_stop_retry[t[k]] = retry;
+              }
               step_active[t[k]] = 0;
               active[t[k]] = 0;
               cand_top[t[k]] = front.coords[t[k]];
@@ -2113,8 +2136,27 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             const uint32_t wv = local_to_wall[vc.pts[k]];
             if (wv != UINT32_MAX && step_active[wv]) {
               stop_wall_local[wv] = 1;
+              if (cad2_on && layer == 1 && cad2_l1_stop_reason[wv] == 0) {
+                cad2_l1_stop_reason[wv] = 4;
+                cad2_l1_stop_retry[wv] = retry;
+                if (cad2_l1_stop_detail[wv].empty()) {
+                  std::ostringstream ds;
+                  ds << "vol_tet_cid=" << vc.cid << " ids=[" << local_ids[vc.pts[0]] << "," << local_ids[vc.pts[1]]
+                     << "," << local_ids[vc.pts[2]] << "," << local_ids[vc.pts[3]] << "]"
+                     << " pre_vol_pos=" << IsPositiveTet(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]], cur_pos[vc.pts[2]], cur_pos[vc.pts[3]])
+                     << " du_norms=[" << Norm(du[vc.pts[0]]) << "," << Norm(du[vc.pts[1]]) << ","
+                     << Norm(du[vc.pts[2]]) << "," << Norm(du[vc.pts[3]]) << "]";
+                  cad2_l1_stop_detail[wv] = ds.str();
+                }
+              }
               if (retry >= 6) {
-                for (uint32_t nb : v_neighbors[wv]) if (step_active[nb]) stop_wall_local[nb] = 1;
+                for (uint32_t nb : v_neighbors[wv]) if (step_active[nb]) {
+                  stop_wall_local[nb] = 1;
+                  if (cad2_on && layer == 1 && cad2_l1_stop_reason[nb] == 0) {
+                    cad2_l1_stop_reason[nb] = 5;
+                    cad2_l1_stop_retry[nb] = retry;
+                  }
+                }
               }
               found_wall = true;
             }
@@ -2492,6 +2534,36 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             }
           }
           if (!any_tall) {
+            if (cad2_on) {
+              for (const auto& [wf, ti] : task.faces) {
+                if (h_face[wf] < 0.90 * h0_face[wf]) {
+                  const auto& wt = wall.triangles[ti];
+                  const Point ctr{(v[fidx[wf][0]].p.x + v[fidx[wf][1]].p.x + v[fidx[wf][2]].p.x) / 3.0,
+                                  (v[fidx[wf][0]].p.y + v[fidx[wf][1]].p.y + v[fidx[wf][2]].p.y) / 3.0,
+                                  (v[fidx[wf][0]].p.z + v[fidx[wf][1]].p.z + v[fidx[wf][2]].p.z) / 3.0};
+                  std::ofstream mf(std::string(cad2_dir) + "/cad2_unext_r" + std::to_string(world.rank) + ".txt", std::ios::app);
+                  mf << "CAD2_UNEXT_SHORT rank=" << world.rank << " cid=" << cid << " tri=" << ti
+                     << " h_face=" << h_face[wf] << " h0=" << h0_face[wf] << " ratio=" << (h_face[wf] / h0_face[wf])
+                     << " apex_id=" << v[wf].id << " is_orig_vol=" << (v[wf].id <= cad2_p_base_start ? 1 : 0)
+                     << " apex_xyz=(" << v[wf].p.x << "," << v[wf].p.y << "," << v[wf].p.z << ")"
+                     << " ctr=(" << ctr.x << "," << ctr.y << "," << ctr.z << ")\n";
+                  for (int c = 0; c < 3; ++c) {
+                    const uint32_t wv = wt[c];
+                    const Point& wp = wall.coords[wv];
+                    mf << "  wall_v[" << c << "] idx=" << wv << " id=" << wall.vertex_ids[wv]
+                       << " xyz=(" << wp.x << "," << wp.y << "," << wp.z << ")"
+                       << " h0_loc=" << (wv < frame.h0_loc.size() ? frame.h0_loc[wv] : specs[frame.vertex_spec[wv]].h0)
+                       << " t_loc=" << frame.t_loc[wv] << " miter=" << frame.miter_scale[wv]
+                       << " gdir=(" << frame.growth_dir[wv][0] << "," << frame.growth_dir[wv][1] << "," << frame.growth_dir[wv][2] << ")"
+                       << " nrm=(" << frame.normal[wv][0] << "," << frame.normal[wv][1] << "," << frame.normal[wv][2] << ")"
+                       << " crease=" << int(frame.crease_kind[wv]) << " layers=" << res.vertex_layers[wv]
+                       << " l1_stop=" << cad2_l1_stop_reason[wv] << " l1_retry=" << cad2_l1_stop_retry[wv]
+                       << " l1_step=" << cad2_l1_init_step[wv]
+                       << " detail=" << (cad2_l1_stop_detail[wv].empty() ? "none" : cad2_l1_stop_detail[wv]) << "\n";
+                  }
+                }
+              }
+            }
             for (const auto& [wf, ti] : task.faces) {
               unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
             }
@@ -2664,6 +2736,106 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
         }
         ++local_fail;
       }
+    }
+  }
+
+  // Strictly env-gated CAD-2 local cavity VTU + incident-cell dump on any rank with H9 failures.
+  if (const char* cad2_dir = std::getenv("SU2_NATIVE_CAD2_DIAG")) {
+    if (cad2_dir[0] != '\0' && local_fail > 0) {
+      std::vector<Point> fail_ctrs;
+      std::unordered_set<Id> fail_cids, fail_apex_ids;
+      std::ofstream hf(std::string(cad2_dir) + "/cad2_h9_r" + std::to_string(world.rank) + ".txt");
+      for (const auto& [cid, row] : working) {
+        if (!protection.IsProtectedCell(cid)) continue;
+        const auto& v = row.cell.v;
+        for (unsigned f = 0; f < 4; ++f) {
+          const FaceKey fk = MakeFaceKey(v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id);
+          const auto it = wall_face_to_tri.find(fk);
+          if (it == wall_face_to_tri.end()) continue;
+          const uint32_t ti = it->second;
+          const auto& wt = wall.triangles[ti];
+          const double h0 = (frame && frame->h0_loc.size() == wall.coords.size())
+                                ? ((frame->h0_loc[wt[0]] + frame->h0_loc[wt[1]] + frame->h0_loc[wt[2]]) / 3.0)
+                                : specs[wall.tri_spec[ti]].h0;
+          const Point a = v[fidx[f][0]].p, b = v[fidx[f][1]].p, c = v[fidx[f][2]].p, apex = v[f].p;
+          const Vec3 cr = Cross(Sub(b, a), Sub(c, a));
+          const double area2 = Norm(cr);
+          const double h_actual = (area2 > 1e-30) ? std::abs(Dot(Sub(apex, a), cr)) / area2 : 0.0;
+          const double ratio = h_actual / h0;
+          if (!(std::abs(ratio - 1.0) <= tolerance && IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p))) {
+            fail_cids.insert(cid);
+            fail_apex_ids.insert(v[f].id);
+            fail_ctrs.push_back({(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0});
+            const Vec3 fn = (area2 > 1e-30) ? Scale(cr, 1.0 / area2) : Vec3{0, 0, 0};
+            hf << "H9_FAIL cid=" << cid << " tri=" << ti << " h_actual=" << h_actual << " h0=" << h0
+               << " ratio=" << ratio << " pos=" << IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p)
+               << " apex_id=" << v[f].id << " apex_xyz=(" << apex.x << "," << apex.y << "," << apex.z << ")"
+               << " fn=(" << fn[0] << "," << fn[1] << "," << fn[2] << ")\n";
+            for (int k = 0; k < 3; ++k) {
+              const auto& vn = v[fidx[f][k]];
+              hf << "  face_v[" << k << "] id=" << vn.id << " xyz=(" << vn.p.x << "," << vn.p.y << "," << vn.p.z << ")\n";
+            }
+          }
+        }
+      }
+      // Dump all cells incident to any failing apex AND export local cavity VTU (radius 4.0 around fail_ctrs).
+      struct CavCell { Id cid; std::array<uint32_t, 4> pt; int prot; int h9f; int apex_inc; };
+      std::vector<Point> vtu_pts;
+      std::vector<Id> vtu_pids;
+      std::unordered_map<Id, uint32_t> pid_map;
+      std::vector<CavCell> cav;
+      auto get_pt = [&](const Node& n) -> uint32_t {
+        auto it = pid_map.find(n.id);
+        if (it != pid_map.end()) return it->second;
+        uint32_t idx = uint32_t(vtu_pts.size());
+        pid_map.emplace(n.id, idx);
+        vtu_pts.push_back(n.p);
+        vtu_pids.push_back(n.id);
+        return idx;
+      };
+      for (const auto& [cid, row] : working) {
+        const auto& v = row.cell.v;
+        const Point ctr{(v[0].p.x + v[1].p.x + v[2].p.x + v[3].p.x) * 0.25,
+                        (v[0].p.y + v[1].p.y + v[2].p.y + v[3].p.y) * 0.25,
+                        (v[0].p.z + v[1].p.z + v[2].p.z + v[3].p.z) * 0.25};
+        bool near = false, apex_inc = false;
+        for (unsigned k = 0; k < 4; ++k) if (fail_apex_ids.count(v[k].id)) apex_inc = true;
+        for (const auto& fc : fail_ctrs) {
+          if (Norm(Sub(ctr, fc)) <= 4.0) { near = true; break; }
+        }
+        if (!near && !apex_inc) continue;
+        if (apex_inc) {
+          hf << "APEX_CELL cid=" << cid << " prot=" << int(protection.IsProtectedCell(cid))
+             << " h9f=" << int(fail_cids.count(cid) > 0)
+             << " pos=" << IsPositiveTet(v[0].p, v[1].p, v[2].p, v[3].p);
+          for (unsigned k = 0; k < 4; ++k)
+            hf << " v" << k << "=" << v[k].id << "(" << v[k].p.x << "," << v[k].p.y << "," << v[k].p.z << ")";
+          hf << "\n";
+        }
+        cav.push_back({cid, {get_pt(v[0]), get_pt(v[1]), get_pt(v[2]), get_pt(v[3])},
+                       int(protection.IsProtectedCell(cid)), int(fail_cids.count(cid) > 0), int(apex_inc)});
+      }
+      std::ofstream vf(std::string(cad2_dir) + "/cad2_cavity_r" + std::to_string(world.rank) + ".vtu");
+      vf << "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n"
+         << "<UnstructuredGrid>\n<Piece NumberOfPoints=\"" << vtu_pts.size() << "\" NumberOfCells=\"" << cav.size() << "\">\n"
+         << "<Points><DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";
+      for (const auto& p : vtu_pts) vf << p.x << " " << p.y << " " << p.z << "\n";
+      vf << "</DataArray></Points>\n<PointData><DataArray type=\"Int64\" Name=\"GlobalID\" format=\"ascii\">\n";
+      for (Id pid : vtu_pids) vf << pid << "\n";
+      vf << "</DataArray></PointData>\n<Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">\n";
+      for (const auto& c : cav) vf << c.pt[0] << " " << c.pt[1] << " " << c.pt[2] << " " << c.pt[3] << "\n";
+      vf << "</DataArray><DataArray type=\"Int32\" Name=\"offsets\" format=\"ascii\">\n";
+      for (size_t i = 1; i <= cav.size(); ++i) vf << (4 * i) << "\n";
+      vf << "</DataArray><DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">\n";
+      for (size_t i = 0; i < cav.size(); ++i) vf << "10\n";
+      vf << "</DataArray></Cells>\n<CellData>\n"
+         << "<DataArray type=\"Int32\" Name=\"IsProtected\" format=\"ascii\">\n";
+      for (const auto& c : cav) vf << c.prot << "\n";
+      vf << "</DataArray>\n<DataArray type=\"Int32\" Name=\"IsH9Fail\" format=\"ascii\">\n";
+      for (const auto& c : cav) vf << c.h9f << "\n";
+      vf << "</DataArray>\n<DataArray type=\"Int32\" Name=\"ApexIncident\" format=\"ascii\">\n";
+      for (const auto& c : cav) vf << c.apex_inc << "\n";
+      vf << "</DataArray>\n</CellData>\n</Piece>\n</UnstructuredGrid>\n</VTKFile>\n";
     }
   }
 
