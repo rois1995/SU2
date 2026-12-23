@@ -2741,6 +2741,7 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
       std::vector<Point> fail_ctrs;
       std::unordered_set<Id> fail_cids, fail_apex_ids;
       std::ofstream hf(std::string(cad2_dir) + "/cad2_h9_r" + std::to_string(world.rank) + ".txt");
+      hf << std::setprecision(std::numeric_limits<double>::max_digits10);
       for (const auto& [cid, row] : working) {
         if (!protection.IsProtectedCell(cid)) continue;
         const auto& v = row.cell.v;
@@ -2812,6 +2813,7 @@ BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const Wal
                        int(protection.IsProtectedCell(cid)), int(fail_cids.count(cid) > 0), int(apex_inc)});
       }
       std::ofstream vf(std::string(cad2_dir) + "/cad2_cavity_r" + std::to_string(world.rank) + ".vtu");
+      vf << std::setprecision(std::numeric_limits<double>::max_digits10);
       vf << "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n"
          << "<UnstructuredGrid>\n<Piece NumberOfPoints=\"" << vtu_pts.size() << "\" NumberOfCells=\"" << cav.size() << "\">\n"
          << "<Points><DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";

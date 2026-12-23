@@ -18,7 +18,10 @@
 #include <chrono>
 #include <functional>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <iomanip>
+#include <iostream>
 #include <limits>
 #include <mutex>
 #include <new>
@@ -865,12 +868,30 @@ BoundaryParameterState::EntityKey BoundaryParameterState::Entity(Id facet)const 
 }
 bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<BoundaryPoint,3>& points)const {
   const auto entity=Entity(facet);std::array<Point,3> actual;for(unsigned k=0;k<3;++k)actual[k]=points[k].node.p;
-  if(SurfaceOrientationSign(actual,actual,nullptr)<=0)return false;
-  for(const auto& point:points) {
-    if(!geometry->Admissible(point.binding,point.node.p))return false;
-    bool incident=false;geometry->ForFacets(point.binding,[&](Id side){
-      if(Entity(side)==entity && geometry->OrientedFace(side,point.binding,actual))incident=true;});
-    if(!incident)return false;
+  auto log_cad2_fail=[&](const char* cause,int bad_k,int n_sides,int n_ent,int n_ori){
+    const char* d=std::getenv("SU2_NATIVE_CAD2_DIAG");
+    if(!d||d[0]=='\0')return;
+    static bool logged=false;
+    if(logged)return;
+    logged=true;
+    std::cerr<<std::setprecision(std::numeric_limits<double>::max_digits10)
+             <<"CAD2_CONTAINS_ENTITY_FAIL cause="<<cause<<" facet="<<facet
+             <<" entity=("<<std::get<0>(entity)<<","<<std::get<1>(entity)<<","<<std::get<2>(entity)<<")"
+             <<" bad_k="<<bad_k<<" sides="<<n_sides<<" ent_match="<<n_ent<<" ori_match="<<n_ori
+             <<" v=("<<points[0].node.id<<","<<points[1].node.id<<","<<points[2].node.id<<")"
+             <<" p0=("<<actual[0].x<<","<<actual[0].y<<","<<actual[0].z<<")"
+             <<" p1=("<<actual[1].x<<","<<actual[1].y<<","<<actual[1].z<<")"
+             <<" p2=("<<actual[2].x<<","<<actual[2].y<<","<<actual[2].z<<")"<<std::endl;
+  };
+  if(SurfaceOrientationSign(actual,actual,nullptr)<=0){log_cad2_fail("surface_orientation_nonpositive",-1,0,0,0);return false;}
+  for(unsigned k=0;k<3;++k) {
+    const auto& point=points[k];
+    if(!geometry->Admissible(point.binding,point.node.p)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    bool incident=false;int n_sides=0,n_ent=0,n_ori=0;
+    geometry->ForFacets(point.binding,[&](Id side){
+      ++n_sides;
+      if(Entity(side)==entity){++n_ent;if(geometry->OrientedFace(side,point.binding,actual)){++n_ori;incident=true;}}});
+    if(!incident){log_cad2_fail(n_ent>0?"orientation_violation":(n_sides>0?"entity_mismatch":"no_incident_facets"),int(k),n_sides,n_ent,n_ori);return false;}
   }
   return true;
 }

@@ -1303,3 +1303,129 @@ TEST_CASE("Mode S opt-in 2D surface edge-swap relieves obtuse angles and aligns 
     REQUIRE(ref_after->Mapped());
   }
 }
+
+TEST_CASE("CAD-2A symmetry-plane normal accumulation: Cartesian, oblique, perturbed, permuted, and multi-plane limit",
+          "[NativeLocalBL3D][CAD2A]") {
+  struct SymTetFace {
+    Point a, b, c, opp;
+  };
+  auto accumulate_cad2a = [](const std::vector<SymTetFace>& faces) -> std::array<double, 3> {
+    std::array<double, 3> acc{0.0, 0.0, 0.0};
+    for (const auto& f : faces) {
+      Point pa = f.a, pb = f.b, pc = f.c;
+      if (!(SU2Native3D::Orientation(pa, pb, pc, f.opp) > 0)) std::swap(pb, pc);
+      const double dx1 = pb.x - pa.x, dy1 = pb.y - pa.y, dz1 = pb.z - pa.z;
+      const double dx2 = pc.x - pa.x, dy2 = pc.y - pa.y, dz2 = pc.z - pa.z;
+      const double nx = dy1 * dz2 - dz1 * dy2;
+      const double ny = dz1 * dx2 - dx1 * dz2;
+      const double nz = dx1 * dy2 - dy1 * dx2;
+      const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+      if (nl > 1e-30) { acc[0] += nx; acc[1] += ny; acc[2] += nz; }
+    }
+    const double nl = std::sqrt(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
+    if (nl > 1e-30) { acc[0] /= nl; acc[1] /= nl; acc[2] /= nl; }
+    return acc;
+  };
+  auto accumulate_legacy = [](const std::vector<SymTetFace>& faces) -> std::array<double, 3> {
+    std::array<double, 3> acc{0.0, 0.0, 0.0};
+    for (const auto& f : faces) {
+      const double dx1 = f.b.x - f.a.x, dy1 = f.b.y - f.a.y, dz1 = f.b.z - f.a.z;
+      const double dx2 = f.c.x - f.a.x, dy2 = f.c.y - f.a.y, dz2 = f.c.z - f.a.z;
+      double nx = dy1 * dz2 - dz1 * dy2, ny = dz1 * dx2 - dx1 * dz2, nz = dx1 * dy2 - dy1 * dx2;
+      const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+      if (nl > 1e-30) {
+        nx /= nl; ny /= nl; nz /= nl;
+        if (nx < -1e-6 || (std::abs(nx) <= 1e-6 && (ny < -1e-6 || (std::abs(ny) <= 1e-6 && nz < 0.0)))) {
+          nx = -nx; ny = -ny; nz = -nz;
+        }
+        acc[0] += nx; acc[1] += ny; acc[2] += nz;
+      }
+    }
+    const double nl = std::sqrt(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
+    if (nl > 1e-30) { acc[0] /= nl; acc[1] /= nl; acc[2] /= nl; }
+    return acc;
+  };
+  auto dot3 = [](const std::array<double, 3>& u, const std::array<double, 3>& v) {
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  };
+
+  // 1. Cartesian planes (x=0, y=0, z=0) with mixed face orientations.
+  {
+    const std::vector<SymTetFace> y_plane{
+        {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {0.2, 1.0, 0.2}},
+        {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {-1.0, 0.0, 0.0}, {-0.2, 1.0, 0.2}},
+    };
+    const auto ny = accumulate_cad2a(y_plane);
+    CHECK(dot3(ny, {0.0, 1.0, 0.0}) > 1.0 - 1e-12);
+
+    const std::vector<SymTetFace> x_plane{
+        {{0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.2, 0.2}},
+        {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {0.0, -1.0, 0.0}, {1.0, -0.2, 0.2}},
+    };
+    const auto nx = accumulate_cad2a(x_plane);
+    CHECK(dot3(nx, {1.0, 0.0, 0.0}) > 1.0 - 1e-12);
+
+    const std::vector<SymTetFace> z_plane{
+        {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.2, 0.2, 1.0}},
+        {{0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {-0.2, 0.2, 1.0}},
+    };
+    const auto nz = accumulate_cad2a(z_plane);
+    CHECK(dot3(nz, {0.0, 0.0, 1.0}) > 1.0 - 1e-12);
+  }
+
+  // 2. Oblique symmetry plane n = (1, 2, -3)/sqrt(14) with all 6 vertex permutations.
+  {
+    const double inv = 1.0 / std::sqrt(14.0);
+    const std::array<double, 3> n_true{1.0 * inv, 2.0 * inv, -3.0 * inv};
+    // Tangent basis: u = (2, -1, 0), v = (3, 0, 1) (both orthogonal to n_true).
+    const Point p0{0.0, 0.0, 0.0};
+    const Point p1{2.0, -1.0, 0.0};
+    const Point p2{3.0, 0.0, 1.0};
+    const Point opp{p0.x + n_true[0], p0.y + n_true[1], p0.z + n_true[2]};
+    std::array<Point, 3> tri{p0, p1, p2};
+    std::array<int, 3> perm{0, 1, 2};
+    do {
+      const auto n = accumulate_cad2a({{tri[perm[0]], tri[perm[1]], tri[perm[2]], opp}});
+      CHECK(dot3(n, n_true) > 1.0 - 1e-12);
+    } while (std::next_permutation(perm.begin(), perm.end()));
+  }
+
+  // 3. Numerical coordinate perturbations on y=0 (reproducing HLPW5 tail-cone cancellation failure!).
+  {
+    // Two triangles sharing vertex p0 on y=0 with +/- 5e-6 y-jitter so |nx| > 1e-6 with opposite raw ny signs:
+    // legacy lexicographic canonicalization cancels ny -> 0, whereas CAD-2A recovers (0, 1, 0) to < 1e-5!
+    const Point p0{2560.03, +4.5e-7, 293.383};
+    const Point p1{2562.00, -5.0e-6, 293.045};
+    const Point p2{2560.50, +3.0e-6, 294.200};
+    const Point p3{2558.06, -5.2e-6, 293.732};
+    const Point opp1{2560.5, 0.5, 293.5};
+    const Point opp2{2559.5, 0.5, 293.6};
+    // Choose raw vertex orderings with opposite raw cross-product y signs (both have |nx| > 1e-6).
+    const std::vector<SymTetFace> perturbed{
+        {p0, p1, p2, opp1},  // raw cross has ny < 0, nx > +1e-6 -> legacy keeps ny < 0
+        {p0, p2, p3, opp2},  // raw cross has ny > 0, nx > +1e-6 -> legacy keeps ny > 0
+    };
+    const auto n_old = accumulate_legacy(perturbed);
+    const auto n_new = accumulate_cad2a(perturbed);
+    CHECK(std::abs(n_old[1]) < 0.05);              // Legacy suffers catastrophic sign cancellation!
+    CHECK(dot3(n_new, {0.0, 1.0, 0.0}) > 0.99999); // CAD-2A recovers true inward normal (0, 1, 0).
+  }
+
+  // 4. Multi-plane symmetry intersection limitation check (y=0 and z=0 meeting at the same vertex):
+  // A single area-weighted averaged normal yields (0, 1/sqrt(2), 1/sqrt(2)), whose orthogonal complement
+  // includes (0, 1, -1)/sqrt(2), NOT only the intersection line (1, 0, 0). Documented limitation!
+  {
+    const std::vector<SymTetFace> two_planes{
+        {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {0.2, 1.0, 0.2}},  // y=0, area=0.5, n=(0,1,0)
+        {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.2, 0.2, 1.0}},  // z=0, area=0.5, n=(0,0,1)
+    };
+    const auto n_avg = accumulate_cad2a(two_planes);
+    const double inv_s2 = 1.0 / std::sqrt(2.0);
+    CHECK(dot3(n_avg, {0.0, inv_s2, inv_s2}) > 1.0 - 1e-12);
+    // Projecting d = (0, 1, 0) orthogonal to n_avg leaves a nonzero component leaving both planes:
+    const double d_dot = dot3({0.0, 1.0, 0.0}, n_avg);
+    const std::array<double, 3> proj{-d_dot * n_avg[0], 1.0 - d_dot * n_avg[1], -d_dot * n_avg[2]};
+    CHECK(std::abs(proj[1]) > 0.4);
+    CHECK(std::abs(proj[2]) > 0.4);
+  }
+}

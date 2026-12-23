@@ -1549,6 +1549,9 @@ struct RemeshRun {
     };
     std::vector<PackedTri> local_tris;
     std::unordered_map<Id, std::array<double, 3>> local_sym_n;
+    std::unordered_map<Id, std::array<double, 3>> local_sym_n_old;
+    const char* cad2_diag_env = std::getenv("SU2_NATIVE_CAD2_DIAG");
+    const bool cad2_diag_on = (cad2_diag_env && cad2_diag_env[0] != '\0');
     std::unordered_set<Id> fixed_bdy;
     SU2Native3D::FacetBinding local_sym_binding{};
 
@@ -1571,16 +1574,32 @@ struct RemeshRun {
         } else if (sym_markers.count(marker)) {
           if (!local_sym_binding.present) local_sym_binding = row.physical[f];
           unsigned a = fidx[f][0], b = fidx[f][1], c = fidx[f][2];
+          if (cad2_diag_on) {
+            const double ox1 = v[b].p.x - v[a].p.x, oy1 = v[b].p.y - v[a].p.y, oz1 = v[b].p.z - v[a].p.z;
+            const double ox2 = v[c].p.x - v[a].p.x, oy2 = v[c].p.y - v[a].p.y, oz2 = v[c].p.z - v[a].p.z;
+            double onx = oy1 * oz2 - oz1 * oy2, ony = oz1 * ox2 - ox1 * oz2, onz = ox1 * oy2 - oy1 * ox2;
+            const double onl = std::sqrt(onx * onx + ony * ony + onz * onz);
+            if (onl > 1e-30) {
+              onx /= onl; ony /= onl; onz /= onl;
+              if (onx < -1e-6 || (std::abs(onx) <= 1e-6 && (ony < -1e-6 || (std::abs(ony) <= 1e-6 && onz < 0.0)))) {
+                onx = -onx; ony = -ony; onz = -onz;
+              }
+              for (unsigned idx : {a, b, c}) {
+                auto& acc_o = local_sym_n_old[v[idx].id];
+                acc_o[0] += onx; acc_o[1] += ony; acc_o[2] += onz;
+              }
+            }
+          }
+          // CAD-2A: orient every symmetry face consistently inward into the fluid via tet 4th vertex and
+          // accumulate area-weighted cross products (2*Area*n_in) without lexicographic sign canonicalization.
+          if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) > 0)) std::swap(b, c);
           const double dx1 = v[b].p.x - v[a].p.x, dy1 = v[b].p.y - v[a].p.y, dz1 = v[b].p.z - v[a].p.z;
           const double dx2 = v[c].p.x - v[a].p.x, dy2 = v[c].p.y - v[a].p.y, dz2 = v[c].p.z - v[a].p.z;
-          double nx = dy1 * dz2 - dz1 * dy2, ny = dz1 * dx2 - dx1 * dz2, nz = dx1 * dy2 - dy1 * dx2;
+          const double nx = dy1 * dz2 - dz1 * dy2;
+          const double ny = dz1 * dx2 - dx1 * dz2;
+          const double nz = dx1 * dy2 - dy1 * dx2;
           const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
           if (nl > 1e-30) {
-            nx /= nl; ny /= nl; nz /= nl;
-            // Canonicalize sign so normals sum coherently across faces of the same plane.
-            if (nx < -1e-6 || (std::abs(nx) <= 1e-6 && (ny < -1e-6 || (std::abs(ny) <= 1e-6 && nz < 0.0)))) {
-              nx = -nx; ny = -ny; nz = -nz;
-            }
             for (unsigned idx : {a, b, c}) {
               auto& acc = local_sym_n[v[idx].id];
               acc[0] += nx; acc[1] += ny; acc[2] += nz;
@@ -1595,10 +1614,14 @@ struct RemeshRun {
     // Replicate wall triangles and symmetry vertex normals across all worker ranks deterministically.
     std::vector<PackedTri> all_tris = local_tris;
     struct PackedSym { uint64_t id; double n[3]; };
-    std::vector<PackedSym> local_syms;
+    std::vector<PackedSym> local_syms, local_syms_old;
     local_syms.reserve(local_sym_n.size());
     for (const auto& [id, n] : local_sym_n) local_syms.push_back({id, {n[0], n[1], n[2]}});
-    std::vector<PackedSym> all_syms = local_syms;
+    if (cad2_diag_on) {
+      local_syms_old.reserve(local_sym_n_old.size());
+      for (const auto& [id, n] : local_sym_n_old) local_syms_old.push_back({id, {n[0], n[1], n[2]}});
+    }
+    std::vector<PackedSym> all_syms = local_syms, all_syms_old = local_syms_old;
     uint64_t sym_facet_global = local_sym_binding.present ? uint64_t(local_sym_binding.facet) : 0;
     if (workers.size > 1) {
 #ifdef HAVE_MPI
@@ -1615,6 +1638,7 @@ struct RemeshRun {
       };
       gather_pod(local_tris, all_tris);
       gather_pod(local_syms, all_syms);
+      if (cad2_diag_on) gather_pod(local_syms_old, all_syms_old);
       std::vector<uint64_t> local_fixed(fixed_bdy.begin(), fixed_bdy.end()), all_fixed;
       gather_pod(local_fixed, all_fixed);
       for (uint64_t fid : all_fixed) fixed_bdy.insert(Id(fid));
@@ -1626,7 +1650,7 @@ struct RemeshRun {
     std::sort(all_tris.begin(), all_tris.end(), [](const PackedTri& a, const PackedTri& b) {
       return std::tie(a.ids[0], a.ids[1], a.ids[2]) < std::tie(b.ids[0], b.ids[1], b.ids[2]);
     });
-    std::unordered_map<Id, std::array<double, 3>> global_sym_n;
+    std::unordered_map<Id, std::array<double, 3>> global_sym_n, global_sym_n_old;
     for (const auto& ps : all_syms) {
       auto& acc = global_sym_n[Id(ps.id)];
       acc[0] += ps.n[0]; acc[1] += ps.n[1]; acc[2] += ps.n[2];
@@ -1634,6 +1658,16 @@ struct RemeshRun {
     for (auto& [id, n] : global_sym_n) {
       const double nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
       if (nl > 1e-30) { n[0] /= nl; n[1] /= nl; n[2] /= nl; }
+    }
+    if (cad2_diag_on) {
+      for (const auto& ps : all_syms_old) {
+        auto& acc = global_sym_n_old[Id(ps.id)];
+        acc[0] += ps.n[0]; acc[1] += ps.n[1]; acc[2] += ps.n[2];
+      }
+      for (auto& [id, n] : global_sym_n_old) {
+        const double nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (nl > 1e-30) { n[0] /= nl; n[1] /= nl; n[2] /= nl; }
+      }
     }
 
     bl::WallSurfaceMesh wall;
@@ -1729,6 +1763,159 @@ struct RemeshRun {
     }
     const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples,
                                             wall_vol_alt_cap.empty() ? nullptr : &wall_vol_alt_cap);
+    // CAD-2B env-gated causal audit helper for watched vertices {693739, 14, 13}.
+    auto cad2_dump_stage = [&](const char* stage_tag,
+                               const std::unordered_map<Id, Point>* pre_snap_pts = nullptr,
+                               bool write_vtu = false) {
+      if (!cad2_diag_on) return;
+      const std::array<Id, 3> watch_ids{Id(693739), Id(14), Id(13)};
+      std::unordered_set<uint32_t> watch_tris;
+      std::unordered_map<uint64_t, uint32_t> fk_to_ti;
+      auto fk3 = [](Id a, Id b, Id c) {
+        std::array<Id, 3> s{a, b, c};
+        std::sort(s.begin(), s.end());
+        uint64_t h = uint64_t(s[0]) * 1469598103934665603ULL;
+        h = (h ^ uint64_t(s[1])) * 1099511628211ULL;
+        return (h ^ uint64_t(s[2])) * 1099511628211ULL;
+      };
+      for (uint32_t ti = 0; ti < wall.triangles.size(); ++ti) {
+        const auto& wt = wall.triangles[ti];
+        for (Id wid : watch_ids) {
+          if (wall.vertex_ids[wt[0]] == wid || wall.vertex_ids[wt[1]] == wid || wall.vertex_ids[wt[2]] == wid) {
+            watch_tris.insert(ti);
+            fk_to_ti.emplace(fk3(wall.vertex_ids[wt[0]], wall.vertex_ids[wt[1]], wall.vertex_ids[wt[2]]), ti);
+            break;
+          }
+        }
+      }
+      std::ofstream out(std::string(cad2_diag_env) + "/cad2_trace_r" + std::to_string(workers.rank) + ".txt",
+                        std::ios::app);
+      out << std::setprecision(std::numeric_limits<double>::max_digits10);
+      if (workers.rank == 0 && std::string(stage_tag) == "POST_FRAME") {
+        for (Id wid : watch_ids) {
+          auto wit = wall.id_to_index.find(wid);
+          if (wit == wall.id_to_index.end()) continue;
+          const uint32_t wv = wit->second;
+          const auto oit = global_sym_n_old.find(wid);
+          const auto nit = global_sym_n.find(wid);
+          const std::array<double, 3> no = (oit != global_sym_n_old.end()) ? oit->second : std::array<double, 3>{0, 0, 0};
+          const std::array<double, 3> nn = (nit != global_sym_n.end()) ? nit->second : std::array<double, 3>{0, 0, 0};
+          out << "FRAME wid=" << wid << " xyz=(" << wall.coords[wv].x << "," << wall.coords[wv].y << "," << wall.coords[wv].z
+              << ") sym_n_old=(" << no[0] << "," << no[1] << "," << no[2]
+              << ") sym_n_new=(" << nn[0] << "," << nn[1] << "," << nn[2]
+              << ") gdir=(" << frame.growth_dir[wv][0] << "," << frame.growth_dir[wv][1] << "," << frame.growth_dir[wv][2]
+              << ") miter=" << frame.miter_scale[wv] << " h0_loc=" << frame.h0_loc[wv] << " t_loc=" << frame.t_loc[wv] << "\n";
+        }
+        return;
+      }
+      if (std::string(stage_tag) == "POST_FRAME") return;
+      std::unordered_set<Id> watch_apices;
+      std::vector<Point> watch_ctrs;
+      size_t n_matched = 0;
+      for (const auto& [cid, row] : working) {
+        const auto& v = row.cell.v;
+        for (unsigned f = 0; f < 4; ++f) {
+          const auto it = fk_to_ti.find(fk3(v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id));
+          if (it == fk_to_ti.end()) continue;
+          const uint32_t ti = it->second;
+          const auto& wt = wall.triangles[ti];
+          std::array<Id, 3> fids{v[fidx[f][0]].id, v[fidx[f][1]].id, v[fidx[f][2]].id};
+          std::array<Id, 3> wids{wall.vertex_ids[wt[0]], wall.vertex_ids[wt[1]], wall.vertex_ids[wt[2]]};
+          std::sort(fids.begin(), fids.end());
+          std::sort(wids.begin(), wids.end());
+          if (fids != wids) continue;
+          ++n_matched;
+          const Point a = v[fidx[f][0]].p, b = v[fidx[f][1]].p, c = v[fidx[f][2]].p, ap = v[f].p;
+          const double bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z;
+          const double cx = c.x - a.x, cy = c.y - a.y, cz = c.z - a.z;
+          const double crx = by * cz - bz * cy, cry = bz * cx - bx * cz, crz = bx * cy - by * cx;
+          const double area2 = std::sqrt(crx * crx + cry * cry + crz * crz);
+          const double h_act = (area2 > 1e-30) ? std::abs((ap.x - a.x) * crx + (ap.y - a.y) * cry + (ap.z - a.z) * crz) / area2 : 0.0;
+          const double h0 = (frame.h0_loc[wt[0]] + frame.h0_loc[wt[1]] + frame.h0_loc[wt[2]]) / 3.0;
+          const bool pos = SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0;
+          double snap_d = -1.0;
+          if (pre_snap_pts) {
+            auto pit = pre_snap_pts->find(v[f].id);
+            if (pit != pre_snap_pts->end())
+              snap_d = std::hypot(ap.x - pit->second.x, ap.y - pit->second.y, ap.z - pit->second.z);
+          }
+          watch_apices.insert(v[f].id);
+          watch_ctrs.push_back({(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0});
+          out << stage_tag << " tri=" << ti << " cid=" << cid << " prot=" << int(protection.IsProtectedCell(cid))
+              << " wids=(" << wids[0] << "," << wids[1] << "," << wids[2] << ")"
+              << " apex_id=" << v[f].id << " apex_xyz=(" << ap.x << "," << ap.y << "," << ap.z << ")"
+              << " h_actual=" << h_act << " h0=" << h0 << " ratio=" << (h_act / h0)
+              << " pos=" << pos << " snap_delta=" << snap_d << "\n";
+        }
+      }
+      if (write_vtu && n_matched > 0) {
+        std::vector<Point> vtu_pts;
+        std::vector<Id> vtu_pids;
+        std::unordered_map<Id, uint32_t> pmap;
+        struct CRec { Id cid; std::array<uint32_t, 4> pt; int prot; int pos; double vol6; int inc; };
+        std::vector<CRec> cav;
+        auto gp = [&](const Node& n) -> uint32_t {
+          auto it = pmap.find(n.id);
+          if (it != pmap.end()) return it->second;
+          uint32_t idx = uint32_t(vtu_pts.size());
+          pmap.emplace(n.id, idx);
+          vtu_pts.push_back(n.p);
+          vtu_pids.push_back(n.id);
+          return idx;
+        };
+        size_t n_inc_pos = 0, n_inc_tot = 0;
+        double min_vol6 = 1e300;
+        for (const auto& [cid, row] : working) {
+          const auto& v = row.cell.v;
+          const Point ctr{(v[0].p.x + v[1].p.x + v[2].p.x + v[3].p.x) * 0.25,
+                          (v[0].p.y + v[1].p.y + v[2].p.y + v[3].p.y) * 0.25,
+                          (v[0].p.z + v[1].p.z + v[2].p.z + v[3].p.z) * 0.25};
+          bool inc = false, near = false;
+          for (unsigned k = 0; k < 4; ++k) {
+            if (watch_apices.count(v[k].id)) inc = true;
+            for (Id wid : watch_ids) if (v[k].id == wid) inc = true;
+          }
+          for (const auto& fc : watch_ctrs) {
+            if (std::hypot(ctr.x - fc.x, ctr.y - fc.y, ctr.z - fc.z) <= 4.0) { near = true; break; }
+          }
+          if (!inc && !near) continue;
+          const double ax = v[1].p.x - v[0].p.x, ay = v[1].p.y - v[0].p.y, az = v[1].p.z - v[0].p.z;
+          const double bx = v[2].p.x - v[0].p.x, by = v[2].p.y - v[0].p.y, bz = v[2].p.z - v[0].p.z;
+          const double cx = v[3].p.x - v[0].p.x, cy = v[3].p.y - v[0].p.y, cz = v[3].p.z - v[0].p.z;
+          const double v6 = (ay * bz - az * by) * cx + (az * bx - ax * bz) * cy + (ax * by - ay * bx) * cz;
+          const int pos = (SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0) ? 1 : 0;
+          if (inc) { ++n_inc_tot; if (pos) ++n_inc_pos; min_vol6 = std::min(min_vol6, v6); }
+          cav.push_back({cid, {gp(v[0]), gp(v[1]), gp(v[2]), gp(v[3])},
+                         int(protection.IsProtectedCell(cid)), pos, v6, int(inc)});
+        }
+        out << "CAVITY_SUMMARY rank=" << workers.rank << " total_cells=" << cav.size()
+            << " inc_cells=" << n_inc_tot << " inc_pos=" << n_inc_pos << " min_vol6=" << min_vol6 << "\n";
+        std::ofstream vf(std::string(cad2_diag_env) + "/cad2_cavity_watch_r" + std::to_string(workers.rank) + ".vtu");
+        vf << std::setprecision(std::numeric_limits<double>::max_digits10);
+        vf << "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n"
+           << "<UnstructuredGrid>\n<Piece NumberOfPoints=\"" << vtu_pts.size() << "\" NumberOfCells=\"" << cav.size() << "\">\n"
+           << "<Points><DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";
+        for (const auto& p : vtu_pts) vf << p.x << " " << p.y << " " << p.z << "\n";
+        vf << "</DataArray></Points>\n<PointData><DataArray type=\"Int64\" Name=\"GlobalID\" format=\"ascii\">\n";
+        for (Id pid : vtu_pids) vf << pid << "\n";
+        vf << "</DataArray></PointData>\n<Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">\n";
+        for (const auto& c : cav) vf << c.pt[0] << " " << c.pt[1] << " " << c.pt[2] << " " << c.pt[3] << "\n";
+        vf << "</DataArray><DataArray type=\"Int32\" Name=\"offsets\" format=\"ascii\">\n";
+        for (size_t i = 1; i <= cav.size(); ++i) vf << (4 * i) << "\n";
+        vf << "</DataArray><DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">\n";
+        for (size_t i = 0; i < cav.size(); ++i) vf << "10\n";
+        vf << "</DataArray></Cells>\n<CellData>\n<DataArray type=\"Int32\" Name=\"IsProtected\" format=\"ascii\">\n";
+        for (const auto& c : cav) vf << c.prot << "\n";
+        vf << "</DataArray>\n<DataArray type=\"Int32\" Name=\"IsPositive\" format=\"ascii\">\n";
+        for (const auto& c : cav) vf << c.pos << "\n";
+        vf << "</DataArray>\n<DataArray type=\"Float64\" Name=\"Vol6\" format=\"ascii\">\n";
+        for (const auto& c : cav) vf << c.vol6 << "\n";
+        vf << "</DataArray>\n<DataArray type=\"Int32\" Name=\"WatchIncident\" format=\"ascii\">\n";
+        for (const auto& c : cav) vf << c.inc << "\n";
+        vf << "</DataArray>\n</CellData>\n</Piece>\n</UnstructuredGrid>\n</VTKFile>\n";
+      }
+    };
+    cad2_dump_stage("POST_FRAME");
     {
       Id p_base = 0, c_base = 0;
       for (const auto& [cid, row] : working) {
@@ -1777,6 +1964,7 @@ struct RemeshRun {
       }
     }
     const double t_extrude = workers.seconds() - t_ext0;
+    cad2_dump_stage("POST_EXTRUDE_STITCH");
 
     // 3. H7-protected H8 outer volume adaptation via CNativeLocalCore3D::Mesh (BL cells withheld so outer_skin is frozen).
     const double t_h8_0 = workers.seconds();
@@ -1898,6 +2086,7 @@ struct RemeshRun {
     working.swap(outer_cells);
     for (auto& [cid, row] : bl_cells) working.emplace(cid, std::move(row));
     const double t_h8 = workers.seconds() - t_h8_0;
+    cad2_dump_stage("POST_H8");
 
     // 4. Final topological conformity certification (Directory::Build) + H9 mesh-face first-row height audit!
     std::string dir_reason;
@@ -1908,6 +2097,12 @@ struct RemeshRun {
     }
     // 4b. Refresh mapped BoundaryParameterState for new/moved SYMMETRY boundary triangles (Event 1 AND Event 2+!).
     double t_param = 0.0;
+    std::unordered_map<Id, Point> cad2_pre_snap_pts;
+    if (cad2_diag_on) {
+      for (const auto& [cid, row] : working)
+        for (unsigned k = 0; k < 4; ++k) cad2_pre_snap_pts.emplace(row.cell.v[k].id, row.cell.v[k].p);
+    }
+    int pr_ok_local = 0, pr_snapped_local = 0;
     if (preparation.pending->state.original->Mapped()) {
       try {
         struct PackedBdyFace {
@@ -2078,6 +2273,8 @@ struct RemeshRun {
             if (bit != new_bpts.end()) row.cell.v[k].p = bit->second.node.p;
           }
         }
+        pr_ok_local = 1;
+        pr_snapped_local = 1;
         t_param = workers.seconds() - t_pr;
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_ok missing=" << missing_bpts.size()
@@ -2087,7 +2284,19 @@ struct RemeshRun {
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_warning=" << std::quoted(e.what()) << std::endl;
       }
+      if (cad2_diag_on) {
+        const int pr_ok_glob = (workers.size > 1)
+                                   ? int(CPassiveComm::Allreduce(uint64_t(pr_ok_local), CPassiveComm::Op::SUM, workers.comm))
+                                   : pr_ok_local;
+        const int pr_snap_glob = (workers.size > 1)
+                                     ? int(CPassiveComm::Allreduce(uint64_t(pr_snapped_local), CPassiveComm::Op::SUM, workers.comm))
+                                     : pr_snapped_local;
+        if (workers.rank == 0)
+          std::cout << "NATIVE3D_CAD2_PARAM_RANKS ok=" << pr_ok_glob << "/" << workers.size
+                    << " snapped=" << pr_snap_glob << "/" << workers.size << std::endl;
+      }
     }
+    cad2_dump_stage("POST_PARAM_REFRESH", cad2_diag_on ? &cad2_pre_snap_pts : nullptr, /*write_vtu=*/true);
 
     if (std::getenv("SU2_NATIVE_BL15C_DIAG")) {
       // C3 (realized): deduplicated global non-BL outer volume vertex counts across the exact same 7 spatial regions.
