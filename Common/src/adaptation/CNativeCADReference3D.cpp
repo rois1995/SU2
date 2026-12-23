@@ -10,7 +10,9 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -622,6 +624,28 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
               flags |= 2;
             }
           }
+          // If a coarse mesh edge straddles two CAD faces without lying on a CAD curve edge, still project q1/q2
+          // onto the closest CAD face (guided by average incident facet normal) so it is NOT left as a sunken chord!
+          if (!got_cad) {
+            Point n_avg{0.0, 0.0, 0.0};
+            for (Id fid : info.inc_facets) {
+              const auto& rf = fitted_ref->Get(fid);
+              const Point fn = Cross(Sub(rf.v[1].p, rf.v[0].p), Sub(rf.v[2].p, rf.v[0].p));
+              const double fl = Norm(fn);
+              if (fl > 1e-30) n_avg = Add(n_avg, Scale(fn, 1.0 / fl));
+            }
+            const double nl = Norm(n_avg);
+            const Point n_hint = (nl > 1e-12) ? Scale(n_avg, 1.0 / nl) : Point{0.0, 0.0, 0.0};
+            const Point* n_ptr = (nl > 1e-12) ? &n_hint : nullptr;
+            const auto pr1 = cad->ProjectToFace(q1, cad_f0, n_ptr, 0.25 * L);
+            const auto pr2 = cad->ProjectToFace(q2, cad_f0, n_ptr, 0.25 * L);
+            if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
+              s1 = pr1.point;
+              s2 = pr2.point;
+              got_cad = true;
+              flags |= 4;
+            }
+          }
         } else {
           const auto pr1 = cad->ProjectOnSpecificFace(q1, cad_f0, false, false);
           const auto pr2 = cad->ProjectOnSpecificFace(q2, cad_f0, false, false);
@@ -744,31 +768,58 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   SU2NativeGeometry::MappedFacetReference::CurvedNets curves;
   std::map<Id, double> errors;
 
-  // Two-pass certification: if any facet fails ValidCubicNet, straighten its 3 edges and re-verify neighbors.
-  for (int pass = 0; pass < 3; ++pass) {
+  // Per-facet certification: keep CAD centers per-facet and gradually damp failing edges instead of wiping all
+  // CAD centers globally or creating sharp curved-vs-straight cliffs on coarse curved regions.
+  std::vector<uint8_t> use_cad_ctr(nf, 1);
+  size_t n_pn_fallback = 0, n_edge_damped = 0, n_edge_straightened = 0;
+  for (int pass = 0; pass < 6; ++pass) {
     curves.clear();
-    std::vector<CanonEdge> to_straighten;
+    std::set<CanonEdge> to_adjust;
     for (size_t fi = 0; fi < nf; ++fi) {
       const auto& f = facets[fi];
-      auto net = build_facet_net(fi, pass == 0);
-      if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
+      auto net = build_facet_net(fi, use_cad_ctr[fi] != 0);
+      if (use_cad_ctr[fi] && !SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
+        use_cad_ctr[fi] = 0;
+        ++n_pn_fallback;
         net = build_facet_net(fi, false);  // try PN-triangle center first
       }
       if (!SU2NativeGeometry::MappedFacetReference::ValidCubicNet(net)) {
         for (unsigned k = 0; k < 3; ++k) {
           const Id a = f.v[k].id, b = f.v[(k + 1) % 3].id;
-          to_straighten.push_back(a < b ? CanonEdge{a, b} : CanonEdge{b, a});
+          to_adjust.insert(a < b ? CanonEdge{a, b} : CanonEdge{b, a});
         }
       }
       curves.emplace(f.id, net);
     }
-    if (to_straighten.empty()) break;
-    for (const auto& key : to_straighten) {
+    if (to_adjust.empty()) break;
+    const bool hard_straighten = (pass >= 4);
+    for (const auto& key : to_adjust) {
       auto& info = edge_map.at(key);
-      info.ctrl[0] = Lerp(info.p0, info.p1, 1.0 / 3.0);
-      info.ctrl[1] = Lerp(info.p0, info.p1, 2.0 / 3.0);
-      info.curved = false;
+      const Point q1 = Lerp(info.p0, info.p1, 1.0 / 3.0);
+      const Point q2 = Lerp(info.p0, info.p1, 2.0 / 3.0);
+      if (hard_straighten) {
+        info.ctrl[0] = q1;
+        info.ctrl[1] = q2;
+        info.curved = false;
+        ++n_edge_straightened;
+      } else {
+        info.ctrl[0] = Lerp(q1, info.ctrl[0], 0.5);
+        info.ctrl[1] = Lerp(q2, info.ctrl[1], 0.5);
+        ++n_edge_damped;
+      }
     }
+  }
+  if (mpi_rank == 0 && std::getenv("SU2_NATIVE_CAD2_DIAG")) {
+    size_t n_cross = 0, n_curved_e = 0, n_straight_e = 0;
+    for (size_t ei = 0; ei < ne; ++ei) {
+      if (glob_edge_flags[ei] & 4) ++n_cross;
+      if (edge_list[ei]->curved) ++n_curved_e;
+      else ++n_straight_e;
+    }
+    std::cout << "CAD2_PROMOTE_DIAG edges_total=" << ne << " curved_edges=" << n_curved_e
+              << " straight_edges=" << n_straight_e << " cross_face_proj=" << n_cross
+              << " pn_center_fb=" << n_pn_fallback << " edge_damped=" << n_edge_damped
+              << " edge_straightened=" << n_edge_straightened << std::endl;
   }
 
   for (const auto& f : facets) {
