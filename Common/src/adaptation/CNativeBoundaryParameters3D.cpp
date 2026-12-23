@@ -2326,7 +2326,10 @@ GeometryProjection ProjectEntitySurface(const State& state,Point point,const Sur
     throw std::invalid_argument(reason);
   }
   GeometryProjectionScope scope;scope.body=support.body;scope.hint=hint;scope.previous=previous;scope.sheet=support.sheet;
-  scope.feature=std::make_pair(2u,support.sheet);scope.absolute_error=std::max(std::numeric_limits<double>::min(),state.GeometryTolerance()/8);
+  scope.feature=std::make_pair(2u,support.sheet);
+  const double base_err=state.GeometryTolerance()/8;
+  scope.absolute_error=std::max(std::numeric_limits<double>::min(),
+      state.Geometry().Reference().Affine().count(hint)?std::min(base_err,1e-10):base_err);
   GeometryProjection projection;GeometryProjectionFailure failure;
   if(!backend.Project(point,scope,projection,budget,reason,&failure)) {
     if(failure!=GeometryProjectionFailure::Unavailable&&!budget.work_exhausted&&!budget.time_exhausted&&budget.geometry_failure.empty())budget.geometry_failure=reason;
