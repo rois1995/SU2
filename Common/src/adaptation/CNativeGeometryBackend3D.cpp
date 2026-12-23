@@ -200,9 +200,10 @@ bool NativeMappedGeometryBackend3D::Project(Point query,const GeometryProjection
     std::array<Point,2> box;
     box[0]={std::nextafter(double((long double)query.x-radius),-INFINITY),std::nextafter(double((long double)query.y-radius),-INFINITY),std::nextafter(double((long double)query.z-radius),-INFINITY)};
     box[1]={std::nextafter(double((long double)query.x+radius),INFINITY),std::nextafter(double((long double)query.y+radius),INFINITY),std::nextafter(double((long double)query.z+radius),INFINITY)};
-    if(best_upper>scope.absolute_error)for(Id id:authority->NearbySurfaceFacets(scope.hint,box,&budget)) {
+    const double exact_stop=std::min(scope.absolute_error,1e-10);
+    if(best_upper>exact_stop)for(Id id:authority->NearbySurfaceFacets(scope.hint,box,&budget)) {
       if(id!=scope.hint)candidate(id);
-      if(best_upper<=scope.absolute_error)break;
+      if(best_upper<=exact_stop)break;
     }
     if(!std::isfinite(best)) {
       std::string replay;
