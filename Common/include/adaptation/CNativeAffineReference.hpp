@@ -99,6 +99,8 @@ struct SurfaceBinding {
   double u=0,v=0;
   template<class S>void Fields(S& s){s(feature,version,dimension,u,v);}
 };
+inline constexpr uint64_t kCADBindingVersion = 100ULL;
+inline bool IsCADBinding(const SurfaceBinding& b) { return b.version == kCADBindingVersion && b.dimension <= 2; }
 struct MappedSurfaceAudit {
   size_t nodes=0,faces=0,feature_segments=0,requested_bytes=0;
   double maximum_mapping_error=0;

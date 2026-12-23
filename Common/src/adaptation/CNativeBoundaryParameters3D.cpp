@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 #include "../../include/adaptation/CNativeBoundary3D.hpp"
+#include "../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../include/adaptation/CNativeDistributed2D.hpp"
 #include "../../include/adaptation/CNativeCurvedAtlas3D.hpp"
 #include "../../include/adaptation/CNativeGeometryBackend3D.hpp"
@@ -771,13 +772,48 @@ size_t MobilityPolicyReplays() {
   return memo.replays;
 }
 
+namespace {
+bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& geometry,
+                       const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& cad_att,
+                       const SU2NativeGeometry::SurfaceBinding& b, Point p) {
+  if (!SU2NativeGeometry::IsCADBinding(b)) return geometry->Admissible(b, p);
+  if (!cad_att || !cad_att->model) return false;
+  if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+  const auto& cad = *cad_att->model;
+  const double tol = std::max(1e-6, 1e-8 * cad.Diagonal());
+  Point eval{};
+  if (b.dimension == 0) {
+    if (!cad.EvaluateVertex(int(b.feature), eval)) return false;
+  } else if (b.dimension == 1) {
+    Point tan{};
+    if (!cad.EvaluateEdge(int(b.feature), b.u, eval, tan)) return false;
+  } else if (b.dimension == 2) {
+    const auto pr = cad.EvaluateFace(int(b.feature), b.u, b.v, false, false);
+    if (!pr.valid || !pr.in_trim) return false;
+    eval = pr.point;
+  } else {
+    return false;
+  }
+  return std::hypot(p.x - eval.x, p.y - eval.y, p.z - eval.z) <= tol;
+}
+}  // namespace
+
+std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachment(
+    std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment) const {
+  auto next = std::make_shared<BoundaryParameterState>(*this);
+  next->cad_attachment = std::move(attachment);
+  return next;
+}
+
 BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> authority,
                                                const BoundaryPoints& points, const std::vector<SurfaceFace>& surface,
                                                uint64_t epoch, size_t ceiling, size_t caller,
                                                const BoundaryCoverage& descriptors, const MobilityPolicy& policy,
                                                AtlasBudget* reservation, double tolerance,
-                                               const MappedFacetReference* policy_source)
-    : geometry(std::move(authority)), geometry_tolerance(tolerance), revision(epoch) {
+                                               const MappedFacetReference* policy_source,
+                                               std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_att)
+    : geometry(std::move(authority)), geometry_tolerance(tolerance), revision(epoch),
+      cad_attachment(std::move(cad_att)) {
   if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
   if((policy.identity||!descriptors.faces.empty()||!descriptors.traces.empty())&&!reservation)
     throw std::invalid_argument("Active atlas initialization requires an admitted geometry reservation.");
@@ -791,7 +827,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
   std::map<Id,SU2NativeGeometry::SurfaceBinding> bindings;std::map<Id,Point> actual;
   for(const auto& row:points) {
     const auto& p=row.second;
-    if(row.first!=p.node.id || !geometry->Admissible(p.binding,p.node.p))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
+    if(row.first!=p.node.id || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
     if(!coordinates.emplace(PointKey(p.node.p),p.node.id).second || !supports.emplace(BindingKey(p),p.node.id).second)
       throw std::invalid_argument("Boundary parameter coordinates/support are not unique.");
     records.emplace(row.first,Entry{p,0});bindings.emplace(row.first,p.binding);actual.emplace(row.first,p.node.p);
@@ -886,7 +922,41 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   if(SurfaceOrientationSign(actual,actual,nullptr)<=0){log_cad2_fail("surface_orientation_nonpositive",-1,0,0,0);return false;}
   for(unsigned k=0;k<3;++k) {
     const auto& point=points[k];
-    if(!geometry->Admissible(point.binding,point.node.p)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    if (SU2NativeGeometry::IsCADBinding(point.binding)) {
+      // CAD-3B: persistent CAD vertex on a CAD face/edge/vertex. Verify orientation consistency with the
+      // reference facet normal (triangle must not be inverted relative to the CAD sheet).
+      const auto& ref_f = geometry->Reference().Get(facet);
+      const Point e1{actual[1].x - actual[0].x, actual[1].y - actual[0].y, actual[1].z - actual[0].z};
+      const Point e2{actual[2].x - actual[0].x, actual[2].y - actual[0].y, actual[2].z - actual[0].z};
+      const Point tn{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+      const double tn_len = std::hypot(tn.x, tn.y, tn.z);
+      if (!(tn_len > 0.0 && std::isfinite(tn_len))) {
+        log_cad2_fail("cad_degenerate_face", int(k), 0, 0, 0);
+        return false;
+      }
+      const Point r1{ref_f.v[1].p.x - ref_f.v[0].p.x, ref_f.v[1].p.y - ref_f.v[0].p.y, ref_f.v[1].p.z - ref_f.v[0].p.z};
+      const Point r2{ref_f.v[2].p.x - ref_f.v[0].p.x, ref_f.v[2].p.y - ref_f.v[0].p.y, ref_f.v[2].p.z - ref_f.v[0].p.z};
+      const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
+      if (tn.x * rn.x + tn.y * rn.y + tn.z * rn.z <= 0.0) {
+        // On strongly curved CAD patches, check against exact OCCT surface normal if available.
+        bool ok_cad_normal = false;
+        if (cad_attachment && cad_attachment->model && point.binding.dimension == 2) {
+          const auto pr = cad_attachment->model->EvaluateFace(int(point.binding.feature), point.binding.u,
+                                                              point.binding.v, false, true);
+          const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
+          if (pr.valid && nl > 0.5) {
+            const double dot_t = std::abs(tn.x * pr.normal.x + tn.y * pr.normal.y + tn.z * pr.normal.z) / (tn_len * nl);
+            ok_cad_normal = (dot_t > 0.05);
+          }
+        }
+        if (!ok_cad_normal) {
+          log_cad2_fail("cad_orientation_violation", int(k), 1, 1, 0);
+          return false;
+        }
+      }
+      continue;
+    }
     bool incident=false;int n_sides=0,n_ent=0,n_ori=0;
     geometry->ForFacets(point.binding,[&](Id side){
       ++n_sides;
@@ -959,6 +1029,75 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
   if(need.kind==SurfaceQueryNeed::Kind::Limit&&
       (!std::isfinite(need.stop_above)||need.stop_above<limit))
     throw std::invalid_argument("Invalid entity face error cutoff.");
+  if (cad_attachment && cad_attachment->model && !g.Reference().Affine().count(facet)) {
+    const auto cfit = cad_attachment->facet_to_cad_face.find(facet);
+    const bool any_cad = std::any_of(binding.begin(), binding.end(),
+                                     [](const SurfaceBinding& b) { return SU2NativeGeometry::IsCADBinding(b); });
+    if ((cfit != cad_attachment->facet_to_cad_face.end() && cfit->second >= 0) || any_cad) {
+      const auto& cad = *cad_attachment->model;
+      const double max_d = (cad.Diagonal() > 0.0) ? 0.05 * cad.Diagonal() : 1e30;
+      // Build persistent (face_id, u, v) seed from CAD bindings or vertex_associations (avoiding (0,0) fallback).
+      SU2NativeCAD::CADEntityAssociation hint;
+      std::array<SU2NativeCAD::CADEntityAssociation, 3> vhints;
+      for (unsigned k = 0; k < 3; ++k) {
+        if (SU2NativeGeometry::IsCADBinding(binding[k])) {
+          vhints[k].dim = uint8_t(binding[k].dimension);
+          vhints[k].entity_id = int(binding[k].feature);
+          vhints[k].u = binding[k].u;
+          vhints[k].v = binding[k].v;
+          vhints[k].in_trim = true;
+        } else if (binding[k].dimension == 0) {
+          const auto vit = cad_attachment->vertex_associations.find(binding[k].feature);
+          if (vit != cad_attachment->vertex_associations.end() && vit->second.Valid()) vhints[k] = vit->second;
+        }
+      }
+      int common_cf = -1;
+      double su = 0.0, sv = 0.0;
+      int n_dim2 = 0;
+      for (unsigned k = 0; k < 3; ++k) {
+        if (vhints[k].dim == 2 && vhints[k].Valid()) {
+          if (common_cf < 0) common_cf = vhints[k].entity_id;
+          if (vhints[k].entity_id == common_cf) {
+            su += vhints[k].u;
+            sv += vhints[k].v;
+            ++n_dim2;
+          }
+        }
+      }
+      if (n_dim2 > 0 && common_cf >= 0) {
+        hint.dim = 2;
+        hint.entity_id = common_cf;
+        hint.u = su / double(n_dim2);
+        hint.v = sv / double(n_dim2);
+        hint.in_trim = true;
+      } else {
+        for (unsigned k = 0; k < 3; ++k) {
+          if (vhints[k].Valid()) {
+            hint = vhints[k];
+            break;
+          }
+        }
+      }
+      if (!hint.Valid() && cfit != cad_attachment->facet_to_cad_face.end() && cfit->second >= 0) {
+        hint.dim = 2;
+        hint.entity_id = cfit->second;
+        hint.in_trim = true;
+      }
+      const std::array<std::array<double, 3>, 4> weights{
+          {{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0}, {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5}}};
+      double max_err = maximum;
+      for (const auto& w : weights) {
+        const Point q{w[0] * p[0].x + w[1] * p[1].x + w[2] * p[2].x,
+                      w[0] * p[0].y + w[1] * p[1].y + w[2] * p[2].y,
+                      w[0] * p[0].z + w[1] * p[1].z + w[2] * p[2].z};
+        const auto pr = hint.Valid() ? cad.ProjectLocal(q, hint, max_d, nullptr, true)
+                                     : cad.ProjectToFace(q, -1, nullptr, max_d, true);
+        if (!pr.valid || !pr.in_trim) return std::numeric_limits<double>::infinity();
+        max_err = std::max(max_err, pr.distance);
+      }
+      return max_err;
+    }
+  }
   auto query=[&](const std::vector<Id>& support) {
     const auto classification=MappedFacetReference::SurfaceBoundPurpose::Classification;
     const double upper=g.BoundPhysicalSurface(support,{p},{limit, accuracy},*budget,classification);
@@ -1335,7 +1474,8 @@ const BoundaryPoint* BoundaryParameterState::Find(Id id)const {const auto p=reco
 bool BoundaryParameterState::FrozenSeamPoint(Id id) const {
   if (!MixedRoleClasses(mobility)) return false;
   const auto* point = Find(id);
-  return point && geometry->FrozenSeamPoint(point->binding, mobility);
+  return point && !SU2NativeGeometry::IsCADBinding(point->binding) &&
+         geometry->FrozenSeamPoint(point->binding, mobility);
 }
 bool BoundaryParameterState::MixedSeamFaces(Id first, Id second) const {
   const auto a = geometry->Reference().Get(first).marker;
@@ -1441,7 +1581,8 @@ void BoundaryParameterState::CheckNewSeamCoordinates(Node staged, const Publicat
   const auto found = prepared.added.find(staged.id);
   if (found == prepared.added.end()) return;
   const auto& point = found->second.point;
-  if (geometry->FrozenSeamPoint(point.binding, mobility) && !SameSeamPosition(point.node.p, staged.p))
+  if (!SU2NativeGeometry::IsCADBinding(point.binding) &&
+      geometry->FrozenSeamPoint(point.binding, mobility) && !SameSeamPosition(point.node.p, staged.p))
     RejectFrozenSeam();
 }
 
@@ -1451,7 +1592,7 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   const auto check_points = [&](const auto& initial, const auto& get) {
     for (const auto& row : initial) {
       const auto& old = get(row.second);
-      if (!geometry->FrozenSeamPoint(old.binding, mobility)) continue;
+      if (SU2NativeGeometry::IsCADBinding(old.binding) || !geometry->FrozenSeamPoint(old.binding, mobility)) continue;
       const auto point = points.find(row.first);
       if (point == points.end() || !Equal(old, point->second)) RejectFrozenSeam();
     }
@@ -1471,11 +1612,13 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   for (const auto& row : incidence)
     AddSeamSegment(*this, row.first, row.second, [&](Id id) -> const BoundaryPoint& { return points.at(id); }, after);
   std::vector<Id> inserted;
-  for (const auto& row : points) if (!records.count(row.first) && geometry->FrozenSeamPoint(row.second.binding, mobility)) {
-    if (row.first != row.second.node.id) RejectFrozenSeam();
-    CheckNewSeamPoint(*this, row.second);
-    inserted.push_back(row.first);
-  }
+  for (const auto& row : points)
+    if (!records.count(row.first) && !SU2NativeGeometry::IsCADBinding(row.second.binding) &&
+        geometry->FrozenSeamPoint(row.second.binding, mobility)) {
+      if (row.first != row.second.node.id) RejectFrozenSeam();
+      CheckNewSeamPoint(*this, row.second);
+      inserted.push_back(row.first);
+    }
   VerifySeamSubdivision(before, after, inserted);
 }
 
@@ -1517,7 +1660,12 @@ size_t BoundaryParameterState::Publication::ResidentBytes()const {
       MapBytes(edge_counts),MapBytes(edge_incident),MapBytes(edge_faces_added),MapBytes(edge_faces_removed),
       MapBytes(facet_faces_added),MapBytes(facet_faces_removed),MapBytes(vertex_faces_added),MapBytes(vertex_faces_removed));
 }
-size_t BoundaryParameterState::ResidentBytes()const {return transfer_memory::Add(sizeof(*this),MapBytes(records),MapBytes(coordinates),MapBytes(supports),MapBytes(surface),MapBytes(edge_counts),MapBytes(edge_incident),MapBytes(edge_faces),MapBytes(facet_faces),MapBytes(vertex_faces),BoundaryCoverageBytes(coverage),PolicyBytes(mobility),MapBytes(geometry_certificates));}
+size_t BoundaryParameterState::ResidentBytes()const {
+  static_assert(alignof(BoundaryParameterState) == alignof(std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>),
+                "BoundaryParameterState layout changed; recheck legacy byte charge.");
+  const size_t base_size = cad_attachment ? sizeof(*this) : (sizeof(*this) - sizeof(cad_attachment));
+  return transfer_memory::Add(base_size,MapBytes(records),MapBytes(coordinates),MapBytes(supports),MapBytes(surface),MapBytes(edge_counts),MapBytes(edge_incident),MapBytes(edge_faces),MapBytes(facet_faces),MapBytes(vertex_faces),BoundaryCoverageBytes(coverage),PolicyBytes(mobility),MapBytes(geometry_certificates));
+}
 size_t BoundaryParameterState::SnapshotBytes()const {SU2NativeBoundary2D::RecordStream measure;WriteSnapshot(measure,*this);return measure.Size();}
 std::vector<char> BoundaryParameterState::Snapshot()const {
   std::vector<char> bytes;bytes.reserve(SnapshotBytes());SU2NativeBoundary2D::RecordStream out(bytes);WriteSnapshot(out,*this);return bytes;
@@ -1569,7 +1717,17 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::Rebind(const std
   for(const auto& row:coverage.faces){Face key=row.first;for(auto& id:key)id=numbering.at(id);
     const auto rotation=std::min_element(key.begin(),key.end())-key.begin();auto cover=RotateCoverage(row.second,unsigned(rotation),budget);
     rebound.faces.emplace(FaceOrder(key),std::move(cover));}
-  return std::make_shared<BoundaryParameterState>(geometry,points,faces,revision+1,ceiling,live,rebound,mobility,&budget,geometry_tolerance);
+  std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> rebound_cad;
+  if (cad_attachment) {
+    auto next_cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>(*cad_attachment);
+    next_cad->vertex_associations.clear();
+    for (const auto& kv : cad_attachment->vertex_associations) {
+      const auto nit = numbering.find(kv.first);
+      if (nit != numbering.end()) next_cad->vertex_associations.emplace(nit->second, kv.second);
+    }
+    rebound_cad = std::move(next_cad);
+  }
+  return std::make_shared<BoundaryParameterState>(geometry,points,faces,revision+1,ceiling,live,rebound,mobility,&budget,geometry_tolerance,nullptr,std::move(rebound_cad));
 }
 std::vector<BoundaryParameterEdit> BoundaryParameterState::Changes(const Patch& old,const Patch& fresh,uint64_t epoch) {
   std::set<Id> before,after;BoundaryIds(old,before);BoundaryIds(fresh,after);std::vector<BoundaryParameterEdit> changes;
@@ -1622,12 +1780,14 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
     for(const auto& edit:edits) {
       const auto& p=edit.point;const auto old=records.find(p.node.id);
       if(edit.revision!=revision || !changed.insert(p.node.id).second)throw std::invalid_argument("Stale/duplicate boundary parameter edit.");
-      if (mixed_classes && old != records.end() && geometry->FrozenSeamPoint(old->second.point.binding, mobility))
+      if (mixed_classes && old != records.end() && !SU2NativeGeometry::IsCADBinding(old->second.point.binding) &&
+          geometry->FrozenSeamPoint(old->second.point.binding, mobility))
         RejectFrozenSeam();
-      if (mixed_classes && edit.insert && geometry->FrozenSeamPoint(p.binding, mobility))
+      if (mixed_classes && edit.insert && !SU2NativeGeometry::IsCADBinding(p.binding) &&
+          geometry->FrozenSeamPoint(p.binding, mobility))
         CheckNewSeamPoint(*this, p);
       if(edit.insert) {
-        if(old!=records.end() || !geometry->Admissible(p.binding,p.node.p))throw std::invalid_argument("Boundary parameter insertion conflicts with its identity/geometry.");
+        if(old!=records.end() || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p))throw std::invalid_argument("Boundary parameter insertion conflicts with its identity/geometry.");
         if(!staged.added.emplace(p.node.id,Entry{p,0}).second)throw std::invalid_argument("Duplicate boundary parameter insertion.");
       }else {
         if(old==records.end() || !Equal(p,old->second.point))throw std::invalid_argument("Boundary parameter erasure differs from accepted state.");
@@ -1687,7 +1847,9 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
       }
       std::vector<Id> inserted;
       for (const auto& row : staged.added)
-        if (geometry->FrozenSeamPoint(row.second.point.binding, mobility)) inserted.push_back(row.first);
+        if (!SU2NativeGeometry::IsCADBinding(row.second.point.binding) &&
+            geometry->FrozenSeamPoint(row.second.point.binding, mobility))
+          inserted.push_back(row.first);
       VerifySeamSubdivision(before, after, inserted);
       if (changed_anchor) throw std::invalid_argument("Retained physical face changes its immutable anchor.");
     }
@@ -2010,7 +2172,7 @@ struct PlanarReference::ParameterView {
   void Bound()const{if(local.size()+pending.size()>8*MaximumReplacementCells)throw std::length_error("Private boundary parameter workspace exhausted.");}
   void Insert(BoundaryPoint p) {
     Check();
-    if(!accepted->Geometry().Admissible(p.binding,p.node.p))throw std::invalid_argument("Private boundary point violates its geometry binding.");
+    if(!BindingAdmissible(accepted->Authority(),accepted->CADAttachment(),p.binding,p.node.p))throw std::invalid_argument("Private boundary point violates its geometry binding.");
     const auto key=PointKey(p.node.p);const auto old=coordinates.find(key);
     if(old!=coordinates.end()&&old->second!=p.node.id)throw std::invalid_argument("Private boundary coordinates have conflicting identities.");
     const auto before=local.find(p.node.id);
@@ -2441,7 +2603,8 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
       const auto previous=state.Geometry().FacetPoint(hint,.25,.25);
       const auto projection=ProjectEntitySurface(state,point.p,previous,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
     }
-    if (!seam && state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
+    if (!seam && !SU2NativeGeometry::IsCADBinding(projected.binding) &&
+        state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
     parameter_view->Insert(projected);return projected.node;
   }
   const auto binding=ProposedBinding(point.p,incident);point.p=parameter_view->accepted->Geometry().Realize(binding);
@@ -2453,7 +2616,8 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
   if(EntityGeometry()) {
     if(!parameter_view->private_view||!parameter_view->reservation)throw std::invalid_argument("Entity movement lacks a private geometry scope.");
     const auto& state=*parameter_view->accepted;auto& budget=*parameter_view->reservation;
-    if (state.Geometry().FrozenSeamPoint(previous->binding, state.Mobility())) RejectFrozenSeam();
+    if (!SU2NativeGeometry::IsCADBinding(previous->binding) &&
+        state.Geometry().FrozenSeamPoint(previous->binding, state.Mobility())) RejectFrozenSeam();
     const auto dimension=state.Geometry().MobilityDimension(previous->binding,state.Mobility());BoundaryPoint projected;std::string reason;
     if(!dimension)throw std::invalid_argument("Genuine geometry corners cannot move off their prescribed vertex.");
     if(dimension==1) {
@@ -2471,7 +2635,8 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
       if(hint==UINT64_MAX)throw std::invalid_argument("Smooth movement lost its physical geometry entity.");
       const auto projection=ProjectEntitySurface(state,point.p,previous->binding,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
     }
-    if (state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
+    if (!SU2NativeGeometry::IsCADBinding(projected.binding) &&
+        state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
     parameter_view->Insert(projected);return projected.node;
   }
   const auto binding=ProposedBinding(point.p,incident,&previous->binding);point.p=parameter_view->accepted->Geometry().Realize(binding);

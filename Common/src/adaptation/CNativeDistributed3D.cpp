@@ -1695,7 +1695,8 @@ bool Directory::Publish(Owned& owned, const std::vector<Dependency>& removed, co
     if (world.rank == 0 && SU2NativeGeometry::accepted_seam_splits &&
         SU2NativeGeometry::MixedRoleClasses(parameters->Mobility()))
       for (const auto& row : parameter_stage.added)
-        if (parameters->Geometry().FrozenSeamPoint(row.second.point.binding, parameters->Mobility()))
+        if (!SU2NativeGeometry::IsCADBinding(row.second.point.binding) &&
+            parameters->Geometry().FrozenSeamPoint(row.second.point.binding, parameters->Mobility()))
           ++*SU2NativeGeometry::accepted_seam_splits;
     parameters->Commit(std::move(parameter_stage));
   }

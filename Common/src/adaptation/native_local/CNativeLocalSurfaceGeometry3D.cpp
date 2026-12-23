@@ -7,8 +7,10 @@
 #include "NativeLocalSurfaceExchange.hpp"
 
 #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+#include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../include/adaptation/CNativeCurvedAtlas3D.hpp"
 #include "../../../include/adaptation/CNativeCurvedReference.hpp"
+#include "../../../include/adaptation/CNativeGeometryBackend3D.hpp"
 #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
 #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
 #include "../../../include/adaptation/CNativeTimerTree3D.hpp"
@@ -480,6 +482,7 @@ struct StateSurfaceGeometry::Impl {
       : original(std::move(reference)), state(GetState(original)), walker(state), budget(std::move(input)),
         caller_bytes(budget.caller_bytes) {
     for (const auto& entry : state.Records()) AddKeys(entry.second.point);
+    if (state.CADAttachment() && state.CADAttachment()->model) cad = std::make_unique<CADState>(state);
   }
 
   const BoundaryPoint* Find(Id id) const {
@@ -521,14 +524,18 @@ struct StateSurfaceGeometry::Impl {
   }
 
   size_t ResidentBytes() const {
-    // The patch pointer is the last member and pointer-aligned, so sizeof without it is the legacy size (ZR1-26).
+    // The patch and cad pointers are the last members and pointer-aligned, so sizeof without them is the legacy size (ZR1-26).
     static_assert(alignof(std::remove_reference_t<decltype(*this)>) == alignof(std::unique_ptr<PatchState>),
                   "Native local surface geometry layout changed; recheck the legacy byte charge.");
+    static_assert(alignof(std::unique_ptr<CADState>) == alignof(std::unique_ptr<PatchState>),
+                  "Native local surface CAD pointer alignment mismatch.");
     const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
-    return Add(sizeof(*this) - sizeof(patch), patch_bytes, walker.ResidentBytes(), MapBytes(created), MapBytes(removed), MapBytes(erased),
-               MapBytes(supports), MapBytes(coordinates), SU2Native3D::BoundaryCoverageBytes(overlay),
-               transfer_memory::Bytes(pending_points), transfer_memory::Bytes(pending_removed),
-               transfer_memory::Bytes(pending_traces), transfer_memory::Bytes(pending_erased));
+    const size_t cad_bytes = cad ? sizeof(CADState) : 0;
+    return Add(sizeof(*this) - sizeof(patch) - sizeof(cad), patch_bytes, cad_bytes, walker.ResidentBytes(),
+               MapBytes(created), MapBytes(removed), MapBytes(erased), MapBytes(supports), MapBytes(coordinates),
+               SU2Native3D::BoundaryCoverageBytes(overlay), transfer_memory::Bytes(pending_points),
+               transfer_memory::Bytes(pending_removed), transfer_memory::Bytes(pending_traces),
+               transfer_memory::Bytes(pending_erased));
   }
 
   void CheckBudget() {
@@ -616,7 +623,185 @@ struct StateSurfaceGeometry::Impl {
     return std::nextafter(double(distance + geometry.ErrorBound(binding, point)), INFINITY);
   }
 
+  bool IsCADFacet(Id facet) const {
+    if (!cad || state.Geometry().Reference().Affine().count(facet)) return false;
+    const auto it = cad->attachment.facet_to_cad_face.find(facet);
+    return it != cad->attachment.facet_to_cad_face.end() && it->second >= 0;
+  }
+
+  SU2NativeCAD::CADEntityAssociation CADHintForPoint(const BoundaryPoint& bp, Id fallback_facet) const {
+    if (SU2NativeGeometry::IsCADBinding(bp.binding)) {
+      SU2NativeCAD::CADEntityAssociation a;
+      a.dim = uint8_t(bp.binding.dimension);
+      a.entity_id = int(bp.binding.feature);
+      a.u = bp.binding.u;
+      a.v = bp.binding.v;
+      a.in_trim = true;
+      return a;
+    }
+    if (cad) {
+      const auto vit = cad->attachment.vertex_associations.find(bp.node.id);
+      if (vit != cad->attachment.vertex_associations.end() && vit->second.Valid()) return vit->second;
+      const auto fit = cad->attachment.facet_to_cad_face.find(fallback_facet);
+      if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
+        SU2NativeCAD::CADEntityAssociation a;
+        a.dim = 2;
+        a.entity_id = fit->second;
+        a.in_trim = true;
+        return a;
+      }
+    }
+    return {};
+  }
+
+  SurfaceSamples CADSamples(const SurfaceFace& face) {
+    SurfaceSamples samples;
+    const auto tri = Corners(face);
+    std::array<SU2NativeCAD::CADEntityAssociation, 3> hints;
+    for (unsigned k = 0; k < 3; ++k) hints[k] = CADHintForPoint(tri[k], face.facet);
+    const Point e1{tri[1].node.p.x - tri[0].node.p.x, tri[1].node.p.y - tri[0].node.p.y,
+                   tri[1].node.p.z - tri[0].node.p.z};
+    const Point e2{tri[2].node.p.x - tri[0].node.p.x, tri[2].node.p.y - tri[0].node.p.y,
+                   tri[2].node.p.z - tri[0].node.p.z};
+    Point tn{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+    const double tnl = std::hypot(tn.x, tn.y, tn.z);
+    const Point* ref_n = nullptr;
+    if (tnl > 1e-30 && std::isfinite(tnl)) {
+      tn = {tn.x / tnl, tn.y / tnl, tn.z / tnl};
+      ref_n = &tn;
+    }
+    const double max_d =
+        (cad->attachment.model->Diagonal() > 0.0) ? 0.05 * cad->attachment.model->Diagonal() : 1e30;
+    constexpr std::array<WalkWeights, 4> weights{
+        {{1. / 3., 1. / 3., 1. / 3.}, {.5, .5, 0}, {0, .5, .5}, {.5, 0, .5}}};
+    for (size_t i = 0; i < weights.size(); ++i) {
+      Point q{};
+      for (unsigned k = 0; k < 3; ++k) {
+        q.x += weights[i][k] * tri[k].node.p.x;
+        q.y += weights[i][k] * tri[k].node.p.y;
+        q.z += weights[i][k] * tri[k].node.p.z;
+      }
+      // Build initial guess from active corners' persistent CAD associations (midpoint UV only as NextValueOfUV seed).
+      SU2NativeCAD::CADEntityAssociation seed;
+      bool same_face = true;
+      int common_cf = -1;
+      double su = 0.0, sv = 0.0, sw = 0.0;
+      for (unsigned k = 0; k < 3; ++k) {
+        if (weights[i][k] == 0.0) continue;
+        if (hints[k].dim == 2 && hints[k].entity_id >= 0) {
+          if (common_cf < 0) common_cf = hints[k].entity_id;
+          else if (hints[k].entity_id != common_cf) same_face = false;
+          su += weights[i][k] * hints[k].u;
+          sv += weights[i][k] * hints[k].v;
+          sw += weights[i][k];
+        } else {
+          same_face = false;
+        }
+      }
+      if (same_face && common_cf >= 0 && sw > 0.0) {
+        seed.dim = 2;
+        seed.entity_id = common_cf;
+        seed.u = su / sw;
+        seed.v = sv / sw;
+        seed.in_trim = true;
+      } else {
+        // Always prefer an active or corner dim-2 face seed (with persistent u, v for L0 NextValueOfUV)
+        // over a dim-1/dim-0 feature seed so Samples avoids unnecessary global ValueOfUV scans.
+        for (unsigned k = 0; k < 3; ++k) {
+          if (weights[i][k] > 0.0 && hints[k].dim == 2 && hints[k].Valid()) {
+            seed = hints[k];
+            break;
+          }
+        }
+        if (!seed.Valid()) {
+          for (unsigned k = 0; k < 3; ++k) {
+            if (hints[k].dim == 2 && hints[k].Valid()) {
+              seed = hints[k];
+              break;
+            }
+          }
+        }
+        if (!seed.Valid()) {
+          for (unsigned k = 0; k < 3; ++k) {
+            if (weights[i][k] > 0.0 && hints[k].Valid()) {
+              seed = hints[k];
+              break;
+            }
+          }
+        }
+      }
+      SU2NativeCAD::CADProjection pr;
+      std::string reason;
+      const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
+      if (seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason)) {
+        samples.distances[i] = pr.distance;
+      } else {
+        samples.distances[i] = std::numeric_limits<double>::infinity();
+        ++samples.unconverged;
+      }
+    }
+    return samples;
+  }
+
+  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id) {
+    const auto query = Midpoint(ends[0].p, ends[1].p);
+    const auto refused = [](SurfaceRefusal reason, SurfaceWalk walk, std::string message = {}) {
+      auto result = Refused(reason, std::move(message));
+      result.walk = walk;
+      return result;
+    };
+    try {
+      const auto h0 = CADHintForPoint(At(ends[0].id), parents[0].facet);
+      const auto h1 = CADHintForPoint(At(ends[1].id), parents[1].facet);
+      SU2NativeCAD::CADEntityAssociation seed;
+      if (h0.dim == 2 && h1.dim == 2 && h0.entity_id == h1.entity_id && h0.entity_id >= 0) {
+        // Midpoint (u0+u1)/2, (v0+v1)/2 used strictly as initial guess to NextValueOfUV + FClass2d.
+        seed.dim = 2;
+        seed.entity_id = h0.entity_id;
+        seed.u = 0.5 * (h0.u + h1.u);
+        seed.v = 0.5 * (h0.v + h1.v);
+        seed.in_trim = true;
+      } else if (h0.dim == 2 && h0.Valid()) {
+        seed = h0;
+      } else if (h1.dim == 2 && h1.Valid()) {
+        seed = h1;
+      } else if (h0.Valid()) {
+        seed = h0;
+      } else if (h1.Valid()) {
+        seed = h1;
+      }
+      if (!seed.Valid()) return refused(SurfaceRefusal::Walk, SurfaceWalk::NoStart);
+      const auto tri0 = Corners(parents[0]);
+      const Point e1{tri0[1].node.p.x - tri0[0].node.p.x, tri0[1].node.p.y - tri0[0].node.p.y,
+                     tri0[1].node.p.z - tri0[0].node.p.z};
+      const Point e2{tri0[2].node.p.x - tri0[0].node.p.x, tri0[2].node.p.y - tri0[0].node.p.y,
+                     tri0[2].node.p.z - tri0[0].node.p.z};
+      Point tn{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+      const double tnl = std::hypot(tn.x, tn.y, tn.z);
+      const Point* ref_n = nullptr;
+      if (tnl > 1e-30 && std::isfinite(tnl)) {
+        tn = {tn.x / tnl, tn.y / tnl, tn.z / tnl};
+        ref_n = &tn;
+      }
+      const double edge_len = WalkDistance(ends[0].p, ends[1].p);
+      const double max_d = std::max(0.5 * edge_len, 1e-3);
+      SU2NativeCAD::CADProjection pr;
+      std::string reason;
+      if (!cad->backend.ProjectFromCADHint(query, seed, max_d, ref_n, pr, budget, reason))
+        return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, reason);
+      const SurfaceBinding binding{Id(pr.face_id), SU2NativeGeometry::kCADBindingVersion, 2, pr.u, pr.v};
+      SurfacePlacement result;
+      result.point = {{id, pr.point}, binding};
+      if (Duplicate(result.point)) return refused(SurfaceRefusal::Duplicate, SurfaceWalk::None);
+      result.walk = SurfaceWalk::None;
+      return result;
+    } catch (const std::exception& e) {
+      return refused(SurfaceRefusal::Walk, SurfaceWalk::Exception, e.what());
+    }
+  }
+
   SurfacePlacement PlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id) {
+    if (IsCADFacet(parents[0].facet) && IsCADFacet(parents[1].facet)) return CADPlaceOnSheet(ends, parents, id);
     const auto& first = FaceKey(parents[0].v) < FaceKey(parents[1].v) ? parents[0] : parents[1];
     const auto corner = [&](Id vertex) { return std::find(first.v.begin(), first.v.end(), vertex) - first.v.begin(); };
     const auto query = Midpoint(ends[0].p, ends[1].p);
@@ -685,7 +870,14 @@ struct StateSurfaceGeometry::Impl {
     std::vector<SurfaceTrialStep> journal;
     size_t skin_edits = 0;
   };
+  struct CADState {
+    SU2NativeGeometry::NativeCADGeometryBackend3D backend;
+    const SU2NativeCAD::CADReferenceAttachment& attachment;
+    explicit CADState(const SU2Native3D::BoundaryParameterState& s)
+        : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {}
+  };
   std::unique_ptr<PatchState> patch;
+  std::unique_ptr<CADState> cad;
   PatchState& Patching() {
     if (!patch) patch = std::make_unique<PatchState>();
     return *patch;
@@ -761,6 +953,7 @@ void StateSurfaceGeometry::SetCallerBytes(size_t caller) {
 SurfaceSamples StateSurfaceGeometry::Samples(const SurfaceFace& face) {
   Scope timing(Operation::GeometryBound);
   impl_->budget.CheckTime();
+  if (impl_->IsCADFacet(face.facet)) return impl_->CADSamples(face);
   const auto hits = impl_->walker.Samples(face, impl_->Corners(face));
   SurfaceSamples samples;
   for (size_t k = 0; k < hits.size(); ++k) {
@@ -792,7 +985,10 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   const auto& state = impl_->state;
   std::optional<SU2NativeGeometry::SeamInterval> split;
   if (SU2NativeGeometry::MixedRoleClasses(state.Mobility()) && state.MixedSeamFaces(parents[0].facet, parents[1].facet)) {
-    split = state.Geometry().FrozenSeamInterval(impl_->At(edge[0]).binding, impl_->At(edge[1]).binding, state.Mobility());
+    const auto& b0 = impl_->At(edge[0]).binding;
+    const auto& b1 = impl_->At(edge[1]).binding;
+    if (!SU2NativeGeometry::IsCADBinding(b0) && !SU2NativeGeometry::IsCADBinding(b1))
+      split = state.Geometry().FrozenSeamInterval(b0, b1, state.Mobility());
     const auto has_edge = [&](const SurfaceFace& face) {
       return std::find(face.v.begin(), face.v.end(), edge[0]) != face.v.end() &&
              std::find(face.v.begin(), face.v.end(), edge[1]) != face.v.end();
@@ -804,7 +1000,8 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   }
   auto placement = trace ? impl_->PlaceOnFeature(ends, parents, id, *trace, split ? &*split : nullptr)
                          : impl_->PlaceOnSheet(ends, parents, id);
-  if (!split && placement.Accepted() && state.Geometry().FrozenSeamPoint(placement.point.binding, state.Mobility())) {
+  if (!split && placement.Accepted() && !SU2NativeGeometry::IsCADBinding(placement.point.binding) &&
+      state.Geometry().FrozenSeamPoint(placement.point.binding, state.Mobility())) {
     SU2NativeGeometry::CountFrozenSeamRefusal();
     return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
   }
@@ -813,14 +1010,18 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
 
 bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
   const auto& state = impl_->state;
-  return SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
-         state.Geometry().FrozenSeamPoint(impl_->At(id).binding, state.Mobility());
+  const auto& b = impl_->At(id).binding;
+  return !SU2NativeGeometry::IsCADBinding(b) && SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
+         state.Geometry().FrozenSeamPoint(b, state.Mobility());
 }
 
 bool StateSurfaceGeometry::FrozenSeamEdge(const SurfaceEdge& edge) const {
   const auto& state = impl_->state;
-  return SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
-         state.Geometry().FrozenSeamEdge(impl_->At(edge[0]).binding, impl_->At(edge[1]).binding, state.Mobility());
+  const auto& b0 = impl_->At(edge[0]).binding;
+  const auto& b1 = impl_->At(edge[1]).binding;
+  return !SU2NativeGeometry::IsCADBinding(b0) && !SU2NativeGeometry::IsCADBinding(b1) &&
+         SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
+         state.Geometry().FrozenSeamEdge(b0, b1, state.Mobility());
 }
 
 bool StateSurfaceGeometry::OnEntity(const SurfaceFace& face, const BoundaryPoint& middle) {
@@ -862,7 +1063,9 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
 }
 
 unsigned StateSurfaceGeometry::Dimension(Id id) const {
-  return impl_->state.Geometry().MobilityDimension(impl_->At(id).binding, impl_->state.Mobility());
+  const auto& b = impl_->At(id).binding;
+  if (SU2NativeGeometry::IsCADBinding(b)) return b.dimension;
+  return impl_->state.Geometry().MobilityDimension(b, impl_->state.Mobility());
 }
 
 void StateSurfaceGeometry::Remove(Id id) {
@@ -1128,7 +1331,7 @@ SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry& geometry, const
   SurfaceStateResult result;
   result.state = std::make_shared<SU2Native3D::BoundaryParameterState>(
       state.Authority(), edits.points, edits.faces, state.Revision() + 1, ceiling, live, edits.coverage,
-      state.Mobility(), &reservation, state.GeometryTolerance());
+      state.Mobility(), &reservation, state.GeometryTolerance(), nullptr, state.CADAttachment());
   result.splits = geometry.Splits();
   result.removals = geometry.Removals();
   result.modeled_peak = std::max(bound, reservation.peak_bytes);

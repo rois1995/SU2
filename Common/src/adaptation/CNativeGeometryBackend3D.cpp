@@ -5,6 +5,7 @@
  */
 #include "../../include/adaptation/CNativeGeometryBackend3D.hpp"
 #include "../../include/adaptation/CNativeBoundary3D.hpp"
+#include "../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../include/adaptation/CNativeCurvedReference.hpp"
 #include "../../include/adaptation/CTransferMemory.hpp"
 #include <algorithm>
@@ -288,5 +289,330 @@ bool NativeMappedGeometryBackend3D::PatchErrorBounds(const GeometrySupport& scop
         authority->BoundModelSurface(facets,physical,tolerance,budget);
     result=bounds;reason.clear();return true;
   }catch(const std::exception& e){reason=e.what();return false;}
+}
+
+NativeCADGeometryBackend3D::NativeCADGeometryBackend3D(
+    std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment,
+    std::shared_ptr<const MappedFacetReference> fallback_authority,
+    const MobilityPolicy& physical_policy)
+    : attachment(std::move(cad_attachment)),
+      authority(std::move(fallback_authority)),
+      policy(physical_policy),
+      fallback(authority, physical_policy) {
+  if (!attachment || !attachment->model)
+    throw std::invalid_argument("Invalid native CAD geometry backend attachment/model.");
+}
+
+GeometryBackendIdentity NativeCADGeometryBackend3D::Identity() const {
+  return {GeometryBackendKind::NativeCAD, kCADBindingVersion, 2, attachment->model.get()};
+}
+
+bool NativeCADGeometryBackend3D::AssociationValid(const SurfaceBinding& binding, Point point,
+                                                  std::string& reason) const {
+  if (!IsCADBinding(binding)) return fallback.AssociationValid(binding, point, reason);
+  try {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
+      throw std::invalid_argument("Nonfinite CAD point coordinates.");
+    const auto& cad = *attachment->model;
+    const double tol = std::max(1e-6, 1e-8 * cad.Diagonal());
+    Point eval{};
+    if (binding.dimension == 0) {
+      if (!cad.EvaluateVertex(int(binding.feature), eval))
+        throw std::invalid_argument("Invalid CAD vertex association.");
+    } else if (binding.dimension == 1) {
+      Point tangent{};
+      if (!cad.EvaluateEdge(int(binding.feature), binding.u, eval, tangent))
+        throw std::invalid_argument("Invalid CAD edge association.");
+    } else if (binding.dimension == 2) {
+      const auto pr = cad.EvaluateFace(int(binding.feature), binding.u, binding.v, false, false);
+      if (!pr.valid || !pr.in_trim)
+        throw std::invalid_argument("CAD face association is invalid or outside trimmed domain.");
+      eval = pr.point;
+    } else {
+      throw std::invalid_argument("Unsupported CAD association dimension.");
+    }
+    const double dist = std::hypot(point.x - eval.x, point.y - eval.y, point.z - eval.z);
+    if (!(dist <= tol))
+      throw std::invalid_argument("Point deviates from its persistent CAD association.");
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::Evaluate(const SurfaceBinding& binding, std::optional<Id> side,
+                                          GeometryEvaluation& result, AtlasBudget& budget,
+                                          std::string& reason) const {
+  if (!IsCADBinding(binding)) return fallback.Evaluate(binding, side, result, budget, reason);
+  try {
+    Use(budget, sizeof(GeometryEvaluation));
+    const auto& cad = *attachment->model;
+    GeometryEvaluation out;
+    out.realization_error = 0.0;
+    if (binding.dimension == 0) {
+      if (!cad.EvaluateVertex(int(binding.feature), out.point))
+        throw std::invalid_argument("Failed to evaluate CAD vertex.");
+    } else if (binding.dimension == 1) {
+      if (!cad.EvaluateEdge(int(binding.feature), binding.u, out.point, out.tangent))
+        throw std::invalid_argument("Failed to evaluate CAD edge.");
+      out.tangent_available = (std::hypot(out.tangent.x, out.tangent.y, out.tangent.z) > 0.5);
+      if (side) {
+        int cf = -1;
+        const auto it = attachment->facet_to_cad_face.find(*side);
+        if (it != attachment->facet_to_cad_face.end()) cf = it->second;
+        else if (*side < cad.NumFaces()) cf = int(*side);
+        if (cf >= 0) {
+          const auto pr = cad.ProjectOnSpecificFace(out.point, cf, /*with_curvature=*/true, /*need_normal=*/true);
+          if (pr.valid) {
+            out.normal = pr.normal;
+            out.curvature1 = pr.k1;
+            out.curvature2 = pr.k2;
+            out.direction1 = pr.d1;
+            out.direction2 = pr.d2;
+            out.differential_available = (std::hypot(out.normal.x, out.normal.y, out.normal.z) > 0.5);
+          }
+        }
+      }
+    } else if (binding.dimension == 2) {
+      const bool need_diff = side.has_value();
+      const auto pr = cad.EvaluateFace(int(binding.feature), binding.u, binding.v,
+                                       /*with_curvature=*/need_diff, /*need_normal=*/need_diff);
+      if (!pr.valid || !pr.in_trim)
+        throw std::invalid_argument("Failed to evaluate trimmed CAD face.");
+      out.point = pr.point;
+      if (need_diff) {
+        out.normal = pr.normal;
+        out.curvature1 = pr.k1;
+        out.curvature2 = pr.k2;
+        out.direction1 = pr.d1;
+        out.direction2 = pr.d2;
+        out.differential_available = (std::hypot(out.normal.x, out.normal.y, out.normal.z) > 0.5);
+      }
+    } else {
+      throw std::invalid_argument("Invalid CAD binding dimension.");
+    }
+    result = out;
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::Support(const SurfaceBinding& binding, Id side, GeometrySupport& result,
+                                         AtlasBudget& budget, std::string& reason) const {
+  if (!IsCADBinding(binding)) return fallback.Support(binding, side, result, budget, reason);
+  try {
+    Use(budget, sizeof(GeometrySupport));
+    GeometrySupport out;
+    out.surface = side;
+    if (authority->Reference().Facets().count(side)) {
+      out.body = authority->Body(side);
+      out.sheet = Sheet(*authority, policy, side);
+      out.marker = authority->Reference().Get(side).marker;
+    } else {
+      out.body = 0;
+      out.sheet = binding.feature;
+      out.marker = 0;
+    }
+    out.mobility = binding.dimension;
+    out.feature = binding.feature;
+    result = out;
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::ContractionAllowed(const SurfaceBinding& removed, const SurfaceBinding& retained,
+                                                    bool& allowed, AtlasBudget& budget, std::string& reason) const {
+  if (!IsCADBinding(removed) && !IsCADBinding(retained))
+    return fallback.ContractionAllowed(removed, retained, allowed, budget, reason);
+  try {
+    Use(budget);
+    const auto& cad = *attachment->model;
+    if (!IsCADBinding(removed) || !IsCADBinding(retained)) {
+      // Mixed CAD / mapped contraction: conservatively veto unless removed is a dim-2 interior CAD face vertex
+      // contracting onto an existing mesh boundary vertex.
+      allowed = (IsCADBinding(removed) && removed.dimension == 2);
+      reason.clear();
+      return true;
+    }
+    if (removed.dimension == 0) {
+      allowed = false;
+    } else if (removed.dimension == 1) {
+      const int eid = int(removed.feature);
+      if (retained.dimension == 1) {
+        allowed = (int(retained.feature) == eid);
+      } else if (retained.dimension == 0) {
+        const auto [v0, v1] = cad.EdgeVertices(eid);
+        const int rvid = int(retained.feature);
+        allowed = (rvid == v0 || rvid == v1);
+      } else {
+        allowed = false;
+      }
+    } else if (removed.dimension == 2) {
+      const int fid = int(removed.feature);
+      if (retained.dimension == 2) {
+        const int rfid = int(retained.feature);
+        allowed = (fid == rfid) || cad.FacesSmoothAdjacent(fid, rfid);
+      } else if (retained.dimension == 1) {
+        const auto [ef0, ef1] = cad.EdgeFaces(int(retained.feature));
+        allowed = (ef0 == fid || ef1 == fid || cad.FacesSmoothAdjacent(fid, ef0) || cad.FacesSmoothAdjacent(fid, ef1));
+      } else if (retained.dimension == 0) {
+        allowed = false;
+        for (int vf : cad.VertexIncidentFaces(int(retained.feature))) {
+          if (vf == fid || cad.FacesSmoothAdjacent(fid, vf)) {
+            allowed = true;
+            break;
+          }
+        }
+      } else {
+        allowed = false;
+      }
+    } else {
+      allowed = false;
+    }
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::ProjectFromCADHint(Point query, const SU2NativeCAD::CADEntityAssociation& hint,
+                                                    double max_dist, const Point* ref_normal,
+                                                    SU2NativeCAD::CADProjection& out, AtlasBudget& budget,
+                                                    std::string& reason) const {
+  try {
+    Use(budget, sizeof(SU2NativeCAD::CADProjection));
+    if (!std::isfinite(query.x) || !std::isfinite(query.y) || !std::isfinite(query.z))
+      throw std::invalid_argument("Nonfinite CAD projection query.");
+    const auto& cad = *attachment->model;
+    out = cad.ProjectLocal(query, hint, max_dist, ref_normal, /*allow_smooth_seam_cross=*/true);
+    if (!out.valid || !out.in_trim) {
+      reason = "No trimmed-IN local OCCT projection within topological neighborhood.";
+      return false;
+    }
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::Project(Point query, const GeometryProjectionScope& scope, GeometryProjection& result,
+                                         AtlasBudget& budget, std::string& reason,
+                                         GeometryProjectionFailure* failure) const {
+  if (!IsCADBinding(scope.previous))
+    return fallback.Project(query, scope, result, budget, reason, failure);
+  if (failure) *failure = GeometryProjectionFailure::Failure;
+  try {
+    Use(budget, sizeof(GeometryProjection));
+    if (!std::isfinite(query.x) || !std::isfinite(query.y) || !std::isfinite(query.z))
+      throw std::invalid_argument("Nonfinite CAD projection query.");
+    const auto& cad = *attachment->model;
+    const double max_dist = (cad.Diagonal() > 0.0) ? std::max(0.05 * cad.Diagonal(), 10.0 * scope.absolute_error)
+                                                   : 1e30;
+
+    if (scope.previous.dimension == 0) {
+      Point vp{};
+      if (!cad.EvaluateVertex(int(scope.previous.feature), vp)) {
+        if (failure) *failure = GeometryProjectionFailure::Unavailable;
+        reason = "Invalid CAD vertex in projection scope.";
+        return false;
+      }
+      GeometryProjection out;
+      out.binding = scope.previous;
+      out.surface = scope.hint;
+      out.evaluation.point = vp;
+      out.evaluation.realization_error = 0.0;
+      const double d = std::hypot(query.x - vp.x, query.y - vp.y, query.z - vp.z);
+      out.distance_lower = d;
+      out.distance_upper = d;
+      if (failure) *failure = GeometryProjectionFailure::None;
+      result = out;
+      reason.clear();
+      return true;
+    }
+
+    if (scope.previous.dimension == 1) {
+      Point ep{};
+      double et = 0.0, ed = 0.0;
+      if (!cad.ProjectOnSpecificEdgeParam(query, int(scope.previous.feature), ep, et, ed)) {
+        if (failure) *failure = GeometryProjectionFailure::Unavailable;
+        reason = "CAD edge projection failed.";
+        return false;
+      }
+      GeometryProjection out;
+      out.binding = {scope.previous.feature, kCADBindingVersion, 1, et, 0.0};
+      out.surface = scope.hint;
+      if (!Evaluate(out.binding, scope.hint == UINT64_MAX ? std::nullopt : std::optional<Id>(scope.hint),
+                    out.evaluation, budget, reason))
+        return false;
+      out.distance_lower = 0.0;
+      out.distance_upper = ed;
+      if (failure) *failure = GeometryProjectionFailure::None;
+      result = out;
+      reason.clear();
+      return true;
+    }
+
+    SU2NativeCAD::CADEntityAssociation hint;
+    hint.dim = uint8_t(scope.previous.dimension);
+    hint.entity_id = int(scope.previous.feature);
+    hint.u = scope.previous.u;
+    hint.v = scope.previous.v;
+    hint.in_trim = true;
+
+    SU2NativeCAD::CADProjection pr;
+    if (!ProjectFromCADHint(query, hint, max_dist, nullptr, pr, budget, reason)) {
+      if (failure) *failure = GeometryProjectionFailure::Unavailable;
+      return false;
+    }
+    GeometryProjection out;
+    out.binding = {Id(pr.face_id), kCADBindingVersion, 2, pr.u, pr.v};
+    out.surface = scope.hint;
+    out.evaluation.point = pr.point;
+    out.evaluation.normal = pr.normal;
+    out.evaluation.direction1 = pr.d1;
+    out.evaluation.direction2 = pr.d2;
+    out.evaluation.curvature1 = pr.k1;
+    out.evaluation.curvature2 = pr.k2;
+    out.evaluation.realization_error = 0.0;
+    out.evaluation.differential_available = (std::hypot(pr.normal.x, pr.normal.y, pr.normal.z) > 0.5);
+    out.distance_lower = 0.0;
+    out.distance_upper = pr.distance;
+    if (failure) *failure = GeometryProjectionFailure::None;
+    result = out;
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    if (failure) *failure = GeometryProjectionFailure::Failure;
+    reason = e.what();
+    return false;
+  }
+}
+
+bool NativeCADGeometryBackend3D::RegionErrorBounds(const FaceCoverage& coverage, const std::array<Point, 3>& flat,
+                                                   GeometryRegionBounds& result, AtlasBudget& budget,
+                                                   std::string& reason) const {
+  return fallback.RegionErrorBounds(coverage, flat, result, budget, reason);
+}
+
+bool NativeCADGeometryBackend3D::PatchErrorBounds(const GeometrySupport& scope,
+                                                  const std::vector<std::array<Point, 3>>& physical,
+                                                  SurfaceQueryTolerance tolerance,
+                                                  MappedFacetReference::SurfaceUnionBounds& result,
+                                                  AtlasBudget& budget, std::string& reason,
+                                                  GeometryErrorDirection direction, ProofShare share) const {
+  return fallback.PatchErrorBounds(scope, physical, tolerance, result, budget, reason, direction, share);
 }
 } // namespace SU2NativeGeometry

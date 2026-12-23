@@ -10,10 +10,14 @@
 
 #include "CNativeBoundary3D.hpp"
 #include "CNativeAffineReference.hpp"
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace SU2NativeCAD {
@@ -25,6 +29,17 @@ using SU2Native3D::Point;
 
 /*! True when SU2 was compiled with OpenCASCADE (-Denable-occt=true / HAVE_OCCT). */
 bool Available();
+
+/*! Persistent CAD B-Rep association for a single mesh vertex (independent of mesh facet barycentric coordinates). */
+struct CADEntityAssociation {
+  uint8_t dim = 3;        // 0 = TopoDS_Vertex, 1 = TopoDS_Edge, 2 = TopoDS_Face, 3 = unassociated
+  int entity_id = -1;     // CAD vertex_id (dim 0), edge_id (dim 1), or face_id (dim 2)
+  double u = 0.0;         // curve parameter t (dim 1) or surface parameter u (dim 2)
+  double v = 0.0;         // surface parameter v (dim 2)
+  double distance = 0.0;  // Euclidean distance from mesh point to CAD entity
+  bool in_trim = false;   // true when inside/on trimmed CAD face (dim 2) or on curve/vertex (dim 0/1)
+  bool Valid() const { return dim <= 2 && entity_id >= 0; }
+};
 
 struct CADProjection {
   Point point{};
@@ -40,6 +55,7 @@ struct CADProjection {
 };
 
 struct CADPromotionStats {
+  size_t cad_vertices = 0;
   size_t cad_faces = 0;
   size_t cad_edges = 0;
   size_t cad_smooth_seams = 0;
@@ -54,15 +70,29 @@ struct CADPromotionStats {
   size_t adj_same_face = 0;
   size_t adj_smooth_seam = 0;
   size_t adj_physical_edge = 0;
+  size_t adj_vertex_corner = 0;
   size_t adj_incompatible = 0;
   size_t vtx_face_pairs = 0;
+  size_t vtx_cad_associated = 0;
+  size_t vtx_dim0 = 0;
+  size_t vtx_dim1 = 0;
+  size_t vtx_dim2 = 0;
+  size_t vtx_out_of_trim = 0;
   double max_vertex_dist = 0.0;
   double p99_vertex_dist = 0.0;
   double max_vertex_pair_dist = 0.0;
+  double vtx_cad_dist_p99 = 0.0;
+  double vtx_cad_dist_max = 0.0;
   double max_patch_error = 0.0;
-  uint64_t association_digest = 0;
+  uint64_t association_digest = 0;         // Partition-independent canonical facet association digest
+  uint64_t vertex_association_digest = 0;  // Partition-independent canonical vertex association digest
   std::string resolved_unit;
 };
+
+/*! Partition-independent canonical keys for MPI-deterministic CAD association digests and ordering. */
+uint64_t CanonicalCoordBits(double x);
+std::array<uint64_t, 3> CanonicalPointKey(Point p);
+std::array<uint64_t, 10> CanonicalFacetKey(int marker, Point p0, Point p1, Point p2);
 
 /*!
  * \brief Immutable OpenCASCADE B-Rep CAD model wrapper (PIMPL; no OCCT headers leak into SU2 headers).
@@ -72,6 +102,7 @@ class CADModel3D {
   ~CADModel3D();
   static std::shared_ptr<const CADModel3D> Load(const std::string& filename, const std::string& unit = "AUTO");
 
+  size_t NumVertices() const;
   size_t NumFaces() const;
   size_t NumEdges() const;
   size_t NumSmoothSeams() const;
@@ -83,8 +114,28 @@ class CADModel3D {
   bool FacesAdjacent(int f0, int f1) const;
   /*! True when CAD faces f0 and f1 share a G1-smooth internal seam (dihedral < 15 deg). */
   bool FacesSmoothAdjacent(int f0, int f1) const;
-  /*! List of CAD face indices adjacent to face_id in the B-Rep topology. */
+  /*! True when CAD faces f0 and f1 share a B-Rep TopoDS_Vertex (corner adjacency, or f0 == f1). */
+  bool FacesShareVertex(int f0, int f1) const;
+  /*! List of CAD face indices adjacent to face_id via a B-Rep edge. */
   std::vector<int> AdjacentFaces(int face_id) const;
+  /*! List of CAD face indices smooth-adjacent to face_id across a G1-smooth internal seam. */
+  std::vector<int> SmoothAdjacentFaces(int face_id) const;
+  /*! List of CAD face indices sharing a B-Rep TopoDS_Vertex with face_id. */
+  std::vector<int> VertexAdjacentFaces(int face_id) const;
+
+  /*! B-Rep edge topology queries. */
+  bool EdgeIsSmoothSeam(int edge_id) const;
+  std::pair<int, int> EdgeFaces(int edge_id) const;
+  std::pair<int, int> EdgeVertices(int edge_id) const;
+  std::pair<double, double> EdgeParamBounds(int edge_id) const;
+  std::vector<int> VertexIncidentEdges(int vertex_id) const;
+  std::vector<int> VertexIncidentFaces(int vertex_id) const;
+
+  /*! Direct OCCT parametric evaluation (no projection search). */
+  bool EvaluateVertex(int vertex_id, Point& point) const;
+  bool EvaluateEdge(int edge_id, double t, Point& point, Point& tangent) const;
+  CADProjection EvaluateFace(int face_id, double u, double v, bool with_curvature = false,
+                             bool need_normal = true) const;
 
   /*! Exact closest point on a CAD face (deterministic tie-break; enforces trimmed face domain when require_in_trim). */
   CADProjection ProjectToFace(Point query, int hint_face = -1, const Point* ref_normal = nullptr,
@@ -98,16 +149,37 @@ class CADModel3D {
   CADProjection ProjectOnFaceWithGuess(Point query, int face_id, double u_guess, double v_guess,
                                        bool need_normal = true) const;
 
+  /*! L0-L2 local projection initialized from a persistent CADEntityAssociation with topologically constrained fallback. */
+  CADProjection ProjectLocal(Point query, const CADEntityAssociation& hint, double max_dist,
+                             const Point* ref_normal = nullptr, bool allow_smooth_seam_cross = true) const;
+
+  /*! Closest point on any CAD B-Rep vertex within max_dist; returns vertex index or -1. */
+  int ProjectToAnyVertex(Point query, double max_dist, Point& projected, double& dist) const;
+
   /*! Closest point on any CAD B-Rep edge within max_dist; returns edge index or -1. */
   int ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const;
+  int ProjectToAnyEdgeParam(Point query, double max_dist, Point& projected, double& t, double& dist,
+                            bool physical_only = false) const;
 
   /*! Project query onto a specific CAD B-Rep edge index in [0, NumEdges()). */
   bool ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const;
+  bool ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t, double& dist) const;
 
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
   explicit CADModel3D(std::unique_ptr<Impl> impl);
+};
+
+/*!
+ * \brief Immutable CAD model + persistent per-facet/per-vertex associations attached to BoundaryParameterState.
+ */
+struct CADReferenceAttachment {
+  std::shared_ptr<const CADModel3D> model;
+  std::map<Id, int> facet_to_cad_face;
+  std::map<Id, CADEntityAssociation> vertex_associations;
+  std::set<int> planar_markers;
+  std::set<int> excluded_markers;
 };
 
 /*!

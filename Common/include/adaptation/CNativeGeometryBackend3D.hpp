@@ -7,8 +7,15 @@
 #include "CNativeAffineReference.hpp"
 #include <optional>
 
+namespace SU2NativeCAD {
+class CADModel3D;
+struct CADEntityAssociation;
+struct CADProjection;
+struct CADReferenceAttachment;
+}
+
 namespace SU2NativeGeometry {
-enum class GeometryBackendKind {NativeMapped};
+enum class GeometryBackendKind {NativeMapped, NativeCAD};
 struct GeometryBackendIdentity {
   GeometryBackendKind kind=GeometryBackendKind::NativeMapped;
   uint64_t version=0,association_schema=1;
@@ -81,5 +88,43 @@ class NativeMappedGeometryBackend3D final:public GeometryBackend3D {
  private:
   std::shared_ptr<const MappedFacetReference> authority;
   const MobilityPolicy& policy;
+};
+
+/*! Direct OpenCASCADE B-Rep geometry backend (CAD-3B).
+ * Evaluates and projects CAD-associated entities directly against OCCT NURBS/analytic surfaces and curves
+ * using persistent (face_id, u, v) / (edge_id, t) / (vertex_id) bindings; delegates planar/affine and
+ * non-CAD bindings cleanly to NativeMappedGeometryBackend3D. */
+class NativeCADGeometryBackend3D final : public GeometryBackend3D {
+ public:
+  NativeCADGeometryBackend3D(std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment,
+                             std::shared_ptr<const MappedFacetReference> fallback_authority,
+                             const MobilityPolicy& physical_policy);
+  GeometryBackendIdentity Identity() const override;
+  bool Evaluate(const SurfaceBinding&, std::optional<Id>, GeometryEvaluation&, AtlasBudget&,
+                std::string&) const override;
+  bool AssociationValid(const SurfaceBinding&, Point, std::string&) const override;
+  bool Support(const SurfaceBinding&, Id, GeometrySupport&, AtlasBudget&, std::string&) const override;
+  bool ContractionAllowed(const SurfaceBinding&, const SurfaceBinding&, bool&, AtlasBudget&,
+                          std::string&) const override;
+  bool Project(Point, const GeometryProjectionScope&, GeometryProjection&, AtlasBudget&, std::string&,
+               GeometryProjectionFailure* = nullptr) const override;
+  bool RegionErrorBounds(const FaceCoverage&, const std::array<Point, 3>&, GeometryRegionBounds&, AtlasBudget&,
+                         std::string&) const override;
+  bool PatchErrorBounds(const GeometrySupport&, const std::vector<std::array<Point, 3>>&, SurfaceQueryTolerance,
+                        MappedFacetReference::SurfaceUnionBounds&, AtlasBudget&, std::string&,
+                        GeometryErrorDirection = GeometryErrorDirection::Both, ProofShare share = {}) const override;
+
+  /*! Direct OCCT local projection (L0 NextValueOfUV + FClass2d, L1 smooth/vertex-adjacent, L2 2-hop smooth fallback). */
+  bool ProjectFromCADHint(Point query, const SU2NativeCAD::CADEntityAssociation& hint, double max_dist,
+                          const Point* ref_normal, SU2NativeCAD::CADProjection& out, AtlasBudget& budget,
+                          std::string& reason) const;
+
+  const SU2NativeCAD::CADReferenceAttachment& Attachment() const { return *attachment; }
+
+ private:
+  std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment;
+  std::shared_ptr<const MappedFacetReference> authority;
+  const MobilityPolicy& policy;
+  NativeMappedGeometryBackend3D fallback;
 };
 } // namespace SU2NativeGeometry

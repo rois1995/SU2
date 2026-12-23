@@ -9,6 +9,9 @@
 #include <optional>
 #include <set>
 #include <tuple>
+namespace SU2NativeCAD {
+struct CADReferenceAttachment;
+}
 namespace SU2Native3D {
 struct Patch;
 class Directory;
@@ -156,7 +159,8 @@ class BoundaryParameterState {
                          const SU2NativeGeometry::BoundaryCoverage& coverage = {},
                          const SU2NativeGeometry::MobilityPolicy& mobility = {},
                          SU2NativeGeometry::AtlasBudget* reservation = nullptr, double geometry_tolerance = 0,
-                         const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
+                         const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr,
+                         std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment = nullptr);
   using EntityKey=std::tuple<Id,Id,int>;
   using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
   bool EntityGeometry()const{return geometry_tolerance>0;}
@@ -210,6 +214,9 @@ class BoundaryParameterState {
   const SU2NativeGeometry::MappedFacetReference& Geometry()const{return *geometry;}
   uint64_t Revision()const{return revision;}
   std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> Authority()const{return geometry;}
+  const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& CADAttachment()const{return cad_attachment;}
+  std::shared_ptr<BoundaryParameterState> WithCADAttachment(
+      std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment)const;
   /*! Metadata-only policy setup over this validated state; geometry, topology and revision stay unchanged. */
   /*! With decided (PREP1), the policy edge loop replays the gathered edge decisions; the result is the same. The
    *  decisions are released after the policy build, before the state copy. */
@@ -273,5 +280,8 @@ class BoundaryParameterState {
   mutable uint64_t certificate_revision=0;
   mutable std::map<EntityKey,SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds> geometry_certificates;
   uint64_t revision;
+  // Optional direct-OCCT CAD attachment (null for all non-CAD NativeMapped runs). Kept as the last member so
+  // ResidentBytes() subtracts sizeof(cad_attachment) when null and preserves legacy modeled bytes bit-for-bit.
+  std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment;
 };
 } // namespace SU2Native3D

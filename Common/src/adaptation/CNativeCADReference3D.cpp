@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -53,10 +54,12 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #endif
 
 namespace SU2NativeCAD {
@@ -97,6 +100,26 @@ std::string ToUpper(std::string s) {
 
 }  // namespace
 
+uint64_t CanonicalCoordBits(double x) {
+  if (x == 0.0) x = 0.0;  // normalize -0.0 to +0.0
+  uint64_t bits = 0;
+  std::memcpy(&bits, &x, sizeof(bits));
+  return bits;
+}
+
+std::array<uint64_t, 3> CanonicalPointKey(Point p) {
+  return {CanonicalCoordBits(p.x), CanonicalCoordBits(p.y), CanonicalCoordBits(p.z)};
+}
+
+std::array<uint64_t, 10> CanonicalFacetKey(int marker, Point p0, Point p1, Point p2) {
+  std::array<std::array<uint64_t, 3>, 3> pts{CanonicalPointKey(p0), CanonicalPointKey(p1), CanonicalPointKey(p2)};
+  std::sort(pts.begin(), pts.end());
+  return {uint64_t(uint32_t(marker)),
+          pts[0][0], pts[0][1], pts[0][2],
+          pts[1][0], pts[1][1], pts[1][2],
+          pts[2][0], pts[2][1], pts[2][2]};
+}
+
 #ifndef HAVE_OCCT
 
 struct CADModel3D::Impl {
@@ -110,6 +133,7 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string&, const std
   throw std::runtime_error(
       "ADAP_CAD_FILE requires SU2 built with OpenCASCADE support (-Denable-occt=true -Docct_root=<prefix>).");
 }
+size_t CADModel3D::NumVertices() const { return 0; }
 size_t CADModel3D::NumFaces() const { return 0; }
 size_t CADModel3D::NumEdges() const { return 0; }
 size_t CADModel3D::NumSmoothSeams() const { return 0; }
@@ -118,12 +142,30 @@ const std::string& CADModel3D::ResolvedUnit() const { return impl_->unit; }
 double CADModel3D::Diagonal() const { return 0.0; }
 bool CADModel3D::FacesAdjacent(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
 bool CADModel3D::FacesSmoothAdjacent(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
+bool CADModel3D::FacesShareVertex(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
 std::vector<int> CADModel3D::AdjacentFaces(int) const { return {}; }
+std::vector<int> CADModel3D::SmoothAdjacentFaces(int) const { return {}; }
+std::vector<int> CADModel3D::VertexAdjacentFaces(int) const { return {}; }
+bool CADModel3D::EdgeIsSmoothSeam(int) const { return false; }
+std::pair<int, int> CADModel3D::EdgeFaces(int) const { return {-1, -1}; }
+std::pair<int, int> CADModel3D::EdgeVertices(int) const { return {-1, -1}; }
+std::pair<double, double> CADModel3D::EdgeParamBounds(int) const { return {0.0, 0.0}; }
+std::vector<int> CADModel3D::VertexIncidentEdges(int) const { return {}; }
+std::vector<int> CADModel3D::VertexIncidentFaces(int) const { return {}; }
+bool CADModel3D::EvaluateVertex(int, Point&) const { return false; }
+bool CADModel3D::EvaluateEdge(int, double, Point&, Point&) const { return false; }
+CADProjection CADModel3D::EvaluateFace(int, double, double, bool, bool) const { return {}; }
 CADProjection CADModel3D::ProjectToFace(Point, int, const Point*, double, bool) const { return {}; }
 CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool, bool) const { return {}; }
 CADProjection CADModel3D::ProjectOnFaceWithGuess(Point, int, double, double, bool) const { return {}; }
+CADProjection CADModel3D::ProjectLocal(Point, const CADEntityAssociation&, double, const Point*, bool) const {
+  return {};
+}
+int CADModel3D::ProjectToAnyVertex(Point, double, Point&, double&) const { return -1; }
 int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return -1; }
+int CADModel3D::ProjectToAnyEdgeParam(Point, double, Point&, double&, double&, bool) const { return -1; }
 bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { return false; }
+bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
 
 std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference>, const std::vector<Facet>&, const std::set<int>&,
@@ -175,6 +217,13 @@ struct AABB {
   }
 };
 
+struct VertexRecord {
+  TopoDS_Vertex vertex;
+  Point p{};
+  std::vector<int> incident_edges;
+  std::vector<int> incident_faces;
+};
+
 struct FaceRecord {
   TopoDS_Face face;
   Handle(Geom_Surface) surface;
@@ -191,6 +240,7 @@ struct EdgeRecord {
   AABB box;
   double first = 0, last = 0;
   Point p_first{}, p_last{};
+  int vertex0 = -1, vertex1 = -1;
   int face0 = -1, face1 = -1;
   bool smooth_seam = false;
 };
@@ -208,9 +258,11 @@ AABB FromBndBox(const Bnd_Box& b) {
 struct CADModel3D::Impl {
   TopoDS_Shape shape;
   std::string resolved_unit;
+  std::vector<VertexRecord> vertices;
   std::vector<FaceRecord> faces;
   std::vector<EdgeRecord> edges;
   std::vector<std::vector<std::pair<int, bool>>> face_adj;
+  std::vector<std::vector<int>> face_vertex_adj;
   size_t smooth_seams = 0;
   size_t physical_edges = 0;
   double diagonal = 0.0;
@@ -306,9 +358,51 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     }
   }
 
+  TopTools_IndexedMapOfShape vertex_map;
+  TopExp::MapShapes(impl->shape, TopAbs_VERTEX, vertex_map);
+  impl->vertices.reserve(size_t(vertex_map.Extent()));
+  std::vector<int> occt_vertex_to_rec(size_t(vertex_map.Extent()) + 1, -1);
+  for (int i = 1; i <= vertex_map.Extent(); ++i) {
+    const TopoDS_Vertex vtx = TopoDS::Vertex(vertex_map(i));
+    const gp_Pnt pt = BRep_Tool::Pnt(vtx);
+    VertexRecord vrec;
+    vrec.vertex = vtx;
+    vrec.p = {pt.X(), pt.Y(), pt.Z()};
+    occt_vertex_to_rec[size_t(i)] = int(impl->vertices.size());
+    impl->vertices.push_back(std::move(vrec));
+  }
+
   TopTools_IndexedDataMapOfShapeListOfShape edge_to_faces;
   TopExp::MapShapesAndAncestors(impl->shape, TopAbs_EDGE, TopAbs_FACE, edge_to_faces);
   impl->face_adj.resize(impl->faces.size());
+  impl->face_vertex_adj.resize(impl->faces.size());
+
+  TopTools_IndexedDataMapOfShapeListOfShape vertex_to_faces;
+  TopExp::MapShapesAndAncestors(impl->shape, TopAbs_VERTEX, TopAbs_FACE, vertex_to_faces);
+  for (int i = 1; i <= vertex_map.Extent(); ++i) {
+    const int vid = occt_vertex_to_rec[size_t(i)];
+    if (vid < 0 || !vertex_to_faces.Contains(vertex_map(i))) continue;
+    const auto& flist = vertex_to_faces.FindFromKey(vertex_map(i));
+    auto& inc = impl->vertices[size_t(vid)].incident_faces;
+    for (TopTools_ListIteratorOfListOfShape it(flist); it.More(); it.Next()) {
+      const int oidx = face_map.FindIndex(it.Value());
+      if (oidx >= 1 && oidx <= face_map.Extent()) {
+        const int ridx = occt_face_to_rec[size_t(oidx)];
+        if (ridx >= 0 && std::find(inc.begin(), inc.end(), ridx) == inc.end()) inc.push_back(ridx);
+      }
+    }
+    std::sort(inc.begin(), inc.end());
+    for (size_t a = 0; a < inc.size(); ++a) {
+      for (size_t b = a + 1; b < inc.size(); ++b) {
+        const int fa = inc[a], fb = inc[b];
+        auto& va = impl->face_vertex_adj[size_t(fa)];
+        if (std::find(va.begin(), va.end(), fb) == va.end()) va.push_back(fb);
+        auto& vb = impl->face_vertex_adj[size_t(fb)];
+        if (std::find(vb.begin(), vb.end(), fa) == vb.end()) vb.push_back(fa);
+      }
+    }
+  }
+  for (auto& v : impl->face_vertex_adj) std::sort(v.begin(), v.end());
 
   auto eval_face_normal = [&](int fid, Point q, Point& out_n) -> bool {
     if (fid < 0 || size_t(fid) >= impl->faces.size()) return false;
@@ -347,6 +441,16 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     const gp_Pnt p1 = curve->Value(last);
     rec.p_first = {p0.X(), p0.Y(), p0.Z()};
     rec.p_last = {p1.X(), p1.Y(), p1.Z()};
+    TopoDS_Vertex tv0, tv1;
+    TopExp::Vertices(edge, tv0, tv1);
+    if (!tv0.IsNull()) {
+      const int vi = vertex_map.FindIndex(tv0);
+      if (vi >= 1 && vi <= vertex_map.Extent()) rec.vertex0 = occt_vertex_to_rec[size_t(vi)];
+    }
+    if (!tv1.IsNull()) {
+      const int vi = vertex_map.FindIndex(tv1);
+      if (vi >= 1 && vi <= vertex_map.Extent()) rec.vertex1 = occt_vertex_to_rec[size_t(vi)];
+    }
     Bnd_Box b;
     BRepBndLib::AddOptimal(edge, b, Standard_False, Standard_False);
     rec.box = FromBndBox(b);
@@ -392,9 +496,14 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
       }
       if (rec.smooth_seam) ++impl->smooth_seams;
       else ++impl->physical_edges;
+      const int eid = int(impl->edges.size());
+      if (rec.vertex0 >= 0) impl->vertices[size_t(rec.vertex0)].incident_edges.push_back(eid);
+      if (rec.vertex1 >= 0 && rec.vertex1 != rec.vertex0)
+        impl->vertices[size_t(rec.vertex1)].incident_edges.push_back(eid);
       impl->edges.push_back(std::move(rec));
     }
   }
+  for (auto& vrec : impl->vertices) std::sort(vrec.incident_edges.begin(), vrec.incident_edges.end());
 
   if (impl->faces.empty())
     throw std::runtime_error("OpenCASCADE CAD model contains zero faces: " + filename);
@@ -410,6 +519,7 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
   return std::shared_ptr<const CADModel3D>(new CADModel3D(std::move(impl)));
 }
 
+size_t CADModel3D::NumVertices() const { return impl_->vertices.size(); }
 size_t CADModel3D::NumFaces() const { return impl_->faces.size(); }
 size_t CADModel3D::NumEdges() const { return impl_->edges.size(); }
 size_t CADModel3D::NumSmoothSeams() const { return impl_->smooth_seams; }
@@ -433,12 +543,134 @@ bool CADModel3D::FacesSmoothAdjacent(int f0, int f1) const {
   return false;
 }
 
+bool CADModel3D::FacesShareVertex(int f0, int f1) const {
+  if (f0 < 0 || f1 < 0 || size_t(f0) >= impl_->face_vertex_adj.size() || size_t(f1) >= impl_->face_vertex_adj.size())
+    return false;
+  if (f0 == f1) return true;
+  const auto& v = impl_->face_vertex_adj[size_t(f0)];
+  return std::binary_search(v.begin(), v.end(), f1);
+}
+
 std::vector<int> CADModel3D::AdjacentFaces(int face_id) const {
   std::vector<int> out;
   if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
   out.reserve(impl_->face_adj[size_t(face_id)].size());
   for (const auto& kv : impl_->face_adj[size_t(face_id)]) out.push_back(kv.first);
   std::sort(out.begin(), out.end());
+  return out;
+}
+
+std::vector<int> CADModel3D::SmoothAdjacentFaces(int face_id) const {
+  std::vector<int> out;
+  if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
+  for (const auto& kv : impl_->face_adj[size_t(face_id)])
+    if (kv.second) out.push_back(kv.first);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+std::vector<int> CADModel3D::VertexAdjacentFaces(int face_id) const {
+  if (face_id < 0 || size_t(face_id) >= impl_->face_vertex_adj.size()) return {};
+  return impl_->face_vertex_adj[size_t(face_id)];
+}
+
+bool CADModel3D::EdgeIsSmoothSeam(int edge_id) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
+  return impl_->edges[size_t(edge_id)].smooth_seam;
+}
+
+std::pair<int, int> CADModel3D::EdgeFaces(int edge_id) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return {-1, -1};
+  const auto& e = impl_->edges[size_t(edge_id)];
+  return {e.face0, e.face1};
+}
+
+std::pair<int, int> CADModel3D::EdgeVertices(int edge_id) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return {-1, -1};
+  const auto& e = impl_->edges[size_t(edge_id)];
+  return {e.vertex0, e.vertex1};
+}
+
+std::pair<double, double> CADModel3D::EdgeParamBounds(int edge_id) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return {0.0, 0.0};
+  const auto& e = impl_->edges[size_t(edge_id)];
+  return {e.first, e.last};
+}
+
+std::vector<int> CADModel3D::VertexIncidentEdges(int vertex_id) const {
+  if (vertex_id < 0 || size_t(vertex_id) >= impl_->vertices.size()) return {};
+  return impl_->vertices[size_t(vertex_id)].incident_edges;
+}
+
+std::vector<int> CADModel3D::VertexIncidentFaces(int vertex_id) const {
+  if (vertex_id < 0 || size_t(vertex_id) >= impl_->vertices.size()) return {};
+  return impl_->vertices[size_t(vertex_id)].incident_faces;
+}
+
+bool CADModel3D::EvaluateVertex(int vertex_id, Point& point) const {
+  if (vertex_id < 0 || size_t(vertex_id) >= impl_->vertices.size()) return false;
+  point = impl_->vertices[size_t(vertex_id)].p;
+  return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+}
+
+bool CADModel3D::EvaluateEdge(int edge_id, double t, Point& point, Point& tangent) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
+  const auto& rec = impl_->edges[size_t(edge_id)];
+  try {
+    const double tc = std::clamp(t, rec.first, rec.last);
+    gp_Pnt p;
+    gp_Vec d1;
+    rec.curve->D1(tc, p, d1);
+    point = {p.X(), p.Y(), p.Z()};
+    const double len = d1.Magnitude();
+    if (len > 1e-30 && std::isfinite(len)) {
+      tangent = {d1.X() / len, d1.Y() / len, d1.Z() / len};
+    } else {
+      tangent = {0.0, 0.0, 0.0};
+    }
+    return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
+CADProjection CADModel3D::EvaluateFace(int face_id, double u, double v, bool with_curvature,
+                                       bool need_normal) const {
+  CADProjection out;
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
+  const auto& rec = impl_->faces[size_t(face_id)];
+  try {
+    const double uc = std::clamp(u, rec.umin, rec.umax);
+    const double vc = std::clamp(v, rec.vmin, rec.vmax);
+    const gp_Pnt sp = rec.surface->Value(uc, vc);
+    out.point = {sp.X(), sp.Y(), sp.Z()};
+    out.u = uc;
+    out.v = vc;
+    out.distance = 0.0;
+    out.face_id = face_id;
+    out.in_trim = (rec.fclass->Perform(gp_Pnt2d(uc, vc)) != TopAbs_OUT);
+    out.valid = std::isfinite(out.point.x) && std::isfinite(out.point.y) && std::isfinite(out.point.z);
+    if (out.valid && (need_normal || with_curvature)) {
+      BRepAdaptor_Surface adaptor(rec.face, Standard_False);
+      BRepLProp_SLProps props(adaptor, uc, vc, with_curvature ? 2 : 1, 1e-7);
+      if (props.IsNormalDefined()) {
+        gp_Dir n = props.Normal();
+        if (rec.reversed) n.Reverse();
+        out.normal = {n.X(), n.Y(), n.Z()};
+      }
+      if (with_curvature && props.IsCurvatureDefined()) {
+        out.k1 = props.MaxCurvature();
+        out.k2 = props.MinCurvature();
+        gp_Dir d1, d2;
+        props.CurvatureDirections(d1, d2);
+        out.d1 = {d1.X(), d1.Y(), d1.Z()};
+        out.d2 = {d2.X(), d2.Y(), d2.Z()};
+        out.has_curvature = std::isfinite(out.k1) && std::isfinite(out.k2);
+      }
+    }
+  } catch (const Standard_Failure&) {
+    out.valid = false;
+  }
   return out;
 }
 
@@ -568,15 +800,18 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
   return best;
 }
 
-bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const {
+bool CADModel3D::ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t,
+                                            double& dist) const {
   if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
   const auto& rec = impl_->edges[size_t(edge_id)];
   Point best_p = rec.p_first;
+  double best_t = rec.first;
   double best_d = Norm(Sub(query, rec.p_first));
   const double d_last = Norm(Sub(query, rec.p_last));
   if (d_last < best_d) {
     best_d = d_last;
     best_p = rec.p_last;
+    best_t = rec.last;
   }
   try {
     GeomAPI_ProjectPointOnCurve proj(gp_Pnt(query.x, query.y, query.z), rec.curve, rec.first, rec.last);
@@ -587,24 +822,34 @@ bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projecte
       if (cd < best_d) {
         best_d = cd;
         best_p = cand;
+        best_t = std::clamp(proj.LowerDistanceParameter(), rec.first, rec.last);
       }
     }
   } catch (const Standard_Failure&) {
     // Endpoint fallback already populated.
   }
   projected = best_p;
+  t = best_t;
   dist = best_d;
   return std::isfinite(dist);
 }
 
-int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const {
+bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const {
+  double t = 0.0;
+  return ProjectOnSpecificEdgeParam(query, edge_id, projected, t, dist);
+}
+
+int CADModel3D::ProjectToAnyEdgeParam(Point query, double max_dist, Point& projected, double& t, double& dist,
+                                      bool physical_only) const {
   int best_id = -1;
   double best_d = max_dist;
+  double best_t = 0.0;
   Point best_p{};
 
   std::vector<std::pair<double, int>> order;
   const double max_d2 = max_dist * max_dist;
   for (size_t i = 0; i < impl_->edges.size(); ++i) {
+    if (physical_only && impl_->edges[i].smooth_seam) continue;
     const double d2 = impl_->edges[i].box.MinDistSq(query);
     if (d2 <= max_d2) order.emplace_back(d2, int(i));
   }
@@ -613,11 +858,39 @@ int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected,
   for (const auto& [d2, eid] : order) {
     if (best_id >= 0 && d2 > best_d * best_d * 1.0001 + 1e-18) break;
     Point cand_p{};
-    double cand_d = 0.0;
-    if (ProjectOnSpecificEdge(query, eid, cand_p, cand_d) && cand_d < best_d) {
+    double cand_t = 0.0, cand_d = 0.0;
+    if (ProjectOnSpecificEdgeParam(query, eid, cand_p, cand_t, cand_d) &&
+        (cand_d < best_d - 1e-12 || (std::abs(cand_d - best_d) <= 1e-12 && (best_id < 0 || eid < best_id)))) {
       best_d = cand_d;
       best_p = cand_p;
+      best_t = cand_t;
       best_id = eid;
+    }
+  }
+  if (best_id >= 0) {
+    projected = best_p;
+    t = best_t;
+    dist = best_d;
+  }
+  return best_id;
+}
+
+int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const {
+  double t = 0.0;
+  return ProjectToAnyEdgeParam(query, max_dist, projected, t, dist, false);
+}
+
+int CADModel3D::ProjectToAnyVertex(Point query, double max_dist, Point& projected, double& dist) const {
+  int best_id = -1;
+  double best_d = max_dist;
+  Point best_p{};
+  for (size_t i = 0; i < impl_->vertices.size(); ++i) {
+    const double d = Norm(Sub(query, impl_->vertices[i].p));
+    if (d <= max_dist &&
+        (d < best_d - 1e-12 || (std::abs(d - best_d) <= 1e-12 && (best_id < 0 || int(i) < best_id)))) {
+      best_d = d;
+      best_p = impl_->vertices[i].p;
+      best_id = int(i);
     }
   }
   if (best_id >= 0) {
@@ -625,6 +898,119 @@ int CADModel3D::ProjectToAnyEdge(Point query, double max_dist, Point& projected,
     dist = best_d;
   }
   return best_id;
+}
+
+CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& hint, double max_dist,
+                                       const Point* ref_normal, bool allow_smooth_seam_cross) const {
+  CADProjection best;
+  best.distance = max_dist;
+  const bool need_n = (ref_normal != nullptr);
+
+  auto accept_better = [&](const CADProjection& cand) -> bool {
+    if (!cand.valid || !cand.in_trim) return false;
+    if (cand.distance > max_dist) return false;
+    const bool strictly_closer = (cand.distance < best.distance - 1e-12);
+    const bool tied_smaller_id =
+        (std::abs(cand.distance - best.distance) <= 1e-12 && (!best.valid || cand.face_id < best.face_id));
+    if (!strictly_closer && !tied_smaller_id) return false;
+    if (ref_normal && NormSq(cand.normal) > 0.25 && NormSq(*ref_normal) > 0.25) {
+      const double align = std::abs(Dot(cand.normal, *ref_normal));
+      if (align < 0.25 && best.valid && cand.distance > 0.25 * best.distance) return false;
+    }
+    return true;
+  };
+
+  if (hint.dim == 2 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->faces.size()) {
+    const int fid = hint.entity_id;
+    // L0: Local Newton/NextValueOfUV projection on the hint face from persistent (u, v) + FClass2d trim check.
+    const auto l0 = ProjectOnFaceWithGuess(query, fid, hint.u, hint.v, /*need_normal=*/need_n);
+    if (accept_better(l0)) {
+      best = l0;
+      const bool aligned = !ref_normal || (NormSq(l0.normal) > 0.25 && std::abs(Dot(l0.normal, *ref_normal)) >= 0.5);
+      // Fast-accept L0 whenever NextValueOfUV converged inside the trimmed domain and is aligned:
+      // only run global ValueOfUV (L0b) or seam-crossing L1/L2 when out-of-trim, invalid, or misaligned.
+      if (aligned) return best;
+    }
+    // L0b: Global UV on the same face in case NextValueOfUV stalled near a periodic/seam boundary.
+    const auto l0g = ProjectOnSpecificFace(query, fid, false, /*need_normal=*/need_n);
+    if (accept_better(l0g)) best = l0g;
+
+    if (allow_smooth_seam_cross) {
+      // L1: Smooth-adjacent faces (1-hop across G1 seams) and vertex-adjacent faces (corners like Yehudi break).
+      std::vector<int> ring1 = SmoothAdjacentFaces(fid);
+      for (int vf : VertexAdjacentFaces(fid)) {
+        if (vf != fid && std::find(ring1.begin(), ring1.end(), vf) == ring1.end()) {
+          // Allow vertex-adjacent face if it is smooth-adjacent to fid or shares a smooth-adjacent intermediate face.
+          bool smooth_linked = FacesSmoothAdjacent(fid, vf);
+          if (!smooth_linked) {
+            for (int sf : SmoothAdjacentFaces(fid)) {
+              if (FacesSmoothAdjacent(sf, vf)) {
+                smooth_linked = true;
+                break;
+              }
+            }
+          }
+          if (smooth_linked) ring1.push_back(vf);
+        }
+      }
+      std::sort(ring1.begin(), ring1.end());
+      for (int nb : ring1) {
+        if (impl_->faces[size_t(nb)].box.MinDistSq(query) >
+            (best.valid ? (best.distance + 1e-12) * (best.distance + 1e-12) * 1.0001 + 1e-18 : max_dist * max_dist))
+          continue;
+        const auto cand = ProjectOnSpecificFace(query, nb, false, need_n);
+        if (accept_better(cand)) best = cand;
+      }
+      // L2: Topologically constrained 2-hop smooth fallback (never crosses physical crease edges).
+      if (!best.valid) {
+        std::set<int> visited(ring1.begin(), ring1.end());
+        visited.insert(fid);
+        std::vector<int> ring2;
+        for (int nb : ring1) {
+          for (int nb2 : SmoothAdjacentFaces(nb)) {
+            if (visited.insert(nb2).second) ring2.push_back(nb2);
+          }
+        }
+        std::sort(ring2.begin(), ring2.end());
+        for (int nb2 : ring2) {
+          const auto cand = ProjectOnSpecificFace(query, nb2, false, need_n);
+          if (accept_better(cand)) best = cand;
+        }
+      }
+    }
+    return best;
+  }
+
+  if (hint.dim == 1 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->edges.size()) {
+    // Evaluate on incident CAD faces of this edge, preferring smooth-adjacent if allowed.
+    const auto [f0, f1] = EdgeFaces(hint.entity_id);
+    std::vector<int> cands;
+    if (f0 >= 0) cands.push_back(f0);
+    if (f1 >= 0 && f1 != f0) cands.push_back(f1);
+    if (allow_smooth_seam_cross) {
+      std::vector<int> extra;
+      for (int cf : cands)
+        for (int nb : SmoothAdjacentFaces(cf)) extra.push_back(nb);
+      cands.insert(cands.end(), extra.begin(), extra.end());
+    }
+    std::sort(cands.begin(), cands.end());
+    cands.erase(std::unique(cands.begin(), cands.end()), cands.end());
+    for (int cf : cands) {
+      const auto cand = ProjectOnSpecificFace(query, cf, false, /*need_normal=*/true);
+      if (accept_better(cand)) best = cand;
+    }
+    return best;
+  }
+
+  if (hint.dim == 0 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->vertices.size()) {
+    for (int cf : VertexIncidentFaces(hint.entity_id)) {
+      const auto cand = ProjectOnSpecificFace(query, cf, false, /*need_normal=*/true);
+      if (accept_better(cand)) best = cand;
+    }
+    return best;
+  }
+
+  return best;
 }
 
 std::shared_ptr<const PlanarReference> PromoteCADReference(
@@ -639,6 +1025,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
 
   stats = CADPromotionStats{};
   const auto cad = CADModel3D::Load(cad_file, cad_unit);
+  stats.cad_vertices = cad->NumVertices();
   stats.cad_faces = cad->NumFaces();
   stats.cad_edges = cad->NumEdges();
   stats.cad_smooth_seams = cad->NumSmoothSeams();
@@ -789,28 +1176,247 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       if (ca == cb) ++stats.adj_same_face;
       else if (cad->FacesSmoothAdjacent(ca, cb)) ++stats.adj_smooth_seam;
       else if (cad->FacesAdjacent(ca, cb)) ++stats.adj_physical_edge;
+      else if (cad->FacesShareVertex(ca, cb)) ++stats.adj_vertex_corner;
       else ++stats.adj_incompatible;
     }
   }
 
   std::map<Id, int> facet_cad_face;
+  std::vector<std::pair<std::array<uint64_t, 10>, int>> canonical_facets;
+  canonical_facets.reserve(nf);
   for (size_t i = 0; i < nf; ++i) {
     facet_cad_face[facets[i].id] = glob_cad_face[i];
     if (glob_cad_face[i] >= 0) ++stats.facets_matched;
+    canonical_facets.emplace_back(
+        CanonicalFacetKey(facets[i].marker, facets[i].v[0].p, facets[i].v[1].p, facets[i].v[2].p), glob_cad_face[i]);
   }
+  std::sort(canonical_facets.begin(), canonical_facets.end());
+  auto fnv_u64 = [](uint64_t& h, uint64_t v) {
+    for (unsigned b = 0; b < 8; ++b) {
+      h ^= (v >> (8 * b)) & 0xFFULL;
+      h *= 1099511628211ULL;
+    }
+  };
   uint64_t digest = 14695981039346656037ULL;
-  for (const auto& [fid, cf] : facet_cad_face) {
-    digest ^= uint64_t(fid);
-    digest *= 1099511628211ULL;
-    digest ^= uint64_t(uint32_t(cf));
-    digest *= 1099511628211ULL;
+  for (const auto& [ckey, cf] : canonical_facets) {
+    for (uint64_t w : ckey) fnv_u64(digest, w);
+    fnv_u64(digest, uint64_t(uint32_t(cf)));
   }
   stats.association_digest = digest;
 
-  // 2b. Evaluate exact OCCT unit surface normals per (vertex_id, cad_face) pair (MPI-sharded).
-  //     Used for G1-smooth Curved PN-triangle cubic Bezier patches: every vertex retains its exact CAD tangent
-  //     plane per CAD face, preserving sharp creases (TE, junctions) while eliminating C0-only slope kinks
-  //     across coarse mesh edges.
+  // 2b. CAD-3B persistent per-vertex CAD association (dim 0 vertex / dim 1 physical edge / dim 2 trimmed-IN face),
+  //     MPI-sharded in partition-independent canonical coordinate order.
+  struct VtxInput {
+    Id id = 0;
+    Point p{};
+    std::array<uint64_t, 3> ckey{};
+    std::set<int> inc_cad_faces;
+    double min_edge = std::numeric_limits<double>::infinity();
+    bool on_affine = false;
+  };
+  std::map<Id, VtxInput> vtx_inputs;
+  for (size_t i = 0; i < nf; ++i) {
+    const auto& f = facets[i];
+    const bool is_aff = fitted_ref->Affine().count(f.id) != 0;
+    const int cf = glob_cad_face[i];
+    if (cf < 0 && !is_aff) continue;
+    const double e01 = Norm(Sub(f.v[1].p, f.v[0].p));
+    const double e12 = Norm(Sub(f.v[2].p, f.v[1].p));
+    const double e20 = Norm(Sub(f.v[0].p, f.v[2].p));
+    const double local_e = std::max(std::min({e01, e12, e20}), 1e-12);
+    for (unsigned k = 0; k < 3; ++k) {
+      if (cf >= 0 && !is_aff) {
+        auto& vi = vtx_inputs[f.v[k].id];
+        if (vi.inc_cad_faces.empty()) {
+          vi.id = f.v[k].id;
+          vi.p = f.v[k].p;
+          vi.ckey = CanonicalPointKey(f.v[k].p);
+        }
+        vi.inc_cad_faces.insert(cf);
+        vi.min_edge = std::min(vi.min_edge, local_e);
+      }
+    }
+  }
+  for (size_t i = 0; i < nf; ++i) {
+    if (!fitted_ref->Affine().count(facets[i].id)) continue;
+    for (unsigned k = 0; k < 3; ++k) {
+      auto it = vtx_inputs.find(facets[i].v[k].id);
+      if (it != vtx_inputs.end()) it->second.on_affine = true;
+    }
+  }
+  std::vector<const VtxInput*> vtx_order;
+  vtx_order.reserve(vtx_inputs.size());
+  for (const auto& kv : vtx_inputs) vtx_order.push_back(&kv.second);
+  std::sort(vtx_order.begin(), vtx_order.end(),
+            [](const VtxInput* a, const VtxInput* b) { return a->ckey < b->ckey; });
+
+  const size_t nv = vtx_order.size();
+  std::vector<int> loc_v_dim(nv, 0), loc_v_eid(nv, 0), loc_v_trim(nv, 0);
+  std::vector<double> loc_v_uvd(nv * 3, 0.0);
+  for (size_t i = size_t(mpi_rank); i < nv; i += size_t(mpi_size)) {
+    const auto& vi = *vtx_order[i];
+    const double edge_scale = std::isfinite(vi.min_edge) ? vi.min_edge : 1.0;
+    const double vtx_tol = std::min(1e-3 * edge_scale, 1e-3);
+    const double curve_tol = std::min(1e-3 * edge_scale, 1e-3);
+    CADEntityAssociation assoc;
+
+    // (1) Check CAD TopoDS_Vertex match.
+    Point vp{};
+    double vd = 0.0;
+    const int cvid = cad->ProjectToAnyVertex(vi.p, vtx_tol, vp, vd);
+    if (cvid >= 0) {
+      assoc.dim = 0;
+      assoc.entity_id = cvid;
+      assoc.u = 0.0;
+      assoc.v = 0.0;
+      assoc.distance = vd;
+      assoc.in_trim = true;
+    }
+
+    // (2) Check physical CAD TopoDS_Edge match (vertices on sharp creases or boundary edges).
+    if (!assoc.Valid()) {
+      bool has_non_smooth_pair = vi.on_affine;
+      if (!has_non_smooth_pair && vi.inc_cad_faces.size() >= 2) {
+        for (int fa : vi.inc_cad_faces) {
+          for (int fb : vi.inc_cad_faces) {
+            if (fa < fb && !cad->FacesSmoothAdjacent(fa, fb)) {
+              has_non_smooth_pair = true;
+              break;
+            }
+          }
+          if (has_non_smooth_pair) break;
+        }
+      }
+      const double etol = has_non_smooth_pair ? std::min(0.05 * edge_scale, 0.05) : curve_tol;
+      Point ep{};
+      double et = 0.0, ed = 0.0;
+      const int ceid = cad->ProjectToAnyEdgeParam(vi.p, etol, ep, et, ed, /*physical_only=*/true);
+      if (ceid >= 0) {
+        assoc.dim = 1;
+        assoc.entity_id = ceid;
+        assoc.u = et;
+        assoc.v = 0.0;
+        assoc.distance = ed;
+        assoc.in_trim = true;
+      }
+    }
+
+    // (3) Trimmed-IN CAD TopoDS_Face association over incident + smooth-adjacent + vertex-adjacent faces,
+    //     bounded by local search radius so a far vertex-adjacent face can never win over a near edge/face.
+    if (!assoc.Valid()) {
+      const double max_vtx_dist = std::min(std::max(0.25 * edge_scale, 0.05), max_cad_search);
+      std::set<int> cand_faces = vi.inc_cad_faces;
+      for (int cf : vi.inc_cad_faces) {
+        for (int nb : cad->SmoothAdjacentFaces(cf)) cand_faces.insert(nb);
+        for (int nb : cad->VertexAdjacentFaces(cf)) cand_faces.insert(nb);
+      }
+      CADProjection best;
+      best.distance = max_vtx_dist;
+      for (int cf : cand_faces) {
+        const auto pr = cad->ProjectOnSpecificFace(vi.p, cf, false, false);
+        if (!pr.valid || !pr.in_trim || pr.distance > max_vtx_dist) continue;
+        if (pr.distance < best.distance - 1e-12 ||
+            (std::abs(pr.distance - best.distance) <= 1e-12 && (!best.valid || cf < best.face_id))) {
+          best = pr;
+        }
+      }
+      if (!best.valid) {
+        best = cad->ProjectToFace(vi.p, -1, nullptr, max_vtx_dist, /*require_in_trim=*/true);
+      }
+      if (best.valid && best.face_id >= 0) {
+        assoc.dim = 2;
+        assoc.entity_id = best.face_id;
+        assoc.u = best.u;
+        assoc.v = best.v;
+        assoc.distance = best.distance;
+        assoc.in_trim = best.in_trim;
+      } else {
+        // Vertex lies just outside FClass2d 1e-7 trim tolerance along a B-Rep boundary/seam curve:
+        // project onto the closest B-Rep edge (physical or smooth seam) before widening face search.
+        Point ep{};
+        double et = 0.0, ed = 0.0;
+        const int ceid = cad->ProjectToAnyEdgeParam(vi.p, max_cad_search, ep, et, ed, /*physical_only=*/false);
+        const auto gface = cad->ProjectToFace(vi.p, -1, nullptr, max_cad_search, /*require_in_trim=*/true);
+        if (ceid >= 0 && (!gface.valid || ed <= gface.distance)) {
+          assoc.dim = 1;
+          assoc.entity_id = ceid;
+          assoc.u = et;
+          assoc.v = 0.0;
+          assoc.distance = ed;
+          assoc.in_trim = true;
+        } else if (gface.valid && gface.face_id >= 0) {
+          assoc.dim = 2;
+          assoc.entity_id = gface.face_id;
+          assoc.u = gface.u;
+          assoc.v = gface.v;
+          assoc.distance = gface.distance;
+          assoc.in_trim = gface.in_trim;
+        }
+      }
+    }
+
+    if (assoc.Valid()) {
+      loc_v_dim[i] = int(assoc.dim) + 1;  // +1 so 0 means unassociated in MPI_SUM
+      loc_v_eid[i] = assoc.entity_id;
+      loc_v_trim[i] = assoc.in_trim ? 1 : 0;
+      loc_v_uvd[3 * i + 0] = assoc.u;
+      loc_v_uvd[3 * i + 1] = assoc.v;
+      loc_v_uvd[3 * i + 2] = assoc.distance;
+    }
+  }
+  std::vector<int> glob_v_dim(nv, 0), glob_v_eid(nv, 0), glob_v_trim(nv, 0);
+  std::vector<double> glob_v_uvd(nv * 3, 0.0);
+#ifdef HAVE_MPI
+  if (mpi_size > 1 && nv > 0) {
+    MPI_Allreduce(loc_v_dim.data(), glob_v_dim.data(), int(nv), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_v_eid.data(), glob_v_eid.data(), int(nv), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_v_trim.data(), glob_v_trim.data(), int(nv), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_v_uvd.data(), glob_v_uvd.data(), int(nv * 3), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+  } else
+#endif
+  {
+    glob_v_dim.swap(loc_v_dim);
+    glob_v_eid.swap(loc_v_eid);
+    glob_v_trim.swap(loc_v_trim);
+    glob_v_uvd.swap(loc_v_uvd);
+  }
+
+  std::map<Id, CADEntityAssociation> vertex_associations;
+  std::vector<double> vtx_cad_dists;
+  vtx_cad_dists.reserve(nv);
+  uint64_t vdigest = 14695981039346656037ULL;
+  for (size_t i = 0; i < nv; ++i) {
+    if (glob_v_dim[i] <= 0) continue;
+    CADEntityAssociation assoc;
+    assoc.dim = uint8_t(glob_v_dim[i] - 1);
+    assoc.entity_id = glob_v_eid[i];
+    assoc.u = glob_v_uvd[3 * i + 0];
+    assoc.v = glob_v_uvd[3 * i + 1];
+    assoc.distance = glob_v_uvd[3 * i + 2];
+    assoc.in_trim = (glob_v_trim[i] != 0);
+    vertex_associations.emplace(vtx_order[i]->id, assoc);
+    ++stats.vtx_cad_associated;
+    if (assoc.dim == 0) ++stats.vtx_dim0;
+    else if (assoc.dim == 1) ++stats.vtx_dim1;
+    else if (assoc.dim == 2) ++stats.vtx_dim2;
+    if (!assoc.in_trim) ++stats.vtx_out_of_trim;
+    vtx_cad_dists.push_back(assoc.distance);
+    for (uint64_t w : vtx_order[i]->ckey) fnv_u64(vdigest, w);
+    fnv_u64(vdigest, uint64_t(assoc.dim));
+    fnv_u64(vdigest, uint64_t(uint32_t(assoc.entity_id)));
+    fnv_u64(vdigest, uint64_t(std::llround(assoc.u * 1e9)));
+    fnv_u64(vdigest, uint64_t(std::llround(assoc.v * 1e9)));
+  }
+  stats.vertex_association_digest = vdigest;
+  if (!vtx_cad_dists.empty()) {
+    std::sort(vtx_cad_dists.begin(), vtx_cad_dists.end());
+    stats.vtx_cad_dist_p99 = vtx_cad_dists[std::min(vtx_cad_dists.size() - 1, size_t(0.99 * vtx_cad_dists.size()))];
+    stats.vtx_cad_dist_max = vtx_cad_dists.back();
+  }
+
+  // 2c. Evaluate exact OCCT unit surface normals per (vertex_id, cad_face) pair (MPI-sharded).
+  //     Requires pr.in_trim on the target CAD face; when a coarse triangle straddles a G1-smooth seam,
+  //     evaluates the trimmed-IN normal on the vertex's own persistent CAD face instead of clamping out-of-trim.
   using VtxFaceKey = std::pair<Id, int>;
   struct VtxFaceRec {
     Point p{};
@@ -836,15 +1442,29 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   std::vector<double> loc_vf_d(nvf, 0.0);
   std::vector<int> loc_vf_ok(nvf, 0);
   for (size_t i = size_t(mpi_rank); i < nvf; i += size_t(mpi_size)) {
+    const Id vid = vf_list[i].first.first;
     const int cf = vf_list[i].first.second;
-    const auto pr = cad->ProjectOnSpecificFace(vf_list[i].second->p, cf, false, /*need_normal=*/true);
+    CADProjection pr = cad->ProjectOnSpecificFace(vf_list[i].second->p, cf, false, /*need_normal=*/true);
+    if (!pr.valid || !pr.in_trim) {
+      const auto vit = vertex_associations.find(vid);
+      if (vit != vertex_associations.end() && vit->second.dim == 2 && vit->second.in_trim &&
+          (cad->FacesSmoothAdjacent(vit->second.entity_id, cf) || cad->FacesShareVertex(vit->second.entity_id, cf))) {
+        const auto vpr = cad->EvaluateFace(vit->second.entity_id, vit->second.u, vit->second.v, false, true);
+        if (vpr.valid && vpr.in_trim) {
+          pr = vpr;
+          pr.distance = vit->second.distance;
+        }
+      }
+    }
     const double nl = Norm(pr.normal);
-    if (pr.valid) loc_vf_d[i] = pr.distance;
-    if (pr.valid && nl > 0.5) {
-      loc_vf_n[3 * i + 0] = pr.normal.x / nl;
-      loc_vf_n[3 * i + 1] = pr.normal.y / nl;
-      loc_vf_n[3 * i + 2] = pr.normal.z / nl;
-      loc_vf_ok[i] = 1;
+    if (pr.valid && pr.in_trim) {
+      loc_vf_d[i] = pr.distance;
+      if (nl > 0.5) {
+        loc_vf_n[3 * i + 0] = pr.normal.x / nl;
+        loc_vf_n[3 * i + 1] = pr.normal.y / nl;
+        loc_vf_n[3 * i + 2] = pr.normal.z / nl;
+        loc_vf_ok[i] = 1;
+      }
     }
   }
   std::vector<double> glob_vf_n(nvf * 3, 0.0);
@@ -1152,8 +1772,15 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
     for (const auto& x : f.v) points.emplace(x.id, SU2Native3D::BoundaryPoint{x, authority->Vertex(x.id)});
   }
-  return PlanarReference::WithParameters(
-      fitted_ref, std::make_shared<SU2Native3D::BoundaryParameterState>(authority, points, skin, 1, ceiling));
+  auto attachment = std::make_shared<CADReferenceAttachment>();
+  attachment->model = cad;
+  attachment->facet_to_cad_face = std::move(facet_cad_face);
+  attachment->vertex_associations = std::move(vertex_associations);
+  attachment->planar_markers = planar_markers;
+  attachment->excluded_markers = excluded_markers;
+  auto param_state = std::make_shared<SU2Native3D::BoundaryParameterState>(authority, points, skin, 1, ceiling);
+  param_state = param_state->WithCADAttachment(std::move(attachment));
+  return PlanarReference::WithParameters(fitted_ref, std::move(param_state));
 }
 
 #endif  // HAVE_OCCT

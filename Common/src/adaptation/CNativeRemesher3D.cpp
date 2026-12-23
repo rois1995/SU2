@@ -158,8 +158,10 @@ void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, co
   if (!SU2_MPI::GetRank()) {
     const auto& policy = prepared->Mobility();
     std::array<size_t, 3> dimensions{};
-    for (const auto& row : accepted->Records())
-      ++dimensions.at(authority.MobilityDimension(row.second.point.binding, policy));
+    for (const auto& row : accepted->Records()) {
+      const auto& b = row.second.point.binding;
+      ++dimensions.at(SU2NativeGeometry::IsCADBinding(b) ? b.dimension : authority.MobilityDimension(b, policy));
+    }
     std::cout << "Native3D curved mobility: protected_edges=" << policy.features.size()
               << " corners=" << policy.corners.size() << " fixed_points=" << dimensions[0]
               << " curve_points=" << dimensions[1] << " surface_points=" << dimensions[2]
@@ -255,6 +257,7 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
       if (SU2_MPI::GetRank() == MASTER_NODE) {
         std::cout << "CAD reference promoted: file=" << config.GetAdap_CAD_File()
                   << " unit=" << cad_stats.resolved_unit
+                  << " cad_vertices=" << cad_stats.cad_vertices
                   << " cad_faces=" << cad_stats.cad_faces
                   << " cad_edges=" << cad_stats.cad_edges
                   << " smooth_seams=" << cad_stats.cad_smooth_seams
@@ -264,17 +267,26 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
                   << " flat=" << cad_stats.facets_flat_fallback
                   << " cad_curve_edges=" << cad_stats.edges_on_cad_curve
                   << " max_dist=" << cad_stats.max_vertex_dist << std::endl;
-        std::cout << "CAD3A_ASSOCIATION_AUDIT trim_out_accepted=" << cad_stats.facets_out_of_trim_accepted
+        std::cout << "CAD3B_ASSOCIATION_AUDIT trim_out_accepted=" << cad_stats.facets_out_of_trim_accepted
                   << " trim_reassigned=" << cad_stats.facets_reassigned_by_trim
                   << " topo_reassigned=" << cad_stats.facets_reassigned_by_topo
                   << " adj_same=" << cad_stats.adj_same_face
                   << " adj_smooth_seam=" << cad_stats.adj_smooth_seam
                   << " adj_physical=" << cad_stats.adj_physical_edge
+                  << " adj_vertex_corner=" << cad_stats.adj_vertex_corner
                   << " adj_incompatible=" << cad_stats.adj_incompatible
                   << " vtx_pairs=" << cad_stats.vtx_face_pairs
-                  << " vtx_dist_p99=" << cad_stats.p99_vertex_dist
-                  << " vtx_dist_max=" << cad_stats.max_vertex_pair_dist
-                  << " digest=0x" << std::hex << cad_stats.association_digest << std::dec << std::endl;
+                  << " vtx_pair_p99=" << cad_stats.p99_vertex_dist
+                  << " vtx_pair_max=" << cad_stats.max_vertex_pair_dist
+                  << " vtx_cad=" << cad_stats.vtx_cad_associated
+                  << " vtx_dim0=" << cad_stats.vtx_dim0
+                  << " vtx_dim1=" << cad_stats.vtx_dim1
+                  << " vtx_dim2=" << cad_stats.vtx_dim2
+                  << " vtx_out_of_trim=" << cad_stats.vtx_out_of_trim
+                  << " vtx_cad_p99=" << cad_stats.vtx_cad_dist_p99
+                  << " vtx_cad_max=" << cad_stats.vtx_cad_dist_max
+                  << " facet_digest=0x" << std::hex << cad_stats.association_digest
+                  << " vertex_digest=0x" << cad_stats.vertex_association_digest << std::dec << std::endl;
       }
     } catch (const std::exception& e) {
       failure.Set(2, 0, e.what());

@@ -5,6 +5,7 @@
  */
 #include "catch.hpp"
 #include "../../../Common/include/adaptation/CNativeGeometryBackend3D.hpp"
+#include "../../../Common/include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../Common/include/adaptation/CNativeCurvedReference.hpp"
 #include "../../../Common/include/adaptation/CNativeBoundary3D.hpp"
 #include "../../../Common/include/adaptation/CNativeDistributed3D.hpp"
@@ -1687,4 +1688,78 @@ TEST_CASE("FP4 one rank reuses bounds proven by the other rank", "[.][FP4][mpi]"
   CHECK(FP4Bits(again) == FP4Bits(reverse));
   if (!world.rank) std::cout << "FP4_FIXTURE mpi reused=" << second.proof_reused << '\n';
 }
+
+TEST_CASE("CAD-3B canonical keys are partition-independent and normalize signed zero", "[NativeCADBackend3D][CAD3B]") {
+  CHECK(SU2NativeCAD::CanonicalCoordBits(-0.0) == SU2NativeCAD::CanonicalCoordBits(0.0));
+  const SU2Native3D::Point a{1.0, -0.0, 2.5}, b{0.0, 3.0, -1.0}, c{-2.0, 0.5, 4.0};
+  const SU2Native3D::Point a_pos{1.0, 0.0, 2.5};
+  CHECK(SU2NativeCAD::CanonicalPointKey(a) == SU2NativeCAD::CanonicalPointKey(a_pos));
+  const auto k1 = SU2NativeCAD::CanonicalFacetKey(3, a, b, c);
+  const auto k2 = SU2NativeCAD::CanonicalFacetKey(3, c, a_pos, b);
+  const auto k3 = SU2NativeCAD::CanonicalFacetKey(4, a, b, c);
+  CHECK(k1 == k2);
+  CHECK(k1 != k3);
+
+  SurfaceBinding cad_b{7, kCADBindingVersion, 2, 0.25, 0.75};
+  SurfaceBinding mapped_b{7, 7, 2, 0.25, 0.75};
+  CHECK(IsCADBinding(cad_b));
+  CHECK_FALSE(IsCADBinding(mapped_b));
+}
+
+#ifdef HAVE_OCCT
+TEST_CASE("CAD-3B NativeCADGeometryBackend3D evaluates, projects locally, and enforces physical edges",
+          "[NativeCADBackend3D][CAD3B]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT STEP backend checks.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumFaces() > 0);
+  REQUIRE(model->NumEdges() > 0);
+  REQUIRE(model->NumVertices() > 0);
+
+  BackendFixture fixture;
+  auto attachment = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+  attachment->model = model;
+  NativeCADGeometryBackend3D backend(attachment, fixture.geometry, fixture.policy);
+  CHECK(backend.Identity().kind == GeometryBackendKind::NativeCAD);
+
+  // Evaluate a CAD vertex directly and verify AssociationValid accepts it and rejects an off-surface point.
+  SU2Native3D::Point vp{};
+  REQUIRE(model->EvaluateVertex(0, vp));
+  SurfaceBinding vbind{0, kCADBindingVersion, 0, 0.0, 0.0};
+  std::string reason;
+  CHECK(backend.AssociationValid(vbind, vp, reason));
+  CHECK_FALSE(backend.AssociationValid(vbind, {vp.x + 1.0, vp.y, vp.z}, reason));
+
+  // Verify dim-0 vertex contraction is vetoed.
+  auto budget = BackendBudget();
+  bool allowed = true;
+  REQUIRE(backend.ContractionAllowed(vbind, vbind, allowed, budget, reason));
+  CHECK_FALSE(allowed);
+
+  // Verify local projection on face 0 from a valid in-trim seed converges to the same surface point.
+  const auto pr0 = model->ProjectOnSpecificFace(vp, 0, false, true);
+  if (pr0.valid && pr0.in_trim) {
+    SurfaceBinding fbind{0, kCADBindingVersion, 2, pr0.u, pr0.v};
+    GeometryEvaluation eval;
+    REQUIRE(backend.Evaluate(fbind, Id(0), eval, budget, reason));
+    CHECK(std::hypot(eval.point.x - pr0.point.x, eval.point.y - pr0.point.y, eval.point.z - pr0.point.z) <= 1e-9);
+    GeometryProjectionScope scope;
+    scope.body = 0;
+    scope.hint = 0;
+    scope.previous = fbind;
+    scope.absolute_error = 1e-4;
+    GeometryProjection proj;
+    GeometryProjectionFailure fail = GeometryProjectionFailure::Failure;
+    REQUIRE(backend.Project(pr0.point, scope, proj, budget, reason, &fail));
+    CHECK(fail == GeometryProjectionFailure::None);
+    CHECK(IsCADBinding(proj.binding));
+    CHECK(proj.distance_upper <= 1e-5);
+  }
+}
+#endif
+
 
