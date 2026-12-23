@@ -554,9 +554,64 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     if (glob_cad_face[i] >= 0) ++stats.facets_matched;
   }
 
-  // 3. Build canonical edge -> incident facets map and compute CAD-fitted cubic Bezier edge controls (MPI-sharded).
+  // 2b. Evaluate exact OCCT unit surface normals per (vertex_id, cad_face) pair (MPI-sharded).
+  //     Used for G1-smooth Curved PN-triangle cubic Bezier patches: every vertex retains its exact CAD tangent
+  //     plane per CAD face, preserving sharp creases (TE, junctions) while eliminating C0-only slope kinks
+  //     across coarse mesh edges.
+  using VtxFaceKey = std::pair<Id, int>;
+  struct VtxFaceRec {
+    Point p{};
+    Point n{};
+    bool valid = false;
+  };
+  std::map<VtxFaceKey, VtxFaceRec> vtx_face_map;
+  for (size_t i = 0; i < nf; ++i) {
+    const auto& f = facets[i];
+    const int cf = glob_cad_face[i];
+    if (cf < 0 || fitted_ref->Affine().count(f.id)) continue;
+    for (unsigned k = 0; k < 3; ++k) {
+      auto& rec = vtx_face_map[{f.v[k].id, cf}];
+      rec.p = f.v[k].p;
+    }
+  }
+  std::vector<std::pair<VtxFaceKey, VtxFaceRec*>> vf_list;
+  vf_list.reserve(vtx_face_map.size());
+  for (auto& kv : vtx_face_map) vf_list.push_back({kv.first, &kv.second});
+  const size_t nvf = vf_list.size();
+  std::vector<double> loc_vf_n(nvf * 3, 0.0);
+  std::vector<int> loc_vf_ok(nvf, 0);
+  for (size_t i = size_t(mpi_rank); i < nvf; i += size_t(mpi_size)) {
+    const int cf = vf_list[i].first.second;
+    const auto pr = cad->ProjectOnSpecificFace(vf_list[i].second->p, cf, false, /*need_normal=*/true);
+    const double nl = Norm(pr.normal);
+    if (pr.valid && nl > 0.5) {
+      loc_vf_n[3 * i + 0] = pr.normal.x / nl;
+      loc_vf_n[3 * i + 1] = pr.normal.y / nl;
+      loc_vf_n[3 * i + 2] = pr.normal.z / nl;
+      loc_vf_ok[i] = 1;
+    }
+  }
+  std::vector<double> glob_vf_n(nvf * 3, 0.0);
+  std::vector<int> glob_vf_ok(nvf, 0);
+#ifdef HAVE_MPI
+  if (mpi_size > 1) {
+    MPI_Allreduce(loc_vf_n.data(), glob_vf_n.data(), int(nvf * 3), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_vf_ok.data(), glob_vf_ok.data(), int(nvf), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  } else
+#endif
+  {
+    glob_vf_n.swap(loc_vf_n);
+    glob_vf_ok.swap(loc_vf_ok);
+  }
+  for (size_t i = 0; i < nvf; ++i) {
+    vf_list[i].second->n = {glob_vf_n[3 * i + 0], glob_vf_n[3 * i + 1], glob_vf_n[3 * i + 2]};
+    vf_list[i].second->valid = (glob_vf_ok[i] != 0);
+  }
+
+  // 3. Build canonical edge -> incident facets map and compute G1 OCCT-normal PN cubic Bezier edge controls.
   using CanonEdge = std::pair<Id, Id>;
   struct EdgeInfo {
+    Id id0 = 0, id1 = 0;
     Point p0{}, p1{};
     std::vector<Id> inc_facets;
     std::array<Point, 2> ctrl{};  // b1 (near p0), b2 (near p1)
@@ -571,6 +626,8 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       const CanonEdge key = flip ? CanonEdge{b.id, a.id} : CanonEdge{a.id, b.id};
       auto& info = edge_map[key];
       if (info.inc_facets.empty()) {
+        info.id0 = key.first;
+        info.id1 = key.second;
         info.p0 = flip ? b.p : a.p;
         info.p1 = flip ? a.p : b.p;
         info.ctrl[0] = Lerp(info.p0, info.p1, 1.0 / 3.0);
@@ -585,7 +642,33 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   for (auto& kv : edge_map) edge_list.push_back(&kv.second);
   const size_t ne = edge_list.size();
   std::vector<double> loc_edge_buf(ne * 6, 0.0);
-  std::vector<int> loc_edge_flags(ne, 0);  // bit 0: curved, bit 1: on_cad_curve
+  std::vector<int> loc_edge_flags(ne, 0);  // bit 0: curved, bit 1: on_cad_curve, bit 2: cross_face_g1
+
+  auto lookup_smooth_normal = [&](Id vid, const std::vector<Id>& inc_f, Point& out_n) -> bool {
+    Point sum{0.0, 0.0, 0.0};
+    Point ref_n{0.0, 0.0, 0.0};
+    bool has_ref = false;
+    for (Id fid : inc_f) {
+      const int cf = facet_cad_face.at(fid);
+      if (cf < 0) continue;
+      auto it = vtx_face_map.find({vid, cf});
+      if (it == vtx_face_map.end() || !it->second.valid) continue;
+      Point n = it->second.n;
+      if (!has_ref) {
+        ref_n = n;
+        has_ref = true;
+      } else {
+        const double d = Dot(n, ref_n);
+        if (std::abs(d) < 0.8660254) return false;  // >30 deg crease between CAD faces -> not smooth across seam
+        if (d < 0.0) n = Scale(n, -1.0);
+      }
+      sum = Add(sum, n);
+    }
+    const double sl = Norm(sum);
+    if (!has_ref || sl < 1e-12) return false;
+    out_n = Scale(sum, 1.0 / sl);
+    return true;
+  };
 
   for (size_t ei = size_t(mpi_rank); ei < ne; ei += size_t(mpi_size)) {
     const auto& info = *edge_list[ei];
@@ -608,65 +691,57 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       if (L > 1e-15) {
         const Point q1 = Lerp(info.p0, info.p1, 1.0 / 3.0);
         const Point q2 = Lerp(info.p0, info.p1, 2.0 / 3.0);
-        Point s1 = q1, s2 = q2;
-        bool got_cad = false;
+        const Point d01 = Sub(info.p1, info.p0);
+        bool got_ctrl = false;
 
         const double edge_tol = std::max(1e-3 * L, 1e-6);
         if (!same_cad_face || info.inc_facets.size() != 2) {
-          Point ep0{}, ep1{};
+          Point ep0{}, ep1{}, s1{}, s2{};
           double d0 = 0.0, d1 = 0.0;
           const int eid = cad->ProjectToAnyEdge(info.p0, edge_tol, ep0, d0);
           if (eid >= 0 && cad->ProjectOnSpecificEdge(info.p1, eid, ep1, d1) && d1 <= edge_tol) {
             double ds1 = 0.0, ds2 = 0.0;
             if (cad->ProjectOnSpecificEdge(q1, eid, s1, ds1) && cad->ProjectOnSpecificEdge(q2, eid, s2, ds2) &&
                 ds1 <= 0.25 * L && ds2 <= 0.25 * L) {
-              got_cad = true;
+              b1 = {
+                  (-5.0 * info.p0.x + 18.0 * s1.x - 9.0 * s2.x + 2.0 * info.p1.x) / 6.0,
+                  (-5.0 * info.p0.y + 18.0 * s1.y - 9.0 * s2.y + 2.0 * info.p1.y) / 6.0,
+                  (-5.0 * info.p0.z + 18.0 * s1.z - 9.0 * s2.z + 2.0 * info.p1.z) / 6.0,
+              };
+              b2 = {
+                  (2.0 * info.p0.x - 9.0 * s1.x + 18.0 * s2.x - 5.0 * info.p1.x) / 6.0,
+                  (2.0 * info.p0.y - 9.0 * s1.y + 18.0 * s2.y - 5.0 * info.p1.y) / 6.0,
+                  (2.0 * info.p0.z - 9.0 * s1.z + 18.0 * s2.z - 5.0 * info.p1.z) / 6.0,
+              };
+              got_ctrl = true;
               flags |= 2;
             }
           }
-          // If a coarse mesh edge straddles two CAD faces without lying on a CAD curve edge, still project q1/q2
-          // onto the closest CAD face (guided by average incident facet normal) so it is NOT left as a sunken chord!
-          if (!got_cad) {
-            Point n_avg{0.0, 0.0, 0.0};
-            for (Id fid : info.inc_facets) {
-              const auto& rf = fitted_ref->Get(fid);
-              const Point fn = Cross(Sub(rf.v[1].p, rf.v[0].p), Sub(rf.v[2].p, rf.v[0].p));
-              const double fl = Norm(fn);
-              if (fl > 1e-30) n_avg = Add(n_avg, Scale(fn, 1.0 / fl));
-            }
-            const double nl = Norm(n_avg);
-            const Point n_hint = (nl > 1e-12) ? Scale(n_avg, 1.0 / nl) : Point{0.0, 0.0, 0.0};
-            const Point* n_ptr = (nl > 1e-12) ? &n_hint : nullptr;
-            const auto pr1 = cad->ProjectToFace(q1, cad_f0, n_ptr, 0.25 * L);
-            const auto pr2 = cad->ProjectToFace(q2, cad_f0, n_ptr, 0.25 * L);
-            if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
-              s1 = pr1.point;
-              s2 = pr2.point;
-              got_cad = true;
+          // Smooth cross-CAD-face seam (not on a sharp CAD curve): use exact G1 OCCT vertex normals!
+          if (!got_ctrl) {
+            Point n0{}, n1{};
+            if (lookup_smooth_normal(info.id0, info.inc_facets, n0) &&
+                lookup_smooth_normal(info.id1, info.inc_facets, n1)) {
+              b1 = Sub(q1, Scale(n0, Dot(d01, n0) / 3.0));
+              b2 = Add(q2, Scale(n1, Dot(d01, n1) / 3.0));
+              got_ctrl = true;
               flags |= 4;
             }
           }
         } else {
-          const auto pr1 = cad->ProjectOnSpecificFace(q1, cad_f0, false, false);
-          const auto pr2 = cad->ProjectOnSpecificFace(q2, cad_f0, false, false);
-          if (pr1.valid && pr2.valid && pr1.distance <= 0.25 * L && pr2.distance <= 0.25 * L) {
-            s1 = pr1.point;
-            s2 = pr2.point;
-            got_cad = true;
+          // Interior edge of a single CAD face: exact G1 PN-triangle tangent controls from OCCT vertex normals.
+          const auto it0 = vtx_face_map.find({info.id0, cad_f0});
+          const auto it1 = vtx_face_map.find({info.id1, cad_f0});
+          if (it0 != vtx_face_map.end() && it0->second.valid && it1 != vtx_face_map.end() && it1->second.valid) {
+            const Point& n0 = it0->second.n;
+            const Point& n1 = it1->second.n;
+            b1 = Sub(q1, Scale(n0, Dot(d01, n0) / 3.0));
+            b2 = Add(q2, Scale(n1, Dot(d01, n1) / 3.0));
+            got_ctrl = true;
           }
         }
 
-        if (got_cad) {
-          b1 = {
-              (-5.0 * info.p0.x + 18.0 * s1.x - 9.0 * s2.x + 2.0 * info.p1.x) / 6.0,
-              (-5.0 * info.p0.y + 18.0 * s1.y - 9.0 * s2.y + 2.0 * info.p1.y) / 6.0,
-              (-5.0 * info.p0.z + 18.0 * s1.z - 9.0 * s2.z + 2.0 * info.p1.z) / 6.0,
-          };
-          b2 = {
-              (2.0 * info.p0.x - 9.0 * s1.x + 18.0 * s2.x - 5.0 * info.p1.x) / 6.0,
-              (2.0 * info.p0.y - 9.0 * s1.y + 18.0 * s2.y - 5.0 * info.p1.y) / 6.0,
-              (2.0 * info.p0.z - 9.0 * s1.z + 18.0 * s2.z - 5.0 * info.p1.z) / 6.0,
-          };
+        if (got_ctrl) {
           const double bulge = std::max(Norm(Sub(b1, q1)), Norm(Sub(b2, q2)));
           if (bulge > 0.30 * L) {
             const double damp = (0.30 * L) / bulge;
@@ -705,38 +780,9 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     if ((glob_edge_flags[ei] & 2) != 0) ++stats.edges_on_cad_curve;
   }
 
-  // 4. Precompute CAD centroid projections (MPI-sharded) and assemble 10-point CubicNet per facet.
-  std::vector<double> loc_ctr_buf(nf * 3, 0.0);
-  std::vector<int> loc_ctr_ok(nf, 0);
-  for (size_t i = size_t(mpi_rank); i < nf; i += size_t(mpi_size)) {
-    const auto& f = facets[i];
-    const int cf = glob_cad_face[i];
-    if (cf < 0 || fitted_ref->Affine().count(f.id)) continue;
-    const Point v_avg = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
-    const auto pr = cad->ProjectOnSpecificFace(v_avg, cf, false, false);
-    const double edge_scale = std::max({Norm(Sub(f.v[1].p, f.v[0].p)), Norm(Sub(f.v[2].p, f.v[1].p)),
-                                        Norm(Sub(f.v[0].p, f.v[2].p)), 1e-12});
-    if (pr.valid && pr.distance <= 0.25 * edge_scale) {
-      loc_ctr_buf[3 * i + 0] = pr.point.x;
-      loc_ctr_buf[3 * i + 1] = pr.point.y;
-      loc_ctr_buf[3 * i + 2] = pr.point.z;
-      loc_ctr_ok[i] = 1;
-    }
-  }
-  std::vector<double> glob_ctr_buf(nf * 3, 0.0);
-  std::vector<int> glob_ctr_ok(nf, 0);
-#ifdef HAVE_MPI
-  if (mpi_size > 1) {
-    MPI_Allreduce(loc_ctr_buf.data(), glob_ctr_buf.data(), int(nf * 3), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-    MPI_Allreduce(loc_ctr_ok.data(), glob_ctr_ok.data(), int(nf), MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-  } else
-#endif
-  {
-    glob_ctr_buf.swap(loc_ctr_buf);
-    glob_ctr_ok.swap(loc_ctr_ok);
-  }
-
-  auto build_facet_net = [&](size_t fi, bool use_cad_center) -> SU2NativeGeometry::MappedFacetReference::CubicNet {
+  // 4. Assemble 10-point G1 PN-triangle CubicNet per facet (Vlachos center E + 0.5*(E - V) preserves G1 slopes
+  //    across coarse edges without 4.5*pr_pt centroid overshoot).
+  auto build_facet_net = [&](size_t fi, bool /*use_cad_center*/) -> SU2NativeGeometry::MappedFacetReference::CubicNet {
     const auto& f = facets[fi];
     SU2NativeGeometry::MappedFacetReference::CubicNet net{};
     net[0] = f.v[0].p;
@@ -755,13 +801,6 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     const Point e_avg = Scale(Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8])), 1.0 / 6.0);
     const Point v_avg = Scale(Add(Add(net[0], net[1]), net[2]), 1.0 / 3.0);
     net[9] = Add(e_avg, Scale(Sub(e_avg, v_avg), 0.5));
-
-    if (use_cad_center && glob_ctr_ok[fi]) {
-      const Point pr_pt{glob_ctr_buf[3 * fi + 0], glob_ctr_buf[3 * fi + 1], glob_ctr_buf[3 * fi + 2]};
-      const Point v_sum = Add(Add(net[0], net[1]), net[2]);
-      const Point e_sum = Add(Add(Add(net[3], net[4]), Add(net[5], net[6])), Add(net[7], net[8]));
-      net[9] = Sub(Sub(Scale(pr_pt, 4.5), Scale(v_sum, 1.0 / 6.0)), Scale(e_sum, 0.5));
-    }
     return net;
   };
 
