@@ -355,13 +355,29 @@ Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ri
       if (g_d1_track_wing) ++g_bl14d.bl5b_val[g_d1_cur_reg];
       return refused(Reason::Shape);
     }
-    for (const auto& face : children) {
+    auto unit_face_normal = [&](const Face& f) -> std::array<double, 3> {
+      const Point a = points_[f[0]].node.p, b = points_[f[1]].node.p, c = points_[f[2]].node.p;
+      const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      const double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+      return (nl > 1e-30) ? std::array<double, 3>{nx / nl, ny / nl, nz / nl} : std::array<double, 3>{0.0, 0.0, 0.0};
+    };
+    for (size_t ci = 0; ci < children.size(); ++ci) {
+      const auto& face = children[ci];
       const double min_c = MinTriangleCosMetric(points_[face[0]], points_[face[1]], points_[face[2]]);
       if (min_c < options_.surface_collapse_min_cos) {
         g_d1_last_bl5b_sub = 2;
         if (g_d1_track_wing) ++g_bl14d.bl5b_ang[g_d1_cur_reg];
         return refused(Reason::Shape);
       }
+      // Aspect-ratio-invariant normal-fidelity guard: reject collapses that create obtuse curved slivers
+      // whose flat normal tilts > 45 deg away from their parent triangle normal.
+      const Face parent_face = OrientedFace(cells_[changed[ci].cell].vertices, changed[ci].face);
+      const auto n_old = unit_face_normal(parent_face);
+      const auto n_new = unit_face_normal(face);
+      const double n_dot = n_old[0] * n_new[0] + n_old[1] * n_new[1] + n_old[2] * n_new[2];
+      if (n_dot < 0.7071067811865475) return refused(Reason::Shape);
     }
   }
 

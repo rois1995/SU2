@@ -580,6 +580,31 @@ SurfaceFlipRefusal SurfaceFlipSweep::CheckShell(Edge edge, Slot seed, Shell& she
   if (quality_mode_) {
     if (!SurfaceQuadQualityImproves(mesh_.points_, shell.faces[0], shell.faces[1], edge, shell.c, shell.d))
       return SurfaceFlipRefusal::Progress;
+    // Aspect-ratio-invariant normal-fidelity guard for surface swaps on curved geometry:
+    // prevent swaps from creating obtuse slivers that fold > 45 deg away from the local surface normal.
+    auto unit_n = [&](Slot i0, Slot i1, Slot i2) -> std::array<double, 3> {
+      const Point a = mesh_.points_[i0].node.p, b = mesh_.points_[i1].node.p, c = mesh_.points_[i2].node.p;
+      const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      const double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const double nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+      return (nl > 1e-30) ? std::array<double, 3>{nx / nl, ny / nl, nz / nl} : std::array<double, 3>{0.0, 0.0, 0.0};
+    };
+    const auto n0 = unit_n(shell.faces[0][0], shell.faces[0][1], shell.faces[0][2]);
+    const auto n1 = unit_n(shell.faces[1][0], shell.faces[1][1], shell.faces[1][2]);
+    double ax = n0[0] + n1[0], ay = n0[1] + n1[1], az = n0[2] + n1[2];
+    const double al = std::sqrt(ax * ax + ay * ay + az * az);
+    if (al > 1e-12) {
+      ax /= al; ay /= al; az /= al;
+      const auto m0 = unit_n(edge[0], shell.d, shell.c);
+      const auto m1 = unit_n(edge[1], shell.c, shell.d);
+      const double d0 = std::abs(m0[0] * ax + m0[1] * ay + m0[2] * az);
+      const double d1 = std::abs(m1[0] * ax + m1[1] * ay + m1[2] * az);
+      const double old_cos = n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2];
+      const double new_cos = std::abs(m0[0] * m1[0] + m0[1] * m1[1] + m0[2] * m1[2]);
+      if (std::min(d0, d1) < 0.7071067811865475 || new_cos < std::min(old_cos, 0.7071067811865475))
+        return SurfaceFlipRefusal::Progress;
+    }
   } else {
     if (!(Mesh::Length(mesh_.points_[shell.c], mesh_.points_[shell.d]) < mesh_.Length(edge)))
       return SurfaceFlipRefusal::Progress;
