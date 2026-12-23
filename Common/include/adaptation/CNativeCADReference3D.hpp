@@ -30,22 +30,37 @@ struct CADProjection {
   Point point{};
   Point normal{};
   Point d1{}, d2{};
+  double u = 0.0, v = 0.0;
   double k1 = 0.0, k2 = 0.0;
   double distance = 0.0;
   int face_id = -1;
   bool valid = false;
+  bool in_trim = false;
   bool has_curvature = false;
 };
 
 struct CADPromotionStats {
   size_t cad_faces = 0;
   size_t cad_edges = 0;
+  size_t cad_smooth_seams = 0;
+  size_t cad_physical_edges = 0;
   size_t facets_matched = 0;
   size_t facets_curved = 0;
   size_t facets_flat_fallback = 0;
   size_t edges_on_cad_curve = 0;
+  size_t facets_out_of_trim_accepted = 0;
+  size_t facets_reassigned_by_trim = 0;
+  size_t facets_reassigned_by_topo = 0;
+  size_t adj_same_face = 0;
+  size_t adj_smooth_seam = 0;
+  size_t adj_physical_edge = 0;
+  size_t adj_incompatible = 0;
+  size_t vtx_face_pairs = 0;
   double max_vertex_dist = 0.0;
+  double p99_vertex_dist = 0.0;
+  double max_vertex_pair_dist = 0.0;
   double max_patch_error = 0.0;
+  uint64_t association_digest = 0;
   std::string resolved_unit;
 };
 
@@ -59,16 +74,29 @@ class CADModel3D {
 
   size_t NumFaces() const;
   size_t NumEdges() const;
+  size_t NumSmoothSeams() const;
+  size_t NumPhysicalEdges() const;
   const std::string& ResolvedUnit() const;
   double Diagonal() const;
 
-  /*! Exact closest point on a CAD face (optional hint_face and preferred outward normal for thin-wall disambiguation). */
+  /*! True when CAD faces f0 and f1 share a B-Rep edge (or f0 == f1). */
+  bool FacesAdjacent(int f0, int f1) const;
+  /*! True when CAD faces f0 and f1 share a G1-smooth internal seam (dihedral < 15 deg). */
+  bool FacesSmoothAdjacent(int f0, int f1) const;
+  /*! List of CAD face indices adjacent to face_id in the B-Rep topology. */
+  std::vector<int> AdjacentFaces(int face_id) const;
+
+  /*! Exact closest point on a CAD face (deterministic tie-break; enforces trimmed face domain when require_in_trim). */
   CADProjection ProjectToFace(Point query, int hint_face = -1, const Point* ref_normal = nullptr,
-                              double max_dist = 1e30) const;
+                              double max_dist = 1e30, bool require_in_trim = true) const;
 
   /*! Project query directly onto a specific CAD face index in [0, NumFaces()). */
   CADProjection ProjectOnSpecificFace(Point query, int face_id, bool with_curvature = false,
                                       bool need_normal = true) const;
+
+  /*! Local projection on a specific CAD face initialized from a previous (u, v) guess via NextValueOfUV. */
+  CADProjection ProjectOnFaceWithGuess(Point query, int face_id, double u_guess, double v_guess,
+                                       bool need_normal = true) const;
 
   /*! Closest point on any CAD B-Rep edge within max_dist; returns edge index or -1. */
   int ProjectToAnyEdge(Point query, double max_dist, Point& projected, double& dist) const;

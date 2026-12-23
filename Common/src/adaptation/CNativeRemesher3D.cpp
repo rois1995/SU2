@@ -237,8 +237,7 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
                                 ceiling,held)) failure.Set(2,0,reason);
   CollectiveFailure(failure,CURRENT_FUNCTION);
   if (pending.original && !pending.original->Mapped() && pending.original->Analytic().empty() &&
-      pending.original->Affine().empty() && !config.GetAdap_CAD_File().empty() &&
-      config.GetAdap_CAD_File() != "NONE") {
+      !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
     try {
       std::set<int> planar, excluded;
       for (size_t m = 0; m < pending.marker_names.size(); ++m) {
@@ -258,11 +257,24 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
                   << " unit=" << cad_stats.resolved_unit
                   << " cad_faces=" << cad_stats.cad_faces
                   << " cad_edges=" << cad_stats.cad_edges
+                  << " smooth_seams=" << cad_stats.cad_smooth_seams
+                  << " physical_edges=" << cad_stats.cad_physical_edges
                   << " facets_matched=" << cad_stats.facets_matched << "/" << pending.facets.size()
                   << " curved=" << cad_stats.facets_curved
                   << " flat=" << cad_stats.facets_flat_fallback
                   << " cad_curve_edges=" << cad_stats.edges_on_cad_curve
                   << " max_dist=" << cad_stats.max_vertex_dist << std::endl;
+        std::cout << "CAD3A_ASSOCIATION_AUDIT trim_out_accepted=" << cad_stats.facets_out_of_trim_accepted
+                  << " trim_reassigned=" << cad_stats.facets_reassigned_by_trim
+                  << " topo_reassigned=" << cad_stats.facets_reassigned_by_topo
+                  << " adj_same=" << cad_stats.adj_same_face
+                  << " adj_smooth_seam=" << cad_stats.adj_smooth_seam
+                  << " adj_physical=" << cad_stats.adj_physical_edge
+                  << " adj_incompatible=" << cad_stats.adj_incompatible
+                  << " vtx_pairs=" << cad_stats.vtx_face_pairs
+                  << " vtx_dist_p99=" << cad_stats.p99_vertex_dist
+                  << " vtx_dist_max=" << cad_stats.max_vertex_pair_dist
+                  << " digest=0x" << std::hex << cad_stats.association_digest << std::dec << std::endl;
       }
     } catch (const std::exception& e) {
       failure.Set(2, 0, e.what());

@@ -175,6 +175,66 @@ struct DistanceMark {
   SurfaceRemaining reason = SurfaceRemaining::Limit;
   bool path_only = true;
 };
+
+struct Cad3aRefusalDiag {
+  bool enabled = false;
+  int pass_idx = 0;
+  size_t outward_count = 0;
+  double outward_max = 0.0;
+  std::array<size_t, 5> outward_buckets{};  // <=0.005, <=0.05, <=0.2, <=1.0, >1.0
+  std::map<int, size_t> outward_by_marker;
+  size_t valid_nonfinite_h = 0;
+  size_t valid_metric_exc = 0;
+  size_t valid_nonfinite_metric = 0;
+  size_t valid_prepare = 0;
+  size_t valid_exact_pos = 0;
+  size_t outward_logged = 0;
+  size_t aft_logged = 0;
+  std::ostringstream lines;
+
+  void Reset(int pass) {
+    pass_idx = pass;
+    outward_count = 0;
+    outward_max = 0.0;
+    outward_buckets = {};
+    outward_by_marker.clear();
+    valid_nonfinite_h = 0;
+    valid_metric_exc = 0;
+    valid_nonfinite_metric = 0;
+    valid_prepare = 0;
+    valid_exact_pos = 0;
+    outward_logged = 0;
+    aft_logged = 0;
+    lines.str("");
+    lines.clear();
+  }
+};
+
+Cad3aRefusalDiag& RefusalDiag() {
+  static Cad3aRefusalDiag d;
+  return d;
+}
+
+const char* RefusalName(SurfaceRefusal r) {
+  switch (r) {
+    case SurfaceRefusal::None: return "None";
+    case SurfaceRefusal::Border: return "Border";
+    case SurfaceRefusal::Ineligible: return "Ineligible";
+    case SurfaceRefusal::Walk: return "Walk";
+    case SurfaceRefusal::Protected: return "Protected";
+    case SurfaceRefusal::Feature: return "Feature";
+    case SurfaceRefusal::Trace: return "Trace";
+    case SurfaceRefusal::Duplicate: return "Duplicate";
+    case SurfaceRefusal::Outward: return "Outward";
+    case SurfaceRefusal::Size: return "Size";
+    case SurfaceRefusal::Validity: return "Validity";
+    case SurfaceRefusal::Memory: return "Memory";
+    case SurfaceRefusal::Entity: return "Entity";
+    case SurfaceRefusal::Near: return "Near";
+    case SurfaceRefusal::Topology: return "Topology";
+  }
+  return "Unknown";
+}
 }  // namespace
 
 double Mesh::SmallestAltitude(Point a, Point b, Point c) {
@@ -352,15 +412,52 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   };
   edge = ById(edge);
   auto ring = EdgeRing(edge, seed);
-  if (ring.border) return refuse(SurfaceRefusal::Border);
+  if (ring.border) {
+    auto& rdiag = RefusalDiag();
+    if (rdiag.enabled && rdiag.aft_logged < 120) {
+      const auto& pa = points_[edge[0]].node.p;
+      const auto& pb = points_[edge[1]].node.p;
+      const double mx = 0.5 * (pa.x + pb.x);
+      const double len = Distance(pa, pb);
+      if (mx >= 2195.0 && mx <= 2434.0 && len > 12.0) {
+        ++rdiag.aft_logged;
+        rdiag.lines << std::setprecision(6) << "CAD3A_AFT_REFUSAL pass=" << rdiag.pass_idx
+                    << " rank=" << SU2_MPI::GetRank() << " code=Border sub=border L=" << len
+                    << " a=(" << pa.x << ',' << pa.y << ',' << pa.z << ')'
+                    << " b=(" << pb.x << ',' << pb.y << ',' << pb.z << ")\n";
+      }
+    }
+    return refuse(SurfaceRefusal::Border);
+  }
   const auto parents = SurfaceParents(edge, ring);
   if (parents.size() != 2) return refuse(SurfaceRefusal::Ineligible);
   if (!Fits(ring.cells.size(), 2 * ring.cells.size(), cell_limit)) return refuse(SurfaceRefusal::Memory);
 
   const auto& a = points_[edge[0]];
   const auto& b = points_[edge[1]];
+  auto& rdiag = RefusalDiag();
+  const bool aft_edge = rdiag.enabled && [&]() {
+    const double mx = 0.5 * (a.node.p.x + b.node.p.x);
+    return mx >= 2195.0 && mx <= 2434.0 && Distance(a.node.p, b.node.p) > 12.0;
+  }();
+  auto log_aft = [&](SurfaceRefusal code, const char* sub, double h0, double h1, double min_v6, Id blk_cell,
+                     double tol_g, double tol_l) {
+    if (!aft_edge || rdiag.aft_logged >= 120) return;
+    ++rdiag.aft_logged;
+    rdiag.lines << std::setprecision(6) << "CAD3A_AFT_REFUSAL pass=" << rdiag.pass_idx
+                << " rank=" << SU2_MPI::GetRank() << " code=" << RefusalName(code) << " sub=" << sub
+                << " L=" << Distance(a.node.p, b.node.p)
+                << " a=(" << a.node.p.x << ',' << a.node.p.y << ',' << a.node.p.z << ')'
+                << " b=(" << b.node.p.x << ',' << b.node.p.y << ',' << b.node.p.z << ')'
+                << " h=(" << h0 << ',' << h1 << ") min_vol6=" << std::scientific << min_v6 << std::fixed
+                << " blk_cell=" << blk_cell << " tol_g=" << tol_g << " tol_l=" << tol_l << '\n';
+  };
   const std::array<Node, 2> ends{a.node, b.node};
   const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
+  const double tol_global = geometry.Tolerance();
+  const double tol_local =
+      rdiag.enabled ? std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet))
+                    : tol_global;
   const double place_start = ReportClock(report);
   auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
   if (report) {
@@ -378,18 +475,61 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       stats.first_feature_reason = placement.reason;
     if (report && placement.refusal == SurfaceRefusal::Trace && stats.first_trace_reason.empty())
       stats.first_trace_reason = placement.reason;
+    log_aft(placement.refusal, "place", 0.0, 0.0, 0.0, UINT64_MAX, tol_global, tol_local);
     return refuse(placement.refusal);
   }
 
   const auto& point = placement.point;
   double outward = 0;
+  double diag_h[2]{0.0, 0.0};
   // Inside both parent half-spaces, positive children lie in the old cavity. An outward cap thinner
   // than tol cannot reach another resolved body part. The engine handles larger steps with contact checks.
-  for (const auto& parent : parents) {
+  for (size_t pi = 0; pi < parents.size(); ++pi) {
+    const auto& parent = parents[pi];
     const auto face = OrientedFace(cells_[parent.cell].vertices, parent.face);
     const double h = Height(points_[face[0]].node.p, points_[face[1]].node.p, points_[face[2]].node.p, point.node.p);
-    if (!std::isfinite(h)) return refuse(SurfaceRefusal::Validity);
-    if (h < -geometry.Tolerance()) return refuse(SurfaceRefusal::Outward);
+    diag_h[pi] = h;
+    if (!std::isfinite(h)) {
+      if (rdiag.enabled) {
+        ++rdiag.valid_nonfinite_h;
+        log_aft(SurfaceRefusal::Validity, "nonfinite_h", diag_h[0], diag_h[1], 0.0, cells_[parent.cell].id, tol_global,
+                tol_local);
+      }
+      return refuse(SurfaceRefusal::Validity);
+    }
+    if (h < -tol_global) {
+      if (rdiag.enabled) {
+        // Compute second parent height too for complete diagnostics.
+        if (pi == 0 && parents.size() > 1) {
+          const auto f1 = OrientedFace(cells_[parents[1].cell].vertices, parents[1].face);
+          diag_h[1] = Height(points_[f1[0]].node.p, points_[f1[1]].node.p, points_[f1[2]].node.p, point.node.p);
+        }
+        const double out_d = std::max(-diag_h[0], -diag_h[1]);
+        ++rdiag.outward_count;
+        rdiag.outward_max = std::max(rdiag.outward_max, out_d);
+        if (out_d <= 0.005) ++rdiag.outward_buckets[0];
+        else if (out_d <= 0.05) ++rdiag.outward_buckets[1];
+        else if (out_d <= 0.2) ++rdiag.outward_buckets[2];
+        else if (out_d <= 1.0) ++rdiag.outward_buckets[3];
+        else ++rdiag.outward_buckets[4];
+        int mk = -1;
+        if (const auto* sg = dynamic_cast<const StateSurfaceGeometry*>(&geometry))
+          mk = sg->State().Geometry().Reference().Get(old_faces[pi].facet).marker;
+        ++rdiag.outward_by_marker[mk];
+        if (aft_edge || rdiag.outward_logged < 25) {
+          ++rdiag.outward_logged;
+          rdiag.lines << std::setprecision(6) << "CAD3A_OUTWARD_EDGE pass=" << rdiag.pass_idx
+                      << " rank=" << SU2_MPI::GetRank() << " marker=" << mk << " L=" << Distance(a.node.p, b.node.p)
+                      << " a=(" << a.node.p.x << ',' << a.node.p.y << ',' << a.node.p.z << ')'
+                      << " b=(" << b.node.p.x << ',' << b.node.p.y << ',' << b.node.p.z << ')'
+                      << " h=(" << diag_h[0] << ',' << diag_h[1] << ") out_d=" << out_d
+                      << " tol_g=" << tol_global << " tol_l=" << tol_local << '\n';
+        }
+        log_aft(SurfaceRefusal::Outward, "outward", diag_h[0], diag_h[1], 0.0, cells_[parent.cell].id, tol_global,
+                tol_local);
+      }
+      return refuse(SurfaceRefusal::Outward);
+    }
     outward = std::max(outward, -h);
   }
 
@@ -405,8 +545,11 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
     const Point c = points_[*third].node.p;
     const double first = SmallestAltitude(a.node.p, point.node.p, c);
     const double second = SmallestAltitude(point.node.p, b.node.p, c);
-    if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution)
+    if (!std::isfinite(first) || !std::isfinite(second) || first < resolution || second < resolution) {
+      log_aft(SurfaceRefusal::Near, "altitude", diag_h[0], diag_h[1], 0.0, cells_[parent.cell].id, tol_global,
+              tol_local);
       return refuse(SurfaceRefusal::Near);
+    }
   }
 
   PointRow middle{point.node, Mean(a.tensor, b.tensor)};
@@ -428,9 +571,20 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       try {
         length = Length(middle, points_[vertex]);
       } catch (const std::runtime_error&) {
+        if (rdiag.enabled) {
+          ++rdiag.valid_metric_exc;
+          log_aft(SurfaceRefusal::Validity, "metric_exc", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global, tol_local);
+        }
         return refuse_metric(SurfaceRefusal::Validity);
       }
-      if (!std::isfinite(length)) return refuse_metric(SurfaceRefusal::Validity);
+      if (!std::isfinite(length)) {
+        if (rdiag.enabled) {
+          ++rdiag.valid_nonfinite_metric;
+          log_aft(SurfaceRefusal::Validity, "nonfinite_metric", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global,
+                  tol_local);
+        }
+        return refuse_metric(SurfaceRefusal::Validity);
+      }
       if (length < metric_floor && blocker == NoSlot) {
         blocker = vertex;
         blocked_length = length;
@@ -449,17 +603,24 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
           near_row->clear();
         }
       }
+      log_aft(SurfaceRefusal::Near, "metric_floor", diag_h[0], diag_h[1], blocked_length, UINT64_MAX, tol_global,
+              tol_local);
       return refuse_metric(SurfaceRefusal::Near);
     }
   }
   if (progress_test && options_.split_progress) {
     const auto limit = Length(edge) * (1 - 1e-12);
-    if (!TrialEdgeShorter(a, middle, limit) || !TrialEdgeShorter(middle, b, limit))
+    if (!TrialEdgeShorter(a, middle, limit) || !TrialEdgeShorter(middle, b, limit)) {
+      log_aft(SurfaceRefusal::Size, "progress_ab", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global, tol_local);
       return refuse(SurfaceRefusal::Size);
+    }
     for (auto cell : ring.cells)
       for (auto p : cells_[cell].vertices)
-        if (p != edge[0] && p != edge[1] && !TrialEdgeShorter(middle, points_[p], limit))
+        if (p != edge[0] && p != edge[1] && !TrialEdgeShorter(middle, points_[p], limit)) {
+          log_aft(SurfaceRefusal::Size, "progress_ring", diag_h[0], diag_h[1], 0.0, cells_[cell].id, tol_global,
+                  tol_local);
           return refuse(SurfaceRefusal::Size);
+        }
   }
   std::sort(ring.cells.begin(), ring.cells.end(),
             [this](Slot l, Slot r) { return Key(cells_[l].vertices) < Key(cells_[r].vertices); });
@@ -487,11 +648,33 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   Plan plan;
   try {
     plan = Prepare(ring.cells, fresh, replaced);
-    if (plan.refusal == Refusal::Validity || (plan.Accepted() && !ExactlyPositive(plan))) {
+    const bool prep_valid_fail = (plan.refusal == Refusal::Validity);
+    const bool exact_pos_fail = (!prep_valid_fail && plan.Accepted() && !ExactlyPositive(plan));
+    if (prep_valid_fail || exact_pos_fail) {
+      if (rdiag.enabled) {
+        if (prep_valid_fail) ++rdiag.valid_prepare;
+        else ++rdiag.valid_exact_pos;
+        if (aft_edge) {
+          double min_v6 = std::numeric_limits<double>::infinity();
+          Id blk_cell = UINT64_MAX;
+          for (size_t fi = 0; fi < fresh.size(); ++fi) {
+            const auto& fv = fresh[fi];
+            const double v6 = SU2Native3D::Orientation(points_[fv[0]].node.p, points_[fv[1]].node.p,
+                                                       points_[fv[2]].node.p, points_[fv[3]].node.p);
+            if (v6 < min_v6) {
+              min_v6 = v6;
+              blk_cell = cells_[ring.cells[fi / 2]].id;
+            }
+          }
+          log_aft(SurfaceRefusal::Validity, prep_valid_fail ? "prepare_validity" : "exact_positivity", diag_h[0],
+                  diag_h[1], min_v6, blk_cell, tol_global, tol_local);
+        }
+      }
       restore();
       return refuse(SurfaceRefusal::Validity);
     }
     if (!plan.Accepted()) {
+      log_aft(SurfaceRefusal::Topology, "prepare_topo", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global, tol_local);
       restore();
       return refuse(SurfaceRefusal::Topology);
     }
@@ -502,6 +685,7 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
         child.v = Replace(child.v, end.id, point.node.id);
         if (!geometry.OnEntity(child, point)) {
           if (report) stats.seconds_entity += ReportClock(report) - entity_start;
+          log_aft(SurfaceRefusal::Entity, "on_entity", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global, tol_local);
           restore();
           return refuse(SurfaceRefusal::Entity);
         }
@@ -1139,6 +1323,10 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
   const bool d0_on = (std::getenv("SU2_NATIVE_BL14D_DIAG") != nullptr);
   static int d0_pass_idx = 0;
   if (d0_on) ++d0_pass_idx;
+  auto& rdiag = RefusalDiag();
+  rdiag.enabled = (std::getenv("SU2_NATIVE_SURFACE_REFUSAL_DIAG") != nullptr);
+  static int rdiag_pass = 0;
+  if (rdiag.enabled) rdiag.Reset(++rdiag_pass);
   const int d0_wing_marker = []() {
     const char* e = std::getenv("SU2_NATIVE_BL14D_WING_MARKER");
     return (e && e[0] != '\0') ? std::atoi(e) : 2;
@@ -1189,6 +1377,29 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
     stats.surface.short_after_c = options_.surface_collapses ? short_edges("after_c") : stats.surface.short_after_d;
   MarkUnresolved();
   report(stats.surface.faces_out, stats.surface.points_out);
+  if (rdiag.enabled) {
+    std::ostringstream oss;
+    oss << rdiag.lines.str();
+    oss << "CAD3A_SURFACE_REFUSAL_SUMMARY pass=" << rdiag.pass_idx << " rank=" << SU2_MPI::GetRank()
+        << " outward=" << rdiag.outward_count << " outward_max=" << rdiag.outward_max
+        << " out_b=(" << rdiag.outward_buckets[0] << ',' << rdiag.outward_buckets[1] << ','
+        << rdiag.outward_buckets[2] << ',' << rdiag.outward_buckets[3] << ',' << rdiag.outward_buckets[4] << ')'
+        << " valid_nonfinite_h=" << rdiag.valid_nonfinite_h << " valid_metric_exc=" << rdiag.valid_metric_exc
+        << " valid_nonfinite_metric=" << rdiag.valid_nonfinite_metric << " valid_prepare=" << rdiag.valid_prepare
+        << " valid_exact_pos=" << rdiag.valid_exact_pos;
+    if (!rdiag.outward_by_marker.empty()) {
+      oss << " out_mk=";
+      bool first = true;
+      for (const auto& [mk, cnt] : rdiag.outward_by_marker) {
+        if (!first) oss << ',';
+        first = false;
+        oss << mk << ':' << cnt;
+      }
+    }
+    oss << '\n';
+    std::cout << oss.str() << std::flush;
+    rdiag.enabled = false;
+  }
   if (d0_on) {
     const int rk = SU2_MPI::GetRank();
     static constexpr const char* kRegNames[6] = {"LE", "TE", "Tip", "InnerShock", "OuterShock", "Rest"};
