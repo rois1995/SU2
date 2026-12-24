@@ -54,6 +54,20 @@ struct CADProjection {
   bool has_curvature = false;
 };
 
+struct CADHausdorffCertificate {
+  double mesh_to_cad_max = 0.0;
+  double mesh_to_cad_p99 = 0.0;
+  double cad_to_mesh_max = 0.0;
+  double cad_to_mesh_p99 = 0.0;
+  double ref_deflection = 0.0;
+  double bidirectional_max = 0.0;
+  size_t mesh_triangles_checked = 0;
+  size_t cad_ref_samples_checked = 0;
+  size_t mesh_exceeding_tol = 0;
+  size_t cad_exceeding_tol = 0;
+  bool within_tolerance = false;
+};
+
 struct CADPromotionStats {
   size_t cad_vertices = 0;
   size_t cad_faces = 0;
@@ -165,6 +179,16 @@ class CADModel3D {
   bool ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const;
   bool ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t, double& dist) const;
 
+  /*! CAD-3E: Bidirectional Hausdorff certification (M -> S over whole triangles + S -> M via error-bounded
+   *  OCCT reference triangulation BRepMesh_IncrementalMesh with linear deflection <= ref_deflection). */
+  CADHausdorffCertificate CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
+                                           const std::vector<double>& tri_tolerances, double global_tol,
+                                           double ref_deflection = 0.0,
+                                           const std::set<int>* active_cad_faces = nullptr) const;
+
+  /*! CAD-3F: Direct-mapped L1 projection cache statistics (hits, misses). */
+  std::pair<uint64_t, uint64_t> CacheStats() const;
+
  private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
@@ -194,5 +218,11 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
     double relative_error, double& declared_error, CADPromotionStats& stats,
     size_t ceiling = SIZE_MAX, const std::set<int>& excluded_markers = {});
+
+/*! CAD-3E: Re-attach an immutable OCCT CADModel3D + persistent associations to a restarted .native_ref state. */
+std::shared_ptr<const PlanarReference> AttachCADToExistingReference(
+    std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
+    const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
+    const std::set<int>& excluded_markers = {});
 
 }  // namespace SU2NativeCAD

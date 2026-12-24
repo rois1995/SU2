@@ -52,6 +52,10 @@ struct WallSurfaceMesh {
   std::vector<std::array<uint32_t, 3>> triangles;  ///< Indices into coords/vertex_ids; CCW viewed from fluid.
   std::vector<uint32_t> tri_spec;                  ///< Index into wall_specs for each triangle.
   std::vector<std::array<double, 3>> plane_normal; ///< Optional per-vertex symmetry/plane constraint normal (zero = free).
+  // CAD-3D: optional exact OCCT surface normals & signed principal curvatures (empty for non-CAD NativeMapped runs).
+  std::vector<std::array<double, 3>> cad_normal;
+  std::vector<double> cad_k1, cad_k2;
+  std::vector<uint8_t> cad_has_diff;
   std::unordered_map<Id, uint32_t> id_to_index;
 
   void BuildIndex();

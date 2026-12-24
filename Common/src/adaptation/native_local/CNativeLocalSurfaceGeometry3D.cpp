@@ -670,8 +670,10 @@ struct StateSurfaceGeometry::Impl {
       tn = {tn.x / tnl, tn.y / tnl, tn.z / tnl};
       ref_n = &tn;
     }
-    const double max_d =
-        (cad->attachment.model->Diagonal() > 0.0) ? 0.05 * cad->attachment.model->Diagonal() : 1e30;
+    const double l01 = WalkDistance(tri[0].node.p, tri[1].node.p);
+    const double l12 = WalkDistance(tri[1].node.p, tri[2].node.p);
+    const double l20 = WalkDistance(tri[2].node.p, tri[0].node.p);
+    const double max_d = std::max(0.5 * std::max({l01, l12, l20}), 1.0);
     constexpr std::array<WalkWeights, 4> weights{
         {{1. / 3., 1. / 3., 1. / 3.}, {.5, .5, 0}, {0, .5, .5}, {.5, 0, .5}}};
     for (size_t i = 0; i < weights.size(); ++i) {
@@ -789,6 +791,38 @@ struct StateSurfaceGeometry::Impl {
       std::string reason;
       if (!cad->backend.ProjectFromCADHint(query, seed, max_d, ref_n, pr, budget, reason))
         return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, reason);
+      // Guard against folding any of the 4 child triangles relative to its parent triangle normal.
+      auto tri_normal = [](Point p0, Point p1, Point p2, Point& n_out) -> bool {
+        const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+        const Point b{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
+        const Point c{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        const double l = std::hypot(c.x, c.y, c.z);
+        if (!(l > 1e-30) || !std::isfinite(l)) return false;
+        n_out = {c.x / l, c.y / l, c.z / l};
+        return true;
+      };
+      for (size_t pi = 0; pi < 2; ++pi) {
+        const auto tri_p = Corners(parents[pi]);
+        Point p_opp{};
+        bool found_opp = false;
+        for (unsigned k = 0; k < 3; ++k) {
+          if (tri_p[k].node.id != ends[0].id && tri_p[k].node.id != ends[1].id) {
+            p_opp = tri_p[k].node.p;
+            found_opp = true;
+            break;
+          }
+        }
+        if (!found_opp) continue;
+        Point np{}, nc0{}, nc1{};
+        if (!tri_normal(ends[0].p, ends[1].p, p_opp, np)) continue;
+        if (!tri_normal(ends[0].p, pr.point, p_opp, nc0) ||
+            !tri_normal(pr.point, ends[1].p, p_opp, nc1))
+          return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement degenerates child triangle.");
+        const double dot0 = np.x * nc0.x + np.y * nc0.y + np.z * nc0.z;
+        const double dot1 = np.x * nc1.x + np.y * nc1.y + np.z * nc1.z;
+        if (dot0 < 0.5 || dot1 < 0.5)
+          return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement folds child triangle normal.");
+      }
       const SurfaceBinding binding{Id(pr.face_id), SU2NativeGeometry::kCADBindingVersion, 2, pr.u, pr.v};
       SurfacePlacement result;
       result.point = {{id, pr.point}, binding};

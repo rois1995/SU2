@@ -229,7 +229,8 @@ class BoundaryParameterState {
   std::vector<char> Payload()const;
   static std::shared_ptr<BoundaryParameterState> FromPayload(
       std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry,const std::vector<char>& bytes,
-      size_t ceiling=SIZE_MAX,size_t caller_bytes=0);
+      size_t ceiling=SIZE_MAX,size_t caller_bytes=0,
+      std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_att=nullptr);
   /*! Preserve forward parameters/coordinates; only current mesh identities change. */
   std::shared_ptr<BoundaryParameterState> Rebind(const std::map<Id,Id>& numbering,
       size_t ceiling=SIZE_MAX,size_t caller_bytes=0)const;

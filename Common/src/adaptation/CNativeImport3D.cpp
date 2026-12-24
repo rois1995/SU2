@@ -2036,7 +2036,8 @@ bool SynchronizeBoundaryParameters(World& parent,int workers,ReferenceState& sta
   try {
     if(bytes.size()!=counts[0])throw std::invalid_argument("Mapped return payload differs from its admitted length.");
     if(parent.rank>=workers)replacement=state.original->WithParameterState(BoundaryParameterState::FromPayload(
-        state.original->Parameters()->Authority(),bytes,ceiling,transfer_memory::Add(caller_bytes,ReferenceStorageBytes(state))));
+        state.original->Parameters()->Authority(),bytes,ceiling,transfer_memory::Add(caller_bytes,ReferenceStorageBytes(state)),
+        state.original->Parameters()->CADAttachment()));
     else if(state.original->Parameters()->Payload()!=bytes)throw std::invalid_argument("Worker boundary parameters differ on parent return.");
   }catch(const std::exception& e){failure.Set(2,0,e.what());}
   if(!Vote(parent,failure,reason))return false;

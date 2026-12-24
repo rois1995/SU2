@@ -5,6 +5,7 @@
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
 #include "../../../include/adaptation/CNativeLocalBL3D.hpp"
+#include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -702,9 +703,55 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     }
   }
 
-  // 4. Signed principal curvatures (k1, k2) from vertex normal variation on 1-ring (+ convex, - concave).
+  // 4. Signed principal curvatures (k1, k2) from exact OCCT BRepAdaptor_Surface (CAD-3D) when available on
+  //    smooth vertices, falling back to 1-ring vertex normal variation (+ convex, - concave).
+  const bool have_cad_diff = (wall.cad_has_diff.size() == nv && wall.cad_normal.size() == nv &&
+                              wall.cad_k1.size() == nv && wall.cad_k2.size() == nv);
   for (uint32_t v = 0; v < nv; ++v) {
     if (frame.crease_kind[v] != 0) continue;  // Creases handled by crease/corner rules, not smooth curvature.
+    if (have_cad_diff && wall.cad_has_diff[v]) {
+      // CAD-3D: adopt exact OCCT normal for the smooth tangent frame (growth_dir remains separately constrained
+      // by symmetry, visibility and collisions below) and exact OCCT principal curvatures.
+      Vec3 cn = wall.cad_normal[v];
+      double ck1 = wall.cad_k1[v];
+      double ck2 = wall.cad_k2[v];
+      if (Dot(cn, frame.normal[v]) < 0.0) {
+        cn = Scale(cn, -1.0);
+        ck1 = -ck1;
+        ck2 = -ck2;
+      }
+      if (Dot(cn, frame.normal[v]) > 0.5 && std::isfinite(ck1) && std::isfinite(ck2)) {
+        // Adopt exact OCCT normal only when it is strictly visible to every incident wall triangle
+        // and the vertex is not constrained to a symmetry plane (prevents grazing miter explosion).
+        const bool on_plane = (v < wall.plane_normal.size() && Norm(wall.plane_normal[v]) > 0.5);
+        bool visible_all = !on_plane;
+        if (visible_all) {
+          for (uint32_t ti : v_tris[v]) {
+            if (Dot(cn, face_n[ti]) <= 0.7) {
+              visible_all = false;
+              break;
+            }
+          }
+        }
+        if (visible_all) {
+          frame.normal[v] = cn;
+          frame.growth_dir[v] = cn;
+          BuildTangentBasis(frame.normal[v], frame.tangent1[v], frame.tangent2[v]);
+        }
+        constexpr double kMaxCurv = 1e4;
+        frame.k1[v] = std::clamp(ck1, -kMaxCurv, kMaxCurv);
+        frame.k2[v] = std::clamp(ck2, -kMaxCurv, kMaxCurv);
+        const double k_min = std::min(frame.k1[v], frame.k2[v]);
+        if (k_min < -1e-12) {
+          const double lim = std::max(frame.h0_loc[v], kCurvThicknessFactor / std::abs(k_min));
+          if (lim < frame.t_raw[v]) {
+            frame.t_raw[v] = lim;
+            ++frame.curvature_limited_vertices;
+          }
+        }
+        continue;
+      }
+    }
     // Fit 2x2 symmetric shape operator S = [s00 s01; s01 s11] via least squares:
     // For neighbor w: dx = (x_w - x_v) projected to (e1, e2), dn = (n_w - n_v) projected to (e1, e2).
     // On a sphere of radius R with outward normal into fluid (convex, k > 0): n_w - n_v ≈ +(1/R) dx => S > 0.
@@ -3229,6 +3276,67 @@ WallSurfaceMesh ExtractWallSurfaceFromOwned(World& world, const Owned& working,
       tri_bindings_out->push_back(fb);
     }
   }
+  // CAD-3D: populate exact OCCT normals and principal curvatures for smooth BL wall vertices (MPI-sharded).
+  if (const auto* params = reference.Parameters();
+      params && params->CADAttachment() && params->CADAttachment()->model && !wall.vertex_ids.empty()) {
+    const auto& att = *params->CADAttachment();
+    const auto& cad = *att.model;
+    const size_t nv = wall.vertex_ids.size();
+    std::vector<double> loc_buf(nv * 5, 0.0);  // nx, ny, nz, k1, k2
+    std::vector<int> loc_ok(nv, 0);
+    for (size_t v = size_t(world.rank); v < nv; v += size_t(world.size)) {
+      const Id gid = wall.vertex_ids[v];
+      int fid = -1;
+      double u = 0.0, vv = 0.0;
+      if (const auto* bp = params->Find(gid); bp && SU2NativeGeometry::IsCADBinding(bp->binding) &&
+                                              bp->binding.dimension == 2) {
+        fid = int(bp->binding.feature);
+        u = bp->binding.u;
+        vv = bp->binding.v;
+      } else if (const auto it = att.vertex_associations.find(gid);
+                 it != att.vertex_associations.end() && it->second.dim == 2 && it->second.Valid()) {
+        fid = it->second.entity_id;
+        u = it->second.u;
+        vv = it->second.v;
+      }
+      if (fid >= 0) {
+        const auto pr = cad.EvaluateFace(fid, u, vv, /*with_curvature=*/true, /*need_normal=*/true);
+        const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
+        if (pr.valid && pr.in_trim && pr.has_curvature && nl > 0.5) {
+          loc_buf[5 * v + 0] = pr.normal.x / nl;
+          loc_buf[5 * v + 1] = pr.normal.y / nl;
+          loc_buf[5 * v + 2] = pr.normal.z / nl;
+          loc_buf[5 * v + 3] = pr.k1;
+          loc_buf[5 * v + 4] = pr.k2;
+          loc_ok[v] = 1;
+        }
+      }
+    }
+    std::vector<double> glob_buf(nv * 5, 0.0);
+    std::vector<int> glob_ok(nv, 0);
+#ifdef HAVE_MPI
+    if (world.size > 1) {
+      MPI_Allreduce(loc_buf.data(), glob_buf.data(), int(nv * 5), MPI_DOUBLE, MPI_SUM, world.comm);
+      MPI_Allreduce(loc_ok.data(), glob_ok.data(), int(nv), MPI_INT, MPI_SUM, world.comm);
+    } else
+#endif
+    {
+      glob_buf.swap(loc_buf);
+      glob_ok.swap(loc_ok);
+    }
+    wall.cad_normal.assign(nv, {0.0, 0.0, 0.0});
+    wall.cad_k1.assign(nv, 0.0);
+    wall.cad_k2.assign(nv, 0.0);
+    wall.cad_has_diff.assign(nv, 0);
+    for (size_t v = 0; v < nv; ++v) {
+      if (glob_ok[v] != 0) {
+        wall.cad_normal[v] = {glob_buf[5 * v + 0], glob_buf[5 * v + 1], glob_buf[5 * v + 2]};
+        wall.cad_k1[v] = glob_buf[5 * v + 3];
+        wall.cad_k2[v] = glob_buf[5 * v + 4];
+        wall.cad_has_diff[v] = 1;
+      }
+    }
+  }
   return wall;
 }
 
@@ -3565,7 +3673,8 @@ bool ReadBLFreeBase(World& world, const std::string& path,
         throw std::runtime_error("BL-free base sidecar requires a mapped current reference.");
       }
       auto params = SU2Native3D::BoundaryParameterState::FromPayload(
-          current_reference->Parameters()->Authority(), payload, memory_ceiling, 0);
+          current_reference->Parameters()->Authority(), payload, memory_ceiling, 0,
+          current_reference->Parameters()->CADAttachment());
       loaded_ref = current_reference->WithParameterState(std::move(params));
       if (loaded_ref && loaded_ref->Mapped() && loaded_ref->Parameters()) {
         const auto* bp = loaded_ref->Parameters();

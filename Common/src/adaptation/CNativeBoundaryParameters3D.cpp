@@ -185,12 +185,14 @@ void WriteSnapshot(SU2NativeBoundary2D::RecordStream& out,const State& state) {
 AtlasBudget BoundaryAtlasBudget(size_t encoded,size_t ceiling,size_t caller) {
   using transfer_memory::Mul;using transfer_memory::Add;
   AtlasBudget budget;const auto words=Add(encoded/8,1);
-  // Cubic limb-work envelope for canonical GCD/division; all storage/bit bounds derive from admitted wire words.
-  budget.maximum_work=Mul(Mul(words,words),Mul(words,64));
+  // Cubic limb-work envelope for canonical GCD/division; saturate at SIZE_MAX/4 for large (>5 MiB) atlases
+  // while keeping strict byte/bit storage admission unchanged.
+  const auto cubic_work=Mul(Mul(words,words),Mul(words,64));
+  budget.maximum_work=(cubic_work==SIZE_MAX)?(SIZE_MAX/4):cubic_work;
   budget.maximum_integer_bits=Mul(encoded,16);budget.caller_bytes=caller;
   // Decoded face/region proofs admit their own workspace, which need not be linear in wire bytes.
   budget.maximum_bytes=ceiling;
-  if(budget.maximum_work==SIZE_MAX||budget.maximum_integer_bits==SIZE_MAX||caller>budget.maximum_bytes)
+  if(budget.maximum_integer_bits==SIZE_MAX||caller>budget.maximum_bytes)
     throw std::length_error("Atlas archive certificate resources overflow admission.");
   return budget;
 }
@@ -775,10 +777,13 @@ size_t MobilityPolicyReplays() {
 namespace {
 bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& geometry,
                        const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& cad_att,
-                       const SU2NativeGeometry::SurfaceBinding& b, Point p) {
+                       const SU2NativeGeometry::SurfaceBinding& b, Point p,
+                       bool allow_deferred_cad = false) {
   if (!SU2NativeGeometry::IsCADBinding(b)) return geometry->Admissible(b, p);
-  if (!cad_att || !cad_att->model) return false;
-  if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+  if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+      !std::isfinite(b.u) || !std::isfinite(b.v) || b.dimension > 2)
+    return false;
+  if (!cad_att || !cad_att->model) return allow_deferred_cad;
   const auto& cad = *cad_att->model;
   const double tol = std::max(1e-6, 1e-8 * cad.Diagonal());
   Point eval{};
@@ -827,7 +832,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
   std::map<Id,SU2NativeGeometry::SurfaceBinding> bindings;std::map<Id,Point> actual;
   for(const auto& row:points) {
     const auto& p=row.second;
-    if(row.first!=p.node.id || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
+    if(row.first!=p.node.id || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p,cad_attachment==nullptr))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
     if(!coordinates.emplace(PointKey(p.node.p),p.node.id).second || !supports.emplace(BindingKey(p),p.node.id).second)
       throw std::invalid_argument("Boundary parameter coordinates/support are not unique.");
     records.emplace(row.first,Entry{p,0});bindings.emplace(row.first,p.binding);actual.emplace(row.first,p.node.p);
@@ -1678,7 +1683,8 @@ std::vector<char> BoundaryParameterState::Payload()const {
 }
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::FromPayload(
     std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> authority,const std::vector<char>& bytes,
-    size_t ceiling,size_t caller) {
+    size_t ceiling,size_t caller,
+    std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_att) {
   using transfer_memory::Add;using transfer_memory::Mul;
   SU2NativeBoundary2D::RecordStream input(bytes);uint64_t version=0,epoch=0,np=0,nf=0,policy=0,atlas_bytes=0,schema=0;input(version);
   const bool atlas=version==AtlasSchema;
@@ -1698,7 +1704,7 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::FromPayload(
     for(uint64_t i=0;i<atlas_bytes/8;++i){uint64_t word;input(word);write(word);}DecodeBoundaryAtlas(encoded,descriptors,mobility,ceiling,live);}
   if(!input.End())throw std::invalid_argument("Trailing boundary parameter payload bytes.");
   auto reservation=BoundaryAtlasBudget(atlas?atlas_bytes:0,ceiling,bound);
-  return std::make_shared<BoundaryParameterState>(std::move(authority),points,faces,epoch,ceiling,live,descriptors,mobility,&reservation,tolerance);
+  return std::make_shared<BoundaryParameterState>(std::move(authority),points,faces,epoch,ceiling,live,descriptors,mobility,&reservation,tolerance,nullptr,std::move(cad_att));
 }
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::Rebind(const std::map<Id,Id>& numbering,
     size_t ceiling,size_t caller)const {

@@ -5,6 +5,7 @@
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
 #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+#include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
 #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
 #include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
@@ -480,10 +481,14 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   }
 
   const auto& point = placement.point;
+  const auto* cad_sg = dynamic_cast<const StateSurfaceGeometry*>(&geometry);
+  const bool is_cad = (cad_sg != nullptr && cad_sg->State().CADAttachment() != nullptr &&
+                       cad_sg->State().CADAttachment()->model != nullptr);
   double outward = 0;
   double diag_h[2]{0.0, 0.0};
   // Inside both parent half-spaces, positive children lie in the old cavity. An outward cap thinner
-  // than tol cannot reach another resolved body part. The engine handles larger steps with contact checks.
+  // Rule 1 keeps the surface embedded across MPI ranks: a step no larger than tol_global (the strictest
+  // marker tolerance, e.g. trailing-edge thickness) cannot reach another resolved body part on a remote rank.
   for (size_t pi = 0; pi < parents.size(); ++pi) {
     const auto& parent = parents[pi];
     const auto face = OrientedFace(cells_[parent.cell].vertices, parent.face);
@@ -648,8 +653,122 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   Plan plan;
   try {
     plan = Prepare(ring.cells, fresh, replaced);
-    const bool prep_valid_fail = (plan.refusal == Refusal::Validity);
-    const bool exact_pos_fail = (!prep_valid_fail && plan.Accepted() && !ExactlyPositive(plan));
+    bool prep_valid_fail = (plan.refusal == Refusal::Validity);
+    bool exact_pos_fail = (!prep_valid_fail && plan.Accepted() && !ExactlyPositive(plan));
+    // CAD-3C.3: Local star-shaped volumetric cavity reconstruction for strictly inward surface splits
+    // (h > 0 on all parent faces) that invert thin adjacent volume tetrahedra in the initial edge ring.
+    const bool strictly_inward = (diag_h[0] > 0.0) && (parents.size() < 2 || diag_h[1] > 0.0);
+    if (is_cad && (prep_valid_fail || exact_pos_fail) && strictly_inward) {
+      std::vector<Slot> cavity = ring.cells;
+      std::set<Slot> cav_set(cavity.begin(), cavity.end());
+      constexpr size_t kMaxCavityCells = 96;
+      constexpr unsigned kMaxGrowIters = 24;
+      bool cavity_ok = false;
+      for (unsigned iter = 0; iter < kMaxGrowIters && cavity.size() < kMaxCavityCells; ++iter) {
+        std::vector<Slot> to_add;
+        bool blocked_boundary = false;
+        for (Slot c : cavity) {
+          const auto& crow = cells_[c];
+          const auto bnd = Bindings(c);
+          for (unsigned f = 0; f < 4; ++f) {
+            const int32_t nb = crow.neighbors[f];
+            if (nb >= 0 && cav_set.count(static_cast<Slot>(nb))) continue;
+            // Skip the two parent physical faces being split.
+            bool is_parent_face = false;
+            for (const auto& par : parents)
+              if (par.cell == c && par.face == f) {
+                is_parent_face = true;
+                break;
+              }
+            if (is_parent_face) continue;
+            auto fv = OrientedFace(crow.vertices, f);
+            const Point& p_opp = points_[crow.vertices[f]].node.p;
+            if (SU2Native3D::Orientation(points_[fv[0]].node.p, points_[fv[1]].node.p, points_[fv[2]].node.p, p_opp) <
+                0.0)
+              std::swap(fv[1], fv[2]);
+            const double vol = SU2Native3D::Orientation(points_[fv[0]].node.p, points_[fv[1]].node.p,
+                                                        points_[fv[2]].node.p, points_[slot].node.p);
+            if (!(vol > 0.0)) {
+              if (nb < 0 || bnd[f].present) {
+                blocked_boundary = true;
+                break;
+              }
+              const Slot nbs = static_cast<Slot>(nb);
+              if (!cells_[nbs].live) {
+                blocked_boundary = true;
+                break;
+              }
+              // Never absorb a cell that touches a physical boundary or a partition border face.
+              bool nb_boundary = false;
+              for (unsigned nf = 0; nf < 4; ++nf) {
+                if (cells_[nbs].neighbors[nf] < 0) {
+                  nb_boundary = true;
+                  break;
+                }
+              }
+              if (nb_boundary) {
+                blocked_boundary = true;
+                break;
+              }
+              to_add.push_back(nbs);
+            }
+          }
+          if (blocked_boundary) break;
+        }
+        if (blocked_boundary) break;
+        if (to_add.empty()) {
+          cavity_ok = true;
+          break;
+        }
+        std::sort(to_add.begin(), to_add.end());
+        to_add.erase(std::unique(to_add.begin(), to_add.end()), to_add.end());
+        if (cavity.size() + to_add.size() > kMaxCavityCells) break;
+        for (Slot s : to_add) {
+          cav_set.insert(s);
+          cavity.push_back(s);
+        }
+      }
+      if (cavity_ok && cavity.size() > ring.cells.size()) {
+        std::sort(cavity.begin(), cavity.end(),
+                  [this](Slot l, Slot r) { return Key(cells_[l].vertices) < Key(cells_[r].vertices); });
+        std::vector<Vertices> cav_fresh;
+        bool valid_shell = true;
+        for (Slot c : cavity) {
+          const auto& crow = cells_[c];
+          for (unsigned f = 0; f < 4; ++f) {
+            const int32_t nb = crow.neighbors[f];
+            if (nb >= 0 && cav_set.count(static_cast<Slot>(nb))) continue;
+            bool is_parent_face = false;
+            for (const auto& par : parents)
+              if (par.cell == c && par.face == f) {
+                is_parent_face = true;
+                break;
+              }
+            if (is_parent_face) continue;
+            auto fv = OrientedFace(crow.vertices, f);
+            const Point& p_opp = points_[crow.vertices[f]].node.p;
+            if (SU2Native3D::Orientation(points_[fv[0]].node.p, points_[fv[1]].node.p, points_[fv[2]].node.p, p_opp) <
+                0.0)
+              std::swap(fv[1], fv[2]);
+            if (fv[0] == slot || fv[1] == slot || fv[2] == slot) {
+              valid_shell = false;
+              break;
+            }
+            cav_fresh.push_back({fv[0], fv[1], fv[2], slot});
+          }
+          if (!valid_shell) break;
+        }
+        // Re-check all shell faces + prepare with exact positivity certification.
+        if (valid_shell && !cav_fresh.empty()) {
+          Plan cav_plan = Prepare(cavity, cav_fresh, replaced);
+          if (cav_plan.Accepted() && ExactlyPositive(cav_plan)) {
+            plan = std::move(cav_plan);
+            prep_valid_fail = false;
+            exact_pos_fail = false;
+          }
+        }
+      }
+    }
     if (prep_valid_fail || exact_pos_fail) {
       if (rdiag.enabled) {
         if (prep_valid_fail) ++rdiag.valid_prepare;

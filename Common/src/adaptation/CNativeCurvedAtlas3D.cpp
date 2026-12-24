@@ -752,7 +752,7 @@ bool RebuildFeatureTraces(const SU2Native3D::Patch& old,const std::vector<SU2Nat
     check_payloads();
     for(size_t i=0;i<faces.size();++i){const auto& face=faces[i];if(!policy.sheets.count(face.facet))throw std::invalid_argument("Candidate face has no immutable physical sheet.");
       for(unsigned k=0;k<3;++k){const auto point=points.find(face.v[k]);if(point==points.end())throw std::invalid_argument("Candidate feature endpoint lacks binding.");
-        geometry.MobilityDimension(point->second.binding,policy);
+        if (!IsCADBinding(point->second.binding)) geometry.MobilityDimension(point->second.binding,policy);
         op.Sync(sizeof(decltype(bindings)::value_type)+sizeof(decltype(incidence)::value_type)+8*sizeof(void*));
         bindings.emplace(point->first,point->second.binding);const auto edge=Sorted(face.v[k],face.v[(k+1)%3]);auto& sides=incidence[edge];
         const auto before=sides.capacity();Reserve(sides,sides.size()+1,op);
@@ -762,8 +762,11 @@ bool RebuildFeatureTraces(const SU2Native3D::Patch& old,const std::vector<SU2Nat
     for(const auto& row:incidence){const auto& edge=row.first;working={};const auto old_edge=inherited.find(edge);
       if(old_edge!=inherited.end() && old_edge->second.first==1 && !old_edge->second.second.pieces.empty() && TraceChain(old_edge->second.second,geometry,policy,op))working=old_edge->second.second;
       else {bool found=false;
-        if(!feature_edges.empty()&&geometry.MobilityDimension(bindings.at(edge[0]),policy)<2&&geometry.MobilityDimension(bindings.at(edge[1]),policy)<2){
-          first=op.BindingKey(geometry,bindings.at(edge[0]));last=op.BindingKey(geometry,bindings.at(edge[1]));
+        const auto& b0=bindings.at(edge[0]);const auto& b1=bindings.at(edge[1]);
+        const bool e0_feat = !IsCADBinding(b0) && geometry.MobilityDimension(b0,policy)<2;
+        const bool e1_feat = !IsCADBinding(b1) && geometry.MobilityDimension(b1,policy)<2;
+        if(!feature_edges.empty()&&e0_feat&&e1_feat){
+          first=op.BindingKey(geometry,b0);last=op.BindingKey(geometry,b1);
           found=FeaturePath(first,last,working,inherited,feature_edges,old.parameters,bindings,reference,geometry,policy,budget,op);}
         if(!found) {
           if(row.second.size()!=2 && (old_edge==inherited.end() || old_edge->second.first!=1))throw std::invalid_argument("Replacement changes an uncoordinated physical interface edge.");

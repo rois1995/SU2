@@ -304,6 +304,32 @@ struct RemeshRun {
       }
       if (config.GetRestart() && !loaded)
         failure.Set(1, 0, "Native3D restart requires its original .native_ref sidecar; geometry cannot be rebased.");
+      if (pending->state.original && pending->state.original->Mapped() &&
+          pending->state.original->Parameters() && !pending->state.original->Parameters()->CADAttachment() &&
+          !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
+        try {
+          std::set<int> planar, excluded;
+          for (size_t m = 0; m < pending->state.marker_names.size(); ++m) {
+            const auto kind = config.GetMarker_CfgFile_KindBC(pending->state.marker_names[m]);
+            if (kind == SYMMETRY_PLANE) planar.insert(int(m));
+            else if (kind == FAR_FIELD || kind == INLET_FLOW || kind == OUTLET_FLOW ||
+                     kind == SUPERSONIC_INLET || kind == SUPERSONIC_OUTLET || kind == RIEMANN_BOUNDARY)
+              excluded.insert(int(m));
+          }
+          pending->state.original = SU2NativeCAD::AttachCADToExistingReference(
+              pending->state.original, pending->state.facets, planar, config.GetAdap_CAD_File(),
+              config.GetAdap_CAD_Unit(), excluded);
+          if (parent.rank == 0) {
+            const auto cad_att = pending->state.original->Parameters()->CADAttachment();
+            std::cout << "CAD3E_RESTART_ATTACHED file=" << config.GetAdap_CAD_File()
+                      << " cad_faces=" << (cad_att && cad_att->model ? cad_att->model->NumFaces() : 0)
+                      << " facets_mapped=" << (cad_att ? cad_att->facet_to_cad_face.size() : 0)
+                      << " vertices_mapped=" << (cad_att ? cad_att->vertex_associations.size() : 0) << std::endl;
+          }
+        } catch (const std::exception& e) {
+          failure.Set(2, 0, e.what());
+        }
+      }
     }
     try {
       pending->state.first_height_tol = SU2NativeFirstHeight::AdoptRecorded(
@@ -2258,12 +2284,14 @@ struct RemeshRun {
           }
           auto next_params = std::make_shared<BoundaryParameterState>(
               old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
-              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance());
+              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance(),
+              nullptr, old_params->CADAttachment());
           preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         } else {
           auto next_params = std::make_shared<BoundaryParameterState>(
               old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
-              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance());
+              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance(),
+              nullptr, old_params->CADAttachment());
           preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         }
         // Snap ALL boundary vertices in working bit-for-bit to new_bpts so Event 2 ImportGeometry Parameter(p) matches 100%.
@@ -2395,6 +2423,61 @@ struct RemeshRun {
                 << " t_proj=" << t_proj << " t_pre_bl=" << t_pre_bl
                 << " t_extrude=" << t_extrude << " t_h8=" << t_h8 << " t_param=" << t_param
                 << " seconds=" << (workers.seconds() - t0) << std::endl;
+    }
+    // CAD-3E & CAD-3F: Optional bidirectional Hausdorff certification against exact STEP (opt-in via
+    // SU2_NATIVE_CAD_HAUSDORFF_CERT=1 so production runs do not spend event wall-time budget) + L1 cache stats.
+    if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
+        preparation.pending->state.original->Parameters() &&
+        preparation.pending->state.original->Parameters()->CADAttachment() &&
+        preparation.pending->state.original->Parameters()->CADAttachment()->model) {
+      const auto cad_att = preparation.pending->state.original->Parameters()->CADAttachment();
+      const auto& cad = *cad_att->model;
+      const char* cert_env = std::getenv("SU2_NATIVE_CAD_HAUSDORFF_CERT");
+      const bool run_cert = (cert_env && cert_env[0] == '1');
+      if (run_cert) {
+        const double t_cert0 = workers.seconds();
+        std::vector<std::array<Point, 3>> wall_tris;
+        std::vector<double> tri_tols;
+        wall_tris.reserve(wall.triangles.size());
+        tri_tols.reserve(wall.triangles.size());
+        const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
+                                                          : SU2_TYPE::GetValue(config.GetAdap_Hausd());
+        for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+          const auto& t = wall.triangles[ti];
+          wall_tris.push_back({wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]]});
+          double tol_i = global_tol;
+          if (ti < wall.tri_spec.size() && wall.tri_spec[ti] < specs.size() && specs[wall.tri_spec[ti]].hausd > 0.0)
+            tol_i = specs[wall.tri_spec[ti]].hausd;
+          tri_tols.push_back(tol_i);
+        }
+        std::set<int> active_cad_faces;
+        for (const auto& kv : cad_att->facet_to_cad_face) {
+          if (kv.second >= 0) active_cad_faces.insert(kv.second);
+        }
+        const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0,
+                                               active_cad_faces.empty() ? nullptr : &active_cad_faces);
+        if (workers.rank == 0) {
+          std::cout << "CAD3E_HAUSDORFF_CERT passed=" << (cert.within_tolerance ? 1 : 0)
+                    << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
+                    << " s2m_max=" << cert.cad_to_mesh_max << " s2m_p99=" << cert.cad_to_mesh_p99
+                    << " bidir_max=" << cert.bidirectional_max
+                    << " ref_deflection=" << cert.ref_deflection
+                    << " tol=" << global_tol
+                    << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
+                    << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
+                    << " seconds=" << (workers.seconds() - t_cert0) << std::endl;
+        }
+      }
+      const auto [loc_hits, loc_misses] = cad.CacheStats();
+      const uint64_t tot_hits = workers.reduce<uint64_t>(loc_hits, CPassiveComm::Op::SUM);
+      const uint64_t tot_misses = workers.reduce<uint64_t>(loc_misses, CPassiveComm::Op::SUM);
+      const double hit_rate = (tot_hits + tot_misses) > 0
+                                  ? (100.0 * double(tot_hits) / double(tot_hits + tot_misses))
+                                  : 0.0;
+      if (workers.rank == 0) {
+        std::cout << "CAD3F_CACHE_STATS hits=" << tot_hits << " misses=" << tot_misses
+                  << " hit_rate_pct=" << hit_rate << std::endl;
+      }
     }
     if (!audit.passed) {
       trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";

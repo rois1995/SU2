@@ -292,6 +292,31 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
       failure.Set(2, 0, e.what());
     }
     CollectiveFailure(failure, CURRENT_FUNCTION);
+  } else if (pending.original && pending.original->Mapped() && pending.original->Parameters() &&
+             !pending.original->Parameters()->CADAttachment() &&
+             !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
+    try {
+      std::set<int> planar, excluded;
+      for (size_t m = 0; m < pending.marker_names.size(); ++m) {
+        const auto kind = config.GetMarker_CfgFile_KindBC(pending.marker_names[m]);
+        if (kind == SYMMETRY_PLANE) planar.insert(int(m));
+        else if (kind == FAR_FIELD || kind == INLET_FLOW || kind == OUTLET_FLOW ||
+                 kind == SUPERSONIC_INLET || kind == SUPERSONIC_OUTLET || kind == RIEMANN_BOUNDARY)
+          excluded.insert(int(m));
+      }
+      pending.original = SU2NativeCAD::AttachCADToExistingReference(
+          pending.original, pending.facets, planar, config.GetAdap_CAD_File(), config.GetAdap_CAD_Unit(), excluded);
+      if (SU2_MPI::GetRank() == MASTER_NODE) {
+        const auto cad_att = pending.original->Parameters()->CADAttachment();
+        std::cout << "CAD3E_RESTART_ATTACHED file=" << config.GetAdap_CAD_File()
+                  << " cad_faces=" << (cad_att && cad_att->model ? cad_att->model->NumFaces() : 0)
+                  << " facets_mapped=" << (cad_att ? cad_att->facet_to_cad_face.size() : 0)
+                  << " vertices_mapped=" << (cad_att ? cad_att->vertex_associations.size() : 0) << std::endl;
+      }
+    } catch (const std::exception& e) {
+      failure.Set(2, 0, e.what());
+    }
+    CollectiveFailure(failure, CURRENT_FUNCTION);
   }
   try {
     std::optional<MarkerTolerance3D> table;
