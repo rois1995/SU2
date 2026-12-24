@@ -10,6 +10,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -168,10 +169,11 @@ bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { retu
 bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>&,
                                                      const std::vector<double>&, double, double,
-                                                     const std::set<int>*) const {
+                                                     const std::set<int>*, const std::map<int, double>*) const {
   return {};
 }
 std::pair<uint64_t, uint64_t> CADModel3D::CacheStats() const { return {0, 0}; }
+CADProfileStats CADModel3D::ProfileStats() const { return {}; }
 
 std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference>, const std::vector<Facet>&, const std::set<int>&,
@@ -237,6 +239,13 @@ struct VertexRecord {
   std::vector<int> incident_faces;
 };
 
+struct UVGridSample {
+  Point p{};
+  double u = 0.0;
+  double v = 0.0;
+  uint8_t in_trim = 0;
+};
+
 struct FaceRecord {
   TopoDS_Face face;
   Handle(Geom_Surface) surface;
@@ -246,6 +255,11 @@ struct FaceRecord {
   AABB box;
   double umin = 0, umax = 0, vmin = 0, vmax = 0;
   bool reversed = false;
+  bool u_periodic = false;
+  bool v_periodic = false;
+  double u_period = 0.0;
+  double v_period = 0.0;
+  std::vector<UVGridSample> uv_grid;
 };
 
 struct EdgeRecord {
@@ -290,6 +304,8 @@ struct CADModel3D::Impl {
   mutable std::vector<ProjCacheEntry> proj_cache;
   mutable uint64_t cache_hits = 0;
   mutable uint64_t cache_misses = 0;
+  mutable CADProfileStats prof;
+  bool prof_timing = false;
   size_t smooth_seams = 0;
   size_t physical_edges = 0;
   double diagonal = 0.0;
@@ -303,6 +319,8 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     throw std::invalid_argument("Empty ADAP_CAD_FILE path.");
 
   auto impl = std::make_unique<Impl>();
+  const char* prof_env = std::getenv("SU2_NATIVE_CAD_PROFILE");
+  impl->prof_timing = (prof_env && prof_env[0] == '1');
   const std::string lower = ToLower(filename);
   std::string req_unit = ToUpper(unit.empty() ? std::string("AUTO") : unit);
 
@@ -380,7 +398,29 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     BRepBndLib::AddOptimal(face, b, Standard_False, Standard_False);
     rec.box = FromBndBox(b);
     rec.reversed = (face.Orientation() == TopAbs_REVERSED);
+    rec.u_periodic = surf->IsUPeriodic();
+    rec.v_periodic = surf->IsVPeriodic();
+    if (rec.u_periodic) rec.u_period = surf->UPeriod();
+    if (rec.v_periodic) rec.v_period = surf->VPeriod();
     if (rec.box.valid) {
+      // CAD-4C: Precompute a compact 20x20 UV seed grid per face (built once at Load, ~0.1s total)
+      // to seed direct damped Gauss-Newton without calling slow ShapeAnalysis_Surface::ValueOfUV.
+      constexpr int kSeedN = 20;
+      rec.uv_grid.reserve(size_t(kSeedN * kSeedN));
+      const double du = (rec.umax - rec.umin) / double(kSeedN);
+      const double dv = (rec.vmax - rec.vmin) / double(kSeedN);
+      for (int iu = 0; iu < kSeedN; ++iu) {
+        const double u = rec.umin + (double(iu) + 0.5) * du;
+        for (int iv = 0; iv < kSeedN; ++iv) {
+          const double v = rec.vmin + (double(iv) + 0.5) * dv;
+          try {
+            const gp_Pnt sp = surf->Value(u, v);
+            const uint8_t in_t = (rec.fclass->Perform(gp_Pnt2d(u, v)) != TopAbs_OUT) ? 1 : 0;
+            rec.uv_grid.push_back({{sp.X(), sp.Y(), sp.Z()}, u, v, in_t});
+          } catch (const Standard_Failure&) {
+          }
+        }
+      }
       occt_face_to_rec[size_t(i)] = int(impl->faces.size());
       impl->faces.push_back(std::move(rec));
     }
@@ -664,6 +704,7 @@ bool CADModel3D::EvaluateEdge(int edge_id, double t, Point& point, Point& tangen
 
 CADProjection CADModel3D::EvaluateFace(int face_id, double u, double v, bool with_curvature,
                                        bool need_normal) const {
+  ++impl_->prof.eval_face_calls;
   CADProjection out;
   if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
   const auto& rec = impl_->faces[size_t(face_id)];
@@ -722,23 +763,201 @@ CADProjection CADModel3D::EvaluateFace(int face_id, double u, double v, bool wit
   return out;
 }
 
+namespace {
+
+inline double WrapOrClampUV(double val, double lo, double hi, bool periodic, double period) {
+  if (periodic && period > 1e-12) {
+    while (val < lo - 1e-12) val += period;
+    while (val > hi + 1e-12) val -= period;
+  }
+  return std::clamp(val, lo, hi);
+}
+
+inline bool FindNearestUVSeed(const FaceRecord& rec, Point query, double& u_out, double& v_out) {
+  if (rec.uv_grid.empty()) {
+    u_out = 0.5 * (rec.umin + rec.umax);
+    v_out = 0.5 * (rec.vmin + rec.vmax);
+    return false;
+  }
+  double best_in_d2 = std::numeric_limits<double>::infinity();
+  size_t best_in = rec.uv_grid.size();
+  double best_any_d2 = std::numeric_limits<double>::infinity();
+  size_t best_any = 0;
+  for (size_t i = 0; i < rec.uv_grid.size(); ++i) {
+    const auto& s = rec.uv_grid[i];
+    const double dx = s.p.x - query.x;
+    const double dy = s.p.y - query.y;
+    const double dz = s.p.z - query.z;
+    const double d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < best_any_d2) {
+      best_any_d2 = d2;
+      best_any = i;
+    }
+    if (s.in_trim && d2 < best_in_d2) {
+      best_in_d2 = d2;
+      best_in = i;
+    }
+  }
+  const size_t pick = (best_in < rec.uv_grid.size()) ? best_in : best_any;
+  u_out = rec.uv_grid[pick].u;
+  v_out = rec.uv_grid[pick].v;
+  return true;
+}
+
+inline bool NewtonProjectOnFace(const FaceRecord& rec, Point query, double u0, double v0,
+                                double& u_out, double& v_out, Point& p_out, double& dist_out,
+                                bool& converged_interior) {
+  converged_interior = false;
+  double u = WrapOrClampUV(u0, rec.umin, rec.umax, rec.u_periodic, rec.u_period);
+  double v = WrapOrClampUV(v0, rec.vmin, rec.vmax, rec.v_periodic, rec.v_period);
+  try {
+    gp_Pnt P;
+    gp_Vec D1U, D1V;
+    rec.surface->D1(u, v, P, D1U, D1V);
+    double rx = P.X() - query.x;
+    double ry = P.Y() - query.y;
+    double rz = P.Z() - query.z;
+    double d2 = rx * rx + ry * ry + rz * rz;
+    double lam_mult = 1e-12;
+
+    for (int iter = 0; iter < 14; ++iter) {
+      const double g00 = D1U.X() * D1U.X() + D1U.Y() * D1U.Y() + D1U.Z() * D1U.Z();
+      const double g01 = D1U.X() * D1V.X() + D1U.Y() * D1V.Y() + D1U.Z() * D1V.Z();
+      const double g11 = D1V.X() * D1V.X() + D1V.Y() * D1V.Y() + D1V.Z() * D1V.Z();
+      const double b0 = -(D1U.X() * rx + D1U.Y() * ry + D1U.Z() * rz);
+      const double b1 = -(D1V.X() * rx + D1V.Y() * ry + D1V.Z() * rz);
+      const double diag_scale = g00 + g11;
+      if (!(diag_scale > 1e-30) || !std::isfinite(diag_scale)) break;
+
+      // CAD-4C: Projected-gradient (KKT) optimality check so UV-boundary constrained minima
+      // are recognized as converged instead of triggering slow OCCT ValueOfUV fallbacks.
+      double pb0 = b0;
+      double pb1 = b1;
+      if (!rec.u_periodic) {
+        if (u <= rec.umin + 1e-12 && pb0 < 0.0) pb0 = 0.0;
+        if (u >= rec.umax - 1e-12 && pb0 > 0.0) pb0 = 0.0;
+      }
+      if (!rec.v_periodic) {
+        if (v <= rec.vmin + 1e-12 && pb1 < 0.0) pb1 = 0.0;
+        if (v >= rec.vmax - 1e-12 && pb1 > 0.0) pb1 = 0.0;
+      }
+      const double t_err = std::sqrt((g00 > 1e-30 ? (pb0 * pb0) / g00 : 0.0) +
+                                     (g11 > 1e-30 ? (pb1 * pb1) / g11 : 0.0));
+      if (t_err <= 1e-6) {
+        converged_interior = true;
+        break;
+      }
+
+      bool accepted = false;
+      double step3d_sq = 0.0;
+      for (int damp_try = 0; damp_try < 3 && !accepted; ++damp_try) {
+        const double lam = lam_mult * diag_scale + 1e-24;
+        const double a00 = g00 + lam;
+        const double a11 = g11 + lam;
+        const double det = a00 * a11 - g01 * g01;
+        if (!(det > 1e-30) || !std::isfinite(det)) {
+          lam_mult *= 100.0;
+          continue;
+        }
+        const double du = (a11 * b0 - g01 * b1) / det;
+        const double dv = (a00 * b1 - g01 * b0) / det;
+        if (!std::isfinite(du) || !std::isfinite(dv)) {
+          lam_mult *= 100.0;
+          continue;
+        }
+        double alpha = 1.0;
+        for (int ls = 0; ls < 5; ++ls) {
+          const double un = WrapOrClampUV(u + alpha * du, rec.umin, rec.umax, rec.u_periodic, rec.u_period);
+          const double vn = WrapOrClampUV(v + alpha * dv, rec.vmin, rec.vmax, rec.v_periodic, rec.v_period);
+          const gp_Pnt Pn = rec.surface->Value(un, vn);
+          const double nrx = Pn.X() - query.x;
+          const double nry = Pn.Y() - query.y;
+          const double nrz = Pn.Z() - query.z;
+          const double d2n = nrx * nrx + nry * nry + nrz * nrz;
+          if (std::isfinite(d2n) && d2n <= d2) {
+            const double sx = Pn.X() - P.X();
+            const double sy = Pn.Y() - P.Y();
+            const double sz = Pn.Z() - P.Z();
+            step3d_sq = sx * sx + sy * sy + sz * sz;
+            u = un;
+            v = vn;
+            P = Pn;
+            rx = nrx;
+            ry = nry;
+            rz = nrz;
+            d2 = d2n;
+            accepted = true;
+            lam_mult = std::max(1e-12, lam_mult * 0.25);
+            break;
+          }
+          alpha *= 0.5;
+        }
+        if (!accepted) lam_mult *= 100.0;
+      }
+      if (!accepted || step3d_sq <= 1e-18) break;
+      rec.surface->D1(u, v, P, D1U, D1V);
+      rx = P.X() - query.x;
+      ry = P.Y() - query.y;
+      rz = P.Z() - query.z;
+      d2 = rx * rx + ry * ry + rz * rz;
+    }
+
+    u_out = u;
+    v_out = v;
+    p_out = {P.X(), P.Y(), P.Z()};
+    dist_out = std::sqrt(std::max(0.0, d2));
+    return std::isfinite(dist_out);
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
+}  // namespace
+
 CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool with_curvature,
                                                 bool need_normal) const {
   CADProjection out;
   if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
   const auto& rec = impl_->faces[size_t(face_id)];
   try {
-    const gp_Pnt qp(query.x, query.y, query.z);
-    gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-6);
-    const double u = std::clamp(uv.X(), rec.umin, rec.umax);
-    const double v = std::clamp(uv.Y(), rec.vmin, rec.vmax);
-    const gp_Pnt sp = rec.surface->Value(u, v);
-    out.point = {sp.X(), sp.Y(), sp.Z()};
+    // CAD-4C: Fast global UV-grid seed + monotone damped Gauss-Newton (~6 us vs ~88 ms for OCCT ValueOfUV).
+    double u_seed = 0.5 * (rec.umin + rec.umax);
+    double v_seed = 0.5 * (rec.vmin + rec.vmax);
+    FindNearestUVSeed(rec, query, u_seed, v_seed);
+    double u = u_seed, v = v_seed, dist = std::numeric_limits<double>::infinity();
+    Point pt{};
+    bool conv_int = false;
+    bool ok = NewtonProjectOnFace(rec, query, u_seed, v_seed, u, v, pt, dist, conv_int);
+    bool in_trim = ok && (rec.fclass->Perform(gp_Pnt2d(u, v)) != TopAbs_OUT);
+
+    // Rare fallback to OCCT ValueOfUV only if Newton genuinely failed to reach a KKT minimum.
+    // Note: OCCT ValueOfUV ignores trim wires, so calling it for out-of-trim converged points is wasteful.
+    if (!ok || (!conv_int && dist > 1e-4)) {
+      const gp_Pnt qp(query.x, query.y, query.z);
+      const gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-6);
+      const double u2 = std::clamp(uv.X(), rec.umin, rec.umax);
+      const double v2 = std::clamp(uv.Y(), rec.vmin, rec.vmax);
+      const gp_Pnt sp2 = rec.surface->Value(u2, v2);
+      const Point pt2{sp2.X(), sp2.Y(), sp2.Z()};
+      const double d2 = Norm(Sub(query, pt2));
+      const bool in2 = std::isfinite(d2) && (rec.fclass->Perform(gp_Pnt2d(u2, v2)) != TopAbs_OUT);
+      const bool take2 = !ok || (in2 && (!in_trim || d2 < dist - 1e-12)) || (!in_trim && !in2 && d2 < dist - 1e-12);
+      if (take2 && std::isfinite(d2)) {
+        u = u2;
+        v = v2;
+        pt = pt2;
+        dist = d2;
+        in_trim = in2;
+        ok = true;
+      }
+    }
+    if (!ok) return out;
+    out.point = pt;
     out.u = u;
     out.v = v;
-    out.distance = Norm(Sub(query, out.point));
+    out.distance = dist;
     out.face_id = face_id;
-    out.in_trim = (rec.fclass->Perform(gp_Pnt2d(u, v)) != TopAbs_OUT);
+    out.in_trim = in_trim;
     out.valid = std::isfinite(out.distance);
 
     if (need_normal || with_curvature) {
@@ -791,17 +1010,42 @@ CADProjection CADModel3D::ProjectOnFaceWithGuess(Point query, int face_id, doubl
   if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
   const auto& rec = impl_->faces[size_t(face_id)];
   try {
-    const gp_Pnt qp(query.x, query.y, query.z);
-    gp_Pnt2d uv = rec.analyzer->NextValueOfUV(gp_Pnt2d(u_guess, v_guess), qp, 1e-6);
-    const double u = std::clamp(uv.X(), rec.umin, rec.umax);
-    const double v = std::clamp(uv.Y(), rec.vmin, rec.vmax);
-    const gp_Pnt sp = rec.surface->Value(u, v);
-    out.point = {sp.X(), sp.Y(), sp.Z()};
+    // CAD-4C: Direct monotone damped Gauss-Newton from (u_guess, v_guess) (~5 us vs ~5.2 ms for OCCT NextValueOfUV).
+    double u = u_guess, v = v_guess, dist = std::numeric_limits<double>::infinity();
+    Point pt{};
+    bool conv_int = false;
+    bool ok = NewtonProjectOnFace(rec, query, u_guess, v_guess, u, v, pt, dist, conv_int);
+    bool in_trim = ok && (rec.fclass->Perform(gp_Pnt2d(u, v)) != TopAbs_OUT);
+
+    // If local Newton did not reach a KKT minimum, retry from the precomputed UV seed grid (~6 us).
+    if (!ok || (!conv_int && dist > 1e-4)) {
+      double u_seed = 0.5 * (rec.umin + rec.umax);
+      double v_seed = 0.5 * (rec.vmin + rec.vmax);
+      if (FindNearestUVSeed(rec, query, u_seed, v_seed)) {
+        double u2 = u_seed, v2 = v_seed, d2 = std::numeric_limits<double>::infinity();
+        Point pt2{};
+        bool conv2 = false;
+        if (NewtonProjectOnFace(rec, query, u_seed, v_seed, u2, v2, pt2, d2, conv2)) {
+          const bool in2 = (rec.fclass->Perform(gp_Pnt2d(u2, v2)) != TopAbs_OUT);
+          const bool take2 = !ok || (in2 && (!in_trim || d2 < dist - 1e-12)) || (!in_trim && !in2 && d2 < dist - 1e-12);
+          if (take2) {
+            u = u2;
+            v = v2;
+            pt = pt2;
+            dist = d2;
+            in_trim = in2;
+            ok = true;
+          }
+        }
+      }
+    }
+    if (!ok) return out;
+    out.point = pt;
     out.u = u;
     out.v = v;
-    out.distance = Norm(Sub(query, out.point));
+    out.distance = dist;
     out.face_id = face_id;
-    out.in_trim = (rec.fclass->Perform(gp_Pnt2d(u, v)) != TopAbs_OUT);
+    out.in_trim = in_trim;
     out.valid = std::isfinite(out.distance);
     if (need_normal) {
       BRepLProp_SLProps props(*rec.adaptor, u, v, 1, 1e-7);
@@ -819,6 +1063,17 @@ CADProjection CADModel3D::ProjectOnFaceWithGuess(Point query, int face_id, doubl
 
 CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point* ref_normal,
                                         double max_dist, bool require_in_trim) const {
+  ++impl_->prof.proj_to_face_calls;
+  const bool do_t = impl_->prof_timing;
+  const auto t0_p2f = do_t ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+  struct P2FTimer {
+    bool on;
+    std::chrono::steady_clock::time_point t0;
+    double& acc;
+    ~P2FTimer() {
+      if (on) acc += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    }
+  } p2f_timer{do_t, t0_p2f, impl_->prof.t_proj_to_face};
   CADProjection best;
   best.distance = max_dist;
   const bool need_n = (ref_normal != nullptr);
@@ -969,7 +1224,14 @@ int CADModel3D::ProjectToAnyVertex(Point query, double max_dist, Point& projecte
 
 CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& hint, double max_dist,
                                        const Point* ref_normal, bool allow_smooth_seam_cross) const {
+  ++impl_->prof.proj_local_calls;
   const bool need_n = (ref_normal != nullptr);
+  if (need_n) ++impl_->prof.ref_normal_bypass;
+  const bool do_t = impl_->prof_timing;
+  auto now_tp = [&]() { return do_t ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{}; };
+  auto add_dt = [&](double& acc, std::chrono::steady_clock::time_point t0) {
+    if (do_t) acc += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  };
   // L1 direct-mapped cache for ref_normal == nullptr queries (Samples / EntityFaceError / repeated edge midpoints).
   // Pure function of (CanonicalPointKey(query), hint.dim, hint.entity_id, allow_smooth) -> bit-identical MPI determinism.
   const bool use_cache = !need_n;
@@ -1035,20 +1297,29 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
   if (hint.dim == 2 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->faces.size()) {
     const int fid = hint.entity_id;
     // L0: Local Newton/NextValueOfUV projection on the hint face from persistent (u, v) + FClass2d trim check.
+    const auto t_l0 = now_tp();
     const auto l0 = ProjectOnFaceWithGuess(query, fid, hint.u, hint.v, /*need_normal=*/need_n);
+    add_dt(impl_->prof.t_l0, t_l0);
     if (accept_better(l0)) {
       best = l0;
       const bool aligned = !ref_normal || (NormSq(l0.normal) > 0.25 && std::abs(Dot(l0.normal, *ref_normal)) >= 0.5);
       // Fast-accept L0 whenever NextValueOfUV converged inside the trimmed domain and is aligned:
       // only run global ValueOfUV (L0b) or seam-crossing L1/L2 when out-of-trim, invalid, or misaligned.
-      if (aligned) return store_cache(best);
+      if (aligned) {
+        ++impl_->prof.l0_accept;
+        return store_cache(best);
+      }
     }
     // L0b: Global UV on the same face in case NextValueOfUV stalled near a periodic/seam boundary.
+    ++impl_->prof.l0b_global_calls;
+    const auto t_l0b = now_tp();
     const auto l0g = ProjectOnSpecificFace(query, fid, false, /*need_normal=*/need_n);
+    add_dt(impl_->prof.t_l0b, t_l0b);
     if (accept_better(l0g)) best = l0g;
 
     if (allow_smooth_seam_cross) {
       // L1: Smooth-adjacent faces (1-hop across G1 seams) and vertex-adjacent faces (corners like Yehudi break).
+      const auto t_l1 = now_tp();
       std::vector<int> ring1 = SmoothAdjacentFaces(fid);
       for (int vf : VertexAdjacentFaces(fid)) {
         if (vf != fid && std::find(ring1.begin(), ring1.end(), vf) == ring1.end()) {
@@ -1070,11 +1341,14 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
         if (impl_->faces[size_t(nb)].box.MinDistSq(query) >
             (best.valid ? (best.distance + 1e-12) * (best.distance + 1e-12) * 1.0001 + 1e-18 : max_dist * max_dist))
           continue;
+        ++impl_->prof.l1_ring_calls;
         const auto cand = ProjectOnSpecificFace(query, nb, false, need_n);
         if (accept_better(cand)) best = cand;
       }
+      add_dt(impl_->prof.t_l1, t_l1);
       // L2: Topologically constrained 2-hop smooth fallback (never crosses physical crease edges).
       if (!best.valid) {
+        const auto t_l2 = now_tp();
         std::set<int> visited(ring1.begin(), ring1.end());
         visited.insert(fid);
         std::vector<int> ring2;
@@ -1086,15 +1360,19 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
         std::sort(ring2.begin(), ring2.end());
         for (int nb2 : ring2) {
           if (impl_->faces[size_t(nb2)].box.MinDistSq(query) > max_dist * max_dist) continue;
+          ++impl_->prof.l2_ring_calls;
           const auto cand = ProjectOnSpecificFace(query, nb2, false, need_n);
           if (accept_better(cand)) best = cand;
         }
+        add_dt(impl_->prof.t_l2, t_l2);
       }
     }
     return store_cache(best);
   }
 
   if (hint.dim == 1 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->edges.size()) {
+    ++impl_->prof.dim1_calls;
+    const auto t_d1 = now_tp();
     // Evaluate on incident CAD faces of this edge, preferring smooth-adjacent if allowed, with AABB pruning.
     const auto [f0, f1] = EdgeFaces(hint.entity_id);
     std::vector<int> cands;
@@ -1115,10 +1393,13 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
       const auto cand = ProjectOnSpecificFace(query, cf, false, need_n);
       if (accept_better(cand)) best = cand;
     }
+    add_dt(impl_->prof.t_dim10, t_d1);
     return store_cache(best);
   }
 
   if (hint.dim == 0 && hint.entity_id >= 0 && size_t(hint.entity_id) < impl_->vertices.size()) {
+    ++impl_->prof.dim0_calls;
+    const auto t_d0 = now_tp();
     for (int cf : VertexIncidentFaces(hint.entity_id)) {
       if (impl_->faces[size_t(cf)].box.MinDistSq(query) >
           (best.valid ? (best.distance + 1e-12) * (best.distance + 1e-12) * 1.0001 + 1e-18 : max_dist * max_dist))
@@ -1126,6 +1407,7 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
       const auto cand = ProjectOnSpecificFace(query, cf, false, need_n);
       if (accept_better(cand)) best = cand;
     }
+    add_dt(impl_->prof.t_dim10, t_d0);
     return store_cache(best);
   }
 
@@ -1904,6 +2186,13 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
 
 std::pair<uint64_t, uint64_t> CADModel3D::CacheStats() const { return {impl_->cache_hits, impl_->cache_misses}; }
 
+CADProfileStats CADModel3D::ProfileStats() const {
+  CADProfileStats s = impl_->prof;
+  s.cache_hits = impl_->cache_hits;
+  s.cache_misses = impl_->cache_misses;
+  return s;
+}
+
 namespace {
 double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
   const Point ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
@@ -1939,7 +2228,8 @@ double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
                                                      const std::vector<double>& tri_tolerances, double global_tol,
                                                      double ref_deflection,
-                                                     const std::set<int>* active_cad_faces) const {
+                                                     const std::set<int>* active_cad_faces,
+                                                     const std::map<int, double>* face_tolerances) const {
   CADHausdorffCertificate cert;
   if (mesh_tris.empty() || impl_->faces.empty()) return cert;
   int mpi_rank = 0, mpi_size = 1;
@@ -1953,9 +2243,10 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
 #endif
   double max_tol = std::max(global_tol, 1e-4);
   for (double t : tri_tolerances) max_tol = std::max(max_tol, t);
-  const double max_search = std::max(50.0 * max_tol, 5.0);
+  const double max_search = std::max(100.0 * max_tol, 25.0);
 
   // 1. M -> S over whole triangles (7-point evaluation: centroid first to seed (face, u, v), then 3 vertices + 3 midpoints).
+  // Strictly enforces trimmed domains (no require_in_trim=false fallback; edge fallback only on actual B-Rep edges).
   constexpr std::array<std::array<double, 3>, 6> kW6{{{1.0, 0.0, 0.0},
                                                        {0.0, 1.0, 0.0},
                                                        {0.0, 0.0, 1.0},
@@ -1965,30 +2256,54 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   const size_t nt = mesh_tris.size();
   cert.mesh_triangles_checked = nt;
   std::vector<double> loc_m2s(nt, 0.0);
+  std::vector<int> loc_m2s_face(nt, -1);
   uint64_t loc_m_exceed = 0;
   int last_face_hint = -1;
-  auto query_point_dist = [&](Point q, const CADEntityAssociation& hint) -> CADProjection {
-    CADProjection pr;
+  auto query_point_dist = [&](Point q, const CADEntityAssociation& hint, double tol_hint) -> CADProjection {
+    CADProjection best;
+    best.distance = max_search;
     if (hint.dim == 2 && hint.entity_id >= 0) {
-      pr = ProjectLocal(q, hint, max_search, nullptr, /*allow_smooth_seam_cross=*/true);
-      if (pr.valid && pr.distance <= max_search) return pr;
+      const auto pr = ProjectLocal(q, hint, max_search, nullptr, /*allow_smooth_seam_cross=*/true);
+      if (pr.valid && pr.in_trim && pr.distance <= max_search) {
+        best = pr;
+        // CAD-4B: Only fast-accept ProjectLocal when within tolerance; otherwise check global B-Rep
+        // (ProjectLocal intentionally does not cross physical crease edges like the wing-body junction).
+        if (pr.distance <= std::min(tol_hint, 0.01)) return best;
+      }
     }
-    pr = ProjectToFace(q, last_face_hint, nullptr, max_search, /*require_in_trim=*/true);
-    if (pr.valid && pr.distance <= max_search) return pr;
-    pr = ProjectToFace(q, last_face_hint, nullptr, max_search, /*require_in_trim=*/false);
-    return pr;
+    const double search_cap = best.valid ? best.distance : max_search;
+    const auto gpr = ProjectToFace(q, last_face_hint, nullptr, search_cap, /*require_in_trim=*/true);
+    if (gpr.valid && gpr.in_trim && (!best.valid || gpr.distance < best.distance)) {
+      best = gpr;
+    }
+    if (best.valid && best.distance <= std::min(tol_hint, 0.01)) return best;
+    // Exact B-Rep trim-edge projection fallback (never accepts untrimmed surface extensions).
+    Point ep{};
+    double ed = best.valid ? best.distance : max_search;
+    const int eid = ProjectToAnyEdge(q, ed, ep, ed);
+    if (eid >= 0 && (!best.valid || ed < best.distance)) {
+      best.valid = true;
+      best.in_trim = true;
+      best.point = ep;
+      best.distance = ed;
+      best.face_id = impl_->edges[size_t(eid)].face0;
+    }
+    return best;
   };
   for (size_t i = size_t(mpi_rank); i < nt; i += size_t(mpi_size)) {
     const auto& T = mesh_tris[i];
+    const double tol_i = (i < tri_tolerances.size() && tri_tolerances[i] > 0.0) ? tri_tolerances[i] : global_tol;
     const Point centroid{(T[0].x + T[1].x + T[2].x) / 3.0,
                          (T[0].y + T[1].y + T[2].y) / 3.0,
                          (T[0].z + T[1].z + T[2].z) / 3.0};
     double tri_max = 0.0;
+    int tri_face = -1;
     CADEntityAssociation tri_hint{};
-    const auto pc = query_point_dist(centroid, tri_hint);
+    const auto pc = query_point_dist(centroid, tri_hint, tol_i);
     if (pc.valid) {
       if (pc.face_id >= 0) {
         last_face_hint = pc.face_id;
+        tri_face = pc.face_id;
         tri_hint = {2, pc.face_id, pc.u, pc.v};
       }
       tri_max = std::max(tri_max, pc.distance);
@@ -1999,34 +2314,53 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       const Point q{w[0] * T[0].x + w[1] * T[1].x + w[2] * T[2].x,
                     w[0] * T[0].y + w[1] * T[1].y + w[2] * T[2].y,
                     w[0] * T[0].z + w[1] * T[1].z + w[2] * T[2].z};
-      const auto pr = query_point_dist(q, tri_hint);
+      const auto pr = query_point_dist(q, tri_hint, tol_i);
       if (pr.valid) {
-        tri_max = std::max(tri_max, pr.distance);
+        if (pr.distance > tri_max) {
+          tri_max = pr.distance;
+          if (pr.face_id >= 0) tri_face = pr.face_id;
+        }
       } else {
         tri_max = std::max(tri_max, max_search);
       }
     }
     loc_m2s[i] = tri_max;
-    const double tol_i = (i < tri_tolerances.size() && tri_tolerances[i] > 0.0) ? tri_tolerances[i] : global_tol;
+    loc_m2s_face[i] = tri_face;
     if (tri_max > tol_i) ++loc_m_exceed;
   }
   std::vector<double> glob_m2s(nt, 0.0);
+  std::vector<int> glob_m2s_face(nt, -1);
   uint64_t glob_m_exceed = 0;
 #ifdef HAVE_MPI
   if (mpi_size > 1) {
     MPI_Allreduce(loc_m2s.data(), glob_m2s.data(), int(nt), MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(loc_m2s_face.data(), glob_m2s_face.data(), int(nt), MPI_INT, MPI_MAX, MPI_COMM_WORLD);
     MPI_Allreduce(&loc_m_exceed, &glob_m_exceed, 1, MPI_UINT64_T, MPI_SUM, MPI_COMM_WORLD);
   } else
 #endif
   {
     glob_m2s.swap(loc_m2s);
+    glob_m2s_face.swap(loc_m2s_face);
     glob_m_exceed = loc_m_exceed;
   }
   cert.mesh_exceeding_tol = size_t(glob_m_exceed);
   if (!glob_m2s.empty()) {
-    std::sort(glob_m2s.begin(), glob_m2s.end());
-    cert.mesh_to_cad_p99 = glob_m2s[std::min(glob_m2s.size() - 1, size_t(0.99 * glob_m2s.size()))];
-    cert.mesh_to_cad_max = glob_m2s.back();
+    std::vector<size_t> order(nt);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return glob_m2s[a] < glob_m2s[b]; });
+    cert.mesh_to_cad_p99 = glob_m2s[order[std::min(nt - 1, size_t(0.99 * nt))]];
+    cert.mesh_to_cad_max = glob_m2s[order.back()];
+    const size_t n_worst = std::min<size_t>(10, nt);
+    cert.worst_m2s.reserve(n_worst);
+    for (size_t k = 0; k < n_worst; ++k) {
+      const size_t idx = order[nt - 1 - k];
+      const auto& T = mesh_tris[idx];
+      const Point c{(T[0].x + T[1].x + T[2].x) / 3.0, (T[0].y + T[1].y + T[2].y) / 3.0,
+                    (T[0].z + T[1].z + T[2].z) / 3.0};
+      const double tol_i =
+          (idx < tri_tolerances.size() && tri_tolerances[idx] > 0.0) ? tri_tolerances[idx] : global_tol;
+      cert.worst_m2s.push_back({glob_m2s[idx], tol_i, glob_m2s_face[idx], c});
+    }
   }
 
   // 2. S -> M via deterministic error-bounded UV reference sampling of every trimmed TopoDS_Face.
@@ -2107,60 +2441,125 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     return std::sqrt(best_d2);
   };
 
-  // Sample every trimmed CAD face deterministically and measure actual reference-grid deflection.
-  std::vector<Point> cad_samples;
+  // Sample every active trimmed CAD face with adaptive UV subdivision so ref_deflection stays small,
+  // using per-face tolerances when provided and gathering all S -> M distances for a true p99.
+  struct CADSampleRec {
+    Point p{};
+    double tol = 0.0;
+    int face_id = -1;
+  };
+  std::vector<CADSampleRec> cad_samples;
   double loc_ref_defl = (ref_deflection > 0.0) ? ref_deflection : 0.0;
-  constexpr int kGridN = 24;
+  constexpr int kBaseGridN = 16;
+  constexpr int kMaxSubdivDepth = 4;  // Up to 256x256 effective UV resolution on high-curvature cells.
   for (size_t fi = size_t(mpi_rank); fi < impl_->faces.size(); fi += size_t(mpi_size)) {
     if (active_cad_faces && !active_cad_faces->empty() && !active_cad_faces->count(int(fi))) continue;
     const auto& rec = impl_->faces[fi];
-    const double du = (rec.umax - rec.umin) / double(kGridN);
-    const double dv = (rec.vmax - rec.vmin) / double(kGridN);
-    for (int iu = 0; iu < kGridN; ++iu) {
-      for (int iv = 0; iv < kGridN; ++iv) {
-        const double u0 = rec.umin + double(iu) * du;
-        const double v0 = rec.vmin + double(iv) * dv;
-        const double um = u0 + 0.5 * du;
-        const double vm = v0 + 0.5 * dv;
-        try {
-          if (rec.fclass->Perform(gp_Pnt2d(um, vm)) == TopAbs_OUT) continue;
-          const gp_Pnt pm = rec.surface->Value(um, vm);
-          const Point q{pm.X(), pm.Y(), pm.Z()};
-          cad_samples.push_back(q);
-          const gp_Pnt c00 = rec.surface->Value(u0, v0);
-          const gp_Pnt c11 = rec.surface->Value(u0 + du, v0 + dv);
-          const Point lin{0.5 * (c00.X() + c11.X()), 0.5 * (c00.Y() + c11.Y()), 0.5 * (c00.Z() + c11.Z())};
-          loc_ref_defl = std::max(loc_ref_defl, Norm(Sub(q, lin)));
-        } catch (const Standard_Failure&) {
+    double face_tol = global_tol;
+    if (face_tolerances) {
+      const auto it = face_tolerances->find(int(fi));
+      if (it != face_tolerances->end() && it->second > 0.0) face_tol = it->second;
+    }
+    const double target_defl = std::max(0.5 * face_tol, 1e-4);
+    const double du0 = (rec.umax - rec.umin) / double(kBaseGridN);
+    const double dv0 = (rec.vmax - rec.vmin) / double(kBaseGridN);
+    struct UVCell { double u0, v0, du, dv; int depth; };
+    std::vector<UVCell> stack;
+    stack.reserve(kBaseGridN * kBaseGridN * 2);
+    for (int iu = 0; iu < kBaseGridN; ++iu)
+      for (int iv = 0; iv < kBaseGridN; ++iv)
+        stack.push_back({rec.umin + double(iu) * du0, rec.vmin + double(iv) * dv0, du0, dv0, 0});
+    while (!stack.empty()) {
+      const UVCell c = stack.back();
+      stack.pop_back();
+      const double um = c.u0 + 0.5 * c.du;
+      const double vm = c.v0 + 0.5 * c.dv;
+      try {
+        if (rec.fclass->Perform(gp_Pnt2d(um, vm)) == TopAbs_OUT) continue;
+        const gp_Pnt pm = rec.surface->Value(um, vm);
+        const Point q{pm.X(), pm.Y(), pm.Z()};
+        const gp_Pnt c00 = rec.surface->Value(c.u0, c.v0);
+        const gp_Pnt c11 = rec.surface->Value(c.u0 + c.du, c.v0 + c.dv);
+        const gp_Pnt c10 = rec.surface->Value(c.u0 + c.du, c.v0);
+        const gp_Pnt c01 = rec.surface->Value(c.u0, c.v0 + c.dv);
+        const Point lin1{0.5 * (c00.X() + c11.X()), 0.5 * (c00.Y() + c11.Y()), 0.5 * (c00.Z() + c11.Z())};
+        const Point lin2{0.5 * (c10.X() + c01.X()), 0.5 * (c10.Y() + c01.Y()), 0.5 * (c10.Z() + c01.Z())};
+        const double defl = std::max(Norm(Sub(q, lin1)), Norm(Sub(q, lin2)));
+        if (defl > target_defl && c.depth < kMaxSubdivDepth) {
+          const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
+          stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
+          stack.push_back({c.u0 + hdu, c.v0, hdu, hdv, c.depth + 1});
+          stack.push_back({c.u0, c.v0 + hdv, hdu, hdv, c.depth + 1});
+          stack.push_back({c.u0 + hdu, c.v0 + hdv, hdu, hdv, c.depth + 1});
+          continue;
         }
+        loc_ref_defl = std::max(loc_ref_defl, defl);
+        cad_samples.push_back({q, face_tol, int(fi)});
+      } catch (const Standard_Failure&) {
       }
     }
   }
-  double loc_s2m_max = 0.0;
-  uint64_t loc_s_cnt = uint64_t(cad_samples.size());
+  std::vector<double> loc_s2m_dists;
+  loc_s2m_dists.reserve(cad_samples.size());
+  std::vector<CADHausdorffCertificate::WorstSample> loc_worst_s2m;
   uint64_t loc_s_exceed = 0;
-  for (const Point& q : cad_samples) {
-    const double d = dist_to_mesh(q);
-    if (d > loc_s2m_max) loc_s2m_max = d;
-    if (d > global_tol) ++loc_s_exceed;
+  for (const auto& s : cad_samples) {
+    const double d = dist_to_mesh(s.p);
+    loc_s2m_dists.push_back(d);
+    if (d > s.tol) ++loc_s_exceed;
+    loc_worst_s2m.push_back({d, s.tol, s.face_id, s.p});
   }
-  double glob_s2m_max = loc_s2m_max;
+  std::sort(loc_worst_s2m.begin(), loc_worst_s2m.end(),
+            [](const auto& a, const auto& b) { return a.dist > b.dist; });
+  if (loc_worst_s2m.size() > 10) loc_worst_s2m.resize(10);
+
+  std::vector<double> glob_s2m_dists;
   double glob_ref_defl = loc_ref_defl;
-  uint64_t glob_s_cnt = loc_s_cnt;
   uint64_t glob_s_exceed = loc_s_exceed;
+  std::vector<CADHausdorffCertificate::WorstSample> all_worst_s2m = loc_worst_s2m;
 #ifdef HAVE_MPI
   if (mpi_size > 1) {
-    MPI_Allreduce(&loc_s2m_max, &glob_s2m_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
     MPI_Allreduce(&loc_ref_defl, &glob_ref_defl, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
-    MPI_Allreduce(&loc_s_cnt, &glob_s_cnt, 1, MPI_UINT64_T, MPI_SUM, MPI_COMM_WORLD);
     MPI_Allreduce(&loc_s_exceed, &glob_s_exceed, 1, MPI_UINT64_T, MPI_SUM, MPI_COMM_WORLD);
-  }
+    int loc_n = int(loc_s2m_dists.size());
+    std::vector<int> counts(size_t(mpi_size), 0), displs(size_t(mpi_size), 0);
+    MPI_Allgather(&loc_n, 1, MPI_INT, counts.data(), 1, MPI_INT, MPI_COMM_WORLD);
+    int tot_n = 0;
+    for (int r = 0; r < mpi_size; ++r) { displs[size_t(r)] = tot_n; tot_n += counts[size_t(r)]; }
+    glob_s2m_dists.resize(size_t(tot_n));
+    MPI_Allgatherv(loc_s2m_dists.data(), loc_n, MPI_DOUBLE, glob_s2m_dists.data(), counts.data(), displs.data(),
+                   MPI_DOUBLE, MPI_COMM_WORLD);
+    int loc_wb = int(loc_worst_s2m.size() * sizeof(CADHausdorffCertificate::WorstSample));
+    std::vector<int> wcounts(size_t(mpi_size), 0), wdispls(size_t(mpi_size), 0);
+    MPI_Allgather(&loc_wb, 1, MPI_INT, wcounts.data(), 1, MPI_INT, MPI_COMM_WORLD);
+    int tot_wb = 0;
+    for (int r = 0; r < mpi_size; ++r) { wdispls[size_t(r)] = tot_wb; tot_wb += wcounts[size_t(r)]; }
+    all_worst_s2m.resize(size_t(tot_wb) / sizeof(CADHausdorffCertificate::WorstSample));
+    MPI_Allgatherv(loc_worst_s2m.data(), loc_wb, MPI_BYTE, all_worst_s2m.data(), wcounts.data(), wdispls.data(),
+                   MPI_BYTE, MPI_COMM_WORLD);
+  } else
 #endif
+  {
+    glob_s2m_dists.swap(loc_s2m_dists);
+  }
+  double glob_s2m_sampled_max = 0.0;
+  double glob_s2m_p99 = 0.0;
+  if (!glob_s2m_dists.empty()) {
+    std::sort(glob_s2m_dists.begin(), glob_s2m_dists.end());
+    glob_s2m_p99 = glob_s2m_dists[std::min(glob_s2m_dists.size() - 1, size_t(0.99 * glob_s2m_dists.size()))];
+    glob_s2m_sampled_max = glob_s2m_dists.back();
+  }
+  std::sort(all_worst_s2m.begin(), all_worst_s2m.end(),
+            [](const auto& a, const auto& b) { return a.dist > b.dist; });
+  if (all_worst_s2m.size() > 10) all_worst_s2m.resize(10);
+
   cert.ref_deflection = glob_ref_defl;
-  cert.cad_to_mesh_max = glob_s2m_max + glob_ref_defl;
-  cert.cad_to_mesh_p99 = glob_s2m_max;
-  cert.cad_ref_samples_checked = size_t(glob_s_cnt);
+  cert.cad_to_mesh_sampled_max = glob_s2m_sampled_max;
+  cert.cad_to_mesh_max = glob_s2m_sampled_max + glob_ref_defl;
+  cert.cad_to_mesh_p99 = glob_s2m_p99;
+  cert.cad_ref_samples_checked = glob_s2m_dists.size();
   cert.cad_exceeding_tol = size_t(glob_s_exceed);
+  cert.worst_s2m = std::move(all_worst_s2m);
   cert.bidirectional_max = std::max(cert.mesh_to_cad_max, cert.cad_to_mesh_max);
   cert.within_tolerance = (cert.mesh_exceeding_tol == 0 && cert.cad_exceeding_tol == 0);
   return cert;

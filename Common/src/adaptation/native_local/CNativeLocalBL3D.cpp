@@ -1996,6 +1996,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   // Strictly env-gated CAD-2 Layer-1 provenance tracker (zero effect when SU2_NATIVE_CAD2_DIAG is unset).
   const char* cad2_dir = std::getenv("SU2_NATIVE_CAD2_DIAG");
   const bool cad2_on = (cad2_dir && cad2_dir[0] != '\0');
+  const char* bl_diag_env = std::getenv("SU2_NATIVE_BL_LAYER_DIAG");
+  const bool bl_diag_on = (bl_diag_env && bl_diag_env[0] == '1');
   const Id cad2_p_base_start = next_pid;
   std::vector<int> cad2_l1_stop_reason(nv, 0);   // 0=ok, 1=thick, 2=collision, 3=bl_val, 4=vol_direct, 5=vol_cluster, 6=fallback
   std::vector<int> cad2_l1_stop_retry(nv, -1);
@@ -2005,6 +2007,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
   for (unsigned layer = 1; layer <= options.max_layers; ++layer) {
     auto is_valid_pushed_tet = [&](size_t ci, Point p0, Point p1, Point p2, Point p3) -> bool {
+      const auto& vc = vol_cells[ci];
+      // CAD-4A: an unmoved outer tet was already validated in the previous layer and must never fail this layer.
+      if (Norm(du[vc.pts[0]]) == 0.0 && Norm(du[vc.pts[1]]) == 0.0 &&
+          Norm(du[vc.pts[2]]) == 0.0 && Norm(du[vc.pts[3]]) == 0.0) {
+        return true;
+      }
       if (!IsPositiveTet(p0, p1, p2, p3)) return false;
       if (layer == 1) return true;  // Layer 1 (h0) stays strictly positivity-only so H9 is never compromised.
       return TetHeightRatio(p0, p1, p2, p3) >= min_vol_ratio[ci];
@@ -2015,6 +2023,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     std::vector<Vec3> wall_dx(nv, {0.0, 0.0, 0.0});
     size_t n_cand = 0;
     double max_step = 0.0;
+    const size_t thick_before = res.stopped_by_thickness;
+    const size_t col_before = res.stopped_by_collision;
+    size_t active_entry = 0;
+    for (size_t v = 0; v < nv; ++v) active_entry += (step_active[v] != 0);
 
     for (size_t v = 0; v < nv; ++v) {
       cand_top[v] = front.coords[v];
@@ -2071,6 +2083,15 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         wall_dx[v] = {0.0, 0.0, 0.0};
         ++res.stopped_by_collision;
       }
+    }
+
+    if (bl_diag_on && world.rank == 0 && layer <= 4) {
+      size_t active_after_col = 0;
+      for (size_t v = 0; v < nv; ++v) active_after_col += (step_active[v] != 0);
+      std::cout << "CAD4A_LAYER_START layer=" << layer << " active_in=" << active_entry
+                << " stop_thick=" << (res.stopped_by_thickness - thick_before)
+                << " stop_col=" << (res.stopped_by_collision - col_before)
+                << " active_post_col=" << active_after_col << " max_step=" << max_step << std::endl;
     }
 
     // Assign tentative global IDs for this layer.
@@ -2166,6 +2187,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
       std::vector<uint8_t> stop_wall_local(nv, 0);
       size_t bad_vol_local = 0;
+      size_t bad_pos_local = 0;
+      size_t bad_ratio_local = 0;
+      size_t bad_nowall_local = 0;
+      std::vector<std::string> bad_samples;
       for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
         const auto& vc = vol_cells[ci];
         const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
@@ -2174,6 +2199,9 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         const Point p3 = Add(cur_pos[vc.pts[3]], du[vc.pts[3]]);
         if (!is_valid_pushed_tet(ci, p0, p1, p2, p3)) {
           ++bad_vol_local;
+          const bool pos_ok = IsPositiveTet(p0, p1, p2, p3);
+          if (!pos_ok) ++bad_pos_local;
+          else ++bad_ratio_local;
           bool found_wall = false;
           for (int k = 0; k < 4; ++k) {
             const uint32_t wv = local_to_wall[vc.pts[k]];
@@ -2203,6 +2231,19 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
               }
               found_wall = true;
             }
+          }
+          if (!found_wall) ++bad_nowall_local;
+          if (bl_diag_on && layer <= 3 && bad_samples.size() < 3) {
+            const double pre_r = TetHeightRatio(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]], cur_pos[vc.pts[2]], cur_pos[vc.pts[3]]);
+            const double cur_r = TetHeightRatio(p0, p1, p2, p3);
+            const Point ctr{(p0.x + p1.x + p2.x + p3.x) * 0.25, (p0.y + p1.y + p2.y + p3.y) * 0.25,
+                            (p0.z + p1.z + p2.z + p3.z) * 0.25};
+            std::ostringstream ss;
+            ss << "cid=" << vc.cid << " pos=" << (pos_ok ? 1 : 0) << " r=" << cur_r << " pre_r=" << pre_r
+               << " min_r=" << min_vol_ratio[ci] << " fw=" << (found_wall ? 1 : 0)
+               << " du_max=" << std::max({Norm(du[vc.pts[0]]), Norm(du[vc.pts[1]]), Norm(du[vc.pts[2]]), Norm(du[vc.pts[3]])})
+               << " xyz=(" << ctr.x << "," << ctr.y << "," << ctr.z << ")";
+            bad_samples.push_back(ss.str());
           }
           if (!found_wall) {
             const Point ctr{(p0.x + p1.x + p2.x + p3.x) * 0.25, (p0.y + p1.y + p2.y + p3.y) * 0.25,
@@ -2238,8 +2279,16 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         }
       }
       uint64_t bad_vol_global = bad_vol_local;
+      uint64_t bad_pos_global = bad_pos_local;
+      uint64_t bad_ratio_global = bad_ratio_local;
+      uint64_t bad_nowall_global = bad_nowall_local;
       if (world.size > 1) {
         bad_vol_global = CPassiveComm::Allreduce(uint64_t(bad_vol_local), CPassiveComm::Op::SUM, world.comm);
+        if (bl_diag_on) {
+          bad_pos_global = CPassiveComm::Allreduce(uint64_t(bad_pos_local), CPassiveComm::Op::SUM, world.comm);
+          bad_ratio_global = CPassiveComm::Allreduce(uint64_t(bad_ratio_local), CPassiveComm::Op::SUM, world.comm);
+          bad_nowall_global = CPassiveComm::Allreduce(uint64_t(bad_nowall_local), CPassiveComm::Op::SUM, world.comm);
+        }
       }
       if (bad_vol_global > 0) {
         std::vector<uint8_t> stop_wall_global = stop_wall_local;
@@ -2260,7 +2309,21 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             ++newly_stopped;
           }
         }
+        if (bl_diag_on && layer <= 3) {
+          if (world.rank == 0) {
+            std::cout << "CAD4A_RETRY layer=" << layer << " retry=" << retry
+                      << " bad_vol=" << bad_vol_global << " bad_pos=" << bad_pos_global
+                      << " bad_ratio=" << bad_ratio_global << " bad_nowall=" << bad_nowall_global
+                      << " newly_stopped=" << newly_stopped << std::endl;
+          }
+          if (!bad_samples.empty() && (retry == 0 || retry == 31 || newly_stopped == 0)) {
+            for (const auto& s : bad_samples)
+              std::cout << "CAD4A_BAD_TET rank=" << world.rank << " layer=" << layer << " retry=" << retry
+                        << " " << s << std::endl;
+          }
+        }
         if (newly_stopped == 0) {
+          size_t killed = 0;
           // Fallback: stop all remaining active vertices for this layer cleanly so zero inversions occur.
           for (size_t v = 0; v < nv; ++v) {
             if (step_active[v]) {
@@ -2270,7 +2333,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
               wall_dx[v] = {0.0, 0.0, 0.0};
               new_ids[v] = front.vertex_ids[v];
               ++res.stopped_by_validity;
+              ++killed;
             }
+          }
+          if (bl_diag_on && world.rank == 0) {
+            std::cout << "CAD4A_LAYER_ABORT layer=" << layer << " cause=newly_stopped_0 retry=" << retry
+                      << " killed=" << killed << " bad_vol=" << bad_vol_global << std::endl;
           }
           std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
           break;
@@ -2279,6 +2347,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
     }
     if (any_stopped) {
+      size_t killed = 0;
       // Retry budget exhausted while bad_vol_global > 0: abort this layer cleanly so zero inversions are ever committed.
       for (size_t v = 0; v < nv; ++v) {
         if (step_active[v]) {
@@ -2288,7 +2357,11 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           wall_dx[v] = {0.0, 0.0, 0.0};
           new_ids[v] = front.vertex_ids[v];
           ++res.stopped_by_validity;
+          ++killed;
         }
+      }
+      if (bl_diag_on && world.rank == 0) {
+        std::cout << "CAD4A_LAYER_ABORT layer=" << layer << " cause=retry_exhausted killed=" << killed << std::endl;
       }
       std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
     }
@@ -2302,6 +2375,19 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       if (Norm(du[i]) > 0.0) {
         cur_pos[i] = Add(cur_pos[i], du[i]);
         vol_displaced[i] = 1;
+      }
+    }
+    // CAD-4A: Layer 1 is positivity-only (H9 priority); re-clamp min_vol_ratio to post-Layer-1 ratios
+    // so Layer 2+ never demands an impossible pre-Layer-1 ratio on a tet legitimately compressed in Layer 1.
+    if (layer == 1) {
+      for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+        const auto& vc = vol_cells[ci];
+        if (vol_displaced[vc.pts[0]] || vol_displaced[vc.pts[1]] ||
+            vol_displaced[vc.pts[2]] || vol_displaced[vc.pts[3]]) {
+          const double r1 = TetHeightRatio(cur_pos[vc.pts[0]], cur_pos[vc.pts[1]],
+                                           cur_pos[vc.pts[2]], cur_pos[vc.pts[3]]);
+          min_vol_ratio[ci] = std::min(min_vol_ratio[ci], 0.5 * r1);
+        }
       }
     }
 

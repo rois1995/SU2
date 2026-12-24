@@ -1441,7 +1441,26 @@ struct RemeshRun {
             t = {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
           }
         }
-        run_pre_bl_surface_adapt();
+        const char* prebl_load = std::getenv("SU2_NATIVE_PREBL_LOAD");
+        bool loaded_prebl = false;
+        if (prebl_load && prebl_load[0] != '\0') {
+          bl::BLFreeBase ckpt;
+          std::string ckpt_reason;
+          if (bl::ReadBLFreeBase(workers, prebl_load, preparation.pending->state.original,
+                                 trial.kernel.memory_ceiling, ckpt, ckpt_reason)) {
+            working = std::move(ckpt.working);
+            preparation.pending->state.original = std::move(ckpt.reference);
+            loaded_prebl = true;
+            if (workers.rank == 0)
+              std::cout << "CAD4A_PREBL_LOADED path=" << prebl_load
+                        << " wall_faces=" << ckpt.wall_faces << std::endl;
+          } else if (workers.rank == 0) {
+            std::cout << "CAD4A_PREBL_LOAD_FAILED path=" << prebl_load << " reason=" << ckpt_reason << std::endl;
+          }
+        }
+        if (!loaded_prebl) {
+          run_pre_bl_surface_adapt();
+        }
       }
       // Snapshot the lightweight BL-free pre-BL mesh & matching BoundaryParameterState for Event 2+ Strip & Re-extrude!
       if (preparation.pending->state.original->Mapped()) {
@@ -1449,6 +1468,15 @@ struct RemeshRun {
         snap.working = working;
         snap.reference = preparation.pending->state.original;
         snap.wall_faces = count_wall_faces(working, *snap.reference);
+        const char* prebl_save = std::getenv("SU2_NATIVE_PREBL_SAVE");
+        if (prebl_save && prebl_save[0] != '\0') {
+          std::string save_reason;
+          const bool ok_save = bl::WriteBLFreeBase(workers, prebl_save, snap, save_reason);
+          if (workers.rank == 0)
+            std::cout << "CAD4A_PREBL_SAVED ok=" << (ok_save ? 1 : 0) << " path=" << prebl_save
+                      << " wall_faces=" << snap.wall_faces
+                      << (ok_save ? "" : (" reason=" + save_reason)) << std::endl;
+        }
         bl::StoreBLFreeBase(*preparation.pending->state.original, workers.size, workers.rank, std::move(snap));
       }
     } else {
@@ -1718,6 +1746,71 @@ struct RemeshRun {
       wall.tri_spec.push_back(pt.spec);
     }
 
+    // CAD-3D / CAD-4A: populate exact OCCT normals and principal curvatures for smooth BL wall vertices (MPI-sharded).
+    if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
+        preparation.pending->state.original->Parameters() &&
+        preparation.pending->state.original->Parameters()->CADAttachment() &&
+        preparation.pending->state.original->Parameters()->CADAttachment()->model && !wall.vertex_ids.empty()) {
+      const auto* params = preparation.pending->state.original->Parameters();
+      const auto& att = *params->CADAttachment();
+      const auto& cad = *att.model;
+      const size_t nv = wall.vertex_ids.size();
+      std::vector<double> loc_buf(nv * 5, 0.0);  // nx, ny, nz, k1, k2
+      std::vector<int> loc_ok(nv, 0);
+      for (size_t v = size_t(workers.rank); v < nv; v += size_t(workers.size)) {
+        const Id gid = wall.vertex_ids[v];
+        int fid = -1;
+        double u = 0.0, vv = 0.0;
+        if (const auto* bp = params->Find(gid);
+            bp && SU2NativeGeometry::IsCADBinding(bp->binding) && bp->binding.dimension == 2) {
+          fid = int(bp->binding.feature);
+          u = bp->binding.u;
+          vv = bp->binding.v;
+        } else if (const auto it = att.vertex_associations.find(gid);
+                   it != att.vertex_associations.end() && it->second.dim == 2 && it->second.Valid()) {
+          fid = it->second.entity_id;
+          u = it->second.u;
+          vv = it->second.v;
+        }
+        if (fid >= 0) {
+          const auto pr = cad.EvaluateFace(fid, u, vv, /*with_curvature=*/true, /*need_normal=*/true);
+          const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
+          if (pr.valid && pr.in_trim && pr.has_curvature && nl > 0.5) {
+            loc_buf[5 * v + 0] = pr.normal.x / nl;
+            loc_buf[5 * v + 1] = pr.normal.y / nl;
+            loc_buf[5 * v + 2] = pr.normal.z / nl;
+            loc_buf[5 * v + 3] = pr.k1;
+            loc_buf[5 * v + 4] = pr.k2;
+            loc_ok[v] = 1;
+          }
+        }
+      }
+      std::vector<double> glob_buf(nv * 5, 0.0);
+      std::vector<int> glob_ok(nv, 0);
+#ifdef HAVE_MPI
+      if (workers.size > 1) {
+        MPI_Allreduce(loc_buf.data(), glob_buf.data(), int(nv * 5), MPI_DOUBLE, MPI_SUM, workers.comm);
+        MPI_Allreduce(loc_ok.data(), glob_ok.data(), int(nv), MPI_INT, MPI_SUM, workers.comm);
+      } else
+#endif
+      {
+        glob_buf.swap(loc_buf);
+        glob_ok.swap(loc_ok);
+      }
+      wall.cad_normal.assign(nv, {0.0, 0.0, 0.0});
+      wall.cad_k1.assign(nv, 0.0);
+      wall.cad_k2.assign(nv, 0.0);
+      wall.cad_has_diff.assign(nv, 0);
+      for (size_t v = 0; v < nv; ++v) {
+        if (glob_ok[v] != 0) {
+          wall.cad_normal[v] = {glob_buf[5 * v + 0], glob_buf[5 * v + 1], glob_buf[5 * v + 2]};
+          wall.cad_k1[v] = glob_buf[5 * v + 3];
+          wall.cad_k2[v] = glob_buf[5 * v + 4];
+          wall.cad_has_diff[v] = 1;
+        }
+      }
+    }
+
     const double h_tol = control.wall_heights.tolerance;
     const bool already_has_bl = pre_has_bl;
 
@@ -1789,6 +1882,32 @@ struct RemeshRun {
     }
     const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples,
                                             wall_vol_alt_cap.empty() ? nullptr : &wall_vol_alt_cap);
+    if (const char* bl_diag_env = std::getenv("SU2_NATIVE_BL_LAYER_DIAG");
+        bl_diag_env && bl_diag_env[0] == '1' && workers.rank == 0 && !frame.t_loc.empty()) {
+      auto pct = [](std::vector<double> v, double q) -> double {
+        std::sort(v.begin(), v.end());
+        return v[std::min(v.size() - 1, size_t(q * double(v.size())))];
+      };
+      size_t cad_diff_cnt = 0;
+      for (uint8_t f : wall.cad_has_diff) cad_diff_cnt += (f != 0);
+      std::cout << "CAD4A_FRAME_DIST nv=" << frame.t_loc.size()
+                << " cad_has_diff=" << cad_diff_cnt
+                << " curv_lim=" << frame.curvature_limited_vertices
+                << " corner_lim=" << frame.corner_limited_vertices
+                << " gap_lim=" << frame.gap_limited_vertices
+                << " t_raw=[min=" << pct(frame.t_raw, 0.0) << ",p1=" << pct(frame.t_raw, 0.01)
+                << ",p5=" << pct(frame.t_raw, 0.05) << ",p50=" << pct(frame.t_raw, 0.50)
+                << ",p99=" << pct(frame.t_raw, 0.99) << ",max=" << pct(frame.t_raw, 1.0) << "]"
+                << " t_loc=[min=" << pct(frame.t_loc, 0.0) << ",p1=" << pct(frame.t_loc, 0.01)
+                << ",p5=" << pct(frame.t_loc, 0.05) << ",p50=" << pct(frame.t_loc, 0.50)
+                << ",p99=" << pct(frame.t_loc, 0.99) << ",max=" << pct(frame.t_loc, 1.0) << "]"
+                << " k1=[min=" << pct(frame.k1, 0.0) << ",p50=" << pct(frame.k1, 0.50)
+                << ",max=" << pct(frame.k1, 1.0) << "]"
+                << " k2=[min=" << pct(frame.k2, 0.0) << ",p50=" << pct(frame.k2, 0.50)
+                << ",max=" << pct(frame.k2, 1.0) << "]"
+                << " miter=[p50=" << pct(frame.miter_scale, 0.50) << ",p99=" << pct(frame.miter_scale, 0.99)
+                << ",max=" << pct(frame.miter_scale, 1.0) << "]" << std::endl;
+    }
     // CAD-2B env-gated causal audit helper for watched vertices {693739, 14, 13}.
     auto cad2_dump_stage = [&](const char* stage_tag,
                                const std::unordered_map<Id, Point>* pre_snap_pts = nullptr,
@@ -2451,32 +2570,76 @@ struct RemeshRun {
           tri_tols.push_back(tol_i);
         }
         std::set<int> active_cad_faces;
+        std::map<int, double> face_tols;
         for (const auto& kv : cad_att->facet_to_cad_face) {
-          if (kv.second >= 0) active_cad_faces.insert(kv.second);
+          if (kv.second < 0) continue;
+          active_cad_faces.insert(kv.second);
+          const int mk = preparation.pending->state.original->Get(kv.first).marker;
+          double ftol = global_tol;
+          if (active_marker_tolerance) ftol = active_marker_tolerance->Marker(mk);
+          auto it = face_tols.find(kv.second);
+          if (it == face_tols.end() || ftol < it->second) face_tols[kv.second] = ftol;
         }
         const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0,
-                                               active_cad_faces.empty() ? nullptr : &active_cad_faces);
+                                               active_cad_faces.empty() ? nullptr : &active_cad_faces,
+                                               face_tols.empty() ? nullptr : &face_tols);
         if (workers.rank == 0) {
           std::cout << "CAD3E_HAUSDORFF_CERT passed=" << (cert.within_tolerance ? 1 : 0)
                     << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
-                    << " s2m_max=" << cert.cad_to_mesh_max << " s2m_p99=" << cert.cad_to_mesh_p99
+                    << " s2m_sampled_max=" << cert.cad_to_mesh_sampled_max
+                    << " s2m_upper_bound=" << cert.cad_to_mesh_max
+                    << " s2m_p99=" << cert.cad_to_mesh_p99
                     << " bidir_max=" << cert.bidirectional_max
                     << " ref_deflection=" << cert.ref_deflection
                     << " tol=" << global_tol
                     << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
                     << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
                     << " seconds=" << (workers.seconds() - t_cert0) << std::endl;
+          for (size_t wi = 0; wi < cert.worst_m2s.size(); ++wi) {
+            const auto& w = cert.worst_m2s[wi];
+            std::cout << "CAD4B_M2S_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
+                      << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
+          }
+          for (size_t wi = 0; wi < cert.worst_s2m.size(); ++wi) {
+            const auto& w = cert.worst_s2m[wi];
+            std::cout << "CAD4B_S2M_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
+                      << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
+          }
         }
       }
-      const auto [loc_hits, loc_misses] = cad.CacheStats();
-      const uint64_t tot_hits = workers.reduce<uint64_t>(loc_hits, CPassiveComm::Op::SUM);
-      const uint64_t tot_misses = workers.reduce<uint64_t>(loc_misses, CPassiveComm::Op::SUM);
+      const auto ps = cad.ProfileStats();
+      const uint64_t tot_hits = workers.reduce<uint64_t>(ps.cache_hits, CPassiveComm::Op::SUM);
+      const uint64_t tot_misses = workers.reduce<uint64_t>(ps.cache_misses, CPassiveComm::Op::SUM);
       const double hit_rate = (tot_hits + tot_misses) > 0
                                   ? (100.0 * double(tot_hits) / double(tot_hits + tot_misses))
                                   : 0.0;
+      const uint64_t tot_pl = workers.reduce<uint64_t>(ps.proj_local_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_rn = workers.reduce<uint64_t>(ps.ref_normal_bypass, CPassiveComm::Op::SUM);
+      const uint64_t tot_l0 = workers.reduce<uint64_t>(ps.l0_accept, CPassiveComm::Op::SUM);
+      const uint64_t tot_l0b = workers.reduce<uint64_t>(ps.l0b_global_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_l1 = workers.reduce<uint64_t>(ps.l1_ring_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_l2 = workers.reduce<uint64_t>(ps.l2_ring_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_d1 = workers.reduce<uint64_t>(ps.dim1_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_d0 = workers.reduce<uint64_t>(ps.dim0_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_p2f = workers.reduce<uint64_t>(ps.proj_to_face_calls, CPassiveComm::Op::SUM);
+      const uint64_t tot_ef = workers.reduce<uint64_t>(ps.eval_face_calls, CPassiveComm::Op::SUM);
+      const double max_tl0 = workers.reduce<double>(ps.t_l0, CPassiveComm::Op::MAX);
+      const double max_tl0b = workers.reduce<double>(ps.t_l0b, CPassiveComm::Op::MAX);
+      const double max_tl1 = workers.reduce<double>(ps.t_l1, CPassiveComm::Op::MAX);
+      const double max_tl2 = workers.reduce<double>(ps.t_l2, CPassiveComm::Op::MAX);
+      const double max_td10 = workers.reduce<double>(ps.t_dim10, CPassiveComm::Op::MAX);
+      const double max_tp2f = workers.reduce<double>(ps.t_proj_to_face, CPassiveComm::Op::MAX);
       if (workers.rank == 0) {
         std::cout << "CAD3F_CACHE_STATS hits=" << tot_hits << " misses=" << tot_misses
                   << " hit_rate_pct=" << hit_rate << std::endl;
+        std::cout << "CAD4C_OCCT_PROFILE proj_local=" << tot_pl << " ref_normal_bypass=" << tot_rn
+                  << " l0_accept=" << tot_l0 << " l0b_global=" << tot_l0b
+                  << " l1_ring=" << tot_l1 << " l2_ring=" << tot_l2
+                  << " dim1=" << tot_d1 << " dim0=" << tot_d0
+                  << " proj_to_face=" << tot_p2f << " eval_face=" << tot_ef
+                  << " max_t_l0=" << max_tl0 << " max_t_l0b=" << max_tl0b
+                  << " max_t_l1=" << max_tl1 << " max_t_l2=" << max_tl2
+                  << " max_t_dim10=" << max_td10 << " max_t_p2f=" << max_tp2f << std::endl;
       }
     }
     if (!audit.passed) {

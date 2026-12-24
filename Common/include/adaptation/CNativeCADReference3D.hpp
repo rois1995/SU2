@@ -55,10 +55,17 @@ struct CADProjection {
 };
 
 struct CADHausdorffCertificate {
+  struct WorstSample {
+    double dist = 0.0;
+    double tol = 0.0;
+    int face_id = -1;
+    Point p{};
+  };
   double mesh_to_cad_max = 0.0;
   double mesh_to_cad_p99 = 0.0;
-  double cad_to_mesh_max = 0.0;
-  double cad_to_mesh_p99 = 0.0;
+  double cad_to_mesh_sampled_max = 0.0;
+  double cad_to_mesh_max = 0.0;  ///< Conservative upper bound: cad_to_mesh_sampled_max + ref_deflection.
+  double cad_to_mesh_p99 = 0.0;  ///< True 99th percentile over all CAD samples across all MPI ranks.
   double ref_deflection = 0.0;
   double bidirectional_max = 0.0;
   size_t mesh_triangles_checked = 0;
@@ -66,6 +73,29 @@ struct CADHausdorffCertificate {
   size_t mesh_exceeding_tol = 0;
   size_t cad_exceeding_tol = 0;
   bool within_tolerance = false;
+  std::vector<WorstSample> worst_m2s;
+  std::vector<WorstSample> worst_s2m;
+};
+
+struct CADProfileStats {
+  uint64_t proj_local_calls = 0;
+  uint64_t cache_hits = 0;
+  uint64_t cache_misses = 0;
+  uint64_t ref_normal_bypass = 0;
+  uint64_t l0_accept = 0;
+  uint64_t l0b_global_calls = 0;
+  uint64_t l1_ring_calls = 0;
+  uint64_t l2_ring_calls = 0;
+  uint64_t dim1_calls = 0;
+  uint64_t dim0_calls = 0;
+  uint64_t proj_to_face_calls = 0;
+  uint64_t eval_face_calls = 0;
+  double t_l0 = 0.0;
+  double t_l0b = 0.0;
+  double t_l1 = 0.0;
+  double t_l2 = 0.0;
+  double t_dim10 = 0.0;
+  double t_proj_to_face = 0.0;
 };
 
 struct CADPromotionStats {
@@ -184,10 +214,12 @@ class CADModel3D {
   CADHausdorffCertificate CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
                                            const std::vector<double>& tri_tolerances, double global_tol,
                                            double ref_deflection = 0.0,
-                                           const std::set<int>* active_cad_faces = nullptr) const;
+                                           const std::set<int>* active_cad_faces = nullptr,
+                                           const std::map<int, double>* face_tolerances = nullptr) const;
 
-  /*! CAD-3F: Direct-mapped L1 projection cache statistics (hits, misses). */
+  /*! CAD-3F / CAD-4C: Direct-mapped L1 projection cache and per-path OCCT profile statistics. */
   std::pair<uint64_t, uint64_t> CacheStats() const;
+  CADProfileStats ProfileStats() const;
 
  private:
   struct Impl;

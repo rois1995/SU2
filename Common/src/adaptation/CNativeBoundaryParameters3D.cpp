@@ -927,7 +927,7 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   if(SurfaceOrientationSign(actual,actual,nullptr)<=0){log_cad2_fail("surface_orientation_nonpositive",-1,0,0,0);return false;}
   for(unsigned k=0;k<3;++k) {
     const auto& point=points[k];
-    if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p,cad_attachment==nullptr)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
     if (SU2NativeGeometry::IsCADBinding(point.binding)) {
       // CAD-3B: persistent CAD vertex on a CAD face/edge/vertex. Verify orientation consistency with the
       // reference facet normal (triangle must not be inverted relative to the CAD sheet).
@@ -944,8 +944,9 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
       const Point r2{ref_f.v[2].p.x - ref_f.v[0].p.x, ref_f.v[2].p.y - ref_f.v[0].p.y, ref_f.v[2].p.z - ref_f.v[0].p.z};
       const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
       if (tn.x * rn.x + tn.y * rn.y + tn.z * rn.z <= 0.0) {
-        // On strongly curved CAD patches, check against exact OCCT surface normal if available.
-        bool ok_cad_normal = false;
+        // On strongly curved CAD patches, check against exact OCCT surface normal if available
+        // (or defer when decoding a .native_ref sidecar prior to CAD model re-attachment).
+        bool ok_cad_normal = (!cad_attachment || !cad_attachment->model);
         if (cad_attachment && cad_attachment->model && point.binding.dimension == 2) {
           const auto pr = cad_attachment->model->EvaluateFace(int(point.binding.feature), point.binding.u,
                                                               point.binding.v, false, true);
