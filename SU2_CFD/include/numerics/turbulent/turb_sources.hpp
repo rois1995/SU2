@@ -789,21 +789,26 @@ class CSourcePieceWise_TurbSST final : public CNumerics {
     const su2double sigma_k_i = F1_i * sigma_k_1 + (1.0 - F1_i) * sigma_k_2;
     const su2double sigma_w_i = F1_i * sigma_w_1 + (1.0 - F1_i) * sigma_w_2;
 
-    /*--- Convection-Diffusion ---*/
-    const su2double cdk_axi = rhov * k - (Laminar_Viscosity_i + sigma_k_i * Eddy_Viscosity_i) * ScalarVar_Grad_i[0][1];
-    const su2double cdw_axi = rhov * w - (Laminar_Viscosity_i + sigma_w_i * Eddy_Viscosity_i) * ScalarVar_Grad_i[1][1];
+    /*--- Diffusion ---*/
+    su2double cdk_axi = -(Laminar_Viscosity_i + sigma_k_i * Eddy_Viscosity_i) * ScalarVar_Grad_i[0][1];
+    su2double cdw_axi = -(Laminar_Viscosity_i + sigma_w_i * Eddy_Viscosity_i) * ScalarVar_Grad_i[1][1];
+
+    /*--- Convection, the bounded scalar scheme already removes this term with the divergence of the mass flux. ---*/
+    if (!bounded_scalar) {
+      cdk_axi += rhov * k;
+      cdw_axi += rhov * w;
+
+      /*--- Derivative w.r.t. the conservative variables (rho k, rho w), only the part that increases
+       * diagonal dominance (v > 0) is kept, as the term is destabilizing for flow towards the axis. ---*/
+      const su2double jac_axi = yinv * Volume * max(V_i[idx.Velocity() + 1], 0.0);
+      Jacobian_i[0][0] -= jac_axi;
+      Jacobian_i[1][1] -= jac_axi;
+    }
 
     /*--- Add terms to the residuals ---*/
 
     Residual[0] -= yinv * Volume * cdk_axi;
     Residual[1] -= yinv * Volume * cdw_axi;
-
-    /*--- Derivative w.r.t. the conservative variables (rho k, rho w), only the part that increases
-     * diagonal dominance (v > 0) is kept, as the term is destabilizing for flow towards the axis. ---*/
-    const su2double jac_axi = yinv * Volume * max(V_i[idx.Velocity() + 1], 0.0);
-    Jacobian_i[0][0] -= jac_axi;
-    Jacobian_i[1][1] -= jac_axi;
-
   }
 
  public:
@@ -833,6 +838,8 @@ class CSourcePieceWise_TurbSST final : public CNumerics {
         prod_lim_const(constants[10]),
         kAmb(val_kine_Inf),
         omegaAmb(val_omega_Inf) {
+    bounded_scalar = config->GetBounded_Turb();
+
     /*--- "Allocate" the Jacobian using the static buffer. ---*/
     Jacobian_i[0] = Jacobian_Buffer;
     Jacobian_i[1] = Jacobian_Buffer + 2;

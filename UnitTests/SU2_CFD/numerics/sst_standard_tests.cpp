@@ -201,3 +201,53 @@ TEST_CASE("Flow Jacobian has the density part of the -2/3 rho k stress", "[SST]"
     CHECK(jac[true][side][3] - jac[false][side][3] == Approx(0.0).margin(1e-8));
   }
 }
+
+TEST_CASE("The axisymmetric convection of k and omega is not added for the bounded scalar scheme", "[SST]") {
+  const su2double y = 0.5, v = 3.0;
+  const bool bounded = GENERATE(false, true);
+
+  /*--- Residual and Jacobian for the given radial velocity, the gradients of k and omega are zero. ---*/
+  auto compute = [&](su2double radialVelocity, su2double* res, su2double* jac) {
+    std::stringstream options;
+    options << "SOLVER= INC_RANS\nVISCOSITY_MODEL= CONSTANT_VISCOSITY\nKIND_TURB_MODEL= SST\nSST_OPTIONS= "
+               "V2003m\nAXISYMMETRIC= YES\n"
+            << "CONV_NUM_METHOD_TURB= " << (bounded ? "BOUNDED_SCALAR" : "SCALAR_UPWIND") << "\n";
+    CConfig config(options, SU2_COMPONENT::SU2_CFD, false);
+    REQUIRE(config.GetBounded_Turb() == bounded);
+
+    SourcePoint point;
+    point.V[2] = radialVelocity;
+    su2double constants[11];
+    Constants(false, constants);
+    const su2double coord[3] = {0.0, y, 0.0};
+    SSTSource source(3, 2, constants, k0, omega0, &config);
+    source.SetPrimitive(point.V, nullptr);
+    source.SetPrimVarGradient(CMatrixView<const su2double>(point.primGrad), nullptr);
+    source.SetScalarVar(point.turb, nullptr);
+    source.SetScalarVarGradient(CMatrixView<const su2double>(point.turbGrad), nullptr);
+    source.SetCoord(coord, nullptr);
+    source.SetVolume(1.0);
+    source.SetDistance(1.0, 0.0);
+    source.SetF1blending(1.0, 0.0);
+    source.SetF2blending(0.0);
+    source.SetVorticity(point.vorticity, nullptr);
+    source.SetStrainMag(sqrt(S2_0), 0.0);
+    source.SetCrossDiff(0.0);
+    const auto out = source.ComputeResidual(&config);
+    for (int i = 0; i < 2; ++i) {
+      res[i] = out.residual[i];
+      jac[i] = out.jacobian_i[i][i];
+    }
+  };
+
+  su2double res[2], jac[2], res0[2], jac0[2];
+  compute(v, res, jac);
+  compute(0.0, res0, jac0);
+
+  const su2double factor = bounded ? 0.0 : v / y;
+  const su2double turb[2] = {k0, omega0};
+  for (int i = 0; i < 2; ++i) {
+    CHECK(SU2_TYPE::GetValue(res[i] - res0[i]) == Approx(SU2_TYPE::GetValue(-factor * rho0 * turb[i])));
+    CHECK(SU2_TYPE::GetValue(jac[i] - jac0[i]) == Approx(SU2_TYPE::GetValue(-factor)));
+  }
+}
