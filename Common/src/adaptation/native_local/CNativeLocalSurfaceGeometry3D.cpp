@@ -820,7 +820,10 @@ struct StateSurfaceGeometry::Impl {
           return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement degenerates child triangle.");
         const double dot0 = np.x * nc0.x + np.y * nc0.y + np.z * nc0.z;
         const double dot1 = np.x * nc1.x + np.y * nc1.y + np.z * nc1.z;
-        if (dot0 < 0.5 || dot1 < 0.5)
+        // Guard against true child triangle folding/inversion without rejecting legitimate high-sagitta
+        // curvature recovery on high-aspect-ratio parent triangles (where child normal tilts > 60 deg
+        // toward the exact CAD surface while remaining strictly uninverted, dot > 0.05).
+        if (dot0 <= 0.05 || dot1 <= 0.05)
           return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement folds child triangle normal.");
       }
       const SurfaceBinding binding{Id(pr.face_id), SU2NativeGeometry::kCADBindingVersion, 2, pr.u, pr.v};
