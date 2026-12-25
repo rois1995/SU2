@@ -2368,30 +2368,47 @@ struct RemeshRun {
               }
             }
           }
-          auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
-          size_t bound_in_batch = 0;
           std::vector<BoundaryPoint> local_bound;
-          local_bound.reserve(missing_bpts.size() / std::max(1, workers.size) + 1);
-          size_t idx = 0;
-          for (const auto& [pid, pf] : missing_bpts) {
-            const bool mine = (workers.size <= 1) || (int(idx % size_t(workers.size)) == workers.rank);
-            ++idx;
-            if (!mine) continue;
-            if (bound_in_batch >= 256) {
-              priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
-              bound_in_batch = 0;
+          int bind_ok_local = 1;
+          std::string bind_err;
+          try {
+            auto priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
+            size_t bound_in_batch = 0;
+            local_bound.reserve(missing_bpts.size() / std::max(1, workers.size) + 1);
+            size_t idx = 0;
+            for (const auto& [pid, pf] : missing_bpts) {
+              const bool mine = (workers.size <= 1) || (int(idx % size_t(workers.size)) == workers.rank);
+              ++idx;
+              if (!mine) continue;
+              if (bound_in_batch >= 256) {
+                priv_ref = preparation.pending->state.original->PrivateParameters(hint_patch, &budget);
+                bound_in_batch = 0;
+              }
+              const Node nd{pid, pf.first};
+              const Node bound_nd = priv_ref->BindNewPoint(nd, pf.second);
+              ++bound_in_batch;
+              const auto* bp = priv_ref->Parameter(bound_nd.p);
+              if (bp) {
+                BoundaryPoint copy = *bp;
+                copy.node.id = pid;
+                local_bound.push_back(std::move(copy));
+              } else if (const auto* rec = old_params->Find(pid)) {
+                local_bound.push_back(*rec);
+              }
             }
-            const Node nd{pid, pf.first};
-            const Node bound_nd = priv_ref->BindNewPoint(nd, pf.second);
-            ++bound_in_batch;
-            const auto* bp = priv_ref->Parameter(bound_nd.p);
-            if (bp) {
-              BoundaryPoint copy = *bp;
-              copy.node.id = pid;
-              local_bound.push_back(std::move(copy));
-            } else if (const auto* rec = old_params->Find(pid)) {
-              local_bound.push_back(*rec);
-            }
+          } catch (const std::exception& e) {
+            bind_ok_local = 0;
+            bind_err = e.what();
+          }
+          // P0-C: Collective vote before entering workers.exchange so a rank-local BindNewPoint failure
+          // never deadlocks other workers waiting in exchange.
+          const int bind_ok_all =
+              (workers.size > 1)
+                  ? int(CPassiveComm::Allreduce(uint64_t(bind_ok_local), CPassiveComm::Op::MIN, workers.comm))
+                  : bind_ok_local;
+          if (!bind_ok_all) {
+            throw std::runtime_error(bind_err.empty() ? "Rank-local BindNewPoint failure during param_refresh."
+                                                      : bind_err);
           }
           std::vector<BoundaryPoint> all_bound;
           if (workers.size > 1) {
@@ -2566,26 +2583,63 @@ struct RemeshRun {
       const auto& cad = *cad_att->model;
       {
         const double t_cert0 = workers.seconds();
-        std::vector<std::array<Point, 3>> wall_tris;
-        std::vector<double> tri_tols;
-        wall_tris.reserve(wall.triangles.size());
-        tri_tols.reserve(wall.triangles.size());
+        // P0-D: Extract the final published non-planar, non-excluded physical surface triangles directly
+        // from `working` AFTER param_refresh (covers both BL and non-BL curved markers with final snapped coords).
         const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
                                                           : SU2_TYPE::GetValue(config.GetAdap_Hausd());
-        for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
-          const auto& t = wall.triangles[ti];
-          wall_tris.push_back({wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]]});
-          double tol_i = global_tol;
-          if (ti < wall.tri_spec.size() && wall.tri_spec[ti] < specs.size() && specs[wall.tri_spec[ti]].hausd > 0.0)
-            tol_i = specs[wall.tri_spec[ti]].hausd;
-          tri_tols.push_back(tol_i);
+        struct PublishedTriRec {
+          std::array<Point, 3> pts{};
+          double tol = 0.0;
+        };
+        std::vector<PublishedTriRec> loc_pub_tris;
+        static constexpr unsigned kFidx[4][3]{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
+        for (const auto& [cid, row] : working) {
+          const auto& v = row.cell.v;
+          for (unsigned f = 0; f < 4; ++f) {
+            if (!row.physical[f].present) continue;
+            const Id fid = row.physical[f].facet;
+            const int mk = preparation.pending->state.original->Get(fid).marker;
+            if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
+            unsigned a = kFidx[f][0], b = kFidx[f][1], c = kFidx[f][2];
+            if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
+            const double tol_i = active_marker_tolerance ? active_marker_tolerance->Marker(mk) : global_tol;
+            PublishedTriRec rec;
+            rec.pts = {v[a].p, v[b].p, v[c].p};
+            rec.tol = tol_i;
+            loc_pub_tris.push_back(rec);
+          }
+        }
+        std::vector<PublishedTriRec> all_pub_tris;
+#ifdef HAVE_MPI
+        if (workers.size > 1) {
+          const int loc_b = int(loc_pub_tris.size() * sizeof(PublishedTriRec));
+          std::vector<int> counts(size_t(workers.size), 0), displs(size_t(workers.size), 0);
+          MPI_Allgather(&loc_b, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
+          int tot_b = 0;
+          for (int r = 0; r < workers.size; ++r) { displs[size_t(r)] = tot_b; tot_b += counts[size_t(r)]; }
+          all_pub_tris.resize(size_t(tot_b) / sizeof(PublishedTriRec));
+          MPI_Allgatherv(loc_pub_tris.data(), loc_b, MPI_BYTE, all_pub_tris.data(), counts.data(), displs.data(),
+                         MPI_BYTE, workers.comm);
+        } else
+#endif
+        {
+          all_pub_tris.swap(loc_pub_tris);
+        }
+        std::vector<std::array<Point, 3>> wall_tris;
+        std::vector<double> tri_tols;
+        wall_tris.reserve(all_pub_tris.size());
+        tri_tols.reserve(all_pub_tris.size());
+        for (const auto& rec : all_pub_tris) {
+          wall_tris.push_back(rec.pts);
+          tri_tols.push_back(rec.tol);
         }
         std::set<int> active_cad_faces;
         std::map<int, double> face_tols;
         for (const auto& kv : cad_att->facet_to_cad_face) {
           if (kv.second < 0) continue;
-          active_cad_faces.insert(kv.second);
           const int mk = preparation.pending->state.original->Get(kv.first).marker;
+          if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
+          active_cad_faces.insert(kv.second);
           double ftol = global_tol;
           if (active_marker_tolerance) ftol = active_marker_tolerance->Marker(mk);
           auto it = face_tols.find(kv.second);

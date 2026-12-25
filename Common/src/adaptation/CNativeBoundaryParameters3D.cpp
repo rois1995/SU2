@@ -959,7 +959,8 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
             const auto pr_ref = cad_attachment->model->ProjectOnSpecificFace(ref_c, int(point.binding.feature),
                                                                              false, true);
             double sheet_sign = 0.0;
-            if (pr_ref.valid && std::hypot(pr_ref.normal.x, pr_ref.normal.y, pr_ref.normal.z) > 0.5) {
+            if (pr_ref.valid && pr_ref.in_trim &&
+                std::hypot(pr_ref.normal.x, pr_ref.normal.y, pr_ref.normal.z) > 0.5) {
               const double rdot = rn.x * pr_ref.normal.x + rn.y * pr_ref.normal.y + rn.z * pr_ref.normal.z;
               if (rdot > 0.0) sheet_sign = 1.0;
               else if (rdot < 0.0) sheet_sign = -1.0;

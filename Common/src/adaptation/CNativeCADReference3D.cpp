@@ -2347,12 +2347,14 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
                          (T[0].y + T[1].y + T[2].y) / 3.0,
                          (T[0].z + T[1].z + T[2].z) / 3.0};
     double tri_max = 0.0;
+    bool tri_has_valid = false;
     int tri_face = -1;
     uint8_t tri_ptype = 0;
     CADEntityAssociation tri_hint{};
     uint8_t ptype = 2;
     const auto pc = query_point_dist(centroid, tri_hint, tol_i, ptype);
     if (pc.valid) {
+      tri_has_valid = true;
       if (pc.face_id >= 0) {
         last_face_hint = pc.face_id;
         tri_face = pc.face_id;
@@ -2361,8 +2363,8 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       tri_max = std::max(tri_max, pc.distance);
       tri_ptype = ptype;
     } else {
+      // P0.4: Failed projection records Incomplete (failed_projections), never fabricates a VIOLATED max_search distance.
       ++loc_failed_proj;
-      tri_max = std::max(tri_max, max_search);
       tri_ptype = 2;
     }
     auto eval_weight = [&](const std::array<double, 3>& w) {
@@ -2372,6 +2374,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       uint8_t pt = 2;
       const auto pr = query_point_dist(q, tri_hint, tol_i, pt);
       if (pr.valid) {
+        tri_has_valid = true;
         if (pr.distance > tri_max) {
           tri_max = pr.distance;
           tri_ptype = pt;
@@ -2379,10 +2382,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         }
       } else {
         ++loc_failed_proj;
-        if (max_search >= tri_max) {
-          tri_max = max_search;
-          tri_ptype = 2;
-        }
+        if (!tri_has_valid) tri_ptype = 2;
       }
     };
     for (const auto& w : kW9) eval_weight(w);
@@ -2392,7 +2392,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     loc_m2s[i] = tri_max;
     loc_m2s_face[i] = tri_face;
     loc_m2s_ptype[i] = int(tri_ptype);
-    if (tri_max > tol_i) ++loc_m_exceed;
+    if (tri_has_valid && tri_max > tol_i) ++loc_m_exceed;
   }
   std::vector<double> glob_m2s(nt, 0.0);
   std::vector<int> glob_m2s_face(nt, -1);
@@ -2527,35 +2527,43 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     return std::sqrt(best_d2);
   };
 
-  // Sample every active trimmed CAD face with adaptive UV subdivision so ref_deflection stays small,
-  // tracking face coverage, OCCT exceptions, and subdivision depth exhaustion explicitly.
-  struct CADSampleRec {
-    Point p{};
-    double tol = 0.0;
-    double defl = 0.0;
-    int face_id = -1;
-  };
-  std::vector<CADSampleRec> cad_samples;
+  // P0.4: Adaptive UV domain-covering S -> M certification.
+  // Every non-OUT UV cell (plus domain boundaries / trim edges) is evaluated against dist_to_mesh.
+  // - A verified point distance d > face_tol proves a VIOLATED sample (loc_s_exceed).
+  // - A cell is certified covered ONLY when d + cell_rad + defl <= face_tol; otherwise it subdivides
+  //   up to kMaxSubdivDepth, and if still above face_tol at max depth it records loc_depth_exh (INCOMPLETE,
+  //   never a false PASSED and never a false VIOLATED).
+  std::vector<double> loc_s2m_dists;
+  std::vector<CADHausdorffCertificate::WorstSample> loc_worst_s2m;
   double loc_ref_defl = (ref_deflection > 0.0) ? ref_deflection : 0.0;
+  uint64_t loc_s_exceed = 0;
   uint64_t loc_expected_faces = 0;
   uint64_t loc_covered_faces = 0;
   uint64_t loc_occt_exc = 0;
   uint64_t loc_depth_exh = 0;
   constexpr int kBaseGridN = 16;
-  constexpr int kMaxSubdivDepth = 6;  // Up to 1024x1024 effective UV resolution on high-curvature cells.
+  constexpr int kMaxSubdivDepth = 6;  // Up to 1024x1024 effective UV resolution.
+  auto record_s2m_sample = [&](Point q, double face_tol, int fid) -> double {
+    const double d = dist_to_mesh(q);
+    loc_s2m_dists.push_back(d);
+    if (d > face_tol) ++loc_s_exceed;
+    loc_worst_s2m.push_back({d, face_tol, fid, q, 0});
+    return d;
+  };
   for (size_t fi = size_t(mpi_rank); fi < impl_->faces.size(); fi += size_t(mpi_size)) {
     if (active_cad_faces && !active_cad_faces->empty() && !active_cad_faces->count(int(fi))) continue;
     ++loc_expected_faces;
-    const size_t samples_before = cad_samples.size();
+    const size_t samples_before = loc_s2m_dists.size();
     const auto& rec = impl_->faces[fi];
     double face_tol = global_tol;
     if (face_tolerances) {
       const auto it = face_tolerances->find(int(fi));
       if (it != face_tolerances->end() && it->second > 0.0) face_tol = it->second;
     }
-    const double target_defl = std::max(0.5 * face_tol, 1e-4);
     const double du0 = (rec.umax - rec.umin) / double(kBaseGridN);
     const double dv0 = (rec.vmax - rec.vmin) / double(kBaseGridN);
+    const double eps_u = 1e-12 * std::max(1.0, std::abs(rec.umax - rec.umin));
+    const double eps_v = 1e-12 * std::max(1.0, std::abs(rec.vmax - rec.vmin));
     struct UVCell { double u0, v0, du, dv; int depth; };
     std::vector<UVCell> stack;
     stack.reserve(kBaseGridN * kBaseGridN * 2);
@@ -2569,35 +2577,54 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       const double vm = c.v0 + 0.5 * c.dv;
       try {
         const TopAbs_State center_st = rec.fclass->Perform(gp_Pnt2d(um, vm));
+        const TopAbs_State st00 = rec.fclass->Perform(gp_Pnt2d(c.u0, c.v0));
+        const TopAbs_State st10 = rec.fclass->Perform(gp_Pnt2d(c.u0 + c.du, c.v0));
+        const TopAbs_State st01 = rec.fclass->Perform(gp_Pnt2d(c.u0, c.v0 + c.dv));
+        const TopAbs_State st11 = rec.fclass->Perform(gp_Pnt2d(c.u0 + c.du, c.v0 + c.dv));
+        const bool any_corner_in =
+            (st00 != TopAbs_OUT) || (st10 != TopAbs_OUT) || (st01 != TopAbs_OUT) || (st11 != TopAbs_OUT);
         if (center_st == TopAbs_OUT) {
-          // Do not discard coarse cells solely on center classification: narrow trimmed strips can pass
-          // through cell corners while the center is OUT.
-          if (c.depth < 2) {
-            const bool any_corner_in =
-                (rec.fclass->Perform(gp_Pnt2d(c.u0, c.v0)) != TopAbs_OUT) ||
-                (rec.fclass->Perform(gp_Pnt2d(c.u0 + c.du, c.v0)) != TopAbs_OUT) ||
-                (rec.fclass->Perform(gp_Pnt2d(c.u0, c.v0 + c.dv)) != TopAbs_OUT) ||
-                (rec.fclass->Perform(gp_Pnt2d(c.u0 + c.du, c.v0 + c.dv)) != TopAbs_OUT);
-            if (any_corner_in || c.depth == 0) {
-              const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
-              stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
-              stack.push_back({c.u0 + hdu, c.v0, hdu, hdv, c.depth + 1});
-              stack.push_back({c.u0, c.v0 + hdv, hdu, hdv, c.depth + 1});
-              stack.push_back({c.u0 + hdu, c.v0 + hdv, hdu, hdv, c.depth + 1});
-            }
+          if (c.depth < 2 && (any_corner_in || c.depth == 0)) {
+            const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
+            stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
+            stack.push_back({c.u0 + hdu, c.v0, hdu, hdv, c.depth + 1});
+            stack.push_back({c.u0, c.v0 + hdv, hdu, hdv, c.depth + 1});
+            stack.push_back({c.u0 + hdu, c.v0 + hdv, hdu, hdv, c.depth + 1});
           }
           continue;
         }
         const gp_Pnt pm = rec.surface->Value(um, vm);
         const Point q{pm.X(), pm.Y(), pm.Z()};
-        const gp_Pnt c00 = rec.surface->Value(c.u0, c.v0);
-        const gp_Pnt c11 = rec.surface->Value(c.u0 + c.du, c.v0 + c.dv);
-        const gp_Pnt c10 = rec.surface->Value(c.u0 + c.du, c.v0);
-        const gp_Pnt c01 = rec.surface->Value(c.u0, c.v0 + c.dv);
-        const Point lin1{0.5 * (c00.X() + c11.X()), 0.5 * (c00.Y() + c11.Y()), 0.5 * (c00.Z() + c11.Z())};
-        const Point lin2{0.5 * (c10.X() + c01.X()), 0.5 * (c10.Y() + c01.Y()), 0.5 * (c10.Z() + c01.Z())};
+        const gp_Pnt gp00 = rec.surface->Value(c.u0, c.v0);
+        const gp_Pnt gp11 = rec.surface->Value(c.u0 + c.du, c.v0 + c.dv);
+        const gp_Pnt gp10 = rec.surface->Value(c.u0 + c.du, c.v0);
+        const gp_Pnt gp01 = rec.surface->Value(c.u0, c.v0 + c.dv);
+        const Point p00{gp00.X(), gp00.Y(), gp00.Z()};
+        const Point p11{gp11.X(), gp11.Y(), gp11.Z()};
+        const Point p10{gp10.X(), gp10.Y(), gp10.Z()};
+        const Point p01{gp01.X(), gp01.Y(), gp01.Z()};
+        const Point lin1{0.5 * (p00.x + p11.x), 0.5 * (p00.y + p11.y), 0.5 * (p00.z + p11.z)};
+        const Point lin2{0.5 * (p10.x + p01.x), 0.5 * (p10.y + p01.y), 0.5 * (p10.z + p01.z)};
         const double defl = std::max(Norm(Sub(q, lin1)), Norm(Sub(q, lin2)));
-        if (defl > target_defl) {
+        const double cell_rad = 0.5 * std::max(Norm(Sub(p11, p00)), Norm(Sub(p10, p01)));
+
+        // Evaluate center distance directly; also evaluate domain-boundary corners so trim/domain edges
+        // are never blind spots even on zero-curvature planar faces.
+        double d_center = record_s2m_sample(q, face_tol, int(fi));
+        const bool on_bdy = (c.u0 <= rec.umin + eps_u) || (c.u0 + c.du >= rec.umax - eps_u) ||
+                            (c.v0 <= rec.vmin + eps_v) || (c.v0 + c.dv >= rec.vmax - eps_v);
+        if (on_bdy || !any_corner_in) {
+          if (st00 != TopAbs_OUT) record_s2m_sample(p00, face_tol, int(fi));
+          if (st10 != TopAbs_OUT) record_s2m_sample(p10, face_tol, int(fi));
+          if (st01 != TopAbs_OUT) record_s2m_sample(p01, face_tol, int(fi));
+          if (st11 != TopAbs_OUT) record_s2m_sample(p11, face_tol, int(fi));
+        }
+
+        // Upper bound on distance over the whole UV cell: d_center + cell_rad + defl.
+        // If d_center > face_tol, violation is already proven; only subdivide further if d_center <= face_tol
+        // and the cell upper bound is not yet proven <= face_tol.
+        const double cell_upper = d_center + cell_rad + defl;
+        if (d_center <= face_tol && cell_upper > face_tol) {
           if (c.depth < kMaxSubdivDepth) {
             const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
             stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
@@ -2609,22 +2636,11 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
           ++loc_depth_exh;
         }
         loc_ref_defl = std::max(loc_ref_defl, defl);
-        cad_samples.push_back({q, face_tol, defl, int(fi)});
       } catch (const Standard_Failure&) {
         ++loc_occt_exc;
       }
     }
-    if (cad_samples.size() > samples_before) ++loc_covered_faces;
-  }
-  std::vector<double> loc_s2m_dists;
-  loc_s2m_dists.reserve(cad_samples.size());
-  std::vector<CADHausdorffCertificate::WorstSample> loc_worst_s2m;
-  uint64_t loc_s_exceed = 0;
-  for (const auto& s : cad_samples) {
-    const double d = dist_to_mesh(s.p);
-    loc_s2m_dists.push_back(d);
-    if (d + s.defl > s.tol) ++loc_s_exceed;
-    loc_worst_s2m.push_back({d, s.tol, s.face_id, s.p, 0});
+    if (loc_s2m_dists.size() > samples_before) ++loc_covered_faces;
   }
   std::sort(loc_worst_s2m.begin(), loc_worst_s2m.end(),
             [](const auto& a, const auto& b) { return a.dist > b.dist; });
@@ -2693,8 +2709,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   if (cert.mesh_exceeding_tol > 0 || cert.cad_exceeding_tol > 0) {
     cert.verdict = CADHausdorffCertificate::Verdict::Violated;
   } else if (cert.occt_exceptions > 0 || cert.failed_projections > 0 ||
-             cert.covered_cad_faces < cert.expected_cad_faces ||
-             (cert.depth_exhausted_cells > 0 && cert.ref_deflection > 0.5 * global_tol)) {
+             cert.covered_cad_faces < cert.expected_cad_faces || cert.depth_exhausted_cells > 0) {
     cert.verdict = CADHausdorffCertificate::Verdict::Incomplete;
   } else {
     cert.verdict = CADHausdorffCertificate::Verdict::Passed;
@@ -2721,9 +2736,9 @@ std::shared_ptr<const PlanarReference> AttachCADToExistingReference(
     const auto pr = cad->ProjectToFace(c, -1, nullptr, max_search, /*require_in_trim=*/true);
     if (pr.valid && pr.face_id >= 0) attachment->facet_to_cad_face[f.id] = pr.face_id;
   }
-  const double diag = (cad->Diagonal() > 0.0) ? cad->Diagonal() : 1.0;
-  const double vtx_tol = std::max(1e-5 * diag, 1e-4);
-  const double edge_tol = std::max(5e-5 * diag, 2e-4);
+  // P1.2: Use the same tight physical radii as PromoteCADReference (never scaled by farfield/CAD diagonal).
+  const double vtx_tol = 1e-3;
+  const double edge_tol = 5e-2;
   for (const auto& row : reference->Parameters()->Records()) {
     const auto& bp = row.second.point;
     CADEntityAssociation a;

@@ -87,10 +87,50 @@ bool TriangleIntersectsTet(const std::array<Point, 3>& tri, const std::array<Poi
   return true;
 }
 
+// P0.2: Exact improper intersection test between triangle tri and tetrahedron tet that excludes ONLY
+// topologically allowed shared-vertex / shared-edge / shared-face contact, never discarding a triangle
+// that shares a vertex with tet while penetrating its interior.
+bool TriangleImproperlyIntersectsTet(const std::array<Point, 3>& tri, const std::array<Point, 4>& tet) {
+  auto same_pt = [](Point a, Point b) -> bool {
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 1e-11;
+  };
+  auto lerp = [](Point a, Point b, double t) -> Point {
+    return {a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)};
+  };
+  std::array<bool, 3> shared{false, false, false};
+  int n_shared = 0;
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      if (same_pt(tri[i], tet[j])) {
+        shared[i] = true;
+        ++n_shared;
+        break;
+      }
+    }
+  }
+  if (n_shared == 0) return TriangleIntersectsTet(tri, tet);
+  if (n_shared == 3) return false;  // Identical face: allowed boundary contact.
+  constexpr double kShrink = 1e-9;
+  if (n_shared == 1) {
+    int s = shared[0] ? 0 : (shared[1] ? 1 : 2);
+    const Point p0 = tri[s], p1 = tri[(s + 1) % 3], p2 = tri[(s + 2) % 3];
+    const Point q1 = lerp(p0, p1, kShrink);
+    const Point q2 = lerp(p0, p2, kShrink);
+    return TriangleIntersectsTet({q1, p1, p2}, tet) || TriangleIntersectsTet({q1, p2, q2}, tet);
+  }
+  // n_shared == 2: shrink the two shared vertices slightly toward the unshared vertex.
+  int u = !shared[0] ? 0 : (!shared[1] ? 1 : 2);
+  const Point pu = tri[u], pa = tri[(u + 1) % 3], pb = tri[(u + 2) % 3];
+  const Point qa = lerp(pa, pu, kShrink);
+  const Point qb = lerp(pb, pu, kShrink);
+  return TriangleIntersectsTet({qa, qb, pu}, tet);
+}
+
 // P0.2: Lazy spatial hash index over the replicated PlanarReference facets (covers remote-rank walls).
 struct RefFacetGridCache {
   const SU2Native3D::PlanarReference* ref_ptr = nullptr;
   size_t facet_count = 0;
+  Id first_id = 0, last_id = 0;
   double xmin = 0, ymin = 0, zmin = 0, inv_h = 1.0;
   struct Entry {
     Id id = 0;
@@ -98,6 +138,7 @@ struct RefFacetGridCache {
     std::array<double, 6> box{};
   };
   std::vector<Entry> entries;
+  std::vector<uint32_t> large_entries;
   std::map<uint64_t, std::vector<uint32_t>> cells;
 
   static uint64_t CellKey(int ix, int iy, int iz) {
@@ -107,13 +148,20 @@ struct RefFacetGridCache {
 
   void EnsureBuilt(const SU2Native3D::PlanarReference& ref) {
     const auto& facets = ref.Facets();
-    if (ref_ptr == &ref && facet_count == facets.size()) return;
+    const Id fid0 = facets.empty() ? 0 : facets.begin()->first;
+    const Id fid1 = facets.empty() ? 0 : facets.rbegin()->first;
+    if (ref_ptr == &ref && facet_count == facets.size() && first_id == fid0 && last_id == fid1) return;
     ref_ptr = &ref;
     facet_count = facets.size();
+    first_id = fid0;
+    last_id = fid1;
     entries.clear();
+    large_entries.clear();
     cells.clear();
     if (facets.empty()) return;
     entries.reserve(facets.size());
+    std::vector<double> spans;
+    spans.reserve(facets.size());
     xmin = ymin = zmin = std::numeric_limits<double>::infinity();
     double xmax = -std::numeric_limits<double>::infinity();
     double ymax = -std::numeric_limits<double>::infinity();
@@ -126,6 +174,7 @@ struct RefFacetGridCache {
       e.box = {std::min({e.v[0].x, e.v[1].x, e.v[2].x}), std::min({e.v[0].y, e.v[1].y, e.v[2].y}),
                std::min({e.v[0].z, e.v[1].z, e.v[2].z}), std::max({e.v[0].x, e.v[1].x, e.v[2].x}),
                std::max({e.v[0].y, e.v[1].y, e.v[2].y}), std::max({e.v[0].z, e.v[1].z, e.v[2].z})};
+      spans.push_back(std::hypot(e.box[3] - e.box[0], e.box[4] - e.box[1], e.box[5] - e.box[2]));
       xmin = std::min(xmin, e.box[0]);
       ymin = std::min(ymin, e.box[1]);
       zmin = std::min(zmin, e.box[2]);
@@ -135,7 +184,9 @@ struct RefFacetGridCache {
       entries.push_back(e);
     }
     const double diag = std::max(std::hypot(xmax - xmin, ymax - ymin, zmax - zmin), 1.0);
-    const double cell_h = std::max(diag / 48.0, 1e-3);
+    std::nth_element(spans.begin(), spans.begin() + spans.size() / 2, spans.end());
+    const double med_span = spans[spans.size() / 2];
+    const double cell_h = std::max(std::min(diag / 48.0, std::max(4.0 * med_span, 1e-2)), 1e-3);
     inv_h = 1.0 / cell_h;
     for (size_t i = 0; i < entries.size(); ++i) {
       const auto& b = entries[i].box;
@@ -145,6 +196,11 @@ struct RefFacetGridCache {
       const int y1 = int(std::floor((b[4] - ymin) * inv_h));
       const int z0 = int(std::floor((b[2] - zmin) * inv_h));
       const int z1 = int(std::floor((b[5] - zmin) * inv_h));
+      const int64_t ncells = int64_t(x1 - x0 + 1) * int64_t(y1 - y0 + 1) * int64_t(z1 - z0 + 1);
+      if (ncells > 512) {
+        large_entries.push_back(uint32_t(i));
+        continue;
+      }
       for (int ix = x0; ix <= x1; ++ix)
         for (int iy = y0; iy <= y1; ++iy)
           for (int iz = z0; iz <= z1; ++iz) cells[CellKey(ix, iy, iz)].push_back(uint32_t(i));
@@ -155,13 +211,17 @@ struct RefFacetGridCache {
                                  const std::array<double, 6>& box, const std::array<SurfaceFace, 2>& old_faces) {
     EnsureBuilt(ref);
     if (entries.empty()) return false;
-    auto shares_base_vertex = [&](const std::array<Point, 3>& tri) -> bool {
-      for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j)
-          if (std::hypot(tri[i].x - swept_tet[j].x, tri[i].y - swept_tet[j].y, tri[i].z - swept_tet[j].z) <= 1e-11)
-            return true;
-      return false;
+    auto check_idx = [&](uint32_t idx) -> bool {
+      const auto& e = entries[idx];
+      if (e.id == old_faces[0].facet || e.id == old_faces[1].facet) return false;
+      if (e.box[0] > box[3] || box[0] > e.box[3] || e.box[1] > box[4] || box[1] > e.box[4] ||
+          e.box[2] > box[5] || box[2] > e.box[5])
+        return false;
+      return TriangleImproperlyIntersectsTet(e.v, swept_tet);
     };
+    for (uint32_t idx : large_entries) {
+      if (check_idx(idx)) return true;
+    }
     const int x0 = int(std::floor((box[0] - xmin) * inv_h));
     const int x1 = int(std::floor((box[3] - xmin) * inv_h));
     const int y0 = int(std::floor((box[1] - ymin) * inv_h));
@@ -176,13 +236,7 @@ struct RefFacetGridCache {
           if (it == cells.end()) continue;
           for (uint32_t idx : it->second) {
             if (!visited.insert(idx).second) continue;
-            const auto& e = entries[idx];
-            if (e.id == old_faces[0].facet || e.id == old_faces[1].facet) continue;
-            if (e.box[0] > box[3] || box[0] > e.box[3] || e.box[1] > box[4] || box[1] > e.box[4] ||
-                e.box[2] > box[5] || box[2] > e.box[5])
-              continue;
-            if (shares_base_vertex(e.v)) continue;
-            if (TriangleIntersectsTet(e.v, swept_tet)) return true;
+            if (check_idx(idx)) return true;
           }
         }
     return false;
