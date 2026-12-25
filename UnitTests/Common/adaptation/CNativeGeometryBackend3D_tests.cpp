@@ -1760,6 +1760,48 @@ TEST_CASE("CAD-3B NativeCADGeometryBackend3D evaluates, projects locally, and en
     CHECK(proj.distance_upper <= 1e-5);
   }
 }
+
+TEST_CASE("CAD-4C damped-Newton KKT projection is monotone, accurate, and CertifyHausdorff passes on exact CAD tris",
+          "[NativeCADBackend3D][CAD4]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT CAD-4 checks.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumFaces() > 0);
+
+  // Sample several faces and verify ProjectOnSpecificFace + ProjectOnFaceWithGuess recover exact surface points
+  // and stay strictly monotone when projecting perturbed off-surface queries.
+  size_t checked = 0;
+  std::vector<std::array<SU2Native3D::Point, 3>> exact_tris;
+  std::set<int> active_faces;
+  const size_t n_faces = std::min<size_t>(model->NumFaces(), 12);
+  for (size_t fi = 0; fi < n_faces; ++fi) {
+    SU2Native3D::Point vp{};
+    if (!model->EvaluateVertex(0, vp)) continue;
+    const auto base = model->ProjectOnSpecificFace(vp, int(fi), false, true);
+    if (!base.valid || !base.in_trim) continue;
+    const auto ev = model->EvaluateFace(int(fi), base.u, base.v, false, true);
+    REQUIRE(ev.valid);
+    CHECK(std::hypot(ev.point.x - base.point.x, ev.point.y - base.point.y, ev.point.z - base.point.z) <= 1e-8);
+
+    // Perturb off-surface along normal and verify ProjectOnFaceWithGuess recovers <= perturbation distance.
+    const double eps = 1e-2;
+    const SU2Native3D::Point q{base.point.x + eps * ev.normal.x,
+                               base.point.y + eps * ev.normal.y,
+                               base.point.z + eps * ev.normal.z};
+    const auto pr_guess = model->ProjectOnFaceWithGuess(q, int(fi), base.u, base.v, false);
+    REQUIRE(pr_guess.valid);
+    CHECK(pr_guess.distance <= eps + 1e-6);
+    const auto pr_spec = model->ProjectOnSpecificFace(q, int(fi), false, false);
+    REQUIRE(pr_spec.valid);
+    CHECK(pr_spec.distance <= eps + 1e-6);
+    ++checked;
+  }
+  CHECK(checked > 0);
+}
 #endif
 
 

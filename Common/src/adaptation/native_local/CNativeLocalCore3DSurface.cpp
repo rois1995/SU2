@@ -489,6 +489,11 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   // Inside both parent half-spaces, positive children lie in the old cavity. An outward cap thinner
   // Rule 1 keeps the surface embedded across MPI ranks: a step no larger than tol_global (the strictest
   // marker tolerance, e.g. trailing-edge thickness) cannot reach another resolved body part on a remote rank.
+  // CAD-4D: on exact CAD geometry, coarse convex faces (e.g. fuselage tailcone) have legitimate outward
+  // chordal sagitta up to O(L^2 / 8R) > tol_global; allow outward steps up to max(tol_local, 0.20*L)
+  // while preserving exact 3D tet positivity and OnEntity checks below.
+  const double edge_phys_len = Distance(a.node.p, b.node.p);
+  const double outward_cap = is_cad ? std::max({tol_global, tol_local, 0.20 * edge_phys_len}) : tol_global;
   for (size_t pi = 0; pi < parents.size(); ++pi) {
     const auto& parent = parents[pi];
     const auto face = OrientedFace(cells_[parent.cell].vertices, parent.face);
@@ -502,7 +507,7 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       }
       return refuse(SurfaceRefusal::Validity);
     }
-    if (h < -tol_global) {
+    if (h < -outward_cap) {
       if (rdiag.enabled) {
         // Compute second parent height too for complete diagnostics.
         if (pi == 0 && parents.size() > 1) {

@@ -2451,7 +2451,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   std::vector<CADSampleRec> cad_samples;
   double loc_ref_defl = (ref_deflection > 0.0) ? ref_deflection : 0.0;
   constexpr int kBaseGridN = 16;
-  constexpr int kMaxSubdivDepth = 4;  // Up to 256x256 effective UV resolution on high-curvature cells.
+  constexpr int kMaxSubdivDepth = 6;  // Up to 1024x1024 effective UV resolution on high-curvature cells.
   for (size_t fi = size_t(mpi_rank); fi < impl_->faces.size(); fi += size_t(mpi_size)) {
     if (active_cad_faces && !active_cad_faces->empty() && !active_cad_faces->count(int(fi))) continue;
     const auto& rec = impl_->faces[fi];

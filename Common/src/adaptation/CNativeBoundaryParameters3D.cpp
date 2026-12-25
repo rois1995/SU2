@@ -778,14 +778,14 @@ namespace {
 bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& geometry,
                        const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& cad_att,
                        const SU2NativeGeometry::SurfaceBinding& b, Point p,
-                       bool allow_deferred_cad = false) {
+                       bool allow_deferred_cad = false, double geom_tol = 0.0) {
   if (!SU2NativeGeometry::IsCADBinding(b)) return geometry->Admissible(b, p);
   if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
       !std::isfinite(b.u) || !std::isfinite(b.v) || b.dimension > 2)
     return false;
   if (!cad_att || !cad_att->model) return allow_deferred_cad;
   const auto& cad = *cad_att->model;
-  const double tol = std::max(1e-6, 1e-8 * cad.Diagonal());
+  const double tol = std::max({1e-6, 1e-8 * cad.Diagonal(), geom_tol});
   Point eval{};
   if (b.dimension == 0) {
     if (!cad.EvaluateVertex(int(b.feature), eval)) return false;
@@ -832,7 +832,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
   std::map<Id,SU2NativeGeometry::SurfaceBinding> bindings;std::map<Id,Point> actual;
   for(const auto& row:points) {
     const auto& p=row.second;
-    if(row.first!=p.node.id || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p,cad_attachment==nullptr))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
+    if(row.first!=p.node.id || !BindingAdmissible(geometry,cad_attachment,p.binding,p.node.p,cad_attachment==nullptr,tolerance))throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
     if(!coordinates.emplace(PointKey(p.node.p),p.node.id).second || !supports.emplace(BindingKey(p),p.node.id).second)
       throw std::invalid_argument("Boundary parameter coordinates/support are not unique.");
     records.emplace(row.first,Entry{p,0});bindings.emplace(row.first,p.binding);actual.emplace(row.first,p.node.p);
@@ -927,7 +927,7 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   if(SurfaceOrientationSign(actual,actual,nullptr)<=0){log_cad2_fail("surface_orientation_nonpositive",-1,0,0,0);return false;}
   for(unsigned k=0;k<3;++k) {
     const auto& point=points[k];
-    if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p,cad_attachment==nullptr)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p,cad_attachment==nullptr,geometry_tolerance)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
     if (SU2NativeGeometry::IsCADBinding(point.binding)) {
       // CAD-3B: persistent CAD vertex on a CAD face/edge/vertex. Verify orientation consistency with the
       // reference facet normal (triangle must not be inverted relative to the CAD sheet).
