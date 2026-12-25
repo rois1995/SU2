@@ -707,8 +707,11 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       if (!(diag_h[pi] < -tol_global)) continue;
       const auto face = OrientedFace(cells_[parents[pi].cell].vertices, parents[pi].face);
       const Node n0 = points_[face[0]].node;
-      const Node n1 = points_[face[2]].node;  // swapped to orient outward swept tet positively
-      const Node n2 = points_[face[1]].node;
+      Node n1 = points_[face[1]].node;
+      Node n2 = points_[face[2]].node;
+      const double orient_sc = SU2Native3D::Orientation(n0.p, n1.p, n2.p, point.node.p);
+      if (orient_sc == 0.0 || !std::isfinite(orient_sc)) continue;
+      if (orient_sc < 0.0) std::swap(n1, n2);
       swept_tets.push_back({n0.p, n1.p, n2.p, point.node.p});
       SU2Native3D::Cell sc{};
       sc.v = {n0, n1, n2, point.node};
