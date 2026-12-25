@@ -2484,13 +2484,15 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         for (int iz = z0; iz <= z1; ++iz) grid[cell_key(ix, iy, iz)].push_back(uint32_t(i));
   }
 
-  // Exact point-to-mesh distance: ring expansion terminates ONLY when best_d2 <= exact lower bound to
-  // all unvisited cells outside the expanded ring; otherwise falls back to AABB-pruned exhaustive scan.
-  auto dist_to_mesh = [&](Point q) -> double {
+  // Exact point-to-mesh distance (and nearest triangle index): ring expansion terminates ONLY when
+  // best_d2 <= exact lower bound to all unvisited cells outside the expanded ring; otherwise falls back
+  // to AABB-pruned exhaustive scan.
+  auto dist_to_mesh = [&](Point q, int* nearest_tri_out = nullptr) -> double {
     const int cx = int(std::floor((q.x - mesh_box.xmin) * inv_h));
     const int cy = int(std::floor((q.y - mesh_box.ymin) * inv_h));
     const int cz = int(std::floor((q.z - mesh_box.zmin) * inv_h));
     double best_d2 = std::numeric_limits<double>::infinity();
+    int best_ti = -1;
     bool certified_exact = false;
     for (int ring = 0; ring <= 3; ++ring) {
       for (int dx = -ring; dx <= ring; ++dx)
@@ -2502,7 +2504,10 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
             for (uint32_t ti : it->second) {
               if (tri_boxes[ti].MinDistSq(q) >= best_d2) continue;
               const double d2 = PointToTriangleDistSq(q, mesh_tris[ti][0], mesh_tris[ti][1], mesh_tris[ti][2]);
-              if (d2 < best_d2) best_d2 = d2;
+              if (d2 < best_d2) {
+                best_d2 = d2;
+                best_ti = int(ti);
+              }
             }
           }
       const double dx_lo = q.x - (mesh_box.xmin + double(cx - ring) * cell_h);
@@ -2521,18 +2526,26 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       for (size_t ti = 0; ti < nt; ++ti) {
         if (tri_boxes[ti].MinDistSq(q) >= best_d2) continue;
         const double d2 = PointToTriangleDistSq(q, mesh_tris[ti][0], mesh_tris[ti][1], mesh_tris[ti][2]);
-        if (d2 < best_d2) best_d2 = d2;
+        if (d2 < best_d2) {
+          best_d2 = d2;
+          best_ti = int(ti);
+        }
       }
     }
+    if (nearest_tri_out) *nearest_tri_out = best_ti;
     return std::sqrt(best_d2);
   };
 
   // P0.4: Adaptive UV domain-covering S -> M certification.
   // Every non-OUT UV cell (plus domain boundaries / trim edges) is evaluated against dist_to_mesh.
   // - A verified point distance d > face_tol proves a VIOLATED sample (loc_s_exceed).
-  // - A cell is certified covered ONLY when d + cell_rad + defl <= face_tol; otherwise it subdivides
-  //   up to kMaxSubdivDepth, and if still above face_tol at max depth it records loc_depth_exh (INCOMPLETE,
-  //   never a false PASSED and never a false VIOLATED).
+  // - A cell is certified covered without subdivision whenever:
+  //   (a) Convex-triangle certificate: for each of the two UV sub-triangles (p00,p10,p11) and (p00,p11,p01),
+  //       there exists a single mesh triangle T whose max distance to the 3 corners + defl <= face_tol
+  //       (scale-invariant: certifies large exact planar/low-curvature faces at depth 0 without false INCOMPLETE); OR
+  //   (b) Ball bound: d_center + cell_rad + defl <= face_tol.
+  // - Otherwise it subdivides up to kMaxSubdivDepth, and if still uncertified at max depth it records
+  //   loc_depth_exh (INCOMPLETE, never a false PASSED and never a false VIOLATED).
   std::vector<double> loc_s2m_dists;
   std::vector<CADHausdorffCertificate::WorstSample> loc_worst_s2m;
   double loc_ref_defl = (ref_deflection > 0.0) ? ref_deflection : 0.0;
@@ -2543,12 +2556,20 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   uint64_t loc_depth_exh = 0;
   constexpr int kBaseGridN = 16;
   constexpr int kMaxSubdivDepth = 6;  // Up to 1024x1024 effective UV resolution.
-  auto record_s2m_sample = [&](Point q, double face_tol, int fid) -> double {
-    const double d = dist_to_mesh(q);
+  auto record_s2m_sample = [&](Point q, double face_tol, int fid, int* nearest_tri_out = nullptr) -> double {
+    const double d = dist_to_mesh(q, nearest_tri_out);
     loc_s2m_dists.push_back(d);
     if (d > face_tol) ++loc_s_exceed;
     loc_worst_s2m.push_back({d, face_tol, fid, q, 0});
     return d;
+  };
+  auto tri_covers_3pts = [&](int ti, Point a, Point b, Point c, double max_d) -> bool {
+    if (ti < 0 || size_t(ti) >= nt || max_d < 0.0) return false;
+    const double max_d2 = max_d * max_d;
+    const auto& T = mesh_tris[size_t(ti)];
+    return PointToTriangleDistSq(a, T[0], T[1], T[2]) <= max_d2 &&
+           PointToTriangleDistSq(b, T[0], T[1], T[2]) <= max_d2 &&
+           PointToTriangleDistSq(c, T[0], T[1], T[2]) <= max_d2;
   };
   for (size_t fi = size_t(mpi_rank); fi < impl_->faces.size(); fi += size_t(mpi_size)) {
     if (active_cad_faces && !active_cad_faces->empty() && !active_cad_faces->count(int(fi))) continue;
@@ -2608,23 +2629,51 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         const double defl = std::max(Norm(Sub(q, lin1)), Norm(Sub(q, lin2)));
         const double cell_rad = 0.5 * std::max(Norm(Sub(p11, p00)), Norm(Sub(p10, p01)));
 
-        // Evaluate center distance directly; also evaluate domain-boundary corners so trim/domain edges
-        // are never blind spots even on zero-curvature planar faces.
-        double d_center = record_s2m_sample(q, face_tol, int(fi));
+        int tri_c = -1, tri00 = -1, tri10 = -1, tri01 = -1, tri11 = -1;
+        double d_center = record_s2m_sample(q, face_tol, int(fi), &tri_c);
         const bool on_bdy = (c.u0 <= rec.umin + eps_u) || (c.u0 + c.du >= rec.umax - eps_u) ||
                             (c.v0 <= rec.vmin + eps_v) || (c.v0 + c.dv >= rec.vmax - eps_v);
-        if (on_bdy || !any_corner_in) {
-          if (st00 != TopAbs_OUT) record_s2m_sample(p00, face_tol, int(fi));
-          if (st10 != TopAbs_OUT) record_s2m_sample(p10, face_tol, int(fi));
-          if (st01 != TopAbs_OUT) record_s2m_sample(p01, face_tol, int(fi));
-          if (st11 != TopAbs_OUT) record_s2m_sample(p11, face_tol, int(fi));
+        bool any_corner_violated = false;
+        auto eval_corner = [&](TopAbs_State st, Point pc, int& tri_out) {
+          if (st == TopAbs_OUT) return;
+          double dc = on_bdy ? record_s2m_sample(pc, face_tol, int(fi), &tri_out) : dist_to_mesh(pc, &tri_out);
+          if (dc > face_tol) {
+            any_corner_violated = true;
+            if (!on_bdy) {
+              loc_s2m_dists.push_back(dc);
+              ++loc_s_exceed;
+              loc_worst_s2m.push_back({dc, face_tol, int(fi), pc, 0});
+            }
+          }
+        };
+        eval_corner(st00, p00, tri00);
+        eval_corner(st10, p10, tri10);
+        eval_corner(st01, p01, tri01);
+        eval_corner(st11, p11, tri11);
+
+        // If a violation is already proven in this cell, no need to subdivide just to prove coverage.
+        if (d_center > face_tol || any_corner_violated) {
+          loc_ref_defl = std::max(loc_ref_defl, defl);
+          continue;
         }
 
-        // Upper bound on distance over the whole UV cell: d_center + cell_rad + defl.
-        // If d_center > face_tol, violation is already proven; only subdivide further if d_center <= face_tol
-        // and the cell upper bound is not yet proven <= face_tol.
-        const double cell_upper = d_center + cell_rad + defl;
-        if (d_center <= face_tol && cell_upper > face_tol) {
+        // Certificate (a): scale-invariant convex-triangle coverage of the two UV sub-triangles
+        // (p00, p10, p11) and (p00, p11, p01), or (p00, p10, p01) and (p10, p11, p01).
+        bool cell_certified = (d_center + cell_rad + defl <= face_tol);
+        if (!cell_certified && defl <= face_tol) {
+          const double rem = face_tol - defl;
+          const std::array<int, 5> cands{tri_c, tri00, tri10, tri01, tri11};
+          auto any_covers = [&](Point a, Point b, Point cc) -> bool {
+            for (int ti : cands)
+              if (tri_covers_3pts(ti, a, b, cc, rem)) return true;
+            return false;
+          };
+          const bool diag1_ok = any_covers(p00, p10, p11) && any_covers(p00, p11, p01);
+          const bool diag2_ok = !diag1_ok && any_covers(p00, p10, p01) && any_covers(p10, p11, p01);
+          if (diag1_ok || diag2_ok) cell_certified = true;
+        }
+
+        if (!cell_certified) {
           if (c.depth < kMaxSubdivDepth) {
             const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
             stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
