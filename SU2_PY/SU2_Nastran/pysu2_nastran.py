@@ -445,6 +445,23 @@ class Solver:
                 else:
                     raise Exception("{} is an invalid option !".format(this_param))
 
+    def __readContinuation(self, meshfile):
+        """
+        This method returns the next continuation line of a bulk data entry.
+        Its first field, at column 30, starts with "+". Other lines, e.g. the
+        page headers that Nastran writes between the lines of a long entry,
+        are skipped. The search stops at the next entry, whose line starts
+        with its number, e.g. "191305-".
+        """
+
+        for line in iter(meshfile.readline, ""):
+            if line[30:31] == "+":
+                return line.strip("\r\n")
+            count = line[:30].strip()
+            if count.endswith("-") and count[:-1].isdigit():
+                break
+        raise Exception("Continuation line not found in " + self.Mesh_file)
+
     def __readNastranMesh(self):
         """
         This method reads the nastran 3D mesh.
@@ -521,8 +538,7 @@ class Solver:
                     BZ = nastran_float(line[64:72])
                     z_direction = np.array([BX - AX, BY - AY, BZ - AZ])
                     z_direction = z_direction / linalg.norm(z_direction)
-                    line = meshfile.readline()
-                    line = line.strip("\r\n")
+                    line = self.__readContinuation(meshfile)
                     line = line[30:]
                     CX = nastran_float(line[8:16])
                     CY = nastran_float(line[16:24])
@@ -548,8 +564,7 @@ class Solver:
                     self.markers[markerTag] = []
                     while existValue:
                         if line[0] == "+":
-                            line = meshfile.readline()
-                            line = line.strip("\r\n")
+                            line = self.__readContinuation(meshfile)
                             line = line[37:]
                             line = line.split()
                         ID = int(line.pop(0))

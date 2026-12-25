@@ -24,6 +24,7 @@
 # You should have received a copy of the GNU Lesser General Public
 # License along with SU2. If not, see <http://www.gnu.org/licenses/>.
 
+import io
 import os
 import sys
 import tempfile
@@ -73,6 +74,23 @@ def card(fields, style, prefix=30):
     return " " * prefix + line.rstrip() + "\n"
 
 
+# Lines that Nastran writes at the start of a new page, also between the lines
+# of a long entry.
+PAGE_HEADER = [
+    "1    MODES ANALYSIS SET"
+    + " " * 47
+    + "NOVEMBER  15, 2022  MSC Nastran   PAGE  4257\n",
+    # The title of the page may be blank.
+    "1" + " " * 70 + "NOVEMBER  15, 2022  MSC Nastran   PAGE  4257\n",
+    " " * 132 + "\n",
+    "0" + " " * 131 + "\n",
+    " " * 50 + "S O R T E D   B U L K   D A T A   E C H O\n",
+    " " * 17 + "ENTRY\n",
+    " " * 17
+    + "COUNT        .   1  ..   2  ..   3  ..   4  ..   5  ..   6  ..   7  .\n",
+]
+
+
 class TestNastranFloat(unittest.TestCase):
     def test_spellings_of_seven(self):
         for value in SEVEN:
@@ -108,19 +126,22 @@ class TestReadNastranMesh(unittest.TestCase):
     The parsed geometry must not depend on how the fields were written.
     """
 
-    def mesh(self, style, omit_optional_fields=False):
+    def mesh(self, style, omit_optional_fields=False, page_header=()):
         cd = [] if omit_optional_fields else ["0"]
         lines = [
             card(
                 ["CORD2R", "1", "0", "-1.5", "-2.5", "-3.5", "-1.5", "-2.5", "-0.5"],
                 style,
             ),
+            *page_header,
             card(["+", "0.5", "-2.5", "-3.5"], style),
             card(["GRID", "1", "0", "-1.25", "-2.5", "3.75"] + cd, style),
             # A blank CP field means the basic coordinate system.
             card(["GRID", "2", "", "-1.5-2", "2.5-2", "-3.5+1"] + cd, style),
             card(["GRID", "3", "1", "1.0", "2.0", "-3.0"] + cd, style),
-            card(["SET1", "1", "1", "2", "3"], style),
+            card(["SET1", "1", "1", "2", "+"], style),
+            *page_header,
+            card(["+", "3"], style),
         ]
         handle, path = tempfile.mkstemp(suffix=".f06")
         with os.fdopen(handle, "w") as mesh_file:
@@ -128,9 +149,9 @@ class TestReadNastranMesh(unittest.TestCase):
         self.addCleanup(os.remove, path)
         return path
 
-    def read(self, style, omit_optional_fields=False):
+    def read(self, style, omit_optional_fields=False, page_header=()):
         solver = Solver.__new__(Solver)
-        solver.Mesh_file = self.mesh(style, omit_optional_fields)
+        solver.Mesh_file = self.mesh(style, omit_optional_fields, page_header)
         solver.FSI_marker = "1"
         solver.node = []
         solver.markers = {}
@@ -178,6 +199,29 @@ class TestReadNastranMesh(unittest.TestCase):
             self.assertEqual(system.GetCID(), 1)
             np.testing.assert_allclose(system.GetOrigin().ravel(), [-1.5, -2.5, -3.5])
             np.testing.assert_allclose(system.GetRotMatrix(), np.eye(3), atol=1e-12)
+
+    def test_page_header_inside_an_entry_is_skipped(self):
+        for style in ("left", "right", "centre"):
+            reference = self.read(style)
+            solver = self.read(style, page_header=PAGE_HEADER)
+            self.assertEqual(reference.markers["1"], [0, 1, 2])
+            self.assertEqual(solver.markers["1"], [0, 1, 2])
+            np.testing.assert_allclose(
+                self.coordinates(solver), self.coordinates(reference)
+            )
+
+    def test_missing_continuation_is_an_error(self):
+        solver = Solver.__new__(Solver)
+        solver.Mesh_file = "modal.f06"
+        with self.assertRaisesRegex(Exception, "Continuation line not found"):
+            solver._Solver__readContinuation(io.StringIO("".join(PAGE_HEADER)))
+        # The continuation of the next entry must not be used.
+        lines = [
+            "191306-".rjust(22).ljust(30) + "SET1    2       4       +\n",
+            "191307-".rjust(22).ljust(30) + "+       5\n",
+        ]
+        with self.assertRaisesRegex(Exception, "Continuation line not found"):
+            solver._Solver__readContinuation(io.StringIO("".join(lines)))
 
 
 if __name__ == "__main__":
