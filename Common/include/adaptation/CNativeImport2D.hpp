@@ -15,6 +15,10 @@
 #include <iomanip>
 #include <sstream>
 
+namespace SU2NativeCAD2D {
+class CADReference2D;
+}
+
 namespace SU2NativeBoundary2D {
 
 using FaceCoordinates = std::array<double, 4>;
@@ -24,6 +28,7 @@ inline FaceCoordinates CoordinateKey(Point a, Point b) {
 }
 struct ReferenceState {
   std::shared_ptr<const PolylineReference> original;
+  std::shared_ptr<const SU2NativeCAD2D::CADReference2D> cad;
   std::vector<std::string> marker_names;
   std::map<FaceCoordinates, int> accepted_edges;
   double first_height_tol = 0;  // ADAP_BL_FIRST_HEIGHT_TOL the reference was accepted under; 0 = legacy, unrecorded.

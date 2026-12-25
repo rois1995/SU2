@@ -7,6 +7,7 @@
  */
 
 #include "../../include/adaptation/CNativeRemesher.hpp"
+#include "../../include/adaptation/CNativeCADReference2D.hpp"
 #include "../../include/adaptation/CNativeEngine2D.hpp"
 #include "../../include/adaptation/CNativePartition2D.hpp"
 #include "../../include/adaptation/CNativeReferenceIO.hpp"
@@ -242,7 +243,8 @@ void WriteRejectedCandidate(const CConfig& config, const CReaderSlices& slices, 
   }
   text.str(""); text.clear();
   std::vector<RejectedLocation> locations;
-  const auto policy = reference.original->Policy({});
+  const auto policy = reference.cad ? reference.cad->Policy(*reference.original, {})
+                                    : reference.original->Policy({});
   for (const auto& entry : owned) {
     const auto& c = entry.second;
     long double heightError = 0;
@@ -318,6 +320,34 @@ void CNativeRemesher::PrepareReference(const CConfig& config, const CGeometry& g
   }
   CollectiveFailure(failure, CURRENT_FUNCTION);
   ImportNative(config, geometry, nullptr, *reference);  // Geometry preflight before solving; no target yet.
+  if (!reference->cad && reference->original) {
+    std::vector<std::pair<std::string, std::string>> markerSpecs;
+    const unsigned short nCad2D = config.GetnAdap_CAD_2D();
+    CLocalFailure cadFailure;
+    if (!(nCad2D == 1 && config.GetAdap_CAD_2D(0) == "NONE")) {
+      if (nCad2D % 2 != 0) {
+        cadFailure.Set(1, 0, "ADAP_CAD_2D requires (marker, spec) pairs.");
+      } else {
+        markerSpecs.reserve(nCad2D / 2);
+        for (unsigned short i = 0; i < nCad2D; i += 2)
+          markerSpecs.emplace_back(config.GetAdap_CAD_2D(i), config.GetAdap_CAD_2D(i + 1));
+      }
+    }
+    const bool hasCadFile = !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE";
+    if (!cadFailure.Failed() && (!markerSpecs.empty() || hasCadFile)) {
+      try {
+        reference->cad = SU2NativeCAD2D::CADReference2D::Build(
+            *reference->original, reference->marker_names,
+            hasCadFile ? config.GetAdap_CAD_File() : std::string(),
+            config.GetAdap_CAD_Unit(), markerSpecs);
+      } catch (const std::exception& e) {
+        cadFailure.Set(1, 0, e.what());
+      }
+    }
+    CollectiveFailure(cadFailure, CURRENT_FUNCTION);
+    if (reference->cad && !reference->cad->Empty() && SU2_MPI::GetRank() == MASTER_NODE)
+      std::cout << "CAD2D_BOUND: " << reference->cad->Summary() << '\n';
+  }
 }
 
 CRemeshResult CNativeRemesher::Remesh(const CConfig& config, const CGeometry& geometry, const su2activematrix& metric) {
@@ -351,7 +381,8 @@ CRemeshResult CNativeRemesher::Remesh(const CConfig& config, const CGeometry& ge
       CPassiveComm::Allreduce(heightTolerance, CPassiveComm::Op::MAX))
     failure.Set(1, 0, "Native first-height tolerance differs across ranks.");
   CollectiveFailure(failure, CURRENT_FUNCTION);
-  const auto policy = reference->original->Policy(heights, heightTolerance);
+  const auto policy = reference->cad ? reference->cad->Policy(*reference->original, heights, heightTolerance)
+                                     : reference->original->Policy(heights, heightTolerance);
   for (auto& entry : input)
     for (int k = 0; k < 3; ++k)
       if (entry.second.marker[k]) {

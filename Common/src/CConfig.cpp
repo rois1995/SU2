@@ -3416,6 +3416,11 @@ void CConfig::SetConfig_Options() {
   addDoubleOption("ADAP_BL_YPLUS_TARGET", Adap_BL_YPlusTarget, 1.0);
   addStringOption("ADAP_CAD_FILE", Adap_CAD_File, string("NONE"));
   addStringOption("ADAP_CAD_UNIT", Adap_CAD_Unit, string("AUTO"));
+  /*!\brief ADAP_CAD_2D \n DESCRIPTION: Per-marker 2D reference geometry specs as (marker1, spec1, ...).
+   * Each spec can be an analytic curve (NACAxxxx[:te=SHARP|BLUNT], NACAxxxxx[:te=SHARP|BLUNT], CST:..., CIRCLE:...,
+   * ELLIPSE:..., SIN2_BUMP:..., GAUSS_BUMP:...), a tabulated airfoil file (DAT:path.dat), or a 2D CAD file
+   * (STEP:path.stp / IGES:path.igs / BREP:path.brep). \ingroup Config */
+  addStringListOption("ADAP_CAD_2D", nAdap_CAD_2D, Adap_CAD_2D);
   addBoolOption("ADAP_BL_LOCAL_HMAX", Adap_BL_LocalHmax, true);
   /*!\brief ADAP_BL_METHOD \n DESCRIPTION: How the near-wall cells are built: METRIC (one remesh with the boundary-layer
    * metric) or TWO_PASS (2D: pass A resets the near-wall band and resamples the wall on the reference wall with a
