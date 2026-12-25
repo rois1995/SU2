@@ -450,9 +450,9 @@ class TestCase:
 
                                 if passed == False: break
 
-                                # Extract next line and split it
-                                from_line = fromlines[i_line].split()
-                                to_line = tolines[i_line].split()
+                                # Extract next line and split it, the words are separated by spaces or commas
+                                from_line = fromlines[i_line].replace(',', ' ').split()
+                                to_line = tolines[i_line].replace(',', ' ').split()
 
                                 # Assert that both lines have the same number of words
                                 if len(from_line) != len(to_line):
@@ -463,9 +463,9 @@ class TestCase:
                                 # Loop through all words of one line
                                 for i_word in range(0, len(from_line)):
 
-                                    # Extract next word and strip whitespace and commas
-                                    from_word = from_line[i_word].strip().strip(',')
-                                    to_word = to_line[i_word].strip().strip(',')
+                                    # Extract next word
+                                    from_word = from_line[i_word]
+                                    to_word = to_line[i_word]
 
                                     # Assert that words are either both numeric or both non-numeric
                                     from_isfloat = is_float(from_word)
@@ -506,7 +506,7 @@ class TestCase:
                                             max_delta = "Not applicable"
                                             break
 
-                                    if delta > self.tol_file_percent:
+                                    if not delta <= self.tol_file_percent:  # also true for NaN
                                         diff = ["ERROR: File entries '" + from_word + "' and '" + to_word + "' in line " + str(i_line+1) + ", word " + str(i_word+1) + " differ."]
                                         passed = False
                                         break

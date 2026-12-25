@@ -430,6 +430,7 @@ void CDiscAdjDeformationDriver::SetProjection_FD(CGeometry* geometry, CConfig* c
         (config->GetDesign_Variable(iDV) == FFD_GULL) || (config->GetDesign_Variable(iDV) == FFD_TWIST) ||
         (config->GetDesign_Variable(iDV) == FFD_ROTATION) || (config->GetDesign_Variable(iDV) == FFD_CAMBER) ||
         (config->GetDesign_Variable(iDV) == FFD_THICKNESS) ||
+        (config->GetDesign_Variable(iDV) == FFD_CONTROL_SURFACE) ||
         (config->GetDesign_Variable(iDV) == FFD_ANGLE_OF_ATTACK)) {
       /*--- Read the FFD information in the first iteration. ---*/
 
@@ -439,6 +440,18 @@ void CDiscAdjDeformationDriver::SetProjection_FD(CGeometry* geometry, CConfig* c
         /*--- Read the FFD information from the grid file. ---*/
 
         surface_movement->ReadFFDInfo(geometry, config, FFDBox, config->GetMesh_FileName());
+
+        /*--- Modify the control points for polar based computations (as SU2_DEF and SU2_GEO do). ---*/
+
+        if (config->GetFFD_CoordSystem() == CYLINDRICAL) {
+          for (iFFDBox = 0; iFFDBox < surface_movement->GetnFFDBox(); iFFDBox++) {
+            FFDBox[iFFDBox]->SetCart2Cyl_ControlPoints(config);
+          }
+        } else if ((config->GetFFD_CoordSystem() == SPHERICAL) || (config->GetFFD_CoordSystem() == POLAR)) {
+          for (iFFDBox = 0; iFFDBox < surface_movement->GetnFFDBox(); iFFDBox++) {
+            FFDBox[iFFDBox]->SetCart2Sphe_ControlPoints(config);
+          }
+        }
 
         /*--- If the FFDBox was not defined in the input file. ---*/
 
@@ -564,7 +577,7 @@ void CDiscAdjDeformationDriver::SetProjection_FD(CGeometry* geometry, CConfig* c
     }
 
     else if (config->GetDesign_Variable(iDV) == HICKS_HENNE_CAMBER) {
-      surface_movement->SetHicksHenneCamber(geometry, config);
+      surface_movement->SetHicksHenneCamber(geometry, config, iDV);
     }
 
     /*--- NACA_4Digits design variable. ---*/
