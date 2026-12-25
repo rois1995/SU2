@@ -282,6 +282,10 @@ void CLinearElasticity::ComputeSolid_Wall_Distance(CGeometry* geometry, CConfig*
     /*--- No solid wall boundary nodes in the entire mesh.
      Set the wall distance to zero for all nodes. ---*/
 
+    if (rank == MASTER_NODE && config->GetDeform_Stiffness_Type() == SOLID_WALL_DISTANCE) {
+      cout << "WARNING: There are no solid walls, using a constant stiffness for the mesh deformation." << endl;
+    }
+
     for (iPoint = 0; iPoint < geometry->GetnPoint(); ++iPoint) geometry->nodes->SetWall_Distance(iPoint, 0.0);
   } else {
     /*--- Solid wall boundary nodes are present. Compute the wall
@@ -373,6 +377,9 @@ su2double CLinearElasticity::SetFEAMethodContributions_Elem(CGeometry* geometry,
       for (iNodes = 0; iNodes < nNodes; iNodes++)
         ElemDistance += geometry->nodes->GetWall_Distance(PointCorners[iNodes]);
       ElemDistance = ElemDistance / (su2double)nNodes;
+
+      /*--- The distances are zero if the mesh has no solid walls, avoid an infinite stiffness. ---*/
+      if (ElemDistance <= 0.0) ElemDistance = 1.0;
     }
 
     if (nDim == 2)
@@ -1368,9 +1375,9 @@ void CLinearElasticity::SetBoundaryDisplacements(CGeometry* geometry, CConfig* c
       for (iVertex = 0; iVertex < geometry->nVertex[iMarker]; iVertex++) {
         iPoint = geometry->vertex[iMarker][iVertex]->GetNode();
         for (iDim = 0; iDim < nDim; iDim++) {
-          LinSysRes(iPoint, axis) = 0.0;
-          LinSysSol(iPoint, axis) = 0.0;
-          StiffMatrix.DeleteValsRowi(iPoint, axis);
+          LinSysRes(iPoint, iDim) = 0.0;
+          LinSysSol(iPoint, iDim) = 0.0;
+          StiffMatrix.DeleteValsRowi(iPoint, iDim);
         }
       }
     }
