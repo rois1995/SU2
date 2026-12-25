@@ -2364,6 +2364,16 @@ def main():
     species3_multizone_restart.multizone = True
     test_list.append(species3_multizone_restart)
 
+    # Same, unsteady, writes the solution for the restart below
+    species3_multizone_unst           = TestCase('species3_multizone_unst')
+    species3_multizone_unst.cfg_dir   = "species_transport/multizone"
+    species3_multizone_unst.cfg_file  = "configMaster_unst.cfg"
+    species3_multizone_unst.test_iter = 4
+    species3_multizone_unst.test_vals = [-0.460299, -2.151294, 0.211137, -1.959670, -0.765115, -3.678872]
+    species3_multizone_unst.multizone = True
+    species3_multizone_unst.unsteady  = True
+    test_list.append(species3_multizone_unst)
+
     #####################
     ## CGNS writer ###
     #####################
@@ -2575,6 +2585,23 @@ def main():
     restart_avg_restart.enabled_with_asan = False
     pass_list.append(restart_avg_restart.run_filediff())
     test_list.append(restart_avg_restart)
+
+    # Restart of species3_multizone_unst, with the same values.
+    species3_multizone_unst_restart = TestCase('species3_multizone_unst_restart')
+    species3_multizone_unst_restart.cfg_dir = "species_transport/multizone"
+    species3_multizone_unst_restart.cfg_file = "configMaster_unst_restart.cfg"
+    species3_multizone_unst_restart.test_iter = 4
+    species3_multizone_unst_restart.test_vals = [-0.460299, -2.151294, 0.211137, -1.959670, -0.765115, -3.678872]
+    species3_multizone_unst_restart.multizone = True
+    species3_multizone_unst_restart.unsteady = True
+    species3_multizone_unst_restart.command = TestCase.Command("mpirun -n 2", "SU2_CFD")
+    species3_multizone_unst_restart.timeout = 1600
+    species3_multizone_unst_restart.tol = 0.00001
+    # The sanitizers shorten species3_multizone_unst, whose files this restart reads.
+    species3_multizone_unst_restart.enabled_with_tsan = False
+    species3_multizone_unst_restart.enabled_with_asan = False
+    pass_list.append(species3_multizone_unst_restart.run_test())
+    test_list.append(species3_multizone_unst_restart)
 
     ######################################
     ### RUN SU2_DEF TESTS              ###

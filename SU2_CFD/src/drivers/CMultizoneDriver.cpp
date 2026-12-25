@@ -253,9 +253,9 @@ void CMultizoneDriver::Preprocess(unsigned long TimeIter) {
     }
     if (!fsi && (config_container[iZone]->GetKind_Species_Model() != SPECIES_MODEL::NONE)) {
       /*--- Set the initial condition for SPECIES solver (species or flamelet) ----------------------*/
-      solver_container[iZone][INST_0][MESH_0][SPECIES_SOL]->SetInitialCondition(geometry_container[ZONE_0][INST_0],
-                                                                                solver_container[ZONE_0][INST_0],
-                                                                                config_container[ZONE_0], TimeIter);
+      solver_container[iZone][INST_0][MESH_0][SPECIES_SOL]->SetInitialCondition(geometry_container[iZone][INST_0],
+                                                                                solver_container[iZone][INST_0],
+                                                                                config_container[iZone], TimeIter);
     }
 
 
