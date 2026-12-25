@@ -1,5 +1,17 @@
 # Adaptation timings and computational work
 
+## CAD-4A..4D: Exact STEP CAD Performance, Multi-Layer BL, Hausdorff & Restart, 2026-12-24..25
+
+Commits: `48a4da642af` (CAD-4A..4C) and `111fc02c01f` (CAD-4D) on `codex/native-3d-bl`, OpenCASCADE 7.8.1 on CFDHub (`aero-ag.q`, 24 ranks for HLPW-5 TC1, 16 ranks for ONERA M6).
+
+### Key computational improvements
+- **CAD-4C (Damped Gauss-Newton + KKT + 20×20 UV seed grid)**: replaced OCCT `ShapeAnalysis_Surface::NextValueOfUV` / `ValueOfUV` in the hot path with direct `Geom_Surface::D1` monotone Levenberg-Marquardt + UV-boundary KKT check (OCCT fallback only on non-converged cases).
+  - HLPW-5 TC1 (`24c`): `max_t_l0` `2937.7 s → 346.2 s` (**8.5×**), `max_t_l0b` `1607.2 s → 152.3 s` (**10.6×**), `max_t_p2f` `777.4 s → 79.6 s` (**9.8×**), `t_pre_bl` `5243.5 s → 1254.0 s` (**4.18×**), `CertifyHausdorff` `912.6 s → 108.6 s` (**8.4×**), total remesh `6629.6 s (rejected) → 2568.5 s (accepted, RC=0)` (**2.58×**, well inside 5400 s deadline).
+- **CAD-4A (Multi-layer BL & OCCT curvature wiring)**: fixed Layer-2 `min_vol_ratio` abort (`du == 0` guard + post-Layer-1 re-clamp) and populated `wall.cad_normal / cad_k1 / cad_k2 / cad_has_diff` (`0 → 109,639 / 134,138`, 81.7%). BL extrusion jumped from `1 layer / 845,949 BL tets / max_T=0.0104 in` to **`39 layers / 14,302,862 BL tets / max_T=5.442 in`** with **`H9 = 100%` (0 failed / 262,703 wall faces)**.
+- **CAD-4B / CAD-4D (Hausdorff & WriteReference / Restart)**: fixed crease fast-accept in `CertifyHausdorff` (`m2s_max` `24.99 → 3.56 in`, `m2s_p99` `12.80 → 0.152 in`), deepened UV subdivision to depth 6 (`ref_deflection` `0.1013 → 0.0250 in`), relaxed CAD outward sagitta cap (`+6,809` refined wall faces on Event 1), fixed deferred-CAD validation in `ContainsEntityFace` (`WriteReference` + `CAD3E_RESTART_ATTACHED` verified on `.native_ref` reload: `33` CAD faces, `77,264` facets, `268,260` vertices), and passed `geometry_tolerance` to `BindingAdmissible`.
+- **Non-CAD regression (ONERA M6, `16c`, job `685921`)**: `RC=0`, Event 1 `complete=1` (`303,359 → 2,014,635` tets, `108.7 s`), Event 2 `complete=1` (`2,014,635 → 2,386,024` tets, `112.0 s`).
+- **Remaining open item**: `CAD3E_HAUSDORFF_CERT` still reports `passed=0` (`m2s_max=3.56 in` on `face=7` aft fuselage tailcone) due to partition-border (`code=Border`) refusals on coarse aft-fuselage edges; Event-2 24-rank peak memory reached `145.8 GB` (`> h_vmem=6G` per rank), requiring `h_vmem >= 8-10G` for 2-cycle 24M+ tet HLPW-5 runs.
+
 ## Mode S BL (`BL-11c`, `CAD-1g`) MPI Strong Scaling & OpenCASCADE STEP CAD, 2026-12-21
 
 Binary: commit `e33b112f54` (`codex/native-3d-bl`), linked natively against OpenCASCADE 7.8.1 (`-Denable-occt=true`, `TKDESTEP`, `TKBRep`, `TKShHealing`), executed on CFDHub (`aero-ag.q` 1–16c, `aero-ags.q` 32c, `aero-aggpu.q` 64c) with `ADAP_NATIVE_RANKS= NP`, `SU2_NATIVE_BL_SURFACE_AR= 20`, `alpha_wall >= 0.50 * alpha_outer`, and `ADAP_BL_ADAPT_FIRST_HEIGHT= YES`.
