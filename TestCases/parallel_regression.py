@@ -1517,6 +1517,14 @@ def main():
     paraview_hdf.timeout = 300
     paraview_hdf.tol = 1e-8
     test_list.append(paraview_hdf)
+    # Aeroelastic with RBF mesh deformation (repeated deformations)
+    aeroelastic_rbf           = TestCase('aeroelastic_rbf')
+    aeroelastic_rbf.cfg_dir   = "aeroelastic"
+    aeroelastic_rbf.cfg_file  = "aeroelastic_NACA64A010_rbf.cfg"
+    aeroelastic_rbf.test_iter = 2
+    aeroelastic_rbf.test_vals = [-1.876600, 4.021108, 0.083268, 0.026786, -0.001638, -0.000129, -0.974222]
+    aeroelastic_rbf.unsteady  = True
+    test_list.append(aeroelastic_rbf)
 
     # Gust
     sine_gust           = TestCase('sine_gust')
@@ -2607,17 +2615,30 @@ def main():
     test_list.append(naca0012_def_file_camber)
 
     # Inviscid NACA0012 (triangles) RBF
-    naca0012_rbf_def            = TestCase('naca0012_def')
+    naca0012_rbf_def            = TestCase('naca0012_rbf_def')
     naca0012_rbf_def.cfg_dir   = "deformation/naca0012"
     naca0012_rbf_def.cfg_file  = "def_NACA0012_rbf.cfg"
     naca0012_rbf_def.test_iter = 12
-    naca0012_rbf_def.test_vals = [0.000782551, 26] # error
+    naca0012_rbf_def.test_vals = [0.000782551] # error
     naca0012_rbf_def.command   = TestCase.Command("mpirun -n 2", "SU2_DEF")
     naca0012_rbf_def.timeout   = 1600
     naca0012_rbf_def.tol       = 1e-8
 
-    pass_list.append(naca0012_def.run_def())
-    test_list.append(naca0012_def)
+    pass_list.append(naca0012_rbf_def.run_def())
+    test_list.append(naca0012_rbf_def)
+
+    # Inviscid NACA0012 (triangles) RBF, deformation in 2 steps with partitions without control nodes
+    naca0012_rbf_def_nonlinear            = TestCase('naca0012_rbf_def_nonlinear')
+    naca0012_rbf_def_nonlinear.cfg_dir   = "deformation/naca0012"
+    naca0012_rbf_def_nonlinear.cfg_file  = "def_NACA0012_rbf_nonlinear.cfg"
+    naca0012_rbf_def_nonlinear.test_iter = 5
+    naca0012_rbf_def_nonlinear.test_vals = [0.000617294] # error
+    naca0012_rbf_def_nonlinear.command   = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    naca0012_rbf_def_nonlinear.timeout   = 1600
+    naca0012_rbf_def_nonlinear.tol       = 1e-8
+
+    pass_list.append(naca0012_rbf_def_nonlinear.run_def())
+    test_list.append(naca0012_rbf_def_nonlinear)
 
     # Inviscid NACA0012 based on SURFACE_FILE input (surface_bump.dat)
     naca0012_def_file            = TestCase('naca0012_def_file')
