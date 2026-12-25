@@ -306,6 +306,14 @@ def main():
     discadj_heat.test_vals = [-2.344276, 0.759978, 0.000000, -3.967600]
     test_list.append(discadj_heat)
 
+    # Short run of the heated cylinder, writes the adjoint solution for the restart below
+    discadj_heat_first           = TestCase('discadj_heat_first')
+    discadj_heat_first.cfg_dir   = "disc_adj_heat"
+    discadj_heat_first.cfg_file  = "disc_adj_heat_first.cfg"
+    discadj_heat_first.test_iter = 4
+    discadj_heat_first.test_vals = [-2.196525, 1.025723, -1.426423, 0.000000, 0.003963]
+    test_list.append(discadj_heat_first)
+
     ###################################
     ### Coupled FSI Adjoint         ###
     ###################################
@@ -410,6 +418,22 @@ def main():
             test.tol = 0.00001
 
     pass_list = [ test.run_test() for test in test_list ]
+
+    # Adjoint restart of discadj_heat_first, the residual of the adjoint temperature continues.
+    discadj_heat_restart = TestCase('discadj_heat_restart')
+    discadj_heat_restart.cfg_dir = "disc_adj_heat"
+    discadj_heat_restart.cfg_file = "disc_adj_heat_restart.cfg"
+    discadj_heat_restart.test_iter = 1
+    discadj_heat_restart.test_vals = [-2.365587, 0.843812, -1.994545, 0.000000, -0.069797]
+    discadj_heat_restart.command = TestCase.Command("mpirun -n 2", "SU2_CFD_AD")
+    discadj_heat_restart.timeout = 1600
+    discadj_heat_restart.tol = 0.00001
+    # The sanitizers and the tape tests shorten or skip discadj_heat_first, whose files this restart reads.
+    discadj_heat_restart.enabled_with_tsan = False
+    discadj_heat_restart.enabled_with_asan = False
+    discadj_heat_restart.enabled_with_tapetests = False
+    pass_list.append(discadj_heat_restart.run_test())
+    test_list.append(discadj_heat_restart)
 
     ################################################
     ### Gradient check (dot) for flamelet solver ###

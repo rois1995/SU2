@@ -676,7 +676,8 @@ void CDiscAdjSolver::LoadRestart(CGeometry **geometry, CSolver ***solver, CConfi
   auto filename = config->GetSolution_AdjFileName();
   auto restart_filename = config->GetObjFunc_Extension(filename);
 
-  const bool rans = (config->GetKind_Turb_Model() != TURB_MODEL::NONE);
+  /*--- The adjoint turbulence variables are not in the file if the viscosity is frozen. ---*/
+  const bool rans = (config->GetKind_Turb_Model() != TURB_MODEL::NONE) && !config->GetFrozen_Visc_Disc();
 
   /*--- Skip coordinates ---*/
   unsigned short skipVars = geometry[MESH_0]->GetnDim();
@@ -692,10 +693,17 @@ void CDiscAdjSolver::LoadRestart(CGeometry **geometry, CSolver ***solver, CConfi
     if (rans) skipVars += solver[MESH_0][TURB_SOL]->GetnVar();
   }
 
-  /*--- Skip flow adjoint and turbulent variables ---*/
+  /*--- The adjoint temperature of the weakly coupled heat equation follows the adjoint displacements, or the
+   * adjoint pressure and velocity. ---*/
+  if (KindDirect_Solver == RUNTIME_HEAT_SYS && config->GetWeakly_Coupled_Heat()) {
+    skipVars += config->GetStructuralProblem() ? nDim : nDim + 1;
+  }
+
+  /*--- Skip flow, turbulence, and species adjoint variables ---*/
   if (KindDirect_Solver == RUNTIME_RADIATION_SYS) {
     skipVars += nDim + 2;
     if (rans) skipVars += solver[MESH_0][TURB_SOL]->GetnVar();
+    if (solver[MESH_0][SPECIES_SOL]) skipVars += solver[MESH_0][SPECIES_SOL]->GetnVar();
   }
 
   if (config->GetRead_Binary_Restart()) {
