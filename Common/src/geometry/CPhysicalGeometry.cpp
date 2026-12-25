@@ -4822,17 +4822,48 @@ void CPhysicalGeometry::SetVertex(const CConfig* config) {
 
 void CPhysicalGeometry::ComputeNSpan(CConfig* config, unsigned short val_iZone, unsigned short marker_flag,
                                      bool allocate) {
-  unsigned short iMarker, jMarker, iMarkerTP, iSpan, jSpan;
+  unsigned short iMarker, iMarkerTP, iSpan, jSpan;
   unsigned long iPoint, iVertex;
-  long jVertex;
   int nSpan, nSpan_loc;
   su2double *coord, *valueSpan, min, max, radius, delta;
-  short PeriodicBoundary;
   unsigned short SpanWise_Kind = config->GetKind_SpanWise();
 
   unsigned short iSize;
   int nSpan_max;
   su2double MyMin, MyMax;
+
+  /*--- The nodes of one side of a periodic pair define the span. The first half of the periodic markers are the
+   * first sides of the pairs, use the first pair that touches the turbomachinery markers of this zone. ---*/
+  int periodicPair = 0;
+  auto onPeriodicSide = [&](unsigned long iPoint) {
+    for (auto jMarker = 0u; jMarker < nMarker; jMarker++) {
+      if (config->GetMarker_All_KindBC(jMarker) == PERIODIC_BOUNDARY &&
+          config->GetMarker_All_PerBound(jMarker) == periodicPair && nodes->GetVertex(iPoint, jMarker) != -1)
+        return true;
+    }
+    return false;
+  };
+
+  if (nDim == 3) {
+    const int nPair = config->GetnMarker_Periodic() / 2;
+    int localPair = nPair + 1;
+    for (iMarker = 0; iMarker < nMarker; iMarker++) {
+      if (config->GetMarker_All_Turbomachinery(iMarker) == NO) continue;
+      if (config->GetMarker_All_TurbomachineryFlag(iMarker) != marker_flag) continue;
+      for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
+        iPoint = vertex[iMarker][iVertex]->GetNode();
+        if (!nodes->GetDomain(iPoint)) continue;
+        for (periodicPair = 1; periodicPair < localPair; periodicPair++) {
+          if (onPeriodicSide(iPoint)) localPair = periodicPair;
+        }
+      }
+    }
+    SU2_MPI::Allreduce(&localPair, &periodicPair, 1, MPI_INT, MPI_MIN, SU2_MPI::GetComm());
+    if (periodicPair > nPair) {
+      SU2_MPI::Error("The turbomachinery inflow and outflow markers must share nodes with a MARKER_PERIODIC pair.",
+                     CURRENT_FUNCTION);
+    }
+  }
 
   nSpan = 0;
   nSpan_loc = 0;
@@ -4856,20 +4887,11 @@ void CPhysicalGeometry::ComputeNSpan(CConfig* config, unsigned short val_iZone, 
 
           /*--- loop to find the vertex that ar both of inflow or outflow marker and on the periodic
            * in order to count the number of Span ---*/
-          for (jMarker = 0; jMarker < nMarker; jMarker++) {
-            if (config->GetMarker_All_KindBC(jMarker) != PERIODIC_BOUNDARY) continue;
+          for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
+            iPoint = vertex[iMarker][iVertex]->GetNode();
+            if (!nodes->GetDomain(iPoint) || !onPeriodicSide(iPoint)) continue;
 
-            for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
-              iPoint = vertex[iMarker][iVertex]->GetNode();
-              if (!nodes->GetDomain(iPoint)) continue;
-
-              PeriodicBoundary = config->GetMarker_All_PerBound(jMarker);
-              jVertex = nodes->GetVertex(iPoint, jMarker);
-
-              if ((jVertex != -1) && (PeriodicBoundary == (val_iZone + 1))) {
-                nSpan++;
-              }
-            }
+            nSpan++;
           }
         }
       }
@@ -4894,47 +4916,38 @@ void CPhysicalGeometry::ComputeNSpan(CConfig* config, unsigned short val_iZone, 
           if (config->GetMarker_All_Turbomachinery(iMarker) != iMarkerTP) continue;
           if (config->GetMarker_All_TurbomachineryFlag(iMarker) != marker_flag) continue;
 
-          for (jMarker = 0; jMarker < nMarker; jMarker++) {
-            if (config->GetMarker_All_KindBC(jMarker) != PERIODIC_BOUNDARY) continue;
+          for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
+            iPoint = vertex[iMarker][iVertex]->GetNode();
+            if (!nodes->GetDomain(iPoint) || !onPeriodicSide(iPoint)) continue;
 
-            for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
-              iPoint = vertex[iMarker][iVertex]->GetNode();
-              if (!nodes->GetDomain(iPoint)) continue;
-
-              PeriodicBoundary = config->GetMarker_All_PerBound(jMarker);
-              jVertex = nodes->GetVertex(iPoint, jMarker);
-
-              if ((jVertex != -1) && (PeriodicBoundary == (val_iZone + 1))) {
-                coord = nodes->GetCoord(iPoint);
-                radius = sqrt(coord[0] * coord[0] + coord[1] * coord[1]);
-                switch (config->GetKind_TurboMachinery(val_iZone)) {
-                  case TURBOMACHINERY_TYPE::CENTRIFUGAL:
-                    valueSpan[nSpan_loc] = coord[2];
-                    break;
-                  case TURBOMACHINERY_TYPE::CENTRIPETAL:
-                    valueSpan[nSpan_loc] = coord[2];
-                    break;
-                  case TURBOMACHINERY_TYPE::AXIAL:
-                    valueSpan[nSpan_loc] = radius;
-                    break;
-                  case TURBOMACHINERY_TYPE::CENTRIPETAL_AXIAL:
-                    if (marker_flag == OUTFLOW) {
-                      valueSpan[nSpan_loc] = radius;
-                    } else {
-                      valueSpan[nSpan_loc] = coord[2];
-                    }
-                    break;
-                  case TURBOMACHINERY_TYPE::AXIAL_CENTRIFUGAL:
-                    if (marker_flag == INFLOW) {
-                      valueSpan[nSpan_loc] = radius;
-                    } else {
-                      valueSpan[nSpan_loc] = coord[2];
-                    }
-                    break;
+            coord = nodes->GetCoord(iPoint);
+            radius = sqrt(coord[0] * coord[0] + coord[1] * coord[1]);
+            switch (config->GetKind_TurboMachinery(val_iZone)) {
+              case TURBOMACHINERY_TYPE::CENTRIFUGAL:
+                valueSpan[nSpan_loc] = coord[2];
+                break;
+              case TURBOMACHINERY_TYPE::CENTRIPETAL:
+                valueSpan[nSpan_loc] = coord[2];
+                break;
+              case TURBOMACHINERY_TYPE::AXIAL:
+                valueSpan[nSpan_loc] = radius;
+                break;
+              case TURBOMACHINERY_TYPE::CENTRIPETAL_AXIAL:
+                if (marker_flag == OUTFLOW) {
+                  valueSpan[nSpan_loc] = radius;
+                } else {
+                  valueSpan[nSpan_loc] = coord[2];
                 }
-                nSpan_loc++;
-              }
+                break;
+              case TURBOMACHINERY_TYPE::AXIAL_CENTRIFUGAL:
+                if (marker_flag == INFLOW) {
+                  valueSpan[nSpan_loc] = radius;
+                } else {
+                  valueSpan[nSpan_loc] = coord[2];
+                }
+                break;
             }
+            nSpan_loc++;
           }
         }
       }
@@ -4986,49 +4999,40 @@ void CPhysicalGeometry::ComputeNSpan(CConfig* config, unsigned short val_iZone, 
           if (config->GetMarker_All_Turbomachinery(iMarker) != iMarkerTP) continue;
           if (config->GetMarker_All_TurbomachineryFlag(iMarker) != marker_flag) continue;
 
-          for (jMarker = 0; jMarker < nMarker; jMarker++) {
-            if (config->GetMarker_All_KindBC(jMarker) != PERIODIC_BOUNDARY) continue;
+          for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
+            iPoint = vertex[iMarker][iVertex]->GetNode();
+            if (!nodes->GetDomain(iPoint) || !onPeriodicSide(iPoint)) continue;
 
-            for (iVertex = 0; iVertex < nVertex[iMarker]; iVertex++) {
-              iPoint = vertex[iMarker][iVertex]->GetNode();
-              if (!nodes->GetDomain(iPoint)) continue;
-
-              PeriodicBoundary = config->GetMarker_All_PerBound(jMarker);
-              jVertex = nodes->GetVertex(iPoint, jMarker);
-
-              if ((jVertex != -1) && (PeriodicBoundary == (val_iZone + 1))) {
-                coord = nodes->GetCoord(iPoint);
-                radius = sqrt(coord[0] * coord[0] + coord[1] * coord[1]);
-                switch (config->GetKind_TurboMachinery(val_iZone)) {
-                  case TURBOMACHINERY_TYPE::CENTRIFUGAL:
-                  case TURBOMACHINERY_TYPE::CENTRIPETAL:
-                    if (coord[2] < min) min = coord[2];
-                    if (coord[2] > max) max = coord[2];
-                    break;
-                  case TURBOMACHINERY_TYPE::AXIAL:
-                    if (radius < min) min = radius;
-                    if (radius > max) max = radius;
-                    break;
-                  case TURBOMACHINERY_TYPE::CENTRIPETAL_AXIAL:
-                    if (marker_flag == OUTFLOW) {
-                      if (radius < min) min = radius;
-                      if (radius > max) max = radius;
-                    } else {
-                      if (coord[2] < min) min = coord[2];
-                      if (coord[2] > max) max = coord[2];
-                    }
-                    break;
-                  case TURBOMACHINERY_TYPE::AXIAL_CENTRIFUGAL:
-                    if (marker_flag == INFLOW) {
-                      if (radius < min) min = radius;
-                      if (radius > max) max = radius;
-                    } else {
-                      if (coord[2] < min) min = coord[2];
-                      if (coord[2] > max) max = coord[2];
-                    }
-                    break;
+            coord = nodes->GetCoord(iPoint);
+            radius = sqrt(coord[0] * coord[0] + coord[1] * coord[1]);
+            switch (config->GetKind_TurboMachinery(val_iZone)) {
+              case TURBOMACHINERY_TYPE::CENTRIFUGAL:
+              case TURBOMACHINERY_TYPE::CENTRIPETAL:
+                if (coord[2] < min) min = coord[2];
+                if (coord[2] > max) max = coord[2];
+                break;
+              case TURBOMACHINERY_TYPE::AXIAL:
+                if (radius < min) min = radius;
+                if (radius > max) max = radius;
+                break;
+              case TURBOMACHINERY_TYPE::CENTRIPETAL_AXIAL:
+                if (marker_flag == OUTFLOW) {
+                  if (radius < min) min = radius;
+                  if (radius > max) max = radius;
+                } else {
+                  if (coord[2] < min) min = coord[2];
+                  if (coord[2] > max) max = coord[2];
                 }
-              }
+                break;
+              case TURBOMACHINERY_TYPE::AXIAL_CENTRIFUGAL:
+                if (marker_flag == INFLOW) {
+                  if (radius < min) min = radius;
+                  if (radius > max) max = radius;
+                } else {
+                  if (coord[2] < min) min = coord[2];
+                  if (coord[2] > max) max = coord[2];
+                }
+                break;
             }
           }
         }
