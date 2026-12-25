@@ -3942,6 +3942,14 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
       break;
   }
 
+  /*--- For the heat equation, the solver stops if the marker is in the mesh of its zone. ---*/
+  if (nMarker_HeatTransfer > 0 &&
+      (GetNEMOProblem() || GetFEMSolver() || ContinuousAdjoint || Kind_FluidModel == FLUID_FLAMELET ||
+       (GetFluidProblem() && (Weakly_Coupled_Heat || Kind_Radiation != RADIATION_MODEL::NONE)))) {
+    SU2_MPI::Error("MARKER_HEATTRANSFER is not implemented for the NEMO, FEM, flamelet, weakly coupled heat, "
+                   "radiation, and continuous adjoint solvers.", CURRENT_FUNCTION);
+  }
+
   /*--- Postprocess SST_OPTIONS into structure. ---*/
   if (Kind_Turb_Model == TURB_MODEL::SST) {
     sstParsedOptions = ParseSSTOptions(SST_Options, nSST_Options, rank);

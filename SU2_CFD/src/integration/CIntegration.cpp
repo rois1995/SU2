@@ -156,7 +156,12 @@ void CIntegration::Space_Integration(CGeometry *geometry,
         solver_container[MainSolver]->BC_HeatFlux_Wall(geometry, solver_container, conv_bound_numerics, visc_bound_numerics, config, iMarker);
         break;
       case HEAT_TRANSFER:
-        solver_container[MainSolver]->BC_HeatTransfer_Wall(geometry, config, iMarker);
+        /*--- Only the flow depends on the heat transfer, for these solvers it is like any other no-slip wall. ---*/
+        if (MainSolver == TURB_SOL || MainSolver == TRANS_SOL || MainSolver == SPECIES_SOL) {
+          solver_container[MainSolver]->BC_HeatFlux_Wall(geometry, solver_container, conv_bound_numerics, visc_bound_numerics, config, iMarker);
+        } else {
+          solver_container[MainSolver]->BC_HeatTransfer_Wall(geometry, config, iMarker);
+        }
         break;
       case CUSTOM_BOUNDARY:
         solver_container[MainSolver]->BC_Custom(geometry, solver_container, conv_bound_numerics, visc_bound_numerics, config, iMarker);
