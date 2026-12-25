@@ -315,6 +315,7 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
 
             MaxDiff = SetCartesianCoord(geometry, config, FFDBox[iFFDBox], iFFDBox, false);
 
+            Ratio = 1.0;
             if ((MaxDiff > BoundLimit) && (config->GetKind_SU2() == SU2_COMPONENT::SU2_DEF)) {
               if (rank == MASTER_NODE)
                 cout << "Out-of-bounds, re-adjusting scale factor to safisfy line search limit." << endl;
@@ -330,15 +331,26 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
               /*--- Recompute cartesian coordinates using the new control point location ---*/
 
               MaxDiff = SetCartesianCoord(geometry, config, FFDBox[iFFDBox], iFFDBox, false);
+
+              /*--- The negative scale only takes back part of the deformation of this box,
+               restore the scale for the other boxes. ---*/
+
+              config->SetOpt_RelaxFactor(Current_Scale);
             }
 
-            /*--- Set total deformation values in config ---*/
+            /*--- Set the total deformation values of the design variables of this box. Only a part of the
+             deformation was applied if it was out-of-bounds. ---*/
             if (config->GetKind_SU2() == SU2_COMPONENT::SU2_DEF) {
+              auto IsOfThisBox = [&](unsigned short iDV) {
+                return config->GetFFDTag(iDV) == FFDBox[iFFDBox]->GetTag();
+              };
+
               totaldeformation.resize(config->GetnDV());
               for (iDV = 0; iDV < config->GetnDV(); iDV++) {
                 totaldeformation[iDV].resize(config->GetnDV_Value(iDV));
+                if (!IsOfThisBox(iDV)) continue;
                 for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
-                  totaldeformation[iDV][iDV_Value] = config->GetDV_Value(iDV, iDV_Value);
+                  totaldeformation[iDV][iDV_Value] = Ratio * config->GetDV_Value(iDV, iDV_Value);
                 }
               }
 
@@ -368,10 +380,11 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
 
                 /*--- Lower the deformation magnitude and add this to the total deformation value in config ---*/
                 for (iDV = 0; iDV < config->GetnDV(); iDV++) {
+                  if (!IsOfThisBox(iDV)) continue;
                   for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
-                    auto dv_value = config->GetDV_Value(iDV, iDV_Value);
+                    const su2double dv_value = totaldeformation[iDV][iDV_Value];
                     config->SetDV_Value(iDV, iDV_Value, -dv_value / 2);
-                    totaldeformation[iDV][iDV_Value] -= dv_value / 2;
+                    totaldeformation[iDV][iDV_Value] = dv_value / 2;
                   }
                 }
 
@@ -449,6 +462,7 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
                       sign = 1.0;
                     }
                     for (iDV = 0; iDV < config->GetnDV(); iDV++) {
+                      if (!IsOfThisBox(iDV)) continue;
                       for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
                         auto dv_value = sign * config->GetDV_Value(iDV, iDV_Value);
                         config->SetDV_Value(iDV, iDV_Value, dv_value / 2.0);
@@ -585,6 +599,16 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
            (config->GetDesign_Variable(0) == SCALE) || (config->GetDesign_Variable(0) == HICKS_HENNE) ||
            (config->GetDesign_Variable(0) == SURFACE_BUMP) || (config->GetDesign_Variable(0) == ANGLE_OF_ATTACK) ||
            (config->GetDesign_Variable(0) == CST) || (config->GetDesign_Variable(0) == HICKS_HENNE_CAMBER)) {
+    /*--- Reset the surface deformation once, the design variables below add their contribution
+     (they are applied grouped by type, not in the order of the list of design variables). ---*/
+
+    const su2double ZeroVarCoord[3] = {0.0, 0.0, 0.0};
+    for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++) {
+      for (auto iVertex = 0ul; iVertex < geometry->nVertex[iMarker]; iVertex++) {
+        geometry->vertex[iMarker][iVertex]->SetVarCoord(ZeroVarCoord);
+      }
+    }
+
     /*--- Apply rotation, displacement and stretching design variables (this
      should be done before the bump function design variables) ---*/
 
@@ -1257,27 +1281,16 @@ void CSurfaceMovement::CheckFFDIntersections(CGeometry* geometry, CConfig* confi
                     }
                   }
 
-                  if (cartesian) {
-                    if ((!JPlane_Intersect_B) && (!FFD_Symmetry_Plane)) {
-                      if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B, JPlane_Coord_1_B,
-                                                              JPlane_Coord_2_B)) {
-                        JPlane_Intersect_B = true;
-                      }
-                      if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B_, JPlane_Coord_1_B_,
-                                                              JPlane_Coord_2_B_)) {
-                        JPlane_Intersect_B = true;
-                      }
+                  /*--- The symmetry plane is j=0, the plane j=mDegree is checked in any case. ---*/
+
+                  if (!JPlane_Intersect_B) {
+                    if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B, JPlane_Coord_1_B,
+                                                            JPlane_Coord_2_B)) {
+                      JPlane_Intersect_B = true;
                     }
-                  } else {
-                    if (!JPlane_Intersect_B) {
-                      if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B, JPlane_Coord_1_B,
-                                                              JPlane_Coord_2_B)) {
-                        JPlane_Intersect_B = true;
-                      }
-                      if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B_, JPlane_Coord_1_B_,
-                                                              JPlane_Coord_2_B_)) {
-                        JPlane_Intersect_B = true;
-                      }
+                    if (geometry->SegmentIntersectsTriangle(Coord_0, Coord_1, JPlane_Coord_0_B_, JPlane_Coord_1_B_,
+                                                            JPlane_Coord_2_B_)) {
+                      JPlane_Intersect_B = true;
                     }
                   }
 
@@ -1782,12 +1795,12 @@ bool CSurfaceMovement::SetFFDCPChange_2D(CGeometry* geometry, CConfig* config, C
 
     } else {
       if (polar) {
-        movement[0] = config->GetDV_Value(iDV, 0);
+        movement[0] = config->GetDV_Value(iDV, 0) * Scale;
         movement[1] = 0.0;
-        movement[2] = config->GetDV_Value(iDV, 1);
+        movement[2] = config->GetDV_Value(iDV, 1) * Scale;
       } else {
-        movement[0] = config->GetDV_Value(iDV, 0);
-        movement[1] = config->GetDV_Value(iDV, 1);
+        movement[0] = config->GetDV_Value(iDV, 0) * Scale;
+        movement[1] = config->GetDV_Value(iDV, 1) * Scale;
         movement[2] = 0.0;
       }
     }
@@ -1915,9 +1928,9 @@ bool CSurfaceMovement::SetFFDCPChange(CGeometry* geometry, CConfig* config, CFre
       movement[2] = config->GetParamDV(iDV, 6) * Ampl;
 
     } else {
-      movement[0] = config->GetDV_Value(iDV, 0);
-      movement[1] = config->GetDV_Value(iDV, 1);
-      movement[2] = config->GetDV_Value(iDV, 2);
+      movement[0] = config->GetDV_Value(iDV, 0) * Scale;
+      movement[1] = config->GetDV_Value(iDV, 1) * Scale;
+      movement[2] = config->GetDV_Value(iDV, 2) * Scale;
     }
 
     index[0] = SU2_TYPE::Int(config->GetParamDV(iDV, 1));
@@ -2737,9 +2750,10 @@ void CSurfaceMovement::SetHicksHenne(CGeometry* boundary, CConfig* config, unsig
   bool upper = true;
   su2double Scale = config->GetOpt_RelaxFactor();
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;
@@ -2915,9 +2929,10 @@ void CSurfaceMovement::SetSurface_Bump(CGeometry* boundary, CConfig* config, uns
   su2double VarCoord[3] = {0.0, 0.0, 0.0}, ek, fk, *Coord, xCoord;
   su2double Scale = config->GetOpt_RelaxFactor();
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;
@@ -2975,9 +2990,10 @@ void CSurfaceMovement::SetCST(CGeometry* boundary, CConfig* config, unsigned sho
   bool upper = true;
   su2double Scale = config->GetOpt_RelaxFactor();
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;
@@ -3176,9 +3192,10 @@ void CSurfaceMovement::SetRotation(CGeometry* boundary, CConfig* config, unsigne
   su2double movement[3] = {0.0, 0.0, 0.0}, x, y, z;
   su2double Scale = config->GetOpt_RelaxFactor();
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;
@@ -3193,7 +3210,7 @@ void CSurfaceMovement::SetRotation(CGeometry* boundary, CConfig* config, unsigne
   su2double a = config->GetParamDV(iDV, 0);
   su2double b = config->GetParamDV(iDV, 1);
   su2double c = 0.0;
-  if (boundary->GetnDim() == 3) c = config->GetParamDV(0, 2);
+  if (boundary->GetnDim() == 3) c = config->GetParamDV(iDV, 2);
 
   /*--- xyz-coordinate of the line's direction vector. ---*/
 
@@ -3260,9 +3277,10 @@ void CSurfaceMovement::SetTranslation(CGeometry* boundary, CConfig* config, unsi
   su2double Scale = config->GetOpt_RelaxFactor();
   su2double Ampl = config->GetDV_Value(iDV) * Scale;
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;
@@ -3298,9 +3316,10 @@ void CSurfaceMovement::SetScale(CGeometry* boundary, CConfig* config, unsigned s
   su2double Scale = config->GetOpt_RelaxFactor();
   su2double Ampl = config->GetDV_Value(iDV) * Scale;
 
-  /*--- Reset airfoil deformation if first deformation or if it required by the solver ---*/
+  /*--- Reset airfoil deformation if it is required by the caller (SetSurface_Deformation resets it once
+   before applying all the design variables) ---*/
 
-  if ((iDV == 0) || (ResetDef)) {
+  if (ResetDef) {
     for (iMarker = 0; iMarker < config->GetnMarker_All(); iMarker++)
       for (iVertex = 0; iVertex < boundary->nVertex[iMarker]; iVertex++) {
         VarCoord[0] = 0.0;

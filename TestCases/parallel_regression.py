@@ -2632,6 +2632,19 @@ def main():
     pass_list.append(naca0012_def_file.run_def())
     test_list.append(naca0012_def_file)
 
+    # Inviscid NACA0012, HICKS_HENNE and TRANSLATION design variables
+    naca0012_hh_translation_def = TestCase('naca0012_hh_translation_def')
+    naca0012_hh_translation_def.cfg_dir = "deformation/naca0012"
+    naca0012_hh_translation_def.cfg_file = "def_NACA0012_hh_translation.cfg"
+    naca0012_hh_translation_def.test_iter = 10
+    naca0012_hh_translation_def.test_vals = [0.00861947] #residual
+    naca0012_hh_translation_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    naca0012_hh_translation_def.timeout = 1600
+    naca0012_hh_translation_def.tol = 1e-8
+
+    pass_list.append(naca0012_hh_translation_def.run_def())
+    test_list.append(naca0012_hh_translation_def)
+
     # RAE2822 (mixed tris + quads)
     rae2822_def            = TestCase('rae2822_def')
     rae2822_def.cfg_dir   = "deformation/rae2822"
@@ -2670,6 +2683,32 @@ def main():
 
     pass_list.append(brick_tets_def.run_def())
     test_list.append(brick_tets_def)
+
+    # Brick of tets, two ROTATION design variables about different axes
+    brick_tets_rotation_def = TestCase('brick_tets_rotation_def')
+    brick_tets_rotation_def.cfg_dir = "deformation/brick_tets"
+    brick_tets_rotation_def.cfg_file = "def_brick_tets_rotation.cfg"
+    brick_tets_rotation_def.test_iter = 10
+    brick_tets_rotation_def.test_vals = [0.000388161] #residual
+    brick_tets_rotation_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    brick_tets_rotation_def.timeout = 1600
+    brick_tets_rotation_def.tol = 1e-9
+
+    pass_list.append(brick_tets_rotation_def.run_def())
+    test_list.append(brick_tets_rotation_def)
+
+    # Brick of tets, FFD with FFD_SYMMETRY_PLANE= YES
+    brick_tets_symmetry_def = TestCase('brick_tets_symmetry_def')
+    brick_tets_symmetry_def.cfg_dir = "deformation/brick_tets"
+    brick_tets_symmetry_def.cfg_file = "def_brick_tets_symmetry.cfg"
+    brick_tets_symmetry_def.test_iter = 10
+    brick_tets_symmetry_def.test_vals = [0.000955394] #residual
+    brick_tets_symmetry_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    brick_tets_symmetry_def.timeout = 1600
+    brick_tets_symmetry_def.tol = 1e-9
+
+    pass_list.append(brick_tets_symmetry_def.run_def())
+    test_list.append(brick_tets_symmetry_def)
 
     # Brick of isotropic hexas (inverse volume)
     brick_hex_def           = TestCase('brick_hex_def')
@@ -2775,6 +2814,19 @@ def main():
     pass_list.append(sphere_ffd_def_bspline.run_def())
     test_list.append(sphere_ffd_def_bspline)
 
+    # Two FFD boxes, the first one exceeds OPT_LINE_SEARCH_BOUND
+    naca0012_line_search_bound_def = TestCase('naca0012_line_search_bound_def')
+    naca0012_line_search_bound_def.cfg_dir = "multiple_ffd/naca0012"
+    naca0012_line_search_bound_def.cfg_file = "def_line_search_bound.cfg"
+    naca0012_line_search_bound_def.test_iter = 10
+    naca0012_line_search_bound_def.test_vals = [0.00291181] #residual
+    naca0012_line_search_bound_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    naca0012_line_search_bound_def.timeout = 1600
+    naca0012_line_search_bound_def.tol = 1e-8
+
+    pass_list.append(naca0012_line_search_bound_def.run_def())
+    test_list.append(naca0012_line_search_bound_def)
+
     # Inviscid NACA0012 (triangles)
     naca0012_cst = TestCase('naca0012_cst')
     naca0012_cst.cfg_dir = "deformation/cst"
@@ -2787,6 +2839,32 @@ def main():
 
     pass_list.append(naca0012_cst.run_def())
     test_list.append(naca0012_cst)
+
+    # Convexity check with a design variable that is not FFD (TRANSLATION)
+    convexity_translation_def = TestCase('convexity_translation_def')
+    convexity_translation_def.cfg_dir = "deformation/intersection_prevention"
+    convexity_translation_def.cfg_file = "def_convexity_translation.cfg"
+    convexity_translation_def.test_iter = 10
+    convexity_translation_def.test_vals = [0.000113997] #residual
+    convexity_translation_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    convexity_translation_def.timeout = 1600
+    convexity_translation_def.tol = 1e-8
+
+    pass_list.append(convexity_translation_def.run_def())
+    test_list.append(convexity_translation_def)
+
+    # NACA0012 with two FFD boxes, only the first box intersects itself and is reduced
+    naca0012_two_boxes_def = TestCase('naca0012_two_boxes_def')
+    naca0012_two_boxes_def.cfg_dir = "multiple_ffd/naca0012"
+    naca0012_two_boxes_def.cfg_file = "def_two_boxes_intersection.cfg"
+    naca0012_two_boxes_def.test_iter = 10
+    naca0012_two_boxes_def.test_vals = [0.00327637] #residual
+    naca0012_two_boxes_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    naca0012_two_boxes_def.timeout = 1600
+    naca0012_two_boxes_def.tol = 1e-8
+
+    pass_list.append(naca0012_two_boxes_def.run_def())
+    test_list.append(naca0012_two_boxes_def)
 
     # 2D FD streamwise periodic cht, avg temp obj func
     fd_sp_pinArray_cht_2d_dp_hf = TestCase('fd_sp_pinArray_cht_2d_dp_hf')
