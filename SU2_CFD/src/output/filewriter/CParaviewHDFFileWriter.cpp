@@ -479,7 +479,7 @@ void CParaviewHDFFileWriter::AddTimeStep(const string& filename) const {
   }
   const auto position = static_cast<size_t>(nSteps);
 
-  /*--- The physical time restarts from zero in a restarted run, shift it such that the series continues. ---*/
+  /*--- The physical time of a restarted run assumes a constant time step, shift it such that the series continues. ---*/
 
   double shift = 0.0;
   ReadAttribute(su2, "TimeShift", H5T_NATIVE_DOUBLE, &shift);

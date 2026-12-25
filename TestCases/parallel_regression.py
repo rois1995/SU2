@@ -2576,6 +2576,22 @@ def main():
     pass_list.append(restart_avg_restart.run_filediff())
     test_list.append(restart_avg_restart)
 
+    # Physical time of a restart: MAX_TIME stops this restart of restart_avg_first at time iteration 16.
+    restart_physical_time = TestCase('restart_physical_time')
+    restart_physical_time.cfg_dir = "navierstokes/restart_averages"
+    restart_physical_time.cfg_file = "lam_channel_time_restart.cfg"
+    restart_physical_time.test_iter = 16
+    restart_physical_time.test_vals = [0.800000, -7.724047, -8.680681, -7.302815]
+    restart_physical_time.unsteady = True
+    restart_physical_time.command = TestCase.Command("mpirun -n 2", "SU2_CFD")
+    restart_physical_time.timeout = 1600
+    restart_physical_time.tol = 0.00001
+    # The sanitizers shorten restart_avg_first, whose files this restart reads.
+    restart_physical_time.enabled_with_tsan = False
+    restart_physical_time.enabled_with_asan = False
+    pass_list.append(restart_physical_time.run_test())
+    test_list.append(restart_physical_time)
+
     ######################################
     ### RUN SU2_DEF TESTS              ###
     ######################################

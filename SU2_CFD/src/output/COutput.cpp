@@ -2594,11 +2594,11 @@ void COutput::LoadCommonHistoryData(const CConfig *config) {
 
   SetHistoryOutputValue("TIME_STEP", config->GetDelta_UnstTimeND()*config->GetTime_Ref());
 
-  /*--- Update the current time only if the time iteration has changed ---*/
+  /*--- Update the current time if the time iteration has changed. The first iteration of a restart also adds the
+   * time steps before the restart (assuming that they had the same size). ---*/
 
-  if (SU2_TYPE::Int(GetHistoryFieldValue("TIME_ITER")) != static_cast<int>(curTimeIter)) {
-    SetHistoryOutputValue("CUR_TIME",  GetHistoryFieldValue("CUR_TIME") + GetHistoryFieldValue("TIME_STEP"));
-  }
+  const su2double nNewSteps = static_cast<su2double>(curTimeIter) - GetHistoryFieldValue("TIME_ITER");
+  SetHistoryOutputValue("CUR_TIME", GetHistoryFieldValue("CUR_TIME") + nNewSteps * GetHistoryFieldValue("TIME_STEP"));
 
   SetHistoryOutputValue("TIME_ITER",  curTimeIter);
   SetHistoryOutputValue("INNER_ITER", curInnerIter);
