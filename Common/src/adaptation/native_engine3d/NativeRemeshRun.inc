@@ -1391,9 +1391,13 @@ struct RemeshRun {
         if (workers.size > 1) {
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
+          const bool has_cad = (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
+                                preparation.pending->state.original->Parameters() &&
+                                preparation.pending->state.original->Parameters()->CADAttachment() &&
+                                preparation.pending->state.original->Parameters()->CADAttachment()->model);
           for (int r = 0; r < 2; ++r)
             bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true,
-                             /*pull_short_surface=*/true);
+                             /*pull_short_surface=*/true, /*pull_all_surface=*/has_cad);
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                        /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
         }

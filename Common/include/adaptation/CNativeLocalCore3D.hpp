@@ -487,7 +487,7 @@ struct FocusStats {
  *  cell, so the cells around long border edges move to one rank when no other mark competes (best effort). */
 FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
                         size_t exchange_ceiling = SIZE_MAX, bool pull_long = false,
-                        bool pull_short_surface = false);
+                        bool pull_short_surface = false, bool pull_all_surface = false);
 
 /*! One pass owns its arrays. Slots may be reused, while point ids are never reused. */
 class Mesh {

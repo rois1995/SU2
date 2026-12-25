@@ -343,7 +343,7 @@ size_t MarkShortSurfaceEdgeEnds(const OwnedCell& row, const BorderMeeting& meeti
 }  // namespace
 
 FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
-                        bool pull_long, bool pull_short_surface) {
+                        bool pull_long, bool pull_short_surface, bool pull_all_surface) {
   if (world.size == 1) return {};
   using transfer_memory::Add;
   using transfer_memory::Bytes;
@@ -380,6 +380,20 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
         }
       if (pull_short_surface)
         for (const auto& entry : owned) MarkShortSurfaceEdgeEnds(entry.second, meeting, pulled);
+      // CAD-4E: pull all physical surface border vertices strictly interior so coarse curved CAD faces
+      // (whose flow metric is <= 1.8 but chordal Hausdorff error exceeds tol) can be refined in Pass 2.
+      if (pull_all_surface) {
+        for (const auto& entry : owned) {
+          for (unsigned f = 0; f < 4; ++f) {
+            if (!entry.second.physical[f].present) continue;
+            for (unsigned k = 0; k < 4; ++k) {
+              if (k == f) continue;
+              if (const auto* point = meeting.Find(entry.second.cell.v[k].id))
+                pulled[point - meeting.points.data()] = true;
+            }
+          }
+        }
+      }
       std::vector<size_t> sizes(world.size, 0);
       for (size_t k = 0; k < points; ++k) {
         if (!pulled[k]) continue;
