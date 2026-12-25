@@ -295,6 +295,13 @@ def main():
     axi_euler_nozzle.test_iter = 20
     axi_euler_nozzle.test_vals = [-4.388443, -4.246817, -3.762953, 0.125669]
     test_list.append(axi_euler_nozzle)
+    # Channel, FGMRES without preconditioner (halo values of the Krylov basis)
+    channel_identity           = TestCase('channel_identity')
+    channel_identity.cfg_dir   = "euler/channel"
+    channel_identity.cfg_file  = "inv_channel_identity.cfg"
+    channel_identity.test_iter = 10
+    channel_identity.test_vals = [-2.046488, 3.461527, 10.000000, -0.708638]
+    test_list.append(channel_identity)
 
     # NACA0012, native SU2 binary mesh format (.su2b)
     # First, SU2_DEF converts mesh_NACA0012_inv.su2 into the native SU2 binary
