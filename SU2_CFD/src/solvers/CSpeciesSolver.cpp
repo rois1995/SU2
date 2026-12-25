@@ -224,9 +224,11 @@ void CSpeciesSolver::LoadRestart(CGeometry** geometry, CSolver*** solver, CConfi
       Read_SU2_Restart_ASCII(geometry[MESH_0], config, restart_filename);
     }
 
-    /*--- Skip flow variables and turbulence variables. ---*/
+    /*--- Skip flow, turbulence, and transition variables. ---*/
 
-    unsigned short skipVars = nDim + solver[MESH_0][FLOW_SOL]->GetnVar() + config->GetnTurbVar();
+    unsigned short skipVars = nDim + solver[MESH_0][FLOW_SOL]->GetnVar();
+    if (solver[MESH_0][TURB_SOL]) skipVars += solver[MESH_0][TURB_SOL]->GetnVar();
+    if (solver[MESH_0][TRANS_SOL]) skipVars += solver[MESH_0][TRANS_SOL]->GetnVar();
 
     /*--- Adjust the number of solution variables in the incompressible
      restart. We always carry a space in nVar for the energy equation in the

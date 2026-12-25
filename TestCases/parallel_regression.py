@@ -642,6 +642,14 @@ def main():
     turb_flatplate_species.test_vals = [-5.359043, -1.881674, -3.075839, 0.124416, -3.602253, 2.000000, -1.239286, 1.000000, -1.158672, 3.000000, -0.849003, 0.999876, 0.999876]
     test_list.append(turb_flatplate_species)
 
+    # Flat plate with SA, LM transition, and species, writes the solution for the restart below
+    lm_flatplate_species           = TestCase('lm_flatplate_species')
+    lm_flatplate_species.cfg_dir   = "rans/flatplate"
+    lm_flatplate_species.cfg_file  = "turb_SA_LM_flatplate_species.cfg"
+    lm_flatplate_species.test_iter = 9
+    lm_flatplate_species.test_vals = [-2.926039, -6.347915, -1.701985, 1.253226, -1.516965, 0.301190, 0.301190]
+    test_list.append(lm_flatplate_species)
+
     # Flat plate SST compressibility correction Wilcox
     turb_flatplate_CC_Wilcox = TestCase('turb_flatplate_CC_Wilcox')
     turb_flatplate_CC_Wilcox.cfg_dir   = "rans/flatplate"
@@ -2575,6 +2583,21 @@ def main():
     restart_avg_restart.enabled_with_asan = False
     pass_list.append(restart_avg_restart.run_filediff())
     test_list.append(restart_avg_restart)
+
+    # Restart of lm_flatplate_species, the residuals and the species continue.
+    lm_flatplate_species_restart = TestCase('lm_flatplate_species_restart')
+    lm_flatplate_species_restart.cfg_dir = "rans/flatplate"
+    lm_flatplate_species_restart.cfg_file = "turb_SA_LM_flatplate_species_restart.cfg"
+    lm_flatplate_species_restart.test_iter = 1
+    lm_flatplate_species_restart.test_vals = [-2.964062, -6.420421, -1.763552, 1.158313, -1.547481, 0.301163, 0.301163]
+    lm_flatplate_species_restart.command = TestCase.Command("mpirun -n 2", "SU2_CFD")
+    lm_flatplate_species_restart.timeout = 1600
+    lm_flatplate_species_restart.tol = 0.00001
+    # The sanitizers shorten lm_flatplate_species, whose files this restart reads.
+    lm_flatplate_species_restart.enabled_with_tsan = False
+    lm_flatplate_species_restart.enabled_with_asan = False
+    pass_list.append(lm_flatplate_species_restart.run_test())
+    test_list.append(lm_flatplate_species_restart)
 
     ######################################
     ### RUN SU2_DEF TESTS              ###

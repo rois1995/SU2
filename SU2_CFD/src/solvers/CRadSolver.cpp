@@ -85,9 +85,11 @@ void CRadSolver::LoadRestart(CGeometry **geometry, CSolver ***solver, CConfig *c
 
   if (incompressible && ((!energy) && (!weakly_coupled_heat))) skipVars--;
 
-  /*--- Skip turbulent variables ---*/
+  /*--- Skip turbulence, transition, and species variables ---*/
 
   if (rans) skipVars += solver[MESH_0][TURB_SOL]->GetnVar();
+  if (solver[MESH_0][TRANS_SOL]) skipVars += solver[MESH_0][TRANS_SOL]->GetnVar();
+  if (solver[MESH_0][SPECIES_SOL]) skipVars += solver[MESH_0][SPECIES_SOL]->GetnVar();
 
   /*--- Load data from the restart into correct containers. ---*/
 
