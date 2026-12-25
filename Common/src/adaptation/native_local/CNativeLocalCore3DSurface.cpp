@@ -44,6 +44,156 @@ bool Has(const V& vertices, P point) {
 
 double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
 
+// P0.2: Exact 3D SAT intersection test between a closed triangle and a closed tetrahedron.
+// Returns true iff tri and tet intersect (including boundary touch).
+bool TriangleIntersectsTet(const std::array<Point, 3>& tri, const std::array<Point, 4>& tet) {
+  auto sub = [](Point a, Point b) -> Point { return {a.x - b.x, a.y - b.y, a.z - b.z}; };
+  auto cross = [](Point a, Point b) -> Point {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+  };
+  auto dot = [](Point a, Point b) -> double { return a.x * b.x + a.y * b.y + a.z * b.z; };
+  auto separated_on = [&](Point axis) -> bool {
+    const double n2 = dot(axis, axis);
+    if (!(n2 > 1e-30)) return false;
+    double tmin = dot(axis, tri[0]), tmax = tmin;
+    for (int i = 1; i < 3; ++i) {
+      const double v = dot(axis, tri[i]);
+      tmin = std::min(tmin, v);
+      tmax = std::max(tmax, v);
+    }
+    double qmin = dot(axis, tet[0]), qmax = qmin;
+    for (int i = 1; i < 4; ++i) {
+      const double v = dot(axis, tet[i]);
+      qmin = std::min(qmin, v);
+      qmax = std::max(qmax, v);
+    }
+    return (tmax < qmin) || (qmax < tmin);
+  };
+  // 1. Triangle face normal.
+  const Point te[3]{sub(tri[1], tri[0]), sub(tri[2], tri[1]), sub(tri[0], tri[2])};
+  if (separated_on(cross(te[0], sub(tri[2], tri[0])))) return false;
+  // 2. Four tetrahedron face normals.
+  static constexpr int kTetFaces[4][3]{{0, 1, 2}, {0, 1, 3}, {1, 2, 3}, {2, 0, 3}};
+  for (const auto& f : kTetFaces) {
+    if (separated_on(cross(sub(tet[f[1]], tet[f[0]]), sub(tet[f[2]], tet[f[0]])))) return false;
+  }
+  // 3. 3 x 6 edge-edge cross products.
+  static constexpr int kTetEdges[6][2]{{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
+  for (int i = 0; i < 3; ++i) {
+    for (const auto& e : kTetEdges) {
+      if (separated_on(cross(te[i], sub(tet[e[1]], tet[e[0]])))) return false;
+    }
+  }
+  return true;
+}
+
+// P0.2: Lazy spatial hash index over the replicated PlanarReference facets (covers remote-rank walls).
+struct RefFacetGridCache {
+  const SU2Native3D::PlanarReference* ref_ptr = nullptr;
+  size_t facet_count = 0;
+  double xmin = 0, ymin = 0, zmin = 0, inv_h = 1.0;
+  struct Entry {
+    Id id = 0;
+    std::array<Point, 3> v{};
+    std::array<double, 6> box{};
+  };
+  std::vector<Entry> entries;
+  std::map<uint64_t, std::vector<uint32_t>> cells;
+
+  static uint64_t CellKey(int ix, int iy, int iz) {
+    return (uint64_t(uint32_t(ix + 1048576)) << 42) | (uint64_t(uint32_t(iy + 1048576)) << 21) |
+           uint64_t(uint32_t(iz + 1048576));
+  }
+
+  void EnsureBuilt(const SU2Native3D::PlanarReference& ref) {
+    const auto& facets = ref.Facets();
+    if (ref_ptr == &ref && facet_count == facets.size()) return;
+    ref_ptr = &ref;
+    facet_count = facets.size();
+    entries.clear();
+    cells.clear();
+    if (facets.empty()) return;
+    entries.reserve(facets.size());
+    xmin = ymin = zmin = std::numeric_limits<double>::infinity();
+    double xmax = -std::numeric_limits<double>::infinity();
+    double ymax = -std::numeric_limits<double>::infinity();
+    double zmax = -std::numeric_limits<double>::infinity();
+    for (const auto& kv : facets) {
+      const auto& f = kv.second;
+      Entry e;
+      e.id = kv.first;
+      e.v = {f.v[0].p, f.v[1].p, f.v[2].p};
+      e.box = {std::min({e.v[0].x, e.v[1].x, e.v[2].x}), std::min({e.v[0].y, e.v[1].y, e.v[2].y}),
+               std::min({e.v[0].z, e.v[1].z, e.v[2].z}), std::max({e.v[0].x, e.v[1].x, e.v[2].x}),
+               std::max({e.v[0].y, e.v[1].y, e.v[2].y}), std::max({e.v[0].z, e.v[1].z, e.v[2].z})};
+      xmin = std::min(xmin, e.box[0]);
+      ymin = std::min(ymin, e.box[1]);
+      zmin = std::min(zmin, e.box[2]);
+      xmax = std::max(xmax, e.box[3]);
+      ymax = std::max(ymax, e.box[4]);
+      zmax = std::max(zmax, e.box[5]);
+      entries.push_back(e);
+    }
+    const double diag = std::max(std::hypot(xmax - xmin, ymax - ymin, zmax - zmin), 1.0);
+    const double cell_h = std::max(diag / 48.0, 1e-3);
+    inv_h = 1.0 / cell_h;
+    for (size_t i = 0; i < entries.size(); ++i) {
+      const auto& b = entries[i].box;
+      const int x0 = int(std::floor((b[0] - xmin) * inv_h));
+      const int x1 = int(std::floor((b[3] - xmin) * inv_h));
+      const int y0 = int(std::floor((b[1] - ymin) * inv_h));
+      const int y1 = int(std::floor((b[4] - ymin) * inv_h));
+      const int z0 = int(std::floor((b[2] - zmin) * inv_h));
+      const int z1 = int(std::floor((b[5] - zmin) * inv_h));
+      for (int ix = x0; ix <= x1; ++ix)
+        for (int iy = y0; iy <= y1; ++iy)
+          for (int iz = z0; iz <= z1; ++iz) cells[CellKey(ix, iy, iz)].push_back(uint32_t(i));
+    }
+  }
+
+  bool SweptTetHitsRemoteSurface(const SU2Native3D::PlanarReference& ref, const std::array<Point, 4>& swept_tet,
+                                 const std::array<double, 6>& box, const std::array<SurfaceFace, 2>& old_faces) {
+    EnsureBuilt(ref);
+    if (entries.empty()) return false;
+    auto shares_base_vertex = [&](const std::array<Point, 3>& tri) -> bool {
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+          if (std::hypot(tri[i].x - swept_tet[j].x, tri[i].y - swept_tet[j].y, tri[i].z - swept_tet[j].z) <= 1e-11)
+            return true;
+      return false;
+    };
+    const int x0 = int(std::floor((box[0] - xmin) * inv_h));
+    const int x1 = int(std::floor((box[3] - xmin) * inv_h));
+    const int y0 = int(std::floor((box[1] - ymin) * inv_h));
+    const int y1 = int(std::floor((box[4] - ymin) * inv_h));
+    const int z0 = int(std::floor((box[2] - zmin) * inv_h));
+    const int z1 = int(std::floor((box[5] - zmin) * inv_h));
+    std::set<uint32_t> visited;
+    for (int ix = x0; ix <= x1; ++ix)
+      for (int iy = y0; iy <= y1; ++iy)
+        for (int iz = z0; iz <= z1; ++iz) {
+          const auto it = cells.find(CellKey(ix, iy, iz));
+          if (it == cells.end()) continue;
+          for (uint32_t idx : it->second) {
+            if (!visited.insert(idx).second) continue;
+            const auto& e = entries[idx];
+            if (e.id == old_faces[0].facet || e.id == old_faces[1].facet) continue;
+            if (e.box[0] > box[3] || box[0] > e.box[3] || e.box[1] > box[4] || box[1] > e.box[4] ||
+                e.box[2] > box[5] || box[2] > e.box[5])
+              continue;
+            if (shares_base_vertex(e.v)) continue;
+            if (TriangleIntersectsTet(e.v, swept_tet)) return true;
+          }
+        }
+    return false;
+  }
+};
+
+RefFacetGridCache& GlobalRefFacetGrid() {
+  static RefFacetGridCache cache;
+  return cache;
+}
+
 constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
     {"points_in", &SurfaceCounters::points_in}, {"points_out", &SurfaceCounters::points_out},
@@ -436,29 +586,31 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
 
   const auto& a = points_[edge[0]];
   const auto& b = points_[edge[1]];
+  const Point pa = a.node.p;
+  const Point pb = b.node.p;
+  const double edge_phys_len = Distance(pa, pb);
   auto& rdiag = RefusalDiag();
   const bool aft_edge = rdiag.enabled && [&]() {
-    const double mx = 0.5 * (a.node.p.x + b.node.p.x);
-    return mx >= 2195.0 && mx <= 2434.0 && Distance(a.node.p, b.node.p) > 12.0;
+    const double mx = 0.5 * (pa.x + pb.x);
+    return mx >= 2195.0 && mx <= 2434.0 && edge_phys_len > 12.0;
   }();
-  auto log_aft = [&](SurfaceRefusal code, const char* sub, double h0, double h1, double min_v6, Id blk_cell,
-                     double tol_g, double tol_l) {
+  auto log_aft = [&, pa, pb, edge_phys_len](SurfaceRefusal code, const char* sub, double h0, double h1, double min_v6,
+                                            Id blk_cell, double tol_g, double tol_l) {
     if (!aft_edge || rdiag.aft_logged >= 120) return;
     ++rdiag.aft_logged;
     rdiag.lines << std::setprecision(6) << "CAD3A_AFT_REFUSAL pass=" << rdiag.pass_idx
                 << " rank=" << SU2_MPI::GetRank() << " code=" << RefusalName(code) << " sub=" << sub
-                << " L=" << Distance(a.node.p, b.node.p)
-                << " a=(" << a.node.p.x << ',' << a.node.p.y << ',' << a.node.p.z << ')'
-                << " b=(" << b.node.p.x << ',' << b.node.p.y << ',' << b.node.p.z << ')'
+                << " L=" << edge_phys_len
+                << " a=(" << pa.x << ',' << pa.y << ',' << pa.z << ')'
+                << " b=(" << pb.x << ',' << pb.y << ',' << pb.z << ')'
                 << " h=(" << h0 << ',' << h1 << ") min_vol6=" << std::scientific << min_v6 << std::fixed
                 << " blk_cell=" << blk_cell << " tol_g=" << tol_g << " tol_l=" << tol_l << '\n';
   };
   const std::array<Node, 2> ends{a.node, b.node};
   const std::array<SurfaceFace, 2> old_faces{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
   const double tol_global = geometry.Tolerance();
-  const double tol_local =
-      rdiag.enabled ? std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet))
-                    : tol_global;
+  // P0.1: Decision inputs must never depend on diagnostic logging flags.
+  const double tol_local = std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet));
   const double place_start = ReportClock(report);
   auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
   if (report) {
@@ -492,7 +644,6 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   // CAD-4D: on exact CAD geometry, coarse convex faces (e.g. fuselage tailcone) have legitimate outward
   // chordal sagitta up to O(L^2 / 8R) > tol_global; allow outward steps up to max(tol_local, 0.20*L)
   // while preserving exact 3D tet positivity and OnEntity checks below.
-  const double edge_phys_len = Distance(a.node.p, b.node.p);
   const double outward_cap = is_cad ? std::max({tol_global, tol_local, 0.20 * edge_phys_len}) : tol_global;
   for (size_t pi = 0; pi < parents.size(); ++pi) {
     const auto& parent = parents[pi];
@@ -529,9 +680,9 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
         if (aft_edge || rdiag.outward_logged < 25) {
           ++rdiag.outward_logged;
           rdiag.lines << std::setprecision(6) << "CAD3A_OUTWARD_EDGE pass=" << rdiag.pass_idx
-                      << " rank=" << SU2_MPI::GetRank() << " marker=" << mk << " L=" << Distance(a.node.p, b.node.p)
-                      << " a=(" << a.node.p.x << ',' << a.node.p.y << ',' << a.node.p.z << ')'
-                      << " b=(" << b.node.p.x << ',' << b.node.p.y << ',' << b.node.p.z << ')'
+                      << " rank=" << SU2_MPI::GetRank() << " marker=" << mk << " L=" << edge_phys_len
+                      << " a=(" << pa.x << ',' << pa.y << ',' << pa.z << ')'
+                      << " b=(" << pb.x << ',' << pb.y << ',' << pb.z << ')'
                       << " h=(" << diag_h[0] << ',' << diag_h[1] << ") out_d=" << out_d
                       << " tol_g=" << tol_global << " tol_l=" << tol_local << '\n';
         }
@@ -541,6 +692,80 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       return refuse(SurfaceRefusal::Outward);
     }
     outward = std::max(outward, -h);
+  }
+
+  // P0.2: Whenever a CAD outward step exceeds the safe global tolerance, prove swept-region separation
+  // against both local boundary cells (same rank) and replicated reference facets (remote ranks) before commit.
+  if (is_cad && outward > tol_global) {
+    std::vector<std::array<Point, 4>> swept_tets;
+    std::vector<SU2Native3D::Cell> swept_cells;
+    swept_tets.reserve(parents.size());
+    swept_cells.reserve(parents.size());
+    std::array<double, 6> swept_box{point.node.p.x, point.node.p.y, point.node.p.z,
+                                    point.node.p.x, point.node.p.y, point.node.p.z};
+    for (size_t pi = 0; pi < parents.size(); ++pi) {
+      if (!(diag_h[pi] < -tol_global)) continue;
+      const auto face = OrientedFace(cells_[parents[pi].cell].vertices, parents[pi].face);
+      const Node n0 = points_[face[0]].node;
+      const Node n1 = points_[face[2]].node;  // swapped to orient outward swept tet positively
+      const Node n2 = points_[face[1]].node;
+      swept_tets.push_back({n0.p, n1.p, n2.p, point.node.p});
+      SU2Native3D::Cell sc{};
+      sc.v = {n0, n1, n2, point.node};
+      swept_cells.push_back(sc);
+      for (const Point& q : swept_tets.back()) {
+        swept_box[0] = std::min(swept_box[0], q.x);
+        swept_box[1] = std::min(swept_box[1], q.y);
+        swept_box[2] = std::min(swept_box[2], q.z);
+        swept_box[3] = std::max(swept_box[3], q.x);
+        swept_box[4] = std::max(swept_box[4], q.y);
+        swept_box[5] = std::max(swept_box[5], q.z);
+      }
+    }
+    const double pad = std::max(tol_global, 1e-12);
+    for (int k = 0; k < 3; ++k) {
+      swept_box[k] -= pad;
+      swept_box[k + 3] += pad;
+    }
+    // 1. Check against local rank boundary cells outside the edge ring via exact ConformingDisjoint.
+    std::set<Slot> ring_set(ring.cells.begin(), ring.cells.end());
+    for (Slot ci = 0; ci < cells_.size(); ++ci) {
+      const auto& c = cells_[ci];
+      if (!c.live || c.binding < 0 || ring_set.count(ci)) continue;
+      std::array<double, 6> cb{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(),
+                               std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+                               -std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+      SU2Native3D::Cell lc{};
+      for (unsigned k = 0; k < 4; ++k) {
+        lc.v[k] = points_[c.vertices[k]].node;
+        cb[0] = std::min(cb[0], lc.v[k].p.x);
+        cb[1] = std::min(cb[1], lc.v[k].p.y);
+        cb[2] = std::min(cb[2], lc.v[k].p.z);
+        cb[3] = std::max(cb[3], lc.v[k].p.x);
+        cb[4] = std::max(cb[4], lc.v[k].p.y);
+        cb[5] = std::max(cb[5], lc.v[k].p.z);
+      }
+      if (cb[0] > swept_box[3] || swept_box[0] > cb[3] || cb[1] > swept_box[4] || swept_box[1] > cb[4] ||
+          cb[2] > swept_box[5] || swept_box[2] > cb[5])
+        continue;
+      for (const auto& sc : swept_cells) {
+        if (!SU2Native3D::ConformingDisjoint(sc, lc)) {
+          log_aft(SurfaceRefusal::Outward, "outward_local_contact", diag_h[0], diag_h[1], 0.0, c.id, tol_global,
+                  tol_local);
+          return refuse(SurfaceRefusal::Outward);
+        }
+      }
+    }
+    // 2. Check against replicated PlanarReference facets (catches opposing walls owned by remote MPI ranks).
+    const auto& ref = cad_sg->State().Geometry().Reference();
+    auto& grid = GlobalRefFacetGrid();
+    for (const auto& st : swept_tets) {
+      if (grid.SweptTetHitsRemoteSurface(ref, st, swept_box, old_faces)) {
+        log_aft(SurfaceRefusal::Outward, "outward_remote_contact", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global,
+                tol_local);
+        return refuse(SurfaceRefusal::Outward);
+      }
+    }
   }
 
   // Rule 2 keeps physical children resolved. A child thinner than the resolution is a line to geometry.
@@ -1448,7 +1673,8 @@ void Mesh::SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t 
   static int d0_pass_idx = 0;
   if (d0_on) ++d0_pass_idx;
   auto& rdiag = RefusalDiag();
-  rdiag.enabled = (std::getenv("SU2_NATIVE_SURFACE_REFUSAL_DIAG") != nullptr);
+  const char* rdiag_env = std::getenv("SU2_NATIVE_SURFACE_REFUSAL_DIAG");
+  rdiag.enabled = (rdiag_env != nullptr && rdiag_env[0] != '\0' && rdiag_env[0] != '0');
   static int rdiag_pass = 0;
   if (rdiag.enabled) rdiag.Reset(++rdiag_pass);
   const int d0_wing_marker = []() {

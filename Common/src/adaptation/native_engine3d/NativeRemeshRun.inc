@@ -2547,17 +2547,18 @@ struct RemeshRun {
                 << " t_extrude=" << t_extrude << " t_h8=" << t_h8 << " t_param=" << t_param
                 << " seconds=" << (workers.seconds() - t0) << std::endl;
     }
-    // CAD-3E & CAD-3F: Optional bidirectional Hausdorff certification against exact STEP (opt-in via
-    // SU2_NATIVE_CAD_HAUSDORFF_CERT=1 so production runs do not spend event wall-time budget) + L1 cache stats.
+    // P0.3 & P0.4: Mandatory bidirectional Hausdorff certification against exact STEP on the worker
+    // communicator whenever a CAD model is attached. Distinguishes Passed, Violated, and Incomplete,
+    // and governs mesh admissibility independently of telemetry flags.
+    bool cad_hausdorff_failed = false;
+    std::string cad_hausdorff_detail;
     if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
         preparation.pending->state.original->Parameters() &&
         preparation.pending->state.original->Parameters()->CADAttachment() &&
         preparation.pending->state.original->Parameters()->CADAttachment()->model) {
       const auto cad_att = preparation.pending->state.original->Parameters()->CADAttachment();
       const auto& cad = *cad_att->model;
-      const char* cert_env = std::getenv("SU2_NATIVE_CAD_HAUSDORFF_CERT");
-      const bool run_cert = (cert_env && cert_env[0] == '1');
-      if (run_cert) {
+      {
         const double t_cert0 = workers.seconds();
         std::vector<std::array<Point, 3>> wall_tris;
         std::vector<double> tri_tols;
@@ -2586,9 +2587,18 @@ struct RemeshRun {
         }
         const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0,
                                                active_cad_faces.empty() ? nullptr : &active_cad_faces,
-                                               face_tols.empty() ? nullptr : &face_tols);
+                                               face_tols.empty() ? nullptr : &face_tols
+#ifdef HAVE_MPI
+                                               , workers.comm
+#endif
+                                               );
+        const char* verdict_str =
+            cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed
+                ? "PASSED"
+                : (cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated ? "VIOLATED" : "INCOMPLETE");
         if (workers.rank == 0) {
-          std::cout << "CAD3E_HAUSDORFF_CERT passed=" << (cert.within_tolerance ? 1 : 0)
+          std::cout << "CAD3E_HAUSDORFF_CERT verdict=" << verdict_str
+                    << " passed=" << (cert.within_tolerance ? 1 : 0)
                     << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
                     << " s2m_sampled_max=" << cert.cad_to_mesh_sampled_max
                     << " s2m_upper_bound=" << cert.cad_to_mesh_max
@@ -2598,17 +2608,30 @@ struct RemeshRun {
                     << " tol=" << global_tol
                     << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
                     << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
+                    << " faces_cov=" << cert.covered_cad_faces << "/" << cert.expected_cad_faces
+                    << " occt_exc=" << cert.occt_exceptions << " depth_exh=" << cert.depth_exhausted_cells
+                    << " failed_proj=" << cert.failed_projections
                     << " seconds=" << (workers.seconds() - t_cert0) << std::endl;
           for (size_t wi = 0; wi < cert.worst_m2s.size(); ++wi) {
             const auto& w = cert.worst_m2s[wi];
             std::cout << "CAD4B_M2S_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
-                      << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
+                      << " face=" << w.face_id << " proj_type=" << int(w.proj_type)
+                      << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
           }
           for (size_t wi = 0; wi < cert.worst_s2m.size(); ++wi) {
             const auto& w = cert.worst_s2m[wi];
             std::cout << "CAD4B_S2M_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
                       << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
           }
+        }
+        if (cert.verdict != SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed) {
+          cad_hausdorff_failed = true;
+          cad_hausdorff_detail = std::string("CAD Hausdorff certification ") + verdict_str +
+                                 " (m2s_fail=" + std::to_string(cert.mesh_exceeding_tol) +
+                                 ", s2m_fail=" + std::to_string(cert.cad_exceeding_tol) +
+                                 ", bidir_max=" + std::to_string(cert.bidirectional_max) +
+                                 ", faces_cov=" + std::to_string(cert.covered_cad_faces) + "/" +
+                                 std::to_string(cert.expected_cad_faces) + ").";
         }
       }
       const auto ps = cad.ProfileStats();
@@ -2648,6 +2671,10 @@ struct RemeshRun {
     }
     if (!audit.passed) {
       trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";
+      return false;
+    }
+    if (cad_hausdorff_failed) {
+      trial.detail = cad_hausdorff_detail;
       return false;
     }
     stats.phases[8] += workers.seconds() - t0;

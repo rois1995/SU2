@@ -1802,6 +1802,110 @@ TEST_CASE("CAD-4C damped-Newton KKT projection is monotone, accurate, and Certif
   }
   CHECK(checked > 0);
 }
+
+TEST_CASE("P0.3 & P0.4: CertifyHausdorff MPI worker communicator, exact dist_to_mesh, and 3-state verdict",
+          "[NativeCADBackend3D][P0]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    WARN("SU2_NATIVE_CAD3B_TEST_STEP not set; skipping live OCCT P0 check.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumFaces() > 0);
+
+  // Pick a planar/smooth face with valid interior samples by querying vertex 0 on faces.
+  int target_face = -1;
+  double u_lo = 0.0, u_hi = 0.0, v_lo = 0.0, v_hi = 0.0;
+  for (size_t fi = 0; fi < model->NumFaces() && target_face < 0; ++fi) {
+    SU2Native3D::Point vp{};
+    for (size_t vi = 0; vi < std::min<size_t>(model->NumVertices(), 16); ++vi) {
+      if (!model->EvaluateVertex(int(vi), vp)) continue;
+      const auto pr = model->ProjectOnSpecificFace(vp, int(fi), false, true);
+      if (pr.valid && pr.in_trim && pr.distance < 1e-4) {
+        target_face = int(fi);
+        u_lo = pr.u;
+        v_lo = pr.v;
+        break;
+      }
+    }
+  }
+  REQUIRE(target_face >= 0);
+
+  // Build a small valid triangle directly on the CAD face (conforming) and a perturbed copy (known violation).
+  const auto base = model->EvaluateFace(target_face, u_lo, v_lo, false, true);
+  REQUIRE(base.valid);
+  const double step = 1e-2;
+  const auto p1 = model->EvaluateFace(target_face, u_lo + step, v_lo, false, false);
+  const auto p2 = model->EvaluateFace(target_face, u_lo, v_lo + step, false, false);
+  REQUIRE(p1.valid);
+  REQUIRE(p2.valid);
+  std::vector<std::array<SU2Native3D::Point, 3>> good_tris{{base.point, p1.point, p2.point}};
+  std::vector<double> tols{0.5};
+  std::set<int> active{target_face};
+
+  // Perturbed triangle: offset all 3 vertices by 2.0 along face normal -> guaranteed M->S violation (> tol=0.5).
+  std::vector<std::array<SU2Native3D::Point, 3>> bad_tris = good_tris;
+  for (auto& pt : bad_tris[0]) {
+    pt.x += 2.0 * base.normal.x;
+    pt.y += 2.0 * base.normal.y;
+    pt.z += 2.0 * base.normal.z;
+  }
+
+  int rank = 0, size = 1;
+#ifdef HAVE_MPI
+  int init = 0;
+  MPI_Initialized(&init);
+  if (init) {
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+  }
+#endif
+
+  // P0.3: Subset communicator (MPI_COMM_SELF on rank 0 only, simulating ADAP_NATIVE_RANKS=1 on 2 CFD ranks)
+  // must complete without deadlocking against non-participating ranks and match MPI_COMM_WORLD results.
+  SU2NativeCAD::CADHausdorffCertificate cert_self_bad{};
+  if (rank == 0) {
+    cert_self_bad = model->CertifyHausdorff(bad_tris, tols, 0.5, 0.0, &active, nullptr
+#ifdef HAVE_MPI
+                                            , MPI_COMM_SELF
+#endif
+    );
+    CHECK(cert_self_bad.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated);
+    CHECK(!cert_self_bad.within_tolerance);
+    CHECK(cert_self_bad.mesh_exceeding_tol == 1);
+    CHECK(cert_self_bad.mesh_to_cad_max > 0.5);
+    CHECK(cert_self_bad.expected_cad_faces == 1);
+    CHECK(cert_self_bad.covered_cad_faces == 1);
+    CHECK(cert_self_bad.occt_exceptions == 0);
+  }
+
+  const auto cert_world_bad = model->CertifyHausdorff(bad_tris, tols, 0.5, 0.0, &active, nullptr
+#ifdef HAVE_MPI
+                                                      , MPI_COMM_WORLD
+#endif
+  );
+  CHECK(cert_world_bad.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated);
+  CHECK(!cert_world_bad.within_tolerance);
+  CHECK(cert_world_bad.mesh_exceeding_tol == 1);
+  if (rank == 0) {
+    CHECK(cert_self_bad.mesh_triangles_checked == cert_world_bad.mesh_triangles_checked);
+    CHECK(cert_self_bad.cad_ref_samples_checked == cert_world_bad.cad_ref_samples_checked);
+    CHECK(cert_self_bad.mesh_exceeding_tol == cert_world_bad.mesh_exceeding_tol);
+    CHECK(cert_self_bad.cad_exceeding_tol == cert_world_bad.cad_exceeding_tol);
+    CHECK(cert_self_bad.mesh_to_cad_max == Approx(cert_world_bad.mesh_to_cad_max).margin(1e-12));
+    CHECK(cert_self_bad.cad_to_mesh_max == Approx(cert_world_bad.cad_to_mesh_max).margin(1e-12));
+  }
+
+  // P0.4: Empty mesh must yield Incomplete (never Passed).
+  const auto cert_empty = model->CertifyHausdorff({}, {}, 0.5, 0.0, &active, nullptr
+#ifdef HAVE_MPI
+                                                  , MPI_COMM_WORLD
+#endif
+  );
+  CHECK(cert_empty.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Incomplete);
+  CHECK(!cert_empty.within_tolerance);
+}
 #endif
 
 

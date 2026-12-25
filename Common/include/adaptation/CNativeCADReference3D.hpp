@@ -10,6 +10,9 @@
 
 #include "CNativeBoundary3D.hpp"
 #include "CNativeAffineReference.hpp"
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -55,23 +58,31 @@ struct CADProjection {
 };
 
 struct CADHausdorffCertificate {
+  enum class Verdict : uint8_t { Passed = 0, Violated = 1, Incomplete = 2 };
   struct WorstSample {
     double dist = 0.0;
     double tol = 0.0;
     int face_id = -1;
     Point p{};
+    uint8_t proj_type = 0;  ///< 0 = trimmed face, 1 = B-Rep trim edge, 2 = failed projection.
   };
   double mesh_to_cad_max = 0.0;
   double mesh_to_cad_p99 = 0.0;
   double cad_to_mesh_sampled_max = 0.0;
   double cad_to_mesh_max = 0.0;  ///< Conservative upper bound: cad_to_mesh_sampled_max + ref_deflection.
-  double cad_to_mesh_p99 = 0.0;  ///< True 99th percentile over all CAD samples across all MPI ranks.
+  double cad_to_mesh_p99 = 0.0;  ///< True 99th percentile over all CAD samples across all participating MPI ranks.
   double ref_deflection = 0.0;
   double bidirectional_max = 0.0;
   size_t mesh_triangles_checked = 0;
   size_t cad_ref_samples_checked = 0;
   size_t mesh_exceeding_tol = 0;
   size_t cad_exceeding_tol = 0;
+  size_t expected_cad_faces = 0;
+  size_t covered_cad_faces = 0;
+  size_t occt_exceptions = 0;
+  size_t depth_exhausted_cells = 0;
+  size_t failed_projections = 0;
+  Verdict verdict = Verdict::Incomplete;
   bool within_tolerance = false;
   std::vector<WorstSample> worst_m2s;
   std::vector<WorstSample> worst_s2m;
@@ -209,13 +220,17 @@ class CADModel3D {
   bool ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const;
   bool ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t, double& dist) const;
 
-  /*! CAD-3E: Bidirectional Hausdorff certification (M -> S over whole triangles + S -> M via error-bounded
-   *  OCCT reference triangulation BRepMesh_IncrementalMesh with linear deflection <= ref_deflection). */
+  /*! CAD-3E / P0.3 / P0.4: Bidirectional Hausdorff certification (M -> S over whole triangles + S -> M via
+   *  adaptive error-bounded UV sampling). Collectives run strictly on the supplied MPI communicator. */
   CADHausdorffCertificate CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
                                            const std::vector<double>& tri_tolerances, double global_tol,
                                            double ref_deflection = 0.0,
                                            const std::set<int>* active_cad_faces = nullptr,
-                                           const std::map<int, double>* face_tolerances = nullptr) const;
+                                           const std::map<int, double>* face_tolerances = nullptr
+#ifdef HAVE_MPI
+                                           , MPI_Comm comm = MPI_COMM_WORLD
+#endif
+                                           ) const;
 
   /*! CAD-3F / CAD-4C: Direct-mapped L1 projection cache and per-path OCCT profile statistics. */
   std::pair<uint64_t, uint64_t> CacheStats() const;
