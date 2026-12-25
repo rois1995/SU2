@@ -1906,6 +1906,75 @@ TEST_CASE("P0.3 & P0.4: CertifyHausdorff MPI worker communicator, exact dist_to_
   CHECK(cert_empty.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Incomplete);
   CHECK(!cert_empty.within_tolerance);
 }
+
+TEST_CASE("P1.1: ProjectLocal L1 cache respects max_dist and UV seed in both query orders",
+          "[NativeCADBackend3D][P1]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    WARN("SU2_NATIVE_CAD3B_TEST_STEP not set; skipping live OCCT P1.1 check.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumFaces() > 0);
+
+  // Find a valid interior point on a face.
+  int fid = -1;
+  double u0 = 0.0, v0 = 0.0;
+  SU2NativeCAD::CADProjection base{};
+  for (size_t fi = 0; fi < model->NumFaces() && fid < 0; ++fi) {
+    SU2Native3D::Point vp{};
+    for (size_t vi = 0; vi < std::min<size_t>(model->NumVertices(), 16); ++vi) {
+      if (!model->EvaluateVertex(int(vi), vp)) continue;
+      const auto pr = model->ProjectOnSpecificFace(vp, int(fi), false, true);
+      if (pr.valid && pr.in_trim && pr.distance < 1e-4) {
+        fid = int(fi);
+        u0 = pr.u;
+        v0 = pr.v;
+        base = model->EvaluateFace(fid, u0, v0, false, true);
+        break;
+      }
+    }
+  }
+  REQUIRE(fid >= 0);
+  REQUIRE(base.valid);
+
+  // Query point displaced by 0.02 along normal.
+  const double eps = 0.02;
+  const SU2Native3D::Point q{base.point.x + eps * base.normal.x,
+                             base.point.y + eps * base.normal.y,
+                             base.point.z + eps * base.normal.z};
+  SU2NativeCAD::CADEntityAssociation hint{};
+  hint.dim = 2;
+  hint.entity_id = fid;
+  hint.u = u0;
+  hint.v = v0;
+  hint.in_trim = true;
+
+  // Order 1: narrow max_dist (fails) -> wide max_dist (MUST succeed, never poisoned by cached failure).
+  const auto narrow_first = model->ProjectLocal(q, hint, 1e-4, nullptr, true);
+  CHECK(!narrow_first.valid);
+  const auto wide_after_narrow = model->ProjectLocal(q, hint, 0.1, nullptr, true);
+  REQUIRE(wide_after_narrow.valid);
+  CHECK(wide_after_narrow.distance <= eps + 1e-5);
+
+  // Order 2: wide max_dist (succeeds) -> narrow max_dist (MUST fail, never returns out-of-radius hit).
+  const SU2Native3D::Point q2{base.point.x + 1.5 * eps * base.normal.x,
+                              base.point.y + 1.5 * eps * base.normal.y,
+                              base.point.z + 1.5 * eps * base.normal.z};
+  const auto wide_first = model->ProjectLocal(q2, hint, 0.1, nullptr, true);
+  REQUIRE(wide_first.valid);
+  const auto narrow_after_wide = model->ProjectLocal(q2, hint, 1e-4, nullptr, true);
+  CHECK(!narrow_after_wide.valid);
+
+  // Different UV seed on the same face is a distinct cache key and still succeeds.
+  SU2NativeCAD::CADEntityAssociation hint2 = hint;
+  hint2.u = u0 + 1e-3;
+  hint2.v = v0 + 1e-3;
+  const auto diff_uv = model->ProjectLocal(q, hint2, 0.1, nullptr, true);
+  REQUIRE(diff_uv.valid);
+  CHECK(diff_uv.distance <= eps + 1e-5);
+}
 #endif
 
 

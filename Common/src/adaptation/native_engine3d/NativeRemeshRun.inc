@@ -2435,16 +2435,22 @@ struct RemeshRun {
         if (workers.rank == 0)
           std::cout << "NATIVE3D_LOCAL_BL param_refresh_warning=" << std::quoted(e.what()) << std::endl;
       }
+      // P1.8: Collective agreement on boundary parameter refresh; never publish a partially updated state.
+      const int pr_ok_glob = (workers.size > 1)
+                                 ? int(CPassiveComm::Allreduce(uint64_t(pr_ok_local), CPassiveComm::Op::SUM, workers.comm))
+                                 : pr_ok_local;
       if (cad2_diag_on) {
-        const int pr_ok_glob = (workers.size > 1)
-                                   ? int(CPassiveComm::Allreduce(uint64_t(pr_ok_local), CPassiveComm::Op::SUM, workers.comm))
-                                   : pr_ok_local;
         const int pr_snap_glob = (workers.size > 1)
                                      ? int(CPassiveComm::Allreduce(uint64_t(pr_snapped_local), CPassiveComm::Op::SUM, workers.comm))
                                      : pr_snapped_local;
         if (workers.rank == 0)
           std::cout << "NATIVE3D_CAD2_PARAM_RANKS ok=" << pr_ok_glob << "/" << workers.size
                     << " snapped=" << pr_snap_glob << "/" << workers.size << std::endl;
+      }
+      if (pr_ok_glob != workers.size) {
+        trial.detail = "Mode S BL boundary parameter refresh failed on " +
+                       std::to_string(workers.size - pr_ok_glob) + "/" + std::to_string(workers.size) + " workers.";
+        return false;
       }
     }
     cad2_dump_stage("POST_PARAM_REFRESH", cad2_diag_on ? &cad2_pre_snap_pts : nullptr, /*write_vtu=*/true);

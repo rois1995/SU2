@@ -988,8 +988,12 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
           }
           if (!valid_shell) break;
         }
-        // Re-check all shell faces + prepare with exact positivity certification.
+        // P1.5: Enforce cell_limit on the expanded cavity plan before Prepare/Commit (atomic Memory refusal).
         if (valid_shell && !cav_fresh.empty()) {
+          if (!Fits(cavity.size(), cav_fresh.size(), cell_limit)) {
+            restore();
+            return refuse(SurfaceRefusal::Memory);
+          }
           Plan cav_plan = Prepare(cavity, cav_fresh, replaced);
           if (cav_plan.Accepted() && ExactlyPositive(cav_plan)) {
             plan = std::move(cav_plan);

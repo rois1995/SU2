@@ -705,13 +705,14 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
 
   // 4. Signed principal curvatures (k1, k2) from exact OCCT BRepAdaptor_Surface (CAD-3D) when available on
   //    smooth vertices, falling back to 1-ring vertex normal variation (+ convex, - concave).
+  // P1.7: Two separate passes so CAD normal updates never depend on vertex enumeration order when fallback
+  //       vertices read neighbor normals frame.normal[w].
   const bool have_cad_diff = (wall.cad_has_diff.size() == nv && wall.cad_normal.size() == nv &&
                               wall.cad_k1.size() == nv && wall.cad_k2.size() == nv);
-  for (uint32_t v = 0; v < nv; ++v) {
-    if (frame.crease_kind[v] != 0) continue;  // Creases handled by crease/corner rules, not smooth curvature.
-    if (have_cad_diff && wall.cad_has_diff[v]) {
-      // CAD-3D: adopt exact OCCT normal for the smooth tangent frame (growth_dir remains separately constrained
-      // by symmetry, visibility and collisions below) and exact OCCT principal curvatures.
+  std::vector<uint8_t> cad_curv_applied(nv, 0);
+  if (have_cad_diff) {
+    for (uint32_t v = 0; v < nv; ++v) {
+      if (frame.crease_kind[v] != 0 || !wall.cad_has_diff[v]) continue;
       Vec3 cn = wall.cad_normal[v];
       double ck1 = wall.cad_k1[v];
       double ck2 = wall.cad_k2[v];
@@ -721,8 +722,6 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
         ck2 = -ck2;
       }
       if (Dot(cn, frame.normal[v]) > 0.5 && std::isfinite(ck1) && std::isfinite(ck2)) {
-        // Adopt exact OCCT normal only when it is strictly visible to every incident wall triangle
-        // and the vertex is not constrained to a symmetry plane (prevents grazing miter explosion).
         const bool on_plane = (v < wall.plane_normal.size() && Norm(wall.plane_normal[v]) > 0.5);
         bool visible_all = !on_plane;
         if (visible_all) {
@@ -749,9 +748,12 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
             ++frame.curvature_limited_vertices;
           }
         }
-        continue;
+        cad_curv_applied[v] = 1;
       }
     }
+  }
+  for (uint32_t v = 0; v < nv; ++v) {
+    if (frame.crease_kind[v] != 0 || cad_curv_applied[v]) continue;
     // Fit 2x2 symmetric shape operator S = [s00 s01; s01 s11] via least squares:
     // For neighbor w: dx = (x_w - x_v) projected to (e1, e2), dn = (n_w - n_v) projected to (e1, e2).
     // On a sphere of radius R with outward normal into fluid (convex, k > 0): n_w - n_v ≈ +(1/R) dx => S > 0.
@@ -2484,6 +2486,28 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   front.BuildIndex();
   res.outer_skin = std::move(front);
   res.valid = (res.layers_built > 0);
+  // P1.6: Report per-column layer and thickness/T_loc distributions explicitly (distinguishing physical vs validity stops).
+  if (world.rank == 0 && nv > 0) {
+    std::vector<unsigned> lay_sorted(res.vertex_layers.begin(), res.vertex_layers.end());
+    std::sort(lay_sorted.begin(), lay_sorted.end());
+    std::vector<double> t_ratio;
+    t_ratio.reserve(nv);
+    for (size_t v = 0; v < nv; ++v) {
+      const double t_loc = (v < frame.t_loc.size() && frame.t_loc[v] > 1e-30) ? frame.t_loc[v] : 1.0;
+      t_ratio.push_back(height_so_far[v] / t_loc);
+    }
+    std::sort(t_ratio.begin(), t_ratio.end());
+    auto pct_u = [&](double p) { return lay_sorted[std::min(nv - 1, size_t(p * double(nv - 1)))]; };
+    auto pct_d = [&](double p) { return t_ratio[std::min(nv - 1, size_t(p * double(nv - 1)))]; };
+    std::cout << "NATIVE3D_BL_COLUMN_DIST nv=" << nv
+              << " layers_min/p10/p50/p90/max=" << lay_sorted.front() << "/" << pct_u(0.10) << "/" << pct_u(0.50)
+              << "/" << pct_u(0.90) << "/" << lay_sorted.back()
+              << " T_ratio_min/p10/p50/p90/max=" << t_ratio.front() << "/" << pct_d(0.10) << "/" << pct_d(0.50)
+              << "/" << pct_d(0.90) << "/" << t_ratio.back()
+              << " stop_valid=" << res.stopped_by_validity
+              << " stop_collision=" << res.stopped_by_collision
+              << " stop_thickness=" << res.stopped_by_thickness << std::endl;
+  }
   if (!res.valid) {
     result.reason = "ExtrudeAndStitchBLMultiLayer built zero layers.";
     return result;

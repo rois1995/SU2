@@ -294,6 +294,9 @@ struct CADModel3D::Impl {
     std::array<uint64_t, 3> pkey{};
     int hint_dim = -1;
     int hint_id = -1;
+    uint64_t hint_u_bits = 0;
+    uint64_t hint_v_bits = 0;
+    double max_dist = 0.0;
     uint8_t flags = 0;
     CADProjection result{};
     bool occupied = false;
@@ -1237,12 +1240,21 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     if (do_t) acc += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   };
   // L1 direct-mapped cache for ref_normal == nullptr queries (Samples / EntityFaceError / repeated edge midpoints).
-  // Pure function of (CanonicalPointKey(query), hint.dim, hint.entity_id, allow_smooth) -> bit-identical MPI determinism.
+  // P1.1: Key includes (CanonicalPointKey(query), hint.dim, hint.entity_id, hint.u, hint.v, allow_smooth),
+  // and cached failures are only reused when max_dist <= cached.max_dist (never leaks narrow-radius failure to wider queries).
   const bool use_cache = !need_n;
   std::array<uint64_t, 3> pkey{};
   uint64_t chash = 14695981039346656037ULL;
   size_t cslot = 0;
   const uint8_t cflags = uint8_t(allow_smooth_seam_cross ? 1 : 0);
+  auto double_bits = [](double x) -> uint64_t {
+    if (x == 0.0) x = 0.0;  // normalize -0.0
+    uint64_t b = 0;
+    std::memcpy(&b, &x, sizeof(b));
+    return b;
+  };
+  const uint64_t hu_bits = double_bits(hint.u);
+  const uint64_t hv_bits = double_bits(hint.v);
   if (use_cache) {
     if (impl_->proj_cache.empty()) impl_->proj_cache.resize(Impl::kProjCacheSize);
     pkey = CanonicalPointKey(query);
@@ -1255,14 +1267,22 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     mix(pkey[2]);
     mix(uint64_t(hint.dim));
     mix(uint64_t(uint32_t(hint.entity_id)));
+    mix(hu_bits);
+    mix(hv_bits);
     mix(uint64_t(cflags));
     cslot = size_t(chash & (Impl::kProjCacheSize - 1));
     const auto& ent = impl_->proj_cache[cslot];
     if (ent.occupied && ent.hash == chash && ent.pkey == pkey && ent.hint_dim == int(hint.dim) &&
-        ent.hint_id == hint.entity_id && ent.flags == cflags) {
-      ++impl_->cache_hits;
-      if (ent.result.valid && ent.result.distance <= max_dist) return ent.result;
-      if (!ent.result.valid) return ent.result;
+        ent.hint_id == hint.entity_id && ent.hint_u_bits == hu_bits && ent.hint_v_bits == hv_bits &&
+        ent.flags == cflags) {
+      if (ent.result.valid && ent.result.distance <= max_dist) {
+        ++impl_->cache_hits;
+        return ent.result;
+      }
+      if (!ent.result.valid && max_dist <= ent.max_dist) {
+        ++impl_->cache_hits;
+        return ent.result;
+      }
     }
     ++impl_->cache_misses;
   }
@@ -1274,6 +1294,9 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
       ent.pkey = pkey;
       ent.hint_dim = int(hint.dim);
       ent.hint_id = hint.entity_id;
+      ent.hint_u_bits = hu_bits;
+      ent.hint_v_bits = hv_bits;
+      ent.max_dist = max_dist;
       ent.flags = cflags;
       ent.result = res;
       ent.occupied = true;
@@ -2180,6 +2203,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   auto attachment = std::make_shared<CADReferenceAttachment>();
   attachment->model = cad;
   attachment->facet_to_cad_face = std::move(facet_cad_face);
+  attachment->ref_vertex_associations = vertex_associations;
   attachment->vertex_associations = std::move(vertex_associations);
   attachment->planar_markers = planar_markers;
   attachment->excluded_markers = excluded_markers;
@@ -2697,27 +2721,56 @@ std::shared_ptr<const PlanarReference> AttachCADToExistingReference(
     const auto pr = cad->ProjectToFace(c, -1, nullptr, max_search, /*require_in_trim=*/true);
     if (pr.valid && pr.face_id >= 0) attachment->facet_to_cad_face[f.id] = pr.face_id;
   }
+  const double diag = (cad->Diagonal() > 0.0) ? cad->Diagonal() : 1.0;
+  const double vtx_tol = std::max(1e-5 * diag, 1e-4);
+  const double edge_tol = std::max(5e-5 * diag, 2e-4);
   for (const auto& row : reference->Parameters()->Records()) {
     const auto& bp = row.second.point;
+    CADEntityAssociation a;
     if (SU2NativeGeometry::IsCADBinding(bp.binding)) {
-      CADEntityAssociation a;
       a.dim = uint8_t(bp.binding.dimension);
       a.entity_id = int(bp.binding.feature);
       a.u = bp.binding.u;
       a.v = bp.binding.v;
       a.in_trim = true;
-      attachment->vertex_associations.emplace(row.first, a);
     } else {
-      const auto pr = cad->ProjectToFace(bp.node.p, -1, nullptr, max_search, /*require_in_trim=*/true);
-      if (pr.valid && pr.face_id >= 0) {
-        CADEntityAssociation a;
-        a.dim = 2;
-        a.entity_id = pr.face_id;
-        a.u = pr.u;
-        a.v = pr.v;
-        a.distance = pr.distance;
-        a.in_trim = pr.in_trim;
-        attachment->vertex_associations.emplace(row.first, a);
+      // P1.2: Preserve original CAD B-Rep vertices (dim 0) and physical edges (dim 1) on restart
+      // instead of coercing every non-CAD-bound node to dim 2.
+      Point vp{};
+      double vd = 0.0;
+      const int vid = cad->ProjectToAnyVertex(bp.node.p, vtx_tol, vp, vd);
+      if (vid >= 0) {
+        a.dim = 0;
+        a.entity_id = vid;
+        a.distance = vd;
+        a.in_trim = true;
+      } else {
+        Point ep{};
+        double et = 0.0, ed = 0.0;
+        const int eid = cad->ProjectToAnyEdgeParam(bp.node.p, edge_tol, ep, et, ed, /*physical_only=*/true);
+        if (eid >= 0) {
+          a.dim = 1;
+          a.entity_id = eid;
+          a.u = et;
+          a.distance = ed;
+          a.in_trim = true;
+        } else {
+          const auto pr = cad->ProjectToFace(bp.node.p, -1, nullptr, max_search, /*require_in_trim=*/true);
+          if (pr.valid && pr.face_id >= 0) {
+            a.dim = 2;
+            a.entity_id = pr.face_id;
+            a.u = pr.u;
+            a.v = pr.v;
+            a.distance = pr.distance;
+            a.in_trim = pr.in_trim;
+          }
+        }
+      }
+    }
+    if (a.Valid()) {
+      attachment->vertex_associations.emplace(row.first, a);
+      if (!SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 0) {
+        attachment->ref_vertex_associations.emplace(bp.binding.feature, a);
       }
     }
   }

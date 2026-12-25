@@ -248,7 +248,8 @@ class CADModel3D {
 struct CADReferenceAttachment {
   std::shared_ptr<const CADModel3D> model;
   std::map<Id, int> facet_to_cad_face;
-  std::map<Id, CADEntityAssociation> vertex_associations;
+  std::map<Id, CADEntityAssociation> vertex_associations;      // Keyed by live mesh node.id (remapped by Rebind).
+  std::map<Id, CADEntityAssociation> ref_vertex_associations;  // Keyed by immutable PlanarReference vertex ID.
   std::set<int> planar_markers;
   std::set<int> excluded_markers;
 };

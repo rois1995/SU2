@@ -944,16 +944,31 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
       const Point r2{ref_f.v[2].p.x - ref_f.v[0].p.x, ref_f.v[2].p.y - ref_f.v[0].p.y, ref_f.v[2].p.z - ref_f.v[0].p.z};
       const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
       if (tn.x * rn.x + tn.y * rn.y + tn.z * rn.z <= 0.0) {
-        // On strongly curved CAD patches, check against exact OCCT surface normal if available
-        // (or defer when decoding a .native_ref sidecar prior to CAD model re-attachment).
+        // P1.4: On strongly curved CAD patches, check signed orientation against the fluid-oriented OCCT normal
+        // (never std::abs, so an inverted triangle with opposite winding is strictly rejected).
         bool ok_cad_normal = (!cad_attachment || !cad_attachment->model);
         if (cad_attachment && cad_attachment->model && point.binding.dimension == 2) {
           const auto pr = cad_attachment->model->EvaluateFace(int(point.binding.feature), point.binding.u,
                                                               point.binding.v, false, true);
           const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
           if (pr.valid && nl > 0.5) {
-            const double dot_t = std::abs(tn.x * pr.normal.x + tn.y * pr.normal.y + tn.z * pr.normal.z) / (tn_len * nl);
-            ok_cad_normal = (dot_t > 0.05);
+            // Determine the CAD sheet's fluid-side sign from the reference facet centroid on the same CAD face.
+            const Point ref_c{(ref_f.v[0].p.x + ref_f.v[1].p.x + ref_f.v[2].p.x) / 3.0,
+                              (ref_f.v[0].p.y + ref_f.v[1].p.y + ref_f.v[2].p.y) / 3.0,
+                              (ref_f.v[0].p.z + ref_f.v[1].p.z + ref_f.v[2].p.z) / 3.0};
+            const auto pr_ref = cad_attachment->model->ProjectOnSpecificFace(ref_c, int(point.binding.feature),
+                                                                             false, true);
+            double sheet_sign = 0.0;
+            if (pr_ref.valid && std::hypot(pr_ref.normal.x, pr_ref.normal.y, pr_ref.normal.z) > 0.5) {
+              const double rdot = rn.x * pr_ref.normal.x + rn.y * pr_ref.normal.y + rn.z * pr_ref.normal.z;
+              if (rdot > 0.0) sheet_sign = 1.0;
+              else if (rdot < 0.0) sheet_sign = -1.0;
+            }
+            if (sheet_sign != 0.0) {
+              const double dot_signed =
+                  sheet_sign * (tn.x * pr.normal.x + tn.y * pr.normal.y + tn.z * pr.normal.z) / (tn_len * nl);
+              ok_cad_normal = (dot_signed > 0.05);
+            }
           }
         }
         if (!ok_cad_normal) {
@@ -1053,8 +1068,12 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
           vhints[k].v = binding[k].v;
           vhints[k].in_trim = true;
         } else if (binding[k].dimension == 0) {
-          const auto vit = cad_attachment->vertex_associations.find(binding[k].feature);
-          if (vit != cad_attachment->vertex_associations.end() && vit->second.Valid()) vhints[k] = vit->second;
+          // P1.3: binding[k].feature is the immutable original PlanarReference vertex ID (not a renumbered node.id).
+          const auto& ref_map = cad_attachment->ref_vertex_associations.empty()
+                                    ? cad_attachment->vertex_associations
+                                    : cad_attachment->ref_vertex_associations;
+          const auto vit = ref_map.find(binding[k].feature);
+          if (vit != ref_map.end() && vit->second.Valid()) vhints[k] = vit->second;
         }
       }
       int common_cf = -1;
