@@ -1594,6 +1594,84 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
     }
     stats.surface.seconds_distance = ReportClock(true) - begin;
   }
+
+  // Opt-in print-only diagnostic for aft-fuselage (x in [2195, 2434], Fuselage tol <= 0.1):
+  // classifies every triangle exceeding ADAP_HAUSD into: suppressed by ADAP_GEOM_ANGLE, metric_short,
+  // border, refused, neighbor_locked, or sweep_limit.
+  const char* aft_env = std::getenv("SU2_NATIVE_AFT_DIAG");
+  if (aft_env && aft_env[0] != '\0' && aft_env[0] != '0') {
+    size_t n_over = 0, n_geom_angle = 0, n_short = 0, n_border = 0, n_refused = 0, n_locked = 0, n_limit = 0;
+    double max_err = 0.0;
+    struct AftRec {
+      double err, base_tol, angle_tol;
+      Point c;
+      std::array<Id, 3> vids;
+      std::array<double, 3> le, lm;
+      int n_border_v;
+      const char* cause;
+    };
+    std::vector<AftRec> worst;
+    for (const auto parent : PhysicalFaces()) {
+      const auto face = SurfaceFaceAt(parent);
+      const auto f_slots = OrientedFace(cells_[parent.cell].vertices, parent.face);
+      const Point& p0 = points_[f_slots[0]].node.p;
+      const Point& p1 = points_[f_slots[1]].node.p;
+      const Point& p2 = points_[f_slots[2]].node.p;
+      const Point ctr{(p0.x + p1.x + p2.x) / 3.0, (p0.y + p1.y + p2.y) / 3.0, (p0.z + p1.z + p2.z) / 3.0};
+      if (ctr.x < 2195.0 || ctr.x > 2434.0) continue;
+      const double base_tol = geometry.Limit(face);
+      if (base_tol > 0.1) continue;
+      const auto& row = sample(face, face.v);
+      const double err = *std::max_element(row.measured.distances.begin(), row.measured.distances.end());
+      if (!(err > base_tol)) continue;
+      ++n_over;
+      max_err = std::max(max_err, err);
+      std::array<double, 3> le{}, lm{};
+      double max_le = 0.0;
+      int nbv = 0;
+      for (size_t k = 0; k < 3; ++k) {
+        const Edge ek{f_slots[k], f_slots[(k + 1) % 3]};
+        le[k] = Distance(points_, ek);
+        max_le = std::max(max_le, le[k]);
+        try { lm[k] = Length(ek); } catch (...) { lm[k] = -1.0; }
+        if (points_[f_slots[k]].border) ++nbv;
+      }
+      const double angle_tol = (tan_quarter > 0.0) ? std::max(base_tol, max_le * tan_quarter) : base_tol;
+      const char* cause = "limit";
+      if (!above(parent, face, row.measured.distances)) {
+        ++n_geom_angle;
+        cause = "geom_angle";
+      } else {
+        switch (row.reason) {
+          case SurfaceRemaining::Short: ++n_short; cause = "short"; break;
+          case SurfaceRemaining::Border: ++n_border; cause = "border"; break;
+          case SurfaceRemaining::Refused: ++n_refused; cause = "refused"; break;
+          case SurfaceRemaining::NeighborLocked: ++n_locked; cause = "locked"; break;
+          case SurfaceRemaining::Limit: ++n_limit; cause = "limit"; break;
+        }
+      }
+      worst.push_back({err, base_tol, angle_tol, ctr, face.v, le, lm, nbv, cause});
+    }
+    if (n_over > 0) {
+      std::sort(worst.begin(), worst.end(), [](const AftRec& a, const AftRec& b) { return a.err > b.err; });
+      std::ostringstream oss;
+      oss << std::setprecision(6) << "AFT7_DIST_SUMMARY rank=" << SU2_MPI::GetRank()
+          << " over_hausd=" << n_over << " geom_angle=" << n_geom_angle << " short=" << n_short
+          << " border=" << n_border << " refused=" << n_refused << " locked=" << n_locked
+          << " limit=" << n_limit << " max_err=" << max_err << " geom_angle_deg=" << options_.surface_geom_angle_deg << '\n';
+      for (size_t i = 0; i < std::min<size_t>(8, worst.size()); ++i) {
+        const auto& w = worst[i];
+        oss << "AFT7_WORST_TRI rank=" << SU2_MPI::GetRank() << " idx=" << i
+            << " err=" << w.err << " tol=" << w.base_tol << " angle_tol=" << w.angle_tol
+            << " cause=" << w.cause << " bdr_v=" << w.n_border_v
+            << " vids=(" << w.vids[0] << "," << w.vids[1] << "," << w.vids[2] << ")"
+            << " xyz=(" << w.c.x << "," << w.c.y << "," << w.c.z << ")"
+            << " L=(" << w.le[0] << "," << w.le[1] << "," << w.le[2] << ")"
+            << " Lm=(" << w.lm[0] << "," << w.lm[1] << "," << w.lm[2] << ")\n";
+      }
+      std::cout << oss.str() << std::flush;
+    }
+  }
 }
 
 void Mesh::MarkUnresolved() {

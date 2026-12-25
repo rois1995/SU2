@@ -1750,6 +1750,86 @@ struct RemeshRun {
       wall.tri_spec.push_back(pt.spec);
     }
 
+    // Opt-in reusable pre-BL surface dump + pre-BL Hausdorff certification (for fast offline/pre-BL diagnosis).
+    const char* save_prebl_env = std::getenv("SU2_NATIVE_SAVE_PREBL_DIAG");
+    const char* stop_prebl_env = std::getenv("SU2_NATIVE_STOP_AFTER_PREBL_DIAG");
+    if ((save_prebl_env && save_prebl_env[0] != '\0') || (stop_prebl_env && stop_prebl_env[0] == '1')) {
+      if (save_prebl_env && save_prebl_env[0] != '\0' && workers.rank == 0) {
+        std::ofstream out(save_prebl_env);
+        out << std::setprecision(17)
+            << "tri,v0,v1,v2,x0,y0,z0,x1,y1,z1,x2,y2,z2,spec,hausd\n";
+        for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+          const auto& t = wall.triangles[ti];
+          const auto& p0 = wall.coords[t[0]];
+          const auto& p1 = wall.coords[t[1]];
+          const auto& p2 = wall.coords[t[2]];
+          const double th = (ti < wall.tri_spec.size() && wall.tri_spec[ti] < specs.size()) ? specs[wall.tri_spec[ti]].hausd : 0.0;
+          out << ti << ',' << wall.vertex_ids[t[0]] << ',' << wall.vertex_ids[t[1]] << ',' << wall.vertex_ids[t[2]]
+              << ',' << p0.x << ',' << p0.y << ',' << p0.z
+              << ',' << p1.x << ',' << p1.y << ',' << p1.z
+              << ',' << p2.x << ',' << p2.y << ',' << p2.z
+              << ',' << wall.tri_spec[ti] << ',' << th << '\n';
+        }
+        std::cout << "PREBL_SURFACE_SAVED path=" << save_prebl_env << " tris=" << wall.triangles.size()
+                  << " pts=" << wall.vertex_ids.size() << std::endl;
+      }
+      if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
+          preparation.pending->state.original->Parameters() &&
+          preparation.pending->state.original->Parameters()->CADAttachment() &&
+          preparation.pending->state.original->Parameters()->CADAttachment()->model) {
+        const auto cad_att = preparation.pending->state.original->Parameters()->CADAttachment();
+        const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
+                                                          : SU2_TYPE::GetValue(config.GetAdap_Hausd());
+        std::vector<std::array<Point, 3>> pre_tris;
+        std::vector<double> pre_tols;
+        pre_tris.reserve(wall.triangles.size());
+        pre_tols.reserve(wall.triangles.size());
+        for (size_t ti = 0; ti < wall.triangles.size(); ++ti) {
+          const auto& t = wall.triangles[ti];
+          pre_tris.push_back({wall.coords[t[0]], wall.coords[t[1]], wall.coords[t[2]]});
+          double tol_i = global_tol;
+          if (ti < wall.tri_spec.size() && wall.tri_spec[ti] < specs.size() && specs[wall.tri_spec[ti]].hausd > 0.0)
+            tol_i = specs[wall.tri_spec[ti]].hausd;
+          pre_tols.push_back(tol_i);
+        }
+        std::set<int> active_faces;
+        std::map<int, double> face_tols;
+        for (const auto& kv : cad_att->facet_to_cad_face) {
+          if (kv.second < 0) continue;
+          const int mk = preparation.pending->state.original->Get(kv.first).marker;
+          if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
+          active_faces.insert(kv.second);
+          double ftol = active_marker_tolerance ? active_marker_tolerance->Marker(mk) : global_tol;
+          auto it = face_tols.find(kv.second);
+          if (it == face_tols.end() || ftol < it->second) face_tols[kv.second] = ftol;
+        }
+        const double tc0 = workers.seconds();
+        const auto pcert = cad_att->model->CertifyHausdorff(pre_tris, pre_tols, global_tol, 0.0,
+                                                            active_faces.empty() ? nullptr : &active_faces,
+                                                            face_tols.empty() ? nullptr : &face_tols
+#ifdef HAVE_MPI
+                                                            , workers.comm
+#endif
+                                                            );
+        if (workers.rank == 0) {
+          const char* vs = pcert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed
+                               ? "PASSED"
+                               : (pcert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated ? "VIOLATED" : "INCOMPLETE");
+          std::cout << "PREBL_HAUSDORFF_CERT verdict=" << vs
+                    << " m2s_max=" << pcert.mesh_to_cad_max << " m2s_p99=" << pcert.mesh_to_cad_p99
+                    << " s2m_max=" << pcert.cad_to_mesh_max << " s2m_p99=" << pcert.cad_to_mesh_p99
+                    << " m2s_fail=" << pcert.mesh_exceeding_tol << " s2m_fail=" << pcert.cad_exceeding_tol
+                    << " faces_cov=" << pcert.covered_cad_faces << "/" << pcert.expected_cad_faces
+                    << " depth_exh=" << pcert.depth_exhausted_cells
+                    << " seconds=" << (workers.seconds() - tc0) << std::endl;
+        }
+      }
+      if (stop_prebl_env && stop_prebl_env[0] == '1') {
+        trial.detail = "Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).";
+        return false;
+      }
+    }
+
     // CAD-3D / CAD-4A: populate exact OCCT normals and principal curvatures for smooth BL wall vertices (MPI-sharded).
     if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
         preparation.pending->state.original->Parameters() &&
