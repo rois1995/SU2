@@ -231,7 +231,7 @@ class PatchRepair {
         remote_(remote), report_(stats.report) {}
 
   void Run();
-  void RunCADPatches();
+  size_t RunCADPatches();
 
   static size_t StagingBytes();
   static size_t ScopeBytes() {

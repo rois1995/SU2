@@ -513,6 +513,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
 PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
                         SurfaceGeometry* surface, RemoteSurface* remote, const FlipExchange* exchange) {
   options_ = options;
+  cad_candidates_populated_ = false;
+  cad_defect_candidates_.clear();
+  cad_patch_memo_.clear();
+  cad_modified_verts_.clear();
   if (stats.report) {
     stats.cells_in = live_cells_;
     stats.points_in = points_.size();
@@ -538,9 +542,13 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   } else {
     // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
     if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
-    if (options.surface_splits && surface && CADPatchWork(*surface, point_ids, cell_limit, stats, remote)) {
-      // CAD-5E: cross-apex surface-distance re-evaluation on the modified boundary edges.
-      SurfaceDistance(*surface, point_ids, cell_limit, stats);
+    if (options.surface_splits && surface) {
+      // CAD-6B/C/D/E: selective CAD UV patch recovery consuming unresolved SurfaceDistance defects;
+      // re-evaluate locally ONLY when >= 1 patch was actually accepted (zero extra scans when unchanged!).
+      const size_t cad_accepted = CADPatchWork(*surface, point_ids, cell_limit, stats, remote);
+      if (cad_accepted > 0 && !cad_modified_verts_.empty()) {
+        SurfaceDistance(*surface, point_ids, cell_limit, stats, &cad_modified_verts_);
+      }
     }
     if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     LengthWork(point_ids, cell_limit, stats);

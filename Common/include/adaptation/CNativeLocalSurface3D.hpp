@@ -94,6 +94,10 @@ class SurfaceGeometry {
                                   bool& /*v_periodic*/, double& /*v_period*/) const {
     return false;
   }
+  /*! CAD-6D: Retrieve persistent (u, v) on `cad_face` directly without calling OCCT inverse projection. */
+  virtual bool CADVertexUV(Id /*vertex_id*/, int /*cad_face*/, double& /*out_u*/, double& /*out_v*/) const {
+    return false;
+  }
 };
 
 class SurfaceQueryScratch {
@@ -155,6 +159,7 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
                        bool& out_in_trim) const override;
   bool CADFacePeriodicity(int cad_face, bool& u_periodic, double& u_period, bool& v_periodic,
                           double& v_period) const override;
+  bool CADVertexUV(Id vertex_id, int cad_face, double& out_u, double& out_v) const override;
   size_t SkinEdits() const;
   /*! Sizes of the pending rows the next Exchange sends: points, removals, traces, erased traces (observation only). */
   std::array<size_t, 4> PendingCounts() const;

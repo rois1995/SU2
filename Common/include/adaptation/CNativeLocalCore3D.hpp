@@ -646,8 +646,8 @@ class Mesh {
                const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
-  bool CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
-                    RemoteSurface* remote);
+  size_t CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                      RemoteSurface* remote);
   // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true
   // when a fresh cell meets another fresh cell or a kept local cell (`index`, when the step built one) or a remote
   // physical-face owner (`remote`, when gathered). The pass-end verifier stays the contact gate.
@@ -707,7 +707,8 @@ class Mesh {
                                 const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
                                 size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
-  void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+  void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                       const std::set<Slot>* restrict_verts = nullptr);
   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
   void SurfaceWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                    RemoteSurface* remote);
@@ -745,6 +746,19 @@ class Mesh {
   CoreOptions options_;
   uint64_t change_ = 1;
   std::map<std::array<Id, 2>, uint64_t> collapse_refusals_;
+  struct CADDefectCandidate {
+    Slot cell = NoSlot;
+    unsigned face = 0;
+    int fid = -1;
+    double err = 0.0;
+    double tol = 0.0;
+    double area = 0.0;
+    SurfaceRefusal refusal = SurfaceRefusal::None;
+  };
+  bool cad_candidates_populated_ = false;
+  std::vector<CADDefectCandidate> cad_defect_candidates_;
+  std::set<uint64_t> cad_patch_memo_;
+  std::set<Slot> cad_modified_verts_;
   uint64_t work_start_ = 0;
   std::vector<Slot> work_points_;
 };

@@ -45,7 +45,11 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   bool has_trim_hole = false;
   double hole_u = 0.0, hole_v = 0.0, hole_r = 0.0;
   bool force_reject_entity = false;
+  bool force_proj_fail = false;
   bool disable_single_splits = true;  // isolates CADPatchWork from ordinary SplitSurface
+  SurfaceRefusal forced_place_refusal = SurfaceRefusal::Walk;
+  mutable size_t proj_calls = 0;
+  mutable size_t uv_reuse_hits = 0;
 
   std::map<Id, BoundaryPoint> points;
   std::vector<Id> trial_journal;
@@ -55,15 +59,33 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   double Tolerance() const override { return tol; }
   double Tolerance(Id) const override { return tol; }
   bool Feature(const SurfaceEdge&) const override { return false; }
-  SurfaceSamples Samples(const SurfaceFace&) override {
+  SurfaceSamples Samples(const SurfaceFace& face) override {
     SurfaceSamples s;
     s.distances = {0, 0, 0, 0};
+    if (CADFaceForFacet(face.facet) < 0) return s;
+    auto it0 = points.find(face.v[0]);
+    auto it1 = points.find(face.v[1]);
+    auto it2 = points.find(face.v[2]);
+    if (it0 == points.end() || it1 == points.end() || it2 == points.end()) return s;
+    const Point& p0 = it0->second.node.p;
+    const Point& p1 = it1->second.node.p;
+    const Point& p2 = it2->second.node.p;
+    const Point pts[4] = {
+        {(p0.x + p1.x + p2.x) / 3.0, (p0.y + p1.y + p2.y) / 3.0, (p0.z + p1.z + p2.z) / 3.0},
+        {0.5 * (p0.x + p1.x), 0.5 * (p0.y + p1.y), 0.5 * (p0.z + p1.z)},
+        {0.5 * (p1.x + p2.x), 0.5 * (p1.y + p2.y), 0.5 * (p1.z + p2.z)},
+        {0.5 * (p2.x + p0.x), 0.5 * (p2.y + p0.y), 0.5 * (p2.z + p0.z)},
+    };
+    for (int i = 0; i < 4; ++i) {
+      const double r = std::hypot(pts[i].x, pts[i].y);
+      s.distances[i] = std::abs(r - radius);
+    }
     return s;
   }
   std::optional<double> Chord(const std::array<Node, 2>&) override { return std::nullopt; }
   SurfacePlacement Place(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id) override {
     SurfacePlacement p;
-    p.refusal = disable_single_splits ? SurfaceRefusal::Walk : SurfaceRefusal::None;
+    p.refusal = disable_single_splits ? forced_place_refusal : SurfaceRefusal::None;
     return p;
   }
   bool OnEntity(const SurfaceFace&, const BoundaryPoint&) override { return !force_reject_entity; }
@@ -107,6 +129,8 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   }
   bool CADProjectOnFace(Point q, int, Point& out_p, double& out_u, double& out_v, double& out_dist,
                         Point* out_normal, bool& out_in_trim) const override {
+    ++proj_calls;
+    if (force_proj_fail) return false;
     double theta = std::atan2(q.y, q.x);
     if (theta < 0.0) theta += 2.0 * kPi;
     out_u = theta;
@@ -121,6 +145,19 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
     }
     out_in_trim = InTrim(out_u, out_v);
     return true;
+  }
+  bool CADVertexUV(Id id, int cad_face, double& out_u, double& out_v) const override {
+    auto it = points.find(id);
+    if (it == points.end()) return false;
+    const auto& b = it->second.binding;
+    if (SU2NativeGeometry::IsCADBinding(b) && b.dimension == 2 && int(b.feature) == cad_face &&
+        std::isfinite(b.u) && std::isfinite(b.v)) {
+      out_u = b.u;
+      out_v = b.v;
+      ++uv_reuse_hits;
+      return true;
+    }
+    return false;
   }
   bool CADEvaluateFace(int, double u, double v, Point& out_p, Point* out_normal, bool& out_in_trim) const override {
     out_p = {radius * std::cos(u), radius * std::sin(u), v};
@@ -481,4 +518,134 @@ TEST_CASE("CAD-5H H2.7: Serial repeatability of CADPatchWork", "[CAD-5]") {
   auto r2 = run_once();
   REQUIRE(r1.first == r2.first);
   REQUIRE(r1.second == r2.second);
+}
+
+TEST_CASE("CAD-6G.1: Already-conforming CAD region performs zero edits and zero CADPatch projections", "[CAD-6]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.radius = 10.0;
+  geom.tol = 5.0;  // huge tolerance -> mesh already strictly within tolerance
+  geom.normal_sign = -1.0;
+  Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.5, 0.5, -2.0, 2.0, geom.radius, true, geom);
+
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.outward_collapses = false;
+  Mesh mesh(owned, /*allow_border=*/true, opts);
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  geom.proj_calls = 0;
+  mesh.RunPass(ids, 10000, stats, opts, &geom);
+  mesh.Check();
+  REQUIRE(LiveCellCount(mesh) == owned.size());
+  REQUIRE(geom.proj_calls == 0);
+}
+
+TEST_CASE("CAD-6G.2: Persistent CADVertexUV reuse and clean refusal on OCCT projection failure", "[CAD-6]") {
+  // Part A: Persistent UV bindings are reused directly without inverse projection for initial vertices
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0;
+    geom.tol = 0.05;
+    geom.normal_sign = -1.0;
+    Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.5, 0.5, -2.0, 2.0, geom.radius, true, geom);
+    CoreOptions opts;
+    opts.surface_splits = true;
+    opts.outward_collapses = false;
+    opts.min_euclidean_tet_ratio = 1e-4;
+    Mesh mesh(owned, false, opts);
+    IdSequence ids(0, 1, 10000);
+    PassStats stats;
+    geom.uv_reuse_hits = 0;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    REQUIRE(geom.uv_reuse_hits >= 9);
+    REQUIRE(LiveCellCount(mesh) > owned.size());
+  }
+  // Part B: Projection failure returns clean refusal with zero mesh corruption
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0;
+    geom.tol = 0.05;
+    geom.normal_sign = -1.0;
+    geom.force_proj_fail = true;
+    Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.5, 0.5, -2.0, 2.0, geom.radius, true, geom);
+    CoreOptions opts;
+    opts.surface_splits = true;
+    opts.outward_collapses = false;
+    Mesh mesh(owned, false, opts);
+    IdSequence ids(0, 1, 10000);
+    PassStats stats;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    REQUIRE(LiveCellCount(mesh) == owned.size());
+  }
+}
+
+TEST_CASE("CAD-6G.3: Deterministic refusal on large unfixable patch terminates cleanly with rollback", "[CAD-6]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.radius = 10.0;
+  geom.tol = 0.05;
+  geom.normal_sign = -1.0;
+  geom.force_reject_entity = true;  // deterministic Geometry refusal -> memoized!
+  Owned owned = BuildCylinderSingleApexMesh(4, 20, -0.6, 0.6, -10.0, 10.0, geom.radius, true, geom);
+  const size_t n_pts_before = geom.points.size();
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.outward_collapses = false;
+  Mesh mesh(owned, /*allow_border=*/true, opts);
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  mesh.RunPass(ids, 20000, stats, opts, &geom);
+  mesh.Check();
+  REQUIRE(LiveCellCount(mesh) == owned.size());
+  REQUIRE(geom.points.size() == n_pts_before);
+}
+
+TEST_CASE("CAD-6G.4: Excluded Near/Outward refusals do not trigger CADPatchWork", "[CAD-6]") {
+  for (SurfaceRefusal excl : {SurfaceRefusal::Near, SurfaceRefusal::Outward}) {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0;
+    geom.tol = 0.05;
+    geom.normal_sign = -1.0;
+    geom.forced_place_refusal = excl;
+    Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.5, 0.5, -2.0, 2.0, geom.radius, true, geom);
+    CoreOptions opts;
+    opts.surface_splits = true;
+    opts.outward_collapses = false;
+    Mesh mesh(owned, false, opts);
+    IdSequence ids(0, 1, 10000);
+    PassStats stats;
+    geom.proj_calls = 0;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    REQUIRE(LiveCellCount(mesh) == owned.size());
+    REQUIRE(geom.proj_calls == 0);
+  }
+}
+
+TEST_CASE("CAD-6G.5: Border/MPI-partitioned apex is safely excluded without corrupting mesh", "[CAD-6]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.radius = 10.0;
+  geom.tol = 0.05;
+  geom.normal_sign = -1.0;
+  Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.5, 0.5, -2.0, 2.0, geom.radius, true, geom);
+  // Mark one back-cap cell as remote (MPI partition boundary touching apex_id=1) by removing one back-cap cell!
+  for (auto it = owned.begin(); it != owned.end(); ++it) {
+    if (it->second.physical[2].present && it->second.physical[2].facet == 999) {
+      owned.erase(it);
+      break;
+    }
+  }
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.outward_collapses = false;
+  Mesh mesh(owned, /*allow_border=*/true, opts);
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  geom.proj_calls = 0;
+  mesh.RunPass(ids, 10000, stats, opts, &geom);
+  mesh.Check();
+  // Apex is now on an MPI border -> safely excluded, zero corruption!
+  REQUIRE(LiveCellCount(mesh) == owned.size());
+  REQUIRE(geom.proj_calls == 0);
 }

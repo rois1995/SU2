@@ -1259,6 +1259,28 @@ bool StateSurfaceGeometry::CADFacePeriodicity(int cad_face, bool& u_periodic, do
   if (!impl_->cad || !impl_->cad->attachment.model || cad_face < 0) return false;
   return impl_->cad->attachment.model->FacePeriodicity(cad_face, u_periodic, u_period, v_periodic, v_period);
 }
+bool StateSurfaceGeometry::CADVertexUV(Id vertex_id, int cad_face, double& out_u, double& out_v) const {
+  if (!impl_->cad || cad_face < 0) return false;
+  // 1. Check live BoundaryPoint (including newly created CAD vertices from this pass)
+  if (const auto* bp = Find(vertex_id)) {
+    if (SU2NativeGeometry::IsCADBinding(bp->binding) && bp->binding.dimension == 2 &&
+        int(bp->binding.feature) == cad_face && std::isfinite(bp->binding.u) && std::isfinite(bp->binding.v)) {
+      out_u = bp->binding.u;
+      out_v = bp->binding.v;
+      return true;
+    }
+  }
+  // 2. Check immutable persistent vertex_associations on the CAD attachment
+  const auto vit = impl_->cad->attachment.vertex_associations.find(vertex_id);
+  if (vit != impl_->cad->attachment.vertex_associations.end() && vit->second.Valid() && vit->second.dim == 2 &&
+      vit->second.entity_id == cad_face && vit->second.in_trim && std::isfinite(vit->second.u) &&
+      std::isfinite(vit->second.v)) {
+    out_u = vit->second.u;
+    out_v = vit->second.v;
+    return true;
+  }
+  return false;
+}
 size_t StateSurfaceGeometry::SkinEdits() const { return impl_->patch ? impl_->patch->skin_edits : 0; }
 std::array<size_t, 4> StateSurfaceGeometry::PendingCounts() const {
   const auto& g = *impl_;

@@ -1374,15 +1374,22 @@ Mesh::DistanceChoice Mesh::ChooseDistanceEdge(PhysicalFace face, const SurfaceGe
   return {path.edge, false, std::nullopt, path.steps};
 }
 
-void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats) {
+void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                           const std::set<Slot>* restrict_verts) {
   const auto begin = ReportClock(stats.report);
   const double limit = geometry.Limit();
   // At smallest principal radius R, the face and chord bounds are l^2/(6 R) and l^2/(4 R).
   // Below 2 * limit, a face above the limit needs R < 2 * limit / 3, a detail too small to resolve by splitting.
   const double floor = 2 * limit;
   SurfaceEdgeSet refused, border;
+  std::map<SurfaceEdge, SurfaceRefusal> refusal_by_edge;
+  std::map<SurfaceFaceKey, SurfaceEdge> chosen_edge_by_face;
   SurfaceChords chords;
   std::map<SurfaceFaceKey, SampleRow> samples;
+  std::set<Slot> active_verts;
+  if (restrict_verts != nullptr) active_verts = *restrict_verts;
+  size_t reeval_faces_visited = 0;
+  size_t reeval_splits = 0;
   const auto sample = [&](const SurfaceFace& face, const SurfaceFaceKey& key) -> SampleRow& {
     auto [it, inserted] = samples.try_emplace(key);
     if (inserted) {
@@ -1419,9 +1426,19 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
   };
 
   for (unsigned sweep = 0; sweep < SurfaceDistanceLimit; ++sweep) {
-    SurfaceSweepWatch watch(stats, "surface_distance", sweep + 1);
+    SurfaceSweepWatch watch(stats, restrict_verts ? "surface_distance_local" : "surface_distance", sweep + 1);
     ++sweep_;
-    const auto faces = PhysicalFaces();
+    std::vector<PhysicalFace> faces;
+    if (restrict_verts == nullptr) {
+      faces = PhysicalFaces();
+    } else {
+      for (const auto pf : PhysicalFaces()) {
+        const auto fslots = OrientedFace(cells_[pf.cell].vertices, pf.face);
+        if (active_verts.count(fslots[0]) || active_verts.count(fslots[1]) || active_verts.count(fslots[2]))
+          faces.push_back(pf);
+      }
+      reeval_faces_visited += faces.size();
+    }
     EdgeUses edges;
     for (const auto face : faces)
       for (auto edge : FaceEdges(OrientedFace(cells_[face.cell].vertices, face.face))) {
@@ -1505,6 +1522,7 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
       const auto choice = ChooseDistanceEdge(parent, geometry, limit, chords, refused, border, errors, faces.size(),
                                              stats);
       const auto ids = Ids(points_, choice.edge);
+      if (restrict_verts == nullptr && geometry.HasCAD()) chosen_edge_by_face[face.v] = ids;
       report_path(choice.steps);
       if (choice.reason) {
         row.reason = *choice.reason;
@@ -1548,12 +1566,17 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
         continue;
       }
       std::string near_row;
+      const size_t prev_points = points_.size();
       const auto result = SplitSurface(edge, seed, geometry, point_ids, sweep_, cell_limit, stats.surface, false,
                                        stats.report, stats.report && stats.surface_near_sink ? &near_row : nullptr,
                                        options_.distance_error_cut ? HandoverMetricEdge : 0);
       watch.Record(stats, candidate.ids, result);
       if (result == SurfaceRefusal::None) {
         stats.Increment(stats.surface.splits_distance);
+        if (restrict_verts != nullptr) {
+          ++reeval_splits;
+          for (Slot ns = prev_points; ns < points_.size(); ++ns) active_verts.insert(ns);
+        }
         if (stats.report && options_.distance_error_cut) {
           if (errors.count(candidate.ids)) ++stats.surface.d_marks_error;
           else ++stats.surface.d_marks_longest;
@@ -1561,9 +1584,11 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
         if (stats.report && marks.at(candidate.ids).path_only) ++stats.surface.path_splits;
       } else if (result == SurfaceRefusal::Border) {
         border.insert(candidate.ids);
+        if (restrict_verts == nullptr && geometry.HasCAD()) refusal_by_edge[candidate.ids] = result;
         marks.at(candidate.ids).reason = SurfaceRemaining::Border;
       } else {
         refused.insert(candidate.ids);
+        if (restrict_verts == nullptr && geometry.HasCAD()) refusal_by_edge[candidate.ids] = result;
         marks.at(candidate.ids).reason = SurfaceRemaining::Refused;
       }
       if (!near_row.empty()) {
@@ -1575,6 +1600,57 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
     }
     for (const auto& entry : chosen) entry.first->reason = marks.at(entry.second).reason;
     watch.Emit(stats, ordered.size(), live_cells_);
+  }
+
+  if (restrict_verts != nullptr) {
+    if (stats.report) {
+      const double dt = ReportClock(true) - begin;
+      stats.surface.seconds_distance += dt;
+      std::cout << "NATIVE3D_CAD_REEVAL rank=" << SU2_MPI::GetRank()
+                << " verts=" << restrict_verts->size()
+                << " faces_visited=" << reeval_faces_visited
+                << " splits=" << reeval_splits
+                << " seconds=" << dt << std::endl;
+    }
+    return;
+  }
+
+  // CAD-6B: Record unresolved CAD geometric defects from already-cached samples for selective CADPatchWork.
+  if (geometry.HasCAD()) {
+    cad_candidates_populated_ = true;
+    cad_defect_candidates_.clear();
+    for (const auto parent : PhysicalFaces()) {
+      const auto face = SurfaceFaceAt(parent);
+      const int fid = geometry.CADFaceForFacet(face.facet);
+      if (fid < 0) continue;
+      const auto& row = sample(face, face.v);
+      if (!above(parent, face, row.measured.distances)) continue;
+      if (row.reason == SurfaceRemaining::Border || row.reason == SurfaceRemaining::Short) continue;
+      SurfaceRefusal ref = SurfaceRefusal::None;
+      const auto ce_it = chosen_edge_by_face.find(face.v);
+      if (ce_it != chosen_edge_by_face.end()) {
+        const auto rf_it = refusal_by_edge.find(ce_it->second);
+        if (rf_it != refusal_by_edge.end()) ref = rf_it->second;
+      }
+      // CAD-6B 4.1: Near, Outward, Border, Protected, Feature, Trace, Memory, Entity, Ineligible do not authorize patch recovery.
+      if (ref == SurfaceRefusal::Near || ref == SurfaceRefusal::Outward || ref == SurfaceRefusal::Border ||
+          ref == SurfaceRefusal::Protected || ref == SurfaceRefusal::Feature || ref == SurfaceRefusal::Trace ||
+          ref == SurfaceRefusal::Memory || ref == SurfaceRefusal::Entity || ref == SurfaceRefusal::Ineligible) {
+        continue;
+      }
+      const double tol = geometry.Limit(face);
+      if (!(tol > 0.0)) continue;
+      const double err = *std::max_element(row.measured.distances.begin(), row.measured.distances.end());
+      const auto fslots = OrientedFace(cells_[parent.cell].vertices, parent.face);
+      const Point& p0 = points_[fslots[0]].node.p;
+      const Point& p1 = points_[fslots[1]].node.p;
+      const Point& p2 = points_[fslots[2]].node.p;
+      const Point e1{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+      const Point e2{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
+      const double area = 0.5 * std::hypot(e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z,
+                                           e1.x * e2.y - e1.y * e2.x);
+      cad_defect_candidates_.push_back({parent.cell, parent.face, fid, err, tol, area, ref});
+    }
   }
 
   if (stats.report) {
@@ -1592,7 +1668,7 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
       }
       if (stats.surface_remaining_sink) stats.surface_remaining_sink(face.v, row.reason);
     }
-    stats.surface.seconds_distance = ReportClock(true) - begin;
+    stats.surface.seconds_distance += ReportClock(true) - begin;
   }
 
   // Opt-in print-only diagnostic for aft-fuselage (x in [2195, 2434], Fuselage tol <= 0.1):
