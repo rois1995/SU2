@@ -538,6 +538,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
   } else {
     // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
     if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+    if (options.surface_splits && surface && CADPatchWork(*surface, point_ids, cell_limit, stats, remote)) {
+      // CAD-5E: cross-apex surface-distance re-evaluation on the modified boundary edges.
+      SurfaceDistance(*surface, point_ids, cell_limit, stats);
+    }
     if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     LengthWork(point_ids, cell_limit, stats);
     quality_start = ReportClock(stats);

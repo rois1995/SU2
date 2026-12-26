@@ -76,6 +76,24 @@ class SurfaceGeometry {
   virtual void EndTrial(bool) { throw std::logic_error("Native local surface trials are not supported."); }
   /*! Records a physical skin edit with no point edit, so the surface state is rebuilt (ZR1-12). */
   virtual void MarkSkinChanged() {}
+
+  // CAD-5: optional CAD face/UV accessors for bounded local CAD UV patch reconstruction (default: unavailable).
+  virtual bool HasCAD() const { return false; }
+  virtual int CADFaceForFacet(Id /*facet*/) const { return -1; }
+  virtual double CADFaceNormalSign(int /*cad_face*/) const { return 0.0; }
+  virtual bool CADProjectOnFace(Point /*query*/, int /*cad_face*/, Point& /*out_p*/, double& /*out_u*/,
+                                double& /*out_v*/, double& /*out_dist*/, Point* /*out_normal*/,
+                                bool& /*out_in_trim*/) const {
+    return false;
+  }
+  virtual bool CADEvaluateFace(int /*cad_face*/, double /*u*/, double /*v*/, Point& /*out_p*/,
+                               Point* /*out_normal*/, bool& /*out_in_trim*/) const {
+    return false;
+  }
+  virtual bool CADFacePeriodicity(int /*cad_face*/, bool& /*u_periodic*/, double& /*u_period*/,
+                                  bool& /*v_periodic*/, double& /*v_period*/) const {
+    return false;
+  }
 };
 
 class SurfaceQueryScratch {
@@ -128,6 +146,15 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   void BeginTrial() override;
   void EndTrial(bool keep) override;
   void MarkSkinChanged() override;
+  bool HasCAD() const override;
+  int CADFaceForFacet(Id facet) const override;
+  double CADFaceNormalSign(int cad_face) const override;
+  bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
+                        Point* out_normal, bool& out_in_trim) const override;
+  bool CADEvaluateFace(int cad_face, double u, double v, Point& out_p, Point* out_normal,
+                       bool& out_in_trim) const override;
+  bool CADFacePeriodicity(int cad_face, bool& u_periodic, double& u_period, bool& v_periodic,
+                          double& v_period) const override;
   size_t SkinEdits() const;
   /*! Sizes of the pending rows the next Exchange sends: points, removals, traces, erased traces (observation only). */
   std::array<size_t, 4> PendingCounts() const;

@@ -191,6 +191,8 @@ class CADModel3D {
   bool EvaluateEdge(int edge_id, double t, Point& point, Point& tangent) const;
   CADProjection EvaluateFace(int face_id, double u, double v, bool with_curvature = false,
                              bool need_normal = true) const;
+  /*! CAD-5D: Query parametric UV periodicity of a CAD face (for UV unwrapping across periodic seams). */
+  bool FacePeriodicity(int face_id, bool& u_periodic, double& u_period, bool& v_periodic, double& v_period) const;
 
   /*! Exact closest point on a CAD face (deterministic tie-break; enforces trimmed face domain when require_in_trim). */
   CADProjection ProjectToFace(Point query, int hint_face = -1, const Point* ref_normal = nullptr,

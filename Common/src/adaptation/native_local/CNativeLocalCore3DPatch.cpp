@@ -32,7 +32,10 @@
 #include <functional>
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
+#include <limits>
 #include <map>
+#include <queue>
 #include <new>
 #include <optional>
 #include <ostream>
@@ -228,6 +231,7 @@ class PatchRepair {
         remote_(remote), report_(stats.report) {}
 
   void Run();
+  void RunCADPatches();
 
   static size_t StagingBytes();
   static size_t ScopeBytes() {
@@ -1224,4 +1228,5 @@ void PrintPatchFields(std::ostream& out, const PatchCounters& counts) {
         << " flips_border=" << counts.flips_border << " flips_existing=" << counts.flips_existing;
 }
 #include "CNativeLocalCore3DPatchRungs.inc"
+#include "CNativeLocalCore3DCADPatch.inc"
 }  // namespace SU2NativeLocal3D

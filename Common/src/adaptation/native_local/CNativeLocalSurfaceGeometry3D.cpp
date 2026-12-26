@@ -735,7 +735,20 @@ struct StateSurfaceGeometry::Impl {
       SU2NativeCAD::CADProjection pr;
       std::string reason;
       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
-      if (seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason)) {
+      bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
+      if (!ok && cad->attachment.model) {
+        // CAD-5D: separate vertex binding (dim 0/1) from interior face sample support (incident CAD face),
+        // strictly enforcing trimming and smooth-seam adjacency without altering any vertex association.
+        const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
+        if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
+          const auto pr_face = cad->attachment.model->ProjectOnSpecificFace(q, fit->second, false, false);
+          if (pr_face.valid && pr_face.in_trim && pr_face.distance <= max_d) {
+            pr = pr_face;
+            ok = true;
+          }
+        }
+      }
+      if (ok) {
         samples.distances[i] = pr.distance;
       } else {
         samples.distances[i] = std::numeric_limits<double>::infinity();
@@ -910,8 +923,49 @@ struct StateSurfaceGeometry::Impl {
   struct CADState {
     SU2NativeGeometry::NativeCADGeometryBackend3D backend;
     const SU2NativeCAD::CADReferenceAttachment& attachment;
+    // CAD-5D: per-CAD-face fluid-side orientation sign (+1 or -1; 0 = ambiguous -> refuse).
+    std::vector<double> face_normal_sign;
     explicit CADState(const SU2Native3D::BoundaryParameterState& s)
-        : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {}
+        : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {
+      if (!attachment.model) return;
+      const auto& model = *attachment.model;
+      const size_t nf = model.NumFaces();
+      face_normal_sign.assign(nf, 0.0);
+      std::vector<int> pos_votes(nf, 0), neg_votes(nf, 0), seen(nf, 0);
+      for (const auto& entry : s.Surface()) {
+        const auto& sf = entry.second;
+        const auto fit = attachment.facet_to_cad_face.find(sf.facet);
+        if (fit == attachment.facet_to_cad_face.end() || fit->second < 0 || size_t(fit->second) >= nf) continue;
+        const int fid = fit->second;
+        if (seen[size_t(fid)] >= 64) continue;
+        const auto* bp0 = s.Find(sf.v[0]);
+        const auto* bp1 = s.Find(sf.v[1]);
+        const auto* bp2 = s.Find(sf.v[2]);
+        if (!bp0 || !bp1 || !bp2) continue;
+        const Point p0 = bp0->node.p, p1 = bp1->node.p, p2 = bp2->node.p;
+        const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+        const Point b{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
+        Point nt{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        const double nl = std::hypot(nt.x, nt.y, nt.z);
+        if (!(nl > 1e-30) || !std::isfinite(nl)) continue;
+        nt = {nt.x / nl, nt.y / nl, nt.z / nl};
+        const Point cen{(p0.x + p1.x + p2.x) / 3.0, (p0.y + p1.y + p2.y) / 3.0, (p0.z + p1.z + p2.z) / 3.0};
+        const auto pr = model.ProjectOnSpecificFace(cen, fid, false, /*need_normal=*/true);
+        if (!pr.valid || !pr.in_trim) continue;
+        const double d = nt.x * pr.normal.x + nt.y * pr.normal.y + nt.z * pr.normal.z;
+        if (d > 0.25) {
+          ++pos_votes[size_t(fid)];
+          ++seen[size_t(fid)];
+        } else if (d < -0.25) {
+          ++neg_votes[size_t(fid)];
+          ++seen[size_t(fid)];
+        }
+      }
+      for (size_t fid = 0; fid < nf; ++fid) {
+        if (pos_votes[fid] + neg_votes[fid] > 0)
+          face_normal_sign[fid] = (pos_votes[fid] >= neg_votes[fid]) ? 1.0 : -1.0;
+      }
+    }
   };
   std::unique_ptr<PatchState> patch;
   std::unique_ptr<CADState> cad;
@@ -1166,6 +1220,45 @@ void StateSurfaceGeometry::EndTrial(bool keep) {
 }
 
 void StateSurfaceGeometry::MarkSkinChanged() { ++impl_->Patching().skin_edits; }
+bool StateSurfaceGeometry::HasCAD() const { return impl_->cad && impl_->cad->attachment.model != nullptr; }
+int StateSurfaceGeometry::CADFaceForFacet(Id facet) const {
+  if (!impl_->cad || !impl_->cad->attachment.model) return -1;
+  if (impl_->state.Geometry().Reference().Affine().count(facet)) return -1;
+  const auto it = impl_->cad->attachment.facet_to_cad_face.find(facet);
+  return (it != impl_->cad->attachment.facet_to_cad_face.end()) ? it->second : -1;
+}
+double StateSurfaceGeometry::CADFaceNormalSign(int cad_face) const {
+  if (!impl_->cad || cad_face < 0 || size_t(cad_face) >= impl_->cad->face_normal_sign.size()) return 0.0;
+  return impl_->cad->face_normal_sign[size_t(cad_face)];
+}
+bool StateSurfaceGeometry::CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v,
+                                            double& out_dist, Point* out_normal, bool& out_in_trim) const {
+  if (!impl_->cad || !impl_->cad->attachment.model || cad_face < 0) return false;
+  const auto pr = impl_->cad->attachment.model->ProjectOnSpecificFace(query, cad_face, false, out_normal != nullptr);
+  if (!pr.valid) return false;
+  out_p = pr.point;
+  out_u = pr.u;
+  out_v = pr.v;
+  out_dist = pr.distance;
+  out_in_trim = pr.in_trim;
+  if (out_normal) *out_normal = pr.normal;
+  return true;
+}
+bool StateSurfaceGeometry::CADEvaluateFace(int cad_face, double u, double v, Point& out_p, Point* out_normal,
+                                           bool& out_in_trim) const {
+  if (!impl_->cad || !impl_->cad->attachment.model || cad_face < 0) return false;
+  const auto pr = impl_->cad->attachment.model->EvaluateFace(cad_face, u, v, false, out_normal != nullptr);
+  if (!pr.valid) return false;
+  out_p = pr.point;
+  out_in_trim = pr.in_trim;
+  if (out_normal) *out_normal = pr.normal;
+  return true;
+}
+bool StateSurfaceGeometry::CADFacePeriodicity(int cad_face, bool& u_periodic, double& u_period, bool& v_periodic,
+                                              double& v_period) const {
+  if (!impl_->cad || !impl_->cad->attachment.model || cad_face < 0) return false;
+  return impl_->cad->attachment.model->FacePeriodicity(cad_face, u_periodic, u_period, v_periodic, v_period);
+}
 size_t StateSurfaceGeometry::SkinEdits() const { return impl_->patch ? impl_->patch->skin_edits : 0; }
 std::array<size_t, 4> StateSurfaceGeometry::PendingCounts() const {
   const auto& g = *impl_;

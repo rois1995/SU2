@@ -646,6 +646,8 @@ class Mesh {
                const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
+  bool CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                    RemoteSurface* remote);
   // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true
   // when a fresh cell meets another fresh cell or a kept local cell (`index`, when the step built one) or a remote
   // physical-face owner (`remote`, when gathered). The pass-end verifier stays the contact gate.

@@ -156,6 +156,11 @@ std::vector<int> CADModel3D::VertexIncidentFaces(int) const { return {}; }
 bool CADModel3D::EvaluateVertex(int, Point&) const { return false; }
 bool CADModel3D::EvaluateEdge(int, double, Point&, Point&) const { return false; }
 CADProjection CADModel3D::EvaluateFace(int, double, double, bool, bool) const { return {}; }
+bool CADModel3D::FacePeriodicity(int, bool& u_per, double& u_p, bool& v_per, double& v_p) const {
+  u_per = v_per = false;
+  u_p = v_p = 0.0;
+  return false;
+}
 CADProjection CADModel3D::ProjectToFace(Point, int, const Point*, double, bool) const { return {}; }
 CADProjection CADModel3D::ProjectOnSpecificFace(Point, int, bool, bool) const { return {}; }
 CADProjection CADModel3D::ProjectOnFaceWithGuess(Point, int, double, double, bool) const { return {}; }
@@ -705,6 +710,26 @@ bool CADModel3D::EvaluateEdge(int edge_id, double t, Point& point, Point& tangen
     }
     return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
   } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
+bool CADModel3D::FacePeriodicity(int face_id, bool& u_periodic, double& u_period, bool& v_periodic,
+                                 double& v_period) const {
+  u_periodic = v_periodic = false;
+  u_period = v_period = 0.0;
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return false;
+  const auto& rec = impl_->faces[size_t(face_id)];
+  if (!rec.adaptor) return false;
+  try {
+    u_periodic = rec.adaptor->IsUPeriodic();
+    if (u_periodic) u_period = rec.adaptor->UPeriod();
+    v_periodic = rec.adaptor->IsVPeriodic();
+    if (v_periodic) v_period = rec.adaptor->VPeriod();
+    return true;
+  } catch (...) {
+    u_periodic = v_periodic = false;
+    u_period = v_period = 0.0;
     return false;
   }
 }

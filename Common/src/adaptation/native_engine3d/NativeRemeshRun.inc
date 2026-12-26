@@ -1233,7 +1233,8 @@ struct RemeshRun {
     const bool report = control.timings;
     const auto rss = report ? CurrentRSS3D() : 0;
     const auto caller_bytes = transfer_memory::Add(trial.kernel.caller_bytes, OwnedStorageBytes(working));
-    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report, patch_enabled);
+    auto result = SU2NativeLocal3D::BuildSurfaceState(workers, working, surface, budget, caller_bytes, report,
+                                                      patch_enabled || surface.HasCAD());
     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
     if (result.state) {
       std::shared_ptr<const PlanarReference> next;
