@@ -567,120 +567,14 @@ struct StateSurfaceGeometry::Impl {
     return accepted;
   }
 
-  bool CADSnapFeaturePoint(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents,
-                           Point query, Point& out_point, int& out_eid, double& out_t) const {
-    if (!cad || !cad->attachment.model) return false;
-    const bool p0_cad = IsCADFacet(parents[0].facet);
-    const bool p1_cad = IsCADFacet(parents[1].facet);
-    if (!p0_cad && !p1_cad) return false;
-    const auto& model = *cad->attachment.model;
-    const auto h0 = CADHintForPoint(At(ends[0].id), parents[0].facet);
-    const auto h1 = CADHintForPoint(At(ends[1].id), parents[1].facet);
-
-    // Collect CAD faces incident to the two parent facets (plus smooth-adjacent faces).
-    std::set<int> parent_cad_faces;
-    for (size_t pi = 0; pi < 2; ++pi) {
-      const auto fit = cad->attachment.facet_to_cad_face.find(parents[pi].facet);
-      if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
-        parent_cad_faces.insert(fit->second);
-        for (int nb : model.SmoothAdjacentFaces(fit->second)) parent_cad_faces.insert(nb);
-      }
-    }
-    auto edge_incident_to_parents = [&](int eid) -> bool {
-      if (eid < 0) return false;
-      const auto [ef0, ef1] = model.EdgeFaces(eid);
-      return parent_cad_faces.count(ef0) > 0 || parent_cad_faces.count(ef1) > 0;
-    };
-
-    int eid = -1;
-    // Priority 1: both endpoints share the same dim-1 CAD B-Rep edge.
-    if (h0.dim == 1 && h1.dim == 1 && h0.entity_id == h1.entity_id && h0.entity_id >= 0) {
-      eid = h0.entity_id;
-    } else if (h0.dim == 1 && h0.entity_id >= 0 && h1.dim == 0 && h1.entity_id >= 0) {
-      const auto [v0, v1] = model.EdgeVertices(h0.entity_id);
-      if (h1.entity_id == v0 || h1.entity_id == v1) eid = h0.entity_id;
-    } else if (h1.dim == 1 && h1.entity_id >= 0 && h0.dim == 0 && h0.entity_id >= 0) {
-      const auto [v0, v1] = model.EdgeVertices(h1.entity_id);
-      if (h0.entity_id == v0 || h0.entity_id == v1) eid = h1.entity_id;
-    } else if (h0.dim == 0 && h1.dim == 0 && h0.entity_id >= 0 && h1.entity_id >= 0) {
-      const auto e0s = model.VertexIncidentEdges(h0.entity_id);
-      const auto e1s = model.VertexIncidentEdges(h1.entity_id);
-      for (int e0 : e0s) {
-        if (std::find(e1s.begin(), e1s.end(), e0) != e1s.end()) {
-          eid = e0;
-          break;
-        }
-      }
-    }
-
-    const double edge_len = WalkDistance(ends[0].p, ends[1].p);
-    const double max_d = std::max(0.5 * edge_len, 1e-2);
-    Point ep{};
-    double et = 0.0, ed = 1e30;
-    bool projected = false;
-    if (eid >= 0) {
-      projected = model.ProjectOnSpecificEdgeParam(query, eid, ep, et, ed) && ed <= max_d;
-    }
-    if (!projected) {
-      int cand_eid = model.ProjectToAnyEdgeParam(query, max_d, ep, et, ed, /*physical_only=*/false);
-      if (cand_eid >= 0 && ed <= max_d && edge_incident_to_parents(cand_eid)) {
-        eid = cand_eid;
-        projected = true;
-      }
-    }
-    if (!projected || eid < 0 || !std::isfinite(ep.x) || !std::isfinite(ep.y) || !std::isfinite(ep.z)) return false;
-
-    // If either parent facet lies on an exact affine plane (e.g. symmetry plane y=0),
-    // verify the snapped point stays on that affine plane and project orthogonally onto it.
-    const auto& affine = state.Geometry().Reference().Affine();
-    for (size_t pi = 0; pi < 2; ++pi) {
-      if (!affine.count(parents[pi].facet)) continue;
-      const auto tri_p = Corners(parents[pi]);
-      const Point a = tri_p[0].node.p, b = tri_p[1].node.p, c = tri_p[2].node.p;
-      const Point u{b.x - a.x, b.y - a.y, b.z - a.z};
-      const Point v{c.x - a.x, c.y - a.y, c.z - a.z};
-      Point n{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
-      const double nl = std::hypot(n.x, n.y, n.z);
-      if (!(nl > 1e-30) || !std::isfinite(nl)) continue;
-      n = {n.x / nl, n.y / nl, n.z / nl};
-      const double signed_d = (ep.x - a.x) * n.x + (ep.y - a.y) * n.y + (ep.z - a.z) * n.z;
-      if (std::abs(signed_d) > std::max(1e-4, 1e-3 * state.GeometryTolerance())) return false;
-      ep = {ep.x - signed_d * n.x, ep.y - signed_d * n.y, ep.z - signed_d * n.z};
-    }
-
-    out_point = ep;
-    out_eid = eid;
-    out_t = et;
-    return true;
-  }
-
   SurfacePlacement PlaceOnFeature(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents,
                                   Id id, const EdgeTrace& trace, const SU2NativeGeometry::SeamInterval* split) {
-    const auto edge = EdgeKey(ends[0].id, ends[1].id);
-    // E5: CAD-aware feature curve placement. When a feature edge borders a CAD face (including
-    // symmetry-plane curves, leading/trailing edges, and wing-body junctions), project directly onto
-    // the exact OCCT B-Rep curve (dim=1) instead of the coarse CubicNet MappedFacetReference.
-    if (cad && (IsCADFacet(parents[0].facet) || IsCADFacet(parents[1].facet))) {
-      Point ep{};
-      int eid = -1;
-      double et = 0.0;
-      if (CADSnapFeaturePoint(ends, parents, Midpoint(ends[0].p, ends[1].p), ep, eid, et)) {
-        const SurfaceBinding binding{Id(eid), SU2NativeGeometry::kCADBindingVersion, 1, et, 0.0};
-        const BoundaryPoint cad_mid{{id, ep}, binding};
-        if (Duplicate(cad_mid)) return Refused(SurfaceRefusal::Duplicate);
-        SurfacePlacement result;
-        result.point = cad_mid;
-        result.parent = edge;
-        for (Id end : edge) result.children.emplace(EdgeKey(end, id), trace);
-        return result;
-      }
-    }
-
     BoundaryPoint middle;
     std::string reason;
     if (!Propose(ends, trace, id, middle, reason, split)) return Refused(SurfaceRefusal::Feature, reason);
     if (Duplicate(middle)) return Refused(SurfaceRefusal::Duplicate);
 
+    const auto edge = EdgeKey(ends[0].id, ends[1].id);
     Patch old;
     old.surface.assign(parents.begin(), parents.end());
     for (const auto& parent : parents)
@@ -841,22 +735,7 @@ struct StateSurfaceGeometry::Impl {
       SU2NativeCAD::CADProjection pr;
       std::string reason;
       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
-      bool projected = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
-      // E5: Distinguish node association (which keeps its dim-0/dim-1 curve/vertex constraint)
-      // from the geometric sampling support of the triangular face: if all corners were dim-0/dim-1
-      // or local projection from a curve/vertex hint failed, fall back to the incident CAD face
-      // (strictly respecting trimming, topological membership, and physical seams via ProjectLocal).
-      if (!projected) {
-        const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
-        if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
-          SU2NativeCAD::CADEntityAssociation face_seed;
-          face_seed.dim = 2;
-          face_seed.entity_id = fit->second;
-          face_seed.in_trim = true;
-          projected = cad->backend.ProjectFromCADHint(q, face_seed, max_d, nullptr, pr, budget, reason);
-        }
-      }
-      if (projected) {
+      if (seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason)) {
         samples.distances[i] = pr.distance;
       } else {
         samples.distances[i] = std::numeric_limits<double>::infinity();
@@ -922,56 +801,30 @@ struct StateSurfaceGeometry::Impl {
         n_out = {c.x / l, c.y / l, c.z / l};
         return true;
       };
-      // E5: Signed CAD-normal orientation guard at each child centroid + mutual child coherence.
-      // Preserves exact parent triangle winding order so signed dot products against the fluid-consistent
-      // CAD face normal detect true inversions without blocking curvature recovery on distorted flat parents.
-      const auto& model = *cad->attachment.model;
-      const double cad_sign = (pr.face_id >= 0 && size_t(pr.face_id) < cad->face_normal_sign.size())
-                                  ? cad->face_normal_sign[size_t(pr.face_id)]
-                                  : 0.0;
-      auto eval_signed_cad_n = [&](Point q) -> Point {
-        auto pq = model.ProjectOnFaceWithGuess(q, pr.face_id, pr.u, pr.v, /*need_normal=*/true);
-        if (!pq.valid || !pq.in_trim) pq = pr;
-        return {cad_sign * pq.normal.x, cad_sign * pq.normal.y, cad_sign * pq.normal.z};
-      };
       for (size_t pi = 0; pi < 2; ++pi) {
         const auto tri_p = Corners(parents[pi]);
-        int ia = -1, ib = -1, io = -1;
-        for (int k = 0; k < 3; ++k) {
-          if (tri_p[k].node.id == ends[0].id) ia = k;
-          else if (tri_p[k].node.id == ends[1].id) ib = k;
-          else io = k;
+        Point p_opp{};
+        bool found_opp = false;
+        for (unsigned k = 0; k < 3; ++k) {
+          if (tri_p[k].node.id != ends[0].id && tri_p[k].node.id != ends[1].id) {
+            p_opp = tri_p[k].node.p;
+            found_opp = true;
+            break;
+          }
         }
-        if (ia < 0 || ib < 0 || io < 0) continue;
-        // Preserve exact cyclic winding order of parents[pi]
-        const bool fwd = ((ia + 1) % 3 == ib);
-        const Point p0 = fwd ? tri_p[ia].node.p : tri_p[ib].node.p;
-        const Point p1 = fwd ? tri_p[ib].node.p : tri_p[ia].node.p;
-        const Point p_opp = tri_p[io].node.p;
+        if (!found_opp) continue;
         Point np{}, nc0{}, nc1{};
-        if (!tri_normal(p0, p1, p_opp, np)) continue;
-        if (!tri_normal(p0, pr.point, p_opp, nc0) ||
-            !tri_normal(pr.point, p1, p_opp, nc1))
+        if (!tri_normal(ends[0].p, ends[1].p, p_opp, np)) continue;
+        if (!tri_normal(ends[0].p, pr.point, p_opp, nc0) ||
+            !tri_normal(pr.point, ends[1].p, p_opp, nc1))
           return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement degenerates child triangle.");
-        if (cad_sign != 0.0) {
-          const Point c0{(p0.x + pr.point.x + p_opp.x) / 3.0, (p0.y + pr.point.y + p_opp.y) / 3.0,
-                         (p0.z + pr.point.z + p_opp.z) / 3.0};
-          const Point c1{(pr.point.x + p1.x + p_opp.x) / 3.0, (pr.point.y + p1.y + p_opp.y) / 3.0,
-                         (pr.point.z + p1.z + p_opp.z) / 3.0};
-          const Point n_cad0 = eval_signed_cad_n(c0);
-          const Point n_cad1 = eval_signed_cad_n(c1);
-          const double dot_cad0 = nc0.x * n_cad0.x + nc0.y * n_cad0.y + nc0.z * n_cad0.z;
-          const double dot_cad1 = nc1.x * n_cad1.x + nc1.y * n_cad1.y + nc1.z * n_cad1.z;
-          const double dot_mutual = nc0.x * nc1.x + nc0.y * nc1.y + nc0.z * nc1.z;
-          if (dot_cad0 <= 0.05 || dot_cad1 <= 0.05 || dot_mutual <= 0.05)
-            return refused(SurfaceRefusal::Walk, SurfaceWalk::Far,
-                           "CAD placement fails signed CAD normal or child coherence guard.");
-        } else {
-          const double dot0 = np.x * nc0.x + np.y * nc0.y + np.z * nc0.z;
-          const double dot1 = np.x * nc1.x + np.y * nc1.y + np.z * nc1.z;
-          if (dot0 <= 0.05 || dot1 <= 0.05)
-            return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement folds child triangle normal.");
-        }
+        const double dot0 = np.x * nc0.x + np.y * nc0.y + np.z * nc0.z;
+        const double dot1 = np.x * nc1.x + np.y * nc1.y + np.z * nc1.z;
+        // Guard against true child triangle folding/inversion without rejecting legitimate high-sagitta
+        // curvature recovery on high-aspect-ratio parent triangles (where child normal tilts > 60 deg
+        // toward the exact CAD surface while remaining strictly uninverted, dot > 0.05).
+        if (dot0 <= 0.05 || dot1 <= 0.05)
+          return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, "CAD placement folds child triangle normal.");
       }
       const SurfaceBinding binding{Id(pr.face_id), SU2NativeGeometry::kCADBindingVersion, 2, pr.u, pr.v};
       SurfacePlacement result;
@@ -1057,48 +910,8 @@ struct StateSurfaceGeometry::Impl {
   struct CADState {
     SU2NativeGeometry::NativeCADGeometryBackend3D backend;
     const SU2NativeCAD::CADReferenceAttachment& attachment;
-    std::vector<double> face_normal_sign;  // +1 or -1 per CAD face: aligns OCCT face normal with mesh fluid-side winding
     explicit CADState(const SU2Native3D::BoundaryParameterState& s)
-        : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {
-      if (!attachment.model) return;
-      const auto& model = *attachment.model;
-      const size_t nf = model.NumFaces();
-      face_normal_sign.assign(nf, 0.0);
-      std::vector<int> pos_votes(nf, 0), neg_votes(nf, 0), seen(nf, 0);
-      for (const auto& entry : s.Surface()) {
-        const auto& sf = entry.second;
-        const auto fit = attachment.facet_to_cad_face.find(sf.facet);
-        if (fit == attachment.facet_to_cad_face.end() || fit->second < 0 || size_t(fit->second) >= nf) continue;
-        const int fid = fit->second;
-        if (seen[size_t(fid)] >= 64) continue;
-        const auto* bp0 = s.Find(sf.v[0]);
-        const auto* bp1 = s.Find(sf.v[1]);
-        const auto* bp2 = s.Find(sf.v[2]);
-        if (!bp0 || !bp1 || !bp2) continue;
-        const Point p0 = bp0->node.p, p1 = bp1->node.p, p2 = bp2->node.p;
-        const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
-        const Point b{p2.x - p0.x, p2.y - p0.y, p2.z - p0.z};
-        Point nt{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-        const double nl = std::hypot(nt.x, nt.y, nt.z);
-        if (!(nl > 1e-30) || !std::isfinite(nl)) continue;
-        nt = {nt.x / nl, nt.y / nl, nt.z / nl};
-        const Point cen{(p0.x + p1.x + p2.x) / 3.0, (p0.y + p1.y + p2.y) / 3.0, (p0.z + p1.z + p2.z) / 3.0};
-        const auto pr = model.ProjectOnSpecificFace(cen, fid, false, /*need_normal=*/true);
-        if (!pr.valid || !pr.in_trim) continue;
-        const double d = nt.x * pr.normal.x + nt.y * pr.normal.y + nt.z * pr.normal.z;
-        if (d > 0.25) {
-          ++pos_votes[size_t(fid)];
-          ++seen[size_t(fid)];
-        } else if (d < -0.25) {
-          ++neg_votes[size_t(fid)];
-          ++seen[size_t(fid)];
-        }
-      }
-      for (size_t fid = 0; fid < nf; ++fid) {
-        if (pos_votes[fid] + neg_votes[fid] > 0)
-          face_normal_sign[fid] = (pos_votes[fid] >= neg_votes[fid]) ? 1.0 : -1.0;
-      }
-    }
+        : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {}
   };
   std::unique_ptr<PatchState> patch;
   std::unique_ptr<CADState> cad;
@@ -1193,21 +1006,6 @@ std::optional<double> StateSurfaceGeometry::Chord(const std::array<Node, 2>& end
   const QueryPeak query_peak(impl_->budget);
   const auto* trace = impl_->Trace(EdgeKey(ends[0].id, ends[1].id));
   if (!trace) return std::nullopt;
-  if (impl_->cad && impl_->cad->attachment.model) {
-    const auto& model = *impl_->cad->attachment.model;
-    const auto h0 = impl_->CADHintForPoint(impl_->At(ends[0].id), 0);
-    const auto h1 = impl_->CADHintForPoint(impl_->At(ends[1].id), 0);
-    const Point mid = Midpoint(ends[0].p, ends[1].p);
-    const double max_d = std::max(0.5 * WalkDistance(ends[0].p, ends[1].p), 1e-2);
-    Point ep{};
-    double et = 0.0, ed = 1e30;
-    if (h0.dim == 1 && h1.dim == 1 && h0.entity_id == h1.entity_id && h0.entity_id >= 0 &&
-        model.ProjectOnSpecificEdgeParam(mid, h0.entity_id, ep, et, ed) && ed <= max_d) {
-      return ed;
-    }
-    const int eid = model.ProjectToAnyEdgeParam(mid, max_d, ep, et, ed, /*physical_only=*/false);
-    if (eid >= 0 && ed <= max_d) return ed;
-  }
   BoundaryPoint middle;
   std::string reason;
   if (!impl_->Propose(ends, *trace, 0, middle, reason)) return std::nullopt;
@@ -1223,8 +1021,6 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   const auto* trace = impl_->Trace(edge);
   const auto& state = impl_->state;
   std::optional<SU2NativeGeometry::SeamInterval> split;
-  const bool cad_feature_seam =
-      impl_->cad && trace && (impl_->IsCADFacet(parents[0].facet) || impl_->IsCADFacet(parents[1].facet));
   if (SU2NativeGeometry::MixedRoleClasses(state.Mobility()) && state.MixedSeamFaces(parents[0].facet, parents[1].facet)) {
     const auto& b0 = impl_->At(edge[0]).binding;
     const auto& b1 = impl_->At(edge[1]).binding;
@@ -1234,7 +1030,7 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
       return std::find(face.v.begin(), face.v.end(), edge[0]) != face.v.end() &&
              std::find(face.v.begin(), face.v.end(), edge[1]) != face.v.end();
     };
-    if ((!split && !cad_feature_seam) || !trace || !has_edge(parents[0]) || !has_edge(parents[1])) {
+    if (!split || !trace || !has_edge(parents[0]) || !has_edge(parents[1])) {
       SU2NativeGeometry::CountFrozenSeamRefusal();
       return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
     }
