@@ -2765,13 +2765,13 @@ void CFVMFlowSolverBase<V, FlowRegime>::Friction_Forces(const CGeometry* geometr
 
       WallShearStress[iMarker][iVertex] = GeometryToolbox::Norm(int(MAXNDIM), TauTangent);
 
-      /*--- For wall functions, the wall stresses need to be scaled by the wallfunction stress Tau_Wall---*/
+      /*--- For wall functions, the wall traction is Tau_Wall in the direction of the resolved shear stress. ---*/
       if (wallfunctions && (YPlus[iMarker][iVertex] > minYPlus)){
         const su2double Tau_Wall = nodes->GetTau_Wall(iPoint);
         const su2double scale = Tau_Wall / WallShearStress[iMarker][iVertex];
         for (unsigned short iDim = 0; iDim < nDim; iDim++) {
           TauTangent[iDim] *= scale;
-          TauElem[iDim] *= scale;
+          TauElem[iDim] = TauTangent[iDim];
         }
 
         WallShearStress[iMarker][iVertex] = Tau_Wall;
