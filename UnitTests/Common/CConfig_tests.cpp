@@ -104,6 +104,20 @@ TEST_CASE("HEAT_SOURCE options are rejected with a radiation model", "[.HeatSour
   SUCCEED("HEAT_SOURCE_VAL was not rejected");
 }
 
+const std::string unsteady_options =
+    "TIME_DOMAIN= YES\nTIME_MARCHING= DUAL_TIME_STEPPING-2ND_ORDER\nTIME_STEP= 1e-3\nMARKER_MOVING= (y_minus)\n";
+
+TEST_CASE("Aeroelastic surfaces are rejected with a rigid motion", "[.AeroelasticRigidMotion]") {
+  BuildConfig(base_options + unsteady_options + "GRID_MOVEMENT= RIGID_MOTION\nSURFACE_MOVEMENT= AEROELASTIC\n");
+  SUCCEED("The rigid motion was not rejected");
+}
+
+TEST_CASE("Aeroelastic surfaces are rejected with a rotating frame", "[.AeroelasticRotatingFrame]") {
+  BuildConfig(base_options + unsteady_options +
+              "GRID_MOVEMENT= ROTATING_FRAME\nSURFACE_MOVEMENT= AEROELASTIC_RIGID_MOTION\n");
+  SUCCEED("The rotating frame was not rejected");
+}
+
 TEST_CASE("INIT_OPTION_INC defaults", "[Config]") {
   /*--- Without the option each fluid model keeps the density it used before INIT_OPTION_INC existed. ---*/
 

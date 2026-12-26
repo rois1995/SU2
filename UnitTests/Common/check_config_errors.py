@@ -8,6 +8,8 @@ import subprocess
 CASES = (
     ("HeatSourceRemoved", "HEAT_SOURCE options were removed"),
     ("HeatSourceRemovedRadiation", "HEAT_SOURCE options were removed"),
+    ("AeroelasticRigidMotion", "can only be combined with GRID_MOVEMENT="),
+    ("AeroelasticRotatingFrame", "can only be combined with GRID_MOVEMENT="),
 )
 
 

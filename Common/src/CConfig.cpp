@@ -5382,6 +5382,14 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
 
   Aeroelastic_Simulation = GetGrid_Movement() && (GetSurface_Movement(AEROELASTIC) || GetSurface_Movement(AEROELASTIC_RIGID_MOTION));
 
+  /*--- The aeroelastic update runs in every inner iteration, it would apply the motion of the whole grid each time. ---*/
+
+  if (Kind_SU2 == SU2_COMPONENT::SU2_CFD && Aeroelastic_Simulation && Kind_GridMovement != NO_MOVEMENT &&
+      Kind_GridMovement != GUST) {
+    SU2_MPI::Error("SURFACE_MOVEMENT= AEROELASTIC and AEROELASTIC_RIGID_MOTION can only be combined with "
+                   "GRID_MOVEMENT= NONE or GUST.", CURRENT_FUNCTION);
+  }
+
   /*--- Initializing the size for the solutions of the Aeroelastic problem. ---*/
 
 
