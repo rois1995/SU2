@@ -956,6 +956,15 @@ def main():
     aeroelastic.unsteady  = True
     test_list.append(aeroelastic)
 
+    # Aeroelastic with a gust of zero amplitude, must give the same values as the case above
+    aeroelastic_zero_gust           = TestCase('aeroelastic_zero_gust')
+    aeroelastic_zero_gust.cfg_dir   = "aeroelastic"
+    aeroelastic_zero_gust.cfg_file  = "aeroelastic_zero_gust_NACA64A010.cfg"
+    aeroelastic_zero_gust.test_iter = aeroelastic.test_iter
+    aeroelastic_zero_gust.test_vals = aeroelastic.test_vals
+    aeroelastic_zero_gust.unsteady  = True
+    test_list.append(aeroelastic_zero_gust)
+
     # Delayed Detached Eddy Simulation
     ddes_flatplate        = TestCase('ddes_flatplate')
     ddes_flatplate.cfg_dir   = "ddes/flatplate"

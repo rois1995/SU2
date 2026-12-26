@@ -54,7 +54,7 @@ void CFluidIteration::Preprocess(COutput* output, CIntegration**** integration, 
   /*--- Apply a Wind Gust ---*/
 
   if (config[val_iZone]->GetWind_Gust()) {
-    SetWind_GustField(config[val_iZone], geometry[val_iZone][val_iInst], solver[val_iZone][val_iInst]);
+    SetWind_GustField(config[val_iZone], geometry[val_iZone][val_iInst], solver[val_iZone][val_iInst], false);
   }
 }
 
@@ -113,7 +113,7 @@ void CFluidIteration::Iterate(COutput* output, CIntegration**** integration, CGe
 
     if (config[val_iZone]->GetWind_Gust()) {
       if (InnerIter % config[val_iZone]->GetAeroelasticIter() == 0 && InnerIter != 0)
-        SetWind_GustField(config[val_iZone], geometry[val_iZone][val_iInst], solver[val_iZone][val_iInst]);
+        SetWind_GustField(config[val_iZone], geometry[val_iZone][val_iInst], solver[val_iZone][val_iInst], true);
     }
   }
 }
@@ -483,7 +483,8 @@ void CFluidIteration::Solve(COutput* output, CIntegration**** integration, CGeom
   }
 }
 
-void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, CSolver*** solver) {
+void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, CSolver*** solver,
+                                        bool afterDeformation) {
   SU2_ZONE_SCOPED
 
   // The gust is imposed on the flow field via the grid velocities. This method called the Field Velocity Method is
@@ -538,17 +539,12 @@ void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, C
     SU2_MPI::Error("The gust length needs to be positive", CURRENT_FUNCTION);
   }
 
-  /*--- Loop over all multigrid levels ---*/
+  /*--- Adds the gust at a given time, multiplied by a factor, to the grid velocities of a multigrid level. ---*/
 
-  for (iMGlevel = 0; iMGlevel <= nMGlevel; iMGlevel++) {
+  auto AddGust = [&](su2double time, su2double factor) {
     /*--- Loop over each node in the volume mesh ---*/
 
     for (iPoint = 0; iPoint < geometry[iMGlevel]->GetnPoint(); iPoint++) {
-      /*--- Reset the Grid Velocity to zero if there is no grid movement ---*/
-      if (Kind_Grid_Movement == GUST && !(config->GetFSI_Simulation()) && !(config->GetDeform_Mesh())) {
-        for (iDim = 0; iDim < nDim; iDim++) geometry[iMGlevel]->nodes->SetGridVel(iPoint, iDim, 0.0);
-      }
-
       /*--- initialize the gust and derivatives to zero everywhere ---*/
 
       for (iDim = 0; iDim < nDim; iDim++) {
@@ -557,12 +553,12 @@ void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, C
 
       /*--- Begin applying the gust ---*/
 
-      if (Physical_t >= tbegin) {
+      if (time >= tbegin) {
         x = geometry[iMGlevel]->nodes->GetCoord(iPoint)[0];  // x-location of the node.
         y = geometry[iMGlevel]->nodes->GetCoord(iPoint)[1];  // y-location of the node.
 
         // Gust coordinate
-        x_gust = (x - xbegin - Uinf * (Physical_t - tbegin)) / L;
+        x_gust = (x - xbegin - Uinf * (time - tbegin)) / L;
 
         /*--- Calculate the specified gust ---*/
         switch (Gust_Type) {
@@ -600,11 +596,11 @@ void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, C
             /*--- Use vortex distribution ---*/
             // Algebraic vortex equation.
             for (unsigned long i = 0; i < nVortex; i++) {
-              su2double r2 = pow(x - (x0[i] + Uinf * (Physical_t - tbegin)), 2) + pow(y - y0[i], 2);
+              su2double r2 = pow(x - (x0[i] + Uinf * (time - tbegin)), 2) + pow(y - y0[i], 2);
               su2double r = sqrt(r2);
               su2double v_theta = vort_strenth[i] / (2 * PI_NUMBER) * r / (r2 + pow(r_core[i], 2));
               Gust[0] = Gust[0] + v_theta * (y - y0[i]) / r;
-              Gust[1] = Gust[1] - v_theta * (x - (x0[i] + Uinf * (Physical_t - tbegin))) / r;
+              Gust[1] = Gust[1] - v_theta * (x - (x0[i] + Uinf * (time - tbegin))) / r;
             }
             break;
 
@@ -624,10 +620,49 @@ void CFluidIteration::SetWind_GustField(CConfig* config, CGeometry** geometry, C
       /*--- Store new grid velocity ---*/
 
       for (iDim = 0; iDim < nDim; iDim++) {
-        NewGridVel[iDim] = GridVel[iDim] - Gust[iDim];
+        NewGridVel[iDim] = GridVel[iDim] + factor * Gust[iDim];
         geometry[iMGlevel]->nodes->SetGridVel(iPoint, iDim, NewGridVel[iDim]);
       }
     }
+  };
+
+  /*--- Without a mesh motion the grid velocity is set to zero before adding the gust. ---*/
+
+  const bool discAdjoint = config->GetDiscrete_Adjoint();
+  const bool aeroelastic = config->GetAeroelastic_Simulation();
+  const bool externalMotion = config->GetSurface_Movement(EXTERNAL) || config->GetSurface_Movement(EXTERNAL_ROTATION);
+  const bool fixedFrame = Kind_Grid_Movement == GUST || Kind_Grid_Movement == NO_MOVEMENT;
+  const bool resetGridVel = fixedFrame && !config->GetFSI_Simulation() && !config->GetDeform_Mesh() &&
+                            (discAdjoint ? Kind_Grid_Movement == GUST : !aeroelastic && !externalMotion);
+
+  /*--- Otherwise the motion is computed once per time step, or only in the inner iterations for aeroelastic surfaces,
+   * and the gust of the previous outer iteration or time step is still in the grid velocity. ---*/
+
+  const bool laterOuterIter = config->GetOuterIter() > 0;
+  const bool removeOldGust = !resetGridVel && !afterDeformation && !discAdjoint && !config->GetFSI_Simulation() &&
+                             (laterOuterIter || (TimeIter > 0 && fixedFrame && aeroelastic && !externalMotion &&
+                                                 !config->GetDeform_Mesh()));
+  const su2double Old_t = (laterOuterIter ? TimeIter : TimeIter - 1) * Physical_dt;
+
+  /*--- Loop over all multigrid levels ---*/
+
+  for (iMGlevel = 0; iMGlevel <= nMGlevel; iMGlevel++) {
+    if (resetGridVel) {
+      for (iPoint = 0; iPoint < geometry[iMGlevel]->GetnPoint(); iPoint++) {
+        for (iDim = 0; iDim < nDim; iDim++) geometry[iMGlevel]->nodes->SetGridVel(iPoint, iDim, 0.0);
+      }
+    }
+    if (removeOldGust) AddGust(Old_t, 1.0);
+
+    /*--- The prescribed velocity of the moving walls is set again, SetGrid_Movement sets it without the gust. ---*/
+
+    if ((resetGridVel || (removeOldGust && aeroelastic)) && config->GetSurface_Movement(MOVING_WALL)) {
+      geometry[iMGlevel]->SetWallVelocity(config, false);
+    }
+
+    /*--- The gust is the negative of the grid velocity. ---*/
+
+    AddGust(Physical_t, -1.0);
   }
 }
 
