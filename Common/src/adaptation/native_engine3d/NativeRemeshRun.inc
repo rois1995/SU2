@@ -1461,11 +1461,13 @@ struct RemeshRun {
       const double t_sb = workers.seconds();
       if (LocalSurfaceEligible(preparation)) {
         const bool do_swap = env_surface_swap(/*default_val=*/true);
+        dump_cavity_snapshot("pre_pass1");
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                      /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
         // Pull any remaining long OR short surface rank-border edges strictly interior (2 rings so both collapse
         // endpoints and their surface stars live on one rank) and close them in a fast 2nd pass!
         if (workers.size > 1) {
+          dump_cavity_snapshot("post_pass1");
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
           const bool has_cad = (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
