@@ -1380,6 +1380,83 @@ struct RemeshRun {
     const double ar_ext = std::max(2.0, std::min(SU2_TYPE::GetValue(config.GetAdap_ARmax()), env_surface_ar()));
     const double min_tet_ratio = std::clamp(1.0 / (50.0 * ar_ext), 1e-5, 1e-2);
 
+    auto dump_cavity_snapshot = [&](const char* tag) {
+      const char* cdir = std::getenv("SU2_NATIVE_DUMP_CAVITY_DIR");
+      if (!cdir || cdir[0] == '\0') return;
+      const auto& ref = *preparation.pending->state.original;
+      const auto* params = ref.Mapped() ? ref.Parameters() : nullptr;
+      const auto* cad_att = (params && params->CADAttachment()) ? params->CADAttachment().get() : nullptr;
+      auto in_roi = [](Point p) -> bool {
+        // 1. Aft fuselage face 7 guide region (edge 460-370 & Walk neighbors)
+        if (p.x >= 2220.0 && p.x <= 2380.0 && p.y >= 35.0 && p.y <= 85.0 && p.z >= 255.0 && p.z <= 320.0) return true;
+        // 2. Near-symmetry edge 55 region
+        if (p.x >= 2410.0 && p.x <= 2450.0 && p.y >= -1.0 && p.y <= 5.0 && p.z >= 295.0 && p.z <= 320.0) return true;
+        // 3. Nose symmetry face 14 region
+        if (p.x >= 85.0 && p.x <= 105.0 && p.y >= -1.0 && p.y <= 8.0 && p.z >= 195.0 && p.z <= 215.0) return true;
+        // 4. WingTEIB close-surface region
+        if (p.x >= 1445.0 && p.x <= 1470.0 && p.y >= 115.0 && p.y <= 130.0 && p.z >= 135.0 && p.z <= 148.0) return true;
+        return false;
+      };
+      // Expand by 1 ring of vertices so full stars of ROI vertices are captured
+      std::set<Id> roi_verts;
+      for (const auto& [cid, row] : working) {
+        bool hit = false;
+        for (unsigned k = 0; k < 4; ++k) if (in_roi(row.cell.v[k].p)) { hit = true; break; }
+        if (hit) for (unsigned k = 0; k < 4; ++k) roi_verts.insert(row.cell.v[k].id);
+      }
+      std::set<Id> saved_verts;
+      std::string fname = std::string(cdir) + "/" + tag + "_r" + std::to_string(workers.rank) + ".dat";
+      std::ofstream out(fname);
+      out << std::setprecision(17);
+      size_t n_cells = 0;
+      for (const auto& [cid, row] : working) {
+        bool keep = false;
+        for (unsigned k = 0; k < 4; ++k) if (roi_verts.count(row.cell.v[k].id)) { keep = true; break; }
+        if (!keep) continue;
+        ++n_cells;
+        out << "C " << cid << ' ' << workers.rank;
+        for (unsigned k = 0; k < 4; ++k) {
+          saved_verts.insert(row.cell.v[k].id);
+          out << ' ' << row.cell.v[k].id << ' ' << row.cell.v[k].p.x << ' ' << row.cell.v[k].p.y << ' ' << row.cell.v[k].p.z;
+        }
+        for (unsigned k = 0; k < 4; ++k) {
+          const auto& s = row.sensor[k];
+          out << ' ' << s.xx << ' ' << s.xy << ' ' << s.xz << ' ' << s.yy << ' ' << s.yz << ' ' << s.zz;
+        }
+        for (unsigned f = 0; f < 4; ++f) {
+          int mk = row.physical[f].present ? ref.Get(row.physical[f].facet).marker : -1;
+          int cf = -1;
+          if (row.physical[f].present && cad_att) {
+            auto it = cad_att->facet_to_cad_face.find(row.physical[f].facet);
+            if (it != cad_att->facet_to_cad_face.end()) cf = it->second;
+          }
+          out << ' ' << (row.physical[f].present ? 1 : 0) << ' ' << row.physical[f].facet << ' ' << mk << ' ' << cf;
+        }
+        out << '\n';
+      }
+      if (params) {
+        for (Id vid : saved_verts) {
+          const auto* bp = params->Find(vid);
+          if (!bp) continue;
+          int cdim = -1, ceid = -1;
+          double cu = 0.0, cv = 0.0;
+          if (cad_att) {
+            auto vit = cad_att->vertex_associations.find(vid);
+            if (vit != cad_att->vertex_associations.end() && vit->second.Valid()) {
+              cdim = int(vit->second.dim); ceid = vit->second.entity_id; cu = vit->second.u; cv = vit->second.v;
+            }
+          }
+          out << "B " << vid << ' ' << bp->binding.feature << ' ' << bp->binding.version << ' '
+              << unsigned(bp->binding.dimension) << ' ' << bp->binding.u << ' ' << bp->binding.v << ' '
+              << cdim << ' ' << ceid << ' ' << cu << ' ' << cv << '\n';
+        }
+      }
+      if (n_cells > 0) {
+        std::cout << "CAVITY_DUMP tag=" << tag << " rank=" << workers.rank
+                  << " cells=" << n_cells << " verts=" << saved_verts.size() << std::endl;
+      }
+    };
+
     auto run_pre_bl_surface_adapt = [&]() {
       const double t_sb = workers.seconds();
       if (LocalSurfaceEligible(preparation)) {
@@ -1398,8 +1475,10 @@ struct RemeshRun {
           for (int r = 0; r < 2; ++r)
             bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true,
                              /*pull_short_surface=*/true, /*pull_all_surface=*/has_cad);
+          dump_cavity_snapshot("pre_pass2");
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                        /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
+          dump_cavity_snapshot("post_pass2");
         }
       }
       t_pre_bl += workers.seconds() - t_sb;
