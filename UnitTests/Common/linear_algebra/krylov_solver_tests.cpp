@@ -1,7 +1,7 @@
 /*!
  * \file krylov_solver_tests.cpp
  * \brief Unit tests for edge cases of the Krylov solvers (FGCRODR recycling, restarted FGMRES).
- * \version 8.5.0 "Harrier"
+ * \version 8.6.0 "Harrier"
  *
  * SU2 Project Website: https://su2code.github.io
  *
