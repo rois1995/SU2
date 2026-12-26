@@ -41,7 +41,7 @@ void InitMesh2D(UnitQuadTestCase& test) {
   test.InitGeometry();
 }
 
-unsigned short Degree[3] = {2, 2, 2}, SplineOrder[3] = {2, 2, 2};
+unsigned short boxDegree[3] = {2, 2, 2}, boxOrder[3] = {2, 2, 2};
 
 }  // namespace
 
@@ -50,7 +50,7 @@ TEST_CASE("Writing a FFD box of a 2D mesh does not change its dimension", "[FFD]
   InitMesh2D(test);
 
   /*--- In the unit cube the cartesian and the parametric coordinates are the same. ---*/
-  CFreeFormDefBox box(Degree, SplineOrder, BEZIER);
+  CFreeFormDefBox box(boxDegree, boxOrder, BEZIER);
   box.SetUnitCornerPoints();
   box.SetControlPoints_Parallelepiped();
 
@@ -72,7 +72,7 @@ TEST_CASE("The points of a 2D mesh stay in the plane z = 0 of the FFD box", "[FF
   auto* geometry = test.geometry.get();
 
   /*--- Box around the unit square, z = 0 is in the middle. ---*/
-  CFreeFormDefBox box(Degree, SplineOrder, BEZIER);
+  CFreeFormDefBox box(boxDegree, boxOrder, BEZIER);
   box.SetUnitCornerPoints();
   for (auto iCorner = 0; iCorner < 8; ++iCorner) {
     const auto* unit = box.GetCoordCornerPoints(iCorner);
