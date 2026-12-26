@@ -95,6 +95,7 @@ CFreeFormDefBox::CFreeFormDefBox(const unsigned short Degree[], unsigned short B
   }
 
   BlendingFunction = new CFreeFormBlending*[nDim];
+  KindBlending = kind_blending;
 
   if (kind_blending == BEZIER) {
     BlendingFunction[0] = new CBezierBlending(lOrder, lOrder);
@@ -144,8 +145,7 @@ CFreeFormDefBox::~CFreeFormDefBox() {
   for (iCornerPoints = 0; iCornerPoints < nCornerPoints; iCornerPoints++) delete[] Coord_Corner_Points[iCornerPoints];
   delete[] Coord_Corner_Points;
 
-  /*--- nDim is 3 at allocation but might change later, so we used fixed 3 as upper bound for deallocation ---*/
-  for (iDim = 0; iDim < 3; iDim++) {
+  for (iDim = 0; iDim < nDim; iDim++) {
     delete BlendingFunction[iDim];
   }
   delete[] BlendingFunction;
@@ -570,8 +570,8 @@ void CFreeFormDefBox::SetCGNS(CGeometry* geometry, unsigned short iFFDBox, bool 
 
   /*--- FFD output is always 3D (even in 2D problems),
    this is important for debuging ---*/
-  nDim = geometry->GetnDim();
-  cell_dim = nDim, phys_dim = 3;
+  const unsigned short nDimOut = geometry->GetnDim();
+  cell_dim = nDimOut, phys_dim = 3;
 
   SPRINTF(FFDBox_filename, "ffd_boxes.cgns");
 
@@ -624,8 +624,8 @@ void CFreeFormDefBox::SetCGNS(CGeometry* geometry, unsigned short iFFDBox, bool 
   if (cgns_err) cg_error_print();
 
   const char* coord_names[3] = {"CoordinateX", "CoordinateY", "CoordinateZ"};
-  for (iDim = 0; iDim < nDim; iDim++) {
-    outDim = nDim == 2 ? 0 : nDegree;
+  for (iDim = 0; iDim < nDimOut; iDim++) {
+    outDim = nDimOut == 2 ? 0 : nDegree;
     for (kDegree = 0; kDegree <= outDim; kDegree++) {
       for (jDegree = 0; jDegree <= mDegree; jDegree++) {
         for (iDegree = 0; iDegree <= lDegree; iDegree++) {
@@ -638,7 +638,7 @@ void CFreeFormDefBox::SetCGNS(CGeometry* geometry, unsigned short iFFDBox, bool 
                               &dummy);
     if (cgns_err) cg_error_print();
   }
-  if (nDim == 2) {
+  if (nDimOut == 2) {
     std::fill_n(buffer, pointlen, 0.0);
     cgns_err =
         cg_coord_write(FFDBox_cgns_file, cgns_base, cgns_zone, CGNS_ENUMV(RealDouble), coord_names[2], buffer, &dummy);
@@ -662,8 +662,6 @@ void CFreeFormDefBox::SetTecplot(CGeometry* geometry, unsigned short iFFDBox, bo
 
   /*--- FFD output is always 3D (even in 2D problems),
    this is important for debuging ---*/
-
-  nDim = 3;
 
   SPRINTF(FFDBox_filename, "ffd_boxes.dat");
 
@@ -721,7 +719,8 @@ void CFreeFormDefBox::SetParaview(CGeometry* geometry, unsigned short iFFDBox, b
   bool new_file;
   unsigned short iDim, iDegree, jDegree, kDegree;
 
-  nDim = geometry->GetnDim();
+  /*--- The member nDim is always 3, only the output has the dimension of the mesh. ---*/
+  const unsigned short nDimOut = geometry->GetnDim();
 
   new_file = original;
 
@@ -736,21 +735,21 @@ void CFreeFormDefBox::SetParaview(CGeometry* geometry, unsigned short iFFDBox, b
   FFDBox_file << "ASCII" << endl;
   FFDBox_file << "DATASET STRUCTURED_GRID" << endl;
 
-  if (nDim == 2)
+  if (nDimOut == 2)
     FFDBox_file << "DIMENSIONS " << lDegree + 1 << " " << mDegree + 1 << " " << 1 << endl;
   else
     FFDBox_file << "DIMENSIONS " << lDegree + 1 << " " << mDegree + 1 << " " << nDegree + 1 << endl;
-  if (nDim == 2)
+  if (nDimOut == 2)
     FFDBox_file << "POINTS " << (lDegree + 1) * (mDegree + 1) << " float" << endl;
   else
     FFDBox_file << "POINTS " << (lDegree + 1) * (mDegree + 1) * (nDegree + 1) << " float" << endl;
 
   FFDBox_file.precision(15);
 
-  if (nDim == 2) {
+  if (nDimOut == 2) {
     for (jDegree = 0; jDegree <= mDegree; jDegree++) {
       for (iDegree = 0; iDegree <= lDegree; iDegree++) {
-        for (iDim = 0; iDim < nDim; iDim++)
+        for (iDim = 0; iDim < nDimOut; iDim++)
           FFDBox_file << scientific << Coord_Control_Points[iDegree][jDegree][0][iDim] << "\t";
         FFDBox_file << " 0.0 \n";
       }
@@ -759,7 +758,7 @@ void CFreeFormDefBox::SetParaview(CGeometry* geometry, unsigned short iFFDBox, b
     for (kDegree = 0; kDegree <= nDegree; kDegree++) {
       for (jDegree = 0; jDegree <= mDegree; jDegree++) {
         for (iDegree = 0; iDegree <= lDegree; iDegree++) {
-          for (iDim = 0; iDim < nDim; iDim++)
+          for (iDim = 0; iDim < nDimOut; iDim++)
             FFDBox_file << scientific << Coord_Control_Points[iDegree][jDegree][kDegree][iDim] << "\t";
           FFDBox_file << "\n";
         }
@@ -990,7 +989,7 @@ su2double* CFreeFormDefBox::GetParametricCoord_Iterative(unsigned long iPoint, s
     /* --- Splines are not defined outside of [0,1]. So if the parametric coords are outside of
      *  [0,1] the step was too big and we have to use a smaller relaxation factor. ---*/
 
-    if ((config->GetFFD_Blending() == BSPLINE_UNIFORM) &&
+    if ((KindBlending == BSPLINE_UNIFORM) &&
         (((ParamCoord[0] < 0.0) || (ParamCoord[0] > 1.0)) || ((ParamCoord[1] < 0.0) || (ParamCoord[1] > 1.0)) ||
          ((ParamCoord[2] < 0.0) || (ParamCoord[2] > 1.0)))) {
       for (iDim = 0; iDim < nDim; iDim++) {

@@ -66,23 +66,21 @@ void CBSplineBlending::SetOrder(short val_order, short n_controlpoints) {
 su2double CBSplineBlending::GetBasis(short val_i, su2double val_t) {
   /*--- Evaluation is based on the algorithm from "The NURBS Book (Les Piegl and Wayne Tiller)" ---*/
 
-  /*--- Special cases ---*/
-
-  if ((val_i == 0 && val_t == U[0]) || (val_i == (short)U.size() - 1 && val_t == U.back())) {
-    return 1.0;
-  }
-
   /*--- Local property of BSplines ---*/
 
-  if ((val_t < U[val_i]) || (val_t >= U[val_i + Order])) {
+  if (OutsideSupport(val_i, val_t)) {
     return 0.0;
   }
 
   unsigned short j, k;
   su2double saved, temp;
 
+  /*--- The last knot belongs to the last interval that is not empty, which starts at the knot nControl - 1. ---*/
+
+  const bool lastKnot = (val_t == U.back());
+
   for (j = 0; j < Order; j++) {
-    if ((val_t >= U[val_i + j]) && (val_t < U[val_i + j + 1]))
+    if (lastKnot ? (val_i + j == nControl - 1) : ((val_t >= U[val_i + j]) && (val_t < U[val_i + j + 1])))
       N[j][0] = 1.0;
     else
       N[j][0] = 0;
@@ -108,7 +106,7 @@ su2double CBSplineBlending::GetBasis(short val_i, su2double val_t) {
 }
 
 su2double CBSplineBlending::GetDerivative(short val_i, su2double val_t, short val_order_der) {
-  if ((val_t < U[val_i]) || (val_t >= U[val_i + Order])) {
+  if (OutsideSupport(val_i, val_t)) {
     return 0.0;
   }
 

@@ -44,6 +44,13 @@ class CBSplineBlending : public CFreeFormBlending {
   vector<vector<su2double> > N; /*!< \brief The temporary matrix holding the j+p basis functions up to order p. */
   unsigned short KnotSize;      /*!< \brief The size of the knot vector. */
 
+  /*!
+   * \brief Check if a point is outside the knot intervals of the i-th basis function (the last knot is inside).
+   */
+  bool OutsideSupport(short val_i, const su2double& val_t) const {
+    return (val_t < U[val_i]) || ((val_t >= U[val_i + Order]) && (U[val_i + Order] < U.back()));
+  }
+
  public:
   /*!
    * \brief Constructor of the class.

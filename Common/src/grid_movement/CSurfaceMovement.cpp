@@ -951,7 +951,7 @@ void CSurfaceMovement::SetParametricCoord(CGeometry* geometry, CConfig* config, 
 void CSurfaceMovement::SetParametricCoordCP(CGeometry* geometry, CConfig* config, CFreeFormDefBox* FFDBoxParent,
                                             CFreeFormDefBox* FFDBoxChild) {
   unsigned short iOrder, jOrder, kOrder;
-  su2double *CartCoord, *ParamCoord, ParamCoordGuess[3];
+  su2double *CartCoord, *ParamCoord, ParamCoordGuess[3] = {0.5, 0.5, 0.5};
 
   for (iOrder = 0; iOrder < FFDBoxChild->GetlOrder(); iOrder++)
     for (jOrder = 0; jOrder < FFDBoxChild->GetmOrder(); jOrder++)
@@ -1544,7 +1544,7 @@ void CSurfaceMovement::UpdateParametricCoord(CGeometry* geometry, CConfig* confi
 
       var_coord = geometry->vertex[iMarker][iVertex]->GetVarCoord();
       CartCoordOld = geometry->nodes->GetCoord(iPoint);
-      for (iDim = 0; iDim < 3; iDim++) CartCoord[iDim] = CartCoordOld[iDim] + var_coord[iDim];
+      for (iDim = 0; iDim < geometry->GetnDim(); iDim++) CartCoord[iDim] = CartCoordOld[iDim] + var_coord[iDim];
       FFDBox->Set_CartesianCoord(CartCoord, iSurfacePoints);
 
       /*--- Find the parametric coordinate using as ParamCoordGuess the previous value ---*/
@@ -4415,12 +4415,14 @@ void CSurfaceMovement::ReadFFDInfo(CGeometry* geometry, CConfig* config, CFreeFo
             SplineOrder[2] = atoi(text_line.c_str());
           } else {
             SplineOrder[2] = 2;
+            /*--- The second direction of a polar box is the third one of the box, as for the degree. ---*/
+            if (polar) swap(SplineOrder[1], SplineOrder[2]);
           }
         }
         if (rank == MASTER_NODE) {
           if (Blending == BSPLINE_UNIFORM) {
             cout << "FFD Blending using B-Splines. ";
-            cout << "Order: " << SplineOrder[0] << ", " << SplineOrder[1];
+            cout << "Order: " << SplineOrder[0] << ", " << SplineOrder[(nDim == 2 && polar) ? 2 : 1];
             if (nDim == 3) cout << ", " << SplineOrder[2];
             cout << ". " << endl;
           }
@@ -4504,12 +4506,12 @@ void CSurfaceMovement::ReadFFDInfo(CGeometry* geometry, CConfig* config, CFreeFo
             CPcoord[0] = XCoord;
             CPcoord[1] = cos(0.1) * YCoord;
             CPcoord[2] = -sin(0.1) * YCoord;
-            FFDBox[iFFDBox]->SetCoordCornerPoints(coord, 4);
+            FFDBox[iFFDBox]->SetCoordCornerPoints(CPcoord, 4);
 
             CPcoord[0] = XCoord;
             CPcoord[1] = cos(0.1) * YCoord;
             CPcoord[2] = sin(0.1) * YCoord;
-            FFDBox[iFFDBox]->SetCoordCornerPoints(coord, 7);
+            FFDBox[iFFDBox]->SetCoordCornerPoints(CPcoord, 7);
 
             getline(mesh_file, text_line);
             istringstream FFDBox_line_2(text_line);
@@ -4689,6 +4691,10 @@ void CSurfaceMovement::ReadFFDInfo(CGeometry* geometry, CConfig* config, CFreeFo
     SplineOrder[iDim] = SU2_TYPE::Short(config->GetFFD_BSplineOrder()[iDim]);
   }
 
+  /*--- As for the degree, the second value is for the third direction of polar boxes in 2D. ---*/
+
+  if (nDim == 2 && polar) swap(SplineOrder[1], SplineOrder[2]);
+
   /*--- Read the FFDBox information from the config file ---*/
 
   nFFDBox = config->GetnFFDBox();
@@ -4745,7 +4751,7 @@ void CSurfaceMovement::ReadFFDInfo(CGeometry* geometry, CConfig* config, CFreeFo
     if (rank == MASTER_NODE) {
       if (config->GetFFD_Blending() == BSPLINE_UNIFORM) {
         cout << "FFD Blending using B-Splines. ";
-        cout << "Order: " << SplineOrder[0] << ", " << SplineOrder[1];
+        cout << "Order: " << SplineOrder[0] << ", " << SplineOrder[(nDim == 2 && polar) ? 2 : 1];
         if (nDim == 3) cout << ", " << SplineOrder[2];
         cout << ". " << endl;
       }
@@ -5128,7 +5134,7 @@ void CSurfaceMovement::WriteFFDInfo(CSurfaceMovement** surface_movement, CGeomet
       else
         output_file << "FFD_DEGREE_J= " << FFDBox[iFFDBox]->GetmOrder() - 1 << endl;
       if (nDim == 3) output_file << "FFD_DEGREE_K= " << FFDBox[iFFDBox]->GetnOrder() - 1 << endl;
-      if (config[ZONE_0]->GetFFD_Blending() == BSPLINE_UNIFORM) {
+      if (FFDBox[iFFDBox]->GetKindBlending() == BSPLINE_UNIFORM) {
         output_file << "FFD_BLENDING= BSPLINE_UNIFORM" << endl;
         output_file << "BSPLINE_ORDER_I= " << FFDBox[iFFDBox]->BlendingFunction[0]->GetOrder() << endl;
         if (polar)
@@ -5137,7 +5143,7 @@ void CSurfaceMovement::WriteFFDInfo(CSurfaceMovement** surface_movement, CGeomet
           output_file << "BSPLINE_ORDER_J= " << FFDBox[iFFDBox]->BlendingFunction[1]->GetOrder() << endl;
         if (nDim == 3) output_file << "BSPLINE_ORDER_K= " << FFDBox[iFFDBox]->BlendingFunction[2]->GetOrder() << endl;
       }
-      if (config[ZONE_0]->GetFFD_Blending() == BEZIER) {
+      if (FFDBox[iFFDBox]->GetKindBlending() == BEZIER) {
         output_file << "FFD_BLENDING= BEZIER" << endl;
       }
 
