@@ -2,7 +2,7 @@
  * \file CVolumetricMovement_tests.cpp
  * \brief Unit tests for the element volumes used by the mesh deformation.
  * \author SU2 Contributors
- * \version 8.5.0 "Harrier"
+ * \version 8.6.0 "Harrier"
  *
  * SU2 Project Website: https://su2code.github.io
  *
