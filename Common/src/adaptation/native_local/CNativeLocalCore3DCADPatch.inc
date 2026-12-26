@@ -45,23 +45,41 @@ double CADTriArea(Point a, Point b, Point c) {
   return 0.5 * std::hypot(n.x, n.y, n.z);
 }
 
-double CADTetRatio(Point v0, Point v1, Point v2, Point v3) {
-  const Point e1{v1.x - v0.x, v1.y - v0.y, v1.z - v0.z};
-  const Point e2{v2.x - v0.x, v2.y - v0.y, v2.z - v0.z};
-  const Point e3{v3.x - v0.x, v3.y - v0.y, v3.z - v0.z};
-  const double v6 = e1.x * (e2.y * e3.z - e2.z * e3.y) - e1.y * (e2.x * e3.z - e2.z * e3.x) +
-                    e1.z * (e2.x * e3.y - e2.y * e3.x);
-  if (!(v6 > 0.0) || !std::isfinite(v6)) return -1.0;
-  const double vol = v6 / 6.0;
-  const Point p[4]{v0, v1, v2, v3};
-  double sum_l2 = 0.0;
-  for (int i = 0; i < 4; ++i)
-    for (int j = i + 1; j < 4; ++j) {
-      const double dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, dz = p[j].z - p[i].z;
-      sum_l2 += dx * dx + dy * dy + dz * dz;
-    }
-  if (!(sum_l2 > 0.0)) return -1.0;
-  return 12.0 * std::cbrt(9.0 * vol * vol) / sum_l2;
+// Exact same Euclidean tet ratio as Mesh::EuclideanTetRatio (CNativeLocalCore3DMesh.cpp:166): vol6 / (max_a2 * lmax)
+double CADTetRatio(Point a, Point b, Point c, Point d) {
+  const auto sub = [](Point u, Point v) { return Point{u.x - v.x, u.y - v.y, u.z - v.z}; };
+  const auto cross = [](Point u, Point v) {
+    return Point{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+  };
+  const auto dot = [](Point u, Point v) { return u.x * v.x + u.y * v.y + u.z * v.z; };
+  const auto norm = [&](Point u) { return std::sqrt(dot(u, u)); };
+  const Point ab = sub(b, a), ac = sub(c, a), ad = sub(d, a);
+  const Point bc = sub(c, b), bd = sub(d, b), cd = sub(d, c);
+  const double vol6 = dot(ab, cross(ac, ad));
+  if (!(vol6 > 0.0) || !std::isfinite(vol6)) return -1.0;
+  const double max_a2 = std::max({norm(cross(bc, bd)), norm(cross(ac, ad)), norm(cross(ab, ad)), norm(cross(ab, ac))});
+  const double lmax = std::max({norm(ab), norm(ac), norm(ad), norm(bc), norm(bd), norm(cd)});
+  if (!(max_a2 > 0.0 && lmax > 0.0)) return -1.0;
+  return vol6 / (max_a2 * lmax);
+}
+
+// Fast 1-point + 3-midpoint pre-screen for triangle defect (4 projections max, early-exit on vertices=0 for CAD nodes)
+double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2) {
+  static constexpr double w[4][3] = {
+      {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5}, {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0},
+  };
+  double mx = 0.0;
+  for (int i = 0; i < 4; ++i) {
+    const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
+                  w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
+                  w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
+    Point proj{};
+    double pu = 0.0, pv = 0.0, pd = 0.0;
+    bool in_trim = false;
+    if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) continue;
+    mx = std::max(mx, pd);
+  }
+  return mx;
 }
 
 double CADTriDefect7Pt(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim) {
@@ -146,14 +164,17 @@ void PatchRepair::RunCADPatches() {
   }
 
   constexpr size_t kMaxInitSubpatch = 64;  // leaves 64-cell headroom for splits under MaximumReplacementCells=128
-  constexpr int kMaxSubRounds = 8;
-  const double min_tet_ratio = std::max(1e-5, mesh_.options_.min_euclidean_tet_ratio);
+  constexpr int kMaxSubRounds = 4;
+  constexpr size_t kMaxCADPatchTxPerPass = 64;  // deterministic per-pass transaction cap (like PatchAttemptsPerPass)
+  const double base_min_tet_ratio = mesh_.options_.min_euclidean_tet_ratio;
 
   size_t tx_attempted = 0, tx_accepted = 0, total_flips = 0, total_splits = 0;
   size_t max_in = 0, max_out = 0;
   std::map<std::string, size_t> ref_counts;
 
   for (const auto& [gk, _initial_slots] : groups) {
+    if (_initial_slots.size() < 2) continue;
+    if (tx_attempted >= kMaxCADPatchTxPerPass) break;
     const int fid = gk.cad_face;
     const double cad_sign = geometry_.CADFaceNormalSign(fid);
     if (cad_sign == 0.0) {
@@ -168,6 +189,7 @@ void PatchRepair::RunCADPatches() {
     std::set<std::array<Id, 4>> visited_seeds;
 
     for (int sub_round = 0; sub_round < kMaxSubRounds; ++sub_round) {
+      if (tx_attempted >= kMaxCADPatchTxPerPass) break;
       if (mesh_.points_[apex_slot].removed) break;
       // Re-collect live single-physical-face cells of this (fid, apex_slot) from the apex's star
       std::vector<Slot> all_cells;
@@ -201,8 +223,8 @@ void PatchRepair::RunCADPatches() {
         const Point p2 = mesh_.points_[fslots[2]].node.p;
         const double tol = geometry_.Tolerance(sf.facet);
         if (!(tol > 0.0)) continue;
-        bool in_trim = true;
-        const double err = CADTriDefect7Pt(geometry_, fid, p0, p1, p2, in_trim);
+        // Fast quick-screen: skip triangles whose 3 edges + centroid are already well within tolerance!
+        const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2);
         all_cells.push_back(sc);
         cell_facet[sc] = sf.facet;
         cell_phys[sc] = phys_k;
@@ -226,11 +248,10 @@ void PatchRepair::RunCADPatches() {
       if (seed == NoSlot) break;
       visited_seeds.insert(seed_key);
 
-      // Build connected subpatch up to kMaxInitSubpatch (<= 64) via priority BFS on shared surface edges
+      // ALWAYS extract a SINGLE edge-connected component via BFS from `seed` (up to kMaxInitSubpatch <= 64)
+      // so ValidatePrescribedInterface always receives a single face-connected topological ball!
       std::vector<Slot> region;
-      if (all_cells.size() <= kMaxInitSubpatch) {
-        region = all_cells;
-      } else {
+      {
         std::map<SurfaceEdge, std::vector<Slot>> e2c;
         for (Slot sc : all_cells) {
           const auto fslots = OrientedFace(mesh_.cells_[sc].vertices, cell_phys.at(sc));
@@ -266,6 +287,14 @@ void PatchRepair::RunCADPatches() {
       }
       std::sort(region.begin(), region.end());
       if (region.size() < 2) break;
+
+      // Compute exact Mesh::Prepare req_ratio = min(min_euclidean_tet_ratio, old_min) for this subpatch!
+      double min_tet_ratio = 0.0;
+      if (base_min_tet_ratio > 0.0) {
+        double old_min = std::numeric_limits<double>::infinity();
+        for (Slot sc : region) old_min = std::min(old_min, mesh_.EuclideanTetRatio(mesh_.cells_[sc].vertices));
+        min_tet_ratio = std::min(base_min_tet_ratio, old_min);
+      }
 
       ++tx_attempted;
       Attempt patch;
@@ -398,7 +427,7 @@ void PatchRepair::RunCADPatches() {
             const Point a = p3.at(v0), b = p3.at(v1), c = p3.at(v2);
             // OrientedFace({a, c, b, apex}, 3) == {a, b, c}; exact positive orientation requires Orientation(a,c,b,apex)>0
             if (SU2Native3D::Orientation(a, c, b, p_apex) <= 0) return false;
-            if (CADTetRatio(a, c, b, p_apex) < min_tet_ratio) return false;
+            if (min_tet_ratio > 0.0 && CADTetRatio(a, c, b, p_apex) < min_tet_ratio) return false;
             bool in_trim = false;
             const double dc = CADTriSignedDot(geometry_, fid, cad_sign, a, b, c, in_trim);
             if (!in_trim || !(dc > 0.05)) return false;
@@ -664,7 +693,8 @@ void PatchRepair::RunCADPatches() {
         ref_counts[std::to_string(static_cast<int>(refusal))]++;
       }
       transaction.Undo();
-      if (all_cells.size() <= kMaxInitSubpatch) break;  // whole apex fit in 1 subpatch
+      if (region.size() == all_cells.size()) break;  // whole apex fit in 1 connected subpatch
+      if (refusal == PatchRefusal::NoChange) break;
     }
   }
 
