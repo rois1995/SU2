@@ -5874,6 +5874,13 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
     Design_Variable[0] = NO_DEFORMATION;
   }
 
+  /*--- The FFD boxes can only be created with both options. ---*/
+
+  if (Kind_SU2 == SU2_COMPONENT::SU2_DEF && Design_Variable[0] == FFD_SETTING && nFFDBox > 0 &&
+      (TagFFDBox == nullptr || DegreeFFDBox == nullptr)) {
+    SU2_MPI::Error("DV_KIND= FFD_SETTING requires both FFD_DEFINITION and FFD_DEGREE.", CURRENT_FUNCTION);
+  }
+
   /*--- Checks for incompressible flow problems. ---*/
 
   if (Kind_Solver == MAIN_SOLVER::INC_EULER) {

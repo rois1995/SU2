@@ -8,6 +8,7 @@ import subprocess
 CASES = (
     ("HeatSourceRemoved", "HEAT_SOURCE options were removed"),
     ("HeatSourceRemovedRadiation", "HEAT_SOURCE options were removed"),
+    ("FFDSettingWithoutDegree", "requires both FFD_DEFINITION and FFD_DEGREE"),
 )
 
 

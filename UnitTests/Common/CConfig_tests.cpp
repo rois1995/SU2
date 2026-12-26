@@ -104,6 +104,14 @@ TEST_CASE("HEAT_SOURCE options are rejected with a radiation model", "[.HeatSour
   SUCCEED("HEAT_SOURCE_VAL was not rejected");
 }
 
+TEST_CASE("Creating FFD boxes requires their degree", "[.FFDSettingWithoutDegree]") {
+  std::stringstream options(base_options +
+                            "DV_KIND= FFD_SETTING\nDV_PARAM= (1.0)\nDV_VALUE= 0.0\nDV_MARKER= (y_minus)\n"
+                            "FFD_DEFINITION= (BOX, 0,0,0, 1,0,0, 1,1,0, 0,1,0, 0,0,1, 1,0,1, 1,1,1, 0,1,1)\n");
+  CConfig config(options, SU2_COMPONENT::SU2_DEF, false);
+  SUCCEED("The missing FFD_DEGREE was not rejected");
+}
+
 TEST_CASE("INIT_OPTION_INC defaults", "[Config]") {
   /*--- Without the option each fluid model keeps the density it used before INIT_OPTION_INC existed. ---*/
 
