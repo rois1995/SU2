@@ -539,6 +539,7 @@ void Mesh::ReportHandoverSurface(const StateSurfaceGeometry& geometry, int rank,
       }
       bool missing_chain = false;
       const auto matches = [&](const auto& removed, const auto& keeper) {
+        if (SU2NativeGeometry::IsCADBinding(removed) || SU2NativeGeometry::IsCADBinding(keeper)) return false;
         if (authority.MobilityDimension(removed, policy) != 1) return false;
         std::optional<Id> chain;
         bool ambiguous = false;

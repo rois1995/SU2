@@ -488,6 +488,13 @@ struct StateSurfaceGeometry::Impl {
       : original(std::move(reference)), state(GetState(original)), walker(state), budget(std::move(input)),
         caller_bytes(budget.caller_bytes) {
     for (const auto& entry : state.Records()) AddKeys(entry.second.point);
+    for (const auto& tr : state.Coverage().traces) {
+      for (Id vid : tr.first) {
+        const auto* bp = state.Find(vid);
+        if (bp && SU2NativeGeometry::IsCADBinding(bp->binding) && bp->binding.dimension == 2)
+          cad_feature_points.insert(vid);
+      }
+    }
     if (state.CADAttachment() && state.CADAttachment()->model) cad = std::make_unique<CADState>(state);
   }
 
@@ -1013,6 +1020,7 @@ struct StateSurfaceGeometry::Impl {
   BoundaryPoints created;
   std::set<Id> created_frozen_seam_points;
   std::set<SurfaceEdge> created_frozen_seam_edges;
+  std::set<Id> cad_feature_points;
   std::set<Id> removed;
   BoundaryCoverage overlay;
   std::set<SurfaceEdge> erased;
@@ -1290,6 +1298,8 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
   ++geometry.local_splits;
   geometry.pending_points.push_back(placement.point.node.id);
   if (placement.parent) {
+    if (SU2NativeGeometry::IsCADBinding(placement.point.binding) && placement.point.binding.dimension == 2)
+      geometry.cad_feature_points.insert(id);
     geometry.erased.insert(*placement.parent);
     geometry.pending_erased.push_back(*placement.parent);
     geometry.overlay.traces.erase(*placement.parent);
@@ -1300,6 +1310,7 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
 }
 
 unsigned StateSurfaceGeometry::Dimension(Id id) const {
+  if (impl_->cad_feature_points.count(id)) return 1;
   const auto& b = impl_->At(id).binding;
   if (SU2NativeGeometry::IsCADBinding(b)) return b.dimension;
   return impl_->state.Geometry().MobilityDimension(b, impl_->state.Mobility());
@@ -1563,6 +1574,13 @@ void StateSurfaceGeometry::Exchange(World& world, MemoryBudget& budget, size_t c
     }
 
     for (const auto& edge : own_traces) incoming.traces.erase(edge);
+    for (const auto& tr : incoming.traces) {
+      for (Id vid : tr.first) {
+        const auto* bp = g.Find(vid);
+        if (bp && SU2NativeGeometry::IsCADBinding(bp->binding) && bp->binding.dimension == 2)
+          g.cad_feature_points.insert(vid);
+      }
+    }
     g.overlay.traces.merge(incoming.traces);
     if (!incoming.traces.empty()) throw std::invalid_argument("Native local surface child edge was already stored.");
     for (const auto& row : erased) {
