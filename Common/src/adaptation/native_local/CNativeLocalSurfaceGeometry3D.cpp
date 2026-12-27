@@ -561,34 +561,79 @@ struct StateSurfaceGeometry::Impl {
     // inside the oriented B-Rep parameter interval and evaluate the STEP curve directly (persistent dim=1 binding).
     if (cad && cad->attachment.model) {
       std::optional<SU2NativeGeometry::SeamInterval> cad_iv;
+      std::vector<SU2Native3D::BoundaryParameterState::CADCurveChainEntry> chain;
       Point plane_p{}, plane_n{};
       bool has_affine = false;
       const auto edge = EdgeKey(ends[0].id, ends[1].id);
       if (parents) {
         cad_iv = state.ResolveCADCurveInterval(At(edge[0]), At(edge[1]), (*parents)[0].facet, (*parents)[1].facet,
-                                               &plane_p, &plane_n, &has_affine);
+                                               &plane_p, &plane_n, &has_affine, &chain);
       } else if (split && split->is_cad) {
         cad_iv = *split;
       }
       if (cad_iv && cad_iv->is_cad) {
-        Point cp{};
-        double ct = 0.0, cd = 0.0;
         const Point mid = Midpoint(a, b);
-        if (cad->attachment.model->ProjectOnEdgeInInterval(mid, int(cad_iv->edge), cad_iv->first, cad_iv->last, cp, ct,
-                                                           cd)) {
-          const SU2NativeGeometry::SurfaceBinding cand_b{cad_iv->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct,
-                                                         0.0};
-          bool plane_ok = true;
-          if (has_affine) {
-            const double elen = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-            const double pdist = std::abs((cp.x - plane_p.x) * plane_n.x + (cp.y - plane_p.y) * plane_n.y +
-                                          (cp.z - plane_p.z) * plane_n.z);
-            plane_ok = (pdist <= std::max(1e-4, 1e-3 * elen));
+        const double elen = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        const double ptol = std::max(1e-4, 1e-3 * elen);
+        auto plane_ok_pt = [&](const Point& p) -> bool {
+          if (!has_affine) return true;
+          const double pdist = std::abs((p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y +
+                                        (p.z - plane_p.z) * plane_n.z);
+          return pdist <= ptol;
+        };
+        if (chain.size() >= 2) {
+          // Multi-segment B-Rep curve chain: project midpoint across overlapping segments in [s_lo, s_hi].
+          const double s_lo = std::min(cad_iv->first, cad_iv->last);
+          const double s_hi = std::max(cad_iv->first, cad_iv->last);
+          const double s_margin = std::max(1e-12, 1e-9 * (s_hi - s_lo));
+          double best_cd = std::numeric_limits<double>::infinity();
+          int best_eid = -1;
+          double best_ct = 0.0;
+          Point best_cp{};
+          for (size_t k = 0; k < chain.size(); ++k) {
+            const double seg_lo = double(k);
+            const double seg_hi = double(k + 1);
+            if (seg_hi <= s_lo || seg_lo >= s_hi) continue;
+            const double f0 = std::clamp(s_lo - seg_lo, 0.0, 1.0);
+            const double f1 = std::clamp(s_hi - seg_lo, 0.0, 1.0);
+            if (!(f1 > f0 + 1e-12)) continue;
+            const auto& seg = chain[k];
+            const double span = seg.t_hi - seg.t_lo;
+            const double ta = (seg.dir > 0) ? (seg.t_lo + f0 * span) : (seg.t_hi - f0 * span);
+            const double tb = (seg.dir > 0) ? (seg.t_lo + f1 * span) : (seg.t_hi - f1 * span);
+            Point cp{};
+            double ct = 0.0, cd = 0.0;
+            if (!cad->attachment.model->ProjectOnEdgeInInterval(mid, seg.edge_id, ta, tb, cp, ct, cd)) continue;
+            const double frac = (seg.dir > 0) ? (ct - seg.t_lo) / span : (seg.t_hi - ct) / span;
+            const double s_mid = seg_lo + std::clamp(frac, 0.0, 1.0);
+            if (s_mid <= s_lo + s_margin || s_mid >= s_hi - s_margin) continue;
+            if (!plane_ok_pt(cp)) continue;
+            if (cd < best_cd) {
+              best_cd = cd;
+              best_eid = seg.edge_id;
+              best_ct = ct;
+              best_cp = cp;
+            }
           }
-          if (plane_ok && cad_iv->ContainsInterior(cand_b)) {
-            point = BoundaryPoint{{id, cp}, cand_b};
+          if (best_eid >= 0) {
+            const SU2NativeGeometry::SurfaceBinding cand_b{Id(best_eid), SU2NativeGeometry::kCADBindingVersion, 1,
+                                                           best_ct, 0.0};
+            point = BoundaryPoint{{id, best_cp}, cand_b};
             reason.clear();
             return true;
+          }
+        } else {
+          Point cp{};
+          double ct = 0.0, cd = 0.0;
+          if (cad->attachment.model->ProjectOnEdgeInInterval(mid, int(cad_iv->edge), cad_iv->first, cad_iv->last, cp,
+                                                             ct, cd)) {
+            const SU2NativeGeometry::SurfaceBinding cand_b{cad_iv->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct,
+                                                           0.0};
+            if (plane_ok_pt(cp) && cad_iv->ContainsInterior(cand_b)) {
+              point = BoundaryPoint{{id, cp}, cand_b};
+              reason.clear();
+              return true;
+            }
           }
         }
         // If this edge is a CAD frozen seam (split->is_cad) or has a CAD endpoint, do NOT silently fall back
@@ -597,6 +642,24 @@ struct StateSurfaceGeometry::Impl {
             SU2NativeGeometry::IsCADBinding(At(edge[1]).binding)) {
           reason = "CAD B-Rep curve split projection failed or left prescribed interval/plane.";
           return false;
+        }
+      } else if (!split && parents && IsCADFacet((*parents)[0].facet) && IsCADFacet((*parents)[1].facet)) {
+        // Non-seam feature trace running across the interior of a single smooth CAD face (e.g. sharp initial-mesh
+        // dihedral on a curved WingTip): project directly onto the exact CAD face instead of the coarse polyline.
+        const auto it0 = cad->attachment.facet_to_cad_face.find((*parents)[0].facet);
+        const auto it1 = cad->attachment.facet_to_cad_face.find((*parents)[1].facet);
+        if (it0 != cad->attachment.facet_to_cad_face.end() && it1 != cad->attachment.facet_to_cad_face.end() &&
+            it0->second >= 0 && it0->second == it1->second) {
+          const int cf = it0->second;
+          const Point mid = Midpoint(a, b);
+          const auto pr = cad->attachment.model->ProjectOnSpecificFace(mid, cf, /*require_in_trim=*/true,
+                                                                       /*compute_normal=*/false);
+          if (pr.valid && pr.in_trim) {
+            const SU2NativeGeometry::SurfaceBinding cand_b{Id(cf), SU2NativeGeometry::kCADBindingVersion, 2, pr.u, pr.v};
+            point = BoundaryPoint{{id, pr.point}, cand_b};
+            reason.clear();
+            return true;
+          }
         }
       }
     }

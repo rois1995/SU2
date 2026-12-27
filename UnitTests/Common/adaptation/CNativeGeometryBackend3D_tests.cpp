@@ -7,6 +7,7 @@
 #include "../../../Common/include/adaptation/CNativeGeometryBackend3D.hpp"
 #include "../../../Common/include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../Common/include/adaptation/CNativeCurvedReference.hpp"
+#include "../../../Common/include/adaptation/CNativeCurvedAtlas3D.hpp"
 #include "../../../Common/include/adaptation/CNativeBoundary3D.hpp"
 #include "../../../Common/include/adaptation/CNativeDistributed3D.hpp"
 #include "../../../Common/include/adaptation/CNativeReferenceIO3D.hpp"
@@ -2121,6 +2122,41 @@ TEST_CASE("CAD-7C: Persistent dim=1 CAD curve interval splits, SeamInterval doma
   CHECK(tested_curves >= 4);
   // Check FaceIncidentEdges returns non-empty for face 0
   CHECK_FALSE(model->FaceIncidentEdges(0).empty());
+
+  // 3. SplitCADFeatureTrace regression: exact midpoint (qnum=128) + multi-piece trace + reversed child IDs.
+  {
+    BackendFixture fixture(true);
+    auto budget = BackendBudget();
+    EdgeTrace tr;
+    // Build a 1-piece trace on an existing feature edge of fixture.
+    BoundaryPoints pts;
+    std::vector<SurfaceFace> skin;
+    for (const auto& f : fixture.facets) {
+      skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+      for (auto n : f.v) pts.emplace(n.id, BoundaryPoint{n, fixture.geometry->Vertex(n.id)});
+    }
+    auto st_base = std::make_shared<BoundaryParameterState>(fixture.geometry, pts, skin, 1, SIZE_MAX, 0,
+                                                            BoundaryCoverage{}, fixture.policy, &budget);
+    auto st = st_base->WithEntityGeometry(0.01, budget);
+    REQUIRE_FALSE(st->Coverage().traces.empty());
+    const auto& first_row = *st->Coverage().traces.begin();
+    const Edge pe = first_row.first;
+    const Point p0 = st->Find(pe[0])->node.p;
+    const Point p1 = st->Find(pe[1])->node.p;
+    const Point pm{0.5 * (p0.x + p1.x), 0.5 * (p0.y + p1.y), 0.5 * (p0.z + p1.z)};
+    std::map<Edge, EdgeTrace> out;
+    std::string reason;
+    // Exact midpoint with mid_id > pe[1] (normal) and mid_id in between / reversed
+    REQUIRE(SU2NativeGeometry::SplitCADFeatureTrace(st->Geometry(), st->Mobility(), first_row.second, pe,
+                                                    Id(999999), pm, out, budget, reason));
+    REQUIRE(out.size() == 2);
+    // Second generation split on one of the child traces
+    const auto& child_row = *out.begin();
+    std::map<Edge, EdgeTrace> out2;
+    REQUIRE(SU2NativeGeometry::SplitCADFeatureTrace(st->Geometry(), st->Mobility(), child_row.second, child_row.first,
+                                                    Id(1000001), pm, out2, budget, reason));
+    REQUIRE(out2.size() == 2);
+  }
 }
 #endif
 

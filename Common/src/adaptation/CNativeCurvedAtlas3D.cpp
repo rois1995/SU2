@@ -839,7 +839,7 @@ bool SplitCADFeatureTrace(const MappedFacetReference& geometry, const MobilityPo
     }
 
     const uint32_t qnum = static_cast<uint32_t>(std::clamp<long long>(std::llround(best_alpha * 256.0), 16, 240));
-    const ExactRatio t_rat{false, {qnum}, {256u}};
+    const ExactRatio t_rat = op.Div(op.Integer(qnum), op.Integer(256u));
     const auto& split_pc = parent_trace.pieces[best_k];
     const ExactBary mid_bary = op.Lerp(split_pc.first, split_pc.last, t_rat);
 
@@ -859,6 +859,13 @@ bool SplitCADFeatureTrace(const MappedFacetReference& geometry, const MobilityPo
     };
     if (parent_edge[0] > mid_id) reverse_trace(left);
     if (mid_id > parent_edge[1]) reverse_trace(right);
+
+    auto assign_ends = [&](EdgeTrace& tr) {
+      const size_t n = tr.pieces.size();
+      for (size_t k = 0; k < n; ++k) tr.pieces[k].end = op.Div(op.Integer(k + 1), op.Integer(n));
+    };
+    assign_ends(left);
+    assign_ends(right);
 
     std::optional<Id> c0, c1;
     if (!NormalizeFeatureTrace(geometry, policy, left, c0, budget, reason) || !c0)
