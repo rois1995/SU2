@@ -1,7 +1,7 @@
 /*!
  * \file nemo_ausm_jacobian_tests.cpp
  * \brief Jacobians of the NEMO AUSM schemes.
- * \version 8.5.0 "Harrier"
+ * \version 8.6.0 "Harrier"
  *
  * SU2 Project Website: https://su2code.github.io
  *
@@ -66,9 +66,31 @@ TEST_CASE("The Jacobians of NEMO AUSM+-up2 are zero for the downstream state of 
   }
 }
 
+TEST_CASE("The Jacobians of NEMO AUSM+-up2 use the Mach numbers of the two sides", "[NEMO][Jacobian]") {
+  /*--- AUSM+-up2 uses the Jacobians of AUSM, which are only an approximation. This subsonic face was chosen because
+   they are close to finite differences of the flux there (error about 0.35). On other faces the error can be much
+   larger. Here it is 1 or more if M_L and M_R are zero, swapped, use the sound speeds of the points, or are 20% too
+   small or 25% too large. ---*/
+  const su2double relStep = 1e-4, tolerance = 0.6;
+
+  for (const unsigned short nDim : {2, 3}) {
+    NEMOConvectionFixture fixture(nDim, "5.0");
+    CUpwAUSMPLUSUP2_NEMO ausmPlusUp2(nDim, fixture.nVar, fixture.nPrimVar, fixture.nPrimVarGrad, fixture.config.get());
+
+    for (const su2double direction : {1.0, -1.0}) {
+      const NEMOFaceState slow = {5500.0, 2250.0, 1900.0, fixture.Velocity(direction * 500.0, 100.0)};
+      const NEMOFaceState fast = {8500.0, 1650.0, 1300.0, fixture.Velocity(direction * 1150.0, 300.0)};
+      INFO("nDim = " << nDim << ", direction = " << direction);
+      const su2double error = direction > 0 ? fixture.JacobianError(ausmPlusUp2, slow, fast, relStep)
+                                            : fixture.JacobianError(ausmPlusUp2, fast, slow, relStep);
+      CHECK(error < tolerance);
+    }
+  }
+}
+
 TEST_CASE("NEMO has the same Jacobians with and without MUSCL in uniform flow", "[NEMO][Jacobian]") {
   /*--- The reconstruction does not change a uniform flow. ---*/
-  std::vector<su2double> blocks[2];
+  std::vector<su2double> blocks_i[2], blocks_j[2];
   for (const auto muscl : {0, 1}) {
     UnitQuadTestCase test;
     test.SetOption("SOLVER= NEMO_EULER");
@@ -105,19 +127,28 @@ TEST_CASE("NEMO has the same Jacobians with and without MUSCL in uniform flow", 
     numerics[CONV_TERM] = &ausm;
     solver->Upwind_Residual(geometry, test.solver, numerics.data(), config, MESH_0);
 
+    /*--- The two blocks of an edge hold the Jacobian of one point each: (i,j) of point j, (j,i) of point i. ---*/
     for (auto iEdge = 0ul; iEdge < geometry->GetnEdge(); iEdge++) {
-      const auto* block =
-          solver->Jacobian.GetBlock(geometry->edges->GetNode(iEdge, 0), geometry->edges->GetNode(iEdge, 1));
-      for (auto iVar = 0u; iVar < solver->GetnVar() * solver->GetnVar(); iVar++) blocks[muscl].push_back(block[iVar]);
+      const auto iPoint = geometry->edges->GetNode(iEdge, 0), jPoint = geometry->edges->GetNode(iEdge, 1);
+      const auto* block_j = solver->Jacobian.GetBlock(iPoint, jPoint);
+      const auto* block_i = solver->Jacobian.GetBlock(jPoint, iPoint);
+      for (auto iVar = 0u; iVar < solver->GetnVar() * solver->GetnVar(); iVar++) {
+        blocks_i[muscl].push_back(block_i[iVar]);
+        blocks_j[muscl].push_back(block_j[iVar]);
+      }
     }
   }
 
-  REQUIRE(blocks[0].size() == blocks[1].size());
-  su2double scale = 0.0, error = 0.0;
-  for (auto i = 0ul; i < blocks[0].size(); i++) {
-    scale = std::max(scale, std::fabs(blocks[0][i]));
-    error = std::max(error, std::fabs(blocks[0][i] - blocks[1][i]));
-  }
-  REQUIRE(scale > 0.0);
-  CHECK(error < 1e-8 * scale);
+  auto maxDifference = [](const std::vector<su2double>& a, const std::vector<su2double>& b) -> su2double {
+    REQUIRE(a.size() == b.size());
+    su2double scale = 0.0, error = 0.0;
+    for (auto i = 0ul; i < a.size(); i++) {
+      scale = std::max(scale, std::fabs(a[i]));
+      error = std::max(error, std::fabs(a[i] - b[i]));
+    }
+    REQUIRE(scale > 0.0);
+    return error / scale;
+  };
+  CHECK(maxDifference(blocks_i[0], blocks_i[1]) < 1e-8);
+  CHECK(maxDifference(blocks_j[0], blocks_j[1]) < 1e-8);
 }
