@@ -1126,19 +1126,18 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
   };
 
   if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size()) {
+    // CAD-7E: Use hint_face strictly as an initial upper-bound candidate to tighten AABB branch-and-bound
+    // pruning — never early-return before checking other faces whose AABB could be closer.
     const auto cand = ProjectOnSpecificFace(query, hint_face, false, need_n);
-    if (accept_better(cand)) {
-      best = cand;
-      const bool aligned = !ref_normal || (NormSq(cand.normal) > 0.25 && std::abs(Dot(cand.normal, *ref_normal)) >= 0.5);
-      if (aligned && best.distance <= 1e-3 * max_dist) return best;
-    }
+    if (accept_better(cand)) best = cand;
   }
 
   // Sort candidate faces by (AABB lower-bound distance, face_id) for deterministic branch-and-bound pruning.
   std::vector<std::pair<double, int>> order;
   order.reserve(impl_->faces.size());
-  const double max_d2 = best.valid ? (best.distance * best.distance * 1.0001 + 1e-18)
-                                   : (max_dist < 1e15 ? max_dist * max_dist : std::numeric_limits<double>::infinity());
+  const double max_d2 = best.valid
+                            ? ((best.distance + 1e-12) * (best.distance + 1e-12) * 1.0001 + 1e-18)
+                            : (max_dist < 1e15 ? max_dist * max_dist : std::numeric_limits<double>::infinity());
   for (size_t i = 0; i < impl_->faces.size(); ++i) {
     if (int(i) == hint_face) continue;
     const double d2 = impl_->faces[i].box.MinDistSq(query);
@@ -2329,33 +2328,33 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   uint64_t loc_m_exceed = 0;
   uint64_t loc_failed_proj = 0;
   int last_face_hint = -1;
-  auto query_point_dist = [&](Point q, const CADEntityAssociation& hint, double tol_hint,
+  auto query_point_dist = [&](Point q, const CADEntityAssociation& hint, double /*tol_hint*/,
                               uint8_t& proj_type) -> CADProjection {
     CADProjection best;
     best.distance = max_search;
     proj_type = 2;  // failed unless resolved
+    // CAD-7E: ProjectLocal acts strictly as an upper-bound seed to tighten search_cap for global AABB pruning;
+    // never early-return before verifying all B-Rep faces and trim edges potentially closer than best.distance.
     if (hint.dim == 2 && hint.entity_id >= 0) {
       const auto pr = ProjectLocal(q, hint, max_search, nullptr, /*allow_smooth_seam_cross=*/true);
       if (pr.valid && pr.in_trim && pr.distance <= max_search) {
         best = pr;
         proj_type = 0;
-        // CAD-4B: Only fast-accept ProjectLocal when within tolerance; otherwise check global B-Rep
-        // (ProjectLocal intentionally does not cross physical crease edges like the wing-body junction).
-        if (pr.distance <= std::min(tol_hint, 0.01)) return best;
       }
     }
-    const double search_cap = best.valid ? best.distance : max_search;
+    const double search_cap = best.valid ? std::min(max_search, best.distance + 1e-12) : max_search;
     const auto gpr = ProjectToFace(q, last_face_hint, nullptr, search_cap, /*require_in_trim=*/true);
-    if (gpr.valid && gpr.in_trim && (!best.valid || gpr.distance < best.distance)) {
+    if (gpr.valid && gpr.in_trim &&
+        (!best.valid || gpr.distance < best.distance - 1e-12 ||
+         (std::abs(gpr.distance - best.distance) <= 1e-12 && gpr.face_id < best.face_id))) {
       best = gpr;
       proj_type = 0;
     }
-    if (best.valid && best.distance <= std::min(tol_hint, 0.01)) return best;
     // Exact B-Rep trim-edge projection fallback (never accepts untrimmed surface extensions).
     Point ep{};
     double ed = best.valid ? best.distance : max_search;
     const int eid = ProjectToAnyEdge(q, ed, ep, ed);
-    if (eid >= 0 && (!best.valid || ed < best.distance)) {
+    if (eid >= 0 && (!best.valid || ed < best.distance - 1e-12)) {
       best.valid = true;
       best.in_trim = true;
       best.point = ep;

@@ -1975,6 +1975,77 @@ TEST_CASE("P1.1: ProjectLocal L1 cache respects max_dist and UV seed in both que
   REQUIRE(diff_uv.valid);
   CHECK(diff_uv.distance <= eps + 1e-5);
 }
+
+TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face and triangle order",
+          "[NativeCADBackend3D][CAD7E]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT CAD-7E invariance checks.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumFaces() >= 2);
+
+  // 1. Sample points on multiple CAD faces via B-Rep edges/vertices and verify
+  //    ProjectToFace(q, wrong_hint, nullptr, 25.0, true) never early-returns a farther hint face.
+  std::vector<std::array<SU2Native3D::Point, 3>> tris;
+  std::vector<double> tols;
+  const int n_edges = std::min<int>(static_cast<int>(model->NumEdges()), 24);
+  for (int eid = 0; eid < n_edges; ++eid) {
+    const auto [f0, f1] = model->EdgeFaces(eid);
+    if (f0 < 0 || f1 < 0 || f0 == f1) continue;
+    const auto [t0, t1] = model->EdgeParamBounds(eid);
+    if (!(t1 > t0)) continue;
+    SU2Native3D::Point p0{}, p1{}, pm{}, tan{};
+    if (!model->EvaluateEdge(eid, t0 + 0.25 * (t1 - t0), p0, tan) ||
+        !model->EvaluateEdge(eid, t0 + 0.75 * (t1 - t0), p1, tan) ||
+        !model->EvaluateEdge(eid, 0.5 * (t0 + t1), pm, tan))
+      continue;
+    // Slight offset onto f0 and verify ProjectToFace with wrong hint f1 matches hint=-1.
+    const auto pr0 = model->ProjectOnSpecificFace(pm, f0, false, true);
+    if (!pr0.valid || !pr0.in_trim) continue;
+    SU2Native3D::Point p2{pr0.point.x + 0.02 * pr0.normal.x,
+                          pr0.point.y + 0.02 * pr0.normal.y,
+                          pr0.point.z + 0.02 * pr0.normal.z};
+    tris.push_back({p0, p1, p2});
+    tols.push_back(0.005);
+    const auto ref = model->ProjectToFace(p2, -1, nullptr, 25.0, true);
+    const auto hinted = model->ProjectToFace(p2, f1, nullptr, 25.0, true);
+    REQUIRE(ref.valid);
+    REQUIRE(hinted.valid);
+    CHECK(std::abs(hinted.distance - ref.distance) <= 1e-9);
+  }
+  REQUIRE(tris.size() >= 2);
+
+  // 2. CertifyHausdorff M->S invariance across original, reversed, and deterministically permuted order.
+  std::set<int> s2m_single = {0};
+  const auto c_orig = model->CertifyHausdorff(tris, tols, 0.005, 0.0, &s2m_single);
+
+  auto tris_rev = tris;
+  auto tols_rev = tols;
+  std::reverse(tris_rev.begin(), tris_rev.end());
+  std::reverse(tols_rev.begin(), tols_rev.end());
+  const auto c_rev = model->CertifyHausdorff(tris_rev, tols_rev, 0.005, 0.0, &s2m_single);
+
+  std::vector<size_t> perm(tris.size());
+  std::iota(perm.begin(), perm.end(), 0);
+  for (size_t i = 0; i < perm.size(); ++i) std::swap(perm[i], perm[(i * 7 + 3) % perm.size()]);
+  std::vector<std::array<SU2Native3D::Point, 3>> tris_shuf(tris.size());
+  std::vector<double> tols_shuf(tols.size());
+  for (size_t i = 0; i < perm.size(); ++i) {
+    tris_shuf[i] = tris[perm[i]];
+    tols_shuf[i] = tols[perm[i]];
+  }
+  const auto c_shuf = model->CertifyHausdorff(tris_shuf, tols_shuf, 0.005, 0.0, &s2m_single);
+
+  CHECK(c_rev.mesh_exceeding_tol == c_orig.mesh_exceeding_tol);
+  CHECK(c_shuf.mesh_exceeding_tol == c_orig.mesh_exceeding_tol);
+  CHECK(std::abs(c_rev.mesh_to_cad_max - c_orig.mesh_to_cad_max) <= 1e-12);
+  CHECK(std::abs(c_shuf.mesh_to_cad_max - c_orig.mesh_to_cad_max) <= 1e-12);
+  CHECK(std::abs(c_rev.mesh_to_cad_p99 - c_orig.mesh_to_cad_p99) <= 1e-12);
+  CHECK(std::abs(c_shuf.mesh_to_cad_p99 - c_orig.mesh_to_cad_p99) <= 1e-12);
+}
 #endif
 
 
