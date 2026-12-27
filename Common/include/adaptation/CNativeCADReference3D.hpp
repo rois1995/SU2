@@ -109,6 +109,21 @@ struct CADProfileStats {
   double t_proj_to_face = 0.0;
 };
 
+/*! CAD-8B: Immutable B-Rep curve chain segment (mesh-independent CAD topology). */
+using CADCurveChainSegment = SU2Native3D::BoundaryParameterState::CADCurveChainEntry;
+
+/*! CAD-8B: Per-model B-Rep curve chain cache statistics (memory & hit/miss accounting). */
+struct CADChainCacheStats {
+  uint64_t calls = 0;
+  uint64_t hits = 0;
+  uint64_t misses = 0;
+  uint64_t chains_built = 0;
+  uint64_t eval_edges_saved = 0;
+  size_t resident_bytes = 0;
+  double build_seconds = 0.0;
+  double query_seconds = 0.0;
+};
+
 struct CADPromotionStats {
   size_t cad_vertices = 0;
   size_t cad_faces = 0;
@@ -242,6 +257,13 @@ class CADModel3D {
   /*! CAD-3F / CAD-4C: Direct-mapped L1 projection cache and per-path OCCT profile statistics. */
   std::pair<uint64_t, uint64_t> CacheStats() const;
   CADProfileStats ProfileStats() const;
+
+  /*! CAD-8B: Return canonical simple open B-Rep curve chains (M >= 2 edges) for (cf, affine plane) or (cf0, cf1).
+   *  Memoized per CADModel3D instance (thread-safe, memory-accounted, strictly mesh-independent). */
+  std::vector<std::vector<CADCurveChainSegment>> CurveChains(int cf0, int cf1, bool has_affine, Point plane_p,
+                                                             Point plane_n, double plane_tol,
+                                                             bool bypass_cache = false) const;
+  CADChainCacheStats ChainCacheStats() const;
 
  private:
   struct Impl;

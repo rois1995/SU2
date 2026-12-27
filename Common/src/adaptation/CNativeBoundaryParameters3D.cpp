@@ -1628,164 +1628,46 @@ std::optional<SU2NativeGeometry::SeamInterval> BoundaryParameterState::ResolveCA
   const bool c0 = SU2NativeGeometry::IsCADBinding(bp0.binding);
   const bool c1 = SU2NativeGeometry::IsCADBinding(bp1.binding);
 
-  // CAD-7C: Multi-segment B-Rep curve chain support for (cf, affine plane P) or (cf0, cf1) when a smooth CAD
-  // boundary contour is split into M >= 2 contiguous B-Rep edges (e.g. nose contour on symmetry plane).
+  // CAD-7C / CAD-8B: Multi-segment B-Rep curve chain support for (cf, affine plane P) or (cf0, cf1),
+  // using the immutable per-CADModel3D memoized topology cache (strictly mesh-independent).
   if (has_affine || (cf0 >= 0 && cf1 >= 0 && cf0 != cf1)) {
-    std::vector<int> shared_edges;
-    if (has_affine) {
-      const int cf = (cf0 >= 0) ? cf0 : cf1;
-      for (int eid : model.FaceIncidentEdges(cf)) {
-        const auto [tlo, thi] = model.EdgeParamBounds(eid);
-        if (!(thi > tlo + 1e-12)) continue;
-        Point p0{}, p1{}, pm{}, tan{};
-        if (!model.EvaluateEdge(eid, tlo, p0, tan) || !model.EvaluateEdge(eid, thi, p1, tan) ||
-            !model.EvaluateEdge(eid, 0.5 * (tlo + thi), pm, tan))
-          continue;
-        if (std::abs(PlaneSignedDist(p0, plane_p, plane_n)) <= chain_plane_tol &&
-            std::abs(PlaneSignedDist(p1, plane_p, plane_n)) <= chain_plane_tol &&
-            std::abs(PlaneSignedDist(pm, plane_p, plane_n)) <= chain_plane_tol) {
-          shared_edges.push_back(eid);
-        }
-      }
-    } else {
-      const auto e0s = model.FaceIncidentEdges(cf0);
-      const auto e1s = model.FaceIncidentEdges(cf1);
-      for (int eid : e0s) {
-        if (std::find(e1s.begin(), e1s.end(), eid) != e1s.end()) shared_edges.push_back(eid);
-      }
-    }
-    std::sort(shared_edges.begin(), shared_edges.end());
-    shared_edges.erase(std::unique(shared_edges.begin(), shared_edges.end()), shared_edges.end());
-
-    if (shared_edges.size() >= 2) {
-      std::map<int, std::vector<int>> v_to_edges;
-      std::map<int, std::pair<int, int>> e_verts;
-      for (int eid : shared_edges) {
-        const auto [va, vb] = model.EdgeVertices(eid);
-        e_verts[eid] = {va, vb};
-        if (va >= 0) v_to_edges[va].push_back(eid);
-        if (vb >= 0 && vb != va) v_to_edges[vb].push_back(eid);
-      }
-      // Decompose into simple open chains (all vertices degree <= 2, exactly 2 degree-1 end vertices).
-      std::set<int> visited;
-      for (int seed : shared_edges) {
-        if (visited.count(seed)) continue;
-        std::vector<int> comp;
-        std::vector<int> q{seed};
-        visited.insert(seed);
-        while (!q.empty()) {
-          int cur = q.back();
-          q.pop_back();
-          comp.push_back(cur);
-          const auto [va, vb] = e_verts[cur];
-          for (int v : {va, vb}) {
-            if (v < 0) continue;
-            for (int nb : v_to_edges[v]) {
-              if (!visited.count(nb)) {
-                visited.insert(nb);
-                q.push_back(nb);
-              }
-            }
-          }
-        }
-        if (comp.size() < 2) continue;
-        std::map<int, std::vector<int>> comp_v2e;
-        bool simple = true;
-        for (int eid : comp) {
-          const auto [va, vb] = e_verts[eid];
-          if (va < 0 || vb < 0 || va == vb) { simple = false; break; }
-          comp_v2e[va].push_back(eid);
-          comp_v2e[vb].push_back(eid);
-        }
-        std::vector<std::pair<int, int>> end_e_v;
-        for (const auto& kv : comp_v2e) {
-          if (kv.second.size() > 2) { simple = false; break; }
-          if (kv.second.size() == 1) end_e_v.push_back({kv.second[0], kv.first});
-        }
-        if (!simple || end_e_v.size() != 2) continue;
-        std::sort(end_e_v.begin(), end_e_v.end());  // canonical start: smaller end-edge ID
-        std::vector<CADCurveChainEntry> chain;
-        chain.reserve(comp.size());
-        int cur_v = end_e_v[0].second;
-        int cur_e = end_e_v[0].first;
-        while (true) {
-          const auto [tlo, thi] = model.EdgeParamBounds(cur_e);
-          if (!(thi > tlo + 1e-12)) { chain.clear(); break; }
-          Point p_lo{}, p_hi{}, tan{};
-          if (!model.EvaluateEdge(cur_e, tlo, p_lo, tan) || !model.EvaluateEdge(cur_e, thi, p_hi, tan)) {
-            chain.clear();
-            break;
-          }
-          const auto [va, vb] = e_verts[cur_e];
-          const int next_v = (va == cur_v) ? vb : va;
-          int dir = 1;
-          if (!chain.empty()) {
-            const auto& prev = chain.back();
-            Point prev_end{}, t_dum{};
-            model.EvaluateEdge(prev.edge_id, prev.dir > 0 ? prev.t_hi : prev.t_lo, prev_end, t_dum);
-            const double d_lo = std::hypot(p_lo.x - prev_end.x, p_lo.y - prev_end.y, p_lo.z - prev_end.z);
-            const double d_hi = std::hypot(p_hi.x - prev_end.x, p_hi.y - prev_end.y, p_hi.z - prev_end.z);
-            dir = (d_lo <= d_hi) ? 1 : -1;
-          } else {
-            // Orient first edge so its exit end matches the shared vertex with the second edge.
-            const auto& next_edges = comp_v2e[next_v];
-            int next_e = (next_edges[0] == cur_e) ? next_edges[1] : next_edges[0];
-            const auto [ntlo, nthi] = model.EdgeParamBounds(next_e);
-            Point np0{}, np1{}, t_dum{};
-            if (model.EvaluateEdge(next_e, ntlo, np0, t_dum) && model.EvaluateEdge(next_e, nthi, np1, t_dum)) {
-              const double d_hi = std::min(std::hypot(p_hi.x - np0.x, p_hi.y - np0.y, p_hi.z - np0.z),
-                                           std::hypot(p_hi.x - np1.x, p_hi.y - np1.y, p_hi.z - np1.z));
-              const double d_lo = std::min(std::hypot(p_lo.x - np0.x, p_lo.y - np0.y, p_lo.z - np0.z),
-                                           std::hypot(p_lo.x - np1.x, p_lo.y - np1.y, p_lo.z - np1.z));
-              dir = (d_hi <= d_lo) ? 1 : -1;
-            }
-          }
-          chain.push_back({cur_e, dir, tlo, thi});
-          const auto& inc_next = comp_v2e[next_v];
-          if (inc_next.size() < 2) break;
-          const int next_e = (inc_next[0] == cur_e) ? inc_next[1] : inc_next[0];
-          cur_v = next_v;
-          cur_e = next_e;
-        }
-        if (chain.size() != comp.size()) continue;
-
-        auto locate_on_chain = [&](const BoundaryPoint& bp) -> std::optional<double> {
-          if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 1) {
-            const int eid = int(bp.binding.feature);
-            for (size_t k = 0; k < chain.size(); ++k) {
-              if (chain[k].edge_id == eid) {
-                const double span = chain[k].t_hi - chain[k].t_lo;
-                const double frac = (chain[k].dir > 0) ? (bp.binding.u - chain[k].t_lo) / span
-                                                       : (chain[k].t_hi - bp.binding.u) / span;
-                return double(k) + std::clamp(frac, 0.0, 1.0);
-              }
-            }
-            return std::nullopt;
-          }
-          double best_ed = std::numeric_limits<double>::infinity();
-          double best_s = 0.0;
+    const auto chains = model.CurveChains(cf0, cf1, has_affine, plane_p, plane_n, chain_plane_tol);
+    for (const auto& chain : chains) {
+      auto locate_on_chain = [&](const BoundaryPoint& bp) -> std::optional<double> {
+        if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 1) {
+          const int eid = int(bp.binding.feature);
           for (size_t k = 0; k < chain.size(); ++k) {
-            Point ep{};
-            double et = 0.0, ed = 1e30;
-            if (!model.ProjectOnSpecificEdgeParam(bp.node.p, chain[k].edge_id, ep, et, ed)) continue;
-            if (ed < best_ed) {
-              best_ed = ed;
+            if (chain[k].edge_id == eid) {
               const double span = chain[k].t_hi - chain[k].t_lo;
-              const double frac = (chain[k].dir > 0) ? (et - chain[k].t_lo) / span : (chain[k].t_hi - et) / span;
-              best_s = double(k) + std::clamp(frac, 0.0, 1.0);
+              const double frac = (chain[k].dir > 0) ? (bp.binding.u - chain[k].t_lo) / span
+                                                     : (chain[k].t_hi - bp.binding.u) / span;
+              return double(k) + std::clamp(frac, 0.0, 1.0);
             }
           }
-          if (best_ed <= local_tol) return best_s;
           return std::nullopt;
-        };
-
-        const auto s0 = locate_on_chain(bp0);
-        const auto s1 = locate_on_chain(bp1);
-        if (s0 && s1 && std::abs(*s1 - *s0) > 1e-12) {
-          if (out_chain) *out_chain = std::move(chain);
-          return SU2NativeGeometry::SeamInterval{Id(out_chain ? (*out_chain)[0].edge_id : chain[0].edge_id),
-                                                 *s0, *s1, /*is_cad=*/true};
         }
+        double best_ed = std::numeric_limits<double>::infinity();
+        double best_s = 0.0;
+        for (size_t k = 0; k < chain.size(); ++k) {
+          Point ep{};
+          double et = 0.0, ed = 1e30;
+          if (!model.ProjectOnSpecificEdgeParam(bp.node.p, chain[k].edge_id, ep, et, ed)) continue;
+          if (ed < best_ed) {
+            best_ed = ed;
+            const double span = chain[k].t_hi - chain[k].t_lo;
+            const double frac = (chain[k].dir > 0) ? (et - chain[k].t_lo) / span : (chain[k].t_hi - et) / span;
+            best_s = double(k) + std::clamp(frac, 0.0, 1.0);
+          }
+        }
+        if (best_ed <= local_tol) return best_s;
+        return std::nullopt;
+      };
+
+      const auto s0 = locate_on_chain(bp0);
+      const auto s1 = locate_on_chain(bp1);
+      if (s0 && s1 && std::abs(*s1 - *s0) > 1e-12) {
+        if (out_chain) *out_chain = chain;
+        return SU2NativeGeometry::SeamInterval{Id(chain[0].edge_id), *s0, *s1, /*is_cad=*/true};
       }
     }
   }

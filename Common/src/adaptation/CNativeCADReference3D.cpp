@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <chrono>
+#include <mutex>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -190,6 +191,11 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
 }
 std::pair<uint64_t, uint64_t> CADModel3D::CacheStats() const { return {0, 0}; }
 CADProfileStats CADModel3D::ProfileStats() const { return {}; }
+std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int, int, bool, Point, Point, double,
+                                                                       bool) const {
+  return {};
+}
+CADChainCacheStats CADModel3D::ChainCacheStats() const { return {}; }
 
 std::shared_ptr<const PlanarReference> PromoteCADReference(
     std::shared_ptr<const PlanarReference>, const std::vector<Facet>&, const std::set<int>&,
@@ -325,6 +331,25 @@ struct CADModel3D::Impl {
   mutable uint64_t cache_misses = 0;
   mutable CADProfileStats prof;
   bool prof_timing = false;
+  bool chain_cache_off = false;
+  struct ChainCacheKey {
+    bool has_affine = false;
+    int cf0 = -1;
+    int cf1 = -1;
+    int64_t qnx = 0, qny = 0, qnz = 0, qd = 0;
+    uint64_t tol_bits = 0;
+    bool operator<(const ChainCacheKey& o) const {
+      return std::tie(has_affine, cf0, cf1, qnx, qny, qnz, qd, tol_bits) <
+             std::tie(o.has_affine, o.cf0, o.cf1, o.qnx, o.qny, o.qnz, o.qd, o.tol_bits);
+    }
+  };
+  struct ChainCacheEntry {
+    std::vector<std::vector<CADCurveChainSegment>> chains;
+    uint64_t eval_edge_cost = 0;
+  };
+  mutable std::mutex chain_cache_mutex;
+  mutable std::map<ChainCacheKey, ChainCacheEntry> chain_cache;
+  mutable CADChainCacheStats chain_stats;
   size_t smooth_seams = 0;
   size_t physical_edges = 0;
   double diagonal = 0.0;
@@ -340,6 +365,8 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
   auto impl = std::make_unique<Impl>();
   const char* prof_env = std::getenv("SU2_NATIVE_CAD_PROFILE");
   impl->prof_timing = (prof_env && prof_env[0] == '1');
+  const char* chain_off_env = std::getenv("SU2_NATIVE_CAD_CHAIN_CACHE_OFF");
+  impl->chain_cache_off = (chain_off_env && chain_off_env[0] == '1');
   const std::string lower = ToLower(filename);
   std::string req_unit = ToUpper(unit.empty() ? std::string("AUTO") : unit);
 
@@ -2383,6 +2410,203 @@ CADProfileStats CADModel3D::ProfileStats() const {
   s.cache_hits = impl_->cache_hits;
   s.cache_misses = impl_->cache_misses;
   return s;
+}
+
+CADChainCacheStats CADModel3D::ChainCacheStats() const {
+  std::lock_guard<std::mutex> lock(impl_->chain_cache_mutex);
+  return impl_->chain_stats;
+}
+
+std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int cf0, int cf1, bool has_affine,
+                                                                       Point plane_p, Point plane_n, double plane_tol,
+                                                                       bool bypass_cache) const {
+  using Clock = std::chrono::steady_clock;
+  const auto t_q0 = Clock::now();
+  const bool use_cache = !bypass_cache && !impl_->chain_cache_off;
+
+  Impl::ChainCacheKey key{};
+  key.has_affine = has_affine;
+  if (has_affine) {
+    key.cf0 = (cf0 >= 0) ? cf0 : cf1;
+    key.cf1 = -1;
+    double nx = plane_n.x, ny = plane_n.y, nz = plane_n.z;
+    const double nl = std::hypot(nx, ny, nz);
+    if (nl > 1e-30) { nx /= nl; ny /= nl; nz /= nl; }
+    // Canonical sign for plane normal so opposite-oriented facets on the same plane share one key.
+    if (nx < -1e-12 || (std::abs(nx) <= 1e-12 && (ny < -1e-12 || (std::abs(ny) <= 1e-12 && nz < -1e-12)))) {
+      nx = -nx; ny = -ny; nz = -nz;
+    }
+    const double d = -(nx * plane_p.x + ny * plane_p.y + nz * plane_p.z);
+    key.qnx = std::llround(nx * 1e9);
+    key.qny = std::llround(ny * 1e9);
+    key.qnz = std::llround(nz * 1e9);
+    key.qd = std::llround(d * 1e9);
+    key.tol_bits = CanonicalCoordBits(plane_tol);
+  } else {
+    key.cf0 = std::min(cf0, cf1);
+    key.cf1 = std::max(cf0, cf1);
+  }
+
+  if (use_cache) {
+    std::lock_guard<std::mutex> lock(impl_->chain_cache_mutex);
+    impl_->chain_stats.calls++;
+    const auto it = impl_->chain_cache.find(key);
+    if (it != impl_->chain_cache.end()) {
+      impl_->chain_stats.hits++;
+      impl_->chain_stats.eval_edges_saved += it->second.eval_edge_cost;
+      impl_->chain_stats.query_seconds += std::chrono::duration<double>(Clock::now() - t_q0).count();
+      return it->second.chains;
+    }
+  }
+
+  const auto t_b0 = Clock::now();
+  uint64_t eval_cost = 0;
+  std::vector<int> shared_edges;
+  auto plane_dist = [&](const Point& p) {
+    return (p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y + (p.z - plane_p.z) * plane_n.z;
+  };
+  if (has_affine) {
+    const int cf = (cf0 >= 0) ? cf0 : cf1;
+    for (int eid : FaceIncidentEdges(cf)) {
+      const auto [tlo, thi] = EdgeParamBounds(eid);
+      if (!(thi > tlo + 1e-12)) continue;
+      Point p0{}, p1{}, pm{}, tan{};
+      eval_cost += 3;
+      if (!EvaluateEdge(eid, tlo, p0, tan) || !EvaluateEdge(eid, thi, p1, tan) ||
+          !EvaluateEdge(eid, 0.5 * (tlo + thi), pm, tan))
+        continue;
+      if (std::abs(plane_dist(p0)) <= plane_tol && std::abs(plane_dist(p1)) <= plane_tol &&
+          std::abs(plane_dist(pm)) <= plane_tol) {
+        shared_edges.push_back(eid);
+      }
+    }
+  } else if (cf0 >= 0 && cf1 >= 0 && cf0 != cf1) {
+    const auto e0s = FaceIncidentEdges(cf0);
+    const auto e1s = FaceIncidentEdges(cf1);
+    for (int eid : e0s) {
+      if (std::find(e1s.begin(), e1s.end(), eid) != e1s.end()) shared_edges.push_back(eid);
+    }
+  }
+  std::sort(shared_edges.begin(), shared_edges.end());
+  shared_edges.erase(std::unique(shared_edges.begin(), shared_edges.end()), shared_edges.end());
+
+  std::vector<std::vector<CADCurveChainSegment>> result;
+  if (shared_edges.size() >= 2) {
+    std::map<int, std::vector<int>> v_to_edges;
+    std::map<int, std::pair<int, int>> e_verts;
+    for (int eid : shared_edges) {
+      const auto [va, vb] = EdgeVertices(eid);
+      e_verts[eid] = {va, vb};
+      if (va >= 0) v_to_edges[va].push_back(eid);
+      if (vb >= 0 && vb != va) v_to_edges[vb].push_back(eid);
+    }
+    std::set<int> visited;
+    for (int seed : shared_edges) {
+      if (visited.count(seed)) continue;
+      std::vector<int> comp;
+      std::vector<int> q{seed};
+      visited.insert(seed);
+      while (!q.empty()) {
+        int cur = q.back();
+        q.pop_back();
+        comp.push_back(cur);
+        const auto [va, vb] = e_verts[cur];
+        for (int v : {va, vb}) {
+          if (v < 0) continue;
+          for (int nb : v_to_edges[v]) {
+            if (!visited.count(nb)) {
+              visited.insert(nb);
+              q.push_back(nb);
+            }
+          }
+        }
+      }
+      if (comp.size() < 2) continue;
+      std::map<int, std::vector<int>> comp_v2e;
+      bool simple = true;
+      for (int eid : comp) {
+        const auto [va, vb] = e_verts[eid];
+        if (va < 0 || vb < 0 || va == vb) { simple = false; break; }
+        comp_v2e[va].push_back(eid);
+        comp_v2e[vb].push_back(eid);
+      }
+      std::vector<std::pair<int, int>> end_e_v;
+      for (const auto& kv : comp_v2e) {
+        if (kv.second.size() > 2) { simple = false; break; }
+        if (kv.second.size() == 1) end_e_v.push_back({kv.second[0], kv.first});
+      }
+      if (!simple || end_e_v.size() != 2) continue;
+      std::sort(end_e_v.begin(), end_e_v.end());  // canonical start: smaller end-edge ID
+      std::vector<CADCurveChainSegment> chain;
+      chain.reserve(comp.size());
+      int cur_v = end_e_v[0].second;
+      int cur_e = end_e_v[0].first;
+      while (true) {
+        const auto [tlo, thi] = EdgeParamBounds(cur_e);
+        if (!(thi > tlo + 1e-12)) { chain.clear(); break; }
+        Point p_lo{}, p_hi{}, tan{};
+        eval_cost += 2;
+        if (!EvaluateEdge(cur_e, tlo, p_lo, tan) || !EvaluateEdge(cur_e, thi, p_hi, tan)) {
+          chain.clear();
+          break;
+        }
+        const auto [va, vb] = e_verts[cur_e];
+        const int next_v = (va == cur_v) ? vb : va;
+        int dir = 1;
+        if (!chain.empty()) {
+          const auto& prev = chain.back();
+          Point prev_end{}, t_dum{};
+          eval_cost += 1;
+          EvaluateEdge(prev.edge_id, prev.dir > 0 ? prev.t_hi : prev.t_lo, prev_end, t_dum);
+          const double d_lo = std::hypot(p_lo.x - prev_end.x, p_lo.y - prev_end.y, p_lo.z - prev_end.z);
+          const double d_hi = std::hypot(p_hi.x - prev_end.x, p_hi.y - prev_end.y, p_hi.z - prev_end.z);
+          dir = (d_lo <= d_hi) ? 1 : -1;
+        } else {
+          const auto& next_edges = comp_v2e[next_v];
+          const int next_e = (next_edges[0] == cur_e) ? next_edges[1] : next_edges[0];
+          const auto [ntlo, nthi] = EdgeParamBounds(next_e);
+          Point np0{}, np1{}, t_dum{};
+          eval_cost += 2;
+          if (EvaluateEdge(next_e, ntlo, np0, t_dum) && EvaluateEdge(next_e, nthi, np1, t_dum)) {
+            const double d_hi = std::min(std::hypot(p_hi.x - np0.x, p_hi.y - np0.y, p_hi.z - np0.z),
+                                         std::hypot(p_hi.x - np1.x, p_hi.y - np1.y, p_hi.z - np1.z));
+            const double d_lo = std::min(std::hypot(p_lo.x - np0.x, p_lo.y - np0.y, p_lo.z - np0.z),
+                                         std::hypot(p_lo.x - np1.x, p_lo.y - np1.y, p_lo.z - np1.z));
+            dir = (d_hi <= d_lo) ? 1 : -1;
+          }
+        }
+        chain.push_back({cur_e, dir, tlo, thi});
+        const auto& inc_next = comp_v2e[next_v];
+        if (inc_next.size() < 2) break;
+        const int next_e = (inc_next[0] == cur_e) ? inc_next[1] : inc_next[0];
+        cur_v = next_v;
+        cur_e = next_e;
+      }
+      if (chain.size() == comp.size()) result.push_back(std::move(chain));
+    }
+  }
+
+  const auto t_now = Clock::now();
+  const double dt_build = std::chrono::duration<double>(t_now - t_b0).count();
+  const double dt_query = std::chrono::duration<double>(t_now - t_q0).count();
+  {
+    std::lock_guard<std::mutex> lock(impl_->chain_cache_mutex);
+    if (!use_cache) impl_->chain_stats.calls++;
+    impl_->chain_stats.misses++;
+    impl_->chain_stats.chains_built += result.size();
+    impl_->chain_stats.build_seconds += dt_build;
+    impl_->chain_stats.query_seconds += dt_query;
+    if (use_cache) {
+      auto [it, inserted] = impl_->chain_cache.emplace(key, Impl::ChainCacheEntry{result, eval_cost});
+      if (inserted) {
+        size_t entry_bytes = sizeof(Impl::ChainCacheKey) + sizeof(Impl::ChainCacheEntry) + 4 * sizeof(void*);
+        for (const auto& c : it->second.chains)
+          entry_bytes += sizeof(std::vector<CADCurveChainSegment>) + c.capacity() * sizeof(CADCurveChainSegment);
+        impl_->chain_stats.resident_bytes += entry_bytes;
+      }
+    }
+  }
+  return result;
 }
 
 namespace {
