@@ -160,7 +160,8 @@ void RunMobility(MobilitySetup& setup, ReferenceState& state, size_t ceiling, co
     std::array<size_t, 3> dimensions{};
     for (const auto& row : accepted->Records()) {
       const auto& b = row.second.point.binding;
-      ++dimensions.at(SU2NativeGeometry::IsCADBinding(b) ? b.dimension : authority.MobilityDimension(b, policy));
+      ++dimensions.at(SU2NativeGeometry::IsDirectSurfaceBinding(b) ? b.dimension
+                                                                  : authority.MobilityDimension(b, policy));
     }
     std::cout << "Native3D curved mobility: protected_edges=" << policy.features.size()
               << " corners=" << policy.corners.size() << " fixed_points=" << dimensions[0]

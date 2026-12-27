@@ -100,7 +100,12 @@ struct SurfaceBinding {
   template<class S>void Fields(S& s){s(feature,version,dimension,u,v);}
 };
 inline constexpr uint64_t kCADBindingVersion = 100ULL;
+inline constexpr uint64_t kAffinePlaneBindingVersion = 101ULL;
 inline bool IsCADBinding(const SurfaceBinding& b) { return b.version == kCADBindingVersion && b.dimension <= 2; }
+inline bool IsAffinePlaneBinding(const SurfaceBinding& b) {
+  return b.version == kAffinePlaneBindingVersion && b.dimension == 2;
+}
+inline bool IsDirectSurfaceBinding(const SurfaceBinding& b) { return IsCADBinding(b) || IsAffinePlaneBinding(b); }
 struct MappedSurfaceAudit {
   size_t nodes=0,faces=0,feature_segments=0,requested_bytes=0;
   double maximum_mapping_error=0;

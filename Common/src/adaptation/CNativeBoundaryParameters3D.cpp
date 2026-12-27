@@ -779,6 +779,18 @@ bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFace
                        const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& cad_att,
                        const SU2NativeGeometry::SurfaceBinding& b, Point p,
                        bool allow_deferred_cad = false, double geom_tol = 0.0) {
+  if (SU2NativeGeometry::IsAffinePlaneBinding(b)) {
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+        !std::isfinite(b.u) || !std::isfinite(b.v))
+      return false;
+    const auto ait = geometry->Reference().Affine().find(b.feature);
+    if (ait == geometry->Reference().Affine().end()) return false;
+    const SU2NativeGeometry::AffineChart chart(ait->second);
+    if (chart.ErrorBound(p) > std::max(ait->second.maximum_error, 1e-6)) return false;
+    const Point eval = chart.Lift({b.u, b.v, 0.0});
+    const double tol = std::max({1e-6, geom_tol, ait->second.maximum_error});
+    return std::hypot(p.x - eval.x, p.y - eval.y, p.z - eval.z) <= tol;
+  }
   if (!SU2NativeGeometry::IsCADBinding(b)) return geometry->Admissible(b, p);
   if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
       !std::isfinite(b.u) || !std::isfinite(b.v) || b.dimension > 2)
@@ -977,9 +989,35 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   for(unsigned k=0;k<3;++k) {
     const auto& point=points[k];
     if(!BindingAdmissible(geometry,cad_attachment,point.binding,point.node.p,cad_attachment==nullptr,geometry_tolerance)){log_cad2_fail("binding_not_admissible",int(k),0,0,0);return false;}
+    if (SU2NativeGeometry::IsAffinePlaneBinding(point.binding)) {
+      // CAD-8A.1: Prescribed affine plane interior vertex (e.g., symmetry plane where adjacent CAD wall shifted
+      // beyond the legacy triangulated polyline). Enforce exact plane entity match and strict outward orientation
+      // (never std::abs, never wall CAD normal).
+      if (!geometry->Reference().Affine().count(facet) || Entity(point.binding.feature) != entity) {
+        log_cad2_fail("affine_entity_mismatch", int(k), 0, 0, 0);
+        return false;
+      }
+      const auto& ref_f = geometry->Reference().Get(facet);
+      const Point e1{actual[1].x - actual[0].x, actual[1].y - actual[0].y, actual[1].z - actual[0].z};
+      const Point e2{actual[2].x - actual[0].x, actual[2].y - actual[0].y, actual[2].z - actual[0].z};
+      const Point tn{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+      const double tn_len = std::hypot(tn.x, tn.y, tn.z);
+      if (!(tn_len > 0.0 && std::isfinite(tn_len))) {
+        log_cad2_fail("affine_degenerate_face", int(k), 0, 0, 0);
+        return false;
+      }
+      const Point r1{ref_f.v[1].p.x - ref_f.v[0].p.x, ref_f.v[1].p.y - ref_f.v[0].p.y, ref_f.v[1].p.z - ref_f.v[0].p.z};
+      const Point r2{ref_f.v[2].p.x - ref_f.v[0].p.x, ref_f.v[2].p.y - ref_f.v[0].p.y, ref_f.v[2].p.z - ref_f.v[0].p.z};
+      const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
+      if (!(tn.x * rn.x + tn.y * rn.y + tn.z * rn.z > 0.0)) {
+        log_cad2_fail("affine_orientation_violation", int(k), 1, 1, 0);
+        return false;
+      }
+      continue;
+    }
     if (SU2NativeGeometry::IsCADBinding(point.binding)) {
-      // CAD-3B: persistent CAD vertex on a CAD face/edge/vertex. Verify orientation consistency with the
-      // reference facet normal (triangle must not be inverted relative to the CAD sheet).
+      // CAD-3B / CAD-8A.1: persistent CAD vertex on a CAD face/edge/vertex. Verify orientation consistency with the
+      // reference facet normal (triangle must not be inverted relative to the CAD sheet or affine plane).
       const auto& ref_f = geometry->Reference().Get(facet);
       const Point e1{actual[1].x - actual[0].x, actual[1].y - actual[0].y, actual[1].z - actual[0].z};
       const Point e2{actual[2].x - actual[0].x, actual[2].y - actual[0].y, actual[2].z - actual[0].z};
@@ -993,20 +1031,35 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
       const Point r2{ref_f.v[2].p.x - ref_f.v[0].p.x, ref_f.v[2].p.y - ref_f.v[0].p.y, ref_f.v[2].p.z - ref_f.v[0].p.z};
       const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
       if (tn.x * rn.x + tn.y * rn.y + tn.z * rn.z <= 0.0) {
-        // P1.4: On strongly curved CAD patches, check signed orientation against the fluid-oriented OCCT normal
-        // (never std::abs, so an inverted triangle with opposite winding is strictly rejected).
-        bool ok_cad_normal = (!cad_attachment || !cad_attachment->model);
-        if (cad_attachment && cad_attachment->model && point.binding.dimension == 2) {
-          const auto pr = cad_attachment->model->EvaluateFace(int(point.binding.feature), point.binding.u,
-                                                              point.binding.v, false, true);
+        // On a prescribed affine plane (e.g., symmetry), the reference normal is exact and constant:
+        // never use a wall CAD normal to override a negative dot product on an affine plane!
+        const bool is_affine_facet = (geometry->Reference().Affine().count(facet) != 0);
+        // P1.4 / CAD-8A.1: On strongly curved CAD patches, check signed orientation against the fluid-oriented OCCT
+        // normal on the prescribed CAD face for dim=0/1/2 (never std::abs, requires B-Rep incidence for dim<=1).
+        bool ok_cad_normal = (!is_affine_facet && (!cad_attachment || !cad_attachment->model));
+        if (!is_affine_facet && cad_attachment && cad_attachment->model) {
+          int cf = -1;
+          SU2NativeCAD::CADProjection pr{};
+          if (point.binding.dimension == 2) {
+            cf = int(point.binding.feature);
+            pr = cad_attachment->model->EvaluateFace(cf, point.binding.u, point.binding.v, false, true);
+          } else if (CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, facet, point)) {
+            const auto fit = cad_attachment->facet_to_cad_face.find(facet);
+            if (fit != cad_attachment->facet_to_cad_face.end() && fit->second >= 0) {
+              cf = fit->second;
+              const Point tri_c{(actual[0].x + actual[1].x + actual[2].x) / 3.0,
+                                (actual[0].y + actual[1].y + actual[2].y) / 3.0,
+                                (actual[0].z + actual[1].z + actual[2].z) / 3.0};
+              pr = cad_attachment->model->ProjectOnSpecificFace(tri_c, cf, false, true);
+            }
+          }
           const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
-          if (pr.valid && nl > 0.5) {
+          if (cf >= 0 && pr.valid && nl > 0.5) {
             // Determine the CAD sheet's fluid-side sign from the reference facet centroid on the same CAD face.
             const Point ref_c{(ref_f.v[0].p.x + ref_f.v[1].p.x + ref_f.v[2].p.x) / 3.0,
                               (ref_f.v[0].p.y + ref_f.v[1].p.y + ref_f.v[2].p.y) / 3.0,
                               (ref_f.v[0].p.z + ref_f.v[1].p.z + ref_f.v[2].p.z) / 3.0};
-            const auto pr_ref = cad_attachment->model->ProjectOnSpecificFace(ref_c, int(point.binding.feature),
-                                                                             false, true);
+            const auto pr_ref = cad_attachment->model->ProjectOnSpecificFace(ref_c, cf, false, true);
             double sheet_sign = 0.0;
             if (pr_ref.valid && pr_ref.in_trim &&
                 std::hypot(pr_ref.normal.x, pr_ref.normal.y, pr_ref.normal.z) > 0.5) {
@@ -1187,7 +1240,7 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
         MappedFacetReference::SurfaceBoundPurpose::ErrorMagnitude;
     return std::min(upper,g.BoundPhysicalSurface(support,{p},{limit, accuracy},*budget,purpose,need.stop_above));
   };
-  bool direct=true;for(const auto& b:binding)direct=direct&&!SU2NativeGeometry::IsCADBinding(b)&&g.Supports(facet,b);
+  bool direct=true;for(const auto& b:binding)direct=direct&&!SU2NativeGeometry::IsDirectSurfaceBinding(b)&&g.Supports(facet,b);
   if(direct){const auto start=std::chrono::steady_clock::now();double result;
     try{result=std::max(maximum,g.SurfaceError(facet,binding,p));}
     catch(...){g.RecordDirectQuery(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count(),0,true);throw;}
@@ -1203,7 +1256,7 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
 
   if(!budget)throw std::invalid_argument("Entity surface query lacks a geometry reservation.");
   const auto support_start=std::chrono::steady_clock::now();
-  Point lo=p[0],hi=p[0];const auto model=SU2NativeGeometry::IsCADBinding(binding[0])?p[0]:g.Realize(binding[0]);double radius=0;
+  Point lo=p[0],hi=p[0];const auto model=SU2NativeGeometry::IsDirectSurfaceBinding(binding[0])?p[0]:g.Realize(binding[0]);double radius=0;
   for(auto q:p){lo={std::min(lo.x,q.x),std::min(lo.y,q.y),std::min(lo.z,q.z)};hi={std::max(hi.x,q.x),std::max(hi.y,q.y),std::max(hi.z,q.z)};
     radius=std::max(radius,std::hypot(q.x-model.x,q.y-model.y,q.z-model.z));}
   radius=std::nextafter(radius+limit,INFINITY);
@@ -1556,8 +1609,9 @@ bool BoundaryParameterState::FrozenSeamPoint(Id id) const {
   if (!MixedRoleClasses(mobility)) return false;
   const auto* point = Find(id);
   if (!point) return false;
-  if (!SU2NativeGeometry::IsCADBinding(point->binding))
+  if (!SU2NativeGeometry::IsDirectSurfaceBinding(point->binding))
     return geometry->FrozenSeamPoint(point->binding, mobility);
+  if (SU2NativeGeometry::IsAffinePlaneBinding(point->binding)) return false;
   // CAD-7C.5: A CAD dim<=1 vertex is a frozen seam point iff its incident surface faces span mixed role classes.
   if (point->binding.dimension > 1) return false;
   const auto range = FacesOnVertex(id);
@@ -1890,7 +1944,7 @@ void BoundaryParameterState::CheckNewSeamCoordinates(Node staged, const Publicat
   if (found == prepared.added.end()) return;
   const auto& point = found->second.point;
   const bool is_mapped_seam =
-      !SU2NativeGeometry::IsCADBinding(point.binding) && geometry->FrozenSeamPoint(point.binding, mobility);
+      !SU2NativeGeometry::IsDirectSurfaceBinding(point.binding) && geometry->FrozenSeamPoint(point.binding, mobility);
   const bool is_cad_seam = SU2NativeGeometry::IsCADBinding(point.binding) && point.binding.dimension <= 1;
   if ((is_mapped_seam || is_cad_seam) && !SameSeamPosition(point.node.p, staged.p)) RejectFrozenSeam();
 }
@@ -1901,7 +1955,7 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   const auto check_points = [&](const auto& initial, const auto& get) {
     for (const auto& row : initial) {
       const auto& old = get(row.second);
-      const bool frozen = !SU2NativeGeometry::IsCADBinding(old.binding)
+      const bool frozen = !SU2NativeGeometry::IsDirectSurfaceBinding(old.binding)
                               ? geometry->FrozenSeamPoint(old.binding, mobility)
                               : FrozenSeamPoint(row.first);
       if (!frozen) continue;
@@ -1933,9 +1987,10 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   std::vector<Id> inserted;
   for (const auto& row : points) {
     if (records.count(row.first)) continue;
-    const bool is_seam = !SU2NativeGeometry::IsCADBinding(row.second.binding)
+    const bool is_seam = !SU2NativeGeometry::IsDirectSurfaceBinding(row.second.binding)
                              ? geometry->FrozenSeamPoint(row.second.binding, mobility)
-                             : (row.second.binding.dimension <= 1 && after_seam_nodes.count(row.first) > 0);
+                             : (SU2NativeGeometry::IsCADBinding(row.second.binding) &&
+                                row.second.binding.dimension <= 1 && after_seam_nodes.count(row.first) > 0);
     if (is_seam) {
       if (row.first != row.second.node.id) RejectFrozenSeam();
       CheckNewSeamPoint(*this, row.second);
@@ -2106,7 +2161,7 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
       if(edit.revision!=revision || !changed.insert(p.node.id).second)throw std::invalid_argument("Stale/duplicate boundary parameter edit.");
       if (mixed_classes && old != records.end() && FrozenSeamPoint(old->first))
         RejectFrozenSeam();
-      if (mixed_classes && edit.insert && !SU2NativeGeometry::IsCADBinding(p.binding) &&
+      if (mixed_classes && edit.insert && !SU2NativeGeometry::IsDirectSurfaceBinding(p.binding) &&
           geometry->FrozenSeamPoint(p.binding, mobility))
         CheckNewSeamPoint(*this, p);
       if(edit.insert) {
@@ -2177,9 +2232,10 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
       std::vector<Id> inserted;
       for (const auto& row : staged.added) {
         const auto& bp = row.second.point;
-        const bool is_seam = !SU2NativeGeometry::IsCADBinding(bp.binding)
+        const bool is_seam = !SU2NativeGeometry::IsDirectSurfaceBinding(bp.binding)
                                  ? geometry->FrozenSeamPoint(bp.binding, mobility)
-                                 : (bp.binding.dimension <= 1 && after_seam_nodes.count(row.first) > 0);
+                                 : (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension <= 1 &&
+                                    after_seam_nodes.count(row.first) > 0);
         if (is_seam) {
           if (SU2NativeGeometry::IsCADBinding(bp.binding)) CheckNewSeamPoint(*this, bp);
           inserted.push_back(row.first);
@@ -2961,7 +3017,7 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
       const auto previous=state.Geometry().FacetPoint(hint,.25,.25);
       const auto projection=ProjectEntitySurface(state,point.p,previous,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
     }
-    if (!seam && !SU2NativeGeometry::IsCADBinding(projected.binding) &&
+    if (!seam && !SU2NativeGeometry::IsDirectSurfaceBinding(projected.binding) &&
         state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
     parameter_view->Insert(projected);return projected.node;
   }
@@ -2975,6 +3031,19 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
     if(!parameter_view->private_view||!parameter_view->reservation)throw std::invalid_argument("Entity movement lacks a private geometry scope.");
     const auto& state=*parameter_view->accepted;auto& budget=*parameter_view->reservation;
     if (state.FrozenSeamPoint(old)) RejectFrozenSeam();
+    if (SU2NativeGeometry::IsAffinePlaneBinding(previous->binding)) {
+      const auto ait = state.Geometry().Reference().Affine().find(previous->binding.feature);
+      if (ait == state.Geometry().Reference().Affine().end())
+        throw std::invalid_argument("Affine plane movement lost its prescribed plane.");
+      const SU2NativeGeometry::AffineChart chart(ait->second);
+      const Point p_aff = chart.Project(point.p);
+      const Point flat = chart.Coordinates(p_aff);
+      const BoundaryPoint aff_proj{{point.id, p_aff},
+                                   {previous->binding.feature, SU2NativeGeometry::kAffinePlaneBindingVersion, 2,
+                                    flat.x, flat.y}};
+      parameter_view->Insert(aff_proj);
+      return aff_proj.node;
+    }
     if (SU2NativeGeometry::IsCADBinding(previous->binding)) {
       if (previous->binding.dimension == 0)
         throw std::invalid_argument("Genuine CAD geometry corners cannot move off their prescribed vertex.");
@@ -3008,7 +3077,7 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
       if(hint==UINT64_MAX)throw std::invalid_argument("Smooth movement lost its physical geometry entity.");
       const auto projection=ProjectEntitySurface(state,point.p,previous->binding,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
     }
-    if (!SU2NativeGeometry::IsCADBinding(projected.binding) &&
+    if (!SU2NativeGeometry::IsDirectSurfaceBinding(projected.binding) &&
         state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
     parameter_view->Insert(projected);return projected.node;
   }
@@ -3034,6 +3103,11 @@ bool PlanarReference::ContractionAllowed(Id removed,Id retained)const {
 bool PlanarReference::ParameterContains(Id facet,Point p)const {
   const auto q=Parameter(p);const auto& g=parameter_view->accepted->Geometry();
   const auto& state=*parameter_view->accepted;
+  if(q && SU2NativeGeometry::IsAffinePlaneBinding(q->binding)) {
+    return g.Reference().Affine().count(facet) != 0 &&
+           state.Entity(q->binding.feature) == state.Entity(facet) &&
+           BindingAdmissible(state.Authority(), state.CADAttachment(), q->binding, p, false, state.GeometryTolerance());
+  }
   if(q && SU2NativeGeometry::IsCADBinding(q->binding)) {
     return CADFeatureEndpointValid(state.Authority(), state.CADAttachment(), state.GeometryTolerance(), facet, *q);
   }

@@ -1546,6 +1546,31 @@ struct RemeshRun {
         }
         if (!loaded_prebl) {
           run_pre_bl_surface_adapt();
+          if (const auto* pre_params = preparation.pending->state.original->Parameters();
+              pre_params && pre_params->CADAttachment() && pre_params->CADAttachment()->model) {
+            const auto st = pre_params->CADAttachment()->model->ChainCacheStats();
+            unsigned long long hits = st.hits;
+            unsigned long long misses = st.misses;
+            unsigned long long eval_saved = st.eval_edges_saved;
+            unsigned long long res_bytes = st.resident_bytes;
+            unsigned long long max_bytes = st.resident_bytes;
+            double b_sec = st.build_seconds;
+            double q_sec = st.query_seconds;
+            if (workers.size > 1) {
+              hits = CPassiveComm::Allreduce(hits, CPassiveComm::Op::SUM, workers.comm);
+              misses = CPassiveComm::Allreduce(misses, CPassiveComm::Op::SUM, workers.comm);
+              eval_saved = CPassiveComm::Allreduce(eval_saved, CPassiveComm::Op::SUM, workers.comm);
+              res_bytes = CPassiveComm::Allreduce(res_bytes, CPassiveComm::Op::SUM, workers.comm);
+              max_bytes = CPassiveComm::Allreduce(max_bytes, CPassiveComm::Op::MAX, workers.comm);
+              b_sec = CPassiveComm::Allreduce(b_sec, CPassiveComm::Op::SUM, workers.comm);
+              q_sec = CPassiveComm::Allreduce(q_sec, CPassiveComm::Op::SUM, workers.comm);
+            }
+            if (workers.rank == 0)
+              std::cout << "NATIVE3D_CAD_CHAIN_CACHE hits=" << hits << " misses=" << misses
+                        << " chains_r0=" << st.chains_built << " eval_edges_saved=" << eval_saved
+                        << " resident_bytes_sum=" << res_bytes << " resident_bytes_max=" << max_bytes
+                        << " build_rank_s=" << b_sec << " query_rank_s=" << q_sec << std::endl;
+          }
         }
       }
       // Snapshot the lightweight BL-free pre-BL mesh & matching BoundaryParameterState for Event 2+ Strip & Re-extrude!
@@ -2547,8 +2572,34 @@ struct RemeshRun {
                 bound_in_batch = 0;
               }
               const Node nd{pid, pf.first};
+              const auto& affine_map = old_params->Geometry().Reference().Affine();
+              bool all_affine = !pf.second.empty();
+              Id aff_facet = 0;
+              for (Id fac : pf.second) {
+                if (affine_map.count(fac) == 0) {
+                  all_affine = false;
+                  break;
+                }
+                aff_facet = fac;
+              }
               const Node bound_nd = priv_ref->BindNewPoint(nd, pf.second);
               ++bound_in_batch;
+              const double bind_shift = std::hypot(bound_nd.p.x - nd.p.x, bound_nd.p.y - nd.p.y, bound_nd.p.z - nd.p.z);
+              if (all_affine && bind_shift > 1e-6) {
+                // CAD-8A.1: New BL interior vertex on a prescribed affine plane (e.g. symmetry) where the adjacent
+                // CAD wall shifted outside the legacy triangulated polyline. Bind directly on the exact affine plane
+                // via AffineChart rather than clamping back onto the stale polyline.
+                const auto& plane = affine_map.at(aff_facet);
+                const SU2NativeGeometry::AffineChart chart(plane);
+                if (chart.ErrorBound(nd.p) <= std::max(plane.maximum_error, 1e-3)) {
+                  const Point p_aff = chart.Project(nd.p);
+                  const Point flat = chart.Coordinates(p_aff);
+                  local_bound.push_back(BoundaryPoint{
+                      {pid, p_aff},
+                      {aff_facet, SU2NativeGeometry::kAffinePlaneBindingVersion, 2, flat.x, flat.y}});
+                  continue;
+                }
+              }
               const auto* bp = priv_ref->Parameter(bound_nd.p);
               if (bp) {
                 BoundaryPoint copy = *bp;
@@ -2584,18 +2635,113 @@ struct RemeshRun {
           for (const auto& bp : all_bound) {
             new_bpts.emplace(bp.node.id, bp);
           }
-          auto next_params = std::make_shared<BoundaryParameterState>(
-              old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
-              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance(),
-              nullptr, old_params->CADAttachment());
-          preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
-        } else {
-          auto next_params = std::make_shared<BoundaryParameterState>(
-              old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling, 0,
-              old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance(),
-              nullptr, old_params->CADAttachment());
-          preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         }
+        auto build_next_params = [&]() {
+          try {
+            return std::make_shared<BoundaryParameterState>(
+                old_params->Authority(), new_bpts, bdy_faces, old_params->Revision() + 1, trial.kernel.memory_ceiling,
+                0, old_params->Coverage(), old_params->Mobility(), &budget, old_params->GeometryTolerance(),
+                nullptr, old_params->CADAttachment());
+          } catch (const std::exception& e) {
+            const char* cad8a_env = std::getenv("SU2_NATIVE_CAD8A_DIAG");
+            const bool cad8a_diag_on = cad2_diag_on || (cad8a_env && cad8a_env[0] != '\0');
+            if (cad8a_diag_on && workers.rank == 0) {
+              const auto& geom = old_params->Geometry();
+              const auto& ref = geom.Reference();
+              const auto& cad_att = old_params->CADAttachment();
+              size_t total_fail = 0, n_printed = 0;
+              size_t aff_fail = 0, cad_fail = 0, aff_pre_ok = 0, aff_pre_bad = 0;
+              double max_bind_shift = 0.0;
+              for (const auto& sf : bdy_faces) {
+                std::array<BoundaryPoint, 3> pts{};
+                bool all_found = true;
+                for (unsigned k = 0; k < 3; ++k) {
+                  const auto it = new_bpts.find(sf.v[k]);
+                  if (it == new_bpts.end()) { all_found = false; break; }
+                  pts[k] = it->second;
+                }
+                if (!all_found) continue;
+                if (!old_params->ContainsEntityFace(sf.facet, pts)) {
+                  ++total_fail;
+                  const bool is_aff = ref.Affine().count(sf.facet) != 0;
+                  const auto& rf = ref.Get(sf.facet);
+                  const Point r1{rf.v[1].p.x - rf.v[0].p.x, rf.v[1].p.y - rf.v[0].p.y, rf.v[1].p.z - rf.v[0].p.z};
+                  const Point r2{rf.v[2].p.x - rf.v[0].p.x, rf.v[2].p.y - rf.v[0].p.y, rf.v[2].p.z - rf.v[0].p.z};
+                  const Point rn{r1.y * r2.z - r1.z * r2.y, r1.z * r2.x - r1.x * r2.z, r1.x * r2.y - r1.y * r2.x};
+                  const double rn_l = std::hypot(rn.x, rn.y, rn.z);
+                  // Pre-BindNewPoint triangle coordinates directly from volumetric mesh (bdy_pts).
+                  std::array<Point, 3> pre_p{};
+                  double tri_shift = 0.0;
+                  for (unsigned k = 0; k < 3; ++k) {
+                    const auto pit = bdy_pts.find(sf.v[k]);
+                    pre_p[k] = (pit != bdy_pts.end()) ? pit->second.first : pts[k].node.p;
+                    const double sh = std::hypot(pts[k].node.p.x - pre_p[k].x, pts[k].node.p.y - pre_p[k].y,
+                                                 pts[k].node.p.z - pre_p[k].z);
+                    tri_shift = std::max(tri_shift, sh);
+                  }
+                  max_bind_shift = std::max(max_bind_shift, tri_shift);
+                  const Point pe1{pre_p[1].x - pre_p[0].x, pre_p[1].y - pre_p[0].y, pre_p[1].z - pre_p[0].z};
+                  const Point pe2{pre_p[2].x - pre_p[0].x, pre_p[2].y - pre_p[0].y, pre_p[2].z - pre_p[0].z};
+                  const Point ptn{pe1.y * pe2.z - pe1.z * pe2.y, pe1.z * pe2.x - pe1.x * pe2.z,
+                                  pe1.x * pe2.y - pe1.y * pe2.x};
+                  const double ptn_l = std::hypot(ptn.x, ptn.y, ptn.z);
+                  const double dot_pre = (ptn_l > 0.0 && rn_l > 0.0)
+                                             ? (ptn.x * rn.x + ptn.y * rn.y + ptn.z * rn.z) / (ptn_l * rn_l)
+                                             : 0.0;
+                  if (is_aff) {
+                    ++aff_fail;
+                    if (dot_pre > 0.5 && ptn_l > 1e-12) ++aff_pre_ok;
+                    else ++aff_pre_bad;
+                  } else {
+                    ++cad_fail;
+                  }
+                  if (n_printed < 5 || !is_aff) {
+                    ++n_printed;
+                    const auto ent = old_params->Entity(sf.facet);
+                    int cf = -1;
+                    if (cad_att) {
+                      const auto fit = cad_att->facet_to_cad_face.find(sf.facet);
+                      if (fit != cad_att->facet_to_cad_face.end()) cf = fit->second;
+                    }
+                    const Point e1{pts[1].node.p.x - pts[0].node.p.x, pts[1].node.p.y - pts[0].node.p.y,
+                                   pts[1].node.p.z - pts[0].node.p.z};
+                    const Point e2{pts[2].node.p.x - pts[0].node.p.x, pts[2].node.p.y - pts[0].node.p.y,
+                                   pts[2].node.p.z - pts[0].node.p.z};
+                    const Point tn{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+                    const double tn_l = std::hypot(tn.x, tn.y, tn.z);
+                    const double dot_tr = (tn_l > 0 && rn_l > 0)
+                                              ? (tn.x * rn.x + tn.y * rn.y + tn.z * rn.z) / (tn_l * rn_l)
+                                              : 0.0;
+                    std::cout << std::setprecision(10)
+                              << "CAD8A_PARAM_REFRESH_FAIL #" << n_printed << " marker=" << rf.marker
+                              << " facet=" << sf.facet << " entity=(" << std::get<0>(ent) << "," << std::get<1>(ent)
+                              << "," << std::get<2>(ent) << ") is_aff=" << (is_aff ? 1 : 0) << " cad_face=" << cf
+                              << " dot_pre=" << dot_pre << " ptn_len=" << ptn_l
+                              << " dot_post=" << dot_tr << " tn_len=" << tn_l << " bind_shift=" << tri_shift;
+                    for (unsigned k = 0; k < 3; ++k) {
+                      const auto& bp = pts[k];
+                      const bool is_cad = SU2NativeGeometry::IsCADBinding(bp.binding);
+                      const double sh = std::hypot(bp.node.p.x - pre_p[k].x, bp.node.p.y - pre_p[k].y,
+                                                   bp.node.p.z - pre_p[k].z);
+                      std::cout << " v" << k << "=" << bp.node.id << "[cad=" << (is_cad ? 1 : 0)
+                                << ",dim=" << bp.binding.dimension << ",feat=" << bp.binding.feature
+                                << ",sh=" << sh << "]";
+                    }
+                    std::cout << std::endl;
+                  }
+                }
+              }
+              std::cout << "CAD8A_PARAM_REFRESH_FAIL_TOTAL count=" << total_fail
+                        << " aff_fail=" << aff_fail << " cad_fail=" << cad_fail
+                        << " aff_pre_ok=" << aff_pre_ok << " aff_pre_bad=" << aff_pre_bad
+                        << " max_bind_shift=" << max_bind_shift
+                        << " err=" << std::quoted(e.what()) << std::endl;
+            }
+            throw;
+          }
+        };
+        auto next_params = build_next_params();
+        preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         // Snap ALL boundary vertices in working bit-for-bit to new_bpts so Event 2 ImportGeometry Parameter(p) matches 100%.
         for (auto& [cid, row] : working) {
           for (unsigned k = 0; k < 4; ++k) {
