@@ -232,6 +232,7 @@ class PatchRepair {
 
   void Run();
   size_t RunCADPatches();
+  size_t RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells);
 
   static size_t StagingBytes();
   static size_t ScopeBytes() {

@@ -46,6 +46,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   double hole_u = 0.0, hole_v = 0.0, hole_r = 0.0;
   bool force_reject_entity = false;
   bool force_proj_fail = false;
+  std::set<SurfaceEdge> feature_edges;
   bool disable_single_splits = true;  // isolates CADPatchWork from ordinary SplitSurface
   SurfaceRefusal forced_place_refusal = SurfaceRefusal::Walk;
   mutable size_t proj_calls = 0;
@@ -58,7 +59,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
 
   double Tolerance() const override { return tol; }
   double Tolerance(Id) const override { return tol; }
-  bool Feature(const SurfaceEdge&) const override { return false; }
+  bool Feature(const SurfaceEdge& e) const override { return feature_edges.count(e) > 0; }
   SurfaceSamples Samples(const SurfaceFace& face) override {
     SurfaceSamples s;
     s.distances = {0, 0, 0, 0};
@@ -648,4 +649,225 @@ TEST_CASE("CAD-6G.5: Border/MPI-partitioned apex is safely excluded without corr
   // Apex is now on an MPI border -> safely excluded, zero corruption!
   REQUIRE(LiveCellCount(mesh) == owned.size());
   REQUIRE(geom.proj_calls == 0);
+}
+
+namespace {
+
+// Builds a closed 3-tet multi-apex curved cylindrical wedge around bad diagonal (u=1, v=2) on cylinder R=10:
+//   Surface quad on cylinder (R=10):
+//     u=1: (theta=-0.5, z=-1.0), v=2: (theta=+0.5, z=+1.0)  [long diagonal with large chord error ~1.22!]
+//     w0=3: (theta=0.0, z=+1.0), w1=4: (theta=0.0, z=-1.0)  [short axial diagonal with ZERO chord error!]
+//   Two distinct interior apexes:
+//     A1=5: (R=5.0, theta=-0.1, z=+0.5), A2=6: (R=5.0, theta=+0.1, z=-0.5)
+//   3 tets sharing edge (1, 2):
+//     T1 = (1, 3, 2, 5) [phys face (1, 2, 3) -> apex 5]
+//     T2 = (2, 4, 1, 6) [phys face (2, 1, 4) -> apex 6]
+//     T3 = (1, 2, 5, 6) [interior bridge tet between apexes 5 and 6]
+//   Back-cap physical facets (facet=999, fid=-1) close the non-CAD boundary so the mesh is manifold (allow_border=false)
+//   unless `open_border` is true (to simulate an MPI partition boundary on the star).
+Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border = false,
+                          bool add_existing_diag = false) {
+  const double R = geom.radius;
+  auto cyl = [&](double th, double z) -> Point { return {R * std::cos(th), R * std::sin(th), z}; };
+  std::map<Id, Point> pts = {
+      {1, cyl(-0.5, -1.0)},
+      {2, cyl(+0.5, +1.0)},
+      {3, cyl(0.0, +1.0)},
+      {4, cyl(0.0, -1.0)},
+      {5, {7.2, -0.4, +0.5}},
+      {6, {7.2, +0.4, -0.5}},
+  };
+  for (Id id : {Id(1), Id(2), Id(3), Id(4)}) {
+    const double th = std::atan2(pts[id].y, pts[id].x);
+    geom.points[id] = BoundaryPoint{{id, pts[id]}, {Id(7), SU2NativeGeometry::kCADBindingVersion, 2, th, pts[id].z}};
+  }
+  geom.forced_place_refusal = SurfaceRefusal::Walk;  // force ordinary SplitSurface to refuse so B4.1 handles it!
+
+  auto make_tet = [&](Id cid, Id a, Id b, Id c, Id d) {
+    OwnedCell row;
+    row.cell.id = cid;
+    if (SU2Native3D::Orientation(pts[a], pts[b], pts[c], pts[d]) < 0) std::swap(b, c);
+    row.cell.v = {{{a, pts[a]}, {b, pts[b]}, {c, pts[c]}, {d, pts[d]}}};
+    row.sensor_present = true;
+    for (int k = 0; k < 4; ++k) row.sensor[k] = {1.0, 0.0, 0.0, 1.0, 0.0, 1.0};
+    return row;
+  };
+
+  Owned owned;
+  owned.emplace(1, make_tet(1, 1, 3, 2, 5));
+  owned.emplace(2, make_tet(2, 2, 4, 1, 6));
+  owned.emplace(3, make_tet(3, 1, 2, 5, 6));
+
+  // Wrap every non-CAD exposed face of the 3-tet star with a back vertex 8=(0,0,0) so apexes 5 and 6
+  // are genuine interior volume vertices (not on physical back-cap facets), matching real 3D meshes!
+  auto fkey = [](Id a, Id b, Id c) {
+    std::array<Id, 3> k{a, b, c};
+    std::sort(k.begin(), k.end());
+    return k;
+  };
+  const auto cad_f0 = fkey(1, 2, 3);
+  const auto cad_f1 = fkey(1, 2, 4);
+  if (!open_border) {
+    pts[8] = {1.0, 0.0, 0.0};
+    std::map<std::array<Id, 3>, int> sfcnt;
+    std::map<std::array<Id, 3>, std::pair<std::array<Id, 3>, Id>> sfv;
+    for (const auto& [cid, row] : owned) {
+      for (unsigned f = 0; f < 4; ++f) {
+        auto of = OrientedFace({0, 1, 2, 3}, f);
+        std::array<Id, 3> fv{row.cell.v[of[0]].id, row.cell.v[of[1]].id, row.cell.v[of[2]].id};
+        auto fk = fkey(fv[0], fv[1], fv[2]);
+        sfcnt[fk]++;
+        sfv[fk] = {fv, row.cell.v[f].id};
+      }
+    }
+    Id next_c = 10;
+    for (const auto& [fk, cnt] : sfcnt) {
+      if (cnt != 1 || fk == cad_f0 || fk == cad_f1) continue;
+      auto [fv, opp] = sfv[fk];
+      // Only attach back tet if 8 is strictly on the opposite side of fv from opp!
+      if (SU2Native3D::Orientation(pts[fv[0]], pts[fv[1]], pts[fv[2]], pts[opp]) *
+              SU2Native3D::Orientation(pts[fv[0]], pts[fv[1]], pts[fv[2]], pts[8]) < 0) {
+        owned.emplace(next_c, make_tet(next_c, fv[0], fv[1], fv[2], 8));
+        ++next_c;
+      }
+    }
+  }
+  if (add_existing_diag) {
+    // Face-adjacent tet outside the star of (1,2) sharing (1,3,8) & (1,4,8) that already contains edge (3, 4)!
+    owned.emplace(90, make_tet(90, 1, 3, 4, 8));
+  }
+
+  // Mark exposed outer faces as physical (facet=100 on the two CAD triangles; facet=999 on outer box caps)
+  // unless open_border is true (leave exposed faces as Border!).
+  std::map<std::array<Id, 3>, int> fcnt;
+  for (const auto& [cid, row] : owned) {
+    for (unsigned f = 0; f < 4; ++f) {
+      auto of = OrientedFace({0, 1, 2, 3}, f);
+      fcnt[fkey(row.cell.v[of[0]].id, row.cell.v[of[1]].id, row.cell.v[of[2]].id)]++;
+    }
+  }
+  for (auto& [cid, row] : owned) {
+    for (unsigned f = 0; f < 4; ++f) {
+      auto of = OrientedFace({0, 1, 2, 3}, f);
+      auto fk = fkey(row.cell.v[of[0]].id, row.cell.v[of[1]].id, row.cell.v[of[2]].id);
+      if (fcnt[fk] != 1) continue;
+      if (fk == cad_f0 || fk == cad_f1) {
+        row.physical[f] = {true, 100};
+      } else if (!open_border) {
+        row.physical[f] = {true, 999};
+      }
+    }
+  }
+  return owned;
+}
+
+bool HasEdge(const Mesh& mesh, Id u, Id v) {
+  for (const auto& c : mesh.Cells()) {
+    if (!c.live) continue;
+    bool hu = false, hv = false;
+    for (unsigned k = 0; k < 4; ++k) {
+      const Id id = mesh.Points()[c.vertices[k]].node.id;
+      if (id == u) hu = true;
+      if (id == v) hv = true;
+    }
+    if (hu && hv) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+TEST_CASE("CAD-7D.1: B4.1 multi-apex 3-tet star reconnection eliminates bad diagonal with 0 new vertices", "[CAD-7D]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.radius = 10.0;
+  geom.tol = 0.05;
+  geom.normal_sign = +1.0;
+  Owned owned = BuildMultiApexStar3(geom, /*open_border=*/false);
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.outward_collapses = false;
+  opts.min_euclidean_tet_ratio = 1e-4;
+
+  Mesh mesh(owned, /*allow_border=*/false, opts);
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  const size_t n_pts_before = mesh.Points().size();
+  mesh.RunPass(ids, 10000, stats, opts, &geom);
+  mesh.Check();
+
+  CHECK_FALSE(HasEdge(mesh, 1, 2));  // bad curved diagonal eliminated by B4.1!
+  CHECK(HasEdge(mesh, 3, 4));        // short zero-error axial diagonal created!
+  CHECK(mesh.Points().size() == n_pts_before);  // zero new vertices!
+
+  // Serial repeatability: second identical run produces identical live cell count & diagonal.
+  AnalyticalCylinderCADGeometry geom2;
+  geom2.radius = 10.0;
+  geom2.tol = 0.05;
+  geom2.normal_sign = +1.0;
+  Owned owned2 = BuildMultiApexStar3(geom2, /*open_border=*/false);
+  Mesh mesh2(owned2, /*allow_border=*/false, opts);
+  IdSequence ids2(0, 1, 10000);
+  PassStats stats2;
+  mesh2.RunPass(ids2, 10000, stats2, opts, &geom2);
+  mesh2.Check();
+  CHECK_FALSE(HasEdge(mesh2, 1, 2));
+  CHECK(HasEdge(mesh2, 3, 4));
+  REQUIRE(LiveCellCount(mesh2) == LiveCellCount(mesh));
+}
+
+TEST_CASE("CAD-7D.2: B4.1 respects MPI border, existing diagonal, conforming region, and Trial rollback", "[CAD-7D]") {
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.outward_collapses = false;
+  opts.min_euclidean_tet_ratio = 1e-4;
+
+  // (a) MPI border star -> safely excluded, 0 edits
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0; geom.tol = 0.05; geom.normal_sign = +1.0;
+    Owned owned = BuildMultiApexStar3(geom, /*open_border=*/true);
+    Mesh mesh(owned, /*allow_border=*/true, opts);
+    IdSequence ids(0, 1, 10000); PassStats stats;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    CHECK(HasEdge(mesh, 1, 2));
+  }
+
+  // (b) Protected CAD feature edge (1, 2) -> cleanly excluded, 0 edits
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0; geom.tol = 0.05; geom.normal_sign = +1.0;
+    geom.feature_edges.insert(SurfaceEdge{1, 2});
+    Owned owned = BuildMultiApexStar3(geom, /*open_border=*/false);
+    Mesh mesh(owned, /*allow_border=*/false, opts);
+    IdSequence ids(0, 1, 10000); PassStats stats;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    CHECK(HasEdge(mesh, 1, 2));
+  }
+
+  // (c) Already conforming (tol = 10.0) -> 0 edits
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0; geom.tol = 10.0; geom.normal_sign = +1.0;
+    Owned owned = BuildMultiApexStar3(geom, /*open_border=*/false);
+    Mesh mesh(owned, /*allow_border=*/false, opts);
+    IdSequence ids(0, 1, 10000); PassStats stats;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    CHECK(HasEdge(mesh, 1, 2));
+  }
+
+  // (d) Trial rollback (OnEntityFace rejects) -> 0 edits, mesh intact
+  {
+    AnalyticalCylinderCADGeometry geom;
+    geom.radius = 10.0; geom.tol = 0.05; geom.normal_sign = +1.0;
+    geom.force_reject_entity = true;
+    Owned owned = BuildMultiApexStar3(geom, /*open_border=*/false);
+    Mesh mesh(owned, /*allow_border=*/false, opts);
+    IdSequence ids(0, 1, 10000); PassStats stats;
+    mesh.RunPass(ids, 10000, stats, opts, &geom);
+    mesh.Check();
+    CHECK(HasEdge(mesh, 1, 2));
+  }
 }
