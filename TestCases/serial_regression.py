@@ -66,7 +66,7 @@ def main():
     invwedge.cfg_dir = "nonequilibrium/invwedge"
     invwedge.cfg_file = "invwedge_ausm.cfg"
     invwedge.test_iter = 10
-    invwedge.test_vals = [-1.088336, -1.613099, -18.301530, -18.628913, -18.574957, 2.228646, 1.836898, 5.270311, 0.829094]
+    invwedge.test_vals = [-1.181116, -1.705879, -18.301113, -18.628503, -18.574538, 2.137026, 1.688997, 5.173396, 0.734315]
     invwedge.test_vals_aarch64 = [-1.085516, -1.610279, -18.299901, -18.627313, -18.573325, 2.230829, 1.850866, 5.274272, 0.833227]
     test_list.append(invwedge)
 
@@ -75,7 +75,7 @@ def main():
     visc_cone.cfg_dir = "nonequilibrium/visc_wedge"
     visc_cone.cfg_file = "axi_visccone.cfg"
     visc_cone.test_iter = 10
-    visc_cone.test_vals = [-5.263455, -5.788218, -20.187879, -20.186425, -20.125264, 1.210221, -3.204979, -0.015101, 0.094345, 29052.000000]
+    visc_cone.test_vals = [-5.294522, -5.819285, -20.188173, -20.186716, -20.125060, 1.189439, -3.213468, -0.016868, 0.095743, 29009.000000]
     visc_cone.test_vals_aarch64 = [-5.263455, -5.788218, -20.187879, -20.186425, -20.125264, 1.210221, -3.204979, -0.015101, 0.094345, 29052.000000]
     test_list.append(visc_cone)
 

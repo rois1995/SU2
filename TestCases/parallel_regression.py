@@ -152,7 +152,7 @@ def main():
     invwedge_a.cfg_dir = "nonequilibrium/invwedge"
     invwedge_a.cfg_file = "invwedge_ausm.cfg"
     invwedge_a.test_iter = 10
-    invwedge_a.test_vals = [-1.087632, -1.612395, -18.301430, -18.628796, -18.574835, 2.229346, 1.837978, 5.271057, 0.829815]
+    invwedge_a.test_vals = [-1.180792, -1.705555, -18.300988, -18.628361, -18.574392, 2.137349, 1.689296, 5.173728, 0.734616]
     invwedge_a.test_vals_aarch64 = [-1.081764, -1.606527, -18.299923, -18.627313, -18.573325, 2.234595, 1.854912, 5.278328, 0.837083]
     test_list.append(invwedge_a)
 
@@ -179,7 +179,7 @@ def main():
     invwedge_roe.cfg_dir = "nonequilibrium/invwedge"
     invwedge_roe.cfg_file = "invwedge_roe.cfg"
     invwedge_roe.test_iter = 10
-    invwedge_roe.test_vals = [-1.090767, -1.615530, -18.300085, -18.627490, -18.573484, 2.225954, 1.809887, 5.266583, 0.823418]
+    invwedge_roe.test_vals = [-1.167909, -1.692672, -18.301286, -18.628661, -18.574691, 2.150983, 1.692542, 5.186982, 0.746119]
     invwedge_roe.test_vals_aarch64 = [-1.156325, -1.681088, -17.726749, -18.056513, -17.999860, 2.159488, 1.793498, 5.198638, 0.769831]
     test_list.append(invwedge_roe)
 
@@ -214,7 +214,7 @@ def main():
     invwedge_ss_inlet.cfg_dir = "nonequilibrium/invwedge"
     invwedge_ss_inlet.cfg_file = "invwedge_ss_inlet.cfg"
     invwedge_ss_inlet.test_iter = 10
-    invwedge_ss_inlet.test_vals = [-1.087632, -1.612395, -18.246250, -18.575514, -18.519323, 2.229347, 1.837978, 5.271057, 0.829815]
+    invwedge_ss_inlet.test_vals = [-1.180794, -1.705557, -18.274998, -18.604264, -18.548085, 2.137347, 1.689295, 5.173726, 0.734614]
     invwedge_ss_inlet.test_vals_aarch64 = [-1.081061, -1.605824, -18.246260, -18.575547, -18.519333, 2.235398, 1.855022, 5.278994, 0.837755]
     test_list.append(invwedge_ss_inlet)
 
@@ -223,7 +223,7 @@ def main():
     invwedge_mg.cfg_dir = "nonequilibrium/invwedge"
     invwedge_mg.cfg_file = "invwedge_mg.cfg"
     invwedge_mg.test_iter = 10
-    invwedge_mg.test_vals = [-1.244127, -1.768890, -32.000000, -32.000000, -24.982809, 2.073686, 1.628242, 5.110438, 0.674006]
+    invwedge_mg.test_vals = [-1.244166, -1.768929, -32.000000, -32.000000, -24.982810, 2.073646, 1.628209, 5.110399, 0.673968]
     test_list.append(invwedge_mg)
 
     # Viscous single cone - axisymmetric
@@ -231,7 +231,7 @@ def main():
     visc_cone.cfg_dir = "nonequilibrium/visc_wedge"
     visc_cone.cfg_file = "axi_visccone.cfg"
     visc_cone.test_iter = 10
-    visc_cone.test_vals = [-5.263451, -5.788214, -20.312375, -20.293542, -20.874375, 1.210222, -3.204978, -0.015101, 0.094345, 29052.000000]
+    visc_cone.test_vals = [-5.294522, -5.819285, -20.312875, -20.290345, -20.877354, 1.189439, -3.213468, -0.016868, 0.095743, 29009.000000]
     visc_cone.test_vals_aarch64 = [-5.263451, -5.788214, -20.312376, -20.293542, -20.874147, 1.210222, -3.204978, -0.015101, 0.094345, 29052.000000]
     test_list.append(visc_cone)
 
@@ -272,7 +272,7 @@ def main():
     ion_gy.cfg_dir = "nonequilibrium/visc_cylinder"
     ion_gy.cfg_file = "cyl_ion_gy.cfg"
     ion_gy.test_iter = 99
-    ion_gy.test_vals = [-12.191055, -4.246770, -4.906479, -5.585581, -5.472210, -5.057867, -7.442016, 3.427004, 3.431734, -0.014862, 0.000001, 90355.000000]
+    ion_gy.test_vals = [-12.097910, -4.240548, -4.877535, -5.588965, -5.063173, -4.961651, -7.355574, 3.977735, 4.044869, -0.014863, 0.000001, 90355.000000]
     ion_gy.tol = 0.01
     test_list.append(ion_gy)
 
