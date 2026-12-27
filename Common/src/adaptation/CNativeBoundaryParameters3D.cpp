@@ -1187,7 +1187,7 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
         MappedFacetReference::SurfaceBoundPurpose::ErrorMagnitude;
     return std::min(upper,g.BoundPhysicalSurface(support,{p},{limit, accuracy},*budget,purpose,need.stop_above));
   };
-  bool direct=true;for(const auto& b:binding)direct=direct&&g.Supports(facet,b);
+  bool direct=true;for(const auto& b:binding)direct=direct&&!SU2NativeGeometry::IsCADBinding(b)&&g.Supports(facet,b);
   if(direct){const auto start=std::chrono::steady_clock::now();double result;
     try{result=std::max(maximum,g.SurfaceError(facet,binding,p));}
     catch(...){g.RecordDirectQuery(std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count(),0,true);throw;}
@@ -1203,7 +1203,7 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
 
   if(!budget)throw std::invalid_argument("Entity surface query lacks a geometry reservation.");
   const auto support_start=std::chrono::steady_clock::now();
-  Point lo=p[0],hi=p[0];const auto model=g.Realize(binding[0]);double radius=0;
+  Point lo=p[0],hi=p[0];const auto model=SU2NativeGeometry::IsCADBinding(binding[0])?p[0]:g.Realize(binding[0]);double radius=0;
   for(auto q:p){lo={std::min(lo.x,q.x),std::min(lo.y,q.y),std::min(lo.z,q.z)};hi={std::max(hi.x,q.x),std::max(hi.y,q.y),std::max(hi.z,q.z)};
     radius=std::max(radius,std::hypot(q.x-model.x,q.y-model.y,q.z-model.z));}
   radius=std::nextafter(radius+limit,INFINITY);
@@ -2929,13 +2929,15 @@ SU2NativeGeometry::SurfaceBinding PlanarReference::ProposedBinding(Point p,const
 namespace {
 template<class Points>Id CurrentEntityHint(const State& state,Id anchor,Point query,const Points& points) {
   Id hint=UINT64_MAX;long double best=INFINITY;const auto entity=state.Entity(anchor);
-  for(const auto* point:points){const long double distance=std::hypot((long double)point->node.p.x-query.x,
+  for(const auto* point:points){
+    if(SU2NativeGeometry::IsCADBinding(point->binding))continue;
+    const long double distance=std::hypot((long double)point->node.p.x-query.x,
       (long double)point->node.p.y-query.y,(long double)point->node.p.z-query.z);
     state.Geometry().ForFacets(point->binding,[&](Id side){
       if(state.Entity(side)==entity && (distance<best || (distance==best && side<hint))){hint=side;best=distance;}
     });
   }
-  if(hint==UINT64_MAX)throw std::invalid_argument("Surface projection has no current association on its prescribed entity.");
+  if(hint==UINT64_MAX)return anchor;
   return hint;
 }
 GeometryProjection ProjectEntitySurface(const State& state,Point point,const SurfaceBinding& previous,
@@ -3149,7 +3151,11 @@ bool PlanarReference::ContractionAllowed(Id removed,Id retained)const {
 }
 bool PlanarReference::ParameterContains(Id facet,Point p)const {
   const auto q=Parameter(p);const auto& g=parameter_view->accepted->Geometry();
-  if(EntityGeometry()) {if(!q||!g.Admissible(q->binding,p))return false;bool incident=false;const auto& state=*parameter_view->accepted;
+  const auto& state=*parameter_view->accepted;
+  if(q && SU2NativeGeometry::IsCADBinding(q->binding)) {
+    return CADFeatureEndpointValid(state.Authority(), state.CADAttachment(), state.GeometryTolerance(), facet, *q);
+  }
+  if(EntityGeometry()) {if(!q||!g.Admissible(q->binding,p))return false;bool incident=false;
     g.ForFacets(q->binding,[&](Id side){incident=incident||state.Entity(side)==state.Entity(facet);});return incident;}
   return q&&g.Supports(facet,q->binding)&&g.Admissible(q->binding,p);
 }

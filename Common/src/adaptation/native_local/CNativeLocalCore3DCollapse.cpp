@@ -500,6 +500,7 @@ void Mesh::ReportHandoverSurface(const StateSurfaceGeometry& geometry, int rank,
     const auto& authority = state.Geometry();
     const auto& policy = state.Mobility();
     const auto visit_chains = [&](const auto& binding, const auto& visit) {
+      if (SU2NativeGeometry::IsCADBinding(binding)) return;
       const auto bound_edge = [&](const SurfaceEdge& edge) {
         const auto found = policy.features.find(edge);
         if (found != policy.features.end()) visit(found->second);

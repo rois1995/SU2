@@ -113,14 +113,18 @@ class Walker {
   size_t ResidentBytes() const { return MapBytes(facets); }
 
   WalkStart Start(const SurfaceFace& face, const Triangle& triangle, Point query, const WalkWeights& weights) const {
-    if (std::all_of(triangle.begin(), triangle.end(),
-                    [&](const auto& point) { return geometry.Supports(face.facet, point.binding); }))
+    if (std::all_of(triangle.begin(), triangle.end(), [&](const auto& point) {
+          return !SU2NativeGeometry::IsCADBinding(point.binding) && geometry.Supports(face.facet, point.binding);
+        }))
       return Interpolated(face.facet, triangle, weights);
 
     const auto nearest = std::min_element(triangle.begin(), triangle.end(), [&](const auto& a, const auto& b) {
       const auto left = WalkDistance(a.node.p, query), right = WalkDistance(b.node.p, query);
       return left == right ? a.node.id < b.node.id : left < right;
     });
+    if (SU2NativeGeometry::IsCADBinding(nearest->binding)) {
+      return {face.facet, 1.0 / 3.0, 1.0 / 3.0};
+    }
     Id oriented = UINT64_MAX, equal = UINT64_MAX;
     const auto entity = facets.at(face.facet).entity;
     const std::array<Point, 3> corners{triangle[0].node.p, triangle[1].node.p, triangle[2].node.p};
@@ -130,7 +134,7 @@ class Walker {
       if (geometry.OrientedFace(side, nearest->binding, corners)) oriented = std::min(oriented, side);
     });
     const Id side = oriented == UINT64_MAX ? equal : oriented;
-    if (side == UINT64_MAX) return {};
+    if (side == UINT64_MAX) return {face.facet, 1.0 / 3.0, 1.0 / 3.0};
     const auto uv = geometry.SurfaceCoordinates(side, nearest->binding);
     return {side, uv.y, uv.z};
   }
@@ -141,6 +145,8 @@ class Walker {
     weights.at(first) = weights.at(second) = .5;
     const auto& a = triangle.at(first).binding;
     const auto& b = triangle.at(second).binding;
+    if (SU2NativeGeometry::IsCADBinding(a) || SU2NativeGeometry::IsCADBinding(b))
+      return Start(face, triangle, query, weights);
     if (geometry.Supports(face.facet, a) && geometry.Supports(face.facet, b))
       return Interpolated(face.facet, triangle, weights);
     Id side = UINT64_MAX;
