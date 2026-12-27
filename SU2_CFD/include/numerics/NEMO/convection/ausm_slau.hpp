@@ -39,6 +39,7 @@ class CUpwAUSM_SLAU_Base_NEMO : public CNEMONumerics {
  protected:
   su2double A_F[2] = {0.0}, PressureFlux[MAXNDIM] = {0.0};
   su2double M_L = 0.0, M_R = 0.0, M_F = 0.0;
+  bool constantSoundSpeed = false; /*!< \brief The Jacobians use the interface soundspeed, without its derivatives. */
 
   su2double* Fc_L = nullptr;
   su2double* Fc_R = nullptr;

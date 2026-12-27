@@ -43,47 +43,32 @@ TEST_CASE("The Jacobians of NEMO AUSM agree with finite differences of the flux"
   }
 }
 
-TEST_CASE("The Jacobians of NEMO AUSM+-up2 are zero for the downstream state of supersonic flow", "[NEMO][Jacobian]") {
-  NEMOConvectionFixture fixture(2, "5.0");
-  CUpwAUSMPLUSUP2_NEMO ausmPlusUp2(2, fixture.nVar, fixture.nPrimVar, fixture.nPrimVarGrad, fixture.config.get());
-
-  for (const su2double direction : {1.0, -1.0}) {
-    const NEMOFaceState state_i = {5000.0, 900.0, 1200.0, fixture.Velocity(direction * 2200.0, 500.0)};
-    const NEMOFaceState state_j = {5600.0, 950.0, 1150.0, fixture.Velocity(direction * 2100.0, 650.0)};
-    const auto U_i = fixture.Conservatives(state_i);
-    const auto U_j = fixture.Conservatives(state_j);
-    fixture.Tve_start[0] = state_i.temperature_ve;
-    fixture.Tve_start[1] = state_j.temperature_ve;
-
-    const auto residual = fixture.Evaluate(ausmPlusUp2, U_i, U_j);
-    const auto* const* downstream = direction > 0 ? residual.jacobian_j : residual.jacobian_i;
-    for (auto iVar = 0u; iVar < fixture.nVar; iVar++) {
-      for (auto jVar = 0u; jVar < fixture.nVar; jVar++) {
-        INFO("direction = " << direction << ", iVar = " << iVar << ", jVar = " << jVar);
-        CHECK(downstream[iVar][jVar] == 0.0);
-      }
-    }
-  }
-}
-
-TEST_CASE("The Jacobians of NEMO AUSM+-up2 use the Mach numbers of the two sides", "[NEMO][Jacobian]") {
-  /*--- AUSM+-up2 uses the Jacobians of AUSM, which are only an approximation. This subsonic face was chosen because
-   they are close to finite differences of the flux there (error about 0.35). On other faces the error can be much
-   larger. Here it is 1 or more if M_L and M_R are zero, swapped, use the sound speeds of the points, or are 20% too
-   small or 25% too large. ---*/
-  const su2double relStep = 1e-4, tolerance = 0.6;
+TEST_CASE("The Jacobians of NEMO AUSM+-up2 agree with finite differences of the flux", "[NEMO][Jacobian]") {
+  const su2double relStep = 1e-4;
 
   for (const unsigned short nDim : {2, 3}) {
     NEMOConvectionFixture fixture(nDim, "5.0");
     CUpwAUSMPLUSUP2_NEMO ausmPlusUp2(nDim, fixture.nVar, fixture.nPrimVar, fixture.nPrimVarGrad, fixture.config.get());
 
+    auto error = [&](su2double direction, const NEMOFaceState& upwind, const NEMOFaceState& downwind) -> su2double {
+      /*--- With the opposite direction the two states also swap sides. ---*/
+      return direction > 0 ? fixture.JacobianError(ausmPlusUp2, upwind, downwind, relStep)
+                           : fixture.JacobianError(ausmPlusUp2, downwind, upwind, relStep);
+    };
+
     for (const su2double direction : {1.0, -1.0}) {
-      const NEMOFaceState slow = {5500.0, 2250.0, 1900.0, fixture.Velocity(direction * 500.0, 100.0)};
-      const NEMOFaceState fast = {8500.0, 1650.0, 1300.0, fixture.Velocity(direction * 1150.0, 300.0)};
       INFO("nDim = " << nDim << ", direction = " << direction);
-      const su2double error = direction > 0 ? fixture.JacobianError(ausmPlusUp2, slow, fast, relStep)
-                                            : fixture.JacobianError(ausmPlusUp2, fast, slow, relStep);
-      CHECK(error < tolerance);
+
+      /*--- Supersonic flow, the Jacobians are exact. ---*/
+      const NEMOFaceState fast_u = {5000.0, 900.0, 1200.0, fixture.Velocity(direction * 2200.0, 500.0)};
+      const NEMOFaceState fast_d = {5600.0, 950.0, 1150.0, fixture.Velocity(direction * 2100.0, 650.0)};
+      CHECK(error(direction, fast_u, fast_d) < 5e-5);
+
+      /*--- Two streams that meet. The Jacobians are approximate, their error is about 0.35 here and can be larger on
+       other faces. It is 0.6 or more if M_L and M_R are zero, swapped, or if one of them is missing. ---*/
+      const NEMOFaceState meet_u = {10000.0, 1200.0, 1950.0, fixture.Velocity(direction * 1350.0, -150.0)};
+      const NEMOFaceState meet_d = {6000.0, 2050.0, 1250.0, fixture.Velocity(direction * -450.0, -200.0)};
+      CHECK(error(direction, meet_u, meet_d) < 0.48);
     }
   }
 }

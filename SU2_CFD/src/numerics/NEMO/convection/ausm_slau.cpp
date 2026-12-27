@@ -159,6 +159,14 @@ void CUpwAUSM_SLAU_Base_NEMO::ComputeJacobian(su2double** val_Jacobian_i, su2dou
   da_R[nSpecies + nDim + 1] =
       1.0 / (2.0 * Density_j * SoundSpeed_j) * ((1.0 + dPdU_j[nSpecies + nDim]) * dPdU_j[nSpecies + nDim + 1]);
 
+  /*--- Approximation: use the interface soundspeed that defines M_L and M_R, and neglect its derivatives. If the flow is
+   supersonic on both sides, in the same direction, the soundspeed cancels out and the Jacobians are exact. ---*/
+  if (constantSoundSpeed) {
+    SoundSpeed_i = A_F[0];
+    SoundSpeed_j = A_F[1];
+    for (auto iVar = 0ul; iVar < nVar; iVar++) da_L[iVar] = da_R[iVar] = 0.0;
+  }
+
   /*--- Left state Jacobian ---*/
   if (M_F >= 0) {
     /*--- Jacobian contribution: dFc terms ---*/
@@ -498,6 +506,10 @@ CUpwAUSMPLUSUP2_NEMO::CUpwAUSMPLUSUP2_NEMO(unsigned short val_nDim, unsigned sho
   Minf = config->GetMach();
   Kp = 0.25;
   sigma = 1.0;
+
+  /*--- The Jacobians neglect the derivatives of the interface soundspeed, of the pressure diffusion term of the interface
+   Mach number, and of the terms that AUSM+-up2 adds to the splittings and to the pressure flux of AUSM. ---*/
+  constantSoundSpeed = true;
 
   if (Minf < EPS)
     SU2_MPI::Error("AUSM+-Up2 requires a reference Mach number (\"MACH_NUMBER\") greater than 0.", CURRENT_FUNCTION);
