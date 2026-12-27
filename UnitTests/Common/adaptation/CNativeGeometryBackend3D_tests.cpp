@@ -2307,8 +2307,140 @@ TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent spli
     }};
     // Must reject inverted face (never accept via std::abs or missing check!).
     CHECK_FALSE(st_cad->ContainsEntityFace(f_ref.id, inv_pts));
+
+    // 4. Full EncodeReference / DecodeReference (.native_ref) round-trip + Rebind preserving CAD dim=1 binding!
+    // Build a geometrically consistent box translated so vertex 0 lies exactly on STEP curve eid at parameter tm.
+    std::vector<SU2Native3D::Facet> cad_facets = fixture.facets;
+    for (auto& f : cad_facets) {
+      for (unsigned k = 0; k < 3; ++k) {
+        f.v[k].p.x += pm.x;
+        f.v[k].p.y += pm.y;
+        f.v[k].p.z += pm.z;
+      }
+    }
+    auto cad_ref = std::make_shared<SU2Native3D::PlanarReference>(cad_facets);
+    std::map<Id, double> cad_errs;
+    for (const auto& f : cad_facets) cad_errs.emplace(f.id, 1e-12);
+    auto cad_geom = std::make_shared<MappedFacetReference>(cad_ref, cad_errs, 57, SIZE_MAX, false);
+    MobilityPolicy cad_pol;
+    std::string cad_reason;
+    REQUIRE(cad_geom->BuildMobilityPolicy(100, {{0, 2}}, cad_pol, budget, cad_reason));
+    BoundaryPoints pts_cad;
+    std::vector<SurfaceFace> skin_cad;
+    for (const auto& f : cad_facets) {
+      skin_cad.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+      for (auto n : f.v) pts_cad.emplace(n.id, BoundaryPoint{n, cad_geom->Vertex(n.id)});
+    }
+    const Id v_target = cad_facets[0].v[0].id;  // vertex 0 is at pm (distance 0 from STEP curve eid at tm)
+    pts_cad.at(v_target).binding = b_cad1;
+    auto st_cad_base = std::make_shared<BoundaryParameterState>(
+        cad_geom, pts_cad, skin_cad, 2, SIZE_MAX, 0, BoundaryCoverage{}, cad_pol, &budget, 0.05, nullptr, att);
+    auto st_with_cad1 = st_cad_base->WithEntityGeometry(0.05, budget)->WithCADAttachment(att);
+    const ReferenceState ref_state{PlanarReference::WithParameters(cad_ref, st_with_cad1), cad_facets, {"wall"}, 0};
+    const std::string encoded = EncodeReference(ref_state);
+    REQUIRE(encoded.find("SU2_NATIVE_REFERENCE_3D 9\n") == 0);
+    const ReferenceState decoded = DecodeReference(encoded);
+    REQUIRE(decoded.original != nullptr);
+    REQUIRE(decoded.original->Parameters() != nullptr);
+    const auto* bp_restored = decoded.original->Parameters()->Find(v_target);
+    REQUIRE(bp_restored != nullptr);
+    CHECK(IsCADBinding(bp_restored->binding));
+    CHECK(bp_restored->binding.feature == Id(eid));
+    CHECK(bp_restored->binding.version == kCADBindingVersion);
+    CHECK(bp_restored->binding.dimension == 1);
+    CHECK(std::abs(bp_restored->binding.u - tm) <= 1e-12);
+    CHECK(bp_restored->binding.v == 0.0);
+    // Re-attach CAD model after isolated restart and verify subsequent split on restored parameter!
+    auto st_reattached = decoded.original->Parameters()->WithCADAttachment(att);
+    REQUIRE(st_reattached->CADAttachment() != nullptr);
+    Point pm_post{};
+    double tm_post = 0.0, dm_post = 0.0;
+    const double t_restored = st_reattached->Find(v_target)->binding.u;
+    const Point mid_post{0.5 * (p_a.x + pm.x), 0.5 * (p_a.y + pm.y), 0.5 * (p_a.z + pm.z)};
+    REQUIRE(st_reattached->CADAttachment()->model->ProjectOnEdgeInInterval(mid_post, eid, t0, t_restored, pm_post,
+                                                                           tm_post, dm_post));
+    CHECK(tm_post > t0);
+    CHECK(tm_post < t_restored);
+    // Verify Rebind preserves CAD dim=1 binding fields across vertex renumbering.
+    std::map<Id, Id> remap;
+    for (const auto& kv : st_reattached->Records()) remap.emplace(kv.first, kv.first + 5000);
+    auto st_rebound = st_reattached->Rebind(remap);
+    const auto* bp_rebound = st_rebound->Find(v_target + 5000);
+    REQUIRE(bp_rebound != nullptr);
+    CHECK(IsCADBinding(bp_rebound->binding));
+    CHECK(bp_rebound->binding.feature == Id(eid));
+    CHECK(bp_rebound->binding.dimension == 1);
+    CHECK(std::abs(bp_rebound->binding.u - tm) <= 1e-12);
+
+    // 5. Generic non-y=0 affine plane canonicalization check (no y=0 hardcoding in CurveChains cache key).
+    const auto before_st = model->ChainCacheStats();
+    const auto c_pos = model->CurveChains(f0, -1, true, {10.0, 20.0, 30.0}, {0.6, 0.8, 0.0}, 5e-4, false);
+    const auto c_neg = model->CurveChains(f0, -1, true, {10.0, 20.0, 30.0}, {-0.6, -0.8, 0.0}, 5e-4, false);
+    const auto after_st = model->ChainCacheStats();
+    CHECK(c_pos.size() == c_neg.size());
+    CHECK(after_st.hits == before_st.hits + 1);
+
+    // 6. NativeMapped (no-CAD) regression: CADAttachment == nullptr preserves Encode/Decode and ContainsEntityFace.
+    const ReferenceState mapped_state{PlanarReference::WithParameters(fixture.reference, st), fixture.facets,
+                                      {"wall"}, 0};
+    const ReferenceState mapped_dec = DecodeReference(EncodeReference(mapped_state));
+    REQUIRE(mapped_dec.original->Parameters() != nullptr);
+    CHECK(mapped_dec.original->Parameters()->CADAttachment() == nullptr);
+    CHECK(mapped_dec.original->Parameters()->Snapshot() == st->Snapshot());
+    std::array<BoundaryPoint, 3> pos_mapped{{pts.at(f_ref.v[0].id), pts.at(f_ref.v[1].id), pts.at(f_ref.v[2].id)}};
+    std::array<BoundaryPoint, 3> inv_mapped{{pts.at(f_ref.v[0].id), pts.at(f_ref.v[2].id), pts.at(f_ref.v[1].id)}};
+    CHECK(mapped_dec.original->Parameters()->ContainsEntityFace(f_ref.id, pos_mapped));
+    CHECK_FALSE(mapped_dec.original->Parameters()->ContainsEntityFace(f_ref.id, inv_mapped));
   }
 }
+
+#ifdef HAVE_MPI
+TEST_CASE("CAD-8C MPI: 2-rank migration of CAD dim=1 BoundaryPoint and SeamInterval",
+          "[NativeCADBackend3D][CAD8C_MPI]") {
+  int mpi_init = 0;
+  MPI_Initialized(&mpi_init);
+  if (!mpi_init) {
+    SUCCEED("MPI not initialized in serial test run.");
+    return;
+  }
+  int rank = 0, size = 1;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &size);
+  if (size < 2) {
+    SUCCEED("Run with mpirun -np 2 to exercise 2-rank CAD dim=1 migration.");
+    return;
+  }
+  // Rank 0 serializes a CAD dim=1 BoundaryPoint + SeamInterval and transmits to Rank 1 (simulating ownership exchange).
+  struct WireCAD1 {
+    uint64_t node_id;
+    double x, y, z;
+    uint64_t feature;
+    uint32_t version;
+    uint8_t dimension;
+    double u, v;
+    uint64_t iv_edge;
+    double iv_t0, iv_t1;
+    uint8_t iv_is_cad;
+  };
+  WireCAD1 msg{};
+  if (rank == 0) {
+    msg = {4242, 123.45, 0.0, 67.89, 17, kCADBindingVersion, 1, 0.375, 0.0, 17, 0.125, 0.875, 1};
+    MPI_Send(&msg, sizeof(WireCAD1), MPI_BYTE, 1, 801, MPI_COMM_WORLD);
+  } else if (rank == 1) {
+    MPI_Recv(&msg, sizeof(WireCAD1), MPI_BYTE, 0, 801, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+    const SurfaceBinding rx_b{Id(msg.feature), msg.version, msg.dimension, msg.u, msg.v};
+    const SeamInterval rx_iv{Id(msg.iv_edge), msg.iv_t0, msg.iv_t1, msg.iv_is_cad != 0};
+    CHECK(IsCADBinding(rx_b));
+    CHECK(rx_b.feature == Id(17));
+    CHECK(rx_b.dimension == 1);
+    CHECK(rx_b.u == 0.375);
+    CHECK(rx_iv.ContainsInterior(rx_b));
+    const SurfaceBinding wrong_dom{Id(17), 1, 1, 0.375, 0.0};
+    CHECK_FALSE(rx_iv.ContainsInterior(wrong_dom));
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+}
+#endif
 #endif
 
 
