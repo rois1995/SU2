@@ -1831,6 +1831,14 @@ def main():
     axial_stage2D.test_vals = [1.166012, 1.598547, -2.928567, 2.573647, -2.527331, 3.016254, 106370.000000, 106370.000000, 5.726800, 64.384000]
     test_list.append(axial_stage2D)
 
+    # 2D axial stage (inviscid) with multigrid and a ramped rotor speed
+    axial_stage2D_ramp_mg           = TestCase('axial_stage2D_ramp_mg')
+    axial_stage2D_ramp_mg.cfg_dir   = "turbomachinery/axial_stage_2D"
+    axial_stage2D_ramp_mg.cfg_file  = "Axial_stage2D_ramp_MG.cfg"
+    axial_stage2D_ramp_mg.test_iter = 5
+    axial_stage2D_ramp_mg.test_vals = [0.458531, 1.262504, -2.835666, 2.669012, -2.578564, 2.897566, 106410.000000, 106410.000000, 5.778600, 64.171000]
+    test_list.append(axial_stage2D_ramp_mg)
+
     # 2D transonic stator restart
     transonic_stator_restart           = TestCase('transonic_stator_restart')
     transonic_stator_restart.cfg_dir   = "turbomachinery/transonic_stator_2D"
