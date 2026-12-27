@@ -1650,6 +1650,19 @@ def main():
     pass_list.append(naca0012_def_file.run_def(args.tsan, args.asan))
     test_list.append(naca0012_def_file)
 
+    # NACA0012 changed to the airfoil of a file. The answers to the questions of SU2_DEF come from echo.
+    naca0012_def_airfoil           = TestCase('naca0012_def_airfoil')
+    naca0012_def_airfoil.cfg_dir   = "deformation/naca0012"
+    naca0012_def_airfoil.cfg_file  = "def_NACA0012_airfoil.cfg"
+    naca0012_def_airfoil.test_iter = 10
+    naca0012_def_airfoil.test_vals = [0.0] #residual, value to be added
+    naca0012_def_airfoil.command   = TestCase.Command("echo naca0014_selig.dat Selig 1.0 No clockwise |", "SU2_DEF")
+    naca0012_def_airfoil.timeout   = 1600
+    naca0012_def_airfoil.tol       = 1e-8
+
+    pass_list.append(naca0012_def_airfoil.run_def(args.tsan, args.asan))
+    test_list.append(naca0012_def_airfoil)
+
     # RAE2822 (mixed tris + quads)
     rae2822_def            = TestCase('rae2822_def')
     rae2822_def.cfg_dir   = "deformation/rae2822"
