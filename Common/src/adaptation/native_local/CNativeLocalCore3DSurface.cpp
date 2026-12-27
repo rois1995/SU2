@@ -1356,7 +1356,9 @@ Mesh::DistanceChoice Mesh::ChooseDistanceEdge(PhysicalFace face, const SurfaceGe
   const auto edges = FaceEdges(OrientedFace(cells_[face.cell].vertices, face.face));
   const auto feature = std::find_if(edges.begin(), edges.end(), [&](Edge edge) {
     const auto ids = Ids(points_, edge);
-    const auto chord = geometry.Feature(ids) ? chords.at(ids) : std::nullopt;
+    if (!geometry.Feature(ids)) return false;
+    const auto chit = chords.find(ids);
+    const auto chord = (chit != chords.end()) ? chit->second : std::nullopt;
     return chord && *chord > SurfaceChordLimit(ById(edge), face.cell, geometry, limit);
   });
   const bool feature_chord = feature != edges.end();
@@ -1429,10 +1431,14 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
     SurfaceSweepWatch watch(stats, restrict_verts ? "surface_distance_local" : "surface_distance", sweep + 1);
     ++sweep_;
     std::vector<PhysicalFace> faces;
+    size_t total_face_count = 0;
     if (restrict_verts == nullptr) {
       faces = PhysicalFaces();
+      total_face_count = faces.size();
     } else {
-      for (const auto pf : PhysicalFaces()) {
+      const auto all_faces = PhysicalFaces();
+      total_face_count = all_faces.size();
+      for (const auto pf : all_faces) {
         const auto fslots = OrientedFace(cells_[pf.cell].vertices, pf.face);
         if (active_verts.count(fslots[0]) || active_verts.count(fslots[1]) || active_verts.count(fslots[2]))
           faces.push_back(pf);
@@ -1494,7 +1500,7 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
           const auto chosen = ChosenSurfaceEdge(parent, errors).first;
           if (chosen == use.edge) continue;
           const auto path =
-              FollowDistancePath(chosen, parent, geometry, refused, border, errors, floor, faces.size(), true, stats);
+              FollowDistancePath(chosen, parent, geometry, refused, border, errors, floor, total_face_count, true, stats);
           report_path(path.steps);
           if (path.locked) locked = true;
           else terminals.push_back(path.edge);
@@ -1503,7 +1509,10 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
         if (terminals.empty()) {
           mark_direct(ids);
         } else {
-          for (auto terminal : terminals) marks.try_emplace(Ids(points_, terminal));
+          for (auto terminal : terminals) {
+            const auto tid = Ids(points_, terminal);
+            if (edges.count(tid)) marks.try_emplace(tid);
+          }
           feature_waiting.insert(ids);
         }
       }
@@ -1519,7 +1528,7 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
                          [&](const auto& edge) { return errors.count(Ids(points_, edge)); }))
           ++stats.surface.d_centroid_only;
       }
-      const auto choice = ChooseDistanceEdge(parent, geometry, limit, chords, refused, border, errors, faces.size(),
+      const auto choice = ChooseDistanceEdge(parent, geometry, limit, chords, refused, border, errors, total_face_count,
                                              stats);
       const auto ids = Ids(points_, choice.edge);
       if (restrict_verts == nullptr && geometry.HasCAD()) chosen_edge_by_face[face.v] = ids;
@@ -1534,7 +1543,7 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
           row.reason = SurfaceRemaining::NeighborLocked;
         }
       } else if (choice.steps != 0) {
-        marks.try_emplace(ids);
+        if (edges.count(ids)) marks.try_emplace(ids);
         row.reason = SurfaceRemaining::Limit;
         stats.Increment(stats.surface.waits_neighbor);
       } else {
@@ -1549,7 +1558,9 @@ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, siz
     stats.Increment(stats.surface.sweeps_distance);
     std::vector<Candidate> ordered;
     for (const auto& entry : marks) {
-      const auto use = edges.at(entry.first);
+      const auto eit = edges.find(entry.first);
+      if (eit == edges.end()) continue;
+      const auto use = eit->second;
       ordered.push_back({use, entry.first, -Distance(points_, use.edge)});
     }
     std::sort(ordered.begin(), ordered.end());
