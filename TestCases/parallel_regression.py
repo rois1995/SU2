@@ -1643,6 +1643,24 @@ def main():
         ddes_oneram6.unsteady = True
         test_list.append(ddes_oneram6)
 
+    # Rigid translation, non-dimensional solver
+    translating_naca0012           = TestCase('translating_naca0012')
+    translating_naca0012.cfg_dir   = "euler/naca0012"
+    translating_naca0012.cfg_file  = "inv_NACA0012_translating.cfg"
+    translating_naca0012.test_iter = 2
+    translating_naca0012.test_vals = [-4.320744, -3.774887, -0.004291, 0.256392]
+    translating_naca0012.unsteady  = True
+    test_list.append(translating_naca0012)
+
+    # Gust, non-dimensional solver (lift within 0.2 % of sine_gust)
+    sine_gust_nondim           = TestCase('sine_gust_nondim')
+    sine_gust_nondim.cfg_dir   = "gust"
+    sine_gust_nondim.cfg_file  = "inv_gust_NACA0012_nondim.cfg"
+    sine_gust_nondim.test_iter = 5
+    sine_gust_nondim.test_vals = [-4.524416, -3.982672, -0.013408, -0.003916]
+    sine_gust_nondim.unsteady  = True
+    test_list.append(sine_gust_nondim)
+
     # Stochastic BackScatter (SBS) model
     sbs_backward_step = TestCase('sbs_backward_step')
     sbs_backward_step.cfg_dir = "backscatter/backward_step"
