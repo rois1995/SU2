@@ -386,6 +386,19 @@ void CDeformationDriver::DeformLegacy() {
           tie(ConvexityCheck, ConvexityCheck_MaxIter, ConvexityCheck_MaxDepth) =
               config_container[iZone]->GetConvexityCheck();
 
+          /*--- The deformation of these design variables does not depend on DV_VALUE, it cannot be reduced. ---*/
+
+          const auto KindDV = config_container[iZone]->GetDesign_Variable(0);
+          if (ConvexityCheck && geometry_container[iZone][INST_0][MESH_0]->GetnNonconvexElements() > 0 &&
+              (KindDV == SURFACE_FILE || KindDV == NACA_4DIGITS || KindDV == PARABOLIC || KindDV == AIRFOIL)) {
+            if (rank == MASTER_NODE) {
+              cout << "\nWARNING: Non-convex elements present after deformation. CONVEXITY_CHECK cannot reduce the\n"
+                   << "deformation of this type of design variable (DV_KIND), the full deformation is used.\n"
+                   << endl;
+            }
+            ConvexityCheck = false;
+          }
+
           /*--- Recursively change deformations if there are non-convex elements. ---*/
 
           if (ConvexityCheck && geometry_container[iZone][INST_0][MESH_0]->GetnNonconvexElements() > 0) {
@@ -445,8 +458,13 @@ void CDeformationDriver::DeformLegacy() {
 
               for (auto iDV = 0u; iDV < config_container[iZone]->GetnDV(); iDV++) {
                 for (auto iDV_Value = 0u; iDV_Value < config_container[iZone]->GetnDV_Value(iDV); iDV_Value++) {
-                  config_container[iZone]->SetDV_Value(iDV, iDV_Value,
-                                                       InitialDeformation[iDV][iDV_Value] * DeformationFactor);
+                  su2double Value = InitialDeformation[iDV][iDV_Value] * DeformationFactor;
+
+                  /*--- The scale is OPT_RELAX_FACTOR * DV_VALUE, there is no deformation if it is 1 and not 0. ---*/
+                  if (config_container[iZone]->GetDesign_Variable(iDV) == SCALE) {
+                    Value += (1.0 - DeformationFactor) / config_container[iZone]->GetOpt_RelaxFactor();
+                  }
+                  config_container[iZone]->SetDV_Value(iDV, iDV_Value, Value);
                 }
               }
 
