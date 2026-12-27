@@ -315,6 +315,7 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
 
             MaxDiff = SetCartesianCoord(geometry, config, FFDBox[iFFDBox], iFFDBox, false);
 
+            Ratio = 1.0;
             if ((MaxDiff > BoundLimit) && (config->GetKind_SU2() == SU2_COMPONENT::SU2_DEF)) {
               if (rank == MASTER_NODE)
                 cout << "Out-of-bounds, re-adjusting scale factor to safisfy line search limit." << endl;
@@ -330,15 +331,26 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
               /*--- Recompute cartesian coordinates using the new control point location ---*/
 
               MaxDiff = SetCartesianCoord(geometry, config, FFDBox[iFFDBox], iFFDBox, false);
+
+              /*--- The negative scale only takes back part of the deformation of this box,
+               restore the scale for the other boxes. ---*/
+
+              config->SetOpt_RelaxFactor(Current_Scale);
             }
 
-            /*--- Set total deformation values in config ---*/
+            /*--- Set the total deformation values of the design variables of this box. Only a part of the
+             deformation was applied if it was out-of-bounds. ---*/
             if (config->GetKind_SU2() == SU2_COMPONENT::SU2_DEF) {
+              auto IsOfThisBox = [&](unsigned short iDV) {
+                return config->GetFFDTag(iDV) == FFDBox[iFFDBox]->GetTag();
+              };
+
               totaldeformation.resize(config->GetnDV());
               for (iDV = 0; iDV < config->GetnDV(); iDV++) {
                 totaldeformation[iDV].resize(config->GetnDV_Value(iDV));
+                if (!IsOfThisBox(iDV)) continue;
                 for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
-                  totaldeformation[iDV][iDV_Value] = config->GetDV_Value(iDV, iDV_Value);
+                  totaldeformation[iDV][iDV_Value] = Ratio * config->GetDV_Value(iDV, iDV_Value);
                 }
               }
 
@@ -368,10 +380,11 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
 
                 /*--- Lower the deformation magnitude and add this to the total deformation value in config ---*/
                 for (iDV = 0; iDV < config->GetnDV(); iDV++) {
+                  if (!IsOfThisBox(iDV)) continue;
                   for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
-                    auto dv_value = config->GetDV_Value(iDV, iDV_Value);
+                    const su2double dv_value = totaldeformation[iDV][iDV_Value];
                     config->SetDV_Value(iDV, iDV_Value, -dv_value / 2);
-                    totaldeformation[iDV][iDV_Value] -= dv_value / 2;
+                    totaldeformation[iDV][iDV_Value] = dv_value / 2;
                   }
                 }
 
@@ -449,6 +462,7 @@ vector<vector<su2double> > CSurfaceMovement::SetSurface_Deformation(CGeometry* g
                       sign = 1.0;
                     }
                     for (iDV = 0; iDV < config->GetnDV(); iDV++) {
+                      if (!IsOfThisBox(iDV)) continue;
                       for (auto iDV_Value = 0u; iDV_Value < config->GetnDV_Value(iDV); iDV_Value++) {
                         auto dv_value = sign * config->GetDV_Value(iDV, iDV_Value);
                         config->SetDV_Value(iDV, iDV_Value, dv_value / 2.0);
@@ -1782,12 +1796,12 @@ bool CSurfaceMovement::SetFFDCPChange_2D(CGeometry* geometry, CConfig* config, C
 
     } else {
       if (polar) {
-        movement[0] = config->GetDV_Value(iDV, 0);
+        movement[0] = config->GetDV_Value(iDV, 0) * Scale;
         movement[1] = 0.0;
-        movement[2] = config->GetDV_Value(iDV, 1);
+        movement[2] = config->GetDV_Value(iDV, 1) * Scale;
       } else {
-        movement[0] = config->GetDV_Value(iDV, 0);
-        movement[1] = config->GetDV_Value(iDV, 1);
+        movement[0] = config->GetDV_Value(iDV, 0) * Scale;
+        movement[1] = config->GetDV_Value(iDV, 1) * Scale;
         movement[2] = 0.0;
       }
     }
@@ -1915,9 +1929,9 @@ bool CSurfaceMovement::SetFFDCPChange(CGeometry* geometry, CConfig* config, CFre
       movement[2] = config->GetParamDV(iDV, 6) * Ampl;
 
     } else {
-      movement[0] = config->GetDV_Value(iDV, 0);
-      movement[1] = config->GetDV_Value(iDV, 1);
-      movement[2] = config->GetDV_Value(iDV, 2);
+      movement[0] = config->GetDV_Value(iDV, 0) * Scale;
+      movement[1] = config->GetDV_Value(iDV, 1) * Scale;
+      movement[2] = config->GetDV_Value(iDV, 2) * Scale;
     }
 
     index[0] = SU2_TYPE::Int(config->GetParamDV(iDV, 1));
