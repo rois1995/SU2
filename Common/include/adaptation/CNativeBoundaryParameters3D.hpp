@@ -203,6 +203,10 @@ class BoundaryParameterState {
   bool FrozenSeamPoint(Id id) const;
   bool FrozenSeamEdge(Edge edge) const;
   bool MixedSeamFaces(Id first, Id second) const;
+  /*! CAD-7C: Resolve a persistent CAD B-Rep curve interval for a feature/seam edge (all 6 mapped/CAD endpoint pairs). */
+  std::optional<SU2NativeGeometry::SeamInterval> ResolveCADCurveInterval(
+      const BoundaryPoint& bp0, const BoundaryPoint& bp1, Id facet0, Id facet1,
+      Point* out_affine_p = nullptr, Point* out_affine_n = nullptr, bool* out_has_affine = nullptr) const;
   void CheckFrozenSeamPoint(Node staged) const;
   void CheckNewSeamCoordinates(Node staged, const Publication&) const;
   void CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces,

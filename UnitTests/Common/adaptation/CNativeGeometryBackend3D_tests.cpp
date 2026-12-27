@@ -2046,6 +2046,82 @@ TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face
   CHECK(std::abs(c_rev.mesh_to_cad_p99 - c_orig.mesh_to_cad_p99) <= 1e-12);
   CHECK(std::abs(c_shuf.mesh_to_cad_p99 - c_orig.mesh_to_cad_p99) <= 1e-12);
 }
+
+TEST_CASE("CAD-7C: Persistent dim=1 CAD curve interval splits, SeamInterval domain checks, and 5-gen refinement",
+          "[NativeCADBackend3D][CAD7C]") {
+  // 1. SeamInterval domain tag prevents synthetic-ID collisions between mapped and CAD dim=1 bindings.
+  {
+    const SeamInterval cad_iv{Id(7), 0.1, 0.9, /*is_cad=*/true};
+    const SeamInterval map_iv{Id(7), 0.1, 0.9, /*is_cad=*/false};
+    const SurfaceBinding cad_in{Id(7), kCADBindingVersion, 1, 0.5, 0.0};
+    const SurfaceBinding cad_out{Id(7), kCADBindingVersion, 1, 0.95, 0.0};
+    const SurfaceBinding cad_wrong_curve{Id(8), kCADBindingVersion, 1, 0.5, 0.0};
+    const SurfaceBinding map_in{Id(7), 1, 1, 0.5, 0.0};
+    CHECK(cad_iv.ContainsInterior(cad_in));
+    CHECK_FALSE(cad_iv.ContainsInterior(cad_out));
+    CHECK_FALSE(cad_iv.ContainsInterior(cad_wrong_curve));
+    CHECK_FALSE(cad_iv.ContainsInterior(map_in));  // domain mismatch rejected!
+    CHECK(map_iv.ContainsInterior(map_in));
+    CHECK_FALSE(map_iv.ContainsInterior(cad_in));  // domain mismatch rejected!
+    // Reversed interval (first > last) still accepts interior parameters.
+    const SeamInterval rev_iv{Id(7), 0.9, 0.1, /*is_cad=*/true};
+    CHECK(rev_iv.ContainsInterior(cad_in));
+    CHECK_FALSE(rev_iv.ContainsInterior(cad_out));
+  }
+
+  // 2. Live OCCT STEP curve tests (non-uniform NURBS, y=0 wall-symmetry curves, reversed intervals, 5-gen splits).
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT CAD-7C curve checks.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "AUTO");
+  REQUIRE(model != nullptr);
+  REQUIRE(model->NumEdges() >= 4);
+
+  int tested_curves = 0;
+  int tested_y0_curves = 0;
+  for (int eid = 0; eid < static_cast<int>(model->NumEdges()) && tested_curves < 8; ++eid) {
+    const auto [t0_raw, t1_raw] = model->EdgeParamBounds(eid);
+    if (!(t1_raw > t0_raw + 1e-6)) continue;
+    SU2Native3D::Point p0{}, p1{}, tan{};
+    if (!model->EvaluateEdge(eid, t0_raw, p0, tan) || !model->EvaluateEdge(eid, t1_raw, p1, tan)) continue;
+    const double len = std::hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+    if (len < 1e-3) continue;
+
+    // 5-generation repeated midpoint splits along the exact same STEP curve (both forward and reversed order!)
+    double a = t0_raw, b = t1_raw;
+    for (int gen = 0; gen < 5; ++gen) {
+      SU2Native3D::Point pa{}, pb{}, pm{}, t_dummy{};
+      REQUIRE(model->EvaluateEdge(eid, a, pa, t_dummy));
+      REQUIRE(model->EvaluateEdge(eid, b, pb, t_dummy));
+      const SU2Native3D::Point mid{0.5 * (pa.x + pb.x), 0.5 * (pa.y + pb.y), 0.5 * (pa.z + pb.z)};
+      double tm = 0.0, dm = 0.0;
+      const double lo = (gen % 2 == 0) ? a : b;
+      const double hi = (gen % 2 == 0) ? b : a;
+      REQUIRE(model->ProjectOnEdgeInInterval(mid, eid, lo, hi, pm, tm, dm));
+      const SeamInterval iv{Id(eid), lo, hi, /*is_cad=*/true};
+      const SurfaceBinding b_mid{Id(eid), kCADBindingVersion, 1, tm, 0.0};
+      REQUIRE(iv.ContainsInterior(b_mid));
+      SU2Native3D::Point ev{};
+      REQUIRE(model->EvaluateEdge(eid, tm, ev, t_dummy));
+      CHECK(std::hypot(ev.x - pm.x, ev.y - pm.y, ev.z - pm.z) <= 1e-9);
+      // Narrow to first half on even gen, second half on odd gen
+      if (gen % 2 == 0) b = tm; else a = tm;
+    }
+    ++tested_curves;
+    if (std::abs(p0.y) < 1e-3 && std::abs(p1.y) < 1e-3) {
+      ++tested_y0_curves;
+      // Verify curve midpoint stays on the symmetry plane y=0!
+      SU2Native3D::Point pm{}, t_dummy{};
+      REQUIRE(model->EvaluateEdge(eid, 0.5 * (t0_raw + t1_raw), pm, t_dummy));
+      CHECK(std::abs(pm.y) <= 1e-3);
+    }
+  }
+  CHECK(tested_curves >= 4);
+  // Check FaceIncidentEdges returns non-empty for face 0
+  CHECK_FALSE(model->FaceIncidentEdges(0).empty());
+}
 #endif
 
 

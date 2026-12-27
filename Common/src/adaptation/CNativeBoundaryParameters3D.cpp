@@ -801,6 +801,53 @@ bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFace
   }
   return std::hypot(p.x - eval.x, p.y - eval.y, p.z - eval.z) <= tol;
 }
+
+bool AffineFacetPlane(const SU2NativeGeometry::MappedFacetReference& geometry, Id facet, Point& plane_p,
+                      Point& plane_n) {
+  if (!geometry.Reference().Affine().count(facet)) return false;
+  const auto& f = geometry.Reference().Get(facet);
+  const Point a = f.v[0].p, b = f.v[1].p, c = f.v[2].p;
+  const Point e1{b.x - a.x, b.y - a.y, b.z - a.z};
+  const Point e2{c.x - a.x, c.y - a.y, c.z - a.z};
+  const Point cr{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+  const double l = std::hypot(cr.x, cr.y, cr.z);
+  if (!(l > 1e-30) || !std::isfinite(l)) return false;
+  plane_p = a;
+  plane_n = {cr.x / l, cr.y / l, cr.z / l};
+  return true;
+}
+
+double PlaneSignedDist(Point p, Point plane_p, Point plane_n) {
+  return (p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y + (p.z - plane_p.z) * plane_n.z;
+}
+
+// CAD-7C.4: Strict validation of a persistent dim<=1 CAD binding as a feature-trace endpoint.
+// Distinguishes truly affine facets from missing CAD associations and requires exact B-Rep incidence.
+bool CADFeatureEndpointValid(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& geometry,
+                             const std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment>& cad_att,
+                             double geom_tol, Id piece_facet, const BoundaryPoint& bp) {
+  if (!SU2NativeGeometry::IsCADBinding(bp.binding) || bp.binding.dimension > 1) return false;
+  if (!cad_att || !cad_att->model) return false;
+  if (!BindingAdmissible(geometry, cad_att, bp.binding, bp.node.p, /*allow_deferred_cad=*/false, geom_tol))
+    return false;
+  // Truly affine/planar facet (e.g. symmetry plane): verify exact plane membership.
+  Point pp{}, pn{};
+  if (AffineFacetPlane(*geometry, piece_facet, pp, pn)) {
+    const double ptol = std::max(1e-4, geom_tol);
+    return std::abs(PlaneSignedDist(bp.node.p, pp, pn)) <= ptol;
+  }
+  // Non-affine facet MUST have a valid CAD face association (missing association is rejected, never silently accepted).
+  const auto fit = cad_att->facet_to_cad_face.find(piece_facet);
+  if (fit == cad_att->facet_to_cad_face.end() || fit->second < 0) return false;
+  const int cf = fit->second;
+  const auto& model = *cad_att->model;
+  if (bp.binding.dimension == 1) {
+    const auto [ef0, ef1] = model.EdgeFaces(int(bp.binding.feature));
+    return ef0 == cf || ef1 == cf;
+  }
+  const auto vfaces = model.VertexIncidentFaces(int(bp.binding.feature));
+  return std::find(vfaces.begin(), vfaces.end(), cf) != vfaces.end();
+}
 }  // namespace
 
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachment(
@@ -1008,8 +1055,14 @@ void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
     bool equal=false;if(row.second.pieces.size()!=normalized.pieces.size() || !geometry->CompareTraces(row.second,normalized,equal,budget,reason)||!equal)throw std::invalid_argument("Entity feature trace is not canonical.");
     for(unsigned endpoint=0;endpoint<2;++endpoint) {
       const auto& piece=endpoint?row.second.pieces.back():row.second.pieces.front();const auto& parameter=endpoint?piece.last:piece.first;
+      const auto& ep_bp = records.at(row.first[endpoint]).point;
+      if (SU2NativeGeometry::IsCADBinding(ep_bp.binding)) {
+        if (!CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, piece.facet, ep_bp))
+          throw std::invalid_argument("Entity feature trace CAD endpoint fails curve/incidence validation.");
+        continue;
+      }
       ExactBary binding;std::vector<uint64_t> actual,expected;
-      if(!geometry->BindingParameters(piece.facet,records.at(row.first[endpoint]).point.binding,binding,budget,reason)||
+      if(!geometry->BindingParameters(piece.facet,ep_bp.binding,binding,budget,reason)||
          !geometry->ReferencePointKey(piece.facet,binding,actual,budget,reason)||
          !geometry->ReferencePointKey(piece.facet,parameter,expected,budget,reason)||actual!=expected)
         throw std::invalid_argument("Entity feature trace endpoints differ from persistent associations.");
@@ -1500,8 +1553,18 @@ const BoundaryPoint* BoundaryParameterState::Find(Id id)const {const auto p=reco
 bool BoundaryParameterState::FrozenSeamPoint(Id id) const {
   if (!MixedRoleClasses(mobility)) return false;
   const auto* point = Find(id);
-  return point && !SU2NativeGeometry::IsCADBinding(point->binding) &&
-         geometry->FrozenSeamPoint(point->binding, mobility);
+  if (!point) return false;
+  if (!SU2NativeGeometry::IsCADBinding(point->binding))
+    return geometry->FrozenSeamPoint(point->binding, mobility);
+  // CAD-7C.5: A CAD dim<=1 vertex is a frozen seam point iff its incident surface faces span mixed role classes.
+  if (point->binding.dimension > 1) return false;
+  const auto range = FacesOnVertex(id);
+  if (range.first == range.second) return false;
+  const Id first_facet = surface.at(range.first->second).facet;
+  for (auto it = range.first; it != range.second; ++it) {
+    if (MixedSeamFaces(first_facet, surface.at(it->second).facet)) return true;
+  }
+  return false;
 }
 bool BoundaryParameterState::MixedSeamFaces(Id first, Id second) const {
   const auto a = geometry->Reference().Get(first).marker;
@@ -1513,6 +1576,154 @@ bool BoundaryParameterState::FrozenSeamEdge(Edge edge) const {
   if (!MixedRoleClasses(mobility)) return false;
   const auto faces = IncidentFaces(edge);
   return faces[0] && faces[1] && MixedSeamFaces(faces[0]->facet, faces[1]->facet);
+}
+
+std::optional<SU2NativeGeometry::SeamInterval> BoundaryParameterState::ResolveCADCurveInterval(
+    const BoundaryPoint& bp0, const BoundaryPoint& bp1, Id facet0, Id facet1,
+    Point* out_affine_p, Point* out_affine_n, bool* out_has_affine) const {
+  if (out_has_affine) *out_has_affine = false;
+  if (!cad_attachment || !cad_attachment->model) return std::nullopt;
+  const auto& model = *cad_attachment->model;
+
+  Point plane_p{}, plane_n{};
+  const bool aff0 = AffineFacetPlane(*geometry, facet0, plane_p, plane_n);
+  Point plane_p1{}, plane_n1{};
+  const bool aff1 = AffineFacetPlane(*geometry, facet1, plane_p1, plane_n1);
+  if (aff0 && aff1) return std::nullopt;  // pure affine-affine edge (no CAD curve)
+  const bool has_affine = aff0 || aff1;
+  if (!aff0 && aff1) {
+    plane_p = plane_p1;
+    plane_n = plane_n1;
+  }
+  if (out_has_affine) *out_has_affine = has_affine;
+  if (has_affine && out_affine_p) *out_affine_p = plane_p;
+  if (has_affine && out_affine_n) *out_affine_n = plane_n;
+
+  auto cad_face_of = [&](Id facet, bool is_aff) -> int {
+    if (is_aff) return -1;
+    const auto it = cad_attachment->facet_to_cad_face.find(facet);
+    return (it != cad_attachment->facet_to_cad_face.end() && it->second >= 0) ? it->second : -1;
+  };
+  const int cf0 = cad_face_of(facet0, aff0);
+  const int cf1 = cad_face_of(facet1, aff1);
+  if (cf0 < 0 && cf1 < 0) return std::nullopt;
+  if ((!aff0 && cf0 < 0) || (!aff1 && cf1 < 0)) return std::nullopt;
+
+  const double edge_len =
+      std::hypot(bp1.node.p.x - bp0.node.p.x, bp1.node.p.y - bp0.node.p.y, bp1.node.p.z - bp0.node.p.z);
+  if (!(edge_len > 1e-12) || !std::isfinite(edge_len)) return std::nullopt;
+
+  // Local geometric tolerance (never global diagonal!).
+  const double base_tol = (geometry_tolerance > 0.0) ? geometry_tolerance : 0.05;
+  const double local_tol = std::max(1e-4, std::min(base_tol, 0.1 * edge_len));
+  const double plane_tol = std::max(1e-4, 1e-3 * edge_len);
+
+  const bool c0 = SU2NativeGeometry::IsCADBinding(bp0.binding);
+  const bool c1 = SU2NativeGeometry::IsCADBinding(bp1.binding);
+
+  // Gather candidate B-Rep edge IDs across all 6 endpoint combinations (mapped/CAD dim=0/dim=1).
+  std::vector<int> cands;
+  if (c0 && bp0.binding.dimension == 1 && c1 && bp1.binding.dimension == 1) {
+    if (bp0.binding.feature != bp1.binding.feature) return std::nullopt;
+    cands.push_back(int(bp0.binding.feature));
+  } else if (c0 && bp0.binding.dimension == 1) {
+    cands.push_back(int(bp0.binding.feature));
+  } else if (c1 && bp1.binding.dimension == 1) {
+    cands.push_back(int(bp1.binding.feature));
+  } else if (c0 && bp0.binding.dimension == 0 && c1 && bp1.binding.dimension == 0) {
+    const auto e0s = model.VertexIncidentEdges(int(bp0.binding.feature));
+    const auto e1s = model.VertexIncidentEdges(int(bp1.binding.feature));
+    for (int e0 : e0s) {
+      if (std::find(e1s.begin(), e1s.end(), e0) != e1s.end()) cands.push_back(e0);
+    }
+  } else if (c0 && bp0.binding.dimension == 0) {
+    cands = model.VertexIncidentEdges(int(bp0.binding.feature));
+  } else if (c1 && bp1.binding.dimension == 0) {
+    cands = model.VertexIncidentEdges(int(bp1.binding.feature));
+  } else {
+    // Both endpoints mapped (first split of a curve!): collect edges incident to cf0 (and cf1 if present).
+    if (cf0 >= 0 && cf1 >= 0 && cf0 != cf1) {
+      const auto e0s = model.FaceIncidentEdges(cf0);
+      const auto e1s = model.FaceIncidentEdges(cf1);
+      for (int e0 : e0s) {
+        if (std::find(e1s.begin(), e1s.end(), e0) != e1s.end()) cands.push_back(e0);
+      }
+    } else {
+      cands = model.FaceIncidentEdges(cf0 >= 0 ? cf0 : cf1);
+    }
+  }
+  if (cands.empty()) return std::nullopt;
+  std::sort(cands.begin(), cands.end());
+  cands.erase(std::unique(cands.begin(), cands.end()), cands.end());
+
+  const Point mid_p{0.5 * (bp0.node.p.x + bp1.node.p.x), 0.5 * (bp0.node.p.y + bp1.node.p.y),
+                    0.5 * (bp0.node.p.z + bp1.node.p.z)};
+
+  int best_eid = -1;
+  double best_t0 = 0.0, best_t1 = 0.0;
+  double best_score = std::numeric_limits<double>::infinity();
+  double second_score = std::numeric_limits<double>::infinity();
+
+  for (int eid : cands) {
+    // 1. Exact B-Rep face incidence (no loose FacesSmoothAdjacent bypass).
+    const auto [ef0, ef1] = model.EdgeFaces(eid);
+    if (cf0 >= 0 && ef0 != cf0 && ef1 != cf0) continue;
+    if (cf1 >= 0 && ef0 != cf1 && ef1 != cf1) continue;
+
+    // 2. Endpoint parameters and strict local curve distance.
+    double t0 = 0.0, t1 = 0.0;
+    if (c0 && bp0.binding.dimension == 1 && int(bp0.binding.feature) == eid) {
+      t0 = bp0.binding.u;
+    } else {
+      Point ep{};
+      double ed = 1e30;
+      if (!model.ProjectOnSpecificEdgeParam(bp0.node.p, eid, ep, t0, ed) || ed > local_tol) continue;
+    }
+    if (c1 && bp1.binding.dimension == 1 && int(bp1.binding.feature) == eid) {
+      t1 = bp1.binding.u;
+    } else {
+      Point ep{};
+      double ed = 1e30;
+      if (!model.ProjectOnSpecificEdgeParam(bp1.node.p, eid, ep, t1, ed) || ed > local_tol) continue;
+    }
+
+    // 3. Periodic curve unwrapping & non-degenerate oriented interval check.
+    bool periodic = false;
+    double period = 0.0;
+    if (model.EdgePeriodicity(eid, periodic, period) && periodic && period > 0.0) {
+      t1 += std::round((t0 - t1) / period) * period;
+    }
+    if (!std::isfinite(t0) || !std::isfinite(t1) || std::abs(t1 - t0) <= 1e-12) continue;
+
+    // 4. Midpoint evaluation & affine-plane membership check (C = S \cap P).
+    Point p0_ev{}, p1_ev{}, pm_ev{}, tan{};
+    if (!model.EvaluateEdge(eid, t0, p0_ev, tan) || !model.EvaluateEdge(eid, t1, p1_ev, tan) ||
+        !model.EvaluateEdge(eid, 0.5 * (t0 + t1), pm_ev, tan))
+      continue;
+    if (has_affine) {
+      if (std::abs(PlaneSignedDist(p0_ev, plane_p, plane_n)) > plane_tol ||
+          std::abs(PlaneSignedDist(p1_ev, plane_p, plane_n)) > plane_tol ||
+          std::abs(PlaneSignedDist(pm_ev, plane_p, plane_n)) > plane_tol)
+        continue;
+    }
+
+    // 5. Multi-curve disambiguation by distance from parent edge midpoint to curve midpoint.
+    const double score = std::hypot(pm_ev.x - mid_p.x, pm_ev.y - mid_p.y, pm_ev.z - mid_p.z);
+    if (score < best_score) {
+      second_score = best_score;
+      best_score = score;
+      best_eid = eid;
+      best_t0 = t0;
+      best_t1 = t1;
+    } else if (score < second_score) {
+      second_score = score;
+    }
+  }
+  if (best_eid < 0) return std::nullopt;
+  // Reject genuinely ambiguous duplicate curves equidistant from the edge midpoint.
+  if (std::isfinite(second_score) && std::abs(second_score - best_score) <= 1e-6 * std::max(1.0, edge_len))
+    return std::nullopt;
+  return SU2NativeGeometry::SeamInterval{Id(best_eid), best_t0, best_t1, /*is_cad=*/true};
 }
 
 namespace {
@@ -1539,7 +1750,17 @@ template <class Lookup>
 void AddSeamSegment(const State& state, Edge edge, const SeamIncidence& faces, const Lookup& point,
                     std::vector<SeamSegment>& segments) {
   if (!faces[0] || !faces[1] || !state.MixedSeamFaces(faces[0]->facet, faces[1]->facet)) return;
-  auto interval = state.Geometry().FrozenSeamInterval(point(edge[0]).binding, point(edge[1]).binding, state.Mobility());
+  const auto& bp0 = point(edge[0]);
+  const auto& bp1 = point(edge[1]);
+  // CAD-7C.5: Use the canonical CAD B-Rep curve interval whenever active & resolvable (even on mapped-mapped
+  // first splits), so before/after intervals share the exact same domain and edge ID across all split generations.
+  std::optional<SeamInterval> interval;
+  if (state.CADAttachment() && state.CADAttachment()->model) {
+    interval = state.ResolveCADCurveInterval(bp0, bp1, faces[0]->facet, faces[1]->facet);
+  }
+  if (!interval && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+    interval = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
+  }
   if (!interval) RejectFrozenSeam();
   if (interval->first > interval->last) {
     std::swap(interval->first, interval->last);
@@ -1566,8 +1787,8 @@ void AddSeamSegment(const State& state, Edge edge, const SeamIncidence& faces, c
 void VerifySeamSubdivision(std::vector<SeamSegment>& before, std::vector<SeamSegment>& after,
                            std::vector<Id>& inserted) {
   const auto order = [](const SeamSegment& a, const SeamSegment& b) {
-    return std::tie(a.interval.edge, a.interval.first, a.interval.last, a.ends) <
-           std::tie(b.interval.edge, b.interval.first, b.interval.last, b.ends);
+    return std::tie(a.interval.is_cad, a.interval.edge, a.interval.first, a.interval.last, a.ends) <
+           std::tie(b.interval.is_cad, b.interval.edge, b.interval.first, b.interval.last, b.ends);
   };
   std::sort(before.begin(), before.end(), order);
   std::sort(after.begin(), after.end(), order);
@@ -1579,8 +1800,9 @@ void VerifySeamSubdivision(std::vector<SeamSegment>& before, std::vector<SeamSeg
     do {
       if (next == after.size()) RejectFrozenSeam();
       const auto& child = after[next++];
-      if (child.interval.edge != parent.interval.edge || child.interval.first != parameter ||
-          child.ends[0] != node || child.interval.last > parent.interval.last || child.sides != parent.sides)
+      if (child.interval.is_cad != parent.interval.is_cad || child.interval.edge != parent.interval.edge ||
+          child.interval.first != parameter || child.ends[0] != node || child.interval.last > parent.interval.last ||
+          child.sides != parent.sides)
         RejectFrozenSeam();
       parameter = child.interval.last;
       node = child.ends[1];
@@ -1594,6 +1816,15 @@ void VerifySeamSubdivision(std::vector<SeamSegment>& before, std::vector<SeamSeg
 }
 
 void CheckNewSeamPoint(const State& state, const BoundaryPoint& point) {
+  if (SU2NativeGeometry::IsCADBinding(point.binding)) {
+    const auto& cad_att = state.CADAttachment();
+    if (point.binding.dimension != 1 || !cad_att || !cad_att->model) RejectFrozenSeam();
+    Point eval{}, tan{};
+    if (!cad_att->model->EvaluateEdge(int(point.binding.feature), point.binding.u, eval, tan) ||
+        !SameSeamPosition(eval, point.node.p))
+      RejectFrozenSeam();
+    return;
+  }
   if (point.binding.dimension != 1 || !SameSeamPosition(state.Geometry().Realize(point.binding), point.node.p))
     RejectFrozenSeam();
 }
@@ -1607,9 +1838,10 @@ void BoundaryParameterState::CheckNewSeamCoordinates(Node staged, const Publicat
   const auto found = prepared.added.find(staged.id);
   if (found == prepared.added.end()) return;
   const auto& point = found->second.point;
-  if (!SU2NativeGeometry::IsCADBinding(point.binding) &&
-      geometry->FrozenSeamPoint(point.binding, mobility) && !SameSeamPosition(point.node.p, staged.p))
-    RejectFrozenSeam();
+  const bool is_mapped_seam =
+      !SU2NativeGeometry::IsCADBinding(point.binding) && geometry->FrozenSeamPoint(point.binding, mobility);
+  const bool is_cad_seam = SU2NativeGeometry::IsCADBinding(point.binding) && point.binding.dimension <= 1;
+  if ((is_mapped_seam || is_cad_seam) && !SameSeamPosition(point.node.p, staged.p)) RejectFrozenSeam();
 }
 
 void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces,
@@ -1618,7 +1850,10 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   const auto check_points = [&](const auto& initial, const auto& get) {
     for (const auto& row : initial) {
       const auto& old = get(row.second);
-      if (SU2NativeGeometry::IsCADBinding(old.binding) || !geometry->FrozenSeamPoint(old.binding, mobility)) continue;
+      const bool frozen = !SU2NativeGeometry::IsCADBinding(old.binding)
+                              ? geometry->FrozenSeamPoint(old.binding, mobility)
+                              : FrozenSeamPoint(row.first);
+      if (!frozen) continue;
       const auto point = points.find(row.first);
       if (point == points.end() || !Equal(old, point->second)) RejectFrozenSeam();
     }
@@ -1635,16 +1870,27 @@ void BoundaryParameterState::CheckFrozenSeam(const BoundaryPoints& points, const
   for (const auto& row : edge_counts)
     AddSeamSegment(*this, row.first, IncidentFaces(row.first),
                    [&](Id id) -> const BoundaryPoint& { return records.at(id).point; }, before);
-  for (const auto& row : incidence)
+  std::set<Id> after_seam_nodes;
+  for (const auto& row : incidence) {
+    const size_t prev_sz = after.size();
     AddSeamSegment(*this, row.first, row.second, [&](Id id) -> const BoundaryPoint& { return points.at(id); }, after);
+    if (after.size() > prev_sz) {
+      after_seam_nodes.insert(after.back().ends[0]);
+      after_seam_nodes.insert(after.back().ends[1]);
+    }
+  }
   std::vector<Id> inserted;
-  for (const auto& row : points)
-    if (!records.count(row.first) && !SU2NativeGeometry::IsCADBinding(row.second.binding) &&
-        geometry->FrozenSeamPoint(row.second.binding, mobility)) {
+  for (const auto& row : points) {
+    if (records.count(row.first)) continue;
+    const bool is_seam = !SU2NativeGeometry::IsCADBinding(row.second.binding)
+                             ? geometry->FrozenSeamPoint(row.second.binding, mobility)
+                             : (row.second.binding.dimension <= 1 && after_seam_nodes.count(row.first) > 0);
+    if (is_seam) {
       if (row.first != row.second.node.id) RejectFrozenSeam();
       CheckNewSeamPoint(*this, row.second);
       inserted.push_back(row.first);
     }
+  }
   VerifySeamSubdivision(before, after, inserted);
 }
 
@@ -1807,8 +2053,7 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
     for(const auto& edit:edits) {
       const auto& p=edit.point;const auto old=records.find(p.node.id);
       if(edit.revision!=revision || !changed.insert(p.node.id).second)throw std::invalid_argument("Stale/duplicate boundary parameter edit.");
-      if (mixed_classes && old != records.end() && !SU2NativeGeometry::IsCADBinding(old->second.point.binding) &&
-          geometry->FrozenSeamPoint(old->second.point.binding, mobility))
+      if (mixed_classes && old != records.end() && FrozenSeamPoint(old->first))
         RejectFrozenSeam();
       if (mixed_classes && edit.insert && !SU2NativeGeometry::IsCADBinding(p.binding) &&
           geometry->FrozenSeamPoint(p.binding, mobility))
@@ -1864,19 +2109,31 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
           AddSeamSide(after_faces.at(SeamEdge(face.v[k], face.v[(k + 1) % 3])), face);
       }
       std::vector<SeamSegment> before, after;
+      std::set<Id> after_seam_nodes;
       for (auto& row : after_faces) {
         const auto old = IncidentFaces(row.first);
         AddSeamSegment(*this, row.first, old, [&](Id id) -> const BoundaryPoint& { return point(id, false); }, before);
         for (const auto* face : old)
           if (face && !staged.surface_removed.count(FaceKey(face->v))) AddSeamSide(row.second, *face);
+        const size_t prev_sz = after.size();
         AddSeamSegment(*this, row.first, row.second,
                        [&](Id id) -> const BoundaryPoint& { return point(id, true); }, after);
+        if (after.size() > prev_sz) {
+          after_seam_nodes.insert(after.back().ends[0]);
+          after_seam_nodes.insert(after.back().ends[1]);
+        }
       }
       std::vector<Id> inserted;
-      for (const auto& row : staged.added)
-        if (!SU2NativeGeometry::IsCADBinding(row.second.point.binding) &&
-            geometry->FrozenSeamPoint(row.second.point.binding, mobility))
+      for (const auto& row : staged.added) {
+        const auto& bp = row.second.point;
+        const bool is_seam = !SU2NativeGeometry::IsCADBinding(bp.binding)
+                                 ? geometry->FrozenSeamPoint(bp.binding, mobility)
+                                 : (bp.binding.dimension <= 1 && after_seam_nodes.count(row.first) > 0);
+        if (is_seam) {
+          if (SU2NativeGeometry::IsCADBinding(bp.binding)) CheckNewSeamPoint(*this, bp);
           inserted.push_back(row.first);
+        }
+      }
       VerifySeamSubdivision(before, after, inserted);
       if (changed_anchor) throw std::invalid_argument("Retained physical face changes its immutable anchor.");
     }
@@ -1904,8 +2161,14 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
         bool canonical=false;if(row.second.pieces.size()!=trace.pieces.size() || !geometry->CompareTraces(row.second,trace,canonical,budget,reason)||!canonical)
           throw std::invalid_argument("Entity feature publication is not canonical.");
         for(unsigned k=0;k<2;++k){const auto& piece=k?trace.pieces.back():trace.pieces.front();const auto& value=k?piece.last:piece.first;
+          const auto& ep_bp = point(row.first[k], true);
+          if (SU2NativeGeometry::IsCADBinding(ep_bp.binding)) {
+            if (!CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, piece.facet, ep_bp))
+              throw std::invalid_argument("Published CAD curve endpoint fails curve/incidence validation.");
+            continue;
+          }
           ExactBary binding;std::vector<uint64_t> a,b;
-          if(!geometry->BindingParameters(piece.facet,point(row.first[k],true).binding,binding,budget,reason)||
+          if(!geometry->BindingParameters(piece.facet,ep_bp.binding,binding,budget,reason)||
              !geometry->ReferencePointKey(piece.facet,binding,a,budget,reason)||!geometry->ReferencePointKey(piece.facet,value,b,budget,reason)||a!=b)
             throw std::invalid_argument("Published curve endpoints differ from their associations.");}
         const auto prior=coverage.traces.find(row.first);
@@ -2610,14 +2873,29 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
       curve=local!=parameter_view->coverage.traces.end()?&local->second:accepted!=state.Coverage().traces.end()?&accepted->second:nullptr;
       if (MixedRoleClasses(state.Mobility()) && incident.size() == 2 &&
           state.MixedSeamFaces(*incident.begin(), *incident.rbegin())) {
-        seam = state.Geometry().FrozenSeamInterval(find(key[0]).binding, find(key[1]).binding, state.Mobility());
+        const auto& bp0 = find(key[0]);
+        const auto& bp1 = find(key[1]);
+        if (state.CADAttachment() && state.CADAttachment()->model) {
+          seam = state.ResolveCADCurveInterval(bp0, bp1, *incident.begin(), *incident.rbegin());
+        }
+        if (!seam && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+          seam = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
+        }
         if (!seam || !curve) RejectFrozenSeam();
       }
     }
     if(curve) {
-      if (!ProposeFeaturePoint(state.Geometry(), state.Mobility(), {*curve}, find(key[0]).node.p, find(key[1]).node.p,
-                               point, projected, budget, reason, seam ? &*seam : nullptr))
+      if (seam && seam->is_cad && state.CADAttachment() && state.CADAttachment()->model) {
+        Point cp{};
+        double ct = 0.0, cd = 0.0;
+        if (!state.CADAttachment()->model->ProjectOnEdgeInInterval(point.p, int(seam->edge), seam->first, seam->last,
+                                                                   cp, ct, cd))
+          throw std::invalid_argument("CAD curve seam split projection failed.");
+        projected = {{point.id, cp}, {seam->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct, 0.0}};
+      } else if (!ProposeFeaturePoint(state.Geometry(), state.Mobility(), {*curve}, find(key[0]).node.p,
+                                      find(key[1]).node.p, point, projected, budget, reason, seam ? &*seam : nullptr)) {
         throw std::invalid_argument(reason);
+      }
     } else {
       std::vector<const BoundaryPoint*> associations;
       if(edge)associations={&find((*edge)[0]),&find((*edge)[1])};
@@ -2643,8 +2921,23 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
   if(EntityGeometry()) {
     if(!parameter_view->private_view||!parameter_view->reservation)throw std::invalid_argument("Entity movement lacks a private geometry scope.");
     const auto& state=*parameter_view->accepted;auto& budget=*parameter_view->reservation;
-    if (!SU2NativeGeometry::IsCADBinding(previous->binding) &&
-        state.Geometry().FrozenSeamPoint(previous->binding, state.Mobility())) RejectFrozenSeam();
+    if (state.FrozenSeamPoint(old)) RejectFrozenSeam();
+    if (SU2NativeGeometry::IsCADBinding(previous->binding)) {
+      if (previous->binding.dimension == 0)
+        throw std::invalid_argument("Genuine CAD geometry corners cannot move off their prescribed vertex.");
+      if (previous->binding.dimension == 1) {
+        const auto& cad_att = state.CADAttachment();
+        if (!cad_att || !cad_att->model) throw std::invalid_argument("CAD curve movement lacks active CAD model.");
+        Point cp{};
+        double ct = 0.0, cd = 0.0;
+        if (!cad_att->model->ProjectOnSpecificEdgeParam(point.p, int(previous->binding.feature), cp, ct, cd))
+          throw std::invalid_argument("CAD curve movement projection failed.");
+        const BoundaryPoint cad_proj{{point.id, cp},
+                                     {previous->binding.feature, SU2NativeGeometry::kCADBindingVersion, 1, ct, 0.0}};
+        parameter_view->Insert(cad_proj);
+        return cad_proj.node;
+      }
+    }
     const auto dimension=state.Geometry().MobilityDimension(previous->binding,state.Mobility());BoundaryPoint projected;std::string reason;
     if(!dimension)throw std::invalid_argument("Genuine geometry corners cannot move off their prescribed vertex.");
     if(dimension==1) {

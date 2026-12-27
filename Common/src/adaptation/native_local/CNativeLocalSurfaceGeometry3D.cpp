@@ -554,8 +554,52 @@ struct StateSurfaceGeometry::Impl {
   }
 
   bool Propose(const std::array<Node, 2>& ends, const EdgeTrace& trace, Id id, BoundaryPoint& point,
-               std::string& reason, const SU2NativeGeometry::SeamInterval* split = nullptr) {
+               std::string& reason, const SU2NativeGeometry::SeamInterval* split = nullptr,
+               const std::array<SurfaceFace, 2>* parents = nullptr) {
     const auto a = ends[0].p, b = ends[1].p;
+    // CAD-7C.3: When a CAD B-Rep curve applies to this feature/seam edge, project Midpoint(a, b) strictly
+    // inside the oriented B-Rep parameter interval and evaluate the STEP curve directly (persistent dim=1 binding).
+    if (cad && cad->attachment.model) {
+      std::optional<SU2NativeGeometry::SeamInterval> cad_iv;
+      Point plane_p{}, plane_n{};
+      bool has_affine = false;
+      const auto edge = EdgeKey(ends[0].id, ends[1].id);
+      if (parents) {
+        cad_iv = state.ResolveCADCurveInterval(At(edge[0]), At(edge[1]), (*parents)[0].facet, (*parents)[1].facet,
+                                               &plane_p, &plane_n, &has_affine);
+      } else if (split && split->is_cad) {
+        cad_iv = *split;
+      }
+      if (cad_iv && cad_iv->is_cad) {
+        Point cp{};
+        double ct = 0.0, cd = 0.0;
+        const Point mid = Midpoint(a, b);
+        if (cad->attachment.model->ProjectOnEdgeInInterval(mid, int(cad_iv->edge), cad_iv->first, cad_iv->last, cp, ct,
+                                                           cd)) {
+          const SU2NativeGeometry::SurfaceBinding cand_b{cad_iv->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct,
+                                                         0.0};
+          bool plane_ok = true;
+          if (has_affine) {
+            const double elen = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+            const double pdist = std::abs((cp.x - plane_p.x) * plane_n.x + (cp.y - plane_p.y) * plane_n.y +
+                                          (cp.z - plane_p.z) * plane_n.z);
+            plane_ok = (pdist <= std::max(1e-4, 1e-3 * elen));
+          }
+          if (plane_ok && cad_iv->ContainsInterior(cand_b)) {
+            point = BoundaryPoint{{id, cp}, cand_b};
+            reason.clear();
+            return true;
+          }
+        }
+        // If this edge is a CAD frozen seam (split->is_cad) or has a CAD endpoint, do NOT silently fall back
+        // to the coarse initial mesh polyline!
+        if ((split && split->is_cad) || SU2NativeGeometry::IsCADBinding(At(edge[0]).binding) ||
+            SU2NativeGeometry::IsCADBinding(At(edge[1]).binding)) {
+          reason = "CAD B-Rep curve split projection failed or left prescribed interval/plane.";
+          return false;
+        }
+      }
+    }
     bool accepted = false;
     try {
       accepted = SU2NativeGeometry::ProposeFeaturePoint(state.Geometry(), state.Mobility(), {trace}, a, b,
@@ -571,7 +615,7 @@ struct StateSurfaceGeometry::Impl {
                                   Id id, const EdgeTrace& trace, const SU2NativeGeometry::SeamInterval* split) {
     BoundaryPoint middle;
     std::string reason;
-    if (!Propose(ends, trace, id, middle, reason, split)) return Refused(SurfaceRefusal::Feature, reason);
+    if (!Propose(ends, trace, id, middle, reason, split, &parents)) return Refused(SurfaceRefusal::Feature, reason);
     if (Duplicate(middle)) return Refused(SurfaceRefusal::Duplicate);
 
     const auto edge = EdgeKey(ends[0].id, ends[1].id);
@@ -593,8 +637,16 @@ struct StateSurfaceGeometry::Impl {
     const std::vector<SurfaceFace> faces(children.begin(), children.end());
     std::map<SurfaceEdge, EdgeTrace> traces;
     bool accepted = false;
+    const bool any_cad = SU2NativeGeometry::IsCADBinding(middle.binding) ||
+                         SU2NativeGeometry::IsCADBinding(At(edge[0]).binding) ||
+                         SU2NativeGeometry::IsCADBinding(At(edge[1]).binding);
     try {
-      accepted = SU2NativeGeometry::RebuildFeatureTraces(old, faces, points, *original, traces, budget, reason);
+      if (any_cad) {
+        accepted = SU2NativeGeometry::SplitCADFeatureTrace(state.Geometry(), state.Mobility(), trace, edge, id,
+                                                           middle.node.p, traces, budget, reason);
+      } else {
+        accepted = SU2NativeGeometry::RebuildFeatureTraces(old, faces, points, *original, traces, budget, reason);
+      }
     } catch (const std::exception& e) {
       reason = e.what();
     }
@@ -890,6 +942,8 @@ struct StateSurfaceGeometry::Impl {
   AtlasBudget budget;
   size_t caller_bytes;
   BoundaryPoints created;
+  std::set<Id> created_frozen_seam_points;
+  std::set<SurfaceEdge> created_frozen_seam_edges;
   std::set<Id> removed;
   BoundaryCoverage overlay;
   std::set<SurfaceEdge> erased;
@@ -1058,11 +1112,21 @@ std::optional<double> StateSurfaceGeometry::Chord(const std::array<Node, 2>& end
   Scope timing(Operation::GeometryBound);
   impl_->BeginQuery();
   const QueryPeak query_peak(impl_->budget);
-  const auto* trace = impl_->Trace(EdgeKey(ends[0].id, ends[1].id));
+  const auto edge = EdgeKey(ends[0].id, ends[1].id);
+  const auto* trace = impl_->Trace(edge);
   if (!trace) return std::nullopt;
+  std::array<SurfaceFace, 2> parents{};
+  const std::array<SurfaceFace, 2>* parents_ptr = nullptr;
+  if (impl_->cad) {
+    const auto inc = impl_->state.IncidentFaces(edge);
+    if (inc[0] && inc[1]) {
+      parents = {*inc[0], *inc[1]};
+      parents_ptr = &parents;
+    }
+  }
   BoundaryPoint middle;
   std::string reason;
-  if (!impl_->Propose(ends, *trace, 0, middle, reason)) return std::nullopt;
+  if (!impl_->Propose(ends, *trace, 0, middle, reason, nullptr, parents_ptr)) return std::nullopt;
   return WalkDistance(Midpoint(ends[0].p, ends[1].p), middle.node.p);
 }
 
@@ -1076,10 +1140,15 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   const auto& state = impl_->state;
   std::optional<SU2NativeGeometry::SeamInterval> split;
   if (SU2NativeGeometry::MixedRoleClasses(state.Mobility()) && state.MixedSeamFaces(parents[0].facet, parents[1].facet)) {
-    const auto& b0 = impl_->At(edge[0]).binding;
-    const auto& b1 = impl_->At(edge[1]).binding;
-    if (!SU2NativeGeometry::IsCADBinding(b0) && !SU2NativeGeometry::IsCADBinding(b1))
-      split = state.Geometry().FrozenSeamInterval(b0, b1, state.Mobility());
+    const auto& bp0 = impl_->At(edge[0]);
+    const auto& bp1 = impl_->At(edge[1]);
+    // CAD-7C.5: Resolve canonical CAD curve interval first (works for all 6 mapped/CAD endpoint combinations!).
+    if (impl_->cad && impl_->cad->attachment.model) {
+      split = state.ResolveCADCurveInterval(bp0, bp1, parents[0].facet, parents[1].facet);
+    }
+    if (!split && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+      split = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
+    }
     const auto has_edge = [&](const SurfaceFace& face) {
       return std::find(face.v.begin(), face.v.end(), edge[0]) != face.v.end() &&
              std::find(face.v.begin(), face.v.end(), edge[1]) != face.v.end();
@@ -1101,17 +1170,20 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
 
 bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
   const auto& state = impl_->state;
+  if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
+  if (impl_->created_frozen_seam_points.count(id)) return true;
   const auto& b = impl_->At(id).binding;
-  return !SU2NativeGeometry::IsCADBinding(b) && SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
-         state.Geometry().FrozenSeamPoint(b, state.Mobility());
+  if (!SU2NativeGeometry::IsCADBinding(b)) return state.Geometry().FrozenSeamPoint(b, state.Mobility());
+  return state.FrozenSeamPoint(id);
 }
 
 bool StateSurfaceGeometry::FrozenSeamEdge(const SurfaceEdge& edge) const {
   const auto& state = impl_->state;
+  if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
+  if (impl_->created_frozen_seam_edges.count(edge) || state.FrozenSeamEdge(edge)) return true;
   const auto& b0 = impl_->At(edge[0]).binding;
   const auto& b1 = impl_->At(edge[1]).binding;
   return !SU2NativeGeometry::IsCADBinding(b0) && !SU2NativeGeometry::IsCADBinding(b1) &&
-         SU2NativeGeometry::MixedRoleClasses(state.Mobility()) &&
          state.Geometry().FrozenSeamEdge(b0, b1, state.Mobility());
 }
 
@@ -1139,6 +1211,11 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
   if (!placement.Accepted() || geometry.removed.count(id) || geometry.Duplicate(placement.point) ||
       !geometry.created.emplace(id, placement.point).second)
     throw std::invalid_argument("Native local surface attempted a duplicate or refused publication.");
+  if (placement.parent && FrozenSeamEdge(*placement.parent)) {
+    geometry.created_frozen_seam_points.insert(id);
+    geometry.created_frozen_seam_edges.insert(EdgeKey((*placement.parent)[0], id));
+    geometry.created_frozen_seam_edges.insert(EdgeKey((*placement.parent)[1], id));
+  }
   if (trial) geometry.Patching().journal.push_back(step);  // capacity reserved by ReserveTrial: no reallocation
   geometry.AddKeys(placement.point);
   ++geometry.local_splits;

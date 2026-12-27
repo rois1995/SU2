@@ -45,6 +45,10 @@ bool NormalizeFeatureTrace(const MappedFacetReference&,const MobilityPolicy&,Edg
 bool RebuildFeatureTraces(const SU2Native3D::Patch&,const std::vector<SU2Native3D::SurfaceFace>&,
     const SU2Native3D::BoundaryPoints&,const SU2Native3D::PlanarReference&,
     std::map<SU2Native3D::Edge,EdgeTrace>&,AtlasBudget&,std::string&);
+/*! CAD-7C: Split a canonical parent feature trace into two exact child traces at a CAD dim=1 midpoint. */
+bool SplitCADFeatureTrace(const MappedFacetReference&,const MobilityPolicy&,const EdgeTrace&,
+                          SU2Native3D::Edge parent_edge,SU2Native3D::Id mid_id,SU2Native3D::Point mid_p,
+                          std::map<SU2Native3D::Edge,EdgeTrace>&,AtlasBudget&,std::string&);
 /*! Replace obsolete smooth-edge contracts and all affected face covers from fixed geometry.
  * Genuine feature arcs remain authoritative; refusal leaves output unchanged. */
 bool RebuildWorkingSurface(const SU2Native3D::BoundaryParameterState&,BoundaryCoverage&,AtlasBudget&,std::string&);

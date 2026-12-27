@@ -159,13 +159,14 @@ inline constexpr char FrozenSeamChanged[] = "Native 3D adaptation changed a froz
 inline thread_local size_t* frozen_seam_refusals = nullptr;
 inline thread_local size_t* accepted_seam_splits = nullptr;
 
-/*! Ordered in the caller's endpoint order along one immutable reference edge. */
+/*! Ordered in the caller's endpoint order along one immutable reference edge (or CAD B-Rep curve when is_cad). */
 struct SeamInterval {
   Id edge;
   double first, last;
+  bool is_cad = false;
 
   bool ContainsInterior(const SurfaceBinding& binding) const {
-    return binding.dimension == 1 && binding.feature == edge &&
+    return (IsCADBinding(binding) == is_cad) && binding.dimension == 1 && binding.feature == edge &&
            std::min(first, last) < binding.u && binding.u < std::max(first, last);
   }
 };

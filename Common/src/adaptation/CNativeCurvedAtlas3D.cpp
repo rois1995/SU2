@@ -782,6 +782,101 @@ bool RebuildFeatureTraces(const SU2Native3D::Patch& old,const std::vector<SU2Nat
     result=std::move(output);reason.clear();return true;
   }catch(const std::exception& e){reason=e.what();return false;}
 }
+
+bool SplitCADFeatureTrace(const MappedFacetReference& geometry, const MobilityPolicy& policy,
+                          const EdgeTrace& parent_trace, SU2Native3D::Edge parent_edge, SU2Native3D::Id mid_id,
+                          SU2Native3D::Point mid_p, std::map<SU2Native3D::Edge, EdgeTrace>& result,
+                          AtlasBudget& budget, std::string& reason) {
+  try {
+    if (parent_trace.pieces.empty() || parent_edge[0] >= parent_edge[1])
+      throw std::invalid_argument("Invalid parent feature trace for CAD curve split.");
+    FeatureArithmeticScope scope(budget);
+    scope.Add(parent_trace);
+    scope.Activate(true);
+    Ops op(budget, [&] { return TraceBytes(parent_trace); });
+
+    auto ratio_to_double = [](const ExactRatio& r) -> double {
+      if (r.numerator.empty() || r.denominator.empty()) return 0.0;
+      long double num = 0.0L, den = 0.0L;
+      for (size_t i = r.numerator.size(); i-- > 0;) num = num * 18446744073709551616.0L + r.numerator[i];
+      for (size_t i = r.denominator.size(); i-- > 0;) den = den * 18446744073709551616.0L + r.denominator[i];
+      if (!(den > 0.0L)) return 0.0;
+      return double(r.negative ? -(num / den) : (num / den));
+    };
+    auto eval_bary = [&](Id facet, const ExactBary& b) -> Point {
+      const auto& f = geometry.Reference().Get(facet);
+      const double u = ratio_to_double(b.u);
+      const double v = ratio_to_double(b.v);
+      const double w = 1.0 - u - v;
+      return {w * f.v[0].p.x + u * f.v[1].p.x + v * f.v[2].p.x,
+              w * f.v[0].p.y + u * f.v[1].p.y + v * f.v[2].p.y,
+              w * f.v[0].p.z + u * f.v[1].p.z + v * f.v[2].p.z};
+    };
+
+    size_t best_k = 0;
+    double best_d2 = std::numeric_limits<double>::infinity();
+    double best_alpha = 0.5;
+    for (size_t k = 0; k < parent_trace.pieces.size(); ++k) {
+      const auto& pc = parent_trace.pieces[k];
+      const Point q0 = eval_bary(pc.facet, pc.first);
+      const Point q1 = eval_bary(pc.facet, pc.last);
+      const double dx = q1.x - q0.x, dy = q1.y - q0.y, dz = q1.z - q0.z;
+      const double l2 = dx * dx + dy * dy + dz * dz;
+      double alpha = 0.5;
+      if (l2 > 1e-24) {
+        alpha = ((mid_p.x - q0.x) * dx + (mid_p.y - q0.y) * dy + (mid_p.z - q0.z) * dz) / l2;
+      }
+      alpha = std::clamp(alpha, 0.0, 1.0);
+      const double px = q0.x + alpha * dx - mid_p.x;
+      const double py = q0.y + alpha * dy - mid_p.y;
+      const double pz = q0.z + alpha * dz - mid_p.z;
+      const double d2 = px * px + py * py + pz * pz;
+      if (d2 < best_d2) {
+        best_d2 = d2;
+        best_k = k;
+        best_alpha = alpha;
+      }
+    }
+
+    const uint32_t qnum = static_cast<uint32_t>(std::clamp<long long>(std::llround(best_alpha * 256.0), 16, 240));
+    const ExactRatio t_rat{false, {qnum}, {256u}};
+    const auto& split_pc = parent_trace.pieces[best_k];
+    const ExactBary mid_bary = op.Lerp(split_pc.first, split_pc.last, t_rat);
+
+    EdgeTrace left, right;
+    for (size_t k = 0; k < best_k; ++k) left.pieces.push_back(parent_trace.pieces[k]);
+    auto left_pc = split_pc;
+    left_pc.last = mid_bary;
+    left.pieces.push_back(std::move(left_pc));
+    auto right_pc = split_pc;
+    right_pc.first = mid_bary;
+    right.pieces.push_back(std::move(right_pc));
+    for (size_t k = best_k + 1; k < parent_trace.pieces.size(); ++k) right.pieces.push_back(parent_trace.pieces[k]);
+
+    auto reverse_trace = [](EdgeTrace& tr) {
+      std::reverse(tr.pieces.begin(), tr.pieces.end());
+      for (auto& pc : tr.pieces) std::swap(pc.first, pc.last);
+    };
+    if (parent_edge[0] > mid_id) reverse_trace(left);
+    if (mid_id > parent_edge[1]) reverse_trace(right);
+
+    std::optional<Id> c0, c1;
+    if (!NormalizeFeatureTrace(geometry, policy, left, c0, budget, reason) || !c0)
+      throw std::invalid_argument("Left CAD child feature trace failed canonicalization: " + reason);
+    if (!NormalizeFeatureTrace(geometry, policy, right, c1, budget, reason) || !c1)
+      throw std::invalid_argument("Right CAD child feature trace failed canonicalization: " + reason);
+
+    result.clear();
+    result.emplace(Sorted(parent_edge[0], mid_id), std::move(left));
+    result.emplace(Sorted(mid_id, parent_edge[1]), std::move(right));
+    reason.clear();
+    return true;
+  } catch (const std::exception& e) {
+    reason = e.what();
+    return false;
+  }
+}
+
 bool RebuildWorkingSurface(const SU2Native3D::BoundaryParameterState& state,BoundaryCoverage& result,
                            AtlasBudget& budget,std::string& reason) {
   using namespace SU2Native3D;

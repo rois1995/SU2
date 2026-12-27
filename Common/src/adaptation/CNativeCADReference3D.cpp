@@ -153,6 +153,12 @@ std::pair<int, int> CADModel3D::EdgeVertices(int) const { return {-1, -1}; }
 std::pair<double, double> CADModel3D::EdgeParamBounds(int) const { return {0.0, 0.0}; }
 std::vector<int> CADModel3D::VertexIncidentEdges(int) const { return {}; }
 std::vector<int> CADModel3D::VertexIncidentFaces(int) const { return {}; }
+std::vector<int> CADModel3D::FaceIncidentEdges(int) const { return {}; }
+bool CADModel3D::EdgePeriodicity(int, bool& periodic, double& period) const {
+  periodic = false;
+  period = 0.0;
+  return false;
+}
 bool CADModel3D::EvaluateVertex(int, Point&) const { return false; }
 bool CADModel3D::EvaluateEdge(int, double, Point&, Point&) const { return false; }
 CADProjection CADModel3D::EvaluateFace(int, double, double, bool, bool) const { return {}; }
@@ -172,6 +178,7 @@ int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return 
 int CADModel3D::ProjectToAnyEdgeParam(Point, double, Point&, double&, double&, bool) const { return -1; }
 bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { return false; }
 bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
+bool CADModel3D::ProjectOnEdgeInInterval(Point, int, double, double, Point&, double&, double&) const { return false; }
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>&,
                                                      const std::vector<double>&, double, double,
                                                      const std::set<int>*, const std::map<int, double>*
@@ -687,6 +694,36 @@ std::vector<int> CADModel3D::VertexIncidentFaces(int vertex_id) const {
   return impl_->vertices[size_t(vertex_id)].incident_faces;
 }
 
+std::vector<int> CADModel3D::FaceIncidentEdges(int face_id) const {
+  std::vector<int> out;
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return out;
+  for (size_t eid = 0; eid < impl_->edges.size(); ++eid) {
+    const auto& e = impl_->edges[eid];
+    if (e.face0 == face_id || e.face1 == face_id) out.push_back(int(eid));
+  }
+  return out;
+}
+
+bool CADModel3D::EdgePeriodicity(int edge_id, bool& periodic, double& period) const {
+  periodic = false;
+  period = 0.0;
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
+  const auto& rec = impl_->edges[size_t(edge_id)];
+  if (rec.curve.IsNull()) return false;
+  try {
+    if (rec.curve->IsPeriodic()) {
+      const double p = rec.curve->Period();
+      if (p > 0.0 && std::isfinite(p)) {
+        periodic = true;
+        period = p;
+      }
+    }
+    return true;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+}
+
 bool CADModel3D::EvaluateVertex(int vertex_id, Point& point) const {
   if (vertex_id < 0 || size_t(vertex_id) >= impl_->vertices.size()) return false;
   point = impl_->vertices[size_t(vertex_id)].p;
@@ -1190,6 +1227,109 @@ bool CADModel3D::ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& pro
 bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const {
   double t = 0.0;
   return ProjectOnSpecificEdgeParam(query, edge_id, projected, t, dist);
+}
+
+bool CADModel3D::ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,
+                                         double& dist) const {
+  if (edge_id < 0 || size_t(edge_id) >= impl_->edges.size()) return false;
+  if (!std::isfinite(t0) || !std::isfinite(t1)) return false;
+  const double lo = std::min(t0, t1);
+  const double hi = std::max(t0, t1);
+  const double span = hi - lo;
+  if (!(span > 1e-12)) return false;
+  const auto& rec = impl_->edges[size_t(edge_id)];
+  if (rec.curve.IsNull()) return false;
+  const double eps = 1e-4 * span;
+  const double a_in = lo + eps;
+  const double b_in = hi - eps;
+  if (!(a_in < b_in)) return false;
+
+  // 1. Constrained OCCT projection on [a_in, b_in] (respects non-uniform NURBS parameterizations).
+  double best_t = 0.0;
+  Point best_p{};
+  double best_d = std::numeric_limits<double>::infinity();
+  try {
+    GeomAPI_ProjectPointOnCurve proj(gp_Pnt(query.x, query.y, query.z), rec.curve, a_in, b_in);
+    if (proj.NbPoints() > 0) {
+      const double ct = proj.LowerDistanceParameter();
+      if (ct > lo && ct < hi) {
+        const gp_Pnt p = proj.NearestPoint();
+        const Point cand{p.X(), p.Y(), p.Z()};
+        const double cd = Norm(Sub(query, cand));
+        if (std::isfinite(cd) && cd < best_d) {
+          best_d = cd;
+          best_t = ct;
+          best_p = cand;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    // Fall through to deterministic bracketed search strictly inside (lo, hi).
+  }
+
+  // 2. Deterministic golden-section refinement strictly inside [a_in, b_in] when OCCT did not return an interior hit.
+  if (!std::isfinite(best_d)) {
+    auto eval_d = [&](double tv, Point& pv) -> double {
+      Point tan{};
+      if (!EvaluateEdge(edge_id, tv, pv, tan)) return std::numeric_limits<double>::infinity();
+      return Norm(Sub(query, pv));
+    };
+    // Coarse 8-sample bracket to avoid local minima on curved/non-uniform spans.
+    double best_s = 0.5 * (a_in + b_in);
+    Point sp{};
+    double best_sd = eval_d(best_s, sp);
+    for (int k = 1; k < 8; ++k) {
+      const double tv = a_in + (b_in - a_in) * (double(k) / 8.0);
+      Point cp{};
+      const double cd = eval_d(tv, cp);
+      if (cd < best_sd) {
+        best_sd = cd;
+        best_s = tv;
+        sp = cp;
+      }
+    }
+    const double h = (b_in - a_in) / 8.0;
+    double gl = std::max(a_in, best_s - h);
+    double gr = std::min(b_in, best_s + h);
+    constexpr double kInvPhi = 0.6180339887498949;
+    double c1 = gr - kInvPhi * (gr - gl);
+    double c2 = gl + kInvPhi * (gr - gl);
+    Point p1{}, p2{};
+    double d1 = eval_d(c1, p1), d2 = eval_d(c2, p2);
+    for (int it = 0; it < 28; ++it) {
+      if (d1 < d2) {
+        gr = c2;
+        c2 = c1;
+        d2 = d1;
+        p2 = p1;
+        c1 = gr - kInvPhi * (gr - gl);
+        d1 = eval_d(c1, p1);
+      } else {
+        gl = c1;
+        c1 = c2;
+        d1 = d2;
+        p1 = p2;
+        c2 = gl + kInvPhi * (gr - gl);
+        d2 = eval_d(c2, p2);
+      }
+    }
+    if (d1 <= d2 && std::isfinite(d1)) {
+      best_t = c1;
+      best_p = p1;
+      best_d = d1;
+    } else if (std::isfinite(d2)) {
+      best_t = c2;
+      best_p = p2;
+      best_d = d2;
+    }
+  }
+  if (!std::isfinite(best_d) || !(best_t > lo && best_t < hi)) return false;
+  Point tan{};
+  if (!EvaluateEdge(edge_id, best_t, best_p, tan)) return false;
+  projected = best_p;
+  t = best_t;
+  dist = Norm(Sub(query, best_p));
+  return std::isfinite(dist);
 }
 
 int CADModel3D::ProjectToAnyEdgeParam(Point query, double max_dist, Point& projected, double& t, double& dist,

@@ -185,6 +185,8 @@ class CADModel3D {
   std::pair<double, double> EdgeParamBounds(int edge_id) const;
   std::vector<int> VertexIncidentEdges(int vertex_id) const;
   std::vector<int> VertexIncidentFaces(int vertex_id) const;
+  std::vector<int> FaceIncidentEdges(int face_id) const;
+  bool EdgePeriodicity(int edge_id, bool& periodic, double& period) const;
 
   /*! Direct OCCT parametric evaluation (no projection search). */
   bool EvaluateVertex(int vertex_id, Point& point) const;
@@ -221,6 +223,9 @@ class CADModel3D {
   /*! Project query onto a specific CAD B-Rep edge index in [0, NumEdges()). */
   bool ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const;
   bool ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t, double& dist) const;
+  /*! CAD-7C: Project query onto a specific CAD B-Rep edge constrained to open parameter interval (t0, t1). */
+  bool ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,
+                               double& dist) const;
 
   /*! CAD-3E / P0.3 / P0.4: Bidirectional Hausdorff certification (M -> S over whole triangles + S -> M via
    *  adaptive error-bounded UV sampling). Collectives run strictly on the supplied MPI communicator. */
