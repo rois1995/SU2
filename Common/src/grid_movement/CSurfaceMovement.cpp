@@ -3989,7 +3989,7 @@ void CSurfaceMovement::SetAirfoil(CGeometry* boundary, CConfig* config) {
 
   cout << "Enter the name of file with the airfoil information: ";
   ierr = scanf("%255s", AirfoilFile);
-  if (ierr == 0) {
+  if (ierr != 1) {
     SU2_MPI::Error("No input read!!", CURRENT_FUNCTION);
   }
   airfoil_file.open(AirfoilFile, ios::in);
@@ -3998,25 +3998,25 @@ void CSurfaceMovement::SetAirfoil(CGeometry* boundary, CConfig* config) {
   }
   cout << "Enter the format of the airfoil (Selig or Lednicer): ";
   ierr = scanf("%14s", AirfoilFormat);
-  if (ierr == 0) {
+  if (ierr != 1) {
     SU2_MPI::Error("No input read!!", CURRENT_FUNCTION);
   }
 
   cout << "Thickness scaling (1.0 means no scaling)?: ";
   ierr = scanf("%lf", &AirfoilScale);
-  if (ierr == 0) {
+  if (ierr != 1) {
     SU2_MPI::Error("No input read!!", CURRENT_FUNCTION);
   }
 
   cout << "Close the airfoil (Yes or No)?: ";
   ierr = scanf("%14s", AirfoilClose);
-  if (ierr == 0) {
+  if (ierr != 1) {
     SU2_MPI::Error("No input read!!", CURRENT_FUNCTION);
   }
 
   cout << "Surface mesh orientation (clockwise, or anticlockwise): ";
   ierr = scanf("%14s", MeshOrientation);
-  if (ierr == 0) {
+  if (ierr != 1) {
     SU2_MPI::Error("No input read!!", CURRENT_FUNCTION);
   }
 
