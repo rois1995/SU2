@@ -1655,7 +1655,7 @@ def main():
     naca0012_def_airfoil.cfg_dir   = "deformation/naca0012"
     naca0012_def_airfoil.cfg_file  = "def_NACA0012_airfoil.cfg"
     naca0012_def_airfoil.test_iter = 10
-    naca0012_def_airfoil.test_vals = [0.0] #residual, value to be added
+    naca0012_def_airfoil.test_vals = [0.0120871] #residual
     naca0012_def_airfoil.command   = TestCase.Command("echo naca0014_selig.dat Selig 1.0 No clockwise |", "SU2_DEF")
     naca0012_def_airfoil.timeout   = 1600
     naca0012_def_airfoil.tol       = 1e-8
