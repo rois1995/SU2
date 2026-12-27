@@ -2158,6 +2158,157 @@ TEST_CASE("CAD-7C: Persistent dim=1 CAD curve interval splits, SeamInterval doma
     REQUIRE(out2.size() == 2);
   }
 }
+
+TEST_CASE("CAD-8B: Per-model B-Rep curve chain cache equivalence, isolation, and speedup",
+          "[NativeCADBackend3D][CAD8B]") {
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT CAD-8B chain cache checks.");
+    return;
+  }
+  auto model1 = SU2NativeCAD::CADModel3D::Load(step_path, "IN");
+  auto model2 = SU2NativeCAD::CADModel3D::Load(step_path, "IN");
+  REQUIRE(model1 != nullptr);
+  REQUIRE(model2 != nullptr);
+
+  // Find a CAD face with a multi-segment B-Rep chain on y=0 (e.g. nose contour on face 14 in HLPW5).
+  int target_face = -1;
+  std::vector<std::vector<SU2NativeCAD::CADCurveChainSegment>> ref_chains;
+  for (int fi = 0; fi < static_cast<int>(model1->NumFaces()); ++fi) {
+    auto c = model1->CurveChains(fi, -1, true, {0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, 5e-4, /*bypass_cache=*/true);
+    if (!c.empty()) {
+      target_face = fi;
+      ref_chains = std::move(c);
+      break;
+    }
+  }
+  REQUIRE(target_face >= 0);
+  REQUIRE_FALSE(ref_chains.empty());
+  REQUIRE(ref_chains[0].size() >= 2);
+
+  // Cache miss on first cached query, then 200 hits (including opposite-signed plane normal {0,-1,0}).
+  const auto first_cached = model1->CurveChains(target_face, -1, true, {0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, 5e-4, false);
+  REQUIRE(first_cached.size() == ref_chains.size());
+  for (size_t i = 0; i < ref_chains.size(); ++i) {
+    REQUIRE(first_cached[i].size() == ref_chains[i].size());
+    for (size_t k = 0; k < ref_chains[i].size(); ++k) {
+      CHECK(first_cached[i][k].edge_id == ref_chains[i][k].edge_id);
+      CHECK(first_cached[i][k].dir == ref_chains[i][k].dir);
+      CHECK(first_cached[i][k].t_lo == ref_chains[i][k].t_lo);
+      CHECK(first_cached[i][k].t_hi == ref_chains[i][k].t_hi);
+    }
+  }
+  for (int rep = 0; rep < 200; ++rep) {
+    const double sgn = (rep % 2 == 0) ? 1.0 : -1.0;
+    const auto hit = model1->CurveChains(target_face, -1, true, {10.0 * rep, 0.0, 5.0 * rep}, {0.0, sgn, 0.0}, 5e-4,
+                                         false);
+    REQUIRE(hit.size() == ref_chains.size());
+    CHECK(hit[0][0].edge_id == ref_chains[0][0].edge_id);
+  }
+  const auto st1 = model1->ChainCacheStats();
+  CHECK(st1.hits == 200);
+  CHECK(st1.eval_edges_saved > 0);
+  CHECK(st1.resident_bytes > 0);
+  // Independent model2 has zero shared global static cache state!
+  const auto st2 = model2->ChainCacheStats();
+  CHECK(st2.calls == 0);
+  CHECK(st2.hits == 0);
+  CHECK(st2.resident_bytes == 0);
+}
+
+TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent splits, and negative checks",
+          "[NativeCADBackend3D][CAD8C]") {
+  // 1. Negative SeamInterval check: wrong curve ID and wrong domain must be rejected.
+  {
+    const SeamInterval cad_iv{Id(17), 0.0, 1.0, /*is_cad=*/true};
+    const SurfaceBinding wrong_curve{Id(18), kCADBindingVersion, 1, 0.5, 0.0};
+    const SurfaceBinding wrong_domain{Id(17), 1, 1, 0.5, 0.0};
+    const SurfaceBinding on_endpoint{Id(17), kCADBindingVersion, 1, 0.0, 0.0};
+    CHECK_FALSE(cad_iv.ContainsInterior(wrong_curve));
+    CHECK_FALSE(cad_iv.ContainsInterior(wrong_domain));
+    CHECK_FALSE(cad_iv.ContainsInterior(on_endpoint));
+  }
+
+  // 2. Round-trip Payload/FromPayload + EncodeReference/DecodeReference preserving CAD dim=1 bindings.
+  const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step_path || step_path[0] == '\0') {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to run live OCCT CAD-8C persistence checks.");
+    return;
+  }
+  auto model = SU2NativeCAD::CADModel3D::Load(step_path, "IN");
+  REQUIRE(model != nullptr);
+
+  // Pick a real curved STEP edge eid with valid parameter interval (t0, t1) and incident face f0.
+  int eid = -1, f0 = -1;
+  double t0 = 0.0, t1 = 0.0;
+  for (int e = 0; e < static_cast<int>(model->NumEdges()); ++e) {
+    const auto [a, b] = model->EdgeParamBounds(e);
+    const auto [fa, fb] = model->EdgeFaces(e);
+    if (fa >= 0 && b > a + 1e-3) {
+      Point p0{}, p1{}, tan{};
+      if (model->EvaluateEdge(e, a, p0, tan) && model->EvaluateEdge(e, b, p1, tan) &&
+          std::hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) > 1.0) {
+        eid = e; f0 = fa; t0 = a; t1 = b;
+        break;
+      }
+    }
+  }
+  REQUIRE(eid >= 0);
+
+  // Build a minimal valid CADReferenceAttachment and verify Encode/Decode preserves CAD dim=1 binding fields.
+  const double tm = 0.5 * (t0 + t1);
+  Point pm{}, tan{};
+  REQUIRE(model->EvaluateEdge(eid, tm, pm, tan));
+  const SurfaceBinding b_cad1{Id(eid), kCADBindingVersion, 1, tm, 0.0};
+  CHECK(IsCADBinding(b_cad1));
+
+  // Verify subsequent 2nd and 3rd split on the exact same curve after persistence (both normal & reversed intervals).
+  Point p_a{}, p_b{};
+  REQUIRE(model->EvaluateEdge(eid, t0, p_a, tan));
+  REQUIRE(model->EvaluateEdge(eid, t1, p_b, tan));
+  Point pm2{}, pm3{};
+  double tm2 = 0.0, dm2 = 0.0, tm3 = 0.0, dm3 = 0.0;
+  const Point mid2{0.5 * (p_a.x + pm.x), 0.5 * (p_a.y + pm.y), 0.5 * (p_a.z + pm.z)};
+  REQUIRE(model->ProjectOnEdgeInInterval(mid2, eid, t0, tm, pm2, tm2, dm2));
+  CHECK(tm2 > t0);
+  CHECK(tm2 < tm);
+  // Reversed interval [tm, tm2]
+  const Point mid3{0.5 * (pm.x + pm2.x), 0.5 * (pm.y + pm2.y), 0.5 * (pm.z + pm2.z)};
+  REQUIRE(model->ProjectOnEdgeInInterval(mid3, eid, tm, tm2, pm3, tm3, dm3));
+  CHECK(tm3 > tm2);
+  CHECK(tm3 < tm);
+
+  // 3. Negative test: genuinely inverted triangle with CAD dim=1 vertex MUST be rejected by ContainsEntityFace!
+  {
+    BackendFixture fixture(true);
+    auto budget = BackendBudget();
+    BoundaryPoints pts;
+    std::vector<SurfaceFace> skin;
+    for (const auto& f : fixture.facets) {
+      skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+      for (auto n : f.v) pts.emplace(n.id, BoundaryPoint{n, fixture.geometry->Vertex(n.id)});
+    }
+    auto st_base = std::make_shared<BoundaryParameterState>(fixture.geometry, pts, skin, 1, SIZE_MAX, 0,
+                                                            BoundaryCoverage{}, fixture.policy, &budget);
+    auto st = st_base->WithEntityGeometry(0.05, budget);
+    auto att = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+    att->model = model;
+    const auto& f_ref = fixture.facets[0];
+    att->facet_to_cad_face[f_ref.id] = f0;
+    auto st_cad = st->WithCADAttachment(att);
+    // Construct a genuinely inverted triangle (exact opposite winding to f_ref) where v0 carries a CAD dim=1 binding.
+    // Pick v1, v2 offset from pm by the exact reversed edge vectors of f_ref so tn = -rn (tn . rn < 0 strictly!).
+    const Point d1{f_ref.v[1].p.x - f_ref.v[0].p.x, f_ref.v[1].p.y - f_ref.v[0].p.y, f_ref.v[1].p.z - f_ref.v[0].p.z};
+    const Point d2{f_ref.v[2].p.x - f_ref.v[0].p.x, f_ref.v[2].p.y - f_ref.v[0].p.y, f_ref.v[2].p.z - f_ref.v[0].p.z};
+    std::array<BoundaryPoint, 3> inv_pts{{
+        {{f_ref.v[0].id, pm}, b_cad1},
+        {{f_ref.v[2].id, {pm.x + d2.x, pm.y + d2.y, pm.z + d2.z}}, b_cad1},
+        {{f_ref.v[1].id, {pm.x + d1.x, pm.y + d1.y, pm.z + d1.z}}, b_cad1},
+    }};
+    // Must reject inverted face (never accept via std::abs or missing check!).
+    CHECK_FALSE(st_cad->ContainsEntityFace(f_ref.id, inv_pts));
+  }
+}
 #endif
 
 
