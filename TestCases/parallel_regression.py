@@ -2932,6 +2932,19 @@ def main():
     pass_list.append(naca0012_cst.run_def())
     test_list.append(naca0012_cst)
 
+    # Convexity check with a design variable that is not FFD (TRANSLATION)
+    convexity_translation_def = TestCase('convexity_translation_def')
+    convexity_translation_def.cfg_dir = "deformation/intersection_prevention"
+    convexity_translation_def.cfg_file = "def_convexity_translation.cfg"
+    convexity_translation_def.test_iter = 10
+    convexity_translation_def.test_vals = [0.000113997] #residual
+    convexity_translation_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    convexity_translation_def.timeout = 1600
+    convexity_translation_def.tol = 1e-8
+
+    pass_list.append(convexity_translation_def.run_def())
+    test_list.append(convexity_translation_def)
+
     # NACA0012 with two FFD boxes, only the first box intersects itself and is reduced
     naca0012_two_boxes_def = TestCase('naca0012_two_boxes_def')
     naca0012_two_boxes_def.cfg_dir = "multiple_ffd/naca0012"
