@@ -3531,3 +3531,6 @@ PREP1 scratch 1b PASSED 17:41-18:14 (capped units): all tests incl. M6 at 2/4 ra
   - Next: BL-5 (wire H7 protection into CNativeLocalCore3D / H8, multi-layer outer-skin cavity stitching into volume
     for T=0.01 > initial TE/LE cell size, integrate H0..H9 into NativeRemeshRun.inc for Mode S with ADAP_BL, and run
     the end-to-end ONERA M6 RANS loop on 6 ranks).
+
+- 2026-12-28 HLPW5 CAD8, takeover at 1a8dc00cc230. [Goal and stage evidence](HLPW5_CAD8/README.md). 3D remains open. Job 688889 rejected at event 1 on CAD coverage after H9 passed. The retained CFD mesh is unchanged. 27 redundant initial outputs from nine finished run directories were identical byte for byte to the preserved run/ originals. Case disk usage fell from 2034886 to 1305616 KiB. No input, log or checkpoint removed.
+- HLPW5 CAD8 forward witness replay. Job 688896 exited before computation because modules.sh was unavailable. The private audit launcher now uses the MPI installation linked by the build. Job 688898 uses six ranks on the pinned surface. Next compare the measured violations to 404 and join witnesses to tetrahedra on disk. No gate changed.

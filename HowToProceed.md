@@ -1,5 +1,7 @@
 # Work order status
 
+The active [28 December remeshing order](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) starts with 3D integration. Resume from its evidence and the current progress file. Preserve all gates and verify live job handles before launching a new stage.
+
 TOL2 build687 and CL4 are closed. Keep scalar `ADAP_HAUSD= 1E-4` and the DEF1 legacy parameters in new standing configurations. The FP3-E S reference remains in force. CL4 passed all four adaptation events. CFD cycles 1–4 reached the convergence cap. Full OFF and CORE were unevaluated. Wait for the next user order. [TOL2 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/reports/TOL2_687.md) · [CL4 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL4/reports/CL4_687.md)
 
 SC1 is accepted on build682 with identical S payloads. Ordinary S uses the exact geometry certificates during eligible construction measurements. The FP3-E S reference and DEF1 legacy setting rule are in force. Full OFF and CORE workflows and warm-versus-cold continuation equivalence are unevaluated. [SC1 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/SC1/reports/SC1_682.md)

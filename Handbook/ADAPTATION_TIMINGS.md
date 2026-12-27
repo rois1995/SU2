@@ -1,5 +1,9 @@
 # Adaptation timings and computational work
 
+## HLPW5 TC1 post-BL replay, 28 December 2026
+
+Job 688889 used 20 ranks and a saved pre-BL state. Rank 0 measured 1500.99 s for remeshing, including a 995.76 s BL phase and 492.34 s for the final STEP check. Extrusion (388.72 s), H8 (159.73 s) and parameter refresh (94.81 s) are nested in the BL phase. The scheduler recorded 1663 s wall time and 124.036 GB maximum virtual memory. The pre-BL construction was skipped. No full-event speedup or peak RSS follows from this replay. H9 passed and the mesh was rejected by the STEP certificate. See [stage provenance](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md).
+
 ## CAD-4A..4D: Exact STEP CAD Performance, Multi-Layer BL, Hausdorff & Restart, 2026-12-24..25
 
 Commits: `48a4da642af` (CAD-4A..4C) and `111fc02c01f` (CAD-4D) on `codex/native-3d-bl`, OpenCASCADE 7.8.1 on CFDHub (`aero-ag.q`, 24 ranks for HLPW-5 TC1, 16 ranks for ONERA M6).
