@@ -215,25 +215,25 @@ void CUpwAUSM_SLAU_Base_NEMO::ComputeJacobian(su2double** val_Jacobian_i, su2dou
     for (auto iSpecies = 0ul; iSpecies < nSpecies; iSpecies++)
       dP_LP[iSpecies] = 0.25 * (M_L + 1.0) *
                         (dPdU_i[iSpecies] * (M_L + 1.0) * (2.0 - M_L) +
-                         Pressure_i *
+                         SplitPressure_i *
                              (-ProjVelocity_i / (Density_i * SoundSpeed_i) -
                               ProjVelocity_i * da_L[iSpecies] / (pow(SoundSpeed_i, 2))) *
                              (3.0 - 3.0 * M_L));
     for (auto iDim = 0ul; iDim < nDim; iDim++)
       dP_LP[nSpecies + iDim] = 0.25 * (M_L + 1.0) *
                                (-Velocity_i[iDim] * dPdU_i[nSpecies + nDim] * (M_L + 1.0) * (2.0 - M_L) +
-                                Pressure_i *
+                                SplitPressure_i *
                                     (-ProjVelocity_i / (pow(SoundSpeed_i, 2)) * da_L[nSpecies + iDim] +
                                      UnitNormal[iDim] / (Density_i * SoundSpeed_i)) *
                                     (3.0 - 3.0 * M_L));
     dP_LP[nSpecies + nDim] =
         0.25 * (M_L + 1.0) *
         (dPdU_i[nSpecies + nDim] * (M_L + 1.0) * (2.0 - M_L) +
-         Pressure_i * (-ProjVelocity_i / (pow(SoundSpeed_i, 2)) * da_L[nSpecies + nDim]) * (3.0 - 3.0 * M_L));
+         SplitPressure_i * (-ProjVelocity_i / (pow(SoundSpeed_i, 2)) * da_L[nSpecies + nDim]) * (3.0 - 3.0 * M_L));
     dP_LP[nSpecies + nDim + 1] =
         0.25 * (M_L + 1.0) *
         (dPdU_i[nSpecies + nDim + 1] * (M_L + 1.0) * (2.0 - M_L) +
-         Pressure_i * (-ProjVelocity_i / (pow(SoundSpeed_i, 2)) * da_L[nSpecies + nDim + 1]) * (3.0 - 3.0 * M_L));
+         SplitPressure_i * (-ProjVelocity_i / (pow(SoundSpeed_i, 2)) * da_L[nSpecies + nDim + 1]) * (3.0 - 3.0 * M_L));
   } else if (M_L > 1.0) {
     /*--- Mach number ---*/
     for (auto iSpecies = 0ul; iSpecies < nSpecies; iSpecies++)
@@ -320,25 +320,25 @@ void CUpwAUSM_SLAU_Base_NEMO::ComputeJacobian(su2double** val_Jacobian_i, su2dou
     for (auto iSpecies = 0ul; iSpecies < nSpecies; iSpecies++)
       dP_RM[iSpecies] = 0.25 * (M_R - 1.0) *
                         (dPdU_j[iSpecies] * (M_R - 1.0) * (2.0 + M_R) +
-                         Pressure_j *
+                         SplitPressure_j *
                              (-ProjVelocity_j / (Density_j * SoundSpeed_j) -
                               ProjVelocity_j * da_R[iSpecies] / (pow(SoundSpeed_j, 2))) *
                              (3.0 + 3.0 * M_R));
     for (auto iDim = 0ul; iDim < nDim; iDim++)
       dP_RM[nSpecies + iDim] = 0.25 * (M_R - 1.0) *
                                ((-Velocity_j[iDim] * dPdU_j[nSpecies + nDim]) * (M_R - 1.0) * (2.0 + M_R) +
-                                Pressure_j *
+                                SplitPressure_j *
                                     (-ProjVelocity_j / (pow(SoundSpeed_j, 2)) * da_R[nSpecies + iDim] +
                                      UnitNormal[iDim] / (Density_j * SoundSpeed_j)) *
                                     (3.0 + 3.0 * M_R));
     dP_RM[nSpecies + nDim] =
         0.25 * (M_R - 1.0) *
         (dPdU_j[nSpecies + nDim] * (M_R - 1.0) * (2.0 + M_R) +
-         Pressure_j * (-ProjVelocity_j / (pow(SoundSpeed_j, 2)) * da_R[nSpecies + nDim]) * (3.0 + 3.0 * M_R));
+         SplitPressure_j * (-ProjVelocity_j / (pow(SoundSpeed_j, 2)) * da_R[nSpecies + nDim]) * (3.0 + 3.0 * M_R));
     dP_RM[nSpecies + nDim + 1] =
         0.25 * (M_R - 1.0) *
         (dPdU_j[nSpecies + nDim + 1] * (M_R - 1.0) * (2.0 + M_R) +
-         Pressure_j * (-ProjVelocity_j / (pow(SoundSpeed_j, 2)) * da_R[nSpecies + nDim + 1]) * (3.0 + 3.0 * M_R));
+         SplitPressure_j * (-ProjVelocity_j / (pow(SoundSpeed_j, 2)) * da_R[nSpecies + nDim + 1]) * (3.0 + 3.0 * M_R));
 
   } else if (M_R < -1.0) {
     /*--- Mach ---*/
@@ -425,6 +425,10 @@ CNumerics::ResidualType<> CUpwAUSM_SLAU_Base_NEMO::ComputeResidual(const CConfig
   ProjVelocity_i = GeometryToolbox::DotProduct(nDim, Velocity_i, UnitNormal);
   ProjVelocity_j = GeometryToolbox::DotProduct(nDim, Velocity_j, UnitNormal);
 
+  /*--- Pressures that multiply the splittings in AUSM, a scheme can overwrite them ---*/
+  SplitPressure_i = Pressure_i;
+  SplitPressure_j = Pressure_j;
+
   /*--- Compute mass and pressure fluxes of specific scheme ---*/
   ComputeInterfaceQuantities(config, PressureFlux, M_F, A_F);
 
@@ -507,8 +511,9 @@ CUpwAUSMPLUSUP2_NEMO::CUpwAUSMPLUSUP2_NEMO(unsigned short val_nDim, unsigned sho
   Kp = 0.25;
   sigma = 1.0;
 
-  /*--- The Jacobians neglect the derivatives of the interface soundspeed, of the pressure diffusion term of the interface
-   Mach number, and of the terms that AUSM+-up2 adds to the splittings and to the pressure flux of AUSM. ---*/
+  /*--- The Jacobians neglect the derivatives of the interface soundspeed, of the pressure diffusion term of the
+   interface Mach number, and of the terms with alpha and beta in the splittings. In the pressure flux, the velocity and
+   density of the last term are constant, and the derivatives of the two pressures have the weights of AUSM. ---*/
   constantSoundSpeed = true;
 
   if (Minf < EPS)
@@ -576,6 +581,11 @@ void CUpwAUSMPLUSUP2_NEMO::ComputeInterfaceQuantities(const CConfig* config, su2
     pressure[iDim] =
         (0.5 * (Pressure_j + Pressure_i) + 0.5 * (P_LP - P_RM) * (Pressure_i - Pressure_j) + pFi) * UnitNormal[iDim];
   }
+
+  /*--- Derivatives of this pressure flux with respect to P_LP and P_RM, for the Jacobians ---*/
+  const su2double dpFi = sqrt(0.5 * (sq_veli + sq_velj)) * rhoF * aF;
+  SplitPressure_i = dpFi + 0.5 * (Pressure_i - Pressure_j);
+  SplitPressure_j = dpFi - 0.5 * (Pressure_i - Pressure_j);
 }
 
 CUpwAUSMPLUSM_NEMO::CUpwAUSMPLUSM_NEMO(unsigned short val_nDim, unsigned short val_nVar, unsigned short val_nPrimVar,
