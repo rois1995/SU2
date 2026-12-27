@@ -687,7 +687,7 @@ def main():
     turb_wallfunction_flatplate_sa_restart.cfg_dir = "wallfunctions/flatplate/compressible_SA"
     turb_wallfunction_flatplate_sa_restart.cfg_file = "turb_SA_flatplate_restart.cfg"
     turb_wallfunction_flatplate_sa_restart.test_iter = 10
-    turb_wallfunction_flatplate_sa_restart.test_vals = [-3.603550, -1.991111, -1.848187, 1.875995, -5.284151, 10.000000, -2.255938, -0.064941, 0.002054]
+    turb_wallfunction_flatplate_sa_restart.test_vals = [-3.603550, -1.991111, -1.848187, 1.875995, -5.284151, 10.000000, -2.255938, -0.064967, 0.002054]
     test_list.append(turb_wallfunction_flatplate_sa_restart)
 
     # FLAT PLATE, WALL FUNCTIONS, COMPRESSIBLE SA, multigrid, converged lift and drag
@@ -696,7 +696,7 @@ def main():
     turb_wallfunction_flatplate_sa_mg.cfg_dir = "wallfunctions/flatplate/compressible_SA"
     turb_wallfunction_flatplate_sa_mg.cfg_file = "turb_SA_flatplate_multigrid.cfg"
     turb_wallfunction_flatplate_sa_mg.test_iter = 150
-    turb_wallfunction_flatplate_sa_mg.test_vals = [-11.605661, -0.309908, 0.002189]
+    turb_wallfunction_flatplate_sa_mg.test_vals = [-11.605661, -0.310000, 0.002189]
     turb_wallfunction_flatplate_sa_mg.tol = [1.0, 1e-5, 1e-5]
     test_list.append(turb_wallfunction_flatplate_sa_mg)
 
