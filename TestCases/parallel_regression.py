@@ -2828,6 +2828,19 @@ def main():
     pass_list.append(brick_pyra_def.run_def())
     test_list.append(brick_pyra_def)
 
+    # Brick of tets, FFD with FFD_SYMMETRY_PLANE= YES
+    brick_tets_symmetry_def = TestCase('brick_tets_symmetry_def')
+    brick_tets_symmetry_def.cfg_dir = "deformation/brick_tets"
+    brick_tets_symmetry_def.cfg_file = "def_brick_tets_symmetry.cfg"
+    brick_tets_symmetry_def.test_iter = 10
+    brick_tets_symmetry_def.test_vals = [0.000955394] #residual
+    brick_tets_symmetry_def.command = TestCase.Command("mpirun -n 2", "SU2_DEF")
+    brick_tets_symmetry_def.timeout = 1600
+    brick_tets_symmetry_def.tol = 1e-9
+
+    pass_list.append(brick_tets_symmetry_def.run_def())
+    test_list.append(brick_tets_symmetry_def)
+
     # Brick of isotropic prisms (inverse volume)
     brick_prism_def           = TestCase('brick_prism_def')
     brick_prism_def.cfg_dir   = "deformation/brick_prism"
