@@ -1,0 +1,38 @@
+Mon Dec 28 15:20:51 CET 2026
+c6e55bb26b72370fdad223428300d417bf286c481d6b64825de37997bc89061b  v4/check.sh
+2c4c3cd1fcb82d52764bf025e51a75305ab3d6046146905356b1aa622c4046fe  v4/fill_check.cpp
+70a297c08bfd2080b5113375cc09efbe14ee0122577fde1c58248e987ab9d536  v4/CNativeLocalCore3DCADFill.inc
+7fc220a58d1fc1f1d846a796c882591b0bf3cc5a12a6847269f9fcbe4dda2d34  v4/CNativeLocalCore3DCADPatch.inc
+1821d577c0aec8db540a9edcc94298d9fa75f63458c1b0d465a833b241c1a5bd  v4/ratio.inc
+8809fdcef91451017c76ac465b4f9e40b7abbc7a208bcdee5ccd8a8ab822c525  v4/fill_check
+84607f520989941b6cee0b74043c2963b96e39b0bab265cd6d6ce3b7fd57202b  ../curve_probe.sh
+4fda3cf610532ce445bd715d5f183b8bd8777f5ae3824ccdb7cc7b6c82311bc0  ../aftplans/vol6p/aft.dat
+329cbde32f77d5492f5c02d5cb23b0a94c00f51417c37ce06736811dac965c0e  ../aftplans/vol6p/proposals.dat
+b106294c3cfe916e15300faefbec1b3e554fc80a5acd551dc48e9e052c81a45f  ../aftplans/vol7/aft.dat
+09c67a9018025ecc0c864d3d24efdfe5444e268944a2a34d66dd1c8f4d1deab2  ../aftplans/vol7/proposals.dat
+e221a02b3c40a25397e7f20a329ed34ab1f172503b26cfebabd0eb9db912852f  ../aftplans/face6west/vol6p/aft.dat
+80b79f6787d9386e619076a4bb0e060a7374c5c056bc65861f6782a5a2827968  ../aftplans/face6west/vol6p/proposals.dat
+v1
+CNativeLocalCore3DCADFill.inc:11:53: error: 'MaximumReplacementCells' is not a member of 'SU2Native3D'
+v2
+142130 base=14 total=31 shell=50 solved=1 out=42 seconds=0.00742417
+interfaces=ok pairs=ok active=18 retained=13
+210093 base=13 total=29 shell=48 solved=1 out=43 seconds=0.002775
+interfaces=ok pairs=ok active=17 retained=12
+306766 base=26 total=60 shell=86 solved=0 out=0 seconds=0.0896841
+v3
+142130 base=14 total=16 shell=30 solved=1 out=26 seconds=0.000712936
+interfaces=ok pairs=ok active=16 retained=0
+210093 base=13 total=14 shell=28 solved=0 out=0 seconds=0.000412306
+210093 base=13 total=29 shell=48 solved=1 out=43 seconds=0.00281923
+interfaces=ok pairs=ok active=17 retained=12
+306766 base=26 total=30 shell=52 solved=0 out=0 seconds=0.0739583
+306766 base=26 total=60 shell=86 solved=0 out=0 seconds=0.0951267
+v4
+142130 base=14 total=16 shell=30 solved=1 out=27 seconds=0.000631193
+interfaces=ok pairs=ok active=16 retained=0
+210093 base=13 total=14 shell=28 solved=0 out=0 seconds=0.000403088
+210093 base=13 total=29 shell=48 solved=1 out=48 seconds=0.00250664
+interfaces=ok pairs=ok active=18 retained=11
+306766 base=26 total=30 shell=52 solved=1 out=46 seconds=0.00256118
+interfaces=ok pairs=ok active=23 retained=7

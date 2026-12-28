@@ -2,6 +2,8 @@
 
 ## Private patch replay on CFDHub, 28 December 2026
 
+[CAD cavity volume check](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/cad9/fill.txt) on one worker on nodevg-a-1 used 0.0004–0.0026 seconds per bounded search on three pre-BL regions with the replacement surface supplied. These times exclude CAD surface selection, independent verification, communication and admission.
+
 [689174, M6 independent check](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6bounds/README.md) used a single slot. The seven-region copy took 27.95 s wall and 42,388 KiB peak process RSS for both directions. The six-region control took 28.24 s and 42,796 KiB. SGE reports 59 s and 176.848 MB peak virtual memory for the combined batch including compilation. The untimed import and separate 4.90 s exact conversion are outside both comparisons. These timings measure the M6 proof fixture only.
 
 The input audits ran on one slot. [689178](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6bounds/two/account.log) completed in 32 s. The wrapper build of 689179 and one compile retry timed out at 120 s. [Direct compilation](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6bounds/match/direct.time) took 66.39 s. [689186](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6bounds/match/complete.log) took 57 s including both imports and alternate parameter checks. Peak virtual memory 385.676 MB. The different build paths and disk contention preclude a performance comparison.
