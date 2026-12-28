@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "adaptation/CNativeCADReference3D.hpp"
+#include "adaptation/CNativeLocalContact3D.hpp"
 #include "adaptation/CNativeLocalCore3D.hpp"
 #include "adaptation/CNativeLocalSurface3D.hpp"
 #include "parallelization/mpi_structure.hpp"
@@ -216,7 +217,8 @@ class SnapshotCADGeometry final : public SurfaceGeometry {
 };
 namespace SU2NativeLocal3D {
 struct SurfaceFixtureAccess {
-  static size_t Replay(Mesh& mesh, SurfaceGeometry& g, IdSequence& ids, size_t budget, bool selective) {
+  static size_t Replay(Mesh& mesh, SurfaceGeometry& g, IdSequence& ids, size_t budget, bool selective,
+                       RemoteSurface* remote = nullptr) {
     PassStats stats;
     stats.report = true;
     mesh.cad_modified_verts_.clear();
@@ -224,7 +226,7 @@ struct SurfaceFixtureAccess {
     mesh.cad_candidates_populated_ = false;
     mesh.cad_defect_candidates_.clear();
     if (selective) mesh.SurfaceDistance(g, ids, budget, stats);
-    const auto accepted = mesh.CADPatchWork(g, ids, budget, stats, nullptr);
+    const auto accepted = mesh.CADPatchWork(g, ids, budget, stats, remote);
     if (selective && accepted && !mesh.cad_modified_verts_.empty())
       mesh.SurfaceDistance(g, ids, budget, stats, &mesh.cad_modified_verts_);
     std::cout << "DISTANCE splits=" << stats.surface.splits_distance << std::endl;
@@ -337,6 +339,8 @@ Audit Measure(int step, const Mesh& m, SnapshotCADGeometry& g, const Edges& focu
   return audit;
 }
 
+#include "aft_mpi.inc"
+
 int main(int argc, char** argv) {
   SU2_MPI::Init(&argc, &argv);
   Require(argc == 2, "pass the STEP path");
@@ -410,6 +414,12 @@ int main(int argc, char** argv) {
   o.outward_collapses = true;
   o.min_euclidean_tet_ratio = 1e-4;
   o.surface_hausd_aniso = true;
+  World world;
+  if (world.size > 1) {
+    Compare(world, owned, g, focus, last, o);
+    SU2_MPI::Finalize();
+    return 0;
+  }
   for (bool selective : {false, true}) {
     auto geometry = g;
     std::cout << "SELECTIVE " << selective << std::endl;
