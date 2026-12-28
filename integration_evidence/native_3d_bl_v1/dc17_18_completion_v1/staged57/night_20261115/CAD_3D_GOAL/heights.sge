@@ -1,0 +1,92 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_heights
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=01:30:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e observe_cfd && test ! -e measure_front.inc || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+old=../h8observer2
+source2=../angle6/replay
+(cd "$source2"; nice -n19 sha256sum --quiet -c inputs.sha256 -c outputs.sha256)
+mkdir replay
+(cd "$old"; grep -E '  (prebl.bin|mesh.su2|AileM6_with_thick_TE.igs|run.cfg)$' inputs.sha256 | sha256sum --check)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+nice -n19 sha256sum replay_m6.py "$source2"/inputs.sha256 audit_heights.py stars.py cad9/check_h8.py build_h8.py build_heights.py columns.inc heights.sge measure_growth.inc measure_h8.inc "$old"/{run.cfg,mesh.su2,prebl.bin,AileM6_with_thick_TE.igs} ../trim1/runtime.sha256 >inputs.sha256
+nice -n19 timeout -k 10 450 python3 -Bu build_heights.py >build.log 2>&1
+sha256sum observe_cfd replay/replay_cfd >program.sha256
+export SU2_NATIVE_PREBL_LOAD="$PWD/$old/prebl.bin" STUDY_STOP_AFTER_H9=1
+for mode in fixed equivalent field second; do
+  mkdir "$mode"
+  (
+    cd "$mode"
+    extra=()
+    program=../observe_cfd
+    unset STUDY_EQUAL_SAMPLES
+    if [[ $mode == second ]]; then
+      unset SU2_NATIVE_PREBL_LOAD
+      export SU2_NATIVE_BL15C_DIAG=1
+      program=../replay/replay_cfd
+      extra=(-x SU2_NATIVE_BL15C_DIAG)
+      for f in mesh.su2 mesh.su2.native_ref mesh.su2.native_bl_base restart.dat target.bin AileM6_with_thick_TE.igs; do
+        ln -s "../$source2/$f" "$f"
+      done
+      cp "../$source2/run.cfg" run.cfg
+    else
+      ln -s "../$old/mesh.su2" mesh.su2
+      ln -s "../$old/AileM6_with_thick_TE.igs" AileM6_with_thick_TE.igs
+      extra=(-x SU2_NATIVE_PREBL_LOAD)
+      if [[ $mode == fixed ]]; then
+        test "$(grep -c '^ADAP_BL_ADAPT_FIRST_HEIGHT= YES$' "../$old/run.cfg")" -eq 1
+        sed 's/^ADAP_BL_ADAPT_FIRST_HEIGHT= YES$/ADAP_BL_ADAPT_FIRST_HEIGHT= NO/' "../$old/run.cfg" >run.cfg
+      else
+        cp "../$old/run.cfg" run.cfg
+        if [[ $mode == equivalent ]]; then
+          export STUDY_EQUAL_SAMPLES=1
+          extra+=(-x STUDY_EQUAL_SAMPLES)
+        fi
+      fi
+    fi
+    export STUDY_PROGRAM=$program
+    date; uptime; free -h
+    set +e
+    nice -n19 timeout -k 15 1500 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc \
+      -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x STUDY_PROGRAM \
+      -x STUDY_STOP_AFTER_H9 "${extra[@]}" bash -c 'exec /usr/bin/time -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$STUDY_PROGRAM" run.cfg' >run.log 2>&1
+    rc=$?
+    set -e
+    echo "$mode RC=$rc"
+    date
+    awk '/^[0-9]+$/ {n++; peak+=$1} END{print "Lifetime peak KiB (incomplete if ranks<6)",peak,"ranks",n; exit (peak>19073*1024)}' peak-*.kib
+    grep -E 'REPLAY_INPUT|BL15C_|BL15B_|HEIGHT_ENTRY|CAD4A_PREBL_LOADED|NATIVE3D_BL_COLUMN_DIST|NATIVE3D_LOCAL_BL stage|HEIGHT_STOP|Native3D rejected' run.log >stages.log
+    cat stages.log
+    test "$rc" -eq 1
+    grep -q 'Stopped at the recorded H9 audit' run.log
+    ! grep -q '^Mesh replaced' run.log || exit 4
+    nice -n19 sha256sum after_h9.bin columns.csv source.csv triangles.csv sizes-*.csv growth.txt exterior-*.txt stages.log run.cfg run.log peak-*.kib >outputs.sha256
+  )
+done
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+for f in triangles.csv after_h9.bin growth.txt; do cmp fixed/"$f" equivalent/"$f"; done
+cmp <(cut -d, -f1-11,13- fixed/columns.csv) <(cut -d, -f1-11,13- equivalent/columns.csv)
+for d in fixed equivalent field second; do grep -q 'HEIGHT_STOP .* h9=1' "$d/stages.log"; done
+date
+(cd "$old"; grep -E '  (exterior-[0-5].txt|front-xyz.txt|growth.txt)$' outputs.sha256 | nice -n19 sha256sum --quiet -c)
+nice -n19 /usr/bin/time -v python3 -Bu audit_heights.py . "$old" "$source2" >audit.log 2>&1
+sha256sum audit.log fixed/outputs.sha256 equivalent/outputs.sha256 field/outputs.sha256 second/outputs.sha256 >checks.sha256
+date
