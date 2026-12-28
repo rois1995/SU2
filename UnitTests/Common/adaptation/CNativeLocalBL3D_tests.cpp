@@ -502,6 +502,98 @@ TEST_CASE("BL-3 H6 multi-layer extrusion stitched into distributed 3D cube (MPI)
   CHECK(audit.max_ratio == Approx(1.0).margin(1e-6));
 }
 
+TEST_CASE("BL stream and retained extrusion give identical owned cells and protection", "[BLMemory]") {
+  World world;
+  Owned retained;
+  WallSurfaceMesh wall;
+  Id max_vid = 0, max_cid = 0;
+  MakeUnitCubeWithBottomWall(world, 4, retained, wall, max_vid, max_cid);
+  for (auto& [id, row] : retained)
+    for (unsigned k = 0; k < 4; ++k) row.sensor[k].xx += double(row.cell.v[k].id);
+  Owned streamed = retained;
+  wall.plane_normal.resize(wall.coords.size());
+  for (size_t i = 0; i < wall.coords.size(); ++i)
+    if (wall.coords[i].x == 0) wall.plane_normal[i] = {1, 0, 0};
+  const std::vector<BLWallSpec> specs{{"WALL", 1e-3, 1.2, 0.017, 1.3, 60.0, 1e-6, 100.0}};
+  auto frame = BuildBLWallFrame(wall, specs);
+  frame.miter_scale.assign(wall.coords.size(), 1.2);  // Force the additional interior H9 point.
+  BLMultiStitchOptions options;
+  options.max_layers = 3;
+  options.slip_plane_binding = {true, max_cid + 1};
+  const auto full = ExtrudeAndStitchBLMultiLayer(world, retained, wall, frame, specs, max_vid, max_cid, options);
+  REQUIRE(full.valid);
+  options.retain_tets = false;
+  const auto local = ExtrudeAndStitchBLMultiLayer(world, streamed, wall, frame, specs, max_vid, max_cid, options);
+  REQUIRE(local.valid);
+  CHECK(local.extrusion.tets.empty());
+  CHECK(full.extrusion.tets.size() == local.generated_tets);
+  CHECK(local.generated_tets > 3 * full.extrusion.prisms_built);
+  CHECK(local.stitch.protection.cell_layer == full.stitch.protection.cell_layer);
+  CHECK(local.stitch.protection.outer_skin_vertices == full.stitch.protection.outer_skin_vertices);
+  CHECK(local.extrusion.vertex_layers == full.extrusion.vertex_layers);
+  const auto bytes = [](Owned& rows) {
+    std::vector<char> data;
+    SU2Native3D::RecordStream encode(data);
+    for (auto& entry : rows) encode(entry.second);
+    return data;
+  };
+  CHECK(bytes(retained) == bytes(streamed));
+  uint64_t slip = 0;
+  for (const auto& entry : streamed)
+    for (const auto& binding : entry.second.physical)
+      slip += binding.present && binding.facet == options.slip_plane_binding.facet;
+  CHECK(world.reduce(slip, CPassiveComm::Op::SUM) == 2 * 4 * options.max_layers);
+  const auto count = world.reduce(uint64_t(local.stitch.inserted_bl_tets), CPassiveComm::Op::SUM);
+  CHECK(count == local.generated_tets);
+  CHECK(VerifyBLFirstHeights(world, streamed, wall, specs, local.stitch.protection, 0.10, &frame).passed);
+}
+
+TEST_CASE("One-time ownership audit agrees with the full directory on invalid inputs", "[BLMemory]") {
+  World world;
+  Owned clean;
+  WallSurfaceMesh wall;
+  Id max_vid = 0, max_cid = 0;
+  MakeUnitCubeWithBottomWall(world, 4, clean, wall, max_vid, max_cid);
+  auto compare = [&](const Owned& volume, bool expected) {
+    std::string reason;
+    SU2Native3D::Directory full(world), once(world);
+    const bool built = full.Build(volume, reason);
+    const bool valid = once.CheckOwnership(volume, reason);
+    CHECK(built == expected);
+    CHECK(valid == built);
+    CHECK(reason.empty() == expected);
+  };
+  compare(clean, true);
+  std::string reason;
+  CHECK_FALSE(SU2Native3D::Directory(world).CheckOwnership(clean, reason, 1));
+  for (int defect = 0; defect < 4; ++defect) {
+    auto volume = clean;
+    if (world.rank == 0) {
+      auto& c = volume.begin()->second.cell;
+      if (defect == 0) ++c.id;
+      if (defect == 1) std::swap(c.v[0], c.v[1]);
+      if (defect == 2) c.v[1] = c.v[0];
+      if (defect == 3) c.v[0].p.x += 1.e-9;
+    }
+    compare(volume, false);
+  }
+  if (world.size > 1) {
+    auto volume = clean;
+    if (world.rank == 1) {
+      auto row = volume.begin()->second;
+      row.cell.id = 1;  // Cube (0,0,0) belongs to rank 0.
+      volume.emplace(row.cell.id, row);
+    }
+    compare(volume, false);
+    volume = clean;
+    if (world.rank == 0)
+      for (auto& entry : volume)
+        for (auto& v : entry.second.cell.v)
+          if (v.p.x == .5 && v.p.y == .5 && v.p.z == .5) v.p.x += 1.e-9;
+    compare(volume, false);
+  }
+}
+
 TEST_CASE("BL-3 H6 conforming pinch-out on concave corner and front-collision stop in narrow channel", "[NativeLocalBL3D]") {
   World world;
   // 1. 90-degree concave corner with spatially varying T_loc -> exercises prisms, pyramids, and single tets!

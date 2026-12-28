@@ -1,0 +1,61 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad9_merge
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:30:00
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+ulimit -v $((19073*1024))
+work=$PWD
+date; hostname; uptime; free -h
+cd "$STUDY/build"
+sha256sum --quiet -c "$work"/pins.sha256
+if [[ ${1:-} == build ]]; then
+objects=(UnitTests/test_driver.p/test_driver.cpp.o)
+for suite in CADPatch3D LocalCore3DShift GeometryBackend3D LocalBL3D; do
+  objects+=("UnitTests/test_driver.p/Common_adaptation_CNative${suite}_tests.cpp.o")
+done
+/usr/bin/time -v nice -n 19 ../src/ninja -j4 SU2_CFD/src/SU2_CFD "${objects[@]}" Common/src/libSU2AccurateSum.a > "$work"/build.log 2>&1 || { tail -32 "$work"/build.log; exit 1; }
+nice -n 19 python3 - "$work"/cadcheck "${objects[@]}" <<'PY'
+import shlex,subprocess,sys
+cmd=shlex.split(subprocess.check_output(["../src/ninja","-t","commands","UnitTests/test_driver"],universal_newlines=True).splitlines()[-1])
+assert all(obj in cmd for obj in sys.argv[2:])
+subprocess.run([cmd[0],"-o",sys.argv[1]]+sys.argv[2:]+cmd[cmd.index('-Wl,--as-needed'):],check=True)
+PY
+sha256sum --quiet -c "$work"/pins.sha256
+cd "$work"
+export SU2_NATIVE_CAD3B_TEST_STEP="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+test -s "$SU2_NATIVE_CAD3B_TEST_STEP"
+sha256sum "$STUDY/build"/SU2_CFD/src/SU2_CFD cadcheck "$SU2_NATIVE_CAD3B_TEST_STEP" integrate.sge pins.sha256 > runtime.sha256
+exit
+fi
+cd "$work"
+export SU2_NATIVE_CAD3B_TEST_STEP="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+sha256sum --quiet -c runtime.sha256
+test_group() {
+  local n=$1 filter=$2 log=$3
+  uptime; free -h
+  echo "BEGIN $log"
+  /usr/bin/time -v nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" ./cadcheck "$filter" --reporter compact --use-colour no > "$log" 2>&1 || { head -14 "$log"; return 1; }
+  grep -Ei 'passed|all tests|failed' "$log" |tail -6
+}
+for n in 1 2 4; do
+  test_group "$n" '[BLMemory],[LayerAbort],BL-6 Option 1*' "memory-$n.log"
+done
+test_group 1 '[NativeLocalBL3D]' bl-serial.log
+test_group 2 '[NativeLocalBL3D]' bl-mpi.log
+sha256sum --quiet -c runtime.sha256
+date

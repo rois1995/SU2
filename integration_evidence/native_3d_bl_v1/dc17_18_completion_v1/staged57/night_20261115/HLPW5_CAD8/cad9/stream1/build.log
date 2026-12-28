@@ -1,0 +1,53 @@
+[1/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeRegionField3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[2/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeField3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[3/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeDonor3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[4/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeDistributed3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[5/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativePartition3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[6/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundaryParameters3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[7/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalCore3DMesh.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[8/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o
+FAILED: [code=1] Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o 
+c++ -ICommon/src/libSU2AccurateSum.a.p -ICommon/src -I../src/Common/src -I../src/externals/CLI11 -I../src/externals/eigen -I../src/externals/metis/include -I../src/externals/metis/GKlib -I../src/externals/metis/libmetis -I../src/externals/parmetis/include -I../src/externals/parmetis/libparmetis -I../src/externals/mel -I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include -fdiagnostics-color=always -D_GLIBCXX_ASSERTIONS=1 -D_FILE_OFFSET_BITS=64 -std=c++17 -O3 -march=native -mtune=native -O2 -pipe -fPIC -fPIC -pthread -isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade -Wno-empty-body -Wno-ignored-qualifiers -Wno-unused-parameter -Wno-deprecated-declarations -Wno-error=cast-function-type -Wno-cast-function-type -Wno-error=stringop-truncation -Wno-stringop-truncation -Wno-error=missing-field-initializers -Wno-missing-field-initializers -Wno-error=class-memaccess -Wno-class-memaccess -Wno-overloaded-virtual -Wno-array-bounds -march=native -ffast-math -fno-finite-math-only -DHAVE_MPI -DHAVE_METIS -DHAVE_PARMETIS -DHAVE_OCCT -fno-fast-math -fno-unsafe-math-optimizations -ffp-contract=off -MD -MQ Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o -MF Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o.d -o Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o -c ../src/Common/src/adaptation/native_local/CNativeLocalBL3D.cpp
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+../src/Common/src/adaptation/native_local/CNativeLocalBL3D.cpp: In function 'SU2NativeLocal3D::BLMultiStitchResult SU2NativeLocal3D::ExtrudeAndStitchBLMultiLayer(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::WallSurfaceMesh&, const SU2NativeLocal3D::BLWallFrame&, const std::vector<SU2NativeLocal3D::BLWallSpec>&, SU2Native3D::Id, SU2Native3D::Id, const SU2NativeLocal3D::BLMultiStitchOptions&)':
+../src/Common/src/adaptation/native_local/CNativeLocalBL3D.cpp:2619:11: error: 'tri_to_tets' was not declared in this scope
+ 2619 |       if (tri_to_tets.find(ti) == tri_to_tets.end()) unextruded_tris.push_back(ti);
+      |           ^~~~~~~~~~~
+[9/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalCore3DMeasures.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[10/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalCore3DChanges.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[11/36] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeEngine3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ninja: build stopped: subcommand failed.
+Command exited with non-zero status 1
+	Command being timed: "nice -n 19 ../src/ninja -j4 SU2_CFD/src/SU2_CFD UnitTests/test_driver.p/test_driver.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeCADPatch3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalCore3DShift_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalBL3D_tests.cpp.o Common/src/libSU2AccurateSum.a"
+	User time (seconds): 114.68
+	System time (seconds): 7.41
+	Percent of CPU this job got: 227%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:53.67
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1219644
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 13
+	Minor (reclaiming a frame) page faults: 5170561
+	Voluntary context switches: 96851
+	Involuntary context switches: 286
+	Swaps: 0
+	File system inputs: 51770
+	File system outputs: 11382
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

@@ -270,6 +270,7 @@ struct BLMultiStitchOptions {
   std::unordered_map<Id, std::array<double, 3>> slip_plane_normals;
   /// Optional FacetBinding to assign to extruded BL side faces whose 3 vertices all lie on a slip/symmetry plane.
   SU2Native3D::FacetBinding slip_plane_binding{};
+  bool retain_tets = true;  ///< Keep the explicit global extrusion as well as the stitched local volume.
 };
 
 /*! Result of coupled multi-layer BL extrusion + harmonic volume push-back + 1-to-1 stitching. */
@@ -278,6 +279,7 @@ struct BLMultiStitchResult {
   std::string reason;
   BLExtrusionResult extrusion;
   BLStitchResult stitch;
+  size_t generated_tets = 0;  ///< Global extrusion count, before the zero-layer fallback.
 };
 
 /*! Coupled H6 + volume stitching: advances the BL layer-by-layer (up to max_layers), smoothly pushing the

@@ -109,6 +109,8 @@ class Directory {
   ~Directory();
   // Initial construction only; create a new directory after ownership migration.
   bool Build(const Owned& owned, std::string& reason, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
+  /*! Validate initial cell ownership and shared coordinates without retaining stars for later queries. */
+  bool CheckOwnership(const Owned& owned, std::string& reason, size_t ceiling = SIZE_MAX);
   Dependencies Lookup(const std::vector<Feature>& features, size_t ceiling = SIZE_MAX, size_t caller_bytes = 0);
   /*! One complete star per feature, in input order, sharing the same exchanges. Missing/oversized
    * stars refuse only their candidate; protocol/storage failure refuses the whole batch without mutation. */

@@ -2292,6 +2292,7 @@ struct RemeshRun {
       c_base = workers.reduce<uint64_t>(c_base, CPassiveComm::Op::MAX);
 
       bl::BLMultiStitchOptions mopts;
+      mopts.retain_tets = false;
       mopts.max_layers = 48;
       mopts.min_outer_tet_ratio = min_tet_ratio;
       mopts.fixed_boundary_ids = std::move(fixed_bdy);
@@ -2308,7 +2309,7 @@ struct RemeshRun {
       }
       protection = ms.stitch.protection;
       layers_built = ms.extrusion.layers_built;
-      bl_tets_built = ms.extrusion.tets.size();
+      bl_tets_built = ms.generated_tets;
       exact_bl_pts = 0;
       for (size_t v = 0; v < wall.coords.size(); ++v) {
         const auto& a = wall.coords[v];
@@ -2328,18 +2329,18 @@ struct RemeshRun {
 
     // 3. H7-protected H8 outer volume adaptation via CNativeLocalCore3D::Mesh (BL cells withheld so outer_skin is frozen).
     const double t_h8_0 = workers.seconds();
-    Owned bl_cells, outer_cells;
-    for (auto& [cid, row] : working) {
-      if (protection.IsProtectedCell(cid)) bl_cells.emplace(cid, std::move(row));
-      else outer_cells.emplace(cid, std::move(row));
+    Owned outer_cells;
+    for (auto it = working.begin(); it != working.end();) {
+      auto current = it++;
+      if (!protection.IsProtectedCell(current->first))
+        outer_cells.insert(outer_cells.end(), working.extract(current));
     }
-    working.clear();
     Id max_p = 0, max_c = 0;
     for (const auto& [cid, row] : outer_cells) {
       max_c = std::max(max_c, cid);
       for (const auto& pt : row.cell.v) max_p = std::max(max_p, pt.id);
     }
-    for (const auto& [cid, row] : bl_cells) {
+    for (const auto& [cid, row] : working) {
       max_c = std::max(max_c, cid);
       for (const auto& pt : row.cell.v) max_p = std::max(max_p, pt.id);
     }
@@ -2353,7 +2354,7 @@ struct RemeshRun {
     max_c = workers.reduce<uint64_t>(max_c, CPassiveComm::Op::MAX);
     bl::IdSequence pids(max_p, workers.rank, workers.size), cids(max_c, workers.rank, workers.size);
     size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
-    if (!outer_cells.empty()) {
+    {
       // Smooth outer-skin transition metric (BL-5b): propagate last BL layer height h_last outward through outer_cells
       // with ADAP_HGRAD so H8 refines a clean geometric transition from outer_skin into the farfield (no TE jump!).
       if (!outer_skin_h.empty()) {
@@ -2431,8 +2432,10 @@ struct RemeshRun {
           }
         };
         apply_h_node(outer_cells);
-        apply_h_node(bl_cells);
+        apply_h_node(working);
       }
+    }
+    if (!outer_cells.empty()) {
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
       bl::CoreOptions h8_opts;
       h8_opts.cap_repair = true;
@@ -2442,17 +2445,19 @@ struct RemeshRun {
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
       h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
     }
-    // Merge H7-protected BL cells back into working!
-    working.swap(outer_cells);
-    for (auto& [cid, row] : bl_cells) working.emplace(cid, std::move(row));
+    working.merge(outer_cells);
+    if (workers.reduce<int>(outer_cells.empty() ? 0 : 1, CPassiveComm::Op::MAX)) {
+      trial.detail = "Mode S BL outer volume and protected cells share a cell ID.";
+      return false;
+    }
     const double t_h8 = workers.seconds() - t_h8_0;
     cad2_dump_stage("POST_H8");
 
-    // 4. Final topological conformity certification (Directory::Build) + H9 mesh-face first-row height audit!
+    // 4. Validate ownership and coordinates without building a directory that is never queried.
     std::string dir_reason;
     SU2Native3D::Directory dir(workers);
-    if (!dir.Build(working, dir_reason)) {
-      trial.detail = "Mode S BL final Directory::Build failed: " + dir_reason;
+    if (!dir.CheckOwnership(working, dir_reason, control.memory_ceiling)) {
+      trial.detail = "Mode S BL final ownership audit failed: " + dir_reason;
       return false;
     }
     // 4b. Refresh mapped BoundaryParameterState for new/moved SYMMETRY boundary triangles (Event 1 AND Event 2+!).

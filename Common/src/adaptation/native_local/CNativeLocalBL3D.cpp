@@ -1890,11 +1890,6 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     nb.erase(std::unique(nb.begin(), nb.end()), nb.end());
   }
 
-  // Track which wall vertex each extruded column point ID belongs to (for exterior slip/symmetry side faces).
-  std::unordered_map<Id, uint32_t> bl_pid_to_wall_v;
-  bl_pid_to_wall_v.reserve(nv * (options.max_layers + 1));
-  for (size_t v = 0; v < nv; ++v) bl_pid_to_wall_v.emplace(wall.vertex_ids[v], uint32_t(v));
-
   // Detect open wall boundary edges lying on a slip/symmetry plane (edge belongs to exactly 1 wall triangle).
   std::unordered_set<uint64_t> slip_boundary_edges;
   if (options.slip_plane_binding.present && wall.plane_normal.size() == nv) {
@@ -1917,11 +1912,61 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
   auto& res = result.extrusion;
   res.vertex_layers.assign(nv, 0);
-  res.tets.reserve(nt * 3 * std::min<unsigned>(options.max_layers, 16));
+  if (options.retain_tets) res.tets.reserve(nt * 3 * std::min<unsigned>(options.max_layers, 16));
   Id next_pid = top_point_id_base;
   Id next_cid = cell_id_base;
 
   const size_t n_local = local_pids.size();
+  // Number every tetrahedron in global front order, but stage it only on its wall triangle's owner.
+  Owned staged;
+  BLStitchResult st;
+  std::vector<uint8_t> extruded(nt, 0);
+  std::vector<const Tensor*> wall_sensor(nv, nullptr);
+  for (size_t i = 0; i < n_local; ++i)
+    if (local_to_wall[i] != UINT32_MAX) wall_sensor[local_to_wall[i]] = &local_sensor[i];
+
+  auto emit = [&](const BLExtrudedTet& et, const std::array<Node, 3>& bot, const std::array<Node, 3>& top) {
+    if (options.retain_tets) res.tets.push_back(et);
+    const auto binding = wall_tri_binding.find(et.wall_tri);
+    if (binding == wall_tri_binding.end()) return;
+    extruded[et.wall_tri] = 1;
+
+    const auto& t = wall.triangles[et.wall_tri];
+    Tensor fallback{100.0, 0.0, 0.0, 100.0, 0.0, 100.0};
+    for (auto v : t)
+      if (wall_sensor[v]) {
+        fallback = *wall_sensor[v];
+        break;
+      }
+    OwnedCell oc;
+    oc.cell = et.cell;
+    oc.sensor_present = true;
+    if (et.on_wall) oc.physical[3] = binding->second;
+    // Both layers of a prism (also a pinched one) share the same three columns.
+    // The interior H9 point keeps the first available corner sensor and is never on a slip face.
+    std::array<uint32_t, 4> column{};
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto id = oc.cell.v[k].id;
+      column[k] = UINT32_MAX;
+      for (unsigned c = 0; c < 3; ++c)
+        if (id == bot[c].id || id == top[c].id) column[k] = t[c];
+      const Tensor* sensor = column[k] == UINT32_MAX ? nullptr : wall_sensor[column[k]];
+      oc.sensor[k] = sensor ? *sensor : fallback;
+    }
+    if (!slip_boundary_edges.empty()) {
+      for (unsigned f = 0; f < 4; ++f) {
+        if (oc.physical[f].present) continue;
+        const auto& face = fidx[f];
+        std::array<uint32_t, 3> wv{column[face[0]], column[face[1]], column[face[2]]};
+        std::sort(wv.begin(), wv.end());
+        if (wv[2] == UINT32_MAX || wv[0] == wv[2] || (wv[1] != wv[0] && wv[1] != wv[2])) continue;
+        if (slip_boundary_edges.count((uint64_t(wv[0]) << 32) | wv[2])) oc.physical[f] = options.slip_plane_binding;
+      }
+    }
+    staged.emplace_hint(staged.end(), et.cell.id, std::move(oc));
+    st.protection.cell_layer.emplace(et.cell.id, et.layer_id);
+    ++st.inserted_bl_tets;
+  };
   std::vector<Vec3> du(n_local, {0.0, 0.0, 0.0});
   std::vector<Vec3> acc_sum(n_local, {0.0, 0.0, 0.0});
   std::vector<double> acc_cnt(n_local, 0.0);
@@ -2455,7 +2500,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                 et.wall_tri = ti;
                 et.spec_index = wall.tri_spec[ti];
                 et.on_wall = (s == 0);
-                res.tets.push_back(et);
+                emit(et, bot, top);
               }
               continue;
             }
@@ -2468,7 +2513,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         et.wall_tri = ti;
         et.spec_index = wall.tri_spec[ti];
         et.on_wall = (layer == 1 && k == 0);
-        res.tets.push_back(et);
+        emit(et, bot, top);
       }
     }
 
@@ -2477,7 +2522,6 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       if (step_active[v]) {
         front.vertex_ids[v] = new_ids[v];
         front.coords[v] = cand_top[v];
-        bl_pid_to_wall_v.emplace(new_ids[v], uint32_t(v));
         height_so_far[v] += actual_step[v];
         next_step[v] *= specs[frame.vertex_spec[v]].growth;
         ++res.vertex_layers[v];
@@ -2487,6 +2531,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   }
 
   front.BuildIndex();
+  result.generated_tets = size_t(next_cid - cell_id_base);
   res.outer_skin = std::move(front);
   res.valid = result.reason.empty() && res.layers_built > 0;
   // P1.6: Report per-column layer and thickness/T_loc distributions explicitly (distinguishing physical vs validity stops).
@@ -2518,19 +2563,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   }
 
   // 4. Build final stitched mesh: update volume coordinates, remap wall IDs -> outer_skin IDs, insert BL tets.
-  auto& st = result.stitch;
   for (size_t i = 0; i < n_local; ++i) {
     if (vol_displaced[i] && local_to_wall[i] == UINT32_MAX) ++st.displaced_volume_vertices;
   }
 
-  // Map every wall vertex index -> nodal sensor (guaranteed bit-identical across ranks sharing that vertex).
-  std::unordered_map<uint32_t, Tensor> wall_v_sensor;
-  for (size_t i = 0; i < n_local; ++i) {
-    if (local_to_wall[i] != UINT32_MAX) wall_v_sensor.emplace(local_to_wall[i], local_sensor[i]);
-  }
-
-  Owned staged = working;
-  size_t local_bad = 0;
+  staged.insert(working.begin(), working.end());
+  size_t local_bad = staged.size() != working.size() + st.inserted_bl_tets;
   for (size_t idx = 0; idx < vol_cells.size(); ++idx) {
     const auto& vc = vol_cells[idx];
     auto& row = staged.at(vc.cid);
@@ -2564,62 +2602,11 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       (world.size > 1) ? CPassiveComm::Allreduce(uint64_t(local_bad), CPassiveComm::Op::SUM, world.comm) : local_bad;
   st.non_positive_volume_cells = size_t(global_bad);
   if (global_bad > 0) {
-    result.reason = "Coupled multi-layer BL stitch produced non-positive volume cells (rolled back).";
+    result.stitch.non_positive_volume_cells = st.non_positive_volume_cells;
+    result.reason = "Coupled multi-layer BL stitch produced invalid or duplicate volume cells (rolled back).";
     return result;
   }
 
-  // Group BL tets by wall triangle and insert those belonging to locally owned wall triangles.
-  std::unordered_map<uint32_t, std::vector<const BLExtrudedTet*>> tri_to_tets;
-  tri_to_tets.reserve(nt);
-  for (const auto& et : res.tets) tri_to_tets[et.wall_tri].push_back(&et);
-
-  for (uint32_t ti : local_wall_tris) {
-    const auto tit = tri_to_tets.find(ti);
-    if (tit == tri_to_tets.end()) continue;
-    const auto& binding = wall_tri_binding.at(ti);
-    // Pick a valid sensor from the triangle's wall vertices (guaranteed identical on all ranks sharing that vertex).
-    const auto& t = wall.triangles[ti];
-    Tensor tri_sens{100.0, 0.0, 0.0, 100.0, 0.0, 100.0};
-    for (int c = 0; c < 3; ++c) {
-      const auto sit = wall_v_sensor.find(t[c]);
-      if (sit != wall_v_sensor.end()) { tri_sens = sit->second; break; }
-    }
-    for (const BLExtrudedTet* et : tit->second) {
-      OwnedCell oc;
-      oc.cell = et->cell;
-      oc.sensor_present = true;
-      for (unsigned k = 0; k < 4; ++k) {
-        const auto wvit = bl_pid_to_wall_v.find(oc.cell.v[k].id);
-        const auto sit = (wvit != bl_pid_to_wall_v.end()) ? wall_v_sensor.find(wvit->second) : wall_v_sensor.end();
-        oc.sensor[k] = (sit != wall_v_sensor.end()) ? sit->second : tri_sens;
-      }
-      if (et->on_wall) oc.physical[3] = binding;
-      if (!slip_boundary_edges.empty()) {
-        for (unsigned f = 0; f < 4; ++f) {
-          if (oc.physical[f].present) continue;
-          uint32_t wv[3];
-          bool ok = true;
-          for (int c = 0; c < 3; ++c) {
-            const auto it = bl_pid_to_wall_v.find(oc.cell.v[fidx[f][c]].id);
-            if (it == bl_pid_to_wall_v.end()) { ok = false; break; }
-            wv[c] = it->second;
-          }
-          if (!ok) continue;
-          // An exterior side face on a slip boundary edge has 3 vertices whose base wall vertices are {a, a, b} or {a, b, b}
-          // where (a, b) is an open slip boundary edge!
-          std::sort(wv, wv + 3);
-          const uint32_t a = wv[0], b = wv[2];
-          if (a != b && (wv[1] == a || wv[1] == b)) {
-            const uint64_t ek = (uint64_t(a) << 32) | uint64_t(b);
-            if (slip_boundary_edges.count(ek)) oc.physical[f] = options.slip_plane_binding;
-          }
-        }
-      }
-      staged.emplace(oc.cell.id, std::move(oc));
-      st.protection.cell_layer.emplace(et->cell.id, et->layer_id);
-      ++st.inserted_bl_tets;
-    }
-  }
   // Exact 1-to-4 interior stellar H9 guarantee for any wall triangle that pinched out at layer 1 (0 extruded layers):
   // splits ONLY that single owned wall-adjacent tet at p_apex = ((1-lam)/3)*(a+b+c) + lam*apex with lam = h0 / h_cur,
   // preserving 100% outer face conformity, positive volumes, physical bindings, and exact altitude = 1.000000 * h0!
@@ -2630,9 +2617,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     auto next_fb_pid = [&]() { const Id v = fb_pid; fb_pid += stride; return v; };
     auto next_fb_cid = [&]() { const Id v = fb_cid; fb_cid += stride; return v; };
     std::vector<uint32_t> unextruded_tris;
-    for (uint32_t ti : local_wall_tris) {
-      if (tri_to_tets.find(ti) == tri_to_tets.end()) unextruded_tris.push_back(ti);
-    }
+    for (uint32_t ti : local_wall_tris)
+      if (!extruded[ti]) unextruded_tris.push_back(ti);
     if (!unextruded_tris.empty()) {
       std::unordered_map<FaceKey, uint32_t, FaceKeyHash> unext_map;
       for (uint32_t ti : unextruded_tris) {
@@ -2829,6 +2815,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
   working.swap(staged);
   st.valid = true;
+  result.stitch = std::move(st);
   result.valid = true;
   return result;
 }

@@ -15,6 +15,7 @@
 #include <set>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 namespace SU2Native3D {
 namespace {
 class Timer {
@@ -619,6 +620,65 @@ bool Directory::ClearanceBatch(const Owned& owned,std::vector<ClearanceCandidate
   }
   return true;
 }
+// Final ownership validation does not need a resident star at every vertex.
+bool Directory::CheckOwnership(const Owned& owned, std::string& reason, size_t ceiling) {
+  CLocalFailure failure;
+  const auto baseline = MapBytes<Owned>(owned.size());
+  const auto with_ids = transfer_memory::Add(baseline, transfer_memory::Mul(owned.size(), 2 * sizeof(Id)));
+  std::vector<std::vector<Id>> ids;
+  std::vector<std::vector<Node>> coords;
+  try {
+    if (initialized || track_changes || parameters)
+      throw std::invalid_argument("CheckOwnership requires an empty directory without change tracking or parameters.");
+    if (with_ids == SIZE_MAX || with_ids > ceiling)
+      throw std::length_error("Native 3D ownership audit exceeds initial budget.");
+    ids.resize(world.size);
+    coords.resize(world.size);
+    std::unordered_map<Id, Point> points;
+    for (const auto& [key, row] : owned) {
+      if (key != row.cell.id) throw std::invalid_argument("Native 3D owned map key mismatch.");
+      Validate(row);
+      ids[Rendezvous({true, key})].push_back(key);
+      for (const auto& node : row.cell.v) {
+        const auto [it, fresh] = points.try_emplace(node.id, node.p);
+        if (fresh && transfer_memory::Add(with_ids, MapBytes<decltype(points)>(points.size()),
+                                         transfer_memory::Mul(points.size(), 2 * sizeof(Node))) > ceiling)
+          throw std::length_error("Native 3D ownership audit exceeds point budget.");
+        if (!fresh && !Same(it->second, node.p))
+          throw std::runtime_error("Native 3D inconsistent shared vertex " + std::to_string(node.id));
+      }
+    }
+    for (const auto& [id, point] : points) coords[Rendezvous({false, id})].push_back({id, point});
+  } catch (const std::exception& e) {
+    failure.Set(2, 0, e.what());
+  }
+  if (!Vote(failure, reason)) return false;
+  bool admitted = false;
+  {
+    const auto held = transfer_memory::Add(baseline, transfer_memory::Bytes(coords));
+    auto cells = world.exchange_bounded(ids, &admitted, ceiling, held);
+    if (!admitted) failure.Set(3, 0, "Native 3D ownership audit exceeds cell exchange budget.");
+    std::sort(cells.begin(), cells.end());
+    const auto duplicate = std::adjacent_find(cells.begin(), cells.end());
+    if (duplicate != cells.end())
+      failure.Set(2, 0, "Native 3D duplicate owned dependency at cell " + std::to_string(*duplicate));
+  }
+  if (!Vote(failure, reason)) return false;
+  ids.clear();
+  auto vertices = world.exchange_bounded(coords, &admitted, ceiling, baseline);
+  if (!admitted) failure.Set(3, 0, "Native 3D ownership audit exceeds point exchange budget.");
+  std::sort(vertices.begin(), vertices.end(), [](const Node& a, const Node& b) { return a.id < b.id; });
+  for (size_t i = 1; i < vertices.size(); ++i) {
+    const auto& node = vertices[i];
+    if (vertices[i - 1].id == node.id && !Same(vertices[i - 1].p, node.p)) {
+      failure.Set(2, 0, "Native 3D inconsistent shared vertex " + std::to_string(node.id));
+      break;
+    }
+  }
+  return Vote(failure, reason);
+}
+
+
 bool Directory::Build(const Owned& owned, std::string& reason, size_t ceiling, size_t caller_bytes) {
   Timer timer(stats.build_seconds);
   ++stats.builds;
