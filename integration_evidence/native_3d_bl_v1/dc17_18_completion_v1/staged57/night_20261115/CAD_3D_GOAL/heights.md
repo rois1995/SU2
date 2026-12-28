@@ -28,6 +28,27 @@ Sono picchi RSS delle sei righe native finali, ricontati sui singoli processi. I
 
 ## Diagnosi R3 e confronto fra versioni
 
-[Prima lettura](goal_heights1/audit.log). Il controllo confrontava direttamente il fronte di H6 con i punti del volume dopo la riassegnazione dei parametri sulla simmetria. Per esempio al vertice 468715 con quota fissa la coordinata y passa da −2,0718797224582525e−13 a −1,0622198492985935e−13 m. NativeRemeshRun ricalcola il punto sugli elementi affini, impone le coordinate aggiornate a ogni incidenza e respinge un'inversione. Il nuovo lettore deve verificare connettività, ID e coincidenza esatta fuori dal bordo libero, misurare ogni spostamento del bordo e usare il volume effettivo per H9.
+[Prima lettura](goal_heights1/audit.log). Il primo controllo confrontava direttamente il fronte di H6 con i punti del volume dopo la riassegnazione dei parametri sulla simmetria. Per esempio al vertice 468715 con quota fissa la coordinata y passa da −2,0718797224582525e−13 a −1,0622198492985935e−13 m. NativeRemeshRun ricalcola il punto sugli elementi affini, impone le coordinate aggiornate a ogni incidenza e respinge un'inversione. Il nuovo lettore è stato progettato per verificare connettività, ID e coincidenza esatta fuori dal bordo libero, misurare ogni spostamento del bordo e usare il volume effettivo per H9.
 
 Confronto storico non identico. Rispetto a 689410, con lo stesso ingresso del primo evento, coincidono growth.txt e tutte le sei tabelle di taglia al fronte dopo normalizzazione dei separatori. Il primo esempio di cella lontana dal fronte sul rank 0, ID 984, ha q 0,86393719523831203 nel controllo e 0,86393719523831214 prima di H8 nella nuova misura. Gli scambi H8 passano da 134 a 130. Le violazioni esterne da 178.467 a 178.486. Su disco al secondo evento il numero di vertici di parete passa da 9.943 a 9.937 rispetto a 689375, con 19.639 facce anziché 19.651. Sono binari diversi, con osservatori diversi e aggiornamenti intermedi del solver compresa la misura del trimming. Si conserva il fallimento di identità senza attribuirlo a una singola modifica in assenza di isolamento. Il confronto fisso con campioni equivalenti usa invece lo stesso binario.
+
+## Verifica indipendente delle quattro uscite, 689550
+
+Il [lettore corretto](audit_heights.py) ripercorre i quattro casi senza rilanciare il solver. I [risultati](goal_review1/heights.log) verificano ID, connettività, spostamenti solo sul bordo aperto, volumi effettivi per H9 e somme dei sei picchi. Spostamento massimo 1,410e−12 m su 232 punti al primo evento e 1,364e−12 su 233 al secondo. I controlli delle altezze terminano. L'asserzione finale di identità storica fallisce come sopra. Il secondo ingresso da disco coincide nei sei campi e nelle coordinate dei 381.068 punti posseduti.
+
+Per i due campi variabili la ricostruzione esaustiva usa il campione più vicino, la mediana superiore sul vertice e i suoi vicini, i limiti da 1 a 50 µm, 0,2 volte il minimo spigolo e 0,35 volte l'altitudine minima incidente. Coincidono le altezze anche dopo la gradazione. L'altitudine non cambia la previsione su queste basi.
+
+| Evento | Campioni | Posizioni nuove | Passaggi di gradazione | Valori modificati | Massimo rapporto su spigolo | Massima pendenza | Min e max H9 locale |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 1 | 19.506 | 2.116 | 6 | 3.126 | 1,14 | 0,005929 | 0,914634–1,079982 |
+| 2 | 8.181 | 2.492 | 12 | 5.620 | 1,14 | 0,014919 | 0,914634–1,080000 |
+
+## Qualità sui volumi salvati
+
+[volume.py](volume.py) ritrova i conteggi della metrica nodale e delle lunghezze P1 sulle 215.411 celle esterne prima di H8 di 689410, di cui 114.549 fuori soglia. Su HLPW5 prima del BL di 689469 [falliscono](goal_review1/volume.log) 35.055 su 2.731.218 celle, 27.679 su 643.436 incidenti alla parete e 1.451 su 3.471 incidenti ai vertici dei 243 triangoli implicati. La lunghezza massima è 11,04891 nella cella 16074.
+
+Per discriminare le strategie sul lato protetto, [layer_metric.py](layer_metric.py) usa le 1.645.164 celle di 689410, ricostruisce le colonne e confronta due ipotesi fisiche stabilite dalla parete. In entrambe la metrica composta M conserva la componente tangenziale e riceve il contributo positivo max(0, 1/hₖ² − 1/(nᵀM⁻¹n)) nnᵀ per la quota teorica hₖ = h₀ g^(k−1). La normale è quella di parete o quella prevista a metà fila dalla crescita libera. La quota non viene adattata all'arresto della colonna. Per i baricentri si interpola la metrica dei genitori. È un confronto diagnostico, non una certificazione del target finale.
+
+Con la normale di parete [falliscono](goal_review1/layer.log) 348.851 celle. Con la normale prevista falliscono ancora 147.949 celle, di cui 3.946 su 47.823 nella prima fila ordinaria, 129.341 su 1.567.971 nei prismi completi successivi, 12.953 su 27.126 con vicini arrestati e 1.709 su 2.244 figli delle 561 suddivisioni baricentriche H9. La parete, le diagonali di strato e la transizione esterna richiedono un progetto comune prima di fissare il fronte.
+
+[Pulizia verificata](goal_review1/retired.log). Ritirati i tre binari riproducibili di 689548 e deduplicato il volume equivalente dopo verifica di hash e contenuto. Risparmiati 273.128.200 byte.

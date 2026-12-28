@@ -1,0 +1,35 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_review
+#$ -q aero-ags.q
+#$ -l h_rt=00:10:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=1G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-1}" -eq 1
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 BLIS_NUM_THREADS=1
+date; hostname; uptime; free -h
+test ! -e heights.log
+nice -n19 sha256sum --quiet -c scripts.sha256
+h=../goal_heights1
+old=../h8observer2
+(cd "$h"; nice -n19 sha256sum --quiet -c failure.sha256 -c inputs.sha256)
+for d in field fixed equivalent second; do (cd "$h/$d"; nice -n19 sha256sum --quiet -c outputs.sha256); done
+(cd "$old"; grep -E '  (exterior-[0-5].txt|adapted_mesh_adap_00001.su2.native_bl_base|front-outer.bin|front-protected.bin|front-wall.txt|front-xyz.txt|growth.txt)$' outputs.sha256 | nice -n19 sha256sum --quiet -c)
+(cd ../angle6/replay; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../prebl1; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../goal_offline2; nice -n19 sha256sum --quiet -c checks.sha256)
+r=0
+v=0
+l=0
+nice -n19 /usr/bin/time -v python3 -Bu audit_heights.py "$h" "$old" ../angle6/replay >heights.log 2>&1 || r=$?
+nice -n19 /usr/bin/time -v python3 -Bu volume.py "$old" ../prebl1 ../goal_offline2/analysis/locations.csv >volume.log 2>&1 || v=$?
+nice -n19 /usr/bin/time -v python3 -Bu layer_metric.py "$old" "$h/field" >layer.log 2>&1 || l=$?
+echo "Height review RC=$r volume RC=$v layer RC=$l"
+nice -n19 sha256sum --quiet -c scripts.sha256
+sha256sum heights.log volume.log layer.log >checks.sha256
+date
+test "$r" -eq 0 && test "$v" -eq 0 && test "$l" -eq 0

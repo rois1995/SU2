@@ -7,7 +7,7 @@
 | Requisito | M6 IGES | HLPW5 STEP |
 |---|---|---|
 | Geometria nei due versi, copertura e angolo | Originale 10° aperto. Controllo 0° accettato dal solver in 689364 | 689469 pre-BL violato in entrambi i versi e copertura incompleta |
-| Conformità, positività, contatti e qualità finale | 689400 a 0° fallisce su 178.467 celle esterne. Interno da validare | Base pre-BL positiva. Restano da verificare la mesh completa e tutti i criteri finali |
+| Conformità, positività, contatti e qualità finale | 689400 a 0° fallisce su 178.467 celle esterne. 689550 rileva anche difetti interni su due metriche di prova | Base pre-BL positiva. Restano da verificare la mesh completa e tutti i criteri finali |
 | H9, progressione, copertura e indipendenza da h₀ | [689547](heights.md) H9 superato, fissa e campioni equivalenti identici dopo H9 sulla base salvata. Restano aperti preparazione e progressione | H9 sul caso storico 688889 a 20 processi. Da verificare a sei processi |
 | Trasferimento conservativo, prosecuzione, secondo evento e ripartenza | Controllo 0° continuo e isolato 689364 e 689375. Originale aperto | Non raggiunti |
 | Ripetibilità e risorse della candidata | Da dimostrare | Da dimostrare |
@@ -39,4 +39,4 @@ Il certificatore di 689469 trova 232 triangoli con violazioni verso lo STEP e 62
 
 [Diagnosi regionale di HLPW5 e compatibilità del fronte M6](direct.md). 689525 riproduce il certificatore e 689538 verifica le stelle e la metrica. Il fronte M6 mostra 22 spigoli lunghi prima della crescita, 309 dopo lo spostamento e 21.186 dopo il limite isotropo. Su HLPW5 tutti i 170 spigoli peggiori al punto medio sono locali all'uscita, con almeno un figlio non positivo in 72 proposte ipotetiche. Le priorità sono le pieghe della fusoliera e della tip.
 
-[Verifica dei sorgenti e criteri delle prove private](design.md). Il [confronto progressivo 689539](levels.md) sugli stessi ingressi fallisce la giunzione congelata prima dello scambio di proprietà. Strategia scartata. Il [confronto delle altezze su M6](heights.md) parte da 689410 e 689375. La riproduzione storica mostra differenze di mesh e la qualità esterna fallisce. In corso il controllo delle stelle HLPW5 su una partizione unica. Restano la costruzione coordinata e le verifiche integrate. Nessuna modifica produttiva in questi esperimenti.
+[Verifica dei sorgenti e criteri delle prove private](design.md). Il [confronto progressivo 689539](levels.md) sugli stessi ingressi fallisce la giunzione congelata prima dello scambio di proprietà. Strategia scartata. Il [confronto delle altezze su M6](heights.md) parte da 689410 e 689375. La riproduzione storica mostra differenze di mesh e la qualità esterna fallisce. [Prova di riconnessione su HLPW5](wall.md). Le due corde peggiori falliscono il controllo della normale dei figli. 689551 ha superato i casi seriali. Restano la costruzione coordinata e le verifiche integrate. Nessuna modifica produttiva in questi esperimenti.
