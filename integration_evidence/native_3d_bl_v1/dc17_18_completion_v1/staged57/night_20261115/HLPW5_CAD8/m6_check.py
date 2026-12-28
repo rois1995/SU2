@@ -62,7 +62,9 @@ def adaptation(text, replay):
     assert text.count("NATIVE3D_LOCAL_BL param_refresh_ok") == count and "param_refresh_warning" not in text
     bl = rows(text, "NATIVE3D_LOCAL_BL stage=")
     remesh = rows(text, "NATIVE3D rank=")
-    times = rows(text, "NATIVE3D_TIMER_SUMMARY root=remesh boundary=final ")
+    # MPI can insert a full timing record in another rank's long detail line.
+    summary = "NATIVE3D_TIMER_SUMMARY root=remesh boundary=final "
+    times = rows(text.replace(summary, "\n"+summary), summary)
     assert len(bl) == count and len(remesh) == len(times) == 6 * count
     snapshots = remesh + rows(text, "NATIVE3D_STAGE ")
     observed = sum(max(int(t["process_peak_rss"]) for t in snapshots if t.get("rank") == str(i)

@@ -73,6 +73,50 @@ source += r"""
       std::cout << " unsupported_at " << last_line;
     }
     std::cout << " trim_points " << a.trim.ring.size() << std::endl;
+    const auto bs = Handle(Geom_BSplineSurface)::DownCast(rec.surface);
+    if (!bs) continue;
+    const int nu = bs->NbUKnots(), nv = bs->NbVKnots();
+    const double u0 = bs->UKnot(1), u1 = bs->UKnot(nu), v0 = bs->VKnot(1), v1 = bs->VKnot(nv);
+    const double us = std::min(bs->UKnot(2)-u0,u1-bs->UKnot(nu-1));
+    const double vs = std::min(bs->VKnot(2)-v0,v1-bs->VKnot(nv-1));
+    double gap = 0, gap3 = 0, over = 0, outside = 0, outside_ends = 0, box_gap3 = 0;
+    int count_edge = 0;
+    auto outside_ratio = [&](gp_Pnt2d p) {
+      return std::max(std::max(u0-p.X(),p.X()-u1)/us, std::max(v0-p.Y(),p.Y()-v1)/vs);
+    };
+    auto point = [&](gp_Pnt2d p) { return bs->Value(p.X(),p.Y()); };
+    f.Orientation(TopAbs_FORWARD);
+    gp_Pnt2d first, previous;
+    auto join = [&](gp_Pnt2d p) {
+      gap = std::max(gap, previous.Distance(p));
+      gap3 = std::max(gap3, point(previous).Distance(point(p)));
+    };
+    for (BRepTools_WireExplorer e(BRepTools::OuterWire(f),f);e.More();e.Next()) {
+      double lo,hi;
+      auto curve = BRep_Tool::CurveOnSurface(e.Current(),f,lo,hi);
+      gp_Pnt2d begin=curve->Value(lo), end=curve->Value(hi);
+      if (e.Current().Orientation()==TopAbs_REVERSED) std::swap(begin,end);
+      if (!count_edge++) first=begin;
+      else join(begin);
+      previous=end;
+      for (const auto& p : {begin,end}) {
+        outside_ends = std::max(outside_ends,outside_ratio(p));
+        const gp_Pnt2d clipped(std::clamp(p.X(),u0,u1), std::clamp(p.Y(),v0,v1));
+        box_gap3 = std::max(box_gap3,point(p).Distance(point(clipped)));
+      }
+      if (auto t=Handle(Geom2d_TrimmedCurve)::DownCast(curve)) curve=t->BasisCurve();
+      if (auto spline=Handle(Geom2d_BSplineCurve)::DownCast(curve)) {
+        const int n=spline->NbKnots();
+        over=std::max({over,(spline->Knot(1)-lo)/(spline->Knot(2)-spline->Knot(1)),
+                      (hi-spline->Knot(n))/(spline->Knot(n)-spline->Knot(n-1))});
+        for (int k=1;k<=spline->NbPoles();++k) outside=std::max(outside,outside_ratio(spline->Pole(k)));
+      }
+    }
+    if (!count_edge || us<=0 || vs<=0) return 7;
+    join(first);
+    std::cout << "bounds " << i << " spans " << (nu-1)*(nv-1) << " edges " << count_edge
+              << " gap " << gap << " gap3 " << gap3 << " extra " << over << " hull " << outside
+              << " tips " << outside_ends << " box3 " << box_gap3 << " band " << a.trim.band << std::endl;
   }
   std::cout << "inputs " << count << " ready_for_subdivision " << supported << std::endl;
   return count==27 && in.eof() ? 0 : 1;
