@@ -58,3 +58,25 @@ I confronti usano uno stesso taglio sui baricentri dei tetraedri e lo stesso ogg
 - [689226, superficie del confronto precedente](wide1/large.log). 2.692 celle, 228 triangoli, 32 difetti, massimo 1,189795 in. Con la frontiera immobile restano 24 difetti. Con FocusBorders migrano 1.676 celle e restano 13 difetti, massimo 0,549247 in. Lo spigolo 261510–1552598 sopravvive.
 - [689228, controllo dei vincoli della prova](wide2/cad9_wider.o689228). Il ritaglio di 2.692 celle limitava la superficie a cinque etichette originali, congelando artificialmente cinque delle dodici diagonali di 306766. Mantengo l'esito originale. Una seconda prova considera tutti i triangoli sulla stessa faccia STEP 7, con le tracce reali protette, senza il filtro sugli apici applicato dallo script. Restano 31 difetti con [un proprietario](wide2/single.log), 35 con [due e FocusBorders](wide2/pair.log), in entrambi i casi massimo 0,549247 in. Il volume non contiene 80 celle del ritaglio completo precedente.
 - [689233, unione degli stessi due insiemi di celle](union1/inputs.sha256). L'intersezione coincide per ID, connettività e facce fisiche. Risultano 2.772 celle e 481 triangoli, 57 oltre soglia. Dopo due passaggi con [un proprietario](union1/single.log) restano 20 difetti, massimo 0,318235 in. Con [due rank](union1/pair.log) restano 45 a taglio invariato e 35 con FocusBorders, massimo 0,549247 in con 1.731 celle migrate. La sola disponibilità delle stelle degli spigoli guida lascia 38 violazioni anche includendo gli opposti. La prova su un proprietario e quella su due hanno connettività diversa già dopo il primo passaggio.
+
+## Assegnazione delle stelle interessate ai rank
+
+[Prova diagnostica con MPI](migration1/migrate.log), job 689238, stesso taglio su 2.772 celle. Ogni rank pubblica solo i triangoli attivi oltre soglia. Se due di essi condividono una diagonale modificabile, si riuniscono i vertici della sua stella volumetrica e tutte le celle che li toccano. Il file globale è usato solo per il confronto indipendente. Misure dopo due passaggi, contatto superato su tutte le varianti.
+
+| Destinazione | Celle migrate | Max rispetto alla media | Fuori soglia | Max in pollici |
+|---|---:|---:|---:|---:|
+| Due passaggi di FocusBorders | 1.731 | 1,541 | 35 | 0,549247 |
+| Rank inferiore | 1.251 | 1,195 | 20 | 0,318235 |
+| Rank superiore | 68 | 1,757 | 20 | 0,318235 |
+| Rank inferiore con un livello aggiuntivo | 1.606 | 1,451 | 20 | 0,318235 |
+| Rank superiore con un livello aggiuntivo | 114 | 1,790 | 20 | 0,318235 |
+
+La quantità trasferita da ShiftBorders comprende anche celle rispedite allo stesso processo. Il conteggio delle migrazioni da solo sottostima il costo. Il risultato migliore sullo sbilanciamento e quello sul numero di celle spostate appartengono a due direzioni diverse.
+
+### Controllo sorgenti R4 prima dell'integrazione
+
+La mancanza è la proprietà comune delle stelle complete. Il solo spostamento dei vertici sulle frontiere tramite due chiamate a FocusBorders non include gli apici interni e le celle di raccordo. In `NativeRemeshRun.inc` la seconda fase pre-BL può usare lo stato aggiornato dalla prima. Il caricamento di un checkpoint pre-BL salta entrambe. Il nuovo metodo in `CNativeLocalCore3DShift.cpp` è riservato alla transizione fra le due fasi CAD. Mantenere la migrazione precedente sulle geometrie senza CAD e in assenza di regioni utilizzabili. Nessuna modifica al formato di file e ai parametri del caso.
+
+Si mantiene la direzione Lower per l'equilibrio osservato. Nel confronto a due processi tutti i punti della prova condividono una destinazione artificiale. In produzione, per ciascuna componente di stelle connesse usare il minimo rank effettivamente coinvolto, letto dagli incontri sui punti. Conflitti fra stelle vicine possono lasciare un taglio. Mantengono autorità i controlli di completezza, validità, interfaccia e contatto. Usare scambi limitati di identificativi fra i lavoratori. Tetraedri e sensori si spostano solo con la migrazione ordinaria. Non imporre una raccolta della mesh su un processo.
+
+Verifica richiesta. Riuscire a riprodurre sulle 2.772 celle il massimo e i difetti della prova ad un proprietario, senza prescrivere gli spigoli al nuovo metodo. Confrontare con il vecchio metodo, rilevare sbilanciamento, passaggio su altri tagli, conservazione delle righe, rifiuti e contatto MPI. Controllare i costi della selezione rispetto alla migrazione. Le prove ridotte non certificano la mesh intera.
