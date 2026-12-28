@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called in the parent M6 job after checking the cycle and recording its hashes.
+# Called in the verified parent M6 job. NativeMapped uses the sealed m6.cfg and its initial reference.
 set -euo pipefail
 live=$(qstat -u arausa)
 if grep -Eq 'cad8|cad9|cadcheck|hlpw5|m6_' <<<"$live"; then exit 3; fi
@@ -38,7 +38,13 @@ case "$1" in
 esac
 cd "$1"
 iges=AileM6_with_thick_TE.igs
-for setting in "ADAP_CAD_FILE= $iges" 'RESTART_SOL= YES' 'READ_BINARY_RESTART= YES' \
+if grep -Fxq "ADAP_CAD_FILE= $iges" ../run.cfg; then
+  grep -Fxq "ADAP_CAD_FILE= $iges" run.cfg
+else
+  echo 'ee0873c869012b447366ad355005b08caa09916e3d2ccb5786e918d062a15816  ../run.cfg' | sha256sum --quiet -c -
+  iges=
+fi
+for setting in 'RESTART_SOL= YES' 'READ_BINARY_RESTART= YES' \
                'MESH_FILENAME= mesh.su2' 'SOLUTION_FILENAME= restart.dat' 'ADAP_HAUSD= 1E-4'; do
   grep -Fxq "$setting" run.cfg
 done
@@ -46,11 +52,13 @@ for suffix in '' .native_ref .native_bl_base; do
   cp "../adapted_mesh_adap_$event.su2$suffix" "mesh.su2$suffix"
 done
 cp "../restart_flow_adap_$event.dat" restart.dat
-cp "../$iges" .
 sed -n -e "s/  adapted_mesh_adap_$event\.su2/  mesh.su2/p" \
        -e "s/  restart_flow_adap_$event.dat/  restart.dat/p" ../outputs.sha256 >inputs.sha256
 test "$(wc -l <inputs.sha256)" = 4
-grep -F "  $iges" ../inputs.sha256 >>inputs.sha256
+if [[ -n $iges ]]; then
+  cp "../$iges" .
+  grep -F "  $iges" ../inputs.sha256 >>inputs.sha256
+fi
 if test "$1" = replay; then
   sha256sum target.bin replay_cfd >>inputs.sha256
 else

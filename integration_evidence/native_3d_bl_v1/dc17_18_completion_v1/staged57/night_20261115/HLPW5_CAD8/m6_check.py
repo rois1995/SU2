@@ -169,4 +169,4 @@ if __name__ == "__main__":
         replay = sys.argv[1] == "replay"
         adaptation(text, replay)
         if replay:
-            compare_event_two(text)
+            assert compare_event_two(text), "NativeMapped event-two files differ"
