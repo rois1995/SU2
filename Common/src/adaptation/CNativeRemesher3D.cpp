@@ -225,8 +225,9 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
   const auto held=transfer_memory::Add(options.caller_bytes,ReferenceStorageBytes(*reference));
   const auto ceiling=NativeMemoryCeiling(config,geometry,options.memory_ceiling,SU2_MPI::GetRank()==0,SU2_MPI::GetComm());
   CLocalFailure failure;
+  const bool cad_requested = !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE";
   if(!SU2Native3D::LoadReference(config.GetMesh_FileName()+".native_ref",pending,loaded,reason,
-                               ceiling,held,maximum)) failure.Set(2,0,reason);
+                               ceiling,held,maximum,cad_requested)) failure.Set(2,0,reason);
   CollectiveFailure(failure,CURRENT_FUNCTION);
   if(config.GetRestart() && !loaded)
     failure.Set(1,0,"Native3D restart requires its original .native_ref sidecar; geometry cannot be rebased.");
@@ -240,7 +241,7 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
                                 ceiling,held)) failure.Set(2,0,reason);
   CollectiveFailure(failure,CURRENT_FUNCTION);
   if (pending.original && !pending.original->Mapped() && pending.original->Analytic().empty() &&
-      !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
+      cad_requested) {
     try {
       std::set<int> planar, excluded;
       for (size_t m = 0; m < pending.marker_names.size(); ++m) {
@@ -294,8 +295,7 @@ void CNativeRemesher3D::PrepareReference(const CConfig& config,const CGeometry& 
     }
     CollectiveFailure(failure, CURRENT_FUNCTION);
   } else if (pending.original && pending.original->Mapped() && pending.original->Parameters() &&
-             !pending.original->Parameters()->CADAttachment() &&
-             !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
+             !pending.original->Parameters()->CADAttachment() && cad_requested) {
     try {
       std::set<int> planar, excluded;
       for (size_t m = 0; m < pending.marker_names.size(); ++m) {

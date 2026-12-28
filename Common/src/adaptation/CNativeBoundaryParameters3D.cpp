@@ -793,7 +793,7 @@ bool BindingAdmissible(const std::shared_ptr<const SU2NativeGeometry::MappedFace
   }
   if (!SU2NativeGeometry::IsCADBinding(b)) return geometry->Admissible(b, p);
   if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
-      !std::isfinite(b.u) || !std::isfinite(b.v) || b.dimension > 2)
+      !std::isfinite(b.u) || !std::isfinite(b.v) || b.dimension > 2 || b.feature > std::numeric_limits<int>::max())
     return false;
   if (!cad_att || !cad_att->model) return allow_deferred_cad;
   const auto& cad = *cad_att->model;
@@ -868,6 +868,29 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachmen
     std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment) const {
   auto next = std::make_shared<BoundaryParameterState>(*this);
   next->cad_attachment = std::move(attachment);
+  // Disk decoding can check the topology before OCCT is loaded. Finish the geometric checks before publication.
+  bool direct = false;
+  for (const auto& row : records) {
+    const auto& p = row.second.point;
+    if (!SU2NativeGeometry::IsCADBinding(p.binding)) continue;
+    direct = true;
+    if (!BindingAdmissible(geometry, next->cad_attachment, p.binding, p.node.p, false, geometry_tolerance))
+      throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");
+  }
+  if (direct && EntityGeometry()) {
+    next->ValidateCADTraceEndpoints();
+    for (const auto& row : surface) {
+      const auto& face = row.second;
+      std::array<BoundaryPoint, 3> points;
+      bool check = false;
+      for (unsigned k = 0; k < 3; ++k) {
+        points[k] = records.at(face.v[k]).point;
+        check |= SU2NativeGeometry::IsCADBinding(points[k].binding);
+      }
+      if (check && !next->ContainsEntityFace(face.facet, points))
+        throw std::invalid_argument("Physical face violates its model entity/orientation.");
+    }
+  }
   return next;
 }
 
@@ -877,7 +900,8 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
                                                const BoundaryCoverage& descriptors, const MobilityPolicy& policy,
                                                AtlasBudget* reservation, double tolerance,
                                                const MappedFacetReference* policy_source,
-                                               std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_att)
+                                               std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_att,
+                                               bool defer_cad)
     : geometry(std::move(authority)), geometry_tolerance(tolerance), revision(epoch),
       cad_attachment(std::move(cad_att)) {
   if(!geometry || !revision || !std::isfinite(tolerance) || tolerance<0 || (tolerance>0&&tolerance<std::numeric_limits<double>::min()))throw std::invalid_argument("Invalid boundary parameter authority/revision/tolerance.");
@@ -963,7 +987,7 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
   for(const auto& row:coverage.faces)if(!this->surface.count(FaceKey(row.first)) || this->surface.at(FaceKey(row.first)).v!=row.first)
     throw std::invalid_argument("Atlas cover has no accepted oriented physical face.");
   for(const auto& row:coverage.traces)if(!edge_counts.count(row.first))throw std::invalid_argument("Atlas trace has no accepted physical edge.");
-  if(EntityGeometry())ValidateEntityFeatures(*reservation);
+  if (EntityGeometry()) ValidateEntityFeatures(*reservation, defer_cad && !cad_attachment);
 }
 BoundaryParameterState::EntityKey BoundaryParameterState::Entity(Id facet)const {
   return {geometry->Body(facet),mobility.identity?mobility.sheets.at(facet):geometry->Canonical(facet),geometry->Reference().Get(facet).marker};
@@ -1098,7 +1122,19 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   }
   return true;
 }
-void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
+void BoundaryParameterState::ValidateCADTraceEndpoints() const {
+  for (const auto& row : coverage.traces) {
+    for (unsigned end = 0; end < 2; ++end) {
+      const auto& point = records.at(row.first[end]).point;
+      if (!SU2NativeGeometry::IsCADBinding(point.binding)) continue;
+      const auto& piece = end ? row.second.pieces.back() : row.second.pieces.front();
+      if (!CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, piece.facet, point))
+        throw std::invalid_argument("Entity feature trace CAD endpoint fails curve/incidence validation.");
+    }
+  }
+}
+
+void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget, bool defer_cad) const {
   const auto scratch=transfer_memory::Add(budget.caller_bytes,transfer_memory::Mul(mobility.features.size(),2048),
       transfer_memory::Mul(coverage.traces.size(),256));AtlasStorage storage(&budget,scratch,budget.maximum_bytes);
   std::vector<EdgeTrace> original;original.reserve(mobility.features.size());std::string reason;
@@ -1112,6 +1148,7 @@ void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
   }
   std::vector<std::pair<const EdgeTrace*,int>> uses;uses.reserve(original.size()+coverage.traces.size());
   for(const auto& trace:original)uses.push_back({&trace,-1});
+  bool cad_endpoints = false;
   for(const auto& row:coverage.traces) {
     if(!edge_counts.count(row.first)||row.first[0]>=row.first[1]||row.second.pieces.empty())throw std::invalid_argument("Entity curve has no physical edge.");
     auto normalized=row.second;std::optional<Id> chain;
@@ -1121,8 +1158,7 @@ void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
       const auto& piece=endpoint?row.second.pieces.back():row.second.pieces.front();const auto& parameter=endpoint?piece.last:piece.first;
       const auto& ep_bp = records.at(row.first[endpoint]).point;
       if (SU2NativeGeometry::IsCADBinding(ep_bp.binding)) {
-        if (!CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, piece.facet, ep_bp))
-          throw std::invalid_argument("Entity feature trace CAD endpoint fails curve/incidence validation.");
+        cad_endpoints = true;
         continue;
       }
       ExactBary binding;std::vector<uint64_t> actual,expected;
@@ -1133,6 +1169,7 @@ void BoundaryParameterState::ValidateEntityFeatures(AtlasBudget& budget)const {
     }
     uses.push_back({&row.second,1});
   }
+  if (cad_endpoints && !defer_cad) ValidateCADTraceEndpoints();
   if(!geometry->ValidateFeatureReplacement(uses,mobility,false,budget,reason))throw std::invalid_argument(reason);
 }
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeometry(double tolerance,

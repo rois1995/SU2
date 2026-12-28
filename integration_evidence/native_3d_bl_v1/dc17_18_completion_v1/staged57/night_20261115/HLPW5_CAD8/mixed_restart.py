@@ -70,7 +70,9 @@ def validate(folder,steps,sources):
     layers = rows(text,"NATIVE3D_LOCAL_BL stage=")
     certs = rows(text,"CAD3E_HAUSDORFF_CERT verdict=")
     runs = rows(text,"NATIVE3D rank=")
-    times = rows(text,"NATIVE3D_TIMER_SUMMARY root=remesh boundary=final ")
+    # mpirun may append a complete summary to an unfinished line from the other rank.
+    summary = "NATIVE3D_TIMER_SUMMARY root=remesh boundary=final "
+    times = rows(text.replace(summary, "\n"+summary), summary)
     assert len(layers)==len(certs)==n and len(runs)==len(times)==2*n
     for i,(b,c,source) in enumerate(zip(layers,certs,sources),1):
         assert c["verdict"]=="PASSED" and c["faces_cov"]=="6/6" and float(c["tol"])==.005

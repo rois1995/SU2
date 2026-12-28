@@ -94,10 +94,9 @@ size_t EncodedBytesBound(const ReferenceState& state) {
       Mul(p->Surface().size(),4*32),Mul(BoundaryAtlasBytes(p->Coverage(),p->Mobility())/8,21)):0);
 }
 }  // namespace
-// policy_source (PREP1): the live authority that the bytes were encoded from, whose recorded mobility policy the
-// decoded authority may reuse when their policy inputs are bitwise equal.
-static ReferenceState DecodeReferenceImpl(const std::string&, size_t, size_t&, size_t cache_cap = SIZE_MAX,
-                                          const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr);
+// The encoder can reuse the recorded policy (PREP1) and the live CAD model. Neither model nor cache is serialized.
+static ReferenceState DecodeReferenceImpl(const std::string&, size_t, size_t&, size_t cache_cap,
+                                          const BoundaryParameterState* source, bool defer_cad);
 std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t caller_bytes) {
   if (!state.original || state.marker_names.empty() || state.facets.empty())
     throw std::invalid_argument("Cannot persist an uninitialized native3D reference.");
@@ -188,12 +187,11 @@ std::string EncodeReference(const ReferenceState& state,size_t ceiling,size_t ca
   // Temporary validation must not reserve another host geometry-cache share.
   // PREP1: the validation decode reuses the policy recorded for the authority it validates (no second build).
   size_t decoded_peak = 0;
-  DecodeReferenceImpl(bytes, ceiling - retained, decoded_peak, 0, parameters ? &parameters->Geometry() : nullptr);
+  DecodeReferenceImpl(bytes, ceiling - retained, decoded_peak, 0, parameters, false);
   return bytes;
 }
 static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceiling, size_t& maximum_bytes,
-                                          size_t cache_cap,
-                                          const SU2NativeGeometry::MappedFacetReference* policy_source) {
+                                          size_t cache_cap, const BoundaryParameterState* source, bool defer_cad) {
   if (transfer_memory::Mul(bytes.size(), 8) > ceiling)
     throw std::length_error("Native3D reference parsing exceeds storage budget.");
   std::istringstream in(bytes);
@@ -261,6 +259,8 @@ static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceili
     BoundaryPoint p;auto& b=p.binding;
     if(!(in>>p.node.id>>p.node.p.x>>p.node.p.y>>p.node.p.z>>b.feature>>b.version>>b.dimension>>b.u>>b.v) ||
         !points.emplace(p.node.id,p).second)throw std::invalid_argument("Invalid/duplicate native3D forward-parameter record.");
+    if (SU2NativeGeometry::IsCADBinding(b) && !defer_cad && !(source && source->CADAttachment()))
+      throw std::invalid_argument("Native3D direct CAD bindings require the original CAD model.");
   }
   surface.reserve(header.surface);
   for(uint64_t i=0;i<header.surface;++i) {
@@ -296,7 +296,8 @@ static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceili
     try {
       auto parameters = std::make_shared<BoundaryParameterState>(
           mapped, points, surface, header.revision, ceiling, caller, coverage, mobility,
-          header.version >= 8 ? &reservation : nullptr, header.geometry_tolerance, policy_source);
+          header.version >= 8 ? &reservation : nullptr, header.geometry_tolerance,
+          source ? &source->Geometry() : nullptr, source ? source->CADAttachment() : nullptr, defer_cad);
       result.original=PlanarReference::WithParameters(result.original,std::move(parameters));
     } catch(const std::exception& error) {
       maximum_bytes=std::max(maximum_bytes,reservation.peak_bytes);
@@ -310,11 +311,11 @@ static ReferenceState DecodeReferenceImpl(const std::string& bytes, size_t ceili
 }
 ReferenceState DecodeReference(const std::string& bytes,size_t ceiling) {
   size_t maximum_bytes=0;
-  try{return DecodeReferenceImpl(bytes,ceiling,maximum_bytes);}
+  try{return DecodeReferenceImpl(bytes, ceiling, maximum_bytes, SIZE_MAX, nullptr, true);}
   catch(const std::length_error& error){throw std::invalid_argument(error.what());}
 }
 bool LoadReference(const std::string& filename, ReferenceState& state, bool& loaded, std::string& reason,
-                   size_t ceiling, size_t caller_bytes, size_t& maximum_bytes) {
+                   size_t ceiling, size_t caller_bytes, size_t& maximum_bytes, bool reattach_cad) {
   World world;
   loaded = false;
   reason.clear();
@@ -395,7 +396,7 @@ bool LoadReference(const std::string& filename, ReferenceState& state, bool& loa
   ReferenceState pending;CLocalFailure memory_failure;size_t decode_peak=0;
   const auto retained=transfer_memory::Add(caller_bytes,transport);
   try {
-    pending=DecodeReferenceImpl(text,ceiling-retained,decode_peak,cache_quota);
+    pending = DecodeReferenceImpl(text, ceiling - retained, decode_peak, cache_quota, nullptr, reattach_cad);
   } catch(const std::length_error& e) {
     memory_failure.Set(3,0,filename+": "+e.what());
   } catch (const std::exception& e) {

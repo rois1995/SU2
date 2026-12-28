@@ -2462,6 +2462,44 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
                         "CAD feature cannot use a mapped split without a CAD interval.");
     CHECK_FALSE(private_view->Parameter(q));
   }
+  SECTION("A published curve split validates both child traces at write and reattachment") {
+    auto attached = entity->WithCADAttachment(cad);
+    SU2NativeLocal3D::StateSurfaceGeometry local(PlanarReference::WithParameters(ref, attached), budget);
+    auto place = local.Place({support.parameters.at(0).node, support.parameters.at(1).node},
+                             {support.surface.at(1), support.surface.at(8)}, 8);
+    REQUIRE(place.Accepted());
+    REQUIRE(IsCADBinding(place.point.binding));
+    REQUIRE(place.point.binding.dimension == 1);
+    support.parameters.emplace(8, place.point);
+    local.Accept(std::move(place));
+    auto coverage = attached->Coverage();
+    REQUIRE(coverage.traces.erase({0, 1}) == 1);
+    for (const Edge child : {Edge{0, 8}, Edge{1, 8}}) {
+      REQUIRE(local.FindTrace(child));
+      coverage.traces.emplace(child, *local.FindTrace(child));
+    }
+    support.surface[1] = {{0, 3, 8}, 1};
+    support.surface.push_back({{8, 3, 1}, 1});
+    support.surface[8] = {{0, 8, 5}, 8};
+    support.surface.push_back({{8, 1, 5}, 8});
+    auto split = std::make_shared<BoundaryParameterState>(
+        geom, support.parameters, support.surface, 2, SIZE_MAX, 0, coverage, policy, &budget, .005, nullptr, cad);
+    const auto bytes = EncodeReference({PlanarReference::WithParameters(ref, split), box.facets, {"wall", "sym"}, 0});
+    auto decoded = DecodeReference(bytes);
+    const auto pending = decoded.original;
+    REQUIRE(pending->Parameters());
+    CHECK_THROWS_AS(EncodeReference(decoded), std::invalid_argument);
+    CHECK_THROWS_AS(pending->Parameters()->WithCADAttachment(nullptr), std::invalid_argument);
+    const auto restored = pending->Parameters()->WithCADAttachment(cad);
+    REQUIRE(restored->Find(8));
+    CHECK(restored->Find(8)->binding.u == support.parameters.at(8).binding.u);
+    CHECK(restored->Coverage().traces.size() == coverage.traces.size());
+    decoded.original = pending->WithParameterState(restored);
+    CHECK(EncodeReference(decoded) == bytes);
+    cad->facet_to_cad_face.clear();
+    CHECK_THROWS_AS(pending->Parameters()->WithCADAttachment(cad), std::invalid_argument);
+    CHECK_THROWS_AS(EncodeReference(decoded), std::invalid_argument);
+  }
   SECTION("A direct interior plane binding survives restart and another insertion") {
     const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
     const Point uv = AffineChart(plane).Coordinates(p);

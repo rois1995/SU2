@@ -1,0 +1,28 @@
+Mon Dec 28 11:04:47 CET 2026
+ 11:04:47 up 33 days, 23:36,  0 users,  load average: 76.63, 76.48, 79.66
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        23Gi       716Gi        10Gi        15Gi       717Gi
+Swap:            0B          0B          0B
+base 256 nodes 682 cells
+boundary 250 faces 496 mapped version 7 feature traces 112
+EVENT continuous 1 fresh steps 2 peak 452763648 native 5.617914513 coverage 0.99934781758165 points 417 cells 1465 min_volume 1.9877882109258786e-06 layers 4 H9 64 CAD PASSED
+base 289 nodes 892 cells
+boundary 249 faces 494 mapped version 7 feature traces 112
+EVENT continuous 2 memory steps 2 peak 456527872 native 6.285477119 coverage 0.9991416903910202 points 445 cells 1648 min_volume 1.9877882109258786e-06 layers 4 H9 62 CAD PASSED
+RUN prefix iterations 5 1
+base 256 nodes 682 cells
+boundary 250 faces 496 mapped version 7 feature traces 112
+EVENT prefix 1 fresh steps 1 peak 452579328 native 5.621750511 coverage 0.999289375413175 points 417 cells 1465 min_volume 1.9877882109258786e-06 layers 4 H9 64 CAD PASSED
+RUN isolated iterations 1 2
+base 286 nodes 870 cells
+boundary 247 faces 490 mapped version 7 feature traces 118
+EVENT isolated 1 disk steps 2 peak 458153984 native 5.5122780979999995 coverage 0.9990157203146377 points 464 cells 1692 min_volume 8.138020833332856e-07 layers 4 H9 68 CAD PASSED
+EVENT2_INPUT xyz maxdiff 5e-324 mismatches 74
+EVENT2_INPUT conservative maxdiff 0.0 mismatches 0
+EVENT2_INPUT metric maxdiff 0.0 mismatches 0
+EVENT2_OUTPUT mesh_out_adap_00001.su2 byte_identical False
+EVENT2_OUTPUT mesh_out_adap_00001.su2.native_ref byte_identical False
+EVENT2_OUTPUT mesh_out_adap_00001.su2.native_bl_base byte_identical False
+EVENT2_OUTPUT restart_flow_adap_00001.dat byte_identical False
+IDENTITY False
+Mon Dec 28 11:05:03 CET 2026

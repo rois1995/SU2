@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "mixed_restart.py", line 118, in <module>
+    continuous = check("continuous",[5,2,2],["fresh","memory"])
+  File "mixed_restart.py", line 114, in check
+    validate(root/folder,steps,sources)
+  File "mixed_restart.py", line 74, in validate
+    assert len(layers)==len(certs)==n and len(runs)==len(times)==2*n
+AssertionError

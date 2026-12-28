@@ -1,0 +1,32 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ 10:49:40 up 241 days, 21:38, 23 users,  load average: 2.38, 2.32, 4.25
+              total        used        free      shared  buff/cache   available
+Mem:           376G        9.3G        113G        6.4G        253G        356G
+Swap:            0B          0B          0B
+Common/include/adaptation/CNativeBoundaryParameters3D.hpp: OK
+Common/include/adaptation/CNativeReferenceIO3D.hpp: OK
+Common/src/adaptation/CNativeBoundaryParameters3D.cpp: OK
+Common/src/adaptation/CNativeReferenceIO3D.cpp: OK
+Common/src/adaptation/CNativeRemesher3D.cpp: OK
+Common/src/adaptation/native_engine3d/NativeRemeshRun.inc: OK
+UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp: OK
+[44/46] Compiling C++ object SU2_CFD/src/libSU2core.a.p/drivers_CSinglezoneDriver.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[45/46] Linking static target SU2_CFD/src/libSU2core.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[46/46] Linking target SU2_CFD/src/SU2_CFD
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ 10:53:11 up 241 days, 21:42, 23 users,  load average: 17.94, 7.23, 5.70
+              total        used        free      shared  buff/cache   available
+Mem:           376G        9.3G        113G        6.4G        253G        356G
+Swap:            0B          0B          0B
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2492: failed: fatal error condition with message: 'SIGSEGV - Segmentation violation signal'; expression was: {Unknown expression after the reported line}
+Failed 1 test case, failed 1 assertion.
+
+[nodevg-a-1:37785:0:37785] Caught signal 11 (Segmentation fault: tkill(2) or tgkill(2) at address 0x41a00009399)
+*** Error in `./codeccheck': corrupted size vs. prev_size: 0x0000000003c7a3c0 ***
+======= Backtrace: =========
+/lib64/libc.so.6(+0x80d97)[0x7f80bc05ad97]
+/lib64/libc.so.6(+0x82295)[0x7f80bc05c295]
+/lib64/libc.so.6(__libc_malloc+0x4c)[0x7f80bc05f1ac]
+/lib64/libucs.so.0(objalloc_create+0x1d)[0x7f80a4259bfd]

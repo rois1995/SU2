@@ -300,7 +300,7 @@ struct RemeshRun {
       if (control.timings && surface_mode && probe == int(SU2NativeLocal3D::CollapseProbe::None))
         decode.emplace(SU2NativeTiming3D::Operation::Import);
       const bool read = LoadReference(config.GetMesh_FileName() + ".native_ref", pending->state, loaded, reason,
-                                      control.memory_ceiling, reference_setup, stats.maximum_native_bytes);
+                                      control.memory_ceiling, reference_setup, stats.maximum_native_bytes, CADRequested());
       decode.reset();
       if (!read) {
         Phase(1);

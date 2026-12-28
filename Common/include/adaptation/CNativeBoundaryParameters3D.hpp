@@ -152,7 +152,8 @@ class BoundaryParameterState {
     const BoundaryParameterState* prepared_for=nullptr;
   };
   /*! policy_source (PREP1): a live authority whose recorded policy may stand for this authority's policy when all
-   *  policy inputs of the two are bitwise equal (MappedFacetReference::SameMobilityInputs). */
+   *  policy inputs of the two are bitwise equal (MappedFacetReference::SameMobilityInputs).
+   *  defer_cad is only for disk decoding before WithCADAttachment restores the model. */
   BoundaryParameterState(std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry,
                          const BoundaryPoints& points, const std::vector<SurfaceFace>& surface, uint64_t revision = 1,
                          size_t ceiling = SIZE_MAX, size_t caller_bytes = 0,
@@ -160,7 +161,8 @@ class BoundaryParameterState {
                          const SU2NativeGeometry::MobilityPolicy& mobility = {},
                          SU2NativeGeometry::AtlasBudget* reservation = nullptr, double geometry_tolerance = 0,
                          const SU2NativeGeometry::MappedFacetReference* policy_source = nullptr,
-                         std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment = nullptr);
+                         std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> cad_attachment = nullptr,
+                         bool defer_cad = false);
   using EntityKey=std::tuple<Id,Id,int>;
   using Certificates = std::map<EntityKey, SU2NativeGeometry::MappedFacetReference::SurfaceUnionBounds>;
   bool EntityGeometry()const{return geometry_tolerance>0;}
@@ -275,7 +277,8 @@ class BoundaryParameterState {
   size_t CertificateLiveBytes(const SU2NativeGeometry::AtlasBudget&) const;
   std::map<EntityKey, EntitySurface> CertificateSurfaces(SU2NativeGeometry::AtlasBudget&, bool complete,
                                                        const std::vector<double>* reverse_bounds) const;
-  void ValidateEntityFeatures(SU2NativeGeometry::AtlasBudget&)const;
+  void ValidateEntityFeatures(SU2NativeGeometry::AtlasBudget&, bool defer_cad = false) const;
+  void ValidateCADTraceEndpoints() const;
   friend class Directory;
   void Commit(Publication&& publication)noexcept;
   std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> geometry;
