@@ -1,0 +1,33 @@
+# Remeshing SU2 con CAD 3D
+
+**28 dicembre 2026 · Fase 1 aperta** · [Obiettivo richiesto](order.md) · [Dossier e riproduzione](README.md) · [Tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md)
+
+La prova decisiva è un ciclo CFD → adattazione → trasferimento → CFD → seconda adattazione, con geometria verificata nelle due direzioni, celle valide, qualità, altezza degli strati, limiti di risorse e confronto con la ripartenza isolata. La mesh CAD di entrambi gli aerei viene ancora respinta al primo evento. Le verifiche H9 indicano che si riescono a estrudere gli strati nelle prove indicate. L'accettazione geometrica resta separata.
+
+## Cosa è stato eseguito
+
+| Caso e configurazione | Risultato osservato | Punto di arresto |
+|---|---|---|
+| ONERA M6 NativeMapped, sei rank, [688918](m6-stages.log) e [688949](m6-isolated.log) | Due adattazioni con trasferimento, 39 strati massimi e H9 superato. Riavvio della CFD finale riuscito per una iterazione. | Nel [confronto isolato dell'evento 2](m6-replay.log) le 345.071 posizioni e i sei campi iniziali coincidono. Cambia la distribuzione delle celle sui rank. La mesh finisce con 430.239 punti contro 431.169 e i quattro file differiscono. |
+| M6 CAD IGES, [688975](m6-688975.log), ultimo binario di produzione `26f83e688e` | L'errore nel parametro della curva è risolto. Aggiornamento delle associazioni e H9 superati su 12.900 facce. | Con tolleranza 0,1 mm, 1.440 triangoli e 1.696 campioni inversi fuori soglia. Massimo misurato verso il CAD 0,443 mm. |
+| M6 CAD IGES, controllo [688973](m6-688973.log) | Importazione nuova, limite angolare disattivato, tolleranza geometrica invariata. | 18 triangoli e 208 campioni inversi fuori soglia. Il massimo sale a 0,485 mm. Questo stato intermedio serve per le prove locali. |
+| HLPW5 TC1 con STEP, job ricevuto 688889 | Ripartenza dal volume pre-BL. H9 superato su 394.194 facce, mediana 24 strati, massimo 38. | Job terminato con codice 1. STEP violato con 404 triangoli e 931 campioni inversi. Nessun trasferimento. |
+| HLPW5 TC1, [688969](bidir.out) | Nuova misura della stessa superficie con il controllo del dominio attivo e della copertura. | 405 triangoli e 977 campioni inversi fuori soglia. Massimi campionati 1,1898 e 0,5467 in. Rimangono 317.054 triangoli e 5.550.263 celle inverse senza dimostrazione di copertura. |
+
+Per M6 ho scelto l'IGES con bordo d'uscita a spessore finito della [Turbulence Modeling Resource](https://tmbwg.github.io/turbmodels/onerawingnumerics_val.html). Sulla mesh di ingresso [tutti i 19.506 vertici](m6-tmr.log) rispettano 0,1 mm. Lo STEP a spigolo vivo ne lascia 597 fuori soglia. Le campagne hanno configurazioni e versioni diverse. Le cifre nelle righe descrivono ciascuna prova separatamente.
+
+## Cosa richiede un intervento sul 3D
+
+1. **Connettività della superficie e del volume.** Sulla stessa porzione di fusoliera in due rank, la migrazione mirata delle stelle porta le violazioni da 23 a 12 con 420 celle spostate. Il confronto con 1.676 spostamenti di FocusBorders ne lascia 13. Una connessione privata alternativa porta il massimo a 0,2565 in, ancora oltre 0,05. [Confronto a parità di ingresso](README.md#ownership-on-the-captured-aft-cavity).
+2. **Attraversamento delle giunzioni CAD.** Le prove sulle stelle complete ammettono una triangolazione candidata per 3 delle 6 regioni M6 e per 2 delle 8 regioni HLPW5 più gravi. In una di queste il massimo campionato passa da 1,1898 a 0,0347 in. [Conteggio completo delle scelte](rim-choices.log). Sono prove locali su copie private. In produzione il massimo resta 1,1898 in.
+3. **Tre regioni M6** attraversano più supporti IGES. Anche permettendo a ciascun triangolo una faccia diversa, nessuna combinazione dei soli vertici presenti supera i controlli in queste regioni. Sul **WingTip** rimangono senza copertura tre spigoli con traccia vincolata, `(8235,8236)`, `(25525,25526)` e `(25523,25524)`. I primi due hanno soluzioni vicine ma orientamento inaccettabile. Sul terzo nessuna soluzione interna al trim è abbastanza vicina. [Verifica sulle 8 e 27 facce attive](rim-edges.log).
+4. **Cavità di volume.** Sulla faccia STEP 6 nessuno dei 32 candidati superficiali rimasti ammette una stella con apice esistente. Su un'altra regione della faccia 7 tutti gli 80 candidati presentano spigoli ripetuti nel guscio. Serve decidere come estendere la cavità preservando l'interfaccia. Le prove non dimostrano l'impossibilità di una tetraedrizzazione generale.
+5. **Certificato e restart.** Il controllo deve dimostrare la copertura anche tra i campioni. La [prova 688966](auth-after.log) conferma l'identità delle associazioni iniziali dopo la ricarica. Resta da rendere ripetibile la distribuzione dell'evento 2. Il caso sintetico con più piani laterali distinti da rispettare insieme resta aperto.
+
+## Passaggio di consegne
+
+Il punto di decisione R2 è la transazione fra superfici adiacenti e volume. Il limite di 128 celle, il contatto, le tolleranze per marker e la positività restano in vigore. I chiamanti interessati sono `RunCADPatches`, `RunCADMultiApexReconnection`, `PatchRepair`, `FocusBorders`, `StateSurfaceGeometry` e la gestione delle tracce in `BoundaryParameterState`. Per il restart confrontare la ripartizione in `ReadBLFreeBase` con lo stato in memoria. Per la copertura usare i controesempi e le misure di `CertifyHausdorff`. Le scelte aperte sono in [QUESTIONS_FOR_REVIEWER.md](../QUESTIONS_FOR_REVIEWER.md).
+
+Sul motore condiviso G1 ha riprodotto i fallimenti storici, G2, G3 fisico, 481 e G4 sono passati. [GQ](prefix-pair.json), [G3 esatto e saved_current](bl-results.json) falliscono contro il riferimento storico. G5 rimane da eseguire sul nuovo binario. Il confronto GQ su CFDHub riproduce la stessa differenza anche con il vecchio binario.
+
+**Sequenza successiva.** Accettare entrambe le campagne 3D, quindi eseguire NACA 0012 transonico analitico e RAE2822 ricostruito dai punti. L'ottimizzazione complessiva viene per ultima. I controlli G4 eseguiti finora proteggono il motore condiviso e non coprono i due casi 2D.

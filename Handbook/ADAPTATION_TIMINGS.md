@@ -1,5 +1,17 @@
 # Adaptation timings and computational work
 
+## Shared-engine checks at 26f83e688e, 28 December 2026
+
+Independent SGE jobs on CFDHub, with cases executed sequentially inside each job. Wall clocks include launcher and verification time. The test timings are separate from solver event budgets.
+
+| Job | Wall s | What ran | Outcome |
+|---|---:|---|---|
+| [688978](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/check26f83/bl-account.log) | 635 | G3 about 547 s and saved_current about 83 s | Physical G3 passed with 2,452 splits. Both historical exact comparisons failed. |
+| [688979](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/check26f83/g1-account.log) | 653 | G1 serial 627.35 s, MPI-2 9.11 s and MPI-4 11.68 s | No change to historical case and failure tables. |
+| [688980](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/check26f83/shared-result.log) | 117 | 481 group 102.32 s and G4 at 1/2/4 ranks 3.80/3.77/4.82 s | Exact 481 payload, all 39 G4 cases on each rank passed. |
+
+G3 reached 3,369,488 KiB peak and saved_current 1,322,748 KiB, both single process. MPI launcher measurements do not measure summed per-rank peaks. The [private patch study](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/rim-choices.log) tested 72 and 9,030 distinct triangles on M6 and HLPW5 respectively. Those probes do not establish an end-to-end speedup. The [active-domain HLPW5 check](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/bidir.out) took 1,292.7 s on six workers, for the captured surface only.
+
 ## M6 direct IGES diagnostics, 28 December 2026
 
 Six ranks with a 0.1 mm final geometric gate. Each reported job peak equals the sum of the six rank peaks. Stage times are nested in the event and do not account for the whole wall clock. The initial solution file matches across the four runs. The first three used the same solver. The fourth repeated the first case with the corrected trace logic. All failed admission at different stages.

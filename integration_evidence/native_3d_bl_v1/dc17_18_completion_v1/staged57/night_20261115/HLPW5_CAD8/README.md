@@ -1,5 +1,7 @@
 # SU2 remeshing goal
 
+[Stato, risultati e decisioni aperte in italiano](STATUS.md)
+
 [User order](order.md) · [SHA256](order.sha256) · [Progress](../progress.md)
 
 1. **Active, 3D.** Finish CAD remeshing on ONERA M6 and HLPW5 TC1. Keep the NativeMapped regression and the standing integration checks. Require the geometric, physical, quality and resource gates of each workflow. Check first heights, requested growth, transfer, continued CFD, two accepted events, and isolated restart against the continuous run. Record wall time, work, memory and reproducibility. A checkpoint replay covers only the stages it executes.
@@ -470,3 +472,17 @@ Private experiment under sections 5–6 of CAD_3D_HLPW5_NEXT_PROMPT.md, at b966b
 | WingTip 12466, 330521, 330444 | 11,885,804 / 10,404,770 / 120 | 0 | 0 | Trim on the assumed face |
 
 These are exact counts for the discrete tests on these inputs. The cone result does not imply that a non-star-shaped cavity cannot be tetrahedralized. The observations distinguish the missing capabilities from a midpoint placement threshold.
+
+### Trim and surface orientation across candidate supports
+
+[All-face audit](rim_faces.py) checks all 8 M6 faces and the 27 HLPW5 faces active in the capture on the six disks that had no single-support choice. Each triangle can use a different face and either orientation for this optimistic exclusion test. The [measured rows](rim-edges.log) show no fixed-rim solution on any of the six disks. On M6 each of the three quadrilaterals has vertices bound to two or three different surfaces and zero traced edges. For the only sample-admissible pair in each, the smallest maximum on a single trim-valid support is at least 1.09 mm, versus 0.1 mm required. The WingTip result is different. Edges (8235,8236) and (25525,25526) have two and one triangle/support options respectively within distance and trim, but all have absolute normalized dot at most 0.05. Edge (25523,25524) has none within 0.01 in, with best trim-valid result 0.10405 in. All three are traced. This excludes changing only diagonals under these per-triangle checks, without assuming that crossing an internal CAD seam is physically forbidden.
+
+R3. The first 240 s HLPW projection process completed 13,265 whole rows and part of the next. The recovery script launcher initially broke a shell quote and was corrected before computation. After checking that the process had exited, I pinned the original binary, compared all input rows, discarded only the partial record and remeasured the last 27 complete rows. All 27 matched byte for byte before appending the remaining 721. [Recovery](rim-resumed.log) starts with the incomplete file's checksum. The final output digests appear at the end of [the original measurement log](rim-faces.log) and [the final edge audit](rim-edges.log). The local copy check initially used the incomplete digest. Both final files match the final digests. [M6 data](M6-allfaces.out) and [HLPW5 data](HLPW5-allfaces.out).
+
+For reproduction, work in a new private directory on the same reference captures. Regenerate the two comparison tables using m6_region.py and fixed_rim.py as in their launch scripts. Use the same candidate samples and the exact binary pins in the logs. Run rim_volume.py with aircraft name M6 or HLPW5 and the corresponding checkpoint. Then run rim-support.sh and invoke rim_choices.py with those same arguments. For rim_faces.py add the CAD file, M or IN and the respective active.txt in that order. The component ID uses the first worst triangle in sorted vertex-key order. Ties give M6 labels 12982 and 2777 where the first exploratory log had 12981 and 6250.
+
+### Retention after the checks
+
+No CFDHub case is running for this goal. [G1, G3, 481 and G4](check26f83/retired-controls.log) released 958,440 KiB. [M6 event two](retired-e2.log) released 906,758 KiB. [Private probes](retired-rims.log) released 18,896 KiB. These three receipts alone cover 1,884,094 KiB. The storage pool reported 273.01 GiB of 300 GiB in use by the account at that check. Other workloads share the quota.
+
+The six binary stage outputs are preserved on pc-rausa below bl-capture/g3 and bl-capture/current. The 14 files in [the archive manifest](m6-archive/offline-e2.sha256) are in the local m6-archive directory, with original relative paths. Binaries are deliberately excluded from Git. For a fresh local inspection verify the manifests with sha256sum --check from the corresponding directory. The first M6 event including its fields, the direct CAD pre-BL volumes, STEP/IGES inputs, logs and support evidence remain on the cluster. Run the archived M6 post-processors using the frozen inputs and a working copy of the archive if they require both events.
