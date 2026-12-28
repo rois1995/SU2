@@ -1926,6 +1926,7 @@ struct RemeshRun {
                     << " m2s_max=" << pcert.mesh_to_cad_max << " m2s_p99=" << pcert.mesh_to_cad_p99
                     << " s2m_max=" << pcert.cad_to_mesh_max << " s2m_p99=" << pcert.cad_to_mesh_p99
                     << " m2s_fail=" << pcert.mesh_exceeding_tol << " s2m_fail=" << pcert.cad_exceeding_tol
+                    << " m2s_unproven=" << pcert.unproven_mesh_triangles << " s2m_unproven=" << pcert.unproven_cad_cells
                     << " faces_cov=" << pcert.covered_cad_faces << "/" << pcert.expected_cad_faces
                     << " depth_exh=" << pcert.depth_exhausted_cells
                     << " seconds=" << (workers.seconds() - tc0) << std::endl;
@@ -2969,13 +2970,14 @@ struct RemeshRun {
                     << " passed=" << (cert.within_tolerance ? 1 : 0)
                     << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
                     << " s2m_sampled_max=" << cert.cad_to_mesh_sampled_max
-                    << " s2m_upper_bound=" << cert.cad_to_mesh_max
+                    << " s2m_sample_plus_deflection=" << cert.cad_to_mesh_max
                     << " s2m_p99=" << cert.cad_to_mesh_p99
                     << " bidir_max=" << cert.bidirectional_max
                     << " ref_deflection=" << cert.ref_deflection
                     << " tol=" << global_tol
                     << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
                     << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
+                    << " m2s_unproven=" << cert.unproven_mesh_triangles << " s2m_unproven=" << cert.unproven_cad_cells
                     << " faces_cov=" << cert.covered_cad_faces << "/" << cert.expected_cad_faces
                     << " occt_exc=" << cert.occt_exceptions << " depth_exh=" << cert.depth_exhausted_cells
                     << " failed_proj=" << cert.failed_projections
@@ -2997,6 +2999,8 @@ struct RemeshRun {
           cad_hausdorff_detail = std::string("CAD Hausdorff certification ") + verdict_str +
                                  " (m2s_fail=" + std::to_string(cert.mesh_exceeding_tol) +
                                  ", s2m_fail=" + std::to_string(cert.cad_exceeding_tol) +
+                                 ", m2s_unproven=" + std::to_string(cert.unproven_mesh_triangles) +
+                                 ", s2m_unproven=" + std::to_string(cert.unproven_cad_cells) +
                                  ", bidir_max=" + std::to_string(cert.bidirectional_max) +
                                  ", faces_cov=" + std::to_string(cert.covered_cad_faces) + "/" +
                                  std::to_string(cert.expected_cad_faces) + ").";

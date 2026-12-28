@@ -6,7 +6,7 @@ mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
 export PATH="$mpi/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$mpi/lib:${LD_LIBRARY_PATH:-}"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 name=${1:-curve_probe}
-[[ "$name" == curve_probe || "$name" == trim_probe ]]
+[[ "$name" == curve_probe || "$name" == trim_probe || "$name" == domain_probe ]]
 nice -n 19 python3 - "$work" "$name" <<'PY'
 import json,shlex,subprocess,sys
 from pathlib import Path

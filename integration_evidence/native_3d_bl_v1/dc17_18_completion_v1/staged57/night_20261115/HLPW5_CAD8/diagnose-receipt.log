@@ -1,0 +1,24 @@
+run.cfg: OK
+HLPW5_TC1_Adapt.su2: OK
+symmetry_ref.txt: OK
+support.sge: OK
+support_cfd: OK
+queries.txt: OK
+../support_build.py: OK
+../support_check.inc: OK
+../binding_check.inc: OK
+../../prebl_ckpt_cad8.bin: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp: OK
+CAD4A_PREBL_LOAD_FAILED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/support2/../../prebl_ckpt_cad8.bin reason=RESTORE_DIAG id=220760 node=220760 dim=2 version=7 feature=42334 u=0.50000000000007661 v=1.0000000000000001e-09 xyz=2563.890118766275,-4.9406564584124654e-324,247.04524405871891 error=1141.9252274817459 allowed=6.5000000000000053e-09 affine=0 marker=3 tri=24180,23382,23160, alternate=26302 marker=1 tri=1982,512,0, matches=1 common=33401 changed_facet_id=33401
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+STAGE_SOLVER_RC=1
+qname        aero-ags.q
+hostname     node-a-ag2.local
+jobnumber    688962
+start_time   Mon Dec 28 02:36:57 2026
+end_time     Mon Dec 28 02:44:36 2026
+slots        2
+failed       0
+exit_status  0
+ru_wallclock 459s
+maxvmem      8.223GB

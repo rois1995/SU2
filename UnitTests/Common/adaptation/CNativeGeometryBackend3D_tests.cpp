@@ -2046,6 +2046,7 @@ TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face
   //    ProjectToFace(q, wrong_hint, nullptr, 25.0, true) never early-returns a farther hint face.
   std::vector<std::array<SU2Native3D::Point, 3>> tris;
   std::vector<double> tols;
+  std::set<int> active;
   const int n_edges = std::min<int>(static_cast<int>(model->NumEdges()), 24);
   for (int eid = 0; eid < n_edges; ++eid) {
     const auto [f0, f1] = model->EdgeFaces(eid);
@@ -2065,6 +2066,7 @@ TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face
                           pr0.point.z + 0.02 * pr0.normal.z};
     tris.push_back({p0, p1, p2});
     tols.push_back(0.005);
+    if (active.empty()) active = {f0, f1};
     const auto ref = model->ProjectToFace(p2, -1, nullptr, 25.0, true);
     const auto hinted = model->ProjectToFace(p2, f1, nullptr, 25.0, true);
     REQUIRE(ref.valid);
@@ -2074,14 +2076,20 @@ TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face
   REQUIRE(tris.size() >= 2);
 
   // 2. CertifyHausdorff M->S invariance across original, reversed, and deterministically permuted order.
-  std::set<int> s2m_single = {0};
-  const auto c_orig = model->CertifyHausdorff(tris, tols, 0.005, 0.0, &s2m_single);
+  const auto c_orig = model->CertifyHausdorff(tris, tols, 0.005, 0.0, &active);
+  REQUIRE(c_orig.expected_cad_faces == 2);
+  REQUIRE(c_orig.mesh_exceeding_tol > 0);
+  for (const auto& w : c_orig.worst_m2s)
+    if (w.proj_type != 2) CHECK(active.count(w.face_id) == 1);
+  const std::set<int> invalid{*active.begin(), int(model->NumFaces())};
+  const auto c_invalid = model->CertifyHausdorff(tris, tols, 0.005, 0.0, &invalid);
+  CHECK(c_invalid.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Incomplete);
 
   auto tris_rev = tris;
   auto tols_rev = tols;
   std::reverse(tris_rev.begin(), tris_rev.end());
   std::reverse(tols_rev.begin(), tols_rev.end());
-  const auto c_rev = model->CertifyHausdorff(tris_rev, tols_rev, 0.005, 0.0, &s2m_single);
+  const auto c_rev = model->CertifyHausdorff(tris_rev, tols_rev, 0.005, 0.0, &active);
 
   std::vector<size_t> perm(tris.size());
   std::iota(perm.begin(), perm.end(), 0);
@@ -2092,8 +2100,12 @@ TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face
     tris_shuf[i] = tris[perm[i]];
     tols_shuf[i] = tols[perm[i]];
   }
-  const auto c_shuf = model->CertifyHausdorff(tris_shuf, tols_shuf, 0.005, 0.0, &s2m_single);
+  const auto c_shuf = model->CertifyHausdorff(tris_shuf, tols_shuf, 0.005, 0.0, &active);
 
+  CHECK(c_rev.failed_projections == c_orig.failed_projections);
+  CHECK(c_shuf.failed_projections == c_orig.failed_projections);
+  CHECK(c_rev.unproven_mesh_triangles == c_orig.unproven_mesh_triangles);
+  CHECK(c_shuf.unproven_mesh_triangles == c_orig.unproven_mesh_triangles);
   CHECK(c_rev.mesh_exceeding_tol == c_orig.mesh_exceeding_tol);
   CHECK(c_shuf.mesh_exceeding_tol == c_orig.mesh_exceeding_tol);
   CHECK(std::abs(c_rev.mesh_to_cad_max - c_orig.mesh_to_cad_max) <= 1e-12);

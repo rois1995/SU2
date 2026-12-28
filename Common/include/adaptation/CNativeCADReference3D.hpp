@@ -70,7 +70,7 @@ struct CADHausdorffCertificate {
   double mesh_to_cad_max = 0.0;
   double mesh_to_cad_p99 = 0.0;
   double cad_to_mesh_sampled_max = 0.0;
-  double cad_to_mesh_max = 0.0;  ///< Conservative upper bound: cad_to_mesh_sampled_max + ref_deflection.
+  double cad_to_mesh_max = 0.0;  ///< Diagnostic sample maximum plus estimated deflection, not a proof.
   double cad_to_mesh_p99 = 0.0;  ///< True 99th percentile over all CAD samples across all participating MPI ranks.
   double ref_deflection = 0.0;
   double bidirectional_max = 0.0;
@@ -82,6 +82,8 @@ struct CADHausdorffCertificate {
   size_t covered_cad_faces = 0;
   size_t occt_exceptions = 0;
   size_t depth_exhausted_cells = 0;
+  size_t unproven_mesh_triangles = 0;
+  size_t unproven_cad_cells = 0;
   size_t failed_projections = 0;
   Verdict verdict = Verdict::Incomplete;
   bool within_tolerance = false;
@@ -252,8 +254,8 @@ class CADModel3D {
   bool ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,
                                double& dist) const;
 
-  /*! CAD-3E / P0.3 / P0.4: Bidirectional Hausdorff certification (M -> S over whole triangles + S -> M via
-   *  adaptive error-bounded UV sampling). Collectives run strictly on the supplied MPI communicator. */
+  /*! A nonempty active face set restricts both directions, including trim edges. Unproven coverage
+   *  cannot pass. All collectives use the supplied communicator. */
   CADHausdorffCertificate CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
                                            const std::vector<double>& tri_tolerances, double global_tol,
                                            double ref_deflection = 0.0,
@@ -276,6 +278,10 @@ class CADModel3D {
   CADChainCacheStats ChainCacheStats() const;
 
  private:
+  CADProjection ProjectToSelectedFace(Point query, int hint_face, const Point* ref_normal, double max_dist,
+                                      bool require_in_trim, const std::vector<uint8_t>& selected) const;
+  int ProjectToSelectedEdge(Point query, double max_dist, Point& projected, double& t, double& dist,
+                            bool physical_only, const std::vector<int>& support) const;
   struct Impl;
   std::unique_ptr<Impl> impl_;
   explicit CADModel3D(std::unique_ptr<Impl> impl);

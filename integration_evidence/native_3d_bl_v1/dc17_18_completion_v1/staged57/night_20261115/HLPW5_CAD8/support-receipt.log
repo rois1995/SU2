@@ -1,0 +1,23 @@
+run.cfg: OK
+HLPW5_TC1_Adapt.su2: OK
+symmetry_ref.txt: OK
+support.sge: OK
+support_cfd: OK
+queries.txt: OK
+../support_build.py: OK
+../support_check.inc: OK
+../../prebl_ckpt_cad8.bin: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp: OK
+CAD4A_PREBL_LOAD_FAILED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/support/../../prebl_ckpt_cad8.bin reason=Invalid boundary parameter point/geometry contract.
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+STAGE_SOLVER_RC=1
+qname        aero-ags.q
+hostname     node-a-ag2.local
+jobnumber    688960
+start_time   Mon Dec 28 02:24:27 2026
+end_time     Mon Dec 28 02:32:24 2026
+slots        2
+failed       0
+exit_status  1
+ru_wallclock 477s
+maxvmem      8.155GB

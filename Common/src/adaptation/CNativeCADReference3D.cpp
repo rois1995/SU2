@@ -28,6 +28,7 @@
 
 #ifdef HAVE_OCCT
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Curve2d.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -38,6 +39,7 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <Bnd_Box2d.hxx>
+#include <BndLib_AddSurface.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <Geom_Curve.hxx>
@@ -1215,6 +1217,12 @@ CADProjection CADModel3D::ProjectOnFaceWithGuess(Point query, int face_id, doubl
 
 CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point* ref_normal,
                                         double max_dist, bool require_in_trim) const {
+  return ProjectToSelectedFace(query, hint_face, ref_normal, max_dist, require_in_trim, {});
+}
+
+CADProjection CADModel3D::ProjectToSelectedFace(Point query, int hint_face, const Point* ref_normal,
+                                                double max_dist, bool require_in_trim,
+                                                const std::vector<uint8_t>& selected) const {
   ++impl_->prof.proj_to_face_calls;
   const bool do_t = impl_->prof_timing;
   const auto t0_p2f = do_t ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
@@ -1245,7 +1253,8 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
     return true;
   };
 
-  if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size()) {
+  if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size() &&
+      (selected.empty() || selected[size_t(hint_face)])) {
     // CAD-7E: Use hint_face strictly as an initial upper-bound candidate to tighten AABB branch-and-bound
     // pruning — never early-return before checking other faces whose AABB could be closer.
     const auto cand = ProjectOnSpecificFace(query, hint_face, false, need_n);
@@ -1259,7 +1268,7 @@ CADProjection CADModel3D::ProjectToFace(Point query, int hint_face, const Point*
                             ? ((best.distance + 1e-12) * (best.distance + 1e-12) * 1.0001 + 1e-18)
                             : (max_dist < 1e15 ? max_dist * max_dist : std::numeric_limits<double>::infinity());
   for (size_t i = 0; i < impl_->faces.size(); ++i) {
-    if (int(i) == hint_face) continue;
+    if (int(i) == hint_face || (!selected.empty() && !selected[i])) continue;
     const double d2 = impl_->faces[i].box.MinDistSq(query);
     if (d2 <= max_d2) order.emplace_back(d2, int(i));
   }
@@ -1417,6 +1426,11 @@ bool CADModel3D::ProjectOnEdgeInInterval(Point query, int edge_id, double t0, do
 
 int CADModel3D::ProjectToAnyEdgeParam(Point query, double max_dist, Point& projected, double& t, double& dist,
                                       bool physical_only) const {
+  return ProjectToSelectedEdge(query, max_dist, projected, t, dist, physical_only, {});
+}
+
+int CADModel3D::ProjectToSelectedEdge(Point query, double max_dist, Point& projected, double& t, double& dist,
+                                      bool physical_only, const std::vector<int>& support) const {
   int best_id = -1;
   double best_d = max_dist;
   double best_t = 0.0;
@@ -1425,7 +1439,7 @@ int CADModel3D::ProjectToAnyEdgeParam(Point query, double max_dist, Point& proje
   std::vector<std::pair<double, int>> order;
   const double max_d2 = max_dist * max_dist;
   for (size_t i = 0; i < impl_->edges.size(); ++i) {
-    if (physical_only && impl_->edges[i].smooth_seam) continue;
+    if ((!support.empty() && support[i] < 0) || (physical_only && impl_->edges[i].smooth_seam)) continue;
     const double d2 = impl_->edges[i].box.MinDistSq(query);
     if (d2 <= max_d2) order.emplace_back(d2, int(i));
   }
@@ -2689,6 +2703,56 @@ double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
   const double v = vb * denom, w = vc * denom;
   return NormSq(Sub(p, Add(a, Add(Scale(ab, v), Scale(ac, w)))));
 }
+
+// Convexity of the underlying plane alone says nothing about holes or concave trims.
+bool ConvexPlanarTrim(const FaceRecord& face) {
+  if (face.adaptor->GetType() != GeomAbs_Plane) return false;
+  TopExp_Explorer wire(face.face, TopAbs_WIRE);
+  if (!wire.More()) return false;
+  wire.Next();
+  if (wire.More()) return false;
+  std::vector<std::array<gp_Pnt2d, 2>> sides;
+  for (TopExp_Explorer it(face.face, TopAbs_EDGE); it.More(); it.Next()) {
+    BRepAdaptor_Curve2d curve(TopoDS::Edge(it.Current()), face.face);
+    if (curve.GetType() != GeomAbs_Line) return false;
+    sides.push_back({curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter())});
+  }
+  for (const auto& [a, b] : sides) {
+    bool left = false, right = false;
+    for (const auto& side : sides) {
+      for (const auto& p : side) {
+        const double det = (b.X() - a.X()) * (p.Y() - a.Y()) - (b.Y() - a.Y()) * (p.X() - a.X());
+        left |= det > 0;
+        right |= det < 0;
+      }
+    }
+    if (left == right) return false;
+  }
+  return sides.size() >= 3;
+}
+
+// A ball containing the whole parametric patch can be compared with one known mesh point.
+// OCCT's Add uses exact elementary bounds or poles here. Its sampled fallback cannot prove coverage.
+bool CellInBall(const FaceRecord& face, double u, double v, double du, double dv, Point center, double radius) {
+  if (radius < 0) return false;
+  switch (face.adaptor->GetType()) {
+    case GeomAbs_Cylinder:
+    case GeomAbs_Cone:
+    case GeomAbs_Sphere:
+    case GeomAbs_Torus:
+    case GeomAbs_BezierSurface:
+    case GeomAbs_BSplineSurface: break;
+    default: return false;
+  }
+  Bnd_Box bounds;
+  BndLib_AddSurface::Add(*face.adaptor, u, u + du, v, v + dv, 0., bounds);
+  if (bounds.IsVoid() || bounds.IsOpen()) return false;
+  const auto box = FromBndBox(bounds);
+  if (!box.valid) return false;
+  auto extent = [](double x, double lo, double hi) { return std::max(std::abs(x - lo), std::abs(x - hi)); };
+  return std::hypot(extent(center.x, box.xmin, box.xmax), extent(center.y, box.ymin, box.ymax),
+                    extent(center.z, box.zmin, box.zmax)) <= radius;
+}
 }  // namespace
 
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
@@ -2706,6 +2770,29 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     cert.within_tolerance = false;
     return cert;
   }
+  const bool restricted = active_cad_faces && !active_cad_faces->empty();
+  std::vector<uint8_t> selected(impl_->faces.size(), !restricted);
+  if (restricted) {
+    for (const int f : *active_cad_faces) {
+      if (f < 0 || size_t(f) >= selected.size()) return cert;
+      selected[size_t(f)] = 1;
+    }
+  }
+  auto active = [&](int f) { return f >= 0 && size_t(f) < selected.size() && selected[size_t(f)]; };
+  std::vector<int> edge_support;
+  edge_support.reserve(impl_->edges.size());
+  for (const auto& edge : impl_->edges) {
+    edge_support.push_back(active(edge.face0) ? edge.face0 : (active(edge.face1) ? edge.face1 : -1));
+  }
+  std::vector<uint8_t> convex(selected.size());
+  for (size_t i = 0; i < selected.size(); ++i) {
+    if (!selected[i]) continue;
+    try {
+      convex[i] = ConvexPlanarTrim(impl_->faces[i]);
+    } catch (const Standard_Failure&) {
+      convex[i] = 0;
+    }
+  }
   int mpi_rank = 0, mpi_size = 1;
 #ifdef HAVE_MPI
   int mpi_init = 0;
@@ -2719,7 +2806,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   for (double t : tri_tolerances) max_tol = std::max(max_tol, t);
   const double max_search = std::max(100.0 * max_tol, 25.0);
 
-  // 1. M -> S over whole triangles: centroid + 6 vertices/midpoints + 3 interior sub-centroids (10 points),
+  // 1. M -> S witnesses: centroid + 6 vertices/midpoints + 3 interior sub-centroids (10 points),
   // plus 3 adaptive refinement points when tri_max > 0.5 * tol_i.
   // Strictly enforces trimmed domains (no require_in_trim=false fallback; edge fallback only on actual B-Rep edges).
   constexpr std::array<std::array<double, 3>, 9> kW9{{{1.0, 0.0, 0.0},
@@ -2738,8 +2825,9 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   cert.mesh_triangles_checked = nt;
   std::vector<double> loc_m2s(nt, 0.0);
   std::vector<int> loc_m2s_face(nt, -1);
-  std::vector<int> loc_m2s_ptype(nt, 0);
+  std::vector<uint8_t> loc_m2s_ptype(nt, 0), loc_winner(nt, 0);
   uint64_t loc_m_exceed = 0;
+  uint64_t loc_unproven_m = 0;
   uint64_t loc_failed_proj = 0;
   int last_face_hint = -1;
   auto query_point_dist = [&](Point q, const CADEntityAssociation& hint, double /*tol_hint*/,
@@ -2751,13 +2839,13 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     // never early-return before verifying all B-Rep faces and trim edges potentially closer than best.distance.
     if (hint.dim == 2 && hint.entity_id >= 0) {
       const auto pr = ProjectLocal(q, hint, max_search, nullptr, /*allow_smooth_seam_cross=*/true);
-      if (pr.valid && pr.in_trim && pr.distance <= max_search) {
+      if (pr.valid && pr.in_trim && active(pr.face_id) && pr.distance <= max_search) {
         best = pr;
         proj_type = 0;
       }
     }
     const double search_cap = best.valid ? std::min(max_search, best.distance + 1e-12) : max_search;
-    const auto gpr = ProjectToFace(q, last_face_hint, nullptr, search_cap, /*require_in_trim=*/true);
+    const auto gpr = ProjectToSelectedFace(q, last_face_hint, nullptr, search_cap, true, selected);
     if (gpr.valid && gpr.in_trim &&
         (!best.valid || gpr.distance < best.distance - 1e-12 ||
          (std::abs(gpr.distance - best.distance) <= 1e-12 && gpr.face_id < best.face_id))) {
@@ -2767,16 +2855,20 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     // Exact B-Rep trim-edge projection fallback (never accepts untrimmed surface extensions).
     Point ep{};
     double ed = best.valid ? best.distance : max_search;
-    const int eid = ProjectToAnyEdge(q, ed, ep, ed);
+    double t = 0.0;
+    const int eid = ProjectToSelectedEdge(q, ed, ep, t, ed, false, edge_support);
     if (eid >= 0 && (!best.valid || ed < best.distance - 1e-12)) {
       best.valid = true;
       best.in_trim = true;
       best.point = ep;
       best.distance = ed;
-      best.face_id = impl_->edges[size_t(eid)].face0;
+      best.face_id = edge_support[size_t(eid)];
       proj_type = 1;
     }
     return best;
+  };
+  auto weighted_point = [](const std::array<Point, 3>& T, const std::array<double, 3>& w) {
+    return Add(Add(Scale(T[0], w[0]), Scale(T[1], w[1])), Scale(T[2], w[2]));
   };
   for (size_t i = size_t(mpi_rank); i < nt; i += size_t(mpi_size)) {
     const auto& T = mesh_tris[i];
@@ -2805,15 +2897,16 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       ++loc_failed_proj;
       tri_ptype = 2;
     }
+    uint8_t sample = 0;
     auto eval_weight = [&](const std::array<double, 3>& w) {
-      const Point q{w[0] * T[0].x + w[1] * T[1].x + w[2] * T[2].x,
-                    w[0] * T[0].y + w[1] * T[1].y + w[2] * T[2].y,
-                    w[0] * T[0].z + w[1] * T[1].z + w[2] * T[2].z};
+      ++sample;
+      const Point q = weighted_point(T, w);
       uint8_t pt = 2;
       const auto pr = query_point_dist(q, tri_hint, tol_i, pt);
       if (pr.valid) {
         tri_has_valid = true;
-        if (pr.distance > tri_max) {
+        if (pr.distance > tri_max || tri_ptype == 2) {
+          loc_winner[i] = sample;
           tri_max = pr.distance;
           tri_ptype = pt;
           if (pr.face_id >= 0) tri_face = pr.face_id;
@@ -2822,27 +2915,43 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         ++loc_failed_proj;
         if (!tri_has_valid) tri_ptype = 2;
       }
+      return pr.valid ? pr.face_id : -1;
     };
-    for (const auto& w : kW9) eval_weight(w);
+    // The first three weights are the vertices. Their projections bound the entire triangle
+    // only on a common convex support. Otherwise use distance to the centroid witness.
+    const int support = eval_weight(kW9[0]);
+    bool convex_support = active(support) && convex[size_t(support)];
+    for (size_t j = 1; j < kW9.size(); ++j) {
+      const int f = eval_weight(kW9[j]);
+      if (j < 3 && f != support) convex_support = false;
+    }
     if (tri_max > 0.5 * tol_i) {
       for (const auto& w : kW3Extra) eval_weight(w);
     }
     loc_m2s[i] = tri_max;
     loc_m2s_face[i] = tri_face;
-    loc_m2s_ptype[i] = int(tri_ptype);
-    if (tri_has_valid && tri_max > tol_i) ++loc_m_exceed;
+    loc_m2s_ptype[i] = tri_ptype;
+    if (tri_has_valid && tri_max > tol_i) {
+      ++loc_m_exceed;
+    } else if (!convex_support) {
+      auto in_ball = [&](Point a) { return Norm(Sub(a, pc.point)) <= tol_i; };
+      if (!pc.valid || !std::all_of(T.begin(), T.end(), in_ball)) ++loc_unproven_m;
+    }
   }
   std::vector<double> glob_m2s(nt, 0.0);
   std::vector<int> glob_m2s_face(nt, -1);
-  std::vector<int> glob_m2s_ptype(nt, 0);
+  std::vector<uint8_t> glob_m2s_ptype(nt, 0), glob_winner(nt, 0);
   uint64_t glob_m_exceed = 0;
+  uint64_t glob_unproven_m = loc_unproven_m;
   uint64_t glob_failed_proj = 0;
 #ifdef HAVE_MPI
   if (mpi_size > 1) {
     MPI_Allreduce(loc_m2s.data(), glob_m2s.data(), int(nt), MPI_DOUBLE, MPI_SUM, comm);
     MPI_Allreduce(loc_m2s_face.data(), glob_m2s_face.data(), int(nt), MPI_INT, MPI_MAX, comm);
-    MPI_Allreduce(loc_m2s_ptype.data(), glob_m2s_ptype.data(), int(nt), MPI_INT, MPI_MAX, comm);
+    MPI_Allreduce(loc_m2s_ptype.data(), glob_m2s_ptype.data(), int(nt), MPI_UINT8_T, MPI_MAX, comm);
+    MPI_Allreduce(loc_winner.data(), glob_winner.data(), int(nt), MPI_UINT8_T, MPI_MAX, comm);
     MPI_Allreduce(&loc_m_exceed, &glob_m_exceed, 1, MPI_UINT64_T, MPI_SUM, comm);
+    MPI_Allreduce(&loc_unproven_m, &glob_unproven_m, 1, MPI_UINT64_T, MPI_SUM, comm);
     MPI_Allreduce(&loc_failed_proj, &glob_failed_proj, 1, MPI_UINT64_T, MPI_SUM, comm);
   } else
 #endif
@@ -2850,10 +2959,12 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     glob_m2s.swap(loc_m2s);
     glob_m2s_face.swap(loc_m2s_face);
     glob_m2s_ptype.swap(loc_m2s_ptype);
+    glob_winner.swap(loc_winner);
     glob_m_exceed = loc_m_exceed;
     glob_failed_proj = loc_failed_proj;
   }
   cert.mesh_exceeding_tol = size_t(glob_m_exceed);
+  cert.unproven_mesh_triangles = size_t(glob_unproven_m);
   cert.failed_projections = size_t(glob_failed_proj);
   if (!glob_m2s.empty()) {
     std::vector<size_t> order(nt);
@@ -2870,7 +2981,13 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
                     (T[0].z + T[1].z + T[2].z) / 3.0};
       const double tol_i =
           (idx < tri_tolerances.size() && tri_tolerances[idx] > 0.0) ? tri_tolerances[idx] : global_tol;
-      cert.worst_m2s.push_back({glob_m2s[idx], tol_i, glob_m2s_face[idx], c, uint8_t(glob_m2s_ptype[idx])});
+      const auto winner = glob_winner[idx];
+      Point p = c;
+      if (winner > 0) {
+        const size_t j = winner - 1;
+        p = weighted_point(T, j < kW9.size() ? kW9[j] : kW3Extra[j - kW9.size()]);
+      }
+      cert.worst_m2s.push_back({glob_m2s[idx], tol_i, glob_m2s_face[idx], p, glob_m2s_ptype[idx]});
     }
   }
 
@@ -2977,13 +3094,8 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   // P0.4: Adaptive UV domain-covering S -> M certification.
   // Every non-OUT UV cell (plus domain boundaries / trim edges) is evaluated against dist_to_mesh.
   // - A verified point distance d > face_tol proves a VIOLATED sample (loc_s_exceed).
-  // - A cell is certified covered without subdivision whenever:
-  //   (a) Convex-triangle certificate: for each of the two UV sub-triangles (p00,p10,p11) and (p00,p11,p01),
-  //       there exists a single mesh triangle T whose max distance to the 3 corners + defl <= face_tol
-  //       (scale-invariant: certifies large exact planar/low-curvature faces at depth 0 without false INCOMPLETE); OR
-  //   (b) Ball bound: d_center + cell_rad + defl <= face_tol.
-  // - Otherwise it subdivides up to kMaxSubdivDepth, and if still uncertified at max depth it records
-  //   loc_depth_exh (INCOMPLETE, never a false PASSED and never a false VIOLATED).
+  // - On a plane the affine image of each UV triangle is bounded by its corners. Elsewhere
+  //   midpoint deflection guides sampling only. A curved leaf needs an independent enclosure.
   std::vector<double> loc_s2m_dists;
   std::vector<CADHausdorffCertificate::WorstSample> loc_worst_s2m;
   double loc_ref_defl = (ref_deflection > 0.0) ? ref_deflection : 0.0;
@@ -2992,6 +3104,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   uint64_t loc_covered_faces = 0;
   uint64_t loc_occt_exc = 0;
   uint64_t loc_depth_exh = 0;
+  uint64_t loc_unproven_s = 0;
   constexpr int kBaseGridN = 16;
   constexpr int kMaxSubdivDepth = 6;  // Up to 1024x1024 effective UV resolution.
   auto record_s2m_sample = [&](Point q, double face_tol, int fid, int* nearest_tri_out = nullptr) -> double {
@@ -3010,7 +3123,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
            PointToTriangleDistSq(c, T[0], T[1], T[2]) <= max_d2;
   };
   for (size_t fi = size_t(mpi_rank); fi < impl_->faces.size(); fi += size_t(mpi_size)) {
-    if (active_cad_faces && !active_cad_faces->empty() && !active_cad_faces->count(int(fi))) continue;
+    if (!selected[fi]) continue;
     ++loc_expected_faces;
     const size_t samples_before = loc_s2m_dists.size();
     const auto& rec = impl_->faces[fi];
@@ -3128,8 +3241,8 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
 
         // Certificate (a): scale-invariant convex-triangle coverage of the two UV sub-triangles
         // (p00, p10, p11) and (p00, p11, p01), or (p00, p10, p01) and (p10, p11, p01).
-        bool cell_certified = (d_center + cell_rad + defl <= face_tol);
-        if (!cell_certified && defl <= face_tol) {
+        bool stop_sampling = (d_center + cell_rad + defl <= face_tol);
+        if (!stop_sampling && defl <= face_tol) {
           const double rem = face_tol - defl;
           const std::array<int, 5> cands{tri_c, tri00, tri10, tri01, tri11};
           auto any_covers = [&](Point a, Point b, Point cc) -> bool {
@@ -3139,10 +3252,10 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
           };
           const bool diag1_ok = any_covers(p00, p10, p11) && any_covers(p00, p11, p01);
           const bool diag2_ok = !diag1_ok && any_covers(p00, p10, p01) && any_covers(p10, p11, p01);
-          if (diag1_ok || diag2_ok) cell_certified = true;
+          stop_sampling = diag1_ok || diag2_ok;
         }
 
-        if (!cell_certified) {
+        if (!stop_sampling) {
           if (c.depth < kMaxSubdivDepth) {
             const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
             stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
@@ -3152,6 +3265,10 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
             continue;
           }
           ++loc_depth_exh;
+        } else if (rec.adaptor->GetType() != GeomAbs_Plane) {
+          // A forward violation already rules out a pass. Still collect comparable inverse witnesses.
+          if (cert.mesh_exceeding_tol || !CellInBall(rec, c.u0, c.v0, c.du, c.dv, q, face_tol - d_center))
+            ++loc_unproven_s;
         }
         loc_ref_defl = std::max(loc_ref_defl, defl);
       } catch (const Standard_Failure&) {
@@ -3171,6 +3288,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   uint64_t glob_covered_faces = loc_covered_faces;
   uint64_t glob_occt_exc = loc_occt_exc;
   uint64_t glob_depth_exh = loc_depth_exh;
+  uint64_t glob_unproven_s = loc_unproven_s;
   std::vector<CADHausdorffCertificate::WorstSample> all_worst_s2m = loc_worst_s2m;
 #ifdef HAVE_MPI
   if (mpi_size > 1) {
@@ -3180,6 +3298,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
     MPI_Allreduce(&loc_covered_faces, &glob_covered_faces, 1, MPI_UINT64_T, MPI_SUM, comm);
     MPI_Allreduce(&loc_occt_exc, &glob_occt_exc, 1, MPI_UINT64_T, MPI_SUM, comm);
     MPI_Allreduce(&loc_depth_exh, &glob_depth_exh, 1, MPI_UINT64_T, MPI_SUM, comm);
+    MPI_Allreduce(&loc_unproven_s, &glob_unproven_s, 1, MPI_UINT64_T, MPI_SUM, comm);
     int loc_n = int(loc_s2m_dists.size());
     std::vector<int> counts(size_t(mpi_size), 0), displs(size_t(mpi_size), 0);
     MPI_Allgather(&loc_n, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
@@ -3222,11 +3341,13 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   cert.covered_cad_faces = size_t(glob_covered_faces);
   cert.occt_exceptions = size_t(glob_occt_exc);
   cert.depth_exhausted_cells = size_t(glob_depth_exh);
+  cert.unproven_cad_cells = size_t(glob_unproven_s);
   cert.worst_s2m = std::move(all_worst_s2m);
   cert.bidirectional_max = std::max(cert.mesh_to_cad_max, cert.cad_to_mesh_max);
   if (cert.mesh_exceeding_tol > 0 || cert.cad_exceeding_tol > 0) {
     cert.verdict = CADHausdorffCertificate::Verdict::Violated;
   } else if (cert.occt_exceptions > 0 || cert.failed_projections > 0 ||
+             cert.unproven_mesh_triangles > 0 || cert.unproven_cad_cells > 0 ||
              cert.covered_cad_faces < cert.expected_cad_faces || cert.depth_exhausted_cells > 0) {
     cert.verdict = CADHausdorffCertificate::Verdict::Incomplete;
   } else {

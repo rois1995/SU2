@@ -8,6 +8,8 @@ The [isolated event-two diagnostic](../integration_evidence/native_3d_bl_v1/dc17
 
 ## HLPW5 TC1 post-BL replay, 28 December 2026
 
+The [two-rank readers](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/diagnose-receipt.log) 688960 and 688962 ran for 477 s and 459 s. Both exited during diagnostic pre-BL restoration, before local sampling. These times include setup and metric construction and cannot count as remeshing timings. The later certificate changes have only targeted measurements so far.
+
 Job 688889 used 20 ranks and a saved pre-BL state. Rank 0 measured 1500.99 s for remeshing, including a 995.76 s BL phase and 492.34 s for the final STEP check. Extrusion (388.72 s), H8 (159.73 s) and parameter refresh (94.81 s) are nested in the BL phase. The scheduler recorded 1663 s wall time and 124.036 GB maximum virtual memory. The pre-BL construction was skipped. No full-event speedup or peak RSS follows from this replay. H9 passed and the mesh was rejected by the STEP certificate. See [stage provenance](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md).
 
 The six-rank forward-only diagnostic 688898 took 739 s wall and 4397 CPU seconds. It reused 394194 wall triangles and reproduced all 404 violations. It omitted the inverse pass. Its time is separate from the 20-rank execution and includes loading geometry and recording witnesses.

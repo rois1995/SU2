@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 
 build = Path(os.environ["STUDY"]) / "build"
@@ -36,4 +37,18 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
     obj = str(source.with_suffix(".o"))
     subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(cpp.parent), "-iquote", str(inc.parent),
                    "-c", str(source), "-o", obj], cwd=build, check=True)
-    subprocess.run([link[0], "-o", str(root/"support_cfd"), obj] + link[3:], cwd=build, check=True)
+    objs = [obj]
+    if sys.argv[1:] == ["--diagnose"]:
+        unit = cpp.parent/"CNativeBoundaryParameters3D.cpp"
+        assert hashlib.sha256(unit.read_bytes()).hexdigest() == "8c6206956fb5c3bdd84f541eb87a32d4e8050a8f2a7ca1fa146398c0150150df"
+        failure = 'throw std::invalid_argument("Invalid boundary parameter point/geometry contract.");'
+        assert unit.read_text().count(failure) == 1
+        priv = Path(tmp)/unit.name
+        priv.write_text("#include <sstream>\n" + unit.read_text().replace(failure, Path("../binding_check.inc").read_text()))
+        command = next(e["command"] for e in json.loads((build/"compile_commands.json").read_text())
+                       if e["file"].endswith("/"+unit.name))
+        flags = shlex.split(command)
+        objs.append(str(priv.with_suffix(".o")))
+        subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(cpp.parent), "-c", str(priv), "-o", objs[-1]],
+                       cwd=build, check=True)
+    subprocess.run([link[0], "-o", str(root/"support_cfd")] + objs + link[3:], cwd=build, check=True)

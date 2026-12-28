@@ -1,6 +1,6 @@
 # Work order status
 
-The active [28 December remeshing order](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) starts with 3D integration. Resume from the progress file and check live handles. Preserve the M6 event-two comparison and both divergent outputs. Use the HLPW5 saved surface and full-volume checkpoint to distinguish projection, support and patch failures. Keep measured residuals separate from coverage guarantees. Preserve all gates.
+Follow the [28 December remeshing order](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) and check progress and current handles first. Compare HLPW5 native_ref supports before and after independent attachment. A pre-BL v1 checkpoint alone does not carry the original facet authority. Keep all geometry, validity, transfer and restart gates. Preserve the divergent M6 event-two files. Complete 3D acceptance before 2D work and both before optimization.
 
 TOL2 build687 and CL4 are closed. Keep scalar `ADAP_HAUSD= 1E-4` and the DEF1 legacy parameters in new standing configurations. The FP3-E S reference remains in force. CL4 passed all four adaptation events. CFD cycles 1–4 reached the convergence cap. Full OFF and CORE were unevaluated. Wait for the next user order. [TOL2 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/reports/TOL2_687.md) · [CL4 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL4/reports/CL4_687.md)
 
