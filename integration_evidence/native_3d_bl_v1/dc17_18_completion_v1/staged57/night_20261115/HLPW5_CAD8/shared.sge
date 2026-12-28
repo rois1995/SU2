@@ -1,0 +1,55 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_G4
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:42:00
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+root=$PWD
+if env | grep -q '^SU2_NATIVE_'; then exit 2; fi
+if [[ ${1:-} == build ]]; then
+  (cd "$STUDY/src"; sha256sum --quiet -c "$root/g4-tests.sha256")
+  sha256sum --quiet -c bl-runtime.sha256
+  nice -n 19 "$py/bin/python3.13" -B g4_link.py
+  sha256sum checks2d g4_link.py g4-tests.sha256 shared.sge >shared-runtime.sha256
+  exit
+fi
+verify() {
+  sha256sum --quiet -c bl-runtime.sha256
+  sha256sum --quiet -c shared-runtime.sha256
+  (cd "$STUDY/src"; sha256sum --quiet -c "$root/g1-tests.sha256";sha256sum --quiet -c "$root/g4-tests.sha256")
+}
+run_case() (
+  date
+  uptime
+  free -h
+  verify || exit 2
+  mkdir "$1" || exit 3
+  cd "$1" || exit 3
+  shift
+  set -x
+  nice -n 19 /usr/bin/time -v timeout 600 "$@" --durations yes >run.log 2>&1
+)
+status=0
+run_case merit481 "$root/test_driver" '[NativeGeometryBackend3D],[NativeGuidanceReuse3D],[NativeSurfaceMemo3D],[NativeFirstLayer3D],[NativeWallReconstruction3D],[NativeJointGeometry3D],[NativeHeightOptimization3D],[NativeCurvedFirstChild3D],[NativeBLDirectionInvalidation3D],[NativeFirstRowSurfaceFeedback3D],[NativeCurvedTransaction3D]' || status=1
+verify
+(cd merit481; echo '53f4ad805400ac8175a30dceebba70ab08e8670cd7b4e3b16eaee1b829ae2bdc  p6c_gap_scan.jsonl'|sha256sum --check -) || status=1
+run_case 2d1 "$root/checks2d" '[NativeEngine2D],[NativeMesh2D],[NativeBL2D]' || status=1
+verify
+for n in 2 4; do
+  run_case "2d$n" mpirun --bind-to none -np "$n" --output-filename rank_output "$root/checks2d" '[NativeEngine2D],[NativeMesh2D],[NativeBL2D]' || status=1
+  verify
+done
+date
+exit "$status"
