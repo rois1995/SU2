@@ -2329,6 +2329,27 @@ TEST_CASE("An exterior STEP normal cannot approve a curve triangle", "[NativeCAD
     }
     if (!model.ProjectOnSpecificFace(out, g).in_trim) continue;
     CAPTURE(e, f, g);
+    auto work = BackendBudget();
+    const double bound = model.TrimDistance(out, f, .005, &work);
+    REQUIRE(bound > 0.);
+    REQUIRE(bound <= .00101);
+    CHECK(std::isinf(model.TrimDistance(out, f, .5 * bound, &work)));
+    CHECK(std::isinf(model.TrimDistance(out, -1, .005, &work)));
+    CHECK(std::isinf(model.TrimDistance(out, int(model.NumFaces()), .005, &work)));
+    for (int other = 0; other < int(model.NumFaces()); ++other) {
+      if (other == f || other == g) continue;
+      double nearest = std::numeric_limits<double>::infinity();
+      for (int edge : model.FaceIncidentEdges(other)) {
+        double d;
+        Point q{};
+        if (model.ProjectOnSpecificEdge(out, edge, q, d)) nearest = std::min(nearest, d);
+      }
+      if (nearest > .005) CHECK(std::isinf(model.TrimDistance(out, other, .005, &work)));
+    }
+    REQUIRE(work.work > 0);
+    work.maximum_work = work.work;
+    CHECK_THROWS_AS(model.TrimDistance(out, f, .005, &work), std::length_error);
+    CHECK(work.work_exhausted);
     BackendFixture box(false, false);
     std::map<Id, double> errors;
     for (auto& face : box.facets) {

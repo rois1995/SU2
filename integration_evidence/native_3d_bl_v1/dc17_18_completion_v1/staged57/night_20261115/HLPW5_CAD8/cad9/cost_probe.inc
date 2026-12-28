@@ -17,6 +17,11 @@
   if (surface.Tolerance()!=0.005) throw std::runtime_error("Unexpected reference tolerance");
   const std::map<std::string,double> tol{{"Fuselage",0.05},{"WingUpper",0.02},{"WingLower",0.02},
                                         {"WingTip",0.01},{"WingTEIB",0.005},{"WingTEOB",0.005}};
+  auto configured = tol;
+  configured.emplace("Farfield", 50.);
+  configured.emplace("Symmetry", 1.);
+  MarkerTolerance3D table(configured, state.marker_names, model.Diagonal());
+  geometry_certificates::ScopedValue<const MarkerTolerance3D*> scope(active_marker_tolerance, &table);
   using WallKey = std::pair<int, std::string>;
   struct Counts { size_t faces=0, failed=0, interior=0, boundary=0, valid=0; double time=0; };
   std::map<WallKey, Counts> by_face;
@@ -37,6 +42,7 @@
     ++count.faces;
     ++wf;
     const auto t = cost::Clock::now();
+    if (surface.Tolerance(face.facet) != tol.at(marker)) throw std::runtime_error("Wrong marker limit");
     const auto s = surface.Samples(face);
     count.time += std::chrono::duration<double>(cost::Clock::now()-t).count();
     if (!s.unconverged) continue;
@@ -88,5 +94,8 @@
               << " missed=" << c.failed << " centroids=" << c.interior << " edge_found=" << c.boundary
               << " edge_near=" << c.valid << '\n';
   std::cout << "witnessed=" << witnessed << " near=" << near << std::endl;
+  std::cout << "trim=" << cost::trim << " finite=" << cost::finite << " work=" << budget.work << std::endl;
+  if (cost::trim != 18930 || cost::finite != 18911 || missing.size() != 19 || near)
+    throw std::runtime_error("Mismatch with reference witness counts");
   if (surface.SkinEdits()) throw std::runtime_error("Unexpected mutation");
 }

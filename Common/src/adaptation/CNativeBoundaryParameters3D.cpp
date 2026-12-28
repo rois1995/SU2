@@ -1377,8 +1377,14 @@ double BoundaryParameterState::EntityFaceError(Id facet,const std::array<Surface
                       w[0] * p[0].z + w[1] * p[1].z + w[2] * p[2].z};
         const auto pr = hint.Valid() ? cad.ProjectLocal(q, hint, max_d, nullptr, true)
                                      : cad.ProjectToFace(q, -1, nullptr, max_d, true);
-        if (!pr.valid || !pr.in_trim) return std::numeric_limits<double>::infinity();
-        max_err = std::max(max_err, pr.distance);
+        if (pr.valid && pr.in_trim) {
+          max_err = std::max(max_err, pr.distance);
+        } else {
+          if (cfit == cad_attachment->facet_to_cad_face.end()) return std::numeric_limits<double>::infinity();
+          const double d = cad.TrimDistance(q, cfit->second, std::min(limit, max_d), budget);
+          if (!std::isfinite(d)) return d;
+          max_err = std::max(max_err, d);
+        }
       }
       return max_err;
     }

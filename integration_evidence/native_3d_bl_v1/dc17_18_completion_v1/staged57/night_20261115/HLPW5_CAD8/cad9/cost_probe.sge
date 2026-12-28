@@ -24,9 +24,9 @@ ref=../prefix1/initial.native_ref
 step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
 export SU2_NATIVE_CAD_PROFILE=1
 (cd ../prefix1; sha256sum --quiet -c outputs.sha256)
-(cd ../stream2; sha256sum --quiet -c runtime.sha256)
-(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../stream2/pins.sha256")
-sha256sum tip_trace.cpp specific_cost.inc cost_probe.inc cost_probe.sge build_h8.py build_cost.py "$ref" "$step" ../prefix1/after1.bin ../stream2/runtime.sha256 >inputs.sha256
+(cd ../trim1; sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+sha256sum tip_trace.cpp specific_cost.inc cost_probe.inc cost_probe.sge build_h8.py build_cost.py "$ref" "$step" ../prefix1/after1.bin ../trim1/runtime.sha256 >inputs.sha256
 nice -n 19 timeout -k 10 260 python3 -Bu build_cost.py >build.log 2>&1
 sha256sum cost >program.sha256
 nice -n 19 /usr/bin/time -v timeout -k 15 1450 ./cost "$ref" "$step" >projection.log 2>&1

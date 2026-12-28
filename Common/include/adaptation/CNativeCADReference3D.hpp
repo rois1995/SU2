@@ -259,6 +259,8 @@ class CADModel3D {
 
   /*! Project query onto a specific CAD B-Rep edge index in [0, NumEdges()). */
   bool ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const;
+  /*! Pointwise upper bound on this face's trim, or infinity if no witness fits the limit. */
+  double TrimDistance(Point query, int face_id, double limit, SU2NativeGeometry::AtlasBudget* budget) const;
   bool ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& projected, double& t, double& dist) const;
   /*! CAD-7C: Project query onto a specific CAD B-Rep edge constrained to open parameter interval (t0, t1). */
   bool ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,

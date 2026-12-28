@@ -40,3 +40,9 @@ Riprendere after1.bin insieme alla sua initial.native_ref e riagganciare lo STEP
 CADSamples e BoundaryParameterState::EntityFaceError sondano i tre punti medi e il baricentro. Entrambi possono restituire infinito se la proiezione di superficie esce dal dominio. Il certificatore considera anche le curve del bordo. L'uso di una curva globale qui sarebbe ambiguo fra corpi diversi. Si usa solo un punto effettivo su una curva finita della faccia assegnata entro il minore tra raggio di ricerca e limite corrente. L'unico risultato è un limite superiore alla distanza puntuale. Restano invariati proiezioni riuscite, associazioni, orientazione, piazzamento, budget, piano di simmetria, verifica continua e percorso NativeMapped. Nessuna contraddizione sulle soglie.
 
 Verificare il caso esterno al trimming, i rifiuti su domini estranei, il limite di lavoro e la riproduzione di 689413 con le tolleranze di produzione. Controllare le conseguenze per costruzione e collassi su HLPW5 e la regressione M6 prima di accettare una nuova mesh.
+
+### Controllo della misura al bordo
+
+La build trim1 ha usato i [cinque file verificati](trim1/pins.sha256) e lo [STEP reale](trim1/runtime.sha256). [Prova seriale](trim1/pairs.log) con [CADTrimOrientation],[CAD9IGES],[CAD-9],[CAD-5],[CAD-6],[CAD-7D], 16 casi, 1.122 asserzioni superate in 19,83 s. Il punto oltre la curva ammette una distanza finita alla faccia. Restano negativi i controlli sulla normale esterna, sulla faccia estranea, su identificativi invalidi e sulla soglia insufficiente. L'esaurimento del lavoro interrompe la ricerca.
+
+Il confronto privato cost2 sul file di 689406 abilita la tabella completa dei marker di prefix1/run.cfg e confronta ogni distanza di bordo con una seconda scansione delle curve incidenti senza filtro spaziale. I risultati attesi provengono da 689413. Accettazione dell'intera mesh ancora aperta.

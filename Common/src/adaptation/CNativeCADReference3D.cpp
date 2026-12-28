@@ -257,6 +257,9 @@ int CADModel3D::ProjectToAnyVertex(Point, double, Point&, double&) const { retur
 int CADModel3D::ProjectToAnyEdge(Point, double, Point&, double&) const { return -1; }
 int CADModel3D::ProjectToAnyEdgeParam(Point, double, Point&, double&, double&, bool) const { return -1; }
 bool CADModel3D::ProjectOnSpecificEdge(Point, int, Point&, double&) const { return false; }
+double CADModel3D::TrimDistance(Point, int, double, SU2NativeGeometry::AtlasBudget*) const {
+  return std::numeric_limits<double>::infinity();
+}
 bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
 bool CADModel3D::ProjectOnEdgeInInterval(Point, int, double, double, Point&, double&, double&) const { return false; }
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>&,
@@ -1347,6 +1350,25 @@ bool CADModel3D::ProjectOnSpecificEdgeParam(Point query, int edge_id, Point& pro
 bool CADModel3D::ProjectOnSpecificEdge(Point query, int edge_id, Point& projected, double& dist) const {
   double t = 0.0;
   return ProjectOnSpecificEdgeParam(query, edge_id, projected, t, dist);
+}
+
+double CADModel3D::TrimDistance(Point query, int face_id, double limit, SU2NativeGeometry::AtlasBudget* budget) const {
+  double best = std::numeric_limits<double>::infinity();
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size() || !std::isfinite(limit) || limit < 0 ||
+      !std::isfinite(query.x) || !std::isfinite(query.y) || !std::isfinite(query.z)) return best;
+  for (size_t i = 0; i < impl_->edges.size(); ++i) {
+    const auto& edge = impl_->edges[i];
+    if (edge.face0 != face_id && edge.face1 != face_id) continue;
+    if (edge.box.MinDistSq(query) > limit * limit) continue;
+    if (budget && !budget->ChargeWork()) throw std::length_error("CAD trim query work exhausted.");
+    Point projected{};
+    double distance;
+    if (ProjectOnSpecificEdge(query, int(i), projected, distance) && distance <= limit) {
+      best = distance;
+      limit = distance;
+    }
+  }
+  return best;
 }
 
 bool CADModel3D::ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,

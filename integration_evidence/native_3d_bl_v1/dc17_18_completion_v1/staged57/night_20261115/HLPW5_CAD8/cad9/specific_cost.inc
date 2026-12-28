@@ -3,6 +3,7 @@ namespace cost {
 using Clock = std::chrono::steady_clock;
 using Key = std::tuple<int, double, double, double, bool, bool>;
 static bool active = false;
+static size_t trim = 0, finite = 0;
 static std::map<Key, CADProjection> seen;
 static uint64_t total, repeats, changes, out_trim, fallback, fallback_repeats;
 static double seconds, duplicate_seconds, fallback_seconds;

@@ -797,6 +797,9 @@ struct StateSurfaceGeometry::Impl {
       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
       bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
       if (!ok && cad->attachment.model) {
+        CheckBudget();
+        if (seed.Valid() && Add(budget.caller_bytes, sizeof(pr)) > budget.maximum_bytes)
+          throw std::length_error("CAD sample storage exhausted.");
         // CAD-5D: separate vertex binding (dim 0/1) from interior face sample support (incident CAD face),
         // strictly enforcing trimming and smooth-seam adjacency without altering any vertex association.
         const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
@@ -805,6 +808,15 @@ struct StateSurfaceGeometry::Impl {
           if (pr_face.valid && pr_face.in_trim && pr_face.distance <= max_d) {
             pr = pr_face;
             ok = true;
+          } else {
+            // A nearby trim point bounds distance only. It cannot provide a surface normal or a new binding.
+            const double tol =
+                SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
+            const double d = cad->attachment.model->TrimDistance(q, fit->second, std::min(max_d, tol), &budget);
+            if (std::isfinite(d)) {
+              samples.distances[i] = d;
+              continue;
+            }
           }
         }
       }
