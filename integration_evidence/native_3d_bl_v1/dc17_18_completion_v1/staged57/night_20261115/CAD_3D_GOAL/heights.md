@@ -52,3 +52,9 @@ Per discriminare le strategie sul lato protetto, [layer_metric.py](layer_metric.
 Con la normale di parete [falliscono](goal_review1/layer.log) 348.851 celle. Con la normale prevista falliscono ancora 147.949 celle, di cui 3.946 su 47.823 nella prima fila ordinaria, 129.341 su 1.567.971 nei prismi completi successivi, 12.953 su 27.126 con vicini arrestati e 1.709 su 2.244 figli delle 561 suddivisioni baricentriche H9. La parete, le diagonali di strato e la transizione esterna richiedono un progetto comune prima di fissare il fronte.
 
 [Pulizia verificata](goal_review1/retired.log). Ritirati i tre binari riproducibili di 689548 e deduplicato il volume equivalente dopo verifica di hash e contenuto. Risparmiati 273.128.200 byte.
+
+## Candidata a66c157d14, da verificare
+
+[Controllo dei sorgenti e condizioni di prova](design.md). Si raccoglie il campo sui proprietari CFD prima che il gruppo di lavoratori venga ristretto. Si usa la stessa legge locale per la bisezione sulla base salvata e la successiva estrusione sulla nuova parete. C2 continua a calcolare le due stime sullo stesso tensore. Per le prove si conserva [la versione del lettore usata dal 689550](goal_review1/audit_heights.py). Il [lettore riutilizzabile](audit_heights.py) applica le stesse verifiche anche a un singolo evento. Il [confronto della nuova proiezione](review_projection.py) riporta i cambiamenti di mesh rispetto a 689547 e verifica la coerenza di C2, i sei ingressi, la quota imposta, H9 e il certificato.
+
+[Impronte](candidate.sha256) dei quattro sorgenti candidati. La [compilazione](build_projection.py) usa le copie separate sullo stesso albero e gli stessi oggetti di 689547. Il [lancio](projection.sge) prevede le prove sintetiche su uno, due e quattro processi, poi il secondo evento su sei processi con il controllo M6 a 0° fino al certificato. Il caso originale a 10° e la riproducibilità integrata richiedono le prove successive.

@@ -9,8 +9,6 @@ from stars import sidecar
 from cad9.check_h8 import growth, exterior
 
 assert __debug__
-root, old, disk = map(Path, sys.argv[1:])
-history = []
 
 
 def stats(label, x):
@@ -132,7 +130,8 @@ def check_mesh(c,xyz,top,faces,path):
     return len(cells)
 
 
-for mode in ("fixed","equivalent","field","second"):
+def audit(root, old, disk, mode):
+    history = []
     path = root/mode
     print(mode)
     log = (path/"stages.log").read_text()
@@ -184,7 +183,13 @@ for mode in ("fixed","equivalent","field","second"):
                 history.append((mode,name,next((x,y) for x,y in zip(a,b) if x!=y)))
     print("checked",len(c),"columns",len(faces),"H9 faces",count,"tetrahedra")
 
-print("Completed height checks. Comparing against previous binaries.")
-for row in history:
-    print("Historical mismatch",*row)
-assert not history, "Historical identity failed"
+    return history
+
+
+if __name__ == "__main__":
+    args = list(map(Path, sys.argv[1:]))
+    history = [row for mode in ("fixed","equivalent","field","second") for row in audit(*args,mode)]
+    print("Completed height checks. Comparing against previous binaries.")
+    for row in history:
+        print("Historical mismatch",*row)
+    assert not history, "Historical identity failed"

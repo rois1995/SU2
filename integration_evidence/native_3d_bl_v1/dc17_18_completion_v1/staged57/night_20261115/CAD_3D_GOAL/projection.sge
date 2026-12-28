@@ -1,0 +1,72 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_hproj
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=01:20:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e projection_tests && test ! -e measure_front.inc || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp replay
+set -u -o noclobber
+date; hostname; uptime; free -h
+source2=../angle6/replay
+(cd "$source2"; nice -n19 sha256sum --quiet -c inputs.sha256 -c outputs.sha256)
+(cd ../goal_heights1/second; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+(cd candidate; sha256sum --check ../candidate.sha256)
+nice -n19 sha256sum candidate.sha256 replay_m6.py "$source2"/inputs.sha256 ../goal_heights1/second/outputs.sha256 \
+  audit_heights.py review_projection.py stars.py cad9/check_h8.py build_h8.py build_projection.py columns.inc \
+  projection.sge measure_growth.inc measure_h8.inc ../trim1/runtime.sha256 >inputs.sha256
+nice -n19 timeout -k 10 650 python3 -Bu build_projection.py >build.log 2>&1
+sha256sum projection_tests observe_cfd replay/replay_cfd >program.sha256
+mpi_flags=(-x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+check_peaks() {
+  awk '/^[0-9]+$/ {n++; peak+=$1} END{print "Peak sum in KiB",peak,"ranks",n; exit (n!=expected || peak>19073*1024)}' expected="$1" "$2"*.kib
+}
+for n in 1 2 4; do
+  date; uptime; free -h
+  export NTEST="$n"
+  nice -n19 timeout -k 10 240 mpirun -np "$n" "${mpi_flags[@]}" -x NTEST \
+    bash -c 'exec /usr/bin/time -f "%M" -o "test-$NTEST-$OMPI_COMM_WORLD_RANK.kib" ./projection_tests "*BL-6 Option 1*,*BL first height uses*" --reporter compact --use-colour no' >"test-$n.log" 2>&1
+  grep 'Passed' "test-$n.log"
+  check_peaks "$n" "test-$n-"
+done
+date; uptime; free -h
+mkdir second
+(
+  cd second
+  for f in mesh.su2 mesh.su2.native_ref mesh.su2.native_bl_base restart.dat target.bin AileM6_with_thick_TE.igs; do
+    ln -s "../$source2/$f" "$f"
+  done
+  cp "../$source2/run.cfg" run.cfg
+  export SU2_NATIVE_BL15C_DIAG=1
+  rc=0
+  nice -n19 timeout -k 15 2400 mpirun -np "$NSLOTS" "${mpi_flags[@]}" -x SU2_NATIVE_BL15C_DIAG \
+    bash -c 'exec /usr/bin/time -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ../replay/replay_cfd run.cfg' >run.log 2>&1 || rc=$?
+  echo "M6 second RC=$rc"
+  date
+  grep -E 'REPLAY_INPUT|BL15C_|BL15B_|HEIGHT_ENTRY|NATIVE3D_BL_COLUMN_DIST|NATIVE3D_LOCAL_BL stage|CAD3E_HAUSDORFF_CERT|HEIGHT_STOP|Native3D rejected' run.log >stages.log
+  cat stages.log
+  test "$rc" -eq 1
+  grep -q 'Stopped at the recorded projection and CAD audit.' run.log
+  nice -n19 sha256sum after_h9.bin columns.csv source.csv triangles.csv sizes-*.csv growth.txt exterior-*.txt stages.log run.cfg run.log >outputs.sha256
+)
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+(cd candidate; sha256sum --quiet -c ../candidate.sha256)
+(cd second; nice -n19 sha256sum --quiet -c outputs.sha256)
+date; uptime; free -h
+nice -n19 /usr/bin/time -v python3 -Bu review_projection.py >review.log 2>&1
+sha256sum build.log review.log test-*.log test-*.kib second/outputs.sha256 >checks.sha256
+date
