@@ -87,8 +87,20 @@ double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Poi
   return mx;
 }
 
+// The interpolant 4*(a*y*z + b*z*x + c*x*y) only locates a probe. Its value never proves a defect.
+std::optional<Point> CADInteriorProbe(Point p0, Point p1, Point p2, const std::array<double, 3>& mid, double tol) {
+  const double peak = std::max({mid[0], mid[1], mid[2]});
+  if (!(peak > 0.75 * tol && peak <= tol)) return std::nullopt;  // max(xy + yz + zx) = 1/3
+  const double a = mid[1] / peak, b = mid[2] / peak, c = mid[0] / peak;
+  const double x = a * (b + c - a), y = b * (c + a - b), z = c * (a + b - c);
+  if (!(x > 0 && y > 0 && z > 0)) return std::nullopt;
+  const double sum = x + y + z;
+  return Point{(x * p0.x + y * p1.x + z * p2.x) / sum, (x * p0.y + y * p1.y + z * p2.y) / sum,
+               (x * p0.z + y * p1.z + z * p2.z) / sum};
+}
+
 double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
-                    size_t* occt_calls, bool extended, const std::vector<int>* charts = nullptr,
+                    size_t* occt_calls, double disk_tol, const std::vector<int>* charts = nullptr,
                     const Point* oriented = nullptr) {
   static constexpr double w[13][3] = {
       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
@@ -99,10 +111,18 @@ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1
   };
   double mx = 0.0;
   all_in_trim = true;
-  for (int i = 0; i < (extended ? 13 : 7); ++i) {
-    const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
-                  w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
-                  w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
+  std::array<double, 3> mid{};
+  for (int i = 0; i < (disk_tol > 0 ? 14 : 7); ++i) {
+    Point q{};
+    if (i == 13) {
+      const auto probe = CADInteriorProbe(p0, p1, p2, mid, disk_tol);
+      if (!probe) break;
+      q = *probe;
+    } else {
+      q = {w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
+           w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
+           w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
+    }
     Point proj{};
     double pu = 0.0, pv = 0.0, pd = 0.0;
     bool in_trim = false;
@@ -123,14 +143,15 @@ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1
         all_in_trim = false;
         return std::numeric_limits<double>::infinity();
       }
-      mx = std::max(mx, nearest);
-      continue;
+      pd = nearest;
+    } else {
+      if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
+        all_in_trim = false;
+        return std::numeric_limits<double>::infinity();
+      }
+      if (i >= 3 && !in_trim) all_in_trim = false;
     }
-    if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
-      all_in_trim = false;
-      return std::numeric_limits<double>::infinity();
-    }
-    if (i >= 3 && !in_trim) all_in_trim = false;
+    if (i >= 3 && i < 6) mid[i - 3] = pd;
     mx = std::max(mx, pd);
   }
   return mx;
@@ -138,7 +159,7 @@ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1
 
 double CADTriDefect7Pt(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
                        size_t* occt_calls) {
-  return CADTriDefect(geometry, fid, p0, p1, p2, all_in_trim, occt_calls, false);
+  return CADTriDefect(geometry, fid, p0, p1, p2, all_in_trim, occt_calls, 0);
 }
 
 #include "CNativeLocalCore3DCADFill.inc"
@@ -254,7 +275,7 @@ size_t PatchRepair::RunCADPatches() {
       const auto& row = mesh_.cells_[cell];
       if (!row.live) continue;
       unsigned phys_cnt = 0, phys_k = 0;
-      bool cell_has_defect = false;
+      bool cell_has_defect = false, probe_interior = false;
       for (unsigned k = 0; k < 4; ++k) {
         if (row.neighbors[k] != Physical) continue;
         ++phys_cnt;
@@ -269,8 +290,9 @@ size_t PatchRepair::RunCADPatches() {
                                                mesh_.points_[fslots_k[1]].node.p, mesh_.points_[fslots_k[2]].node.p,
                                                report_ ? &occt_projs : nullptr);
         if (!std::isfinite(err_k) || err_k > tol_k) cell_has_defect = true;
+        if (err_k > 0.75 * tol_k) probe_interior = true;
       }
-      if (cell_has_defect) standalone_defect_cells.push_back(cell);
+      if (cell_has_defect || probe_interior) standalone_defect_cells.push_back(cell);
       if (phys_cnt != 1 || !cell_has_defect) continue;
       const auto sf = mesh_.SurfaceFaceAt({cell, phys_k});
       const int fid = geometry_.CADFaceForFacet(sf.facet);
@@ -1169,13 +1191,13 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       bool in_trim = false;
       if (proj_cnt) ++(*proj_cnt);
       if (!geometry_.CADProjectOnFace(mid, ec.fid, pm, u_d, v_d, d, nullptr, in_trim) || !in_trim) continue;
-      if (!(d > ec.tol)) continue;
       ec.err = d;
+      if (!(d > ec.tol)) continue;
       ec.ratio = d / ec.tol;
       ordered_edges.push_back(ec);
     }
     if (round == 0) cands_total = ordered_edges.size();
-    if (ordered_edges.empty()) break;
+
 
     // Deterministic priority ordering: (normalized error desc, canonical edge id asc).
     std::sort(ordered_edges.begin(), ordered_edges.end(), [](const EdgeCand& a, const EdgeCand& b) {
@@ -1571,6 +1593,49 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
         if (visited.count(ec.key)) continue;
         ++disk_attempts;
         if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
+      }
+      // An isolated peak can leave all three midpoints in tolerance. Try its neighbours one at a time.
+      for (Slot sc : seed_cells) {
+        if (disk_attempts == PatchAttemptsPerPass) break;
+        if (!mesh_.cells_[sc].live) continue;
+        for (unsigned k = 0; k < 4; ++k) {
+          if (mesh_.cells_[sc].neighbors[k] != Physical) continue;
+          const auto face = mesh_.SurfaceFaceAt({sc, k});
+          const int fid = geometry_.CADFaceForFacet(face.facet);
+          if (fid < 0) continue;
+          const double tol = geometry_.Tolerance(face.facet);
+          const auto s = OrientedFace(mesh_.cells_[sc].vertices, k);
+          std::array<double, 3> mid{};
+          for (unsigned i = 0; i < 3; ++i) {
+            const auto it = cand_map.find(EdgeOf(face.v[i], face.v[(i + 1) % 3]));
+            if (it != cand_map.end()) mid[i] = it->second.err;
+          }
+          const auto probe = CADInteriorProbe(mesh_.points_[s[0]].node.p, mesh_.points_[s[1]].node.p,
+                                              mesh_.points_[s[2]].node.p, mid, tol);
+          if (!probe) continue;
+          Point projected{};
+          double u = 0, v = 0, distance = 0;
+          bool inside = false;
+          if (proj_cnt) ++*proj_cnt;
+          if (!geometry_.CADProjectOnFace(*probe, fid, projected, u, v, distance, nullptr, inside) ||
+              !inside || !(distance > tol)) continue;
+          const auto isolated = DiskKey(face.v);
+          std::array<unsigned, 3> order{0, 1, 2};
+          std::sort(order.begin(), order.end(), [&](unsigned i, unsigned j) {
+            if (mid[i] != mid[j]) return mid[i] > mid[j];
+            return face.v[(i + 2) % 3] < face.v[(j + 2) % 3];
+          });
+          for (unsigned i : order) {
+            if (disk_attempts == PatchAttemptsPerPass) break;
+            ++disk_attempts;
+            std::set<SurfaceEdge> pair;
+            if (RecoverCADDisk(s[i], s[(i + 1) % 3], face.facet, tol, pair, proj_cnt, max_in, max_out, &isolated)) {
+              ++disks;
+              break;
+            }
+          }
+          if (!mesh_.cells_[sc].live) break;
+        }
       }
       accepted += disks;
       break;

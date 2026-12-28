@@ -1,0 +1,56 @@
+CAD4A_PREBL_LOADED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/m6stage4/selective/prebl.bin wall_faces=15833
+M6_PAIR raw=9 witnessed=9
+M6_PAIR a=0 b=3 sign=-1 votes=1/-1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=0 b=1 sign=-1 votes=1/-1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=3 b=4 sign=-1 votes=-1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=1 b=4 sign=-1 votes=-1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=0 b=2 sign=1 votes=1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=1 b=2 sign=-1 votes=-1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=3 b=5 sign=-1 votes=-1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=4 b=5 sign=1 votes=1/1 same_entity=1 forward=1 reverse=1
+M6_PAIR a=2 b=5 sign=1 votes=1/1 same_entity=1 forward=1 reverse=1
+M6_SUPPORT_STATE faces=21288 walls=15833 invalid=0 CAD=8 ar_ext=5 minimum_ratio=0.0040000000000000001
+M6_STAGE name=initial cells=214692 wall=15833 survived=12 m2s=18 max=0.00048524677305297715 s2m=208 reverse=0.00019622956449433427 unproven_m=15814 unproven_s=850711 failed=0 covered=8
+M6_REJECT step=surface_distance a=4303 b=23823 code=3
+M6_REJECT step=surface_distance a=7891 b=7898 code=3
+M6_REJECT step=surface_distance a=4303 b=68195 code=14
+M6_REJECT step=surface_distance a=23823 b=69668 code=14
+M6_REJECT step=surface_distance a=7898 b=135594 code=10
+M6_REJECT step=surface_distance a=7898 b=132906 code=14
+M6_REJECT step=surface_distance a=23794 b=62693 code=3
+M6_REJECT step=surface_distance a=24143 b=62699 code=3
+M6_REJECT step=surface_distance a=4284 b=23685 code=3
+M6_REJECT step=surface_distance a=4284 b=14977 code=3
+M6_REJECT step=surface_distance a=4284 b=68435 code=3
+M6_REJECT step=surface_distance a=14977 b=68447 code=10
+M6_CANDIDATE a=24143 b=62699 face=4 why=3 err=0.0022146761646616828
+M6_CANDIDATE a=4284 b=68435 face=3 why=3 err=0.00015227699733012164
+M6_CANDIDATE a=4284 b=23685 face=1 why=3 err=0.0001695602078654725
+M6_CANDIDATE a=23794 b=62693 face=1 why=3 err=0.0022146761646616828
+M6_CANDIDATE a=23794 b=62693 face=1 why=3 err=0.0022305974687913126
+M6_CANDIDATE a=24143 b=62699 face=4 why=3 err=0.0022146761646616828
+M6_CANDIDATE a=14977 b=68447 face=4 why=3 err=0.00027609398506382623
+M6_CANDIDATE a=4284 b=14977 face=4 why=3 err=0.00027609398506382623
+M6_CANDIDATE a=4284 b=14977 face=3 why=3 err=0.00031949137392834069
+M6_CANDIDATE a=4284 b=68435 face=3 why=3 err=0.00031949137392834069
+M6_CANDIDATE a=14977 b=68447 face=4 why=10 err=0.00011414301105364553
+M6_CANDIDATE a=4284 b=23685 face=4 why=3 err=0.00016955993464649706
+M6_CANDIDATE a=4303 b=68195 face=2 why=3 err=0.00048524669087321741
+M6_CANDIDATE a=4303 b=23823 face=2 why=3 err=0.00048524669087321741
+M6_CANDIDATE a=4303 b=23823 face=2 why=3 err=0.00048524669087321741
+M6_CANDIDATE a=23823 b=69668 face=2 why=3 err=0.00048524669087321741
+M6_CANDIDATE a=7898 b=135594 face=0 why=10 err=0.00011210018785207179
+M6_CANDIDATE a=7898 b=135594 face=0 why=3 err=0.00026777920300311432
+M6_CANDIDATE a=7891 b=7898 face=0 why=3 err=0.00026777920300311432
+M6_CANDIDATE a=7891 b=7898 face=0 why=3 err=0.00026777920300311432
+M6_CANDIDATE a=7898 b=132906 face=0 why=3 err=0.00026777920300311432
+M6_INTERIOR face=1 active=3 samples=6.8792945004254606e-05/9.7848606719846864e-05/0.00085953538597996633/2.7771867674711112e-05 67937=0.59506353985838478 66257=0.32758762737442193 68357=0.35323637444524919
+M6_INTERIOR face=1 active=3 samples=0.0017066444540690682/0.0016407816316739577/5.0132313635096173e-05/0.00093054771484276538 64451=0.62610234161622058 67937=0.56069059622852835 67283=0.4205076518591771
+M6_INTERIOR face=1 active=3 samples=9.413212638774875e-05/9.3331858815831091e-05/2.1622910138158006e-05/9.7848606719846864e-05 67937=0.62610234161622058 64451=0.34120967353249071 66257=0.59506353985838478
+M6_INTERIOR face=0 active=-1 samples=1.4448587347611099e-05/5.6678782592045832e-07/1.3311821835197523e-05/2.1622910138158006e-05 64451=0.65997697895685137 64541=0.78149335176623758 66257=0.34120967353249071
+NATIVE3D_CAD_PATCH rank=0 cands_in=44 groups=15 excl_surf=4 excl_border=0 excl_unres=0 attempted=12 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=69 uv_misses=52 occt_projs=1235 t_total=0.39069628800000089 t_groups=0.00023901299999806724 t_stars=0.00057506700005660605 t_uv=0.0064700869999967381 t_flips=0.0042794780000008359 t_splits=0.042828507000010063 t_verify=0 t_publish=0 t_nochange=0.055508814000020834 ref_7=12
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=40 disks=6 cands=38 attempted=43 accepted=8 max_in=10 max_out=7 excl_border=0 excl_unres=0 excl_feature=11 excl_diag_exists=6 memo_skips=67 occt_projs=9183 t_total=0.82253027199999451 ref_NoExistingReconn=1 ref_NoGain=8 ref_NoGainFlip=23 ref_SurfOrientFail=8 ref_TrimFail=1
+M6_PATCH selective=1 eligible=12 before=0 patches=8 extra=14
+M6_STAGE name=selective cells=214718 wall=15861 survived=0 m2s=0 max=9.9650308400384721e-05 s2m=5 reverse=0.000100228590844284 unproven_m=15860 unproven_s=860808 failed=0 covered=8
+M6_SUPPORT_DONE queries=18 edges=12 volume=214692
+Native3D rejected event: Stopped at the support diagnostic, before BL.; accepted CFD mesh/solution retained.

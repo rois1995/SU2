@@ -88,7 +88,7 @@ struct CADWallDisk {
           } else if (!CADUnitNormal(a, b, c, normal)) {
             continue;
           }
-          const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, true,
+          const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, tol,
                                           supports.empty() ? nullptr : &supports, &normal);
           if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
             best[i][j] = {std::max(error, lower), k};
@@ -122,7 +122,7 @@ struct CADWallDisk {
 }  // namespace
 
 bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited,
-                                 size_t* projections, size_t& max_in, size_t& max_out) {
+                                 size_t* projections, size_t& max_in, size_t& max_out, const Ids* isolated) {
   const auto& points = mesh_.points_;
   const auto& cells = mesh_.cells_;
   if (u >= points.size() || v >= points.size() || points[u].removed || points[v].removed) return false;
@@ -130,6 +130,7 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<
     return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
   };
   CADWallDisk disk;
+  bool witnessed = false;
   const int fid = geometry_.CADFaceForFacet(facet);
   const auto adjacent = geometry_.CADPatchFaces(facet);
   if (!adjacent.empty() && !disk.Include(fid, adjacent)) return false;
@@ -158,20 +159,22 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<
         const auto s = OrientedFace(cell.vertices, k);
         bool trim = false;
         const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
-                                       points[s[2]].node.p, trim, projections, true,
+                                       points[s[2]].node.p, trim, projections, tol,
                                        disk.supports.empty() ? nullptr : &disk.supports);
-        if (!trim || !std::isfinite(err) || err <= tol) continue;
+        if (!trim || !std::isfinite(err) || (!isolated && err <= tol)) continue;
+        if (isolated && DiskKey(face.v) == *isolated && err > tol) witnessed = true;
         if (!disk.Add(face)) return false;
         for (unsigned j = 0; j < 3; ++j) {
           const auto& p = points[s[j]];
           if (p.border) return false;
           disk.slots.emplace(p.node.id, s[j]);
           coordinates.emplace(p.node.id, p.node.p);
-          pending.emplace_back(s[j], s[(j + 1) % 3]);
+          if (!isolated) pending.emplace_back(s[j], s[(j + 1) % 3]);
         }
       }
     }
   }
+  if (isolated && (!witnessed || disk.old.size() != 2)) return false;
   if (!disk.Close()) return false;
 
   const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);

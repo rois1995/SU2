@@ -39,6 +39,7 @@ constexpr double kPi = 3.14159265358979323846;
 class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
  public:
   double radius = 10.0;
+  bool spherical_cap = false;
   double tol = 0.05;
   double normal_sign = 1.0;        // +1 outward radial, -1 inward radial, 0 ambiguous
   bool flip_cad_normal = false;    // simulates reversed OCCT TopoDS_Face parameterization
@@ -80,7 +81,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
         {0.5 * (p2.x + p0.x), 0.5 * (p2.y + p0.y), 0.5 * (p2.z + p0.z)},
     };
     for (int i = 0; i < 4; ++i) {
-      const double r = std::hypot(pts[i].x, pts[i].y);
+      const double r = spherical_cap ? std::hypot(pts[i].x, pts[i].y, pts[i].z) : std::hypot(pts[i].x, pts[i].y);
       s.distances[i] = std::abs(r - radius);
     }
     return s;
@@ -139,6 +140,18 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
                         Point* out_normal, bool& out_in_trim) const override {
     ++proj_calls;
     if (force_proj_fail) return false;
+    if (spherical_cap) {
+      const auto length = std::hypot(q.x, q.y, q.z);
+      if (!(length > 0)) return false;
+      const Point normal{q.x / length, q.y / length, q.z / length};
+      if (out_normal) *out_normal = normal;
+      out_p = {radius * normal.x, radius * normal.y, radius * normal.z};
+      out_u = out_p.y;
+      out_v = out_p.z;
+      out_in_trim = q.x > 0;
+      out_dist = std::abs(radius - length);
+      return true;
+    }
     double theta = std::atan2(q.y, q.x);
     if (theta < 0.0) theta += 2.0 * kPi;
     out_u = theta;
@@ -684,6 +697,13 @@ Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border 
       {5, {7.2, -0.4, +0.5}},
       {6, {7.2, +0.4, -0.5}},
   };
+  if (geom.spherical_cap) {
+    auto cap = [R](double y, double z) -> Point { return {std::sqrt(R * R - y * y - z * z), y, z}; };
+    pts[1] = cap(-2, 0);
+    pts[2] = cap(2, 0);
+    pts[3] = cap(0, 2.6);
+    pts[4] = cap(0, -0.7);
+  }
   for (Id id : {Id(1), Id(2), Id(3), Id(4)}) {
     const double th = std::atan2(pts[id].y, pts[id].x);
     geom.points[id] = BoundaryPoint{{id, pts[id]}, {Id(7), SU2NativeGeometry::kCADBindingVersion, 2, th, pts[id].z}};
@@ -897,6 +917,19 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
   // The old diagonal misses the cylinder by 1.224, the two rim chords by 0.311.
   geom.tol = 0.4;
   bool cut = false, expect_change = false, interior = false;
+  SECTION("an isolated cap peaks between the thirteen fixed samples") {
+    geom.spherical_cap = true;
+    geom.tol = 0.2162;
+    const auto error = [](double z) {
+      return 10 - std::hypot((1 - z) * std::sqrt(96.) + z * std::sqrt(100. - 2.6 * 2.6), 2.6 * z);
+    };
+    // Symmetry in y gives the maximum on each line of constant third barycentric weight.
+    for (double z : {0., 1., 0.5, 1./3, 1./6, 2./3, 0.25, 0.375}) REQUIRE(error(z) < geom.tol);
+    REQUIRE(error(0.205) > geom.tol);
+    SECTION("flip with a conforming neighbour") { expect_change = true; }
+    SECTION("protect the shared chord") { geom.feature_edges.insert({1, 2}); }
+    SECTION("leave a conforming cap alone") { geom.tol = 0.217; }
+  }
   SECTION("a disk spans two trimmed halves of a cylinder") {
     geom.half_chart = true;
     SECTION("use both supports with compatible orientations") { geom.paired = true; expect_change = true; }
