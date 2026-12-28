@@ -400,3 +400,38 @@ Reading used. Follow the CAD-7C prohibition on silently returning to the frozen 
 [Broader serial suite](trace-after-wider.log) passed 11811 assertions in 59 cases with the [same library](trace-after-binaries.sha256). The previous G1 capture predates this wiring change. [Retired files](retired-m6angle.log) account for 105514 KiB of intermediate probes, the private exception binary, the old test programs, duplicated CFD fields and duplicate measurement fragments. Reference geometry, raw failures and both complete pre-BL volumes remain available. 688975 repeats the old-sidecar endpoint case on the new binary.
 
 [688975](m6-688975.log) was the paired repetition at 26f83e688e. The [pinned solver](m6-688975.sha256) changed, with the [688971 inputs](m6-iges-inputs.sha256) otherwise identical. The initial solution, flow and surface output hashes agree with 688972. The trace check now succeeds, followed by param_refresh_ok, H9 on all 12900 faces and up to 39 layers. The geometric gate then rejected this candidate at 0.1 mm, with 1440 forward and 1696 reverse violations, maxima 0.442714 mm and 0.300982 mm sampled, and 11457 and 608038 unproven. No CAD mesh was released. The paired test isolates endpoint reconstruction. Results on the freshly imported M6 in 688972 and 688973 come from the earlier binary. [Removed](retired-recheck.log) the pinned test executable and three redundant fields after comparing the latter to the retained files of 688972. Kept the volume capture.
+
+### First collapse and quality prefixes on the M6 Euler input
+
+Used [the FP2-P3 case](../FP2_P3/accepted_reference.json) with [DEF1 applied](prefix.cfg), including the explicit norm 1 and existing gradation 1.3. The [SGE launcher](prefix.sge) runs the [bounded capture](prefix.py) with six workers until all ranks emit three quality windows. The controller stops its own MPI handle there. The inner return code records this stop. Both scheduler jobs [finished successfully](prefix-digest-complete.log). Neither was a complete adaptation.
+
+| Quantity | FP2-P3 GQ | CFDHub 688976 at 26f83e688e | CFDHub 688977, earlier cad8a_fix |
+|---|---:|---:|---:|
+| First metric XX at node 0 | 0.01548994022523332 | 0.01548994039233061 | 0.01548994039233061 |
+| Predicted total demand at first ownership evaluation | 768840.43955388432 | 768840.43746460415 | 768840.43746460415 |
+| Cells moved | 131040 | 130628 | 130628 |
+| Cells on rank 0 just after migration | 44445 | 44689 | 44689 |
+| Accepted on rank 0 at split_surface_exit | 549 | 553 | 553 |
+| Surface rounds | 146 | 147 | 147 |
+| Sampled sum of process high-water marks, bytes | — | 9818923008 | 9803468800 |
+| Job wall s | — | 425 | 447 |
+
+**G2 passed, GQ failed.** The [normal comparator](prefix_result.py) reported the expected 480 / 473 / 346 / 263 / 469 / 464, 76652506 units of work, zero upper refinements and exact G2 rows. The [first failed integer field](prefix-review.json) in the GQ check against FP2-P3 is row 21, rank 0, accepted 549 versus 553. The subsequent storage comparison also differs.
+
+R5, read-only diagnosis. The input state already differs upstream of remeshing on the two machines. With matching original seed, mesh and native_ref, the [pre-adaptation fields](prefix-fields.log) differ in 4977 density values by up to 4.44e-16 and in all 61330 XX metric entries. [Field reader](prefix_fields.py). The ownership model reads the edge lengths in EngineOwnership.cpp and the first migration already has different weights and outcomes before surface splitting. This locates the first observed divergence. The contribution of compiler, MPI, arithmetic order and pre-existing source differences remains unseparated.
+
+[Control 688977](control-capture/inputs.sha256) substitutes the earlier cad8a_fix executable for the [688976 executable](prefix-capture/inputs.sha256) on the same compute node. The solver wrote the same history and byte-identical pre-adaptation file in both cases. The older binary fails on the same historical integer field. The [N22 comparison across these binaries](prefix-pair.json) passes both the recorded decisions and modeled storage through GQ, fixedstorage 4120. This rules out a newly introduced difference at this check between these two binaries. Keep the failed FP2-P3 gate open. No rebaseline or production edit.
+
+The first accounting lookup preceded SGE's 688977 receipt. The complete receipt linked above includes both jobs. The control case links its input config to 688976. For the [paired reader](prefix_pair.py) use the identical digest in both verified input manifests, since copying that remote link alone leaves it unresolved locally.
+
+### Two wall triangles of a single M6 tetrahedron
+
+At 688973 the three single-cell edges in the [ordered star list](m6-angle-stars.csv) are the three highest midpoint errors. Both wall faces have the same owning tetrahedron. Its opposite edge already exists inside the volume, so it fails the free-diagonal requirement for an isolated B4.1 replacement. The [private check](m6_one_tet.py) verifies the residual link and both neighboring cells on the opposite sides of the faces with exact signs. It then asks the [same point sampler](m6-one.sh) to compare the two old wall faces with those that would be exposed by removing this cell. No production edit, change to the captured mesh, or new acceptance threshold.
+
+| Edge | Remaining tets on opposite edge | Old maximum mm | Exposed pair mm | Worst normal turn with neighbors |
+|---|---:|---:|---:|---:|
+| 4303–23823 | 3 | 0.48525 | 0.20988 / 0.21899 | 140.29° to 91.00° |
+| 4284–14977 | 4 | 0.27609 | 0.13162 / 0.11414 | 136.27° to 105.06° |
+| 7891–7898 | 3 | 0.26778 | 0.03336 / 0.11210 | 126.08° to 53.39° |
+
+[All twelve triangles](one-tet/compare.csv) · [Measured witnesses](one-tet/witness-0.csv) · [Run record](m6-one.log). Five of six exposed faces still exceed 0.1 mm. The sixth lacks a proof over the whole triangle. All three cavities need adjacent faces considered jointly. Preserving final admissibility requires feature, trimming, contact, outer interface and solution-transfer checks. [Cleanup](retired-prefix.log) reclaimed 17500 KiB after retaining the raw volume and a single copy of the pre-adaptation restart.

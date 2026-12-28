@@ -1,0 +1,27 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_GQ
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -l h_rt=01:47:00
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/mpi_tmp" OMPI_MCA_orte_tmpdir_base="$PWD/mpi_tmp"
+mkdir "$TMPDIR"
+date
+uptime
+free -h
+sha256sum --check inputs.sha256
+nice -n 19 python3 -B prefix.py "$study/bin/cad8a_fix/SU2_CFD"
+sha256sum --check inputs.sha256
+date
