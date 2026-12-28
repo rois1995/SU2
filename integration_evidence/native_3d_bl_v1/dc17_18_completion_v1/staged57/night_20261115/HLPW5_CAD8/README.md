@@ -498,3 +498,17 @@ The six-rank reader restored 21,288 faces including 15,833 walls, eight CAD supp
 [Reconciliation](m6reader/audit.py) joins the [18 face reports](m6reader/ms1/support.csv) to the [12 independent splits](m6reader/ms1/split.csv) by original triangle and sorted endpoint IDs. Every midpoint is flagged above tolerance by both methods, none is too short. Seven edges give Walk, three Near and two Validity. Two midpoints give 2.21468 mm in Samples and 0.18360 mm globally, a difference of 2.03107 mm. The existence of the defect agrees. The distances require checking the local projection support and trim against the boundary query. Seven Walk results alone do not identify their individual branches.
 
 No new production code or acceptance. [Cleanup](m6reader/ms1/retired.log) removed 62,879 KiB after checking the job handle, output hashes and retained state. Run `python3 -B m6reader/audit.py` from the dossier to verify the retained results.
+
+## Whole-stage comparison on M6
+
+Bind [the private entry point](m6_fixture.hpp) using `support_build.py --m6-stage` with the same four inputs as 688983. The default runs the distance sweep, patch work and a local reevaluation if needed. The [direct control](m6stage/direct/direct.sge) sets M6_DIRECT_PATCH and calls the existing full patch discovery instead. Both pass the separate test for initial counts, maximum, positive cells, eight faces and no failed projections. All three support.csv files and both projection.csv files agree byte for byte within their respective groups.
+
+| Stage | Candidate edges with an endpoint pair on the witness list | Accepted mono / multi | Remaining guide edges | M→S / S→M violations | Unproven M / S |
+|---|---:|---:|---:|---:|---:|
+| Initial on a single owner | — | — | 12 | 18 / 208 | 15,814 / 850,711 |
+| [Selective 688985](m6stage/selective/result.log) | 12 | 0 / 2 | 12 | 18 / 208 | 15,814 / 850,711 |
+| [Full discovery 688986](m6stage/direct/result.log) | — | 0 / 14 | 12 | 20 / 219 | 15,812 / 850,726 |
+
+Maximum 0.485247 mm forward and 0.196230 mm sampled reverse throughout. The original six-rank 688973 reverse proof had 850,721 unresolved cells. The 10-cell discrepancy remains open. This test compares the same single-owner input. A candidate is a physical face touching the edge. Membership does not guarantee a transaction on that edge. The distance sweep and re-evaluation made zero splits. The direct control added three tets, failed to reduce either maximum and increased both counts. Keep that variant private.
+
+[Projection detail](m6stage/selective/projection.csv) resolves the seven Walk results into five folded child pairs, one degenerate pair and one missing trimmed local projection. On 23794–62693 and 24143–62699 the incident-face projection agrees with the global trimmed query to 0.18360 mm. Samples gives 2.21468 mm, over ten times as much on the same nominal support. Both tests reject the edge at 0.1 mm. A change of error estimator alone cannot resolve it. [Retired files](m6stage/retired.log) cover the reader executable and two sets of generated CFD input-state outputs verified against 688983.

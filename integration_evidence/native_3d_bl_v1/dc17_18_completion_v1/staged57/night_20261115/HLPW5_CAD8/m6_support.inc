@@ -23,6 +23,10 @@ if (!loaded_prebl) {
     if (workers.size != 6 || params->Surface().size() != 21288 || walls != 15833 || model.NumFaces() != 8 || invalid)
       throw std::runtime_error("Unexpected M6 boundary state.");
     std::ifstream input("queries.txt");
+#ifdef M6_PRIVATE_STAGE
+    std::ofstream projection("projection.csv");
+    projection << "tri,face,trim,dface,closest,in_trim,dglobal,edge,dedge,place_reason\n" << std::setprecision(17);
+#endif
     std::ofstream out("support.csv");
     out << "tri,facet,cad0,cad1,smooth,tol,limit,err,midpoint,unconverged,a,b,feature,frozen,trace,refusal,walk,"
            "dim,version,dim0,dim1,sign\n" << std::setprecision(17);
@@ -52,6 +56,18 @@ if (!loaded_prebl) {
       const auto proposal = surface->Place({params->Find(ab[0])->node, params->Find(ab[1])->node},
                                            {face, *other}, Id(1000000000) + tri);
       const auto& bind = proposal.point.binding;
+#ifdef M6_PRIVATE_STAGE
+      const auto p = params->Find(ab[0])->node.p, q = params->Find(ab[1])->node.p;
+      const Point mid{(p.x+q.x)/2, (p.y+q.y)/2, (p.z+q.z)/2};
+      const auto on_face = model.ProjectOnSpecificFace(mid, cf, false, false);
+      const auto nearest = model.ProjectToFace(mid, -1, nullptr, 25., true);
+      Point projected{};
+      double distance = std::numeric_limits<double>::infinity();
+      const auto curve = model.ProjectToAnyEdge(mid, 25., projected, distance);
+      projection << tri << ',' << cf << ',' << (on_face.valid && on_face.in_trim) << ',' << on_face.distance
+                 << ',' << nearest.face_id << ',' << (nearest.valid && nearest.in_trim) << ',' << nearest.distance
+                 << ',' << curve << ',' << distance << ',' << std::quoted(proposal.reason) << std::endl;
+#endif
       out << tri << ',' << face.facet << ',' << cf << ',' << nf << ',' << model.FacesSmoothAdjacent(cf,nf)
           << ',' << surface->Tolerance(face.facet) << ',' << surface->Limit(face) << ','
           << *std::max_element(samples.distances.begin(), samples.distances.end()) << ','
@@ -78,6 +94,18 @@ if (!loaded_prebl) {
     opts.surface_hausd_aniso = config.GetAdap_Hausd_Aniso();
     opts.surface_geom_angle_deg = SU2_TYPE::GetValue(config.GetAdap_Geom_Angle());
     opts.min_euclidean_tet_ratio = min_tet_ratio;
+#ifdef M6_PRIVATE_STAGE
+    if (!projection) throw std::runtime_error("M6 projection report failed.");
+    const auto held = transfer_memory::Add(trial.kernel.caller_bytes, surface->ResidentBytes(),
+                                           OwnedStorageBytes(working), OwnedStorageBytes(full.working));
+    const auto cost = sizeof(Owned::value_type) + 4*sizeof(void*) + bl::Mesh::BytesPerCell +
+                      bl::Mesh::SurfaceArrayBytes(1, true);
+    const auto limit = (trial.kernel.memory_ceiling - std::min(trial.kernel.memory_ceiling, held)) / cost;
+    if (limit <= full.working.size()) throw std::runtime_error("Insufficient M6 replay memory.");
+    bl::SurfaceFixtureAccess::Replay(full.working, opts, *surface, model, targets, limit,
+        [&](Id facet) { return marker_to_spec.count(original.Get(facet).marker) != 0; });
+    if (!WithinTime()) throw std::runtime_error("M6 stage out of time.");
+#else
     std::ofstream split("split.csv");
     split << "a,b,star,length,short,result\n" << std::setprecision(17);
     const auto pending = surface->PendingCounts();
@@ -117,6 +145,7 @@ if (!loaded_prebl) {
     }
     split.close();
     if (!split) throw std::runtime_error("M6 split report write failed.");
+#endif
     std::cout << "M6_SUPPORT_DONE queries=" << tested << " edges=" << targets.size()
               << " volume=" << full.working.size() << std::endl;
   } catch (const std::exception& e) {
