@@ -20,6 +20,8 @@ La [prova a due rank](README.md#ownership-on-the-captured-aft-cavity) taglia 2.6
 | C | Operatori attuali con intera zona e opposti, 582/582 | 528 | 12 | 0,54925 | La sola proprietà non elimina il massimo residuo |
 | D | Stesse 582 celle con riconnessione su copia | 528 | 8 | 0,25653 | Migliora, ma supera ancora 0,05 |
 
+I [tempi di scambio misurati](aft-m2.log) sono 0,186 s per FocusBorders e 0,176 s per le stelle degli estremi e dei quattro apici. Il rapporto fra il massimo delle celle locali e la media scende da 1,70 a 1,55 e 1,39 rispettivamente. Il picco di memoria modellata per rank sale da 4.640.048 a 5.737.952 byte passando da FocusBorders alla scelta mirata. Sulla prova D lo [scambio degli opposti](aft-paired-j2.log) ha richiesto 0,204 s, con un rapporto di 1,31 e 89.121 controlli di contatto al secondo passaggio. La prova conosce a priori l'insieme da trasferire. Il costo di determinarlo in parallelo resta da misurare.
+
 Nel [controllo a un proprietario](aftplans/trial/run.log) la regione osservata contiene 228 triangoli, di cui 32 fuori soglia. La coppia di proposte 1067 e 306736 e due passaggi di produzione lasciano entrambi 13 violazioni e un massimo di 0,54925 in. Qui conviene verificare la disponibilità distribuita delle stelle prima di introdurre un altro operatore.
 
 ### Quando servono celle oltre la stella
@@ -33,6 +35,31 @@ Per ciascuna riga i due rami ripartono dallo stesso volume, con gli stessi verti
 | [7 · 306766](aftplans/vol7/trial.log) · 261510–1552598 | 80 | 2 | 30 → 44 | 0,004756 | 14 → 0 | 0,549247 → 0,045501 |
 
 La dimostrazione di impossibilità riguarda **solo** quei contorni, le 112 triangolazioni ammissibili considerate e i vertici disponibili. La [verifica delle prime due famiglie](aftplans/independent/verify.log) e [quella di 210093](aftplans/face6west/verify.log) sommano pesi interi sulle facce orientate. Ogni tetraedro positivo ha somma non negativa, ogni guscio candidato ha somma negativa. Le facce interne si cancellerebbero a coppie. Aggiungere tentativi sul medesimo guscio non può chiuderlo. Sulle tre copie ampliate la correzione tiene anche al passaggio successivo.
+
+### Quanto migliora l'intera superficie
+
+Le cinque proposte sulla copia privata cambiano 53 triangoli e sostituiscono 79 tetraedri con 115. I [261.510 confronti di contatto](aftplans/five.log) non rilevano conflitti. Con gli stessi 27 supporti attivi e le stesse tolleranze, **tutte e tre le superfici violano il vincolo geometrico**.
+
+| Stato della copia | Triangoli oltre soglia su 394.194 | Max mesh → STEP, in | Campioni inversi oltre soglia | Max STEP → mesh, in |
+|---|---:|---:|---:|---:|
+| [Originale 688969](bidir.out) | 405 | 1,18980 | 977 / 13.890.165 | 0,54667 |
+| [Due regioni 689071](aftplans/paired/bidir.out) | 381 | 1,18980 | 938 / 13.890.947 | 0,54667 |
+| [Cinque regioni 689151](aftplans/five/bidir.out) | 352 | 0,42504 | 874 / 13.893.829 | 0,16696 |
+
+Il campionamento inverso è adattivo. Sulla terza copia restano senza prova continua 317.107 triangoli e 5.551.118 celle del CAD. Il massimo in avanti è sul triangolo 1656 a (2318,384 · 54,422 · 251,236) in. Quello inverso è sulla faccia 7 a (2318,549 · 55,450 · 284,233) in. Sono due punti distinti della fusoliera posteriore.
+
+### Quali zone restano sulle parti invariate
+
+Il [conteggio](witness-area.log) usa l'area intera dei triangoli con violazioni osservate. La porzione effettiva oltre soglia entro ciascun triangolo resta ignota. Per dare più peso ai grandi difetti, per ogni triangolo ho moltiplicato l'area per l'eccesso relativo `d_max / tol_marker − 1`. I 53 triangoli interessati dalle proposte pesano il 23,54% dell'area e il 65,11% dell'eccesso iniziale.
+
+| Marker | Vertice / corda / interno | Area dei triangoli, in² | Massimo, in | Tolleranza, in |
+|---|---:|---:|---:|---:|
+| Fuselage | 65 / 96 / 8 | 576,62 | 0,425044 | 0,05 |
+| WingLower | 0 / 27 / 0 | 33,16 | 0,093859 | 0,02 |
+| WingUpper | 0 / 61 / 0 | 172,40 | 0,122747 | 0,02 |
+| WingTip | 0 / 94 / 1 | 6,63 | 0,290841 | 0,01 |
+
+I due marker del bordo d'uscita hanno zero violazioni campionate in avanti. La [lista dei massimi fisici](aftplans/five.log) distingue i marker. In fusoliera 59 vertici distinti spiegano 65 triangoli. Sono legati al singolo spigolo originario 4971 fra 1473 e 1474. Gli estremi [proiettano su due curve STEP diverse](curve-after.log), la 51 e la 52, con un vertice comune. Gli stessi dati escludono una catena utilizzabile restando sulla singola faccia prevista. Conservare il piano di simmetria e trattare insieme le facce incidenti prima di scegliere un punto della curva.
 
 ## ONERA M6 con IGES
 

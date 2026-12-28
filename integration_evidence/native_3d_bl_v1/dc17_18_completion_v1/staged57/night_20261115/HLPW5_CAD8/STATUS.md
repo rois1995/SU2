@@ -24,6 +24,8 @@ Sempre sulla copia di 688973, [sei modifiche con più supporti](m6free/cert.log)
 
 Sulla [porzione di fusoliera HLPW5](aftplans/trial/run.log) entrambe le transazioni proposte sono ammissibili. Il percorso ordinario ottiene lo stesso risultato locale di queste proposte dopo due passaggi. Restano 13 triangoli fuori tolleranza e un massimo di 0,54925 in sullo spigolo 261510–1552598. Il volume completo conferma che in questa regione e in una seconda regione sulla faccia 6 occorre cambiare la cavità oppure l'insieme dei vertici. Liberando una e due celle adiacenti nelle due zone, il [controllo dell'intera superficie 689071](aftplans/paired/bidir.out) scende a 381 triangoli e 938 campioni inversi fuori soglia. Restano invariati i due massimi. Sono state verificate localmente le intersezioni rispetto a tutto il volume.
 
+La [verifica delle cinque regioni insieme, 689151](aftplans/five/bidir.out), conferma 352 triangoli fuori tolleranza, con massimo di 0,42504 in. Il massimo inverso è 0,16696 in e 874 campioni sono oltre soglia. Il [confronto per marker](DECISIONI_3D.md#quali-zone-restano-sulle-parti-invariate) attribuisce al WingTip tutti e 18 i triangoli oltre dieci volte la tolleranza. **La superficie sperimentale resta respinta.**
+
 ## Cosa richiede un intervento sul 3D
 
 1. **Connettività della superficie e del volume.** Sulla stessa porzione di fusoliera in due rank, la migrazione mirata delle stelle porta le violazioni da 23 a 12 con 420 celle spostate. Il confronto con 1.676 spostamenti di FocusBorders ne lascia 13. Una connessione privata alternativa porta il massimo a 0,2565 in, ancora oltre 0,05. [Confronto a parità di ingresso](README.md#ownership-on-the-captured-aft-cavity).
