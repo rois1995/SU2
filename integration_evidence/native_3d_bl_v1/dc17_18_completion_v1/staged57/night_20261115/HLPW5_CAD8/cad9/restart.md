@@ -42,3 +42,20 @@ R3. La [prima lettura](angle6/check.log) trova 11 delle 12 righe finali di tempo
 La proposta BL-5d esplicita l'azzeramento dei valori inferiori a 1e-300 in modulo per la compatibilità con Pointwise. La mancata applicazione sul refresh costituisce l'unica incoerenza rilevata in questo passaggio. `MappedFacetReference::CurvedBounds` arrotonda verso l'esterno con `nextafter`. `Realize` usa il limite inferiore e `ProjectIntersection` conserva la posizione se è già ammissibile. Quindi un punto esattamente sul piano può essere restituito con la più piccola coordinata negativa. Con `BindNewPoint` il refresh può reintrodurre questi valori anche dopo l'azzeramento durante la crescita degli strati.
 
 La correzione condivide la rappresentazione BL già applicata da `Add` e `StripBLFromVolume` con i punti del bordo prima di costruire `BoundaryParameterState` e di assegnare le posizioni ai tetraedri. Ogni tetraedro modificato deve conservare orientazione strettamente positiva. Un errore entra nella stessa decisione collettiva del refresh, prima dell'accettazione. Restano invariati writer, import, controllo delle entità, associazioni e tolleranze. Eseguire i controlli dell'operatore a uno, due e quattro rank e il caso STEP ordinario a due processi. Per quest'ultimo esigere zero differenze su coordinate, campi, metrica e quattro file del secondo adattamento.
+
+## Secondo evento M6 IGES in un processo nuovo
+
+[689375](angle6/replay/account.log) terminato con esito zero in 873 s. Il [driver della prova](../replay_m6.py) usa gli oggetti release del solver, entra in un nuovo processo con i file del primo evento e ricarica il tensore e Y+ dal VTU per evitare un'iterazione aggiuntiva. Non cambia la proiezione, il remesher, la logica di trasferimento o il ciclo successivo. Il driver è specifico del test. I dati sono [identificati per hash](angle6/replay/inputs.sha256). I 381.068 punti hanno coordinate e sei campi iniziali identici. Y+ massimo pari a 1,55512. Le 20.990 facce di ingresso sono ripartite allo stesso modo, 4017, 3043, 3046, 4700, 2514, 3670. Il [controllo](angle6/replay/check.log) confronta anche le associazioni sui 13.007 vertici di bordo.
+
+| Misura | Memoria 689364 | Disco 689375 |
+|---|---:|---:|
+| Proiezioni P1 / di riserva | 39.884 / 0 | 39.884 / 0 |
+| H8 suddivisioni / collassi | 34.089 / 18.242 | 34.089 / 18.242 |
+| H9 facce superate | 19.651 | 19.651 |
+| Tessere della prova CAD | 237.634 | 237.634 |
+| Volume minimo | 7,5182e-16 | 7,5182e-16 |
+| Secondo adattamento in secondi | 168,233 | 195,897 |
+
+Dopo 500 iterazioni sul secondo adattamento i quattro file sono identici senza mascherare alcun byte. Anche il VTU coincide. Restano aperti qualità, progressione, verifica della configurazione ad angolo originario e HLPW5.
+
+La [deduplicazione su CFDHub](dedup9.log) ha sostituito copie identiche per 1.438.184.115 byte con collegamenti relativi **dopo** la verifica diretta e il confronto tra i due eventi. Le impronte di tutti i file di uscita di 689339, 689364 e 689375 sono state controllate di nuovo. Conservati entrambi i formati di base. [Ulteriori 100.010.090 byte](retired9.sha256) di binari riproducibili e uscite del ciclo iniziale sono stati rimossi solo nella cartella di studio.
