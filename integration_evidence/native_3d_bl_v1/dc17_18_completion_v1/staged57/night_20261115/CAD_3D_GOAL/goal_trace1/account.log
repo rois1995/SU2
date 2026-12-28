@@ -1,0 +1,56 @@
+Mon Dec 28 23:14:29 CET 2026
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag2.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      cad3d_trace         
+jobnumber    689525              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Mon Dec 28 22:46:30 2026
+start_time   Mon Dec 28 22:49:04 2026
+end_time     Mon Dec 28 23:13:33 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  0                   
+ru_wallclock 1469s
+ru_utime     8548.168s
+ru_stime     9.870s
+ru_maxrss    1.243MB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    1097931             
+ru_majflt    2748                
+ru_nswap     0                   
+ru_inblock   4258961             
+ru_oublock   77782               
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     146429              
+ru_nivcsw    12642               
+cpu          8558.038s
+mem          7.777TBs
+io           3.047GB
+iow          0.000s
+maxvmem      7.276GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=8G,h_rt=5400,h_vmem=6G -pe mpi 6
+stage=input rank=4 KiB=970404 sum_KiB=5821052
+stage=input rank=5 KiB=971852 sum_KiB=5821052
+coarse=0 triangles=214110 m2s=232 max=1.054763598031657 s2m=620 max=1.1754583146176802 missing=0 open_m=213837 open_s=5543776 exhausted=7006252 time=833.68627518200003
+stage=prebl rank=0 KiB=1303600 sum_KiB=7607864
+stage=prebl rank=5 KiB=1215820 sum_KiB=7607864
+stage=prebl rank=1 KiB=1284920 sum_KiB=7607864
+stage=prebl rank=2 KiB=1224760 sum_KiB=7607864
+stage=prebl rank=3 KiB=1303796 sum_KiB=7607864
+stage=prebl rank=4 KiB=1274968 sum_KiB=7607864
+Verified inputs, executable and results.

@@ -1,0 +1,35 @@
+Initial midpoint error in units of local HAUSD. Counts include both incident faces.
+Fuselage 8424 p50/p95/max 2.0868/18.886/84.83 above 16/4/1 718 3172 4645
+WingLower 33183 p50/p95/max 0.2938/2.1814/10.842 above 16/4/1 0 627 6105
+WingUpper 33078 p50/p95/max 0.18841/3.0599/16.822 above 16/4/1 4 803 5503
+WingTEIB 638 p50/p95/max 2.8457e-10/0.34704/0.51347 above 16/4/1 0 0 0
+WingTEOB 1647 p50/p95/max 2.8766e-10/0.1571/0.39008 above 16/4/1 0 0 0
+WingTip 294 p50/p95/max 9.3339/23.664/35.051 above 16/4/1 33 280 294
+Traceback (most recent call last):
+  File "G/regions.py", line 79, in <module>
+    assert forward[:,3].max()==float(fields["m2s_max"]) and reverse[:,2].max()==float(fields["s2m_max"])
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu G/regions.py ../prebl1 ../goal_trace1 analysis"
+	User time (seconds): 5.25
+	System time (seconds): 0.54
+	Percent of CPU this job got: 73%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:07.87
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 344724
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 3550
+	Minor (reclaiming a frame) page faults: 45984
+	Voluntary context switches: 7440
+	Involuntary context switches: 3563
+	Swaps: 0
+	File system inputs: 3079891
+	File system outputs: 1
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

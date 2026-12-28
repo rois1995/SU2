@@ -1,0 +1,59 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_levels
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=01:30:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6
+for file in run.log prefix_cfd input.bin initial.native_ref prebl.bin prebl.csv before_focus.bin after_focus.bin HLPW5_TC1_Adapt.su2.native_ref; do
+  test ! -e "$file" && test ! -L "$file" || exit 3
+done
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+(cd ../prebl1; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+grep -v '  prefix_cfd$' ../prebl1/inputs.sha256 > inputs.sha256
+nice -n19 sha256sum levels.sge residual.inc build_levels.py build_trace.py ../prebl1/input.bin ../prebl1/initial.native_ref >> inputs.sha256
+nice -n19 sha256sum --quiet -c inputs.sha256
+nice -n19 timeout -k 10 450 python3 -Bu build_levels.py --prebl >build.log 2>&1
+sha256sum prefix_cfd >program.sha256
+date
+export SU2_NATIVE_PREBL_LOAD=../prebl1/input.bin SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
+set +e
+nice -n19 timeout -k 15 4850 mpirun -np "$NSLOTS" --output-filename ranks \
+   -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS \
+   -x SU2_NATIVE_PREBL_LOAD -x SU2_NATIVE_PREBL_SAVE -x SU2_NATIVE_SAVE_PREBL_DIAG -x SU2_NATIVE_STOP_AFTER_PREBL_DIAG \
+   bash -c 'exec /usr/bin/time -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./prefix_cfd run.cfg' >run.log 2>&1
+rc=$?
+set -e
+echo "PREFIX_SOLVER_RC=$rc"
+date
+test "$rc" -eq 1
+grep -F 'Stopped after pre-BL diagnostic dump' run.log
+grep -F 'PREBL_RESOURCE point=certificate' run.log
+grep -F 'PREBL_HAUSDORFF_CERT verdict=' run.log
+grep -F 'CAD4A_PREBL_SAVED ok=1' run.log
+grep -F 'CAD4A_PREBL_LOADED path=../prebl1/input.bin wall_faces=77264' run.log
+test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 3
+! grep -Eq '^Mesh replaced|^NATIVE3D_BL_COLUMN_DIST' run.log || exit 4
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+nice -n19 sha256sum initial.native_ref input.bin before_focus.bin after_focus.bin prebl.bin prebl.csv run.log >outputs.sha256
+nice -n19 sha256sum witness-*.csv inverse-*.csv coverage_file-*.csv height-*.csv residual-*.csv peak-*.kib >results.sha256
+cmp ../prebl1/input.bin input.bin
+cmp ../prebl1/initial.native_ref initial.native_ref
+awk '/^[0-9]+$/ {n++; peak+=$1} END{print "Peak KiB sum",peak,"ranks",n; exit (n!=6 || peak>19073*1024)}' peak-*.kib
+date

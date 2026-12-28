@@ -1,0 +1,36 @@
+# Diagnosi delle due basi salvate
+
+## HLPW5 su sei proprietari
+
+Nel [replay 689525](goal_trace1/measure.log) del certificatore la superficie iniziale coincide con i punti del volume composto per ID e coordinate. Gli stessi controlli valgono tra prebl.csv e la base finale. Il test iniziale misura la distanza verso il CAD. La superficie di uscita ripete la prova completa nei due versi. I due massimi pubblicati, le violazioni, le quantità aperte e gli esaurimenti di profondità coincidono con 689469. Il massimo inverso pubblicato di 1,175458315 in include il termine di deflessione globale di riferimento. Il massimo delle distanze misurate è 0,658722556 in. La differenza è 0,516735759 in. Le violazioni sono stabilite sulle distanze misurate.
+
+[Analisi 689538](goal_offline2/analysis.log), [per regione](goal_offline2/analysis/regions.csv), [per testimone](goal_offline2/analysis/locations.csv), [stelle con ID e volumi esatti di controllo](goal_offline2/analysis/stars.csv), [copertura per faccia STEP](goal_offline2/analysis/coverage.csv). Le regioni collegano per vertice i triangoli implicati nei due sensi. L'area è quella dei triangoli una sola volta nel gruppo, non l'integrale della parte oltre tolleranza. Le aree dei due versi si sovrappongono. La distanza inversa è raggruppata per triangolo più vicino e confrontata con il limite della faccia STEP interrogata. Il diedro è l'angolo tra le normali orientate dei triangoli adiacenti. Le proiezioni rapide non forniscono la normale differenziale in questo salvataggio. Si riporta separatamente l'angolo dell'asse dello scostamento rispetto alla normale del triangolo.
+
+| Zona | Triangoli verso STEP | Area in² | Errore / limite, mediana, p95 e massimo | Diedro massimo | Campioni inversi | Massimo inverso / limite |
+|---|---:|---:|---|---:|---:|---:|
+| Fuselage | 78 | 656,85 | 1,91 / 8,11 / 21,10 | 146,3° | 426 | 13,17 |
+| WingLower | 11 | 17,80 | 4,04 / 4,69 / 4,69 | 29,0° | 20 | 4,51 |
+| WingUpper | 43 | 100,62 | 1,92 / 2,24 / 3,34 | 56,9° | 47 | 2,16 |
+| WingTip | 100 | 8,08 | 3,48 / 22,20 / 29,08 | 134,4° | 127 | 12,54 |
+| WingTEIB e WingTEOB | 0 | 0 | — | — | 0 | — |
+
+Ci sono 45 regioni, 243 triangoli distinti, 921,77 in² di area complessiva. I 620 campioni inversi occupano 393 posizioni distinte a precisione di scrittura. Nessun superamento ai vertici nei 232 triangoli. In 225 almeno una corda supera il limite e in 7 il difetto è interno. Delle 170 corde con massimo al punto medio, tutte hanno una stella su un solo proprietario al checkpoint. In 72 la sostituzione del punto medio con il piede sul CAD darebbe almeno un figlio non positivo, in 15 su 16 fra le corde oltre dieci volte il limite. Il risultato non esclude che una stella si trovasse divisa in un passaggio anteriore.
+
+* La regione 627 della fusoliera arriva alla simmetria. Lo spigolo 48–218, su quattro tetraedri e due apici, ha scostamento di 26,79 mm rispetto a 1,27 mm. La stella finale ammette i volumi del taglio ipotetico, con minimo determinante 115,047 in³. Il registro dell'operatore multiapice sullo stesso spigolo riporta NoExistingReconn. La positività da sola non stabilisce l'ammissibilità. Il gruppo 1519 sulla fusoliera posteriore ha un diedro di 146,3° e uno scostamento di 9,98 mm.
+* Nella regione 12469 sulla tip, il massimo raggiunge 7,39 mm contro 0,254 mm. È il 35,9% del lato maggiore locale. Sullo spigolo 25525–1629246 della cella 4279778 il taglio darebbe un determinante di −0,21724 in³. L'area del gruppo è appena 2,54 in². L'entità dello scostamento in rapporto alla taglia e l'inversione ne fanno una priorità insieme alle pieghe sulla fusoliera.
+* I bordi d'uscita non hanno violazioni osservate in questo campionamento. Restano da provare lo spessore, la copertura continua e gli strati. L'assenza di proiezioni fallite coesiste con dodici eccezioni registrate nel percorso inverso su sette supporti. Restano 5.543.776 celle parametriche senza prova. Non si può attribuire una conseguenza aerodinamica da questi dati.
+* Il registro originario contiene esempi di rifiuto multiapice riconducibili a tre spigoli finali. La prova progressiva registra gli spigoli e rifiuti effettivi anche prima della riparazione delle cavità. Nessuna attribuzione ai rimanenti casi per sola somiglianza geometrica.
+
+## M6, separazione tra spostamento e metrica
+
+[Controllo 689538](goal_offline2/compatibility.log) con la [fascia di 689410](../HLPW5_CAD8/cad9/h8observer2/outputs.sha256). Corrispondono entrambi i lati di tutti i 16.128 triangoli e i tensori ai vertici comuni. L'associazione alla parete di partenza usa cella, proprietario e posizione nella connettività. Sui 24.308 spigoli, il sensore originale lascia 22 lunghezze oltre 1,8 prima della crescita e 309 sulla pelle spostata. Lo spostamento differenziale tra estremi raggiunge 7,36 mm. L'imposizione isotropa porta a 21.186 spigoli lunghi. Il massimo è 29,5761 fra i nodi 227427 e 308854.
+
+Per distinguere le componenti, calcolo sulla stessa geometria un limite direzionale che conserva il sensore M e impone la risoluzione normale 1/h senza aumentare la forma quadratica tangente. Con n unitario, la correzione di rango uno è max(0, 1/h² − 1/(nᵀM⁻¹n)) nnᵀ. I controlli di definita positività, conservazione del sensore sulle corde e limite normale sono parte del calcolo. Con la normale di parete restano 1.835 spigoli oltre soglia, con la normale media per area del fronte avanzato 1.135. Al 95° percentile le due normali differiscono di 26,5°. Per la sola componente normale si trovano 1.104 e 351 superamenti rispettivamente. Si tratta di stime offline, il target di valutazione rimane quello originale.
+
+Il solo cambio di direzione è insufficiente. Lo spigolo 284532–379794 è già lungo sulla parete, L = 2,0253. La differenza di spostamento normale supera 5,46 mm contro taglie di 0,5 e 2,09 mm. Il vincolo di transizione va considerato prima di bloccare posizione e topologia delle due parti del fronte. Non si può concludere sulla qualità interna applicando il sensore esterno a tutte le file.
+
+## Riproduzione e correzioni dei controlli
+
+[trace.sge](trace.sge) usa la [copia privata](build_trace.py) e il [lettore](trace.inc). I file sono in cad9/goal_trace1 su CFDHub, con [ingressi](goal_trace1/inputs.sha256), [programma](goal_trace1/program.sha256), [risultati](goal_trace1/results.sha256) e [contabilità](goal_trace1/account.log). [offline.sge](offline.sge) esegue [regions.py](regions.py) e [m6_interface.py](m6_interface.py) in serie su un core. [Impronte](goal_offline2/scripts.sha256) e [risultati](goal_offline2/checks.sha256).
+
+La prima analisi 689537 ha fallito due verifiche interne. Il massimo stampato dal certificatore include la deflessione e la lista contiene le sole distanze puntuali. La seconda analisi verifica separatamente il massimo riportato contro il replay e il massimo campionato sulla lista. Il prodotto espanso del tensore normale semidefinito poteva diventare negativo per arrotondamento su corde tangenti. Il calcolo usa direttamente il valore assoluto della proiezione diviso per la taglia. [Correzione dei due strumenti](goal_offline1/repair.patch). Entrambi superano le verifiche in 689538. Nessuna nuova esecuzione del certificatore.

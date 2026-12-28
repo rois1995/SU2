@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28 December 2026
 
+[STEP replay 689525](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_trace1/measure.log) on six ranks took 1,469 s including build, reference reconstruction, witness output and two measurements. The initial forward-only scan took 110.955 s. Both directions on the saved pre-BL surface took 833.686 s. Summed process peaks at that boundary were 7,607,864 KiB. It reproduced 689469. [Offline analysis 689538](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/direct.md) took 9.62 and 1.58 s on one core for the two separate inputs. No solver performance comparison follows from this replay.
+
 [HLPW5 pre-BL 689469](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/prebl1/stages.log) ran for 2,206 s on six ranks. Maximum timed remesh 1,929.267 s, minimum coverage 99.9850%, including 766.865 s of bidirectional certification. Snapshots before and after the ownership shift were at 750.391 and 761.276 s, including I/O. The first-pass rank maximum for distance work fell from 228.508 to 22.997 s, with sampling nested at 180.362 and 14.974 s respectively. The populations changed. Sum of peaks at the diagnostic stop was 18,744,782,848 bytes (17,876.42 MiB). No BL or transfer ran. Geometry failed.
 
 [M6 joint split replay 689523](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/m6_transition/replay.log) on one rank took 27.14 s of 48 s including the build, peak 1,371,068 KiB. It exhausted the cell allowance with 75,920 long front edges.

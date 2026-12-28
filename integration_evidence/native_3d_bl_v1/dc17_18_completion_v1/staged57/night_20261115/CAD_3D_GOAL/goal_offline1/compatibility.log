@@ -1,0 +1,42 @@
+Matched triangles on both volumes 16128
+wall chord in m min,p50,p95,p99,max 8.544228619e-05 0.01299909691 0.03548688939 0.04449311367 0.0683363447 
+displacement in m min,p50,p95,p99,max 2.913146066e-05 0.009820317882 0.01003371443 0.01006665276 0.01148782889 
+endpoint shift difference in m min,p50,p95,p99,max 5.808537505e-09 0.0004505765228 0.002800062658 0.004245604255 0.007358280045 
+propagated h in m min,p50,p95,p99,max 0.0005 0.003273980531 0.003755307894 0.003802384146 0.003814718778 
+pre-growth sensor min,p50,p95,p99,max 0.01891390708 0.7662601742 1.426185062 1.669662747 2.397436029  above_1.8=22
+pushed sensor min,p50,p95,p99,max 0.02315130873 0.8606337983 1.543867932 1.862118828 3.414373792  above_1.8=309
+published isotropic lower size min,p50,p95,p99,max 0.2716329027 5.003466102 11.55037946 14.55960843 29.57607873  above_1.8=21186
+new long edges after push 289 after size 20877
+angle of normals in degrees min,p50,p95,p99,max 0.0004596586009 2.356147981 26.49590194 41.24432637 66.10815318 
+G/m6_interface.py:47: RuntimeWarning: invalid value encountered in sqrt
+  a,b = np.sqrt(np.einsum('ni,nkij,nj->nk', d, m[edges], d)).T
+Traceback (most recent call last):
+  File "G/m6_interface.py", line 138, in <module>
+    report(label+" normal chord",normal_component,1.8)
+  File "G/m6_interface.py", line 54, in report
+    assert np.isfinite(values).all()
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu G/m6_interface.py ../h8observer2"
+	User time (seconds): 1.11
+	System time (seconds): 0.17
+	Percent of CPU this job got: 51%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.52
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 307216
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2000
+	Minor (reclaiming a frame) page faults: 16439
+	Voluntary context switches: 3913
+	Involuntary context switches: 1955
+	Swaps: 0
+	File system inputs: 781340
+	File system outputs: 2
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

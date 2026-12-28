@@ -1,0 +1,27 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_offline
+#$ -q aero-ags.q
+#$ -l h_rt=00:10:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=1G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-1}" -eq 1
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 BLIS_NUM_THREADS=1
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c scripts.sha256
+test ! -e analysis && test ! -e compatibility.log || exit 3
+mkdir analysis
+export TMPDIR="$PWD/analysis"
+a=0
+b=0
+nice -n19 /usr/bin/time -v python3 -Bu G/regions.py ../prebl1 ../goal_trace1 analysis >analysis.log 2>&1 || a=$?
+nice -n19 /usr/bin/time -v python3 -Bu G/m6_interface.py ../h8observer2 >compatibility.log 2>&1 || b=$?
+echo "Trace RC=$a M6 RC=$b"
+nice -n19 sha256sum --quiet -c scripts.sha256
+nice -n19 sha256sum analysis.log compatibility.log $(find analysis -name '*.csv' -type f | sort) >checks.sha256
+date
+test "$a" -eq 0 && test "$b" -eq 0

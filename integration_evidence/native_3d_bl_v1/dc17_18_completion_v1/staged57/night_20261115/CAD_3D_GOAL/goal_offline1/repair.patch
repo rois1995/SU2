@@ -1,0 +1,50 @@
+--- 689537/regions.py
++++ corrected/regions.py
+@@ -76,7 +76,17 @@
+ fields=dict(re.findall(r"(\w+)=([\d.e+-]+)",summary[2]))
+ assert len(np.unique(forward[:,0]))==len(forward)==int(fields["m2s_fail"])
+ assert len(reverse)==int(fields["s2m_fail"])
+-assert forward[:,3].max()==float(fields["m2s_max"]) and reverse[:,2].max()==float(fields["s2m_max"])
++assert forward[:,3].max()==float(fields["m2s_max"])
++# cad_to_mesh_max includes ref_deflection, while the violation list contains measured samples only.
++if (trace/"measure.log").exists():
++    replay=re.search(r"^coarse=0 triangles=(\d+) m2s=(\d+) max=([\d.e+-]+) s2m=(\d+) max=([\d.e+-]+) missing=(\d+) open_m=(\d+) open_s=(\d+) exhausted=(\d+)",(trace/"measure.log").read_text(),re.M)
++    assert [float(v) for v in replay.groups()]==[len(xyz),len(forward),forward[:,3].max(),len(reverse),
++           float(fields["s2m_max"]),0,int(fields["m2s_unproven"]),int(fields["s2m_unproven"]),int(fields["depth_exh"])]
++else:
++    assert reverse[:,2].max()==float(fields["s2m_sampled_max"])
++    assert float(fields["s2m_max"])==float(fields["s2m_sampled_max"])+float(fields["ref_deflection"])
++assert 0<reverse[:,2].max()<=float(fields["s2m_max"])
++print("Inverse printed maximum, measured maximum, inferred reference deflection",fields["s2m_max"],reverse[:,2].max(),float(fields["s2m_max"])-reverse[:,2].max())
+ assert reverse[:,6].min()>=0 and reverse[:,6].max()<len(xyz)
+ print("Reproduced forward/reverse",len(forward),len(reverse),"maxima in",forward[:,3].max(),reverse[:,2].max())
+ coverage=[]
+--- 689537/m6_interface.py
++++ corrected/m6_interface.py
+@@ -45,6 +45,10 @@
+ def length(d, m):
+     # Same P1 integral as the solver. m is in front-vertex order.
+     a,b = np.sqrt(np.einsum('ni,nkij,nj->nk', d, m[edges], d)).T
++    return integrate(a,b)
++
++
++def integrate(a,b):
+     hi,lo = np.maximum(a,b), np.minimum(a,b)
+     r = np.divide(lo,hi,out=np.zeros_like(lo),where=hi>0)
+     return hi*(2./3.)*(1+r+r*r)/(1+r)
+@@ -133,10 +137,12 @@
+ for label,n in (("wall",normal),("advanced",advanced)):
+     nn = n[:,:,None]*n[:,None,:]
+     inv_h2 = 1/hf**2
+-    mn = inv_h2[:,None,None]*nn
+-    normal_component = length(d,mn)
++    # For rank-one tensors evaluate the norm directly, including exactly tangential edges.
++    def normal_length(v):
++        return integrate(np.abs(dot(v,n[a]))/hf[a], np.abs(dot(v,n[b]))/hf[b])
++    normal_component = normal_length(d)
+     report(label+" normal chord",normal_component,1.8)
+-    report(label+" normal shift difference",length(d-d0,mn),1.8)
++    report(label+" normal shift difference",normal_length(d-d0),1.8)
+     # Minimum rank-one PSD increment retaining both M and nn'/h^2. The tangent plane is unchanged.
+     alpha = np.maximum(0,inv_h2 - 1/dot(n,np.linalg.solve(m,n[...,None])[...,0]))
+     test = m + alpha[:,None,None]*nn
