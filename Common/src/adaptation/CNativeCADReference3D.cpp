@@ -71,6 +71,16 @@
 
 namespace SU2NativeCAD {
 
+void CADReferenceAttachment::IndexVertex(Id id, const SU2NativeGeometry::SurfaceBinding& b) {
+  if (SU2NativeGeometry::IsCADBinding(b)) {
+    const CADEntityAssociation a{uint8_t(b.dimension), int(b.feature), b.u, b.v, 0.0, true};
+    if (a.Valid()) vertex_associations.emplace(id, a);
+  } else if (b.dimension == 0) {
+    const auto it = ref_vertex_associations.find(b.feature);
+    if (it != ref_vertex_associations.end()) vertex_associations.emplace(id, it->second);
+  }
+}
+
 bool Available() {
 #ifdef HAVE_OCCT
   return true;
@@ -3397,17 +3407,8 @@ std::shared_ptr<const PlanarReference> AttachCADToExistingReference(
     if (it->second < 0) it = mapped.erase(it);
     else ++it;
   }
-  for (const auto& row : reference->Parameters()->Records()) {
-    const auto& b = row.second.point.binding;
-    if (SU2NativeGeometry::IsCADBinding(b)) {
-      const CADEntityAssociation a{uint8_t(b.dimension), int(b.feature), b.u, b.v, 0.0, true};
-      if (a.Valid()) attachment->vertex_associations.emplace(row.first, a);
-    } else if (b.dimension == 0) {
-      const auto it = attachment->ref_vertex_associations.find(b.feature);
-      if (it != attachment->ref_vertex_associations.end())
-        attachment->vertex_associations.emplace(row.first, it->second);
-    }
-  }
+  for (const auto& row : reference->Parameters()->Records())
+    attachment->IndexVertex(row.first, row.second.point.binding);
   auto updated = reference->Parameters()->WithCADAttachment(std::move(attachment));
   return reference->WithParameterState(std::move(updated));
 }

@@ -297,6 +297,9 @@ struct CADReferenceAttachment {
   std::map<Id, CADEntityAssociation> ref_vertex_associations;  // Keyed by immutable PlanarReference vertex ID.
   std::set<int> planar_markers;
   std::set<int> excluded_markers;
+
+  /*! Populate a fresh live index from a decoded mesh's own numbering. */
+  void IndexVertex(Id id, const SU2NativeGeometry::SurfaceBinding& binding);
 };
 
 /*!

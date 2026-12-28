@@ -2112,7 +2112,10 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::FromPayload(
   input(epoch,np,nf,policy);if(atlas)input(atlas_bytes);double tolerance=0;if(schema==9){input(tolerance);if(!std::isfinite(tolerance)||tolerance<std::numeric_limits<double>::min())throw std::invalid_argument("Invalid entity geometry tolerance in payload.");}
   if(!authority || version!=authority->Version() || policy!=authority->ReferenceComponents() || !epoch || !np || !nf ||
       Add(schema==9?72:atlas?64:40,Mul(np,72),Mul(nf,32),atlas_bytes)!=bytes.size())throw std::invalid_argument("Invalid boundary parameter payload/version/counts.");
-  const size_t live=Add(caller,transfer_memory::Bytes(bytes),Mul(np,256),Mul(nf,sizeof(SurfaceFace)));
+  const size_t cad_bytes = cad_att ? Add(sizeof(*cad_att), MapBytes(cad_att->facet_to_cad_face),
+      MapBytes(cad_att->ref_vertex_associations), MapBytes(cad_att->planar_markers), MapBytes(cad_att->excluded_markers),
+      Mul(np, sizeof(decltype(cad_att->vertex_associations)::value_type) + 4 * sizeof(void*))) : 0;
+  const size_t live=Add(caller,transfer_memory::Bytes(bytes),Mul(np,256),Mul(nf,sizeof(SurfaceFace)),cad_bytes);
   const size_t bound=Add(live,authority->ResidentBytes(),Mul(np,2048),Mul(nf,8192),Mul(atlas_bytes,32));
   if(bound==SIZE_MAX || bound>ceiling)throw std::length_error("Boundary parameter payload exceeds storage admission.");
   BoundaryPoints points;std::vector<SurfaceFace> faces;faces.reserve(nf);
@@ -2124,6 +2127,17 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::FromPayload(
     for(uint64_t i=0;i<atlas_bytes/8;++i){uint64_t word;input(word);write(word);}DecodeBoundaryAtlas(encoded,descriptors,mobility,ceiling,live);}
   if(!input.End())throw std::invalid_argument("Trailing boundary parameter payload bytes.");
   auto reservation=BoundaryAtlasBudget(atlas?atlas_bytes:0,ceiling,bound);
+  if (cad_att) {
+    // Both the BL-free base and returning workers can have a different numbering from the caller.
+    auto index = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+    index->model = cad_att->model;
+    index->facet_to_cad_face = cad_att->facet_to_cad_face;
+    index->ref_vertex_associations = cad_att->ref_vertex_associations;
+    index->planar_markers = cad_att->planar_markers;
+    index->excluded_markers = cad_att->excluded_markers;
+    for (const auto& row : points) index->IndexVertex(row.first, row.second.binding);
+    cad_att = std::move(index);
+  }
   return std::make_shared<BoundaryParameterState>(std::move(authority),points,faces,epoch,ceiling,live,descriptors,mobility,&reservation,tolerance,nullptr,std::move(cad_att));
 }
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::Rebind(const std::map<Id,Id>& numbering,

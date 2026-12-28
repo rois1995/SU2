@@ -2494,6 +2494,11 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
     REQUIRE(restored->Find(8));
     CHECK(restored->Find(8)->binding.u == support.parameters.at(8).binding.u);
     CHECK(restored->Coverage().traces.size() == coverage.traces.size());
+    const auto payload = BoundaryParameterState::FromPayload(geom, restored->Payload(), SIZE_MAX, 0, cad);
+    const auto& curve = payload->CADAttachment()->vertex_associations.at(8);
+    CHECK(curve.dim == 1);
+    CHECK(curve.entity_id == int(restored->Find(8)->binding.feature));
+    CHECK(curve.u == restored->Find(8)->binding.u);
     decoded.original = pending->WithParameterState(restored);
     CHECK(EncodeReference(decoded) == bytes);
     cad->facet_to_cad_face.clear();
@@ -2561,6 +2566,16 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
     const auto* on_plane = rebound->Find(0);
     REQUIRE(on_plane);
     REQUIRE(IsAffinePlaneBinding(on_plane->binding));
+    // A disk restart passes the exported mesh's attachment when reading the earlier BL-free base.
+    const auto base = BoundaryParameterState::FromPayload(geom, attached->Payload(), SIZE_MAX, 0,
+                                                           rebound->CADAttachment());
+    const auto& indexed = *base->CADAttachment();
+    CHECK(indexed.model == moved.model);
+    CHECK(indexed.vertex_associations.at(0).entity_id == original.entity_id);
+    CHECK(indexed.vertex_associations.at(0).u == original.u);
+    CHECK(indexed.vertex_associations.count(8) == 0);
+    CHECK(moved.vertex_associations.count(0) == 0);
+    CHECK(base->Payload() == attached->Payload());
     auto left = support.surface.at(8), right = support.surface.back();
     for (auto* face : {&left, &right})
       for (auto& id : face->v) id = swap_ids.at(id);
