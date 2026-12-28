@@ -11,6 +11,17 @@
 #include "../../../Common/include/adaptation/CNativeCurvedReference.hpp"
 #include "../../../Common/include/adaptation/CNativeRuntimeProfile3D.hpp"
 
+#if defined(HAVE_OCCT) && !defined(_WIN32)
+#include "../../../Common/include/adaptation/CNativeCADReference3D.hpp"
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepTools.hxx>
+#include <gp_Cylinder.hxx>
+#include <TopoDS_Face.hxx>
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -894,6 +905,87 @@ void SplitOnRank(World& world, int owner, Owned& working, const local::BorderMee
 
 local::MemoryBudget ExchangeBudget() { return {ExchangeCeiling, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)}; }
 }  // namespace
+
+#if defined(HAVE_OCCT) && !defined(_WIN32)
+TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint ID", "[CADCellLimit]") {
+  // The convex wall is x^2 + z^2 = 1. Its diagonal has a chord midpoint at z=.8 and splits at z=1.
+  const gp_Cylinder cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 0)), 1.);
+  const auto face = BRepBuilderAPI_MakeFace(cylinder, 4., 5.5, -1., 1.).Face();
+  char path[] = "/tmp/su2-cad-limit-XXXXXX.brep";
+  const int fd = mkstemps(path, 5);
+  REQUIRE(fd >= 0);
+  struct RemoveFile {
+    const char* name;
+    ~RemoveFile() { std::remove(name); }
+  } cleanup{path};
+  REQUIRE(close(fd) == 0);
+  REQUIRE(BRepTools::Write(face, path));
+  auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+  cad->model = SU2NativeCAD::CADModel3D::Load(path, "MM");
+  REQUIRE(cad->model->NumFaces() == 1);
+
+  auto box = Box();
+  std::vector<Point> p(8);
+  for (auto& [id, row] : box)
+    for (auto& v : row.cell.v) {
+      v.p = {1.2 * v.p.x - .6, 1.2 * v.p.y - .6, 1.2 * v.p.z + .8};
+      p[v.id] = v.p;
+    }
+  const auto reference = EntityReference(box, false);
+  for (const auto& parent : Parents(box, BoxDiagonal)) cad->facet_to_cad_face[parent.facet] = 0;
+  for (Id i = 0; i < 4; ++i) {
+    const auto q = cad->model->ProjectOnSpecificFace(p[i], 0, false, false);
+    REQUIRE(q.valid);
+    REQUIRE(q.in_trim);
+    REQUIRE(q.distance < 1e-12);
+    cad->vertex_associations[i] = {2, 0, q.u, q.v, q.distance, true};
+  }
+  cad->ref_vertex_associations = cad->vertex_associations;
+  const auto state = reference->Parameters()->WithCADAttachment(cad);
+  local::StateSurfaceGeometry geometry(reference->WithParameterState(state), AtlasBudget());
+
+  // Cone the box skin to an offset apex. Subdivide the right tet through its centroid so that
+  // crossing (1,2,8) visits an interior neighbour, with the original physical shell unchanged.
+  p.push_back({-.3, 0., 1.04});
+  p.push_back({.375, .15, 1.16});
+  std::vector<Tet> tets;
+  for (const auto& f : Surface(box)) {
+    if (Key(f.v) == Face{1, 2, 6})
+      tets.insert(tets.end(), {{1, 2, 8, 9}, {1, 2, 6, 9}, {1, 6, 8, 9}, {2, 6, 8, 9}});
+    else
+      tets.push_back({f.v[0], f.v[1], f.v[2], 8});
+  }
+  const auto rows = BoundMesh(p, tets, 1.);
+  REQUIRE(rows.size() == 15);
+  local::Mesh mesh(rows);
+  const auto edge = BottomEdge(mesh);
+  const auto& cells = mesh.Cells();
+  const auto seed = std::find_if(cells.begin(), cells.end(), [&](const auto& c) {
+    return std::all_of(edge.begin(), edge.end(), [&](auto v) {
+      return std::find(c.vertices.begin(), c.vertices.end(), v) != c.vertices.end();
+    });
+  });
+  REQUIRE(seed != cells.end());
+  const auto slot = local::Slot(seed - cells.begin());
+  const auto before = Snapshot(mesh);
+  local::SurfaceCounters stats;
+  local::IdSequence ids(9);
+  // The original two tets would become four. The visible cavity requires three to become six.
+  REQUIRE(mesh.SplitSurface(edge, slot, geometry, ids, 1, rows.size() + 2, stats, false) ==
+          local::SurfaceRefusal::Memory);
+  CHECK(stats.refused_memory == 1);
+  CHECK(Snapshot(mesh) == before);
+  CHECK(ids.Peek() == 10);
+  CHECK_FALSE(geometry.Find(10));
+  REQUIRE(mesh.SplitSurface(edge, slot, geometry, ids, 1, rows.size() + 3, stats, false) ==
+          local::SurfaceRefusal::None);
+  CHECK(std::count_if(cells.begin(), cells.end(), [](const auto& c) { return c.live; }) == 18);
+  REQUIRE(geometry.Find(10));
+  CHECK(geometry.Find(10)->node.p.z == Approx(1.));
+  CheckChildBindings(rows, mesh, 10);
+  mesh.Check();
+}
+#endif
 
 TEST_CASE("Surface overlays deliver true child traces to the post-shift owner", "[.][NativeLocalCoreSurfaceExchange]") {
   World world;
