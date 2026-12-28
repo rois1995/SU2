@@ -1,0 +1,52 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_front
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=5G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e front-proposed.bin || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+(cd ../goal_heights1/field; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../h8observer2; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+sha256sum plan.sge plan_front.py plan_layers.py plan_outer.cpp check_plan.py stars.py volume.py curve_probe.sh \
+  ../goal_heights1/field/outputs.sha256 ../h8observer2/outputs.sha256 ../trim1/runtime.sha256 >inputs.sha256
+sed 's/full_cert/plan_outer/g' curve_probe.sh | nice -n19 timeout 240 bash -s -- plan_outer >build.log 2>&1
+sha256sum plan_outer >program.sha256
+date; uptime; free -h
+nice -n19 /usr/bin/time -v timeout -k 10 180 python3 -Bu plan_front.py >front.log 2>&1
+sha256sum front-proposed.bin ids.txt >target.sha256
+for mode in control plan; do
+  date; uptime; free -h
+  input=../h8observer2/front-outer.bin
+  if [[ $mode == plan ]]; then input=front-proposed.bin; fi
+  nice -n19 timeout -k 15 480 mpirun -np 6 -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS \
+    -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS ./plan_outer "$input" "$mode.bin" >"$mode.log" 2>&1
+  grep -E '^before|^after|^peak_KiB' "$mode.log"
+  nice -n19 sha256sum "$mode.bin" "$mode.log" >"$mode.sha256"
+done
+date; uptime; free -h
+rc=0
+nice -n19 /usr/bin/time -v timeout -k 10 180 python3 -Bu check_plan.py >check.log 2>&1 || rc=$?
+echo "Outer checks RC=$rc"
+date; uptime; free -h
+nice -n19 /usr/bin/time -v timeout -k 10 620 python3 -Bu plan_layers.py >layers.log 2>&1
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256 -c target.sha256 -c control.sha256 -c plan.sha256
+sha256sum layers.log demand.csv front.log check.log build.log >checks.sha256
+date
+exit "$rc"

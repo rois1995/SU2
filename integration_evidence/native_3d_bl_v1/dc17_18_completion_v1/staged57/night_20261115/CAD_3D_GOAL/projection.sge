@@ -61,7 +61,7 @@ mkdir second
   cat stages.log
   test "$rc" -eq 1
   grep -q 'Stopped at the recorded projection and CAD audit.' run.log
-  nice -n19 sha256sum after_h9.bin columns.csv source.csv triangles.csv sizes-*.csv growth.txt exterior-*.txt stages.log run.cfg run.log >outputs.sha256
+  nice -n19 sha256sum after_h9.bin columns.csv source.csv triangles.csv sizes-*.csv growth.txt exterior-*.txt stages.log run.cfg run.log peak-*.kib >outputs.sha256
 )
 nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
 (cd candidate; sha256sum --quiet -c ../candidate.sha256)
