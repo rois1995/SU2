@@ -1,0 +1,15 @@
+Cycle 0 of 1: 61330 points, at most 20 iterations, CFL 1, V multigrid cycle, initial solution.
+CAD4A_PREBL_LOADED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/h8observer2/prebl.bin wall_faces=16128
+NATIVE3D_BL_COLUMN_DIST nv=8181 layers_min/p10/p50/p90/max=5/26/36/37/39 T_ratio_min/p10/p50/p90/max=0.069572853886937847/0.58842617809911302/1/1/1 stop_valid=2442 stop_collision=0 stop_thickness=5739
+FRONT_GEOMETRY file=front-outer.bin peak=4542894080
+FRONT_GEOMETRY file=front-protected.bin peak=4781477888
+NATIVE3D_LOCAL_BL param_refresh_ok missing=8742 hint_faces=16 seconds=15.92742212600001
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[1.5397036151510174e-06, 9.5761022428932928e-06] wing_faces_before=38800 wing_faces_after=16128 wing_pts_after=8181 proj_alpha=1 proj_alpha_outer=1 proj_p1=0 proj_fb=0 proj_col=0 layers=39 bl_tets=1645164 exact_bl_pts=285809 max_T=0.01148782889087765 h8_splits=23796 h8_collapses=11749 h8_swaps=134 h8_moves=655 h9_passed=1 h9_faces=16128 h9_failed=0 h9_ratio=[0.91463412761185825, 1.0799823426484625] t_proj=0 t_pre_bl=0 t_extrude=6.7857869469999983 t_h8=15.312303251000003 t_param=15.92742212600001 seconds=41.577252741999999
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=9.3331535323466197e-05 m2s_p99=6.8825975677633635e-05 s2m_sampled_max=9.3240995610219981e-05 s2m_sample_plus_deflection=0.00012232670823750591 s2m_p99=6.1551560090119826e-05 bidir_max=0.00012232670823750591 ref_deflection=2.908571262728592e-05 tol=0.0001 m2s_tris=16128 m2s_fail=0 s2m_samples=2228064 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=237639 initial_open_mesh=16127 initial_open_cad=876617 initial_depth_exh=713815 faces_cov=8/8 occt_exc=0 depth_exh=0 failed_proj=0 seconds=30.372073978000003
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=4 ranks=6 root_seconds=79.355559341000003 sumexclusive=79.355559341000045 unattributed=0.16831592500000719 coverage=0.99787896492195682 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=79.357634776000012 sumexclusive=79.357634776000069 unattributed=0.16596205600002406 coverage=0.99790868192495297 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=1 ranks=6 root_seconds=79.354755660999999 sumexclusive=79.354755661000013 unattributed=0.15020286200000488 coverage=0.99810719772559486 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=0 ranks=6 root_seconds=79.355802094000012 sumexclusive=79.355802093999984 unattributed=0.18196320700000845 coverage=0.9977069955542196 fixedstorage=4120
+Mesh replaced in 36.2039 s (solution transfer 30.358 s).
+Cycle 1 of 1: 381068 points, at most 1 iterations, CFL 1, V multigrid cycle, transferred solution.
+------------------------- Exit Success (SU2_CFD) ------------------------

@@ -64,6 +64,34 @@ void AuditExterior(const Owned&, const BLProtectionState&, int, const char*);
         ("final", "working", "    const auto audit = bl::VerifyBLFirstHeights("),
     ):
         run = insert(run, target, f'    bl::AuditExterior({cells}, protection, workers.rank, "{tag}");')
+    if (root / "measure_front.inc").exists():
+        shape += "\n" + Path("measure_front.inc").read_text()
+        engine = insert(engine, "void AuditExterior(", "class Mesh;\nvoid AuditSkin(const WallSurfaceMesh&, const BLWallFrame&);\n"
+                        "void AuditSizes(const std::unordered_map<Id, double>&, const BLProtectionState&, int);\n"
+                        "void AuditEdges(const Mesh&, int, int);")
+        run = insert(run, "      protection = ms.stitch.protection;",
+                     "      if (workers.rank == 0) bl::AuditSkin(ms.extrusion.outer_skin, frame);")
+        run = insert(run, "        apply_h_node(outer_cells);",
+                     "        bl::AuditSizes(h_node, protection, workers.rank);\n"
+                     "        bl::AuditEdges(bl::Mesh(outer_cells, true), workers.rank, 0);")
+        run = insert(run, "    if (!outer_cells.empty()) {\n      bl::Mesh outer_mesh", """
+    // Save the two disjoint volumes in the v2 layout for independent geometric checks, with no reference payload.
+    auto snapshot = [&](const char* path, Owned& cells) {
+      bl::BLFreeBase snap;
+      std::string err;
+      snap.working.swap(cells);
+      const bool ok = bl::WriteBLFreeBase(workers, path, snap, err);
+      snap.working.swap(cells);
+      if (!ok) throw std::runtime_error(err);
+      const auto peak = workers.reduce<uint64_t>(ProcessPeakRSS3D(), CPassiveComm::Op::SUM);
+      if (workers.rank == 0) std::cout << "FRONT_GEOMETRY file=" << path << " peak=" << peak << std::endl;
+    };
+    snapshot("front-outer.bin", outer_cells);
+    snapshot("front-protected.bin", working);
+""")
+        run = insert(run, "      bl::CoreOptions h8_opts;", "      bl::AuditEdges(outer_mesh, workers.rank, 1);")
+        run = insert(run, "      outer_mesh.WriteBack(outer_cells, cids);",
+                     "      bl::AuditEdges(outer_mesh, workers.rank, 2);")
     with tempfile.TemporaryDirectory(dir=root) as work:
         tmp = Path(work)
         (tmp / "NativeRemeshRun.inc").write_text(run)
