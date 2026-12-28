@@ -1,0 +1,74 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_G3
+#$ -q aero-ags.q
+#$ -l h_rt=00:28:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-1}" -eq 1
+root=$PWD
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+if env | grep -q '^SU2_NATIVE_'; then exit 2; fi
+export SU2_NATIVE_BL_FRONT_PROBE="checkpoint_target_surface"
+export SU2_NATIVE_BL_REFERENCE="${root}/prepared_reference441.native_ref"
+export SU2_NATIVE_TARGET_CHECKPOINT3D="${root}/target_rank0.bin"
+export SU2_NATIVE_FROZEN_SENSOR3D="${root}/selected_core_native.bin"
+export SU2_NATIVE_FROZEN_CORE3D="0.0047263575870155755"
+export SU2_NATIVE_FROZEN_TANGENT_SCALE3D="0.28717458874925855"
+export OMPI_MCA_osc="pt2pt"
+export SU2_NATIVE_GEOMETRY_WORK_TRACE="0"
+export SU2_NATIVE_FROZEN_CONFIG="${root}/run.cfg"
+export OMP_NUM_THREADS="1"
+export OPENBLAS_NUM_THREADS="1"
+export MKL_NUM_THREADS="1"
+export TMPDIR="${root}/compile-tmp"
+mkdir -p "$TMPDIR"
+verify() {
+  sha256sum --quiet -c refs.sha256
+  sha256sum --quiet -c bl-inputs.sha256
+  sha256sum --quiet -c bl-runtime.sha256
+  (cd "$STUDY/src"; sha256sum --quiet -c "$root/g1-tests.sha256")
+}
+run_case() (
+  date
+  uptime
+  free -h
+  verify
+  export SU2_NATIVE_BL_PLANNING_CAPTURE="$root/input-$1"
+  mkdir "$1"
+  cd "$1"
+  if [[ $1 == g3 ]]; then
+    export SU2_NATIVE_NOSE_FIXED_FACETS="$root/nose492_fixed_facets.dat"
+  else
+    test "$1" = current
+    export SU2_NATIVE_BL_CAVITY_CONTEXTS="$root/surface_comparison478_contexts.dat"
+    export OMPI_MCA_orte_tmpdir_base="$TMPDIR"
+  fi
+  env | grep -E '^(SU2_NATIVE_|OMP_NUM_THREADS=|OMPI_MCA_|MKL_NUM_THREADS=|OPENBLAS_NUM_THREADS=|TMPDIR=)' | sort > inputs.env
+  printf '%s\n' "$2" "$root/test_driver" "$3" > args
+  code=0
+  nice -n 19 /usr/bin/time -v timeout "$2" "$root/test_driver" "$3" --durations yes >run.log 2>&1 || code=$?
+  printf '%s\n' "$code" > exit.code
+  tail -n 30 run.log | grep -E 'test case|assertion|Maximum resident|Exit status' || :
+  sha256sum -- *.bin > outputs.sha256 || :
+)
+result=0
+for mode in g3 current; do
+  if [[ $mode == g3 ]]; then
+    run_case g3 900 '[NativeActualSavedSurfaceStage3D]'
+  else
+    run_case current 600 '[NativeActualCurrentResidual3D]'
+  fi
+  verify
+  echo "checked $mode" | tee -a checks.log
+  test "$(cat "$mode"/exit.code)" = 0 || result=1
+done
+date
+exit "$result"
