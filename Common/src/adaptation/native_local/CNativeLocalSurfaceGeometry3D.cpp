@@ -1328,6 +1328,21 @@ int StateSurfaceGeometry::CADFaceForFacet(Id facet) const {
   const auto it = impl_->cad->attachment.facet_to_cad_face.find(facet);
   return (it != impl_->cad->attachment.facet_to_cad_face.end()) ? it->second : -1;
 }
+std::vector<int> StateSurfaceGeometry::CADPatchFaces(Id facet) const {
+  if (!impl_->cad || impl_->cad->attachment.patch_pairs.empty()) return {};
+  const int fid = CADFaceForFacet(facet);
+  const auto owner = impl_->state.Entity(facet);
+  std::vector<int> charts;
+  for (const auto& pair : impl_->cad->attachment.patch_pairs) {
+    if (fid != pair.a && fid != pair.b) continue;
+    if (impl_->state.Entity(pair.facet_a) != owner || impl_->state.Entity(pair.facet_b) != owner ||
+        !(pair.resolution <= Tolerance(facet) / 8) ||
+        CADFaceNormalSign(pair.a) * CADFaceNormalSign(pair.b) != pair.relative_sign) continue;
+    charts.push_back(fid == pair.a ? pair.b : pair.a);
+  }
+  return charts;
+}
+
 double StateSurfaceGeometry::CADFaceNormalSign(int cad_face) const {
   if (!impl_->cad || cad_face < 0 || size_t(cad_face) >= impl_->cad->face_normal_sign.size()) return 0.0;
   return impl_->cad->face_normal_sign[size_t(cad_face)];

@@ -2417,6 +2417,29 @@ auto MakeSymmetryBox(Point a, Point b, AtlasBudget& budget) {
 }
 }  // namespace
 
+TEST_CASE("M6 IGES polynomial boundaries correspond without changing the open B-Rep", "[.][CAD9IGES]") {
+  const char* path = std::getenv("SU2_NATIVE_CAD_TEST_IGES");
+  REQUIRE((path && *path));
+  const std::map<std::pair<int, int>, int> expected{
+      {{0, 1}, -1}, {{0, 2}, 1}, {{0, 3}, -1}, {{1, 2}, -1}, {{1, 4}, -1},
+      {{2, 5}, 1},  {{3, 4}, -1}, {{3, 5}, -1}, {{4, 5}, 1}};
+  for (const auto& unit : {std::string("M"), std::string("MM")}) {
+    const auto model = SU2NativeCAD::CADModel3D::Load(path, unit);
+    REQUIRE(model->NumEdges() == 30);
+    const auto links = model->FreeCurvePairs();
+    std::map<std::pair<int, int>, int> found;
+    for (const auto& link : links) {
+      CHECK_FALSE(model->FacesAdjacent(link.a, link.b));
+      CHECK(link.resolution == Approx(unit == "M" ? 1e-6 : 1e-3));
+      found[{link.a, link.b}] = link.relative_sign;
+    }
+    CHECK(found == expected);
+    CHECK(links.size() == expected.size());
+    CHECK(model->NumSmoothSeams() == 0);
+    CHECK(model->NumPhysicalEdges() == 30);
+  }
+}
+
 TEST_CASE("A wall seam spanning two smooth STEP charts keeps its bounded interval after restart",
           "[.][CAD9Contour]") {
   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
@@ -2424,6 +2447,7 @@ TEST_CASE("A wall seam spanning two smooth STEP charts keeps its bounded interva
   auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
   cad->model = SU2NativeCAD::CADModel3D::Load(step, "IN");
   REQUIRE(cad->model);
+  CHECK(cad->model->FreeCurvePairs().empty());
   const Point a{189.3603819704915, 0, 282.8930841553018}, b{199.7515377002665, 0, 287.7347917973561};
   auto budget = BackendBudget();
   auto [box, ref, geom, policy, support, entity] = MakeSymmetryBox(a, b, budget);

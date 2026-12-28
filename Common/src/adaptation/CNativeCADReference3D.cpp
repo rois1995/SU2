@@ -42,10 +42,13 @@
 #include <BndLib_AddSurface.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <IGESControl_Reader.hxx>
+#include <IGESData_IGESModel.hxx>
 #include <Interface_Static.hxx>
 #include <STEPControl_Reader.hxx>
 #include <ShapeAnalysis_Surface.hxx>
@@ -207,6 +210,7 @@ size_t CADModel3D::NumVertices() const { return 0; }
 size_t CADModel3D::NumFaces() const { return 0; }
 size_t CADModel3D::NumEdges() const { return 0; }
 size_t CADModel3D::NumSmoothSeams() const { return 0; }
+std::vector<CADFreeCurvePair> CADModel3D::FreeCurvePairs() const { return {}; }
 size_t CADModel3D::NumPhysicalEdges() const { return 0; }
 const std::string& CADModel3D::ResolvedUnit() const { return impl_->unit; }
 double CADModel3D::Diagonal() const { return 0.0; }
@@ -388,6 +392,7 @@ struct CADModel3D::Impl {
     bool occupied = false;
   };
   TopoDS_Shape shape;
+  double iges_resolution = 0.0;
   std::string resolved_unit;
   std::vector<VertexRecord> vertices;
   std::vector<FaceRecord> faces;
@@ -472,6 +477,10 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
     const IFSelect_ReturnStatus status = reader.ReadFile(filename.c_str());
     if (status != IFSelect_RetDone)
       throw std::runtime_error("OpenCASCADE IGESControl_Reader failed to read: " + filename);
+    if (const auto model = reader.IGESModel()) {
+      const auto& global = model->GlobalSection();
+      impl->iges_resolution = global.Resolution() * global.UnitValue() / length_unit_mm;
+    }
     reader.TransferRoots();
     impl->shape = reader.OneShape();
   } else if (is_brep) {
@@ -700,6 +709,8 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
 
   return std::shared_ptr<const CADModel3D>(new CADModel3D(std::move(impl)));
 }
+
+#include "CNativeCADFreeCurves3D.inc"
 
 size_t CADModel3D::NumVertices() const { return impl_->vertices.size(); }
 size_t CADModel3D::NumFaces() const { return impl_->faces.size(); }
@@ -1761,6 +1772,7 @@ void AssociateReference(const PlanarReference& reference, const std::vector<Face
   stats.facets_reassigned_by_trim = size_t(glob_trim_reassigned);
   stats.facets_out_of_trim_accepted = size_t(glob_trim_out_accepted);
 
+  const auto candidates = cad->FreeCurvePairs();
   // 2a. CAD-3A topological coherence check & deterministic cleanup across same-marker shared mesh edges.
   {
     std::map<std::pair<Id, Id>, std::vector<size_t>> m_edge_facets;
@@ -1838,7 +1850,19 @@ void AssociateReference(const PlanarReference& reference, const std::vector<Face
       else if (cad->FacesSmoothAdjacent(ca, cb)) ++stats.adj_smooth_seam;
       else if (cad->FacesAdjacent(ca, cb)) ++stats.adj_physical_edge;
       else if (cad->FacesShareVertex(ca, cb)) ++stats.adj_vertex_corner;
-      else ++stats.adj_incompatible;
+      else {
+        ++stats.adj_incompatible;
+        // A geometric pair alone is insufficient. Require a common edge in the original wall.
+        for (const auto& pair : candidates) {
+          if (pair.a != std::min(ca, cb) || pair.b != std::max(ca, cb)) continue;
+          auto link = pair;
+          link.facet_a = facets[ca == pair.a ? a : b].id;
+          link.facet_b = facets[ca == pair.a ? b : a].id;
+          const auto known = std::find_if(attachment.patch_pairs.begin(), attachment.patch_pairs.end(),
+              [&](const CADFreeCurvePair& p) { return p.a == link.a && p.b == link.b; });
+          if (known == attachment.patch_pairs.end()) attachment.patch_pairs.push_back(link);
+        }
+      }
     }
   }
 

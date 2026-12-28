@@ -176,6 +176,12 @@ uint64_t CanonicalCoordBits(double x);
 std::array<uint64_t, 3> CanonicalPointKey(Point p);
 std::array<uint64_t, 10> CanonicalFacetKey(int marker, Point p0, Point p1, Point p2);
 
+struct CADFreeCurvePair {
+  int a, b, relative_sign;
+  double resolution;
+  Id facet_a = UINT64_MAX, facet_b = UINT64_MAX;
+};
+
 /*!
  * \brief Immutable OpenCASCADE B-Rep CAD model wrapper (PIMPL; no OCCT headers leak into SU2 headers).
  */
@@ -189,6 +195,8 @@ class CADModel3D {
   size_t NumEdges() const;
   size_t NumSmoothSeams() const;
   size_t NumPhysicalEdges() const;
+  /*! Geometric candidates for wall patches only. Leaves the B-Rep and its adjacency unchanged. */
+  std::vector<CADFreeCurvePair> FreeCurvePairs() const;
   const std::string& ResolvedUnit() const;
   double Diagonal() const;
 
@@ -292,6 +300,7 @@ class CADModel3D {
  */
 struct CADReferenceAttachment {
   std::shared_ptr<const CADModel3D> model;
+  std::vector<CADFreeCurvePair> patch_pairs;
   std::map<Id, int> facet_to_cad_face;
   std::map<Id, CADEntityAssociation> vertex_associations;      // Keyed by live mesh node.id (remapped by Rebind).
   std::map<Id, CADEntityAssociation> ref_vertex_associations;  // Keyed by immutable PlanarReference vertex ID.

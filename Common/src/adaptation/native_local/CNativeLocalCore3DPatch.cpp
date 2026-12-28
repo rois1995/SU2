@@ -401,7 +401,7 @@ class PatchRepair {
   PatchRefusal Relabel(Attempt& patch);
   PatchRefusal CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
                                      std::vector<SurfaceFace> surface);
-  bool RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
+  bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
                       size_t& max_in, size_t& max_out);
   PatchRefusal Interface(Attempt& patch) const;
   void StageCells(Attempt& patch, Transaction& transaction);

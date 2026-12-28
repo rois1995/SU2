@@ -47,6 +47,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   double hole_u = 0.0, hole_v = 0.0, hole_r = 0.0;
   bool force_reject_entity = false;
   bool force_proj_fail = false;
+  bool half_chart = false, paired = false, reverse_neighbor = false;
   std::set<SurfaceEdge> feature_edges;
   bool disable_single_splits = true;  // isolates CADPatchWork from ordinary SplitSurface
   SurfaceRefusal forced_place_refusal = SurfaceRefusal::Walk;
@@ -120,7 +121,12 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
   // CAD-5 accessors
   bool HasCAD() const override { return true; }
   int CADFaceForFacet(Id facet) const override { return (facet == 100) ? 0 : -1; }
-  double CADFaceNormalSign(int) const override { return normal_sign; }
+  std::vector<int> CADPatchFaces(Id facet) const override {
+    return paired && facet == 100 ? std::vector<int>{1} : std::vector<int>{};
+  }
+  double CADFaceNormalSign(int face) const override {
+    return reverse_neighbor && face == 1 ? -normal_sign : normal_sign;
+  }
   bool InTrim(double u, double v) const {
     if (!has_trim_hole) return true;
     double du = u - hole_u;
@@ -129,7 +135,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
     const double dv = v - hole_v;
     return std::hypot(radius * du, dv) > hole_r;
   }
-  bool CADProjectOnFace(Point q, int, Point& out_p, double& out_u, double& out_v, double& out_dist,
+  bool CADProjectOnFace(Point q, int face, Point& out_p, double& out_u, double& out_v, double& out_dist,
                         Point* out_normal, bool& out_in_trim) const override {
     ++proj_calls;
     if (force_proj_fail) return false;
@@ -145,7 +151,7 @@ class AnalyticalCylinderCADGeometry final : public SurfaceGeometry {
       out_normal->y = s * std::sin(theta);
       out_normal->z = 0.0;
     }
-    out_in_trim = InTrim(out_u, out_v);
+    out_in_trim = InTrim(out_u, out_v) && (!half_chart || (face == 0 ? q.y <= 0 : q.y >= 0));
     return true;
   }
   bool CADVertexUV(Id id, int cad_face, double& out_u, double& out_v) const override {
@@ -891,6 +897,12 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
   // The old diagonal misses the cylinder by 1.224, the two rim chords by 0.311.
   geom.tol = 0.4;
   bool cut = false, expect_change = false, interior = false;
+  SECTION("a disk spans two trimmed halves of a cylinder") {
+    geom.half_chart = true;
+    SECTION("use both supports with compatible orientations") { geom.paired = true; expect_change = true; }
+    SECTION("coincidence without an admissible link is insufficient") { geom.paired = false; }
+    SECTION("reject the reversed sheet") { geom.paired = true; geom.reverse_neighbor = true; }
+  }
   SECTION("the proposed diagonal already lies inside the fluid") {
     geom.normal_sign = -1.;
     interior = true;

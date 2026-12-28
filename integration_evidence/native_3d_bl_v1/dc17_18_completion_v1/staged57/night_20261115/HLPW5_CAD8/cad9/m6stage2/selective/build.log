@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "../stage_charts.py", line 34, in <module>
+    exec(compile(code, "support_build.py", "exec"))
+  File "support_build.py", line 53, in <module>
+    stub.write_text(inc.read_text().replace(hook, check+"\n"+hook))
+TypeError: can only concatenate str (not "PosixPath") to str

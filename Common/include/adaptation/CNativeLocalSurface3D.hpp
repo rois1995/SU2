@@ -80,6 +80,7 @@ class SurfaceGeometry {
   // CAD-5: optional CAD face/UV accessors for bounded local CAD UV patch reconstruction (default: unavailable).
   virtual bool HasCAD() const { return false; }
   virtual int CADFaceForFacet(Id /*facet*/) const { return -1; }
+  virtual std::vector<int> CADPatchFaces(Id /*facet*/) const { return {}; }
   virtual double CADFaceNormalSign(int /*cad_face*/) const { return 0.0; }
   virtual bool CADProjectOnFace(Point /*query*/, int /*cad_face*/, Point& /*out_p*/, double& /*out_u*/,
                                 double& /*out_v*/, double& /*out_dist*/, Point* /*out_normal*/,
@@ -152,6 +153,7 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   void MarkSkinChanged() override;
   bool HasCAD() const override;
   int CADFaceForFacet(Id facet) const override;
+  std::vector<int> CADPatchFaces(Id facet) const override;
   double CADFaceNormalSign(int cad_face) const override;
   bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
                         Point* out_normal, bool& out_in_trim) const override;

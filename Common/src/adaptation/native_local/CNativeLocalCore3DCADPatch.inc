@@ -88,7 +88,8 @@ double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Poi
 }
 
 double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
-                       size_t* occt_calls, bool extended) {
+                    size_t* occt_calls, bool extended, const std::vector<int>* charts = nullptr,
+                    const Point* oriented = nullptr) {
   static constexpr double w[13][3] = {
       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5},
@@ -106,6 +107,25 @@ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1
     double pu = 0.0, pv = 0.0, pd = 0.0;
     bool in_trim = false;
     if (occt_calls) ++(*occt_calls);
+    if (charts) {
+      double nearest = std::numeric_limits<double>::infinity(), alignment = 0;
+      for (int face : *charts) {
+        Point normal{};
+        if (occt_calls && face != fid) ++(*occt_calls);
+        if (!geometry.CADProjectOnFace(q, face, proj, pu, pv, pd, oriented ? &normal : nullptr, in_trim) ||
+            !in_trim || !(pd < nearest)) continue;
+        nearest = pd;
+        if (oriented)
+          alignment = geometry.CADFaceNormalSign(face) *
+                      (oriented->x * normal.x + oriented->y * normal.y + oriented->z * normal.z);
+      }
+      if (!std::isfinite(nearest) || (oriented && !(alignment > 0.05))) {
+        all_in_trim = false;
+        return std::numeric_limits<double>::infinity();
+      }
+      mx = std::max(mx, nearest);
+      continue;
+    }
     if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
       all_in_trim = false;
       return std::numeric_limits<double>::infinity();
@@ -1550,7 +1570,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
         if (disk_attempts == PatchAttemptsPerPass) break;
         if (visited.count(ec.key)) continue;
         ++disk_attempts;
-        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.fid, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
+        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
       }
       accepted += disks;
       break;

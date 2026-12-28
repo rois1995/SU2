@@ -2271,6 +2271,7 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::FromPayload(
     // Both the BL-free base and returning workers can have a different numbering from the caller.
     auto index = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
     index->model = cad_att->model;
+    index->patch_pairs = cad_att->patch_pairs;
     index->facet_to_cad_face = cad_att->facet_to_cad_face;
     index->ref_vertex_associations = cad_att->ref_vertex_associations;
     index->planar_markers = cad_att->planar_markers;

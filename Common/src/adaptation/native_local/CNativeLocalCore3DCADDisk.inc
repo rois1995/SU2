@@ -18,6 +18,16 @@ struct CADWallDisk {
   std::map<SurfaceEdge, Id> rim;
   std::set<SurfaceEdge> diagonals;
   std::vector<Id> loop;
+  std::vector<int> supports;
+
+  bool Include(int fid, const std::vector<int>& adjacent) {
+    if (adjacent.empty()) return false;
+    supports.push_back(fid);
+    supports.insert(supports.end(), adjacent.begin(), adjacent.end());
+    std::sort(supports.begin(), supports.end());
+    supports.erase(std::unique(supports.begin(), supports.end()), supports.end());
+    return supports.size() <= MaxCorners;
+  }
 
   bool Add(const SurfaceFace& face) {
     if (old.size() == MaxCorners - 2) return false;
@@ -72,8 +82,14 @@ struct CADWallDisk {
           if (lower >= best[i][j].error) continue;
           const Point a = points.at(loop[i]), b = points.at(loop[k]), c = points.at(loop[j]);
           bool inside = false;
-          if (!(CADTriSignedDot(geometry, fid, sign, a, b, c, inside, projections) > 0.05 && inside)) continue;
-          const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, true);
+          Point normal{};
+          if (supports.empty()) {
+            if (!(CADTriSignedDot(geometry, fid, sign, a, b, c, inside, projections) > 0.05 && inside)) continue;
+          } else if (!CADUnitNormal(a, b, c, normal)) {
+            continue;
+          }
+          const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, true,
+                                          supports.empty() ? nullptr : &supports, &normal);
           if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
             best[i][j] = {std::max(error, lower), k};
         }
@@ -105,7 +121,7 @@ struct CADWallDisk {
 };
 }  // namespace
 
-bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<SurfaceEdge>& visited,
+bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited,
                                  size_t* projections, size_t& max_in, size_t& max_out) {
   const auto& points = mesh_.points_;
   const auto& cells = mesh_.cells_;
@@ -114,6 +130,9 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<S
     return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
   };
   CADWallDisk disk;
+  const int fid = geometry_.CADFaceForFacet(facet);
+  const auto adjacent = geometry_.CADPatchFaces(facet);
+  if (!adjacent.empty() && !disk.Include(fid, adjacent)) return false;
   std::vector<std::pair<Slot, Slot>> pending{{u, v}};
   std::set<Ids> checked;
   std::map<Id, Point> coordinates;
@@ -128,12 +147,19 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<S
       for (unsigned k = 0; k < 4; ++k) {
         if (cell.neighbors[k] != Physical || cell.vertices[k] == a || cell.vertices[k] == b) continue;
         const auto face = mesh_.SurfaceFaceAt({slot, k});
-        if (!checked.insert(DiskKey(face.v)).second || geometry_.CADFaceForFacet(face.facet) != fid ||
-            geometry_.Tolerance(face.facet) != tol) continue;
+        if (!checked.insert(DiskKey(face.v)).second || geometry_.Tolerance(face.facet) != tol) continue;
+        const int support = geometry_.CADFaceForFacet(face.facet);
+        if (support != fid) {
+          if (std::find(adjacent.begin(), adjacent.end(), support) == adjacent.end()) continue;
+          const auto reverse = geometry_.CADPatchFaces(face.facet);
+          if (std::find(reverse.begin(), reverse.end(), fid) == reverse.end()) continue;
+          if (!disk.Include(support, reverse)) return false;
+        }
         const auto s = OrientedFace(cell.vertices, k);
         bool trim = false;
         const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
-                                       points[s[2]].node.p, trim, projections, true);
+                                       points[s[2]].node.p, trim, projections, true,
+                                       disk.supports.empty() ? nullptr : &disk.supports);
         if (!trim || !std::isfinite(err) || err <= tol) continue;
         if (!disk.Add(face)) return false;
         for (unsigned j = 0; j < 3; ++j) {
