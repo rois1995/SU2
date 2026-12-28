@@ -84,6 +84,8 @@ struct CADHausdorffCertificate {
   size_t depth_exhausted_cells = 0;
   size_t unproven_mesh_triangles = 0;
   size_t unproven_cad_cells = 0;
+  size_t continuous_tiles = 0;  ///< Nonzero only after proving both directions on the entire selected domain.
+  size_t initial_open_mesh = 0, initial_open_cad = 0, initial_depth_exhausted = 0;
   size_t failed_projections = 0;
   Verdict verdict = Verdict::Incomplete;
   bool within_tolerance = false;

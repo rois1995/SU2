@@ -2417,6 +2417,42 @@ auto MakeSymmetryBox(Point a, Point b, AtlasBudget& budget) {
 }
 }  // namespace
 
+TEST_CASE("Continuous CAD coverage distinguishes the independently bounded M6 walls", "[.][CAD9Coverage]") {
+  const char* path = std::getenv("SU2_NATIVE_CAD_TEST_IGES");
+  const char* folder = std::getenv("SU2_NATIVE_CAD_TEST_WALL_PAIR");
+  REQUIRE((path && *path && folder && *folder));
+  const auto model = SU2NativeCAD::CADModel3D::Load(path, "M");
+  REQUIRE(model->NumFaces() == 8);
+  using Certificate = SU2NativeCAD::CADHausdorffCertificate;
+  for (bool complete : {false, true}) {
+    std::ifstream input(std::string(folder) + (complete ? "/witness/changed.dat" : "/changed.dat"));
+    std::vector<std::array<SU2NativeCAD::Point, 3>> wall(15833);
+    for (auto& tri : wall)
+      for (auto& p : tri) input >> p.x >> p.y >> p.z;
+    REQUIRE(input.good());
+    REQUIRE((input >> std::ws).eof());
+    if (std::getenv("SU2_NATIVE_CAD_TEST_REVERSE")) std::reverse(wall.begin(), wall.end());
+    const auto result = model->CertifyHausdorff(wall, {}, 1.e-4);
+    INFO("open mesh " << result.unproven_mesh_triangles << " open CAD " << result.unproven_cad_cells);
+    CHECK(result.covered_cad_faces == 8);
+    CHECK(result.failed_projections == 0);
+    CHECK(result.within_tolerance == complete);
+    if (complete) {
+      CHECK(result.verdict == Certificate::Verdict::Passed);
+      CHECK(result.continuous_tiles > 0);
+      CHECK(result.initial_open_mesh > 0);
+      CHECK(result.initial_open_cad > 0);
+      CHECK(result.unproven_mesh_triangles == 0);
+      CHECK(result.unproven_cad_cells == 0);
+      CHECK(result.depth_exhausted_cells == 0);
+    } else {
+      CHECK(result.verdict == Certificate::Verdict::Violated);
+      CHECK(result.cad_exceeding_tol > 0);
+      CHECK(result.continuous_tiles == 0);
+    }
+  }
+}
+
 TEST_CASE("M6 IGES polynomial boundaries correspond without changing the open B-Rep", "[.][CAD9IGES]") {
   const char* path = std::getenv("SU2_NATIVE_CAD_TEST_IGES");
   REQUIRE((path && *path));

@@ -1,0 +1,18 @@
+Mon Dec 28 17:22:31 CET 2026
+node-a-ag2
+ 17:22:31 up 34 days,  5:53,  0 users,  load average: 69.37, 70.22, 75.96
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        21Gi       717Gi        10Gi        15Gi       719Gi
+Swap:            0B          0B          0B
+Mon Dec 28 17:22:31 CET 2026
+ 17:22:31 up 34 days,  5:53,  0 users,  load average: 69.37, 70.22, 75.96
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        21Gi       717Gi        10Gi        15Gi       719Gi
+Swap:            0B          0B          0B
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2439: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2441: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2442: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2445: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2446: failed: result.unproven_cad_cells == 0 for: 860479 (0xd213f) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2447: failed: result.depth_exhausted_cells == 0 for: 694948 (0xa9aa4) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+Failed 1 test case, failed 6 assertions.

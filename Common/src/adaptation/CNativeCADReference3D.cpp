@@ -34,13 +34,19 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepLProp_SLProps.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <Bnd_Box2d.hxx>
 #include <BndLib_AddSurface.hxx>
+#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
@@ -65,6 +71,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -2801,6 +2808,10 @@ bool CellInBall(const FaceRecord& face, double u, double v, double du, double dv
 }
 }  // namespace
 
+#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
+#include "CNativeCADCoverage3D.inc"
+#endif
+
 CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
                                                      const std::vector<double>& tri_tolerances, double global_tol,
                                                      double ref_deflection,
@@ -3398,6 +3409,35 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   cert.unproven_cad_cells = size_t(glob_unproven_s);
   cert.worst_s2m = std::move(all_worst_s2m);
   cert.bidirectional_max = std::max(cert.mesh_to_cad_max, cert.cad_to_mesh_max);
+  cert.initial_open_mesh = cert.unproven_mesh_triangles;
+  cert.initial_open_cad = cert.unproven_cad_cells;
+  cert.initial_depth_exhausted = cert.depth_exhausted_cells;
+#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
+  // All ranks have the same wall. Build just one pair of trees after the collective sample checks.
+  if (!cert.mesh_exceeding_tol && !cert.cad_exceeding_tol && !cert.occt_exceptions && !cert.failed_projections &&
+      cert.covered_cad_faces == cert.expected_cad_faces && cert.expected_cad_faces &&
+      (cert.unproven_mesh_triangles || cert.unproven_cad_cells || cert.depth_exhausted_cells)) {
+    uint64_t tiles = 0;
+    if (mpi_rank == 0) {
+      try {
+        tiles = coverage::Prove(impl_->faces, selected, mesh_tris, tri_tolerances, global_tol, face_tolerances);
+      } catch (const coverage::Incomplete&) {
+        // The entire wall has to be proved. No partial result is exported.
+      } catch (const Standard_Failure&) {
+        tiles = 0;
+      } catch (const std::exception&) {
+        tiles = 0;
+      }
+    }
+#ifdef HAVE_MPI
+    if (mpi_size > 1) MPI_Bcast(&tiles, 1, MPI_UINT64_T, 0, comm);
+#endif
+    if (tiles) {
+      cert.continuous_tiles = size_t(tiles);
+      cert.unproven_mesh_triangles = cert.unproven_cad_cells = cert.depth_exhausted_cells = 0;
+    }
+  }
+#endif
   if (cert.mesh_exceeding_tol > 0 || cert.cad_exceeding_tol > 0) {
     cert.verdict = CADHausdorffCertificate::Verdict::Violated;
   } else if (cert.occt_exceptions > 0 || cert.failed_projections > 0 ||

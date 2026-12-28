@@ -1,0 +1,21 @@
+[32;1mTotal number of loaded entities 99.
+[0m
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2439: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2441: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2442: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2445: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2446: failed: result.unproven_cad_cells == 0 for: 860479 (0xd213f) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2447: failed: result.depth_exhausted_cells == 0 for: 694948 (0xa9aa4) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+Failed 1 test case, failed 6 assertions.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[34401,1],0]
+  Exit code:    6
+--------------------------------------------------------------------------

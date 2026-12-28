@@ -1,0 +1,61 @@
+--- a/Common/src/adaptation/CNativeCADCoverage3D.inc
++++ b/Common/src/adaptation/CNativeCADCoverage3D.inc
+@@ -66,7 +66,7 @@
+   const I limit = rem * W;
+   Wide d = 0;
+   for (int j = 0; j < 3; ++j) {
+-    // Triangle coordinates lie in [-Q,Q]. The weighted difference fits in int64.
++    // |coordinate| <= 1.5Q and a+b+c=W, so |difference| <= 3QW < 2^63.
+     I e = x[j] * W - t[0][j] * a - t[1][j] * b - t[2][j] * c;
+     if (e < -limit || e > limit) return false;
+     d += Wide(e) * e;
+@@ -287,12 +287,13 @@
+   double scale;
+   explicit Grid(double extent) {
+     Check(std::isfinite(extent) && extent > 0);
+-    scale = std::ldexp(1., 39 - std::ilogb(extent));
++    scale = std::ldexp(1., 40 - std::ilogb(extent));
++    if (extent * scale > 1.5 * Q) scale *= 0.5;
+     Check(std::isnormal(scale));
+   }
+   I Coord(double x) const {
+     const double v = x * scale;
+-    Check(std::abs(v) <= Q);
++    Check(std::abs(v) <= 1.5 * Q);
+     return std::llround(v);
+   }
+   P Position(Point p) const { return {Coord(p.x), Coord(p.y), Coord(p.z)}; }
+@@ -355,7 +356,7 @@
+   double extent = global;
+   for (const auto& tri : triangles)
+     for (const auto p : tri) extent = std::max({extent, std::abs(p.x), std::abs(p.y), std::abs(p.z)});
+-  const Grid grid(2 * extent);
++  const Grid grid(extent);
+   auto tri_tol = [&](size_t i) { return grid.Radius(tolerances.empty() ? global : tolerances[i]); };
+   auto face_tol = [&](int i) {
+     if (face_tolerances) {
+--- a/Common/src/adaptation/CNativeCADCoverageCharts3D.inc
++++ b/Common/src/adaptation/CNativeCADCoverageCharts3D.inc
+@@ -136,7 +136,9 @@
+   Check(edges == 0 && trim.ring.size() >= 6);
+   gap = std::max(gap, Gap(trim.ring.front(), trim.ring.back()));
+   Check(gap <= trim.band);
+-  return straight && trim.ring.size() == 8 ? gap + 4 : 0;
++  // Collinear subdivisions of a straight trim add no curve deflection.
++  if (straight) trim.band = gap + 4;
++  return straight && trim.ring.size() == 8 ? trim.band : 0;
+ }
+ 
+ // Bound the Lipschitz constant from UV grid units to spatial grid units in the L1 norm.
+@@ -185,9 +187,8 @@
+   Check(!nets.empty() && slope > 0);
+   auto& trim = atlas.trim;
+   trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (256 * slope)));
+-  const auto quad = Outline(face, uv, trim);
+-  const I pad = (quad ? quad : trim.band) + 256;
+-  if (quad) trim.band = quad;
++  Outline(face, uv, trim);
++  const I pad = trim.band + 256;
+   const Param inner{box.u0 + 2 * pad, box.u1 - 2 * pad, box.v0 + 2 * pad, box.v1 - 2 * pad};
+   const bool full = inner.u0 < inner.u1 && inner.v0 < inner.v1 && trim.classify(inner) == 1;
+   if (full) {

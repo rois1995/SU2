@@ -1,0 +1,49 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad9_cover
+#$ -q aero-ags.q
+#$ -pe mpi 2
+#$ -l h_rt=00:30:00
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-2}" -eq 2
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+ulimit -v $((19073*1024))
+work=$PWD
+date; hostname; uptime; free -h
+set -o noclobber
+export WP="$STUDY/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2"
+export SU2_NATIVE_CAD_TEST_IGES="$WP/AileM6_with_thick_TE.igs"
+export SU2_NATIVE_CAD_TEST_WALL_PAIR="$WP/cad9/control2/m6free"
+verify() {
+  sha256sum --quiet -c inputs.sha256
+  (cd "$WP/cad9/control2"; sha256sum --quiet -c "$WP/m6bounds/recovered.sha256")
+}
+verify
+check_wall() {
+  local n=$1 log=$2
+  date; uptime; free -h
+  nice -n 19 /usr/bin/time -v -o "$log.time" timeout -k 10 720 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" \
+    ./cadcheck '[CAD9Coverage]' --reporter compact --use-colour no > "$log.log" 2>&1 || {
+    grep -Ei 'fail|error|exception' "$log.log" |head -10
+    return 1
+  }
+  grep 'Passed' "$log.log"
+  sha256sum "$log".{log,time}
+  verify
+}
+unset SU2_NATIVE_CAD_TEST_REVERSE
+check_wall 1 serial
+export SU2_NATIVE_CAD_TEST_REVERSE=1
+check_wall 2 reverse
+date

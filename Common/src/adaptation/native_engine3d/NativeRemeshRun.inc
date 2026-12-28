@@ -3004,6 +3004,8 @@ struct RemeshRun {
                 << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
                 << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
                 << " m2s_unproven=" << cert.unproven_mesh_triangles << " s2m_unproven=" << cert.unproven_cad_cells
+                << " continuous_tiles=" << cert.continuous_tiles << " initial_open_mesh=" << cert.initial_open_mesh
+                << " initial_open_cad=" << cert.initial_open_cad << " initial_depth_exh=" << cert.initial_depth_exhausted
                 << " faces_cov=" << cert.covered_cad_faces << "/" << cert.expected_cad_faces
                 << " occt_exc=" << cert.occt_exceptions << " depth_exh=" << cert.depth_exhausted_cells
                 << " failed_proj=" << cert.failed_projections
