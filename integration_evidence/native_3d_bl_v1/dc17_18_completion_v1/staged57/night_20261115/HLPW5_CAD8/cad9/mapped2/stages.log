@@ -1,0 +1,56 @@
+Cycle 0 of 2: 61330 points, at most 20 iterations, CFL 1, V multigrid cycle, initial solution.
+NATIVE3D_BL_COLUMN_DIST nv=7283 layers_min/p10/p50/p90/max=1/24/35/37/39 T_ratio_min/p10/p50/p90/max=0.031121912617791611/0.61777211592756343/1/1/1 stop_valid=1944 stop_collision=0 stop_thickness=5339
+NATIVE3D_LOCAL_BL param_refresh_ok missing=8767 hint_faces=16 seconds=14.310987979000004
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[1.5397036151510174e-06, 1.0685752866105924e-05] wing_faces_before=38800 wing_faces_after=14329 wing_pts_after=7283 proj_alpha=1 proj_alpha_outer=1 proj_p1=0 proj_fb=0 proj_col=0 layers=39 bl_tets=1397764 exact_bl_pts=243591 max_T=0.010145960881333961 h8_splits=27555 h8_collapses=13673 h8_swaps=170 h8_moves=1006 h9_passed=1 h9_faces=14329 h9_failed=0 h9_ratio=[0.91463414629628492, 1.0798488878355514] t_proj=0 t_pre_bl=93.052450072999989 t_extrude=7.1951058000000216 t_h8=21.833683272000002 t_param=14.310987979000004 seconds=137.62355917399998
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=1 ranks=6 root_seconds=145.93878406000002 sumexclusive=145.93878406000019 unattributed=0.1895055400000174 coverage=0.99870147239323226 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=2 ranks=6 root_seconds=145.939923024 sumexclusive=145.9399230239996 unattributed=0.18694477599996084 coverage=0.99871902922705247 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=4 ranks=6 root_seconds=145.93879956000001 sumexclusive=145.93879956000038 unattributed=0.16523501400004581 coverage=0.99886777872301113 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=145.94189737800002 sumexclusive=145.94189737799957 unattributed=0.17410445899999 coverage=0.99880702894694429 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=5 ranks=6 root_seconds=145.94016463700001 sumexclusive=145.94016463699992 unattributed=0.17161073899996043 coverage=0.9988241020597256 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=0 ranks=6 root_seconds=145.940108135 sumexclusive=145.94010813499983 unattributed=0.19961035299999086 coverage=0.99863224472318912 fixedstorage=4120
+Distributed conservative transfer on 6 rank(s): import groups 1, imported donor elements 710739 (largest per rank / mean 2.56); planned memory per rank (largest): resident and coverage 546 MB, import 330 MB (ceiling 16384 MB).
+             Density:  1.320e-11  6.939e-12 -6.264e-12  9.550e-17   11  8.688e-14    2294
+          Momentum-x:  1.793e-17  5.123e-14  5.125e-14  3.560e-17   11  7.928e-14     147
+          Momentum-y: -5.391e-14  6.076e-09  6.076e-09  5.604e-16   20  9.493e-14     801
+          Momentum-z:  9.610e-18  1.472e-13  1.470e-13 -1.619e-16   14  4.911e-14     158
+              Energy:  1.215e-11  6.715e-12 -5.433e-12 -2.217e-17   11  8.930e-14    1860
+            Nu_Tilde:  4.458e-17  1.070e-13  1.070e-13  9.523e-17   12  4.869e-14     933
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Turbulence values limited to the bounds of the solver: 4951 (after the recovery: 0); turbulence integral change of the bounds steps: 2.881e-16.
+Change of the integrals (sum of value x control volume), relative to the donor integral (momentum: to the norm of the donor momentum integral):
+             Density: 0.000e+00
+          Momentum-x: -3.517e-16
+          Momentum-y: 0.000e+00
+          Momentum-z: 0.000e+00
+              Energy: 2.078e-16
+            Nu_Tilde: 2.881e-16
+Mesh replaced in 52.9387 s (solution transfer 46.809 s).
+Cycle 1 of 2: 345071 points, at most 500 iterations, CFL 1, V multigrid cycle, transferred solution.
+NATIVE3D_BL_COLUMN_DIST nv=9884 layers_min/p10/p50/p90/max=1/21/28/36/39 T_ratio_min/p10/p50/p90/max=0.0624773/0.629544/1/1/1 stop_valid=2703 stop_collision=0 stop_thickness=7181
+NATIVE3D_LOCAL_BL param_refresh_ok missing=7405 hint_faces=16 seconds=7.89912
+NATIVE3D_LOCAL_BL stage=0 already_bl=1 strip_reextrude=1 base_source=memory h0_range=[1.37978e-06, 4.59901e-05] wing_faces_before=14329 wing_faces_after=19531 wing_pts_after=9884 proj_alpha=0.274304 proj_alpha_outer=0.274304 proj_p1=38745 proj_fb=0 proj_col=7127 layers=39 bl_tets=1668957 exact_bl_pts=290232 max_T=0.0102697 h8_splits=32722 h8_collapses=17310 h8_swaps=230 h8_moves=1284 h9_passed=1 h9_faces=19531 h9_failed=0 h9_ratio=[0.914634, 1.07997] t_proj=5.93909 t_pre_bl=99.7667 t_extrude=15.9363 t_h8=23.061 t_param=7.89912 seconds=153.384
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=4 ranks=6 root_seconds=161.24737107300001 sumexclusive=161.24737107299973 unattributed=0.16998829599999232 coverage=0.99894579182985233 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=2 ranks=6 root_seconds=161.24735223300002 sumexclusive=161.24735223299982 unattributed=0.18436002400001816 coverage=0.99885666324781797 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=1 ranks=6 root_seconds=161.24728761200001 sumexclusive=161.24728761200026 unattributed=0.20255421600001455 coverage=0.99874382869318457 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=5 ranks=6 root_seconds=161.24748265400001 sumexclusive=161.24748265400038 unattributed=0.16945422100000329 coverage=0.99894910470408027 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=161.24749663400002 sumexclusive=161.2474966339997 unattributed=0.17342470000000898 coverage=0.99892448128733657 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=0 ranks=6 root_seconds=161.24755385500001 sumexclusive=161.24755385500009 unattributed=0.18469047699995766 coverage=0.99885461532541431 fixedstorage=4120
+Distributed conservative transfer on 6 rank(s): import groups 1, imported donor elements 4709991 (largest per rank / mean 2.51); planned memory per rank (largest): resident and coverage 1025 MB, import 2109 MB (ceiling 16384 MB).
+             Density:  1.433e-12  9.382e-12  7.949e-12  1.833e-16   12  4.446e-14     155
+          Momentum-x:  3.763e-19  2.826e-13  2.828e-13  1.960e-16   12  7.817e-14    2523
+          Momentum-y: -6.059e-15 -1.588e-10 -1.588e-10  3.148e-16   21  2.559e-14    1619
+          Momentum-z:  3.133e-19  2.799e-13  2.802e-13  3.302e-16   14  9.815e-14    1048
+              Energy:  1.342e-12  8.768e-12  7.426e-12  2.375e-16   12  4.610e-14     189
+            Nu_Tilde:  3.270e-17  3.151e-11  3.151e-11  2.672e-16   17  4.942e-14     218
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Turbulence values limited to the bounds of the solver: 7962 (after the recovery: 0); turbulence integral change of the bounds steps: 1.205e-10.
+Change of the integrals (sum of value x control volume), relative to the donor integral (momentum: to the norm of the donor momentum integral):
+             Density: 0.000e+00
+          Momentum-x: 0.000e+00
+          Momentum-y: 8.385e-23
+          Momentum-z: 0.000e+00
+              Energy: 0.000e+00
+            Nu_Tilde: 1.205e-10
+Mesh replaced in 81.7716 s (solution transfer 74.9737 s).
+Cycle 2 of 2: 431169 points, at most 500 iterations, CFL 1, V multigrid cycle, transferred solution.
+------------------------- Exit Success (SU2_CFD) ------------------------
