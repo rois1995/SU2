@@ -61,3 +61,15 @@ La somma di ceil(L/1,8) − 1 sugli spigoli lunghi dà il numero minimo di punti
 [Registro](front1/replay.log), 49 s. La fascia contiene 283.647 celle, con 68.236 dal lato protetto e 215.411 dal lato esterno. Conservare tutti gli spigoli originali richiederebbe almeno 60.132 punti in più solo per dividerli. Il controllo della mesh passa sia prima sia dopo 39.227 transazioni. Al passo 26 la superficie ha 94.582 triangoli, 74.030 spigoli oltre soglia e massimo 22,008. Nessuno split passa. Size ne rifiuta 73.240 per il vincolo sulle nuove connessioni, Validity 245, Blocked 424 e Ineligible 121. Le celle strettamente esterne sotto soglia q o J salgono da 4.942 su 215.405 a 19.024 su 303.452. Le 6 e 18 celle con tutti i vertici sulla pelle sono conteggiate a parte.
 
 Riunire la stella sullo stesso proprietario lascia quindi irrisolta la transizione. Serve coordinare fronte e connessioni volumetriche adiacenti con il lato protetto, conservando prima altezza e progressione. Prova privata scartata. Nessuna modifica al solutore.
+
+### Costo minimo di una suddivisione conforme con la metrica precedente
+
+[Calcolo](front_capacity.py) e [misura sulla base di 689410](capacity1/capacity.log). Per ogni vertice si usa come s il minimo autovalore della metrica, ridotto di 1e-10 volte il massimo e limitato inferiormente a zero. Si verifica la positività di M − sI e si interpola s linearmente dentro ogni elemento padre. Questa analisi riguarda suddivisioni che conservano la metrica P1 e i confini di ciascun elemento. Una riconnessione che attraversa questi confini richiede una nuova stima.
+
+In un figlio di dimensione d, sia S il massimo di s ai vertici e siano xᵢ i rapporti sᵢ/S negli altri d vertici. Se S è zero il contributo è nullo. Per ogni lato di lunghezza fisica lᵢ dal vertice di massimo, il controllo P1 implica
+
+    1,8 ≥ (2/3) lᵢ √S (1 + xᵢ/(1 + √xᵢ)) ≥ (2/3) lᵢ √S (1 + xᵢ/2).
+
+La misura euclidea del simplesso è al più il prodotto delle lunghezze diviso per d!. L'integrale di s^(d/2) è al più questa misura per S^(d/2) (1 + Σ xᵢ)/(d+1), per convessità e xᵢ fra zero e uno. Il massimo di (1 + Σ xᵢ)/Π(1 + xᵢ/2) è 4/3 per d=2 o 3. Basta valutare i vertici del cubo perché la funzione è frazionaria lineare in ciascuna variabile separatamente. La capacità di un figlio è perciò al più 1,62 per i triangoli e 1,0935 per i tetraedri. Per il padre il valore alla media di s dà un limite inferiore all'integrale. Il calcolo numerico riduce il quoziente di una frazione 1e-8 prima dell'arrotondamento per eccesso. Si tratta di una stima conservativa in virgola mobile.
+
+Risultato di 0,54 s su un thread. Occorrono almeno 121.307 triangoli rispetto ai 16.128 attuali e almeno 371.755 tetraedri esterni rispetto ai 215.411 iniziali. Il tetto per un proprietario è 862.644 celle esterne. Con sei proprietari il margine fisso di 1.000 si applica per rank. Il confronto non dimostra né impossibilità né sufficienza di memoria. Le 94.582 facce ottenute in 689420 sono insufficienti già in base al solo vincolo di taglia.

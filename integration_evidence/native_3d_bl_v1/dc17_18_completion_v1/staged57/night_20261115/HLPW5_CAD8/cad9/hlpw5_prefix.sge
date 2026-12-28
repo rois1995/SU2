@@ -10,7 +10,7 @@
 set -euo pipefail
 ulimit -c 0
 test "$NSLOTS" -eq 6
-for f in run.log initial.native_ref input.bin after1.bin HLPW5_TC1_Adapt.su2.native_ref; do
+for f in run.log initial.native_ref input.bin after1.bin before_focus.bin after_focus.bin prebl.bin prebl.csv HLPW5_TC1_Adapt.su2.native_ref; do
   test ! -e "$f" && test ! -L "$f" || exit 3
 done
 study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
@@ -24,14 +24,30 @@ hostname
 uptime
 free -h
 sha256sum --check inputs.sha256
+extra=()
+if [[ ${1:-} == --prebl ]]; then
+  export SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
+  extra=(-x SU2_NATIVE_PREBL_SAVE -x SU2_NATIVE_SAVE_PREBL_DIAG -x SU2_NATIVE_STOP_AFTER_PREBL_DIAG)
+fi
 set +e
-nice -n 19 timeout -k 15 5340 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc \
+nice -n 19 timeout -k 15 5340 mpirun -np "$NSLOTS" "${extra[@]}" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc \
     -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./prefix_cfd run.cfg >run.log 2>&1
 rc=$?
 set -e
 echo "PREFIX_SOLVER_RC=$rc"
 date
 test "$rc" -eq 1
+if [[ ${1:-} == --prebl ]]; then
+  grep -F 'Stopped after pre-BL diagnostic dump' run.log
+  grep -F 'PREBL_RESOURCE point=certificate' run.log
+  grep -F 'PREBL_HAUSDORFF_CERT verdict=' run.log
+  grep -F 'CAD4A_PREBL_SAVED ok=1' run.log
+  test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 3
+  ! grep -Eq '^Mesh replaced|^NATIVE3D_BL_COLUMN_DIST' run.log || exit 4
+  sha256sum --quiet -c inputs.sha256
+  nice -n19 sha256sum initial.native_ref input.bin before_focus.bin after_focus.bin prebl.bin prebl.csv run.log >outputs.sha256
+  exit
+fi
 grep -F 'Stopped at the recorded first CAD surface pass.' run.log
 test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 2
 test "$(grep -c '^NATIVE3D_LOCAL_CORE .* pass=1 ' run.log)" -eq "$NSLOTS"

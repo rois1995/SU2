@@ -1,5 +1,6 @@
 """Verify the saved pass boundary, including the complete metric and partition."""
 import hashlib
+import sys
 from pathlib import Path
 import struct
 import numpy as np
@@ -53,6 +54,21 @@ if __name__ == "__main__":
     assert __debug__
     before = verify(Path("input.bin"))
     assert before[:2] == (1224216, 77264)
+    if sys.argv[1:] == ["--prebl"]:
+        left, right = Path("before_focus.bin"), Path("after_focus.bin")
+        previous = verify(left)
+        assert previous[2] != before[2] and previous == verify(right)
+        _, a, x = sidecar(left)
+        _, b, y = sidecar(right)
+        assert np.array_equal(a,b)
+        for field in ("id", "v", "facets", "mask", "sensor"):
+            assert np.array_equal(x[field],y[field]), field
+        print("Only ownership may change at focus. Migrated", np.count_nonzero(x["owner"] != y["owner"]))
+        final = verify(Path("prebl.bin"))
+        with open("prebl.csv") as f:
+            assert sum(1 for _ in f)-1 == final[1]
+        sys.exit(0)
+    assert not sys.argv[1:]
     after = verify(Path("after1.bin"))
     assert after[2] != before[2]
     print("Both checkpoints readable and internally consistent. No acceptance or restart inferred.")
