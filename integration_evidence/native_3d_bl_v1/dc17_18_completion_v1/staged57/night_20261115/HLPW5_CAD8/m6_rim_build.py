@@ -6,7 +6,7 @@ import shlex
 import subprocess
 
 
-def patch_object(build, src, tmp):
+def patch_object(build, src, tmp, compare=False):
     unit = src/"CNativeLocalCore3DPatch.cpp"
     impl = src/"CNativeLocalCore3DCADPatch.inc"
     assert hashlib.sha256(unit.read_bytes()).hexdigest()=="1f6493d0f459a02442acda3f99ae56d16c3143f06345f0b458a51afa05a68f5f"
@@ -22,6 +22,8 @@ def patch_object(build, src, tmp):
     private = Path("../m6_rim.inc").read_text()
     assert body.count(site)==1 and private.count("// PRODUCTION TRANSACTION")==1
     fragment = private.replace("// PRODUCTION TRANSACTION",transaction)
+    if compare:
+        fragment = '  if (std::getenv("PRIVATE_RIM_INPUT"))\n'+fragment
     body = body.replace(site,fragment+"\n"+site)
     assert unit.read_text().count('#include "'+impl.name+'"')==1
     (tmp/impl.name).write_text(body)

@@ -1,4 +1,4 @@
-  // Three isolated inputs from the disk enumeration, applied only in this private executable.
+  // Isolated inputs from the disk enumeration, applied only in this private executable.
   {
     std::ifstream input("proposals.dat");
     input.exceptions(std::ios::badbit | std::ios::failbit);
@@ -17,13 +17,14 @@
     };
     size_t n, installed = 0;
     input >> n;
-    if (n != 3 || !index_) throw std::runtime_error("M6 rim inputs or contact index missing.");
+    if ((n != 3 && n != 2) || !index_) throw std::runtime_error("Rim inputs or contact index missing.");
     for (size_t ordinal=0; ordinal<n; ++ordinal) {
       int tag, fid;
       size_t old_count,new_count,remove_count,add_count;
       input >> tag >> fid >> old_count >> new_count >> remove_count >> add_count;
       if (old_count > SU2Native3D::MaximumCavityCells || new_count > SU2Native3D::MaximumReplacementCells ||
-          remove_count!=4 || add_count!=4) throw std::runtime_error("Unexpected disk dimensions.");
+          !remove_count || remove_count>old_count*4 || remove_count!=add_count)
+        throw std::runtime_error("Unexpected disk dimensions.");
       std::set<Tet> old;
       for (size_t j=0; j<old_count; ++j) {
         Tet ids{};
@@ -68,7 +69,7 @@
       }
       if (star.size()!=old_count || source.size()!=remove_count || new_keys.size()!=add_count)
         throw std::runtime_error("Wrong cavity or face count.");
-      std::cout << "M6_RIM tag=" << tag << " fid=" << fid << " cells=" << star.size()
+      std::cout << "CAD_RIM tag=" << tag << " fid=" << fid << " cells=" << star.size()
                 << " fresh=" << new_count << " supports=";
       for (int s : supports) std::cout << s << ',';
       if (supports != std::set<int>{fid}) {

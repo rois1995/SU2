@@ -1,0 +1,32 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_G5
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -l h_rt=04:12:00
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/mpi_tmp" OMPI_MCA_orte_tmpdir_base="$PWD/mpi_tmp"
+mkdir "$TMPDIR"
+date
+uptime
+free -h
+nice -n 19 sha256sum --check inputs.sha256
+rc=0
+export G5_MPI_LD="$LD_LIBRARY_PATH"
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export LD_LIBRARY_PATH="$py/lib:/home/aero/arausa/global/Libs/openssl/lib:${LD_LIBRARY_PATH:-}"
+nice -n 19 "$py/bin/python3.13" -B g5.py "$study/build/SU2_CFD/src/SU2_CFD" || rc=$?
+nice -n 19 sha256sum --check --quiet inputs.sha256
+date
+exit "$rc"

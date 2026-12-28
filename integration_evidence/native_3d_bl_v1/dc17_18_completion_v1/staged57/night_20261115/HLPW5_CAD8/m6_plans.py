@@ -1,20 +1,27 @@
-"""Materialize the three M6 candidates, including the neighbors that acquire a wall."""
+"""Materialize screened disks, including the neighbors that acquire a wall."""
 from pathlib import Path
+import sys
 import numpy as np
 from m6_region import boundary, key, signed, shape, triangulations, prebl_floor
 import rim_support as previous
 import rim_volume as volume
 
-queries, regions, physical = previous.setup("M6", "prebl.bin")
-with open("M6-support.in", "x") as stream:
+assert sys.argv[1:] in ([],["--aft"])
+aft = bool(sys.argv[1:])
+case = "HLPW5" if aft else "M6"
+queries, regions, physical = previous.setup(case, "prebl.bin")
+with open(case+"-support.in", "x") as stream:
     for i, row in enumerate(queries):
         print(i, *row, file=stream)
-with open("M6-support.out") as stream:
+with open(case+"-support.out") as stream:
     data = {int(i):(int(ok),float(dot),float(d)) for i,ok,dot,d in map(str.split,stream)}
-assert len(data)==len(queries)==42
+assert len(data)==len(queries)==(756 if aft else 42)
 cells, stars = previous.cells, previous.stars
 plans = {}
 for tag, fid, tol, group, loop, selected, old, fixed, base, asks in regions:
+    if aft and tag not in ("1067","306736"):
+        continue
+    choices = []
     for tris in triangulations(loop):
         if any(base[key(f)] > 1 for f in tris):
             continue
@@ -25,7 +32,6 @@ for tag, fid, tol, group, loop, selected, old, fixed, base, asks in regions:
         outcome = volume.check(tris, fixed, selected, old, stars, physical, cells, new)
         if outcome != "all_exposed" and not outcome.startswith("exposed="):
             continue
-        assert tag not in plans
         exposed = set(map(key,tris)) & fixed.keys()
         neighbors = set()
         for a,b,c in exposed:
@@ -33,7 +39,7 @@ for tag, fid, tol, group, loop, selected, old, fixed, base, asks in regions:
             neighbors.add(neighbor)
         retained = [tuple(map(int,cells["v"][i])) for i in sorted(neighbors)]
         initial, after = old+retained, new+retained
-        assert 0 < len(initial) <= 64 and 0 < len(after) <= 128 and exposed
+        assert 0 < len(initial) <= 64 and 0 < len(after) <= 128 and (aft or exposed)
         ids = sorted({v for cell in initial for v in cell})
         pos = np.searchsorted(volume.nodes["id"],ids)
         assert np.array_equal(volume.nodes["id"][pos],ids)
@@ -49,11 +55,17 @@ for tag, fid, tol, group, loop, selected, old, fixed, base, asks in regions:
         assert unchanged.isdisjoint(map(oriented,tris))
         assert unchanged | set(map(oriented,tris)) == set(map(oriented,after_skin))
         assert sum(map(signed,after)) == sum(signed(t+(min(ids),)) for t in after_skin)
-        print(tag, "target", fid, "exposed", len(exposed), "retained",len(retained),
-              "cells",len(initial),len(after),"min_ratio",min(map(shape,after)))
         # SU2's oriented wall winding is opposite the direction toward the incident apex.
-        plans[tag] = fid, initial, after, sorted(group), [f[::-1] for f in tris]
-assert set(plans) == {"8173", "11329", "12982"}
+        score = max(base[key(f)] for f in tris), previous.mesh.turn(tris,group)
+        choices.append((score,(fid,initial,after,sorted(group),[f[::-1] for f in tris]),len(exposed),len(retained)))
+    if choices:
+        score,plan,exposed,retained = min(choices)
+        assert len(choices) == ({"1067":16,"306736":2}[tag] if aft else 1)
+        print(tag, "target", fid, "exposed",exposed, "retained",retained,
+              "cells", len(plan[1]), len(plan[2]), "min_ratio",min(map(shape,plan[2])),
+              "choices",len(choices),"ratio",score[0],"turn",score[1])
+        plans[tag] = plan
+assert set(plans) == ({"1067","306736"} if aft else {"8173","11329","12982"})
 with Path("proposals.dat").open("x") as stream:
     print(len(plans),file=stream)
     for tag,(fid,initial,after,remove,faces) in sorted(plans.items()):

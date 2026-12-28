@@ -12,6 +12,20 @@ from m6_region import groups, key, ring, boundary, turn, signed, triangulations
 import rim_volume as volume
 
 
+def feasible(loop, scores):
+    @lru_cache(None)
+    def visit(i,j):
+        if j == i+1:
+            return [()]
+        out = []
+        for k in range(i+1,j):
+            t = (loop[i],loop[k],loop[j])
+            if scores[key(t)] <= 1:
+                out.extend(a+b+(t,) for a in visit(i,k) for b in visit(k,j))
+        return out
+    return visit(0,len(loop)-1)
+
+
 def count(loop, values):
     @lru_cache(None)
     def paths(i, j):

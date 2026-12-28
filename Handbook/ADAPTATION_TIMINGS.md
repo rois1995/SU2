@@ -1,5 +1,19 @@
 # Adaptation timings and computational work
 
+## Private patch replay on CFDHub, 28 December 2026
+
+Six ranks restore the pre-BL M6 state. One owner runs the patch trials on the complete volume. Native maximum rank time includes the in-process observations. SGE wall includes setup and shutdown. Memory is the reported sum of the six rank peaks. See the [dossier](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) for scope and reproduction.
+
+| M6 job | Wall s | Max native s | Job peak bytes | Observation |
+|---|---:|---:|---:|---|
+| 688983 | 64 | 15.031 | 4443582464 | Exact split checks on 12 edges |
+| 688985 | 87 | 37.635 | 4718985216 | Selective pass left 18 forward and 208 reverse failures |
+| 688986 | 89 | 37.488 | 4713558016 | Direct pass left 20 and 219 |
+| 688989 | 85 | 37.859 | 4724121600 | Two pinched shells and one mixed support excluded |
+| 688991 | 83 | 37.137 | 4741201920 | Two transactions passed locally, leaving 10 and 94 |
+
+HLPW5 [single-process replay](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/trial/run.log) took 20.70 s and 558420 KiB peak for both branches combined. Neither branch closed the local 0.54925 in defect. The [full incidence test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/independent/all.log) took 4.75 s and 380856 KiB peak. These measurements do not establish an integrated speedup.
+
 ## Shared-engine checks at 26f83e688e, 28 December 2026
 
 Independent SGE jobs on CFDHub, with cases executed sequentially inside each job. Wall clocks include launcher and verification time. The test timings are separate from solver event budgets.

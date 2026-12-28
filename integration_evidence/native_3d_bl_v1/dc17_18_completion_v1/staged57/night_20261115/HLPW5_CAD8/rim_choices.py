@@ -1,24 +1,9 @@
 """Classify exclusions from the same measurements. No additional CAD query or mesh change."""
 from collections import Counter
-from functools import lru_cache
 import sys
 import rim_support as test
 from m6_region import key, turn
 from rim_volume import check
-
-
-def feasible(loop, scores):
-    @lru_cache(None)
-    def visit(i,j):
-        if j == i+1:
-            return [()]
-        out = []
-        for k in range(i+1,j):
-            t = (loop[i],loop[k],loop[j])
-            if scores[key(t)] <= 1:
-                out.extend(a+b+(t,) for a in visit(i,k) for b in visit(k,j))
-        return out
-    return visit(0,len(loop)-1)
 
 
 name, checkpoint = sys.argv[1:]
@@ -46,7 +31,7 @@ for tag,fid,tol,g,loop,selected,old,fixed,base,asks in regions:
         if n == 0:
             continue
         assert n <= 80
-        options = feasible(loop, oriented)
+        options = test.feasible(loop, oriented)
         assert len(options) == n
         for plan in options:
             out = check(plan,fixed,selected,old,test.stars,physical,test.cells)
