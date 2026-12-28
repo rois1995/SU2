@@ -1978,6 +1978,59 @@ TEST_CASE("P1.1: ProjectLocal L1 cache respects max_dist and UV seed in both que
   CHECK(diff_uv.distance <= eps + 1e-5);
 }
 
+TEST_CASE("The radius selects the same two STEP faces in either cache order", "[NativeCADBackend3D][P1][CADRadius]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step || !*step) {
+    WARN("Set SU2_NATIVE_CAD3B_TEST_STEP to a STEP with two adjacent smooth faces.");
+    return;
+  }
+  const auto forward = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  const auto reverse = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(forward);
+  REQUIRE(reverse);
+  for (int e = 0; e < int(forward->NumEdges()); ++e) {
+    const auto [f, g] = forward->EdgeFaces(e);
+    if (f < 0 || g < 0 || f == g || !forward->FacesSmoothAdjacent(f, g)) continue;
+    const auto [lo, hi] = forward->EdgeParamBounds(e);
+    Point p{}, tangent{};
+    if (!forward->EvaluateEdge(e, .5 * (lo + hi), p, tangent)) continue;
+    const auto a = forward->ProjectOnSpecificFace(p, f);
+    const auto b = forward->ProjectOnSpecificFace(p, g);
+    if (!a.valid || !b.valid) continue;
+    // Offset from the seam so both trimmed projections exist at different distances.
+    for (double d : {-.01, .01, -.1, .1, -1., 1.}) {
+      const Point q{p.x + d * (.35 * a.normal.x + .65 * b.normal.x),
+                    p.y + d * (.35 * a.normal.y + .65 * b.normal.y),
+                    p.z + d * (.35 * a.normal.z + .65 * b.normal.z)};
+      auto near = forward->ProjectOnSpecificFace(q, g);
+      auto far = forward->ProjectOnSpecificFace(q, f);
+      if (near.distance > far.distance) std::swap(near, far);
+      if (!near.valid || !near.in_trim || !far.valid || !far.in_trim || far.distance <= near.distance + 1e-9) continue;
+      const double small = .5 * (near.distance + far.distance), large = 1.01 * far.distance;
+      const SU2NativeCAD::CADEntityAssociation seed{2, far.face_id, far.u, far.v, 0., true};
+      const auto narrow = forward->ProjectLocal(q, seed, small);
+      const auto wide = reverse->ProjectLocal(q, seed, large);
+      if (!narrow.valid || !wide.valid || narrow.face_id == wide.face_id) continue;
+      CAPTURE(e, small, large);
+      auto check = [](const auto& cold, const auto& warm) {
+        REQUIRE(warm.valid);
+        REQUIRE(warm.in_trim);
+        CHECK(warm.face_id == cold.face_id);
+        CHECK(warm.distance == cold.distance);
+        CHECK(warm.u == cold.u);
+        CHECK(warm.v == cold.v);
+      };
+      check(wide, forward->ProjectLocal(q, seed, large));
+      check(narrow, reverse->ProjectLocal(q, seed, small));
+      const auto hits = forward->CacheStats().first;
+      check(wide, forward->ProjectLocal(q, seed, large));
+      CHECK(forward->CacheStats().first == hits + 1);
+      return;
+    }
+  }
+  FAIL("The STEP fixture must exercise two successful radii with distinct supporting faces.");
+}
+
 TEST_CASE("CAD-7E: ProjectToFace and CertifyHausdorff are invariant to hint_face and triangle order",
           "[NativeCADBackend3D][CAD7E]") {
   const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");

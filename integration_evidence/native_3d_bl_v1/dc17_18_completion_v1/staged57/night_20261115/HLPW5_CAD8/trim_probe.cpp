@@ -42,7 +42,19 @@ bool Check(const std::string& path, bool extension) {
             << " checked=" << r.cad_ref_samples_checked << " fail=" << r.cad_exceeding_tol
             << " depth_exhausted=" << r.depth_exhausted_cells << " max=" << r.cad_to_mesh_max
             << " passed=" << r.within_tolerance << std::endl;
-  return extension ? (r.verdict == CADHausdorffCertificate::Verdict::Violated) : r.within_tolerance;
+  if (!extension) return r.within_tolerance;
+  if (r.verdict != CADHausdorffCertificate::Verdict::Violated || r.cad_to_mesh_sampled_max < 31.0) return false;
+  // The same domain with the strip restored must never count exterior centers as violations.
+  Point a{32,.07,0}, b{64,.07,0}, c{64,.08,0}, d{32,.08,0};
+  mesh.push_back({a,b,c});
+  mesh.push_back({a,c,d});
+  const auto full = cad->CertifyHausdorff(mesh, {}, .05);
+  std::cout << "trimmed restored fail=" << full.cad_exceeding_tol << " depth_exhausted="
+            << full.depth_exhausted_cells << " max=" << full.cad_to_mesh_sampled_max
+            << " passed=" << full.within_tolerance << std::endl;
+  return full.cad_exceeding_tol == 0 && full.mesh_exceeding_tol == 0 &&
+         full.cad_to_mesh_sampled_max < 1e-8 && full.occt_exceptions == 0 &&
+         (full.within_tolerance || full.depth_exhausted_cells > 0);
 }
 
 int main(int argc, char** argv) {

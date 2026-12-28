@@ -37,6 +37,8 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Bnd_Box2d.hxx>
+#include <Geom2d_Curve.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
@@ -49,6 +51,7 @@
 #include <TopAbs_Orientation.hxx>
 #include <TopAbs_State.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListIteratorOfListOfShape.hxx>
@@ -1484,8 +1487,7 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     if (do_t) acc += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   };
   // L1 direct-mapped cache for ref_normal == nullptr queries (Samples / EntityFaceError / repeated edge midpoints).
-  // P1.1: Key includes (CanonicalPointKey(query), hint.dim, hint.entity_id, hint.u, hint.v, allow_smooth),
-  // and cached failures are only reused when max_dist <= cached.max_dist (never leaks narrow-radius failure to wider queries).
+  // The radius can change the winning face even when both projections succeed.
   const bool use_cache = !need_n;
   std::array<uint64_t, 3> pkey{};
   uint64_t chash = 14695981039346656037ULL;
@@ -1513,20 +1515,15 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     mix(uint64_t(uint32_t(hint.entity_id)));
     mix(hu_bits);
     mix(hv_bits);
+    mix(double_bits(max_dist));
     mix(uint64_t(cflags));
     cslot = size_t(chash & (Impl::kProjCacheSize - 1));
     const auto& ent = impl_->proj_cache[cslot];
     if (ent.occupied && ent.hash == chash && ent.pkey == pkey && ent.hint_dim == int(hint.dim) &&
         ent.hint_id == hint.entity_id && ent.hint_u_bits == hu_bits && ent.hint_v_bits == hv_bits &&
-        ent.flags == cflags) {
-      if (ent.result.valid && ent.result.distance <= max_dist) {
-        ++impl_->cache_hits;
-        return ent.result;
-      }
-      if (!ent.result.valid && max_dist <= ent.max_dist) {
-        ++impl_->cache_hits;
-        return ent.result;
-      }
+        ent.max_dist == max_dist && ent.flags == cflags) {
+      ++impl_->cache_hits;
+      return ent.result;
     }
     ++impl_->cache_misses;
   }
@@ -3022,6 +3019,34 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       const auto it = face_tolerances->find(int(fi));
       if (it != face_tolerances->end() && it->second > 0.0) face_tol = it->second;
     }
+    // A thin trimmed region can miss every grid point. Visit both sides of periodic seams.
+    std::vector<Bnd_Box2d> trim_boxes;
+    try {
+      for (TopExp_Explorer it(rec.face, TopAbs_EDGE); it.More(); it.Next()) {
+        const auto& edge = TopoDS::Edge(it.Current());
+        Bnd_Box2d box;
+        BRepTools::AddUVBounds(rec.face, edge, box);
+        double lo = 0.0, hi = 0.0;
+        const auto curve = BRep_Tool::CurveOnSurface(edge, rec.face, lo, hi);
+        if (box.IsVoid() || curve.IsNull() || !std::isfinite(lo) || !std::isfinite(hi)) {
+          ++loc_occt_exc;
+          continue;
+        }
+        trim_boxes.push_back(box);
+        for (double t : {lo, .5 * (lo + hi), hi}) {
+          const gp_Pnt2d uv = curve->Value(t);
+          const auto st = rec.fclass->Perform(uv);
+          if (st != TopAbs_IN && st != TopAbs_ON) {
+            ++loc_occt_exc;
+            continue;
+          }
+          const gp_Pnt p = rec.surface->Value(uv.X(), uv.Y());
+          record_s2m_sample({p.X(), p.Y(), p.Z()}, face_tol, int(fi));
+        }
+      }
+    } catch (const Standard_Failure&) {
+      ++loc_occt_exc;
+    }
     const double du0 = (rec.umax - rec.umin) / double(kBaseGridN);
     const double dv0 = (rec.vmax - rec.vmin) / double(kBaseGridN);
     const double eps_u = 1e-12 * std::max(1.0, std::abs(rec.umax - rec.umin));
@@ -3045,15 +3070,16 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         const TopAbs_State st11 = rec.fclass->Perform(gp_Pnt2d(c.u0 + c.du, c.v0 + c.dv));
         const bool any_corner_in =
             (st00 != TopAbs_OUT) || (st10 != TopAbs_OUT) || (st01 != TopAbs_OUT) || (st11 != TopAbs_OUT);
-        if (center_st == TopAbs_OUT) {
-          if (c.depth < 2 && (any_corner_in || c.depth == 0)) {
-            const double hdu = 0.5 * c.du, hdv = 0.5 * c.dv;
-            stack.push_back({c.u0, c.v0, hdu, hdv, c.depth + 1});
-            stack.push_back({c.u0 + hdu, c.v0, hdu, hdv, c.depth + 1});
-            stack.push_back({c.u0, c.v0 + hdv, hdu, hdv, c.depth + 1});
-            stack.push_back({c.u0 + hdu, c.v0 + hdv, hdu, hdv, c.depth + 1});
-          }
+        if (center_st == TopAbs_UNKNOWN || st00 == TopAbs_UNKNOWN || st10 == TopAbs_UNKNOWN ||
+            st01 == TopAbs_UNKNOWN || st11 == TopAbs_UNKNOWN) {
+          ++loc_occt_exc;
           continue;
+        }
+        if (center_st == TopAbs_OUT && !any_corner_in) {
+          Bnd_Box2d cell;
+          cell.Update(c.u0, c.v0, c.u0 + c.du, c.v0 + c.dv);
+          if (std::all_of(trim_boxes.begin(), trim_boxes.end(), [&](const auto& b) { return b.IsOut(cell); }))
+            continue;
         }
         const gp_Pnt pm = rec.surface->Value(um, vm);
         const Point q{pm.X(), pm.Y(), pm.Z()};
@@ -3071,7 +3097,9 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         const double cell_rad = 0.5 * std::max(Norm(Sub(p11, p00)), Norm(Sub(p10, p01)));
 
         int tri_c = -1, tri00 = -1, tri10 = -1, tri01 = -1, tri11 = -1;
-        double d_center = record_s2m_sample(q, face_tol, int(fi), &tri_c);
+        // An exterior center may bound a whole cell but cannot witness a violation.
+        const double d_center = center_st == TopAbs_OUT ? dist_to_mesh(q, &tri_c)
+                                                       : record_s2m_sample(q, face_tol, int(fi), &tri_c);
         const bool on_bdy = (c.u0 <= rec.umin + eps_u) || (c.u0 + c.du >= rec.umax - eps_u) ||
                             (c.v0 <= rec.vmin + eps_v) || (c.v0 + c.dv >= rec.vmax - eps_v);
         bool any_corner_violated = false;
@@ -3093,7 +3121,7 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         eval_corner(st11, p11, tri11);
 
         // If a violation is already proven in this cell, no need to subdivide just to prove coverage.
-        if (d_center > face_tol || any_corner_violated) {
+        if ((center_st != TopAbs_OUT && d_center > face_tol) || any_corner_violated) {
           loc_ref_defl = std::max(loc_ref_defl, defl);
           continue;
         }

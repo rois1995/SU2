@@ -93,6 +93,7 @@ void CheckCache(const CADModel3D& forward, const CADModel3D& reverse) {
     }
   }
   std::cout << "cache both valid " << tested << " different " << differing << "\n";
+  if (tested != 223 || differing) throw std::runtime_error("CRMHL two-radius projection regression");
 }
 }  // namespace
 

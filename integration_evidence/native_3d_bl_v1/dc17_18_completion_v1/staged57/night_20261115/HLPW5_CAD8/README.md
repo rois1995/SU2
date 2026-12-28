@@ -106,3 +106,48 @@ Diagnostics below used the same release library on CFDHub, a single process per 
 - P1.1 failed for 217 of 223 selected two-valid-radius trials. First reproducer on edge 59 gives faces 7 and 6 cold, but 7 and 7 warm. This is an adversarial set near seams, not a population frequency.
 - [P0 trimmed face](trim-before.log). The square control passed. A single additional face extension 32 mm long by 0.01 mm wide also passed despite a verified interior CAD point (63, 0.075, 0) 31 mm beyond the mesh at tolerance 0.05 mm. The measurement returned zero with zero exhausted cells. Run `bash curve_probe.sh trim_probe` with the study root exported as STUDY, from a private test directory. Code 1 is the failed regression.
 - [P1.6](layer-before.log). A strip of 72 sheared prisms subdivided into 432 tets produced two valid control layers. Setting the thickness to one layer gave the expected physical stop. Limiting only the two upstream columns started a propagating inversion on layer 2. At retry 31 three bad cells remained, the algorithm killed 28 additional columns and returned success with one layer and 864 cells. Six assertions failed. This tests a real abort without lowering the retry limit.
+
+## Reading used before the P1 and trim corrections
+
+The source review above covers the projection callers, stitch, telemetry and inverse audit. Rechecked the direct-mapped entry and both hit branches, the two global abort sites and the pre-publication check in NativeRemeshRun.inc. The cache's stored max_dist is part of the actual query even on success. A physical column stop can produce a valid prefix. A global positivity retry failure must return before modifying the working mesh. Layer counts and the existing diagnostics stay available on failure. No new fields, tolerances, work limits, timer calls, file format or configuration changes are required.
+
+The comment describing inverse coverage includes trim edges, but the code drops OUT-center cells at depth two without testing their boundaries. Use the STEP pcurves on the face for the required trim witnesses, including both occurrences on periodic seams. Prune fully exterior cells only if their UV box is disjoint from every trim box. An exterior sample cannot prove a violation. Preserve the existing depth cap and report unknown classification as incomplete. This implements the coverage check requested in the review. The separate problem of a whole-domain bound on curved cells and forward triangle interiors remains open.
+
+The event-two comparison uses the original memory and disk paths. The current disk format writes no previous rank and the loader makes new boundary-weighted Morton cuts. Changes to their partition or format have no reviewed design in this order. The first different rank counts are diagnostic evidence only. No causal claim about every subsequent difference follows from them.
+
+## Isolated M6 event two, six ranks, 688951
+
+[Receipt](m6-replay.log) and [input and output hashes](m6-replay.sha256). The [test driver](replay_m6.py) starts at the saved metric boundary and skips the extra initial CFD iteration. It imports the six exported tensor entries and the wall Y+ values. All 7283 nonzero Y+ values were below 5 (maximum 2.914). The driver refuses values needing the Spalding inputs. [Launch](replay_m6.sh) from the parent directory retained the first adapted mesh, both sidecars and the restart. The 345071 owner coordinates and all six flow variables had exactly zero difference. Successful transfer and 500 further CFD iterations, with positive density and internal energy. The driver is for diagnosis only. A production restart with the complete original composed target still needs qualification.
+
+| Matched checks | Continuous, memory | Isolated test, disk |
+|---|---:|---:|
+| Initial boundary faces, sum | 19166 | 19166 |
+| First surface work input, rank 0 | 4204 | 3507 |
+| Before BL, faces / vertices / traces | 25826 / 12915 / 754 | 25828 / 12916 / 755 |
+| BL maximum layers, H9 failures / faces | 39, 0 / 19531 | 39, 0 / 19525 |
+| H8 splits | 32722 | 16581 |
+| Final points / cells | 431169 / 2479376 | 430239 / 2473202 |
+| Lowest signed volume | 1.5975e−15 | 1.1426e−15 |
+| CFD restart coordinate error | 0 | 0 |
+| Native seconds | 168.555 | 163.669 |
+| Minimum timer coverage | 99.808% | 99.842% |
+
+The projection summaries agree at printed precision. Assignment differs before the first surface pass. The partition change is explained by ReadBLFreeBase, which re-sorts by Morton code without the original owner. The two paths are also subject to timing and ordering effects. Neither this run nor a matching summary isolates their relative effects. Canonicalizing by exact physical coordinates yields 12449 common pre-BL boundary points, 466 memory-only and 467 disk-only. On common points all binding dimensions and support IDs agree. Two coordinates in parameter space differ by at most 2.23e−16. Mesh, native_ref, native_bl_base and final CFD restart all differ. **Identity remains open**. This comparison on NativeMapped cannot establish CAD model reattachment for HLPW5.
+
+The initial log parser counted a later input twice after two MPI outputs interleaved within one line. The final [check](m6_check.py) matches the header up to faces_in and requires the known 19166-face input. The first recheck imported the earlier script from the parent instead of the evidence folder. Fixed the Python path and verified all four output digests before comparison. Four duplicates in replay/ matched the parent byte for byte and were removed after exit. Size fell from 685440 to 494798 KiB. Retain the distinct outputs.
+
+## Corrections on the captured controls
+
+Use [p1.sh](p1.sh) inside the study verification folder with [source digests](p1-sources.sha256). [Binary hashes](p1-binaries.sha256). The new Catch2 cases exercise two different successful cache radii and distinguish retry exhaustion at layer two from a legitimate one-layer output. [Serial](p1-1.log) passed 477 assertions, [two ranks](p1-2.log) passed 261 each. The unchanged 32-attempt abort now rejects the transaction and leaves the input volume in place. The normal two-layer and one-layer thickness controls pass.
+
+Run `bash curve_probe.sh trim_probe` and `bash curve_probe.sh curve_probe` sequentially in the same folder. The [live CRMHL sweep](curve-after.log) gives zero cache-order differences in the same 223 dual-success probes (previously 217). This checks a selected set of seams. The [trim checks](trim-final.log) give the following three outcomes.
+
+| STEP case | Measured maximum (mm) | Exceedances | Unresolved cells | Verdict |
+|---|---:|---:|---:|---|
+| Fully covered square | 0 | 0 | 0 | Passed |
+| Uncovered thin extension | 32 | 7 | 1535 | Violated |
+| Extension restored | 0 | 0 | 1023 | Incomplete |
+
+The restored extension is a deliberate guard against reporting OUT points as violations. Its depth limit is still exhausted on the narrow boundary. No proof of the whole trimmed surface or guarantee on CAD curvature follows from these controls. The 688889 figures and M6 runs above predate this change. Their timing and verdicts are historical evidence.
+
+[Wider checks](p1-wider.log) with that same test executable passed 53 cases / 10204 assertions serial and 11 cases / 4375 assertions on each of two ranks. The serial selection included all 13 cavity test cases. The MPI selection exercised the world exchange and BL tests. These are focused regressions. The shared-engine matrix, G1–G5, complete STEP workflows and restart identity have not been accepted.

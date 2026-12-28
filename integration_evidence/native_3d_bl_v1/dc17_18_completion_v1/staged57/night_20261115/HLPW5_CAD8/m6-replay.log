@@ -1,0 +1,48 @@
+qname        aero-ags.q
+hostname     node-a-ag2.local
+jobnumber    688951
+start_time   Mon Dec 28 01:51:42 2026
+end_time     Mon Dec 28 02:07:55 2026
+slots        6
+failed       0
+exit_status  0
+ru_wallclock 973s
+maxvmem      13.263GB
+metric rows 345071 nonzero Y+ 7283 max Y+ 2.914009469356672
+Cycle 0 of 1: 345071 points, at most 20 iterations, CFL 1, V multigrid cycle, restart solution.
+REPLAY_INPUT rank=4 owned=52249 xyz=0 fields=0
+REPLAY_INPUT rank=3 owned=56109 xyz=0 fields=0
+REPLAY_INPUT rank=5 owned=57700 xyz=0 fields=0
+REPLAY_INPUT rank=1 owned=59157 xyz=0 fields=0
+REPLAY_INPUT rank=0 owned=59618 xyz=0 fields=0
+REPLAY_INPUT rank=2 owned=60238 xyz=0 fields=0
+NATIVE3D_LOCAL_BL param_refresh_ok missing=7443 hint_faces=16 seconds=9.08304
+NATIVE3D_LOCAL_BL stage=0 already_bl=1 strip_reextrude=1 base_source=disk h0_range=[1.37978e-06, 4.59901e-05] wing_faces_before=14329 wing_faces_after=19525 wing_pts_after=9881 proj_alpha=0.274304 proj_alpha_outer=0.274304 proj_p1=38745 proj_fb=0 proj_col=7127 layers=39 bl_tets=1668848 exact_bl_pts=290263 max_T=0.0102697 h8_splits=16581 h8_collapses=8828 h8_swaps=94 h8_moves=591 h9_passed=1 h9_faces=19525 h9_failed=0 h9_ratio=[0.914634, 1.07997] t_proj=9.56649 t_pre_bl=93.9984 t_extrude=16.3978 t_h8=9.90129 t_param=9.08304 seconds=155.266
+Mesh replaced in 84.3496 s (solution transfer 77.23 s).
+Cycle 1 of 1: 430239 points, at most 500 iterations, CFL 1, V multigrid cycle, transferred solution.
+------------------------- Exit Success (SU2_CFD) ------------------------
+cycle 1 CFD iterations 500
+sum of rank peaks at logged stage boundaries MiB 13565.65234375
+event 1 native seconds 163.669393297 native sum of peaks MiB 11076.69921875 coverage 0.998419166944802
+BL disk max layers 39 H9 faces 19525
+base 81426 nodes 457088 cells
+boundary 12916 faces 25828 mapped version 18 feature traces 755
+restart_flow_adap_00001.dat 430239 min density 0.43323769622004216 min internal energy density 90521.35134998483
+event 1 nodes 430239 cells 2473202 min volume 1.1426315901387375e-15 xyz error 0.0
+verified exact xyz and six solution fields on all owned input points
+memory first surface input by rank [4204, 3440, 2828, 4838, 2056, 1800] sum 19166
+memory BL projection / H8 {'proj_alpha': '0.274304', 'proj_alpha_outer': '0.274304', 'proj_p1': '38745', 'proj_fb': '0', 'proj_col': '7127', 'h8_splits': '32722', 'h8_collapses': '17310', 'h8_swaps': '230', 'h8_moves': '1284'}
+memory before BL faces=25826 points=12915 traces=754
+disk first surface input by rank [3507, 3006, 3103, 3193, 3087, 3270] sum 19166
+disk BL projection / H8 {'proj_alpha': '0.274304', 'proj_alpha_outer': '0.274304', 'proj_p1': '38745', 'proj_fb': '0', 'proj_col': '7127', 'h8_splits': '16581', 'h8_collapses': '8828', 'h8_swaps': '94', 'h8_moves': '591'}
+disk before BL faces=25828 points=12916 traces=755
+adapted_mesh_adap_00001.su2 equal bytes False
+adapted_mesh_adap_00001.su2.native_ref equal bytes False
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes False
+restart_flow_adap_00001.dat equal bytes False
+boundary 12915 faces 25826 mapped version 18 feature traces 754
+boundary 12916 faces 25828 mapped version 18 feature traces 755
+shared boundary xyz 12449 memory only 466 disk only 467
+on shared xyz, different dimension 0 different binding 2
+binding difference (0.925194386259897, -1.0566589803059301e-13, 0.04292402853018828) (1, 9655, 18, 0.5, 0.0) (1, 9655, 18, 0.5000000000000001, 0.0)
+binding difference (1.2721476645025664, -1.0467361245679231e-13, 0.0396289858323783) (2, 4532, 18, 0.19426594085846857, 0.37820213718571993) (2, 4532, 18, 0.19426594085846854, 0.37820213718572016)

@@ -1,6 +1,7 @@
-"""Verify the six-rank M6 run and, separately, CFD from the isolated final state."""
+"""Verify the six-rank M6 run, isolated final CFD, and isolated event two."""
 from pathlib import Path
 import csv
+import filecmp
 import re
 import sys
 
@@ -30,8 +31,8 @@ def check_history(cycles):
     assert vals.size and np.isfinite(vals).all()
     if cycles:
         group = vals[:, header.index("Adap_Cycle")].astype(int)
-        assert set(group) == {0, 1, 2}
-        for i in range(3):
+        assert set(group) == set(cycles)
+        for i in cycles:
             entries = vals[group == i, header.index("Inner_Iter")]
             assert entries[0] == 0 and np.all(np.diff(entries) == 1)
             print("cycle", i, "CFD iterations", len(entries))
@@ -52,16 +53,17 @@ def checkpoint(name, b):
     return points
 
 
-def continuous(text):
-    check_history(True)
-    assert text.count("transferred solution.") == text.count("Mesh replaced in ") == 2
-    assert text.count("Distributed conservative transfer on 6 rank(s)") == 2
-    assert text.count("States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0;") == 2
-    assert text.count("NATIVE3D_LOCAL_BL param_refresh_ok") == 2 and "param_refresh_warning" not in text
+def adaptation(text, replay):
+    count = 1 if replay else 2
+    check_history((1,) if replay else range(3))
+    assert text.count("transferred solution.") == text.count("Mesh replaced in ") == count
+    assert text.count("Distributed conservative transfer on 6 rank(s)") == count
+    assert text.count("States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0;") == count
+    assert text.count("NATIVE3D_LOCAL_BL param_refresh_ok") == count and "param_refresh_warning" not in text
     bl = rows(text, "NATIVE3D_LOCAL_BL stage=")
     remesh = rows(text, "NATIVE3D rank=")
     times = rows(text, "NATIVE3D_TIMER_SUMMARY root=remesh boundary=final ")
-    assert len(bl) == 2 and len(remesh) == len(times) == 12
+    assert len(bl) == count and len(remesh) == len(times) == 6 * count
     snapshots = remesh + rows(text, "NATIVE3D_STAGE ")
     observed = sum(max(int(t["process_peak_rss"]) for t in snapshots if t.get("rank") == str(i)
                        and "process_peak_rss" in t) for i in range(6))
@@ -79,7 +81,7 @@ def continuous(text):
         assert peak <= 19073 * 2**20 and wall <= 5400 and coverage >= .95
         assert all(t["fixedstorage"] == "4120" for t in timers)
         assert b["h9_passed"] == "1" and b["h9_failed"] == "0" and int(b["h9_faces"]) > 0
-        assert int(b["strip_reextrude"]) == event - 1 and int(b["layers"]) > 1
+        assert int(b["strip_reextrude"]) == int(replay or event == 2) and int(b["layers"]) > 1
         print("BL", b["base_source"], "max layers", b["layers"], "H9 faces", b["h9_faces"])
         mesh = Path(f"adapted_mesh_adap_{event:05}.su2")
         for suffix in (".native_ref", ".native_bl_base"):
@@ -99,6 +101,48 @@ def continuous(text):
         del grid, volumes
 
 
+def compare_event_two(text):
+    inputs = rows(text, "REPLAY_INPUT ")
+    assert sorted(int(r["rank"]) for r in inputs) == list(range(6))
+    assert sum(int(r["owned"]) for r in inputs) == 345071
+    assert all(float(r["xyz"]) == float(r["fields"]) == 0 for r in inputs)
+    print("verified exact xyz and six solution fields on all owned input points")
+    before = Path("../run.log").read_text().split("Cycle 1 of 2:")[1]
+    for log, source in ((before, "memory"), (text, "disk")):
+        b = rows(log, "NATIVE3D_LOCAL_BL stage=")[0]
+        assert b["base_source"] == source
+        initial = {}
+        # A long MPI line can contain the next rank's record before the newline.
+        pattern = r"NATIVE3D_LOCAL_SURFACE rank=(\d+) stage=0 pass=1 applicable=1 faces_in=(\d+)"
+        for rank, faces in re.findall(pattern, log):
+            initial.setdefault(int(rank), int(faces))
+        assert sum(initial.values()) == 19166
+        print(source, "first surface input by rank", [initial[i] for i in range(6)], "sum", sum(initial.values()))
+        print(source, "BL projection / H8", {k: v for k, v in b.items() if k.startswith(("proj_", "h8_"))})
+        row = rows(log, "NATIVE3D_LOCAL_SURFACE_STATE rank=")[-1]
+        print(source, "before BL", *(key+"="+row[key] for key in ("faces", "points", "traces")))
+    for name in ("adapted_mesh_adap_00001.su2", "adapted_mesh_adap_00001.su2.native_ref",
+                 "adapted_mesh_adap_00001.su2.native_bl_base", "restart_flow_adap_00001.dat"):
+        print(name, "equal bytes", filecmp.cmp(name, "../"+name.replace("00001", "00002"), shallow=False))
+    # Newly allocated IDs can differ with partition. Compare bindings by physical point.
+    def bindings(name):
+        path = Path(name + ".native_bl_base")
+        _, nodes, cells = sidecar(path)
+        points, _ = atlas(path, nodes, cells)
+        labels = {tuple(p["xyz"]): (p["dim"], p["feature"], p["version"], *p["uv"]) for p in points}
+        assert len(labels) == len(points)
+        return labels
+
+    memory = bindings("../adapted_mesh_adap_00002.su2")
+    disk = bindings("adapted_mesh_adap_00001.su2")
+    same = memory.keys() & disk.keys()
+    print("shared boundary xyz", len(same), "memory only", len(memory)-len(same), "disk only", len(disk)-len(same))
+    print("on shared xyz, different dimension", sum(memory[p][0] != disk[p][0] for p in same),
+          "different binding", sum(memory[p] != disk[p] for p in same))
+    for p in sorted(p for p in same if memory[p] != disk[p])[:5]:
+        print("binding difference", p, memory[p], disk[p])
+
+
 def isolated():
     check_history(False)
     before = state(Path("restart.dat"))
@@ -110,10 +154,13 @@ def isolated():
 
 
 if __name__ == "__main__":
-    assert __debug__ and sys.argv[1:] in (["continuous"], ["isolated"])
+    assert __debug__ and sys.argv[1:] in (["continuous"], ["isolated"], ["replay"])
     text = Path("run.log").read_text(errors="replace")
     assert "Exit Success (SU2_CFD)" in text
-    if sys.argv[1] == "continuous":
-        continuous(text)
-    else:
+    if sys.argv[1] == "isolated":
         isolated()
+    else:
+        replay = sys.argv[1] == "replay"
+        adaptation(text, replay)
+        if replay:
+            compare_event_two(text)

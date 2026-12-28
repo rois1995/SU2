@@ -2325,6 +2325,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           }
         }
         if (newly_stopped == 0) {
+          result.reason = "BL layer " + std::to_string(layer) + " retry failed to isolate invalid volume cells.";
           size_t killed = 0;
           // Fallback: stop all remaining active vertices for this layer cleanly so zero inversions occur.
           for (size_t v = 0; v < nv; ++v) {
@@ -2349,6 +2350,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
     }
     if (any_stopped) {
+      result.reason = "BL layer " + std::to_string(layer) + " exhausted the positivity retry budget.";
       size_t killed = 0;
       // Retry budget exhausted while bad_vol_global > 0: abort this layer cleanly so zero inversions are ever committed.
       for (size_t v = 0; v < nv; ++v) {
@@ -2485,7 +2487,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
   front.BuildIndex();
   res.outer_skin = std::move(front);
-  res.valid = (res.layers_built > 0);
+  res.valid = result.reason.empty() && res.layers_built > 0;
   // P1.6: Report per-column layer and thickness/T_loc distributions explicitly (distinguishing physical vs validity stops).
   if (world.rank == 0 && nv > 0) {
     std::vector<unsigned> lay_sorted(res.vertex_layers.begin(), res.vertex_layers.end());
@@ -2509,7 +2511,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
               << " stop_thickness=" << res.stopped_by_thickness << std::endl;
   }
   if (!res.valid) {
-    result.reason = "ExtrudeAndStitchBLMultiLayer built zero layers.";
+    if (result.reason.empty()) result.reason = "ExtrudeAndStitchBLMultiLayer built zero layers.";
+    res.reason = result.reason;
     return result;
   }
 
