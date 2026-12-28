@@ -3010,6 +3010,9 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
       if (seam && seam->is_cad) {
         if (!cad_split.point) throw std::invalid_argument("CAD curve seam split projection failed.");
         projected = *cad_split.point;
+      } else if (SU2NativeGeometry::IsCADBinding(find(key[0]).binding) ||
+                 SU2NativeGeometry::IsCADBinding(find(key[1]).binding)) {
+        throw std::invalid_argument("CAD feature cannot use a mapped split without a CAD interval.");
       } else if (!ProposeFeaturePoint(state.Geometry(), state.Mobility(), {*curve}, find(key[0]).node.p,
                                       find(key[1]).node.p, point, projected, budget, reason, seam ? &*seam : nullptr)) {
         throw std::invalid_argument(reason);

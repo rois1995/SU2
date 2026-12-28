@@ -2218,6 +2218,26 @@ TEST_CASE("CAD-7C: Persistent dim=1 CAD curve interval splits, SeamInterval doma
     REQUIRE(SU2NativeGeometry::SplitCADFeatureTrace(st->Geometry(), st->Mobility(), child_row.second, child_row.first,
                                                     Id(1000001), pm, out2, budget, reason));
     REQUIRE(out2.size() == 2);
+
+    // At level four the reduced denominator is 2^32. The next cut must still use that endpoint.
+    Edge edge = pe;
+    EdgeTrace retained = first_row.second;
+    double t = 1.;
+    for (Id mid = 1000002; mid < 1000007; ++mid) {
+      t *= 129. / 256.;
+      const Point p{p0.x + t * (p1.x - p0.x), p0.y + t * (p1.y - p0.y), p0.z + t * (p1.z - p0.z)};
+      REQUIRE(SplitCADFeatureTrace(st->Geometry(), st->Mobility(), retained, edge, mid, p, out, budget, reason));
+      edge = {pe[0], mid};
+      retained = out.at(edge);
+      const auto& last = retained.pieces.back();
+      ExactBary expected;
+      const auto target = st->Geometry().EdgePoint(pe, t);
+      REQUIRE(st->Geometry().BindingParameters(last.facet, target, expected, budget, reason));
+      std::vector<uint64_t> actual_key, expected_key;
+      REQUIRE(st->Geometry().ReferencePointKey(last.facet, last.last, actual_key, budget, reason));
+      REQUIRE(st->Geometry().ReferencePointKey(last.facet, expected, expected_key, budget, reason));
+      CHECK(actual_key == expected_key);
+    }
   }
 }
 
@@ -2416,6 +2436,32 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
   }
   BoundaryParameterState initial(geom, support.parameters, support.surface, 1, SIZE_MAX, 0, {}, policy, &budget);
   auto entity = initial.WithEntityGeometry(.005, budget);
+  SECTION("A new CAD seam cannot fall back to the mapped polyline before the incident faces are published") {
+    // Historical mapped references can use a single role for both markers.
+    MobilityPolicy uniform;
+    REQUIRE(geom->BuildMobilityPolicy(60, {{0, 2}, {1, 2}}, uniform, budget, reason));
+    BoundaryParameterState mapped(geom, support.parameters, support.surface, 1, SIZE_MAX, 0, {}, uniform, &budget);
+    auto attached = mapped.WithEntityGeometry(.005, budget)->WithCADAttachment(cad);
+    REQUIRE_FALSE(attached->FrozenSeamEdge({0, 1}));
+    SU2NativeLocal3D::StateSurfaceGeometry local(PlanarReference::WithParameters(ref, attached), budget);
+    auto place = local.Place({support.parameters.at(0).node, support.parameters.at(1).node},
+                             {support.surface.at(1), support.surface.at(8)}, 8);
+    REQUIRE(place.Accepted());
+    REQUIRE(IsCADBinding(place.point.binding));
+    const auto middle = place.point.node;
+    local.Accept(std::move(place));
+    REQUIRE(local.FindTrace({0, 8}));
+    CHECK_FALSE(local.Chord({support.parameters.at(0).node, middle}).has_value());
+    const Edge child{0, 8};
+    Patch pending;
+    pending.parameters.emplace(8, *local.Find(8));
+    pending.coverage.traces.emplace(child, *local.FindTrace(child));
+    auto private_view = PlanarReference::WithParameters(ref, attached)->PrivateParameters(pending, &budget);
+    const Point q{(a.x + middle.p.x) / 2, 0, (a.z + middle.p.z) / 2};
+    REQUIRE_THROWS_WITH(private_view->BindNewPoint({9, q}, {1}, &child),
+                        "CAD feature cannot use a mapped split without a CAD interval.");
+    CHECK_FALSE(private_view->Parameter(q));
+  }
   SECTION("A direct interior plane binding survives restart and another insertion") {
     const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
     const Point uv = AffineChart(plane).Coordinates(p);

@@ -1,0 +1,42 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ 06:04:52 up 241 days, 16:53, 21 users,  load average: 2.29, 2.29, 2.45
+              total        used        free      shared  buff/cache   available
+Mem:           376G        9.2G        113G        6.5G        253G        356G
+Swap:            0B          0B          0B
+06589e2e70b9b73a080b82689feb7a7c7c6524d55d28cfc52f9b87a3e826b9f5  m6-wall.sh
+82c57cc9398c46d0c238bcc1c33d3dd6c69d251c6e7e2674affbeecf22cba587  m6_wall.py
+ee7dc7687dd4062c69e1d9dbe8c82ae29a3dfaa012b8215e21daf1d34fb651fc  active/probe_main.inc
+f286dc507fe26058934990608a6729fbc8e7ed10a8afbe250dfd1c7d72e8291f  active/build_probe.py
+18e016a076b3325800384d341bd49aea995f84f100d15c16cbc6bb10900d6af5  stars.py
+d811b0a24011dbb20cec14a5453869d6f0904eb17a06c5a0640559d460818639  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_iges_4c4367acf2_r6_fresh_angleoff/prebl.bin
+407ba52c4e3d23761a760092662531a87b210020a74a04f235d85693176e1bb2  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_iges_4c4367acf2_r6_fresh_angleoff/AileM6_with_thick_TE.igs
+0ad87db9ad8d53bb0c063e26240c5df8f488dddf71d06616646c719fc833f463  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/Common/src/libSU2Common.a
+    auto cad = SU2NativeCAD::CADModel3D::Load(argv[1], "M");
+plane 3395 4.598850728431175e-12 far 2060 wing min y_max 0.00016808893079065865
+wall 15833 physical 21288 vertices 39945 tets 214692
+CAD source SHA256 5f1bd99aaab598b83b03fefdda163de38949e9a3feca750b86173a7a954cfc21
+3879c73d6c8541a1cbd4400791bf7ef5a808d0671a5dee814c4ac64e126bd079  probe
+53fc40ad3261bf5414718a74ba2034048914cedeb223369b418ce9eb8871c5fc  probe_main.inc
+979ad71a7ea7cade155ac2439ca8d2fb5fe597a43df6d0a0d7f77bdbb8ff5e33  wall.csv
+[32;1mTotal number of loaded entities 99.
+[0m
+[32;1mTotal number of loaded entities 99.
+[0m
+M2S_UNPROVEN 15814
+M2S_ONLY checked=15833 violations=18 max=0.00048524677305297715 failed_proj=0
+checkpoint 15833 wall triangles 39945 vertices 214692 tets
+MPI ownership unavailable in v1. All stars are global.
+all 18 {'chord': 18} by marker [(0, 18)]
+above 10x 0 {} by marker []
+Unique edges with a midpoint worst sample 12
+Counts by severity, apex count, nonpositive child [(('<=10', 1, False), 1), (('<=10', 1, True), 4), (('<=10', 2, False), 2), (('<=10', 2, True), 5)]
+e35377672af09ebd1e0d2fe2c47a58debbe20efc8debebe1c91f465a3da3da3a  witness.csv
+f2fc6f5a1402db4508a46ee33abf8cdaec08bde30d2412234a1509941a79454d  stars.csv
+plane 3395 4.598850728431175e-12 far 2060 wing min y_max 0.00016808893079065865
+wall 15833 physical 21288 vertices 39945 tets 214692
+worst 4303 23823 length 0.009170889790152762 limit10 0.00020020484777405796 distance 0.00048524677305297715
+midpoints within 10-degree allowance 0 of 12
+plane 3440 4.598850728431175e-12 far 2060 wing min y_max 0.00023472015006782443
+wall 13556 physical 19056 vertices 38915 tets 211560
+worst 16174 16296 length 0.07653277414044642 limit10 0.0016707465411880396 distance 0.0004427141594345404
+midpoints within 10-degree allowance 988 of 993

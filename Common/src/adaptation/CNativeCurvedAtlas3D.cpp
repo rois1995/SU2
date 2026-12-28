@@ -795,18 +795,10 @@ bool SplitCADFeatureTrace(const MappedFacetReference& geometry, const MobilityPo
     scope.Activate(true);
     Ops op(budget, [&] { return TraceBytes(parent_trace); });
 
-    auto ratio_to_double = [](const ExactRatio& r) -> double {
-      if (r.numerator.empty() || r.denominator.empty()) return 0.0;
-      long double num = 0.0L, den = 0.0L;
-      for (size_t i = r.numerator.size(); i-- > 0;) num = num * 18446744073709551616.0L + r.numerator[i];
-      for (size_t i = r.denominator.size(); i-- > 0;) den = den * 18446744073709551616.0L + r.denominator[i];
-      if (!(den > 0.0L)) return 0.0;
-      return double(r.negative ? -(num / den) : (num / den));
-    };
     auto eval_bary = [&](Id facet, const ExactBary& b) -> Point {
       const auto& f = geometry.Reference().Get(facet);
-      const double u = ratio_to_double(b.u);
-      const double v = ratio_to_double(b.v);
+      const double u = op.Round(b.u);
+      const double v = op.Round(b.v);
       const double w = 1.0 - u - v;
       return {w * f.v[0].p.x + u * f.v[1].p.x + v * f.v[2].p.x,
               w * f.v[0].p.y + u * f.v[1].p.y + v * f.v[2].p.y,

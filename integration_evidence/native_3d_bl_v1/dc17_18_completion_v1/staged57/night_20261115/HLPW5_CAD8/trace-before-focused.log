@@ -1,0 +1,16 @@
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2239: failed: actual_key == expected_key for: { 1, 0, 1, 0, 1, 2, 4153843215 (0xf7969e0f), 0, 16 }
+==
+{ 1, 0, 1, 0, 2, 2, 1363313281 (0x51428281), 8, 0, 256 (0x100) }
+Failed 1 test case, failed 1 assertion.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[41202,1],0]
+  Exit code:    1
+--------------------------------------------------------------------------

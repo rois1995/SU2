@@ -585,13 +585,6 @@ struct StateSurfaceGeometry::Impl {
           reason.clear();
           return true;
         }
-        // If this edge is a CAD frozen seam (split->is_cad) or has a CAD endpoint, do NOT silently fall back
-        // to the coarse initial mesh polyline!
-        if ((split && split->is_cad) || SU2NativeGeometry::IsCADBinding(At(edge[0]).binding) ||
-            SU2NativeGeometry::IsCADBinding(At(edge[1]).binding)) {
-          reason = "CAD B-Rep curve split projection failed or left prescribed interval/plane.";
-          return false;
-        }
       } else if (!split && parents && IsCADFacet((*parents)[0].facet) && IsCADFacet((*parents)[1].facet)) {
         // Non-seam feature trace running across the interior of a single smooth CAD face (e.g. sharp initial-mesh
         // dihedral on a curved WingTip): project directly onto the exact CAD face instead of the coarse polyline.
@@ -610,6 +603,12 @@ struct StateSurfaceGeometry::Impl {
             return true;
           }
         }
+      }
+      // The CAD trace cut is a surrogate and cannot represent a mapped midpoint's exact key.
+      if ((split && split->is_cad) || SU2NativeGeometry::IsCADBinding(At(edge[0]).binding) ||
+          SU2NativeGeometry::IsCADBinding(At(edge[1]).binding)) {
+        reason = "CAD feature has no admissible projection on its prescribed support.";
+        return false;
       }
     }
     bool accepted = false;
@@ -649,11 +648,8 @@ struct StateSurfaceGeometry::Impl {
     const std::vector<SurfaceFace> faces(children.begin(), children.end());
     std::map<SurfaceEdge, EdgeTrace> traces;
     bool accepted = false;
-    const bool any_cad = SU2NativeGeometry::IsCADBinding(middle.binding) ||
-                         SU2NativeGeometry::IsCADBinding(At(edge[0]).binding) ||
-                         SU2NativeGeometry::IsCADBinding(At(edge[1]).binding);
     try {
-      if (any_cad) {
+      if (SU2NativeGeometry::IsCADBinding(middle.binding)) {
         accepted = SU2NativeGeometry::SplitCADFeatureTrace(state.Geometry(), state.Mobility(), trace, edge, id,
                                                            middle.node.p, traces, budget, reason);
       } else {
