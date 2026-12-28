@@ -1,4 +1,4 @@
-"""Join M->S witnesses to the full SU2BLBAS v1 tetrahedral stars before rank redistribution.
+"""Join M->S witnesses to the full SU2BLBAS tetrahedral stars before rank redistribution.
 
 Read-only. Splitting a chord at its nearest trimmed witness tests the geometric
 obstruction only. This does not infer a production refusal or MPI ownership.
@@ -17,17 +17,20 @@ import numpy as np
 def sidecar(path):
     header = struct.Struct("<QIIQQQQ")
     with path.open('rb') as f:
-        magic, version, reserved, nw, nv, nc, length = header.unpack(f.read(header.size))
-    if (magic, version, reserved) != (0x535532424C424153, 1, 0):
+        magic, version, workers, nw, nv, nc, length = header.unpack(f.read(header.size))
+    if magic != 0x535532424C424153 or not ((version == 1 and workers == 0) or
+                                           (version == 2 and 0 < workers < 2**31)):
         raise ValueError("Invalid SU2BLBAS header")
     if path.stat().st_size != header.size + 80 * (nv + nc) + length:
         raise ValueError("Invalid sidecar length")
     vertex = np.dtype([('id','<u8'), ('xyz','<f8',3), ('metric','<f8',6)])
     tet = np.dtype([('id','<u8'), ('v','<u8',4), ('facets','<u8',4),
-                    ('mask','u1'), ('sensor','u1'), ('padding','u1',6)])
+                    ('mask','u1'), ('sensor','u1'), ('padding','u1',2), ('owner','<u4')])
     assert vertex.itemsize == tet.itemsize == 80
     nodes = np.memmap(path, mode='r', offset=header.size, shape=nv, dtype=vertex)
     cells = np.memmap(path, mode='r', offset=header.size+80*nv, shape=nc, dtype=tet)
+    if version == 2 and np.any(cells['owner'] >= workers):
+        raise ValueError("Invalid SU2BLBAS owner")
     return nw, nodes, cells
 
 

@@ -7,6 +7,8 @@
 #include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include <algorithm>
+#include <cerrno>
+#include <cstddef>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -3474,7 +3476,7 @@ uint64_t Morton3D(double x, double y, double z, const Point& lo, const Point& in
 }
 
 constexpr uint64_t kBLBaseMagic = 0x535532424C424153ULL;  // "SU2BLBAS"
-constexpr uint32_t kBLBaseVersion = 1;
+constexpr uint32_t kBLBaseVersion = 2;
 
 struct DiskBLVert {
   uint64_t id;
@@ -3488,8 +3490,11 @@ struct DiskBLCell {
   uint64_t facet[4];
   uint8_t phys_mask;
   uint8_t sensor_present;
-  uint8_t pad[6];
+  uint8_t pad[2];
+  uint32_t owner;  // Last four reserved bytes in v1.
 };
+static_assert(sizeof(DiskBLCell) == 80 && offsetof(DiskBLCell, owner) == 76 && sizeof(DiskBLVert) == 80,
+              "Changing the BL-free record layout requires a new reader.");
 
 }  // namespace
 
@@ -3522,7 +3527,8 @@ void ClearBLFreeBaseCache() {
   BLFreeBaseCacheMap().clear();
 }
 
-bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& base, std::string& reason) {
+static bool WritePartitionedBase(World& world, const std::string& path, const BLFreeBase& base, int workers,
+                                 int owner, std::string& reason) {
   std::unordered_map<Id, DiskBLVert> loc_vmap;
   loc_vmap.reserve(base.working.size());
   std::vector<DiskBLCell> loc_cells;
@@ -3530,6 +3536,7 @@ bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& ba
   for (const auto& [cid, row] : base.working) {
     DiskBLCell dc{};
     dc.cid = uint64_t(cid);
+    dc.owner = uint32_t(owner);
     dc.sensor_present = row.sensor_present ? 1 : 0;
     for (unsigned k = 0; k < 4; ++k) {
       const auto& nd = row.cell.v[k];
@@ -3599,7 +3606,7 @@ bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& ba
       }
       const uint64_t magic = kBLBaseMagic;
       const uint32_t version = kBLBaseVersion;
-      const uint32_t reserved = 0;
+      const uint32_t partition_size = uint32_t(workers);
       const uint64_t wall_faces = uint64_t(base.wall_faces);
       const uint64_t n_verts = uint64_t(all_verts.size());
       const uint64_t n_cells = uint64_t(all_cells.size());
@@ -3612,7 +3619,7 @@ bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& ba
       };
       wr(&magic, sizeof(magic));
       wr(&version, sizeof(version));
-      wr(&reserved, sizeof(reserved));
+      wr(&partition_size, sizeof(partition_size));
       wr(&wall_faces, sizeof(wall_faces));
       wr(&n_verts, sizeof(n_verts));
       wr(&n_cells, sizeof(n_cells));
@@ -3632,52 +3639,79 @@ bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& ba
   return ok != 0;
 }
 
+bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& base, std::string& reason) {
+  return WritePartitionedBase(world, path, base, world.size, world.rank, reason);
+}
+
 bool WriteCachedBLFreeBase(World& world, const SU2Native3D::PlanarReference& authority_owner,
                            const std::string& path, std::string& reason) {
   BLFreeBase local_base;
-  int has_local = 0;
+  // The driver writes on the parent communicator, which can include idle ranks.
+  int workers = 0, owner = -1;
   {
     std::lock_guard<std::mutex> lock(BLFreeBaseCacheMutex());
     const auto& cache = BLFreeBaseCacheMap();
     const auto it = cache.find(AuthorityKey(authority_owner));
     if (it != cache.end()) {
       local_base = it->second.base;
-      has_local = 1;
+      workers = it->second.world_size;
+      owner = it->second.world_rank;
     }
   }
-  const int any_cached = (world.size > 1)
-      ? CPassiveComm::Allreduce(has_local, CPassiveComm::Op::MAX, world.comm)
-      : has_local;
-  if (!any_cached) return true;  // Non-BL / Euler / FIRST_ROW: clean no-op.
-  return WriteBLFreeBase(world, path, local_base, reason);
+  if (world.size > 1) workers = CPassiveComm::Allreduce(workers, CPassiveComm::Op::MAX, world.comm);
+  if (!workers) return true;  // Non-BL / Euler / FIRST_ROW: clean no-op.
+  return WritePartitionedBase(world, path, local_base, workers, owner, reason);
 }
 
 bool ReadBLFreeBase(World& world, const std::string& path,
                     const std::shared_ptr<const SU2Native3D::PlanarReference>& current_reference,
                     size_t memory_ceiling, BLFreeBase& out, std::string& reason) {
+  reason.clear();
   std::vector<char> raw;
   uint64_t raw_size = 0;
   int found = 0;
   if (world.rank == 0) {
+    errno = 0;
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (in) {
-      const auto sz = in.tellg();
-      if (sz >= std::streampos(48)) {
-        raw.resize(size_t(sz));
-        in.seekg(0, std::ios::beg);
-        if (in.read(raw.data(), sz)) {
-          found = 1;
-          raw_size = uint64_t(raw.size());
+      const auto size = in.tellg();
+      found = -1;
+      if (size >= std::streampos(48) && uint64_t(size) <= memory_ceiling) {
+        try {
+          raw.resize(size_t(size));
+          in.seekg(0, std::ios::beg);
+          if (in.read(raw.data(), size)) {
+            found = 1;
+            raw_size = raw.size();
+          }
+        } catch (const std::bad_alloc&) {
+          found = -1;
         }
       }
+    } else if (errno != ENOENT) {
+      found = -1;
     }
   }
-  if (world.size > 1) {
 #ifdef HAVE_MPI
-    MPI_Bcast(&found, 1, MPI_INT, 0, world.comm);
-    if (!found) return false;
+  if (world.size > 1) MPI_Bcast(&found, 1, MPI_INT, 0, world.comm);
+#endif
+  if (found != 1) {
+    if (found < 0) reason = "Unreadable, truncated or over-budget BL-free base sidecar: " + path;
+    return false;
+  }
+#ifdef HAVE_MPI
+  if (world.size > 1) {
     MPI_Bcast(&raw_size, 1, MPI_UINT64_T, 0, world.comm);
-    if (world.rank != 0) raw.resize(size_t(raw_size));
+    int ready = raw_size <= memory_ceiling;
+    try {
+      if (ready && world.rank != 0) raw.resize(size_t(raw_size));
+    } catch (const std::bad_alloc&) {
+      ready = 0;
+    }
+    if (!CPassiveComm::Allreduce(ready, CPassiveComm::Op::MIN, world.comm)) {
+      reason = "Insufficient memory for BL-free base sidecar: " + path;
+      return false;
+    }
     // Broadcast in bounded 64 MiB chunks to stay MPI-int-safe.
     size_t off = 0;
     constexpr size_t kChunk = 64ULL * 1024ULL * 1024ULL;
@@ -3686,38 +3720,39 @@ bool ReadBLFreeBase(World& world, const std::string& path,
       MPI_Bcast(raw.data() + off, n, MPI_BYTE, 0, world.comm);
       off += size_t(n);
     }
-#endif
-  } else if (!found) {
-    return false;
   }
+#endif
 
   int ok = 1;
+  BLFreeBase restored;
   try {
     size_t pos = 0;
     auto rd = [&](void* dst, size_t n) {
-      if (pos + n > raw.size()) throw std::runtime_error("Truncated BL-free base sidecar: " + path);
+      if (n > raw.size() - pos) throw std::runtime_error("Truncated BL-free base sidecar: " + path);
       if (n > 0) std::memcpy(dst, raw.data() + pos, n);
       pos += n;
     };
     uint64_t magic = 0, wall_faces = 0, n_verts = 0, n_cells = 0, payload_bytes = 0;
-    uint32_t version = 0, reserved = 0;
+    uint32_t version = 0, partition_size = 0;
     rd(&magic, sizeof(magic));
     rd(&version, sizeof(version));
-    rd(&reserved, sizeof(reserved));
+    rd(&partition_size, sizeof(partition_size));
     rd(&wall_faces, sizeof(wall_faces));
     rd(&n_verts, sizeof(n_verts));
     rd(&n_cells, sizeof(n_cells));
     rd(&payload_bytes, sizeof(payload_bytes));
-    if (magic != kBLBaseMagic || version != kBLBaseVersion) {
+    const bool legacy = version == 1 && partition_size == 0;
+    const bool partitioned = version == kBLBaseVersion && partition_size > 0 &&
+                             partition_size <= uint32_t(std::numeric_limits<int>::max());
+    if (magic != kBLBaseMagic || !(legacy || partitioned))
       throw std::runtime_error("Unsupported BL-free base sidecar header: " + path);
-    }
+    if (n_verts > (raw.size() - pos) / sizeof(DiskBLVert))
+      throw std::runtime_error("Invalid BL-free vertex count: " + path);
     std::vector<DiskBLVert> verts(static_cast<size_t>(n_verts));
-    std::vector<DiskBLCell> cells(static_cast<size_t>(n_cells));
-    std::vector<char> payload(static_cast<size_t>(payload_bytes));
     rd(verts.data(), verts.size() * sizeof(DiskBLVert));
-    rd(cells.data(), cells.size() * sizeof(DiskBLCell));
-    rd(payload.data(), payload.size());
-    if (pos != raw.size()) throw std::runtime_error("Trailing bytes in BL-free base sidecar: " + path);
+    if (n_cells > (raw.size() - pos) / sizeof(DiskBLCell) ||
+        payload_bytes != raw.size() - pos - n_cells * sizeof(DiskBLCell))
+      throw std::runtime_error("Invalid BL-free cell or payload length: " + path);
 
     std::unordered_map<Id, size_t> vid_to_idx;
     vid_to_idx.reserve(verts.size() * 2);
@@ -3728,43 +3763,8 @@ bool ReadBLFreeBase(World& world, const std::string& path,
       lo.y = std::min(lo.y, verts[i].p[1]); hi.y = std::max(hi.y, verts[i].p[1]);
       lo.z = std::min(lo.z, verts[i].p[2]); hi.z = std::max(hi.z, verts[i].p[2]);
     }
-    const Point inv_span{1.0 / std::max(hi.x - lo.x, 1e-12),
-                         1.0 / std::max(hi.y - lo.y, 1e-12),
-                         1.0 / std::max(hi.z - lo.z, 1e-12)};
-
-    // Rank-count-independent spatial Morton sort for balanced, geometrically compact subdomains!
-    std::vector<std::pair<uint64_t, size_t>> order;
-    order.reserve(cells.size());
-    for (size_t i = 0; i < cells.size(); ++i) {
-      double cx = 0.0, cy = 0.0, cz = 0.0;
-      for (int k = 0; k < 4; ++k) {
-        const auto& dv = verts[vid_to_idx.at(Id(cells[i].vid[k]))];
-        cx += dv.p[0]; cy += dv.p[1]; cz += dv.p[2];
-      }
-      order.emplace_back(Morton3D(0.25 * cx, 0.25 * cy, 0.25 * cz, lo, inv_span), i);
-    }
-    std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
-      return std::tie(a.first, cells[a.second].cid) < std::tie(b.first, cells[b.second].cid);
-    });
-
-    // Boundary-weighted prefix cut along Morton3D so every rank owns a balanced share of wall faces and BL columns!
-    std::vector<uint64_t> prefix(order.size() + 1, 0);
-    for (size_t o = 0; o < order.size(); ++o) {
-      const uint64_t w = (cells[order[o].second].phys_mask != 0) ? 40ull : 1ull;
-      prefix[o + 1] = prefix[o] + w;
-    }
-    const uint64_t total_w = prefix.back();
-    auto cut_idx = [&](int r) -> size_t {
-      if (r <= 0) return 0;
-      if (r >= world.size) return order.size();
-      const uint64_t target = (total_w * uint64_t(r)) / uint64_t(world.size);
-      return size_t(std::lower_bound(prefix.begin(), prefix.end(), target) - prefix.begin());
-    };
-    const size_t beg = cut_idx(world.rank);
-    const size_t end = cut_idx(world.rank + 1);
     Owned loaded;
-    for (size_t o = beg; o < end; ++o) {
-      const auto& dc = cells[order[o].second];
+    auto install = [&](const DiskBLCell& dc) {
       SU2Native3D::OwnedCell oc{};
       oc.cell.id = Id(dc.cid);
       oc.sensor_present = (dc.sensor_present != 0);
@@ -3777,9 +3777,66 @@ bool ReadBLFreeBase(World& world, const std::string& path,
           oc.physical[k].facet = Id(dc.facet[k]);
         }
       }
-      loaded.emplace(oc.cell.id, std::move(oc));
+      if (!loaded.emplace(oc.cell.id, std::move(oc)).second)
+        throw std::runtime_error("Duplicate BL-free cell ID: " + path);
+    };
+
+    uint64_t previous = 0;
+    auto read_cell = [&](DiskBLCell& dc, uint64_t index) {
+      rd(&dc, sizeof(dc));
+      if ((!legacy && dc.owner >= partition_size) || (index && dc.cid <= previous))
+        throw std::runtime_error("Invalid BL-free cell owner or ID order: " + path);
+      previous = dc.cid;
+    };
+    if (partition_size == uint32_t(world.size)) {
+      // Preserve the local stars used by the in-memory pass without copying or sorting the global cell table.
+      for (uint64_t i = 0; i < n_cells; ++i) {
+        DiskBLCell dc;
+        read_cell(dc, i);
+        if (dc.owner == uint32_t(world.rank)) install(dc);
+      }
+    } else {
+      std::vector<DiskBLCell> cells(static_cast<size_t>(n_cells));
+      for (size_t i = 0; i < cells.size(); ++i) read_cell(cells[i], i);
+      const Point inv_span{1.0 / std::max(hi.x - lo.x, 1e-12),
+                           1.0 / std::max(hi.y - lo.y, 1e-12),
+                           1.0 / std::max(hi.z - lo.z, 1e-12)};
+
+      // Version 1 and changed communicator sizes have no reusable assignment.
+      std::vector<std::pair<uint64_t, size_t>> order;
+      order.reserve(cells.size());
+      for (size_t i = 0; i < cells.size(); ++i) {
+        double cx = 0.0, cy = 0.0, cz = 0.0;
+        for (int k = 0; k < 4; ++k) {
+          const auto& dv = verts[vid_to_idx.at(Id(cells[i].vid[k]))];
+          cx += dv.p[0]; cy += dv.p[1]; cz += dv.p[2];
+        }
+        order.emplace_back(Morton3D(0.25 * cx, 0.25 * cy, 0.25 * cz, lo, inv_span), i);
+      }
+      std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
+        return std::tie(a.first, cells[a.second].cid) < std::tie(b.first, cells[b.second].cid);
+      });
+
+      // Keep the original boundary-weighted Morton cuts.
+      std::vector<uint64_t> prefix(order.size() + 1, 0);
+      for (size_t o = 0; o < order.size(); ++o) {
+        const uint64_t w = (cells[order[o].second].phys_mask != 0) ? 40ull : 1ull;
+        prefix[o + 1] = prefix[o] + w;
+      }
+      const uint64_t total_w = prefix.back();
+      auto cut_idx = [&](int r) -> size_t {
+        if (r <= 0) return 0;
+        if (r >= world.size) return order.size();
+        const uint64_t target = (total_w * uint64_t(r)) / uint64_t(world.size);
+        return size_t(std::lower_bound(prefix.begin(), prefix.end(), target) - prefix.begin());
+      };
+      const size_t beg = cut_idx(world.rank);
+      const size_t end = cut_idx(world.rank + 1);
+      for (size_t o = beg; o < end; ++o) install(cells[order[o].second]);
     }
 
+    std::vector<char> payload(static_cast<size_t>(payload_bytes));
+    rd(payload.data(), payload.size());
     std::shared_ptr<const SU2Native3D::PlanarReference> loaded_ref = current_reference;
     if (!payload.empty()) {
       if (!current_reference || !current_reference->Mapped() || !current_reference->Parameters()) {
@@ -3799,15 +3856,16 @@ bool ReadBLFreeBase(World& world, const std::string& path,
       }
     }
 
-    out.working = std::move(loaded);
-    out.reference = std::move(loaded_ref);
-    out.wall_faces = size_t(wall_faces);
+    restored.working = std::move(loaded);
+    restored.reference = std::move(loaded_ref);
+    restored.wall_faces = size_t(wall_faces);
   } catch (const std::exception& e) {
     ok = 0;
     reason = e.what();
   }
   if (world.size > 1) ok = CPassiveComm::Allreduce(ok, CPassiveComm::Op::MIN, world.comm);
   if (!ok && reason.empty()) reason = "Failed reading BL-free base sidecar on another rank.";
+  if (ok) out = std::move(restored);
   return ok != 0;
 }
 
@@ -5223,7 +5281,9 @@ BLStripResult StripBLFromVolume(World& world, Owned& working,
       ? CPassiveComm::Allreduce(uint64_t(snapped_ids.size()), CPassiveComm::Op::SUM, world.comm)
       : uint64_t(snapped_ids.size()));
 
-  if (glob_bad > 0 || staged.empty()) {
+  // Empty ranks must still participate in the projected-metric and directory collectives.
+  const int any_outer = world.reduce<int>(staged.empty() ? 0 : 1, CPassiveComm::Op::MAX);
+  if (glob_bad > 0 || !any_outer) {
     res.reason = (glob_bad > 0)
         ? ("StripBLFromVolume produced " + std::to_string(glob_bad) + " inverted outer cells (rolled back).")
         : "StripBLFromVolume removed all cells.";

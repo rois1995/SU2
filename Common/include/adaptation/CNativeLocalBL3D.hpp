@@ -307,8 +307,9 @@ bool LoadBLFreeBase(const SU2Native3D::PlanarReference& authority_owner, int wor
                     BLFreeBase& out);
 void ClearBLFreeBaseCache();
 
-/*! Persist/restore a rank-count-independent binary sidecar `<mesh_path>.native_bl_base` alongside `.native_ref`
- *  so isolated disk restarts can run full Strip & Re-extrude without an in-memory base. Collective on world. */
+/*! Persist/restore `<mesh_path>.native_bl_base` alongside `.native_ref`. Collective on world.
+ *  Version 2 restores cell owners on the same worker count. Other sizes and v1 use weighted Morton cuts.
+ *  A failed read leaves the output unchanged. An empty reason denotes an absent optional sidecar. */
 bool WriteBLFreeBase(World& world, const std::string& path, const BLFreeBase& base, std::string& reason);
 bool WriteCachedBLFreeBase(World& world, const SU2Native3D::PlanarReference& authority_owner,
                            const std::string& path, std::string& reason);

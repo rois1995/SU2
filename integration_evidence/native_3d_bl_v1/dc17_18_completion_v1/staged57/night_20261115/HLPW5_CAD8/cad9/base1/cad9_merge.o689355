@@ -1,0 +1,58 @@
+Mon Dec 28 18:15:16 CET 2026
+node-a-ag2
+ 18:15:16 up 34 days,  6:46,  0 users,  load average: 112.33, 106.11, 91.62
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       139Gi       600Gi        10Gi        16Gi       601Gi
+Swap:            0B          0B          0B
+ 18:15:16 up 34 days,  6:46,  0 users,  load average: 112.33, 106.11, 91.62
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       139Gi       599Gi        10Gi        16Gi       601Gi
+Swap:            0B          0B          0B
+BEGIN serial.log
+Passed all 14 test cases with 1013 assertions.
+ 18:15:18 up 34 days,  6:46,  0 users,  load average: 112.33, 106.11, 91.62
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       139Gi       599Gi        10Gi        16Gi       600Gi
+Swap:            0B          0B          0B
+BEGIN bl-1.log
+Passed 1 test case with 54 assertions.
+ 18:15:22 up 34 days,  6:46,  0 users,  load average: 112.47, 106.24, 91.74
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       140Gi       598Gi        10Gi        16Gi       600Gi
+Swap:            0B          0B          0B
+BEGIN bl-2.log
+Passed 1 test case with 50 assertions.
+Passed 1 test case with 54 assertions.
+ 18:15:34 up 34 days,  6:47,  0 users,  load average: 112.78, 106.51, 91.99
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       136Gi       602Gi        10Gi        16Gi       603Gi
+Swap:            0B          0B          0B
+BEGIN mpi-2.log
+Passed 1 test case with 170 assertions.
+Passed 1 test case with 62 assertions.
+ 18:15:36 up 34 days,  6:47,  0 users,  load average: 112.79, 106.62, 92.10
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       132Gi       606Gi        10Gi        16Gi       607Gi
+Swap:            0B          0B          0B
+BEGIN focus-2.log
+Passed both 2 test cases with 43788 assertions.
+Passed both 2 test cases with 43788 assertions.
+ 18:15:38 up 34 days,  6:47,  0 users,  load average: 112.79, 106.62, 92.10
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       133Gi       605Gi        10Gi        16Gi       607Gi
+Swap:            0B          0B          0B
+BEGIN bl-4.log
+NATIVE3D_BL_COLUMN_DIST nv=16 layers_min/p10/p50/p90/max=5/5/5/5/5 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=16
+NATIVE3D_BL_COLUMN_DIST nv=36 layers_min/p10/p50/p90/max=5/5/5/5/5 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=36
+../src/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1269: failed: stripped.valid for: false
+Failed 1 test case, failed 1 assertion.
+
+mpirun: Forwarding signal 18 to job
+../src/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1043: failed: fatal error condition with message: 'SIGTERM - Termination request signal'; expression was: {Unknown expression after the reported line}
+Failed 1 test case, failed 1 assertion.
+
+../src/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1043: failed: fatal error condition with message: 'SIGTERM - Termination request signal'; expression was: {Unknown expression after the reported line}
+Failed 1 test case, failed 1 assertion.
+
+../src/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1043: failed: fatal error condition with message: 'SIGTERM - Termination request signal'; expression was: {Unknown expression after the reported line}
+Failed 1 test case, failed 1 assertion.

@@ -1556,8 +1556,12 @@ struct RemeshRun {
             if (workers.rank == 0)
               std::cout << "CAD4A_PREBL_LOADED path=" << prebl_load
                         << " wall_faces=" << ckpt.wall_faces << std::endl;
-          } else if (workers.rank == 0) {
-            std::cout << "CAD4A_PREBL_LOAD_FAILED path=" << prebl_load << " reason=" << ckpt_reason << std::endl;
+          } else {
+            trial.detail = ckpt_reason.empty() ? std::string("Missing requested pre-BL checkpoint: ") + prebl_load
+                                              : ckpt_reason;
+            if (workers.rank == 0)
+              std::cout << "CAD4A_PREBL_LOAD_FAILED path=" << prebl_load << " reason=" << trial.detail << std::endl;
+            return false;
           }
         }
         if (!loaded_prebl) {
@@ -1625,6 +1629,9 @@ struct RemeshRun {
                                trial.kernel.memory_ceiling, base, disk_reason)) {
           have_base = true;
           base_source = "disk";
+        } else if (!disk_reason.empty()) {
+          trial.detail = disk_reason;
+          return false;
         }
       }
 

@@ -1108,6 +1108,53 @@ TEST_CASE("BL-6 Option 1 Strip & Re-extrude: Event 1 -> RANS metric change -> Ev
   REQUIRE(ReadBLFreeBase(world, sidecar, ref_e1, 512ULL * 1024ULL * 1024ULL, reloaded, io_reason));
   REQUIRE(reloaded.Valid());
   {
+    const auto same_partition = [](const Owned& a, const Owned& b) {
+      return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const auto& x, const auto& y) {
+               return x.first == y.first;
+             });
+    };
+    CHECK(same_partition(snap.working, reloaded.working));
+    constexpr size_t ceiling = 512ULL * 1024 * 1024;
+    BLFreeBase legacy, changed;
+    // Both formats have a 48-byte header and 80-byte records. Only the reader root opens the file.
+    auto header = [&](uint32_t version, uint32_t ranks) {
+      if (world.rank != 0) return;
+      std::fstream f(sidecar, std::ios::in | std::ios::out | std::ios::binary);
+      f.seekp(8);
+      f.write(reinterpret_cast<const char*>(&version), sizeof(version));
+      f.write(reinterpret_cast<const char*>(&ranks), sizeof(ranks));
+      CHECK(f.good());
+    };
+    header(1, 0);
+    REQUIRE(ReadBLFreeBase(world, sidecar, ref_e1, ceiling, legacy, io_reason));
+    header(2, uint32_t(world.size + 1));
+    REQUIRE(ReadBLFreeBase(world, sidecar, ref_e1, ceiling, changed, io_reason));
+    CHECK(same_partition(legacy.working, changed.working));
+    SU2Native3D::Directory dir(world);
+    REQUIRE(dir.Build(changed.working, io_reason));
+
+    header(2, uint32_t(world.size));
+    if (world.rank == 0) {
+      std::fstream f(sidecar, std::ios::in | std::ios::out | std::ios::binary);
+      uint64_t vertices = 0;
+      f.seekg(24);
+      f.read(reinterpret_cast<char*>(&vertices), sizeof(vertices));
+      const uint32_t invalid = uint32_t(world.size);
+      f.seekp(48 + vertices * 80 + 76);
+      f.write(reinterpret_cast<const char*>(&invalid), sizeof(invalid));
+      CHECK(f.good());
+    }
+    CHECK_FALSE(ReadBLFreeBase(world, sidecar, ref_e1, ceiling, changed, io_reason));
+    CHECK_FALSE(io_reason.empty());
+    CHECK(same_partition(legacy.working, changed.working));
+    REQUIRE(WriteCachedBLFreeBase(world, *ref_e1, sidecar, io_reason));
+    REQUIRE(ReadBLFreeBase(world, sidecar, ref_e1, ceiling, changed, io_reason));
+    CHECK(same_partition(snap.working, changed.working));
+    CHECK_FALSE(ReadBLFreeBase(world, sidecar, ref_e1, 47, changed, io_reason));
+    CHECK_FALSE(io_reason.empty());
+    CHECK(same_partition(snap.working, changed.working));
+  }
+  {
     SU2Native3D::Directory dir_reload(world);
     std::string reason;
     REQUIRE(dir_reload.Build(reloaded.working, reason));

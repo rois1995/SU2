@@ -25,7 +25,7 @@ cd "$STUDY/build"
 sha256sum --quiet -c "$work"/pins.sha256
 if [[ ${1:-} == build ]]; then
 objects=(UnitTests/test_driver.p/test_driver.cpp.o)
-for suite in CADPatch3D LocalCore3DShift GeometryBackend3D; do
+for suite in CADPatch3D LocalCore3DShift GeometryBackend3D LocalBL3D; do
   objects+=("UnitTests/test_driver.p/Common_adaptation_CNative${suite}_tests.cpp.o")
 done
 /usr/bin/time -v nice -n 19 ../src/ninja -j4 SU2_CFD/src/SU2_CFD "${objects[@]}" Common/src/libSU2AccurateSum.a > "$work"/build.log 2>&1 || { tail -32 "$work"/build.log; exit 1; }
@@ -53,7 +53,9 @@ test_group() {
   grep -Ei 'passed|all tests|failed' "$log" |tail -6
 }
 test_group 1 '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' serial.log
+test_group 1 'BL-6 Option 1*' bl-1.log
 for n in 2 4; do
+  test_group "$n" 'BL-6 Option 1*' "bl-$n.log"
   test_group "$n" '[CAD9OwnerMPI]' "mpi-$n.log"
   test_group "$n" '[NativeLocalFocusShift]' "focus-$n.log"
 done

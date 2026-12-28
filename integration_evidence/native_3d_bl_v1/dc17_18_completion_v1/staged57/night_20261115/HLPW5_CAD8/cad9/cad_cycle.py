@@ -4,7 +4,7 @@ import re
 import sys
 
 import numpy as np
-from m6_check import adaptation, capcheck, check_history, checkpoint, rows, state
+from m6_check import adaptation, capcheck, check_history, checkpoint, compare_event_two, rows, state
 
 
 def geometry(log, expected):
@@ -64,3 +64,8 @@ if __name__ == "__main__":
         bl = geometry(log, 1 if replay else 2)
         assert [b["base_source"] for b in bl] == (["disk"] if replay else ["fresh", "memory"])
         adaptation(log, replay)
+        if replay:
+            points, _, _ = capcheck.read_restart(Path("restart.dat"))
+            parent = Path("../run.log").read_text().split("Cycle 1 of 2:")[0]
+            faces = int(rows(parent, "NATIVE3D_LOCAL_SURFACE_STATE rank=")[-1]["faces"])
+            assert compare_event_two(log, len(points), faces), "event-two files differ"

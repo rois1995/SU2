@@ -101,10 +101,10 @@ def adaptation(text, replay):
         del grid, volumes
 
 
-def compare_event_two(text):
+def compare_event_two(text, expected_points=345071, expected_faces=19166):
     inputs = rows(text, "REPLAY_INPUT ")
     assert sorted(int(r["rank"]) for r in inputs) == list(range(6))
-    assert sum(int(r["owned"]) for r in inputs) == 345071
+    assert sum(int(r["owned"]) for r in inputs) == expected_points
     assert all(float(r["xyz"]) == float(r["fields"]) == 0 for r in inputs)
     print("verified exact xyz and six solution fields on all owned input points")
     before = Path("../run.log").read_text().split("Cycle 1 of 2:")[1]
@@ -116,14 +116,17 @@ def compare_event_two(text):
         pattern = r"NATIVE3D_LOCAL_SURFACE rank=(\d+) stage=0 pass=1 applicable=1 faces_in=(\d+)"
         for rank, faces in re.findall(pattern, log):
             initial.setdefault(int(rank), int(faces))
-        assert sum(initial.values()) == 19166
+        assert sum(initial.values()) == expected_faces
         print(source, "first surface input by rank", [initial[i] for i in range(6)], "sum", sum(initial.values()))
         print(source, "BL projection / H8", {k: v for k, v in b.items() if k.startswith(("proj_", "h8_"))})
         row = rows(log, "NATIVE3D_LOCAL_SURFACE_STATE rank=")[-1]
         print(source, "before BL", *(key+"="+row[key] for key in ("faces", "points", "traces")))
+    same_files = True
     for name in ("adapted_mesh_adap_00001.su2", "adapted_mesh_adap_00001.su2.native_ref",
                  "adapted_mesh_adap_00001.su2.native_bl_base", "restart_flow_adap_00001.dat"):
-        print(name, "equal bytes", filecmp.cmp(name, "../"+name.replace("00001", "00002"), shallow=False))
+        equal = filecmp.cmp(name, "../"+name.replace("00001", "00002"), shallow=False)
+        print(name, "equal bytes", equal)
+        same_files &= equal
     # Newly allocated IDs can differ with partition. Compare bindings by physical point.
     def bindings(name):
         path = Path(name + ".native_bl_base")
@@ -141,6 +144,7 @@ def compare_event_two(text):
           "different binding", sum(memory[p] != disk[p] for p in same))
     for p in sorted(p for p in same if memory[p] != disk[p])[:5]:
         print("binding difference", p, memory[p], disk[p])
+    return same_files
 
 
 def isolated():
