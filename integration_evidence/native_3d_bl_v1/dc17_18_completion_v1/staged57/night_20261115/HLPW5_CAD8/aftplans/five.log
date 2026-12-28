@@ -1,0 +1,46 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+plan 142130 6 15 25 10
+plan 306766 7 30 44 14
+plan 1067 7 11 11 11
+plan 306736 7 8 8 8
+plan 210093 6 15 27 10
+captured grouped [((0, 'chord'), 149), ((0, 'interior'), 8), ((0, 'vertex'), 65), ((1, 'chord'), 27), ((2, 'chord'), 61), ((5, 'chord'), 94), ((5, 'interior'), 1)]
+captured over10 Counter({5: 18, 0: 15})
+captured marker 0 n 222 peak 1.1897954012038439 at 1067 2203.3810599840899 57.409993312633574 308.03667467284254
+captured marker 1 n 27 peak 0.093858578304348642 at 289426 1018.1663597512375 154.99381075556789 177.7045327797598
+captured marker 2 n 61 peak 0.12274671047172354 at 13260 1177.5979768080392 363.85379532843177 199.9619906296326
+captured marker 5 n 95 peak 0.29084117817998573 at 290865 1883.0708181437092 1156.2366202071257 270.43046568413342
+unmodified grouped [((0, 'chord'), 96), ((0, 'interior'), 8), ((0, 'vertex'), 65), ((1, 'chord'), 27), ((2, 'chord'), 61), ((5, 'chord'), 94), ((5, 'interior'), 1)]
+unmodified over10 Counter({5: 18})
+unmodified marker 0 n 169 peak 0.42504419421070455 at 1656 2318.3840891424675 54.422182768824527 251.23578879552886
+unmodified marker 1 n 27 peak 0.093858578304348642 at 289426 1018.1663597512375 154.99381075556789 177.7045327797598
+unmodified marker 2 n 61 peak 0.12274671047172354 at 13260 1177.5979768080392 363.85379532843177 199.9619906296326
+unmodified marker 5 n 95 peak 0.29084117817998573 at 290865 1883.0708181437092 1156.2366202071257 270.43046568413342
+unchanged 394141 replaced 53 oriented_boundary_ok
+all old 3020898 new total 3020934 removed 79 fresh 115 exterior candidates 2217
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+fresh=115 kept=2217 checked=261510 conflicts=0
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+	Command being timed: "timeout -k 15 360 taskset -c 1 bash aftplans/rim_five.sh"
+	User time (seconds): 14.12
+	System time (seconds): 1.20
+	Percent of CPU this job got: 77%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:19.85
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 421204
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 373
+	Minor (reclaiming a frame) page faults: 410988
+	Voluntary context switches: 71977
+	Involuntary context switches: 5683
+	Swaps: 0
+	File system inputs: 2292819
+	File system outputs: 178126
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

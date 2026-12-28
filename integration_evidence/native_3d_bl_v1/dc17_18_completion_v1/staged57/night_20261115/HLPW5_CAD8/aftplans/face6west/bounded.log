@@ -1,0 +1,26 @@
+210093 old 13 neighbors 16 vertices 26 targets 16 potential_tets 14950
+210093 Optimization terminated successfully. (HiGHS Status 7: Optimal)
+210093 disk 0 released 2 old/new 15 27 min_ratio 0.006028311318227038 floor 0.004 passes_floor True
+	Command being timed: "timeout -k 15 180 taskset -c 1 python3 -B -u neighbors_bounded.py 210093"
+	User time (seconds): 0.56
+	System time (seconds): 0.27
+	Percent of CPU this job got: 61%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.37
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 354200
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 241
+	Minor (reclaiming a frame) page faults: 151417
+	Voluntary context switches: 8479
+	Involuntary context switches: 38748
+	Swaps: 0
+	File system inputs: 632448
+	File system outputs: 2
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
