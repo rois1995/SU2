@@ -1,0 +1,88 @@
+Filters: [CADContact],[NativeFP2C3]~[NativeFP2C3MPI]
+FP2_C3 option_off_surface  faces_in=4 faces_out=4 points_in=4 points_out=4 splits_length=0 splits_distance=0 splits_feature=0 sweeps_length=0 sweeps_distance=0 left_long=0 left_border=0 left_distance=0 left_all_feature=0 left_refused=0 left_limit=0 left_short=0 left_neighbor_locked=0 waits_neighbor=0 path_splits=0 path_max=0 left_long_neighbor=0 waits_length=0 star_max=1 star_gt100=0 star_gt1000=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_size=0 refused_valid=0 refused_topology=0 refused_memory=0 refused_entity=0 refused_near=0 walk_tol8=0 walk_far=0 walk_no_start=0 walk_exception=0 chord_unknown=0 samples=16 samples_unconverged=0 outward_max=0 seconds_length=3.601e-06 seconds_distance=4.408e-06 seconds_samples=1.21e-07 seconds_place=0 seconds_entity=0 v_rounds=1 v_limit=0 v_collapses=0 v_splits=0 v_changes=c0s0q1 bad_before_v=0 seconds_v=7.12e-07 collapses_surface=0 c_sweeps=0 c_candidates=0 c_deferred=0 c_refused_protected=0 c_refused_border=0 c_refused_ineligible=0 c_refused_border_keeper=0 c_refused_feature_chord=0 c_refused_link=0 c_refused_near=0 c_refused_outward=0 c_refused_reverse=0 c_refused_topology=0 c_refused_size=0 c_refused_shape=0 c_refused_validity=0 c_refused_distance=0 c_refused_entity=0 c_refused_bound=0 c_reverse_max=0 seconds_c=2.878e-06 seconds_c_samples=0 seconds_c_entity=0 seconds_c_bound=0 c_bound_queries=0 faces_before_c=4 points_before_c=4 d_error_edges=0 d_marks_error=0 d_marks_longest=0 d_centroid_only=0 d_nonfinite=0 d_short_metric=0 d_refused_metric=0 c_outward_tried=0 collapses_outward=0 c_refused_contact_remote=0 c_refused_contact=0 c_contact_directions=0 c_contact_candidates=0 c_contact_calls=0 c_contact_rebuilds=0 c_contact_fresh_max=0 c_refused_metric=0 short_after_l=0 short_after_d=0 short_after_c=0 seconds_c_contact=0 seconds_c_contact_build=0
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+contactcheck is a Catch v2.13.9 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+A swept CAD tetrahedron admits only its shared reference simplex
+-------------------------------------------------------------------------------
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:149
+...............................................................................
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:156: FAILED:
+  CHECK( hit(o, {1, .2, .2}, {.2, 1, .2}, {1}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:157: FAILED:
+  CHECK( hit({.001, 0, 0}, {1, .2, .2}, {.2, 1, .2}, {}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:158: FAILED:
+  CHECK( hit(o, {2e9, 0, 1e9}, {0, 2e9, 1e9}, {1}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:159: FAILED:
+  CHECK( hit({1e-12, 1e-12, 1e-12}, {-1, 0, 0}, {0, -1, 0}, {}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:160: FAILED:
+  CHECK_FALSE( hit(o, {-1, 0, 0}, {0, -1, 0}, {1}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:161: FAILED:
+  CHECK( hit(o, {-1, 0, 0}, {0, -1, 0}, {17}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:162: FAILED:
+  CHECK_FALSE( hit(o, x, {0, -1, 0}, {1, 2}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:163: FAILED:
+  CHECK( hit(o, x, {0, 1, 1}, {1, 2}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:164: FAILED:
+  CHECK_FALSE( hit(o, x, y, {1, 2, 3}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:166: FAILED:
+  CHECK( hit({-2, -2, .5}, {5, -2, .5}, {-2, 5, .5}, {}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:167: FAILED:
+  CHECK( hit({-2, -2, 0}, {5, -2, 0}, {-2, 5, 0}, {}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+../src/UnitTests/Common/adaptation/native_local_contact_mpi_fixtures.inc:168: FAILED:
+  CHECK_FALSE( hit({1, 1, .5}, {1, .5, 1}, {.5, 1, 1}, {}) )
+due to unexpected exception with message:
+  Native 3D cavity sphere has a boundary.
+
+===============================================================================
+test cases:    10 |     9 passed |  1 failed
+assertions: 10326 | 10314 passed | 12 failed
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[5030,1],0]
+  Exit code:    12
+--------------------------------------------------------------------------

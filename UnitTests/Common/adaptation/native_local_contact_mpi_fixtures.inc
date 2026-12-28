@@ -138,6 +138,67 @@ TEST_CASE("Step C screens a disconnected bubble on a different rank", "[.][Nativ
   }
 }
 
+namespace {
+std::shared_ptr<const SU2NativeGeometry::MappedFacetReference> ContactWall(Point a, Point b, Point c, Point d) {
+  const std::array<Node, 4> corners{Node{1, a}, Node{2, b}, Node{3, c}, Node{4, d}};
+  Cell cell{0, corners};
+  if (Orientation(a, b, c, d) < 0) std::swap(cell.v[1], cell.v[2]);
+  std::vector<Facet> facets;
+  std::map<Id, double> errors;
+  for (unsigned i = 0; i < 4; ++i) {
+    const auto face = FaceAt(cell, i);
+    facets.push_back({10 + i, 0, {corners[face[0] - 1], corners[face[1] - 1], corners[face[2] - 1]}});
+    errors.emplace(10 + i, 1e-12);
+  }
+  auto ref = std::make_shared<PlanarReference>(facets);
+  return std::make_shared<SU2NativeGeometry::MappedFacetReference>(ref, errors, 71);
+}
+}  // namespace
+
+TEST_CASE("A swept CAD tetrahedron admits only its shared reference simplex", "[.][CADContact]") {
+  const Point o{0, 0, 0}, x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
+  const Tetrahedron tet{o, x, y, z};
+  const local::ContactBox box{0, 0, 0, 1, 1, 1};
+  auto hit = [&](Point a, Point b, Point c, std::array<std::optional<Id>, 4> ids, Point d = {0, 0, -1}) {
+    return local::SweptTetHitsReference(ContactWall(a, b, c, d), tet, ids, box, {11, 12});
+  };
+  CHECK(hit(o, {1, .2, .2}, {.2, 1, .2}, {1}));
+  CHECK(hit({.001, 0, 0}, {1, .2, .2}, {.2, 1, .2}, {}));
+  CHECK(hit(o, {2e9, 0, 1e9}, {0, 2e9, 1e9}, {1}, {2e9, 2e9, -1e9}));
+  CHECK(hit({1e-12, 1e-12, 1e-12}, {-1, 0, 0}, {0, -1, 0}, {}));
+  CHECK_FALSE(hit(o, {-1, 0, 0}, {0, -1, 0}, {1}));
+  CHECK(hit(o, {-1, 0, 0}, {0, -1, 0}, {17}));
+  CHECK_FALSE(hit(o, x, {0, -1, 0}, {1, 2}));
+  CHECK(hit(o, x, {0, 1, 1}, {1, 2}));
+  CHECK_FALSE(hit(o, x, y, {1, 2, 3}));
+  // The wall contains the entire planar section. None of its own edges enter the tetrahedron.
+  CHECK(hit({-2, -2, .5}, {5, -2, .5}, {-2, 5, .5}, {}));
+  CHECK(hit({-2, -2, 0}, {5, -2, 0}, {-2, 5, 0}, {}));
+  CHECK_FALSE(hit({1, 1, .5}, {1, .5, 1}, {.5, 1, 1}, {}, {2, 2, 2}));
+}
+
+TEST_CASE("Opposing CAD advances clear the original walls but fail the joint pass", "[.][CADContactMPI]") {
+  World world;
+  REQUIRE(world.size == 2);
+  const double start = world.rank, other = 1 - start;
+  Tetrahedron tet{{{0, 0, start}, {1, 0, start}, {0, 1, start}, {.25, .25, .6 * other + .4 * start}}};
+  if (world.rank) std::swap(tet[1], tet[2]);
+  const auto wall = ContactWall({0, 0, other}, {1, 0, other}, {0, 1, other}, {0, 0, 2 * other - start});
+  const local::ContactBox box{0, 0, 0, 1, 1, 1};
+  CHECK_FALSE(local::SweptTetHitsReference(wall, tet, {}, box, {7, 8}));
+  auto beyond = tet;
+  beyond[3].z = 1.1 * other - .1 * start;
+  CHECK(local::SweptTetHitsReference(wall, beyond, {}, box, {7, 8}));
+  auto rows = BoundMesh(std::vector<Point>(tet.begin(), tet.end()), {OneContactTet}, .25);
+  if (world.rank) {
+    Owned remote;
+    AppendContactComponent(remote, rows, 4, 4);
+    RenumberContactCell(remote, 2);
+    rows.swap(remote);
+  }
+  CheckElectedContact(world, rows, 1, 2, 1);
+}
+
 TEST_CASE("Pass verification elects rank contacts and accepts a conforming partition",
           "[.][NativeFP2C3][NativeFP2C3MPI]") {
   World world;

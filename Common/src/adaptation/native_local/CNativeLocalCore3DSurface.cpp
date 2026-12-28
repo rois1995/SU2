@@ -44,97 +44,51 @@ bool Has(const V& vertices, P point) {
 
 double ReportClock(bool report) { return report ? SU2_MPI::Wtime() : 0.; }
 
-// P0.2: Exact 3D SAT intersection test between a closed triangle and a closed tetrahedron.
-// Returns true iff tri and tet intersect (including boundary touch).
-bool TriangleIntersectsTet(const std::array<Point, 3>& tri, const std::array<Point, 4>& tet) {
-  auto sub = [](Point a, Point b) -> Point { return {a.x - b.x, a.y - b.y, a.z - b.z}; };
-  auto cross = [](Point a, Point b) -> Point {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-  };
-  auto dot = [](Point a, Point b) -> double { return a.x * b.x + a.y * b.y + a.z * b.z; };
-  auto separated_on = [&](Point axis) -> bool {
-    const double n2 = dot(axis, axis);
-    if (!(n2 > 1e-30)) return false;
-    double tmin = dot(axis, tri[0]), tmax = tmin;
-    for (int i = 1; i < 3; ++i) {
-      const double v = dot(axis, tri[i]);
-      tmin = std::min(tmin, v);
-      tmax = std::max(tmax, v);
-    }
-    double qmin = dot(axis, tet[0]), qmax = qmin;
-    for (int i = 1; i < 4; ++i) {
-      const double v = dot(axis, tet[i]);
-      qmin = std::min(qmin, v);
-      qmax = std::max(qmax, v);
-    }
-    return (tmax < qmin) || (qmax < tmin);
-  };
-  // 1. Triangle face normal.
-  const Point te[3]{sub(tri[1], tri[0]), sub(tri[2], tri[1]), sub(tri[0], tri[2])};
-  if (separated_on(cross(te[0], sub(tri[2], tri[0])))) return false;
-  // 2. Four tetrahedron face normals.
-  static constexpr int kTetFaces[4][3]{{0, 1, 2}, {0, 1, 3}, {1, 2, 3}, {2, 0, 3}};
-  for (const auto& f : kTetFaces) {
-    if (separated_on(cross(sub(tet[f[1]], tet[f[0]]), sub(tet[f[2]], tet[f[0]])))) return false;
+bool TriangleImproperlyIntersectsTet(const std::array<Node, 3>& triangle, const SU2Native3D::Tetrahedron& tet,
+                                    const std::array<std::optional<Id>, 4>& originals) {
+  using SU2Native3D::Orientation;
+  std::array<bool, 3> shared{};
+  for (size_t i = 0; i < triangle.size(); ++i) {
+    const auto& v = triangle[i];
+    for (size_t j = 0; j < tet.size(); ++j)
+      if (originals[j] == v.id && tet[j].x == v.p.x && tet[j].y == v.p.y && tet[j].z == v.p.z) shared[i] = true;
   }
-  // 3. 3 x 6 edge-edge cross products.
-  static constexpr int kTetEdges[6][2]{{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
-  for (int i = 0; i < 3; ++i) {
-    for (const auto& e : kTetEdges) {
-      if (separated_on(cross(te[i], sub(tet[e[1]], tet[e[0]])))) return false;
+  for (size_t i = 0; i < triangle.size(); ++i) {
+    const size_t j = (i + 1) % triangle.size();
+    if (shared[i] && shared[j]) continue;
+    const auto a = triangle[i].p, b = triangle[j].p;
+    if (shared[i] || shared[j]) {
+      if (SU2Native3D::IntersectsSegmentPositiveLength(tet, a, b)) return true;
+    } else if (SU2Native3D::IntersectsSegment(tet, a, b)) {
+      return true;
     }
   }
-  return true;
-}
 
-// P0.2: Exact improper intersection test between triangle tri and tetrahedron tet that excludes ONLY
-// topologically allowed shared-vertex / shared-edge / shared-face contact, never discarding a triangle
-// that shares a vertex with tet while penetrating its interior.
-bool TriangleImproperlyIntersectsTet(const std::array<Point, 3>& tri, const std::array<Point, 4>& tet) {
-  auto same_pt = [](Point a, Point b) -> bool {
-    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 1e-11;
-  };
-  auto lerp = [](Point a, Point b, double t) -> Point {
-    return {a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)};
-  };
-  std::array<bool, 3> shared{false, false, false};
-  int n_shared = 0;
-  for (int i = 0; i < 3; ++i) {
-    for (int j = 0; j < 4; ++j) {
-      if (same_pt(tri[i], tet[j])) {
-        shared[i] = true;
-        ++n_shared;
-        break;
-      }
+  // With the triangle rim clear, an improper intersection must contain a vertex of the
+  // tetrahedron's plane section strictly inside the triangle. Include endpoints on the plane.
+  const auto a = triangle[0].p, b = triangle[1].p, c = triangle[2].p;
+  std::array<int, 4> side{};
+  for (size_t i = 0; i < tet.size(); ++i) {
+    const auto d = Orientation(a, b, c, tet[i]);
+    side[i] = (d > 0) - (d < 0);
+  }
+  for (size_t i = 0; i < tet.size(); ++i) {
+    for (size_t j = i + 1; j < tet.size(); ++j) {
+      if (side[i] == side[j]) continue;
+      const auto p = tet[i], q = tet[j];
+      const auto ab = Orientation(p, q, a, b), bc = Orientation(p, q, b, c), ca = Orientation(p, q, c, a);
+      if ((ab > 0 && bc > 0 && ca > 0) || (ab < 0 && bc < 0 && ca < 0)) return true;
     }
   }
-  if (n_shared == 0) return TriangleIntersectsTet(tri, tet);
-  if (n_shared == 3) return false;  // Identical face: allowed boundary contact.
-  constexpr double kShrink = 1e-9;
-  if (n_shared == 1) {
-    int s = shared[0] ? 0 : (shared[1] ? 1 : 2);
-    const Point p0 = tri[s], p1 = tri[(s + 1) % 3], p2 = tri[(s + 2) % 3];
-    const Point q1 = lerp(p0, p1, kShrink);
-    const Point q2 = lerp(p0, p2, kShrink);
-    return TriangleIntersectsTet({q1, p1, p2}, tet) || TriangleIntersectsTet({q1, p2, q2}, tet);
-  }
-  // n_shared == 2: shrink the two shared vertices slightly toward the unshared vertex.
-  int u = !shared[0] ? 0 : (!shared[1] ? 1 : 2);
-  const Point pu = tri[u], pa = tri[(u + 1) % 3], pb = tri[(u + 2) % 3];
-  const Point qa = lerp(pa, pu, kShrink);
-  const Point qb = lerp(pb, pu, kShrink);
-  return TriangleIntersectsTet({qa, qb, pu}, tet);
+  return false;
 }
 
 // P0.2: Lazy spatial hash index over the replicated PlanarReference facets (covers remote-rank walls).
 struct RefFacetGridCache {
-  const SU2Native3D::PlanarReference* ref_ptr = nullptr;
-  size_t facet_count = 0;
-  Id first_id = 0, last_id = 0;
+  std::weak_ptr<const SU2NativeGeometry::MappedFacetReference> owner;
   double xmin = 0, ymin = 0, zmin = 0, inv_h = 1.0;
   struct Entry {
-    Id id = 0;
-    std::array<Point, 3> v{};
+    const SU2Native3D::Facet* facet = nullptr;
     std::array<double, 6> box{};
   };
   std::vector<Entry> entries;
@@ -146,15 +100,10 @@ struct RefFacetGridCache {
            uint64_t(uint32_t(iz + 1048576));
   }
 
-  void EnsureBuilt(const SU2Native3D::PlanarReference& ref) {
-    const auto& facets = ref.Facets();
-    const Id fid0 = facets.empty() ? 0 : facets.begin()->first;
-    const Id fid1 = facets.empty() ? 0 : facets.rbegin()->first;
-    if (ref_ptr == &ref && facet_count == facets.size() && first_id == fid0 && last_id == fid1) return;
-    ref_ptr = &ref;
-    facet_count = facets.size();
-    first_id = fid0;
-    last_id = fid1;
+  void EnsureBuilt(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& authority) {
+    if (owner.lock() == authority) return;
+    owner.reset();
+    const auto& facets = authority->Reference().Facets();
     entries.clear();
     large_entries.clear();
     cells.clear();
@@ -169,11 +118,11 @@ struct RefFacetGridCache {
     for (const auto& kv : facets) {
       const auto& f = kv.second;
       Entry e;
-      e.id = kv.first;
-      e.v = {f.v[0].p, f.v[1].p, f.v[2].p};
-      e.box = {std::min({e.v[0].x, e.v[1].x, e.v[2].x}), std::min({e.v[0].y, e.v[1].y, e.v[2].y}),
-               std::min({e.v[0].z, e.v[1].z, e.v[2].z}), std::max({e.v[0].x, e.v[1].x, e.v[2].x}),
-               std::max({e.v[0].y, e.v[1].y, e.v[2].y}), std::max({e.v[0].z, e.v[1].z, e.v[2].z})};
+      e.facet = &f;
+      const auto& v = f.v;
+      e.box = {std::min({v[0].p.x, v[1].p.x, v[2].p.x}), std::min({v[0].p.y, v[1].p.y, v[2].p.y}),
+               std::min({v[0].p.z, v[1].p.z, v[2].p.z}), std::max({v[0].p.x, v[1].p.x, v[2].p.x}),
+               std::max({v[0].p.y, v[1].p.y, v[2].p.y}), std::max({v[0].p.z, v[1].p.z, v[2].p.z})};
       spans.push_back(std::hypot(e.box[3] - e.box[0], e.box[4] - e.box[1], e.box[5] - e.box[2]));
       xmin = std::min(xmin, e.box[0]);
       ymin = std::min(ymin, e.box[1]);
@@ -205,19 +154,19 @@ struct RefFacetGridCache {
         for (int iy = y0; iy <= y1; ++iy)
           for (int iz = z0; iz <= z1; ++iz) cells[CellKey(ix, iy, iz)].push_back(uint32_t(i));
     }
+    owner = authority;
   }
 
-  bool SweptTetHitsRemoteSurface(const SU2Native3D::PlanarReference& ref, const std::array<Point, 4>& swept_tet,
-                                 const std::array<double, 6>& box, const std::array<SurfaceFace, 2>& old_faces) {
-    EnsureBuilt(ref);
+  bool Hits(const SU2Native3D::Tetrahedron& tet, const std::array<std::optional<Id>, 4>& originals,
+            const ContactBox& box, const std::array<Id, 2>& replaced) const {
     if (entries.empty()) return false;
     auto check_idx = [&](uint32_t idx) -> bool {
       const auto& e = entries[idx];
-      if (e.id == old_faces[0].facet || e.id == old_faces[1].facet) return false;
+      if (e.facet->id == replaced[0] || e.facet->id == replaced[1]) return false;
       if (e.box[0] > box[3] || box[0] > e.box[3] || e.box[1] > box[4] || box[1] > e.box[4] ||
           e.box[2] > box[5] || box[2] > e.box[5])
         return false;
-      return TriangleImproperlyIntersectsTet(e.v, swept_tet);
+      return TriangleImproperlyIntersectsTet(e.facet->v, tet, originals);
     };
     for (uint32_t idx : large_entries) {
       if (check_idx(idx)) return true;
@@ -242,11 +191,6 @@ struct RefFacetGridCache {
     return false;
   }
 };
-
-RefFacetGridCache& GlobalRefFacetGrid() {
-  static RefFacetGridCache cache;
-  return cache;
-}
 
 constexpr std::pair<const char*, size_t SurfaceCounters::*> Counts[] = {
     {"faces_in", &SurfaceCounters::faces_in}, {"faces_out", &SurfaceCounters::faces_out},
@@ -441,6 +385,14 @@ const char* RefusalName(SurfaceRefusal r) {
   return "Unknown";
 }
 }  // namespace
+
+bool SweptTetHitsReference(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& authority,
+                           const SU2Native3D::Tetrahedron& tet, const std::array<std::optional<Id>, 4>& originals,
+                           const ContactBox& box, const std::array<Id, 2>& replaced) {
+  static thread_local RefFacetGridCache grid;
+  grid.EnsureBuilt(authority);
+  return grid.Hits(tet, originals, box, replaced);
+}
 
 double Mesh::SmallestAltitude(Point a, Point b, Point c) {
   const Point ab{b.x - a.x, b.y - a.y, b.z - a.z}, ac{c.x - a.x, c.y - a.y, c.z - a.z};
@@ -751,9 +703,7 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   // P0.2: Whenever a CAD outward step exceeds the safe global tolerance, prove swept-region separation
   // against both local boundary cells (same rank) and replicated reference facets (remote ranks) before commit.
   if (is_cad && outward > tol_global) {
-    std::vector<std::array<Point, 4>> swept_tets;
     std::vector<SU2Native3D::Cell> swept_cells;
-    swept_tets.reserve(parents.size());
     swept_cells.reserve(parents.size());
     std::array<double, 6> swept_box{point.node.p.x, point.node.p.y, point.node.p.z,
                                     point.node.p.x, point.node.p.y, point.node.p.z};
@@ -766,11 +716,11 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       const double orient_sc = SU2Native3D::Orientation(n0.p, n1.p, n2.p, point.node.p);
       if (orient_sc == 0.0 || !std::isfinite(orient_sc)) continue;
       if (orient_sc < 0.0) std::swap(n1, n2);
-      swept_tets.push_back({n0.p, n1.p, n2.p, point.node.p});
       SU2Native3D::Cell sc{};
       sc.v = {n0, n1, n2, point.node};
       swept_cells.push_back(sc);
-      for (const Point& q : swept_tets.back()) {
+      for (const auto& vertex : sc.v) {
+        const Point& q = vertex.p;
         swept_box[0] = std::min(swept_box[0], q.x);
         swept_box[1] = std::min(swept_box[1], q.y);
         swept_box[2] = std::min(swept_box[2], q.z);
@@ -814,10 +764,18 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       }
     }
     // 2. Check against replicated PlanarReference facets (catches opposing walls owned by remote MPI ranks).
-    const auto& ref = cad_sg->State().Geometry().Reference();
-    auto& grid = GlobalRefFacetGrid();
-    for (const auto& st : swept_tets) {
-      if (grid.SweptTetHitsRemoteSurface(ref, st, swept_box, old_faces)) {
+    const auto authority = cad_sg->State().Authority();
+    for (const auto& cell : swept_cells) {
+      SU2Native3D::Tetrahedron tet;
+      std::array<std::optional<Id>, 4> originals{};
+      for (size_t k = 0; k < tet.size(); ++k) {
+        tet[k] = cell.v[k].p;
+        if (k == 3) continue;  // The new split point has no original vertex.
+        const auto* bp = cad_sg->Find(cell.v[k].id);
+        if (bp && bp->binding.dimension == 0 && bp->binding.version == authority->Version())
+          originals[k] = bp->binding.feature;
+      }
+      if (SweptTetHitsReference(authority, tet, originals, swept_box, {old_faces[0].facet, old_faces[1].facet})) {
         log_aft(SurfaceRefusal::Outward, "outward_remote_contact", diag_h[0], diag_h[1], 0.0, UINT64_MAX, tol_global,
                 tol_local);
         return refuse(SurfaceRefusal::Outward);

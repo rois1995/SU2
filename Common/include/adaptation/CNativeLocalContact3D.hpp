@@ -10,11 +10,17 @@
 #include <memory>
 
 class CADTElemClass;
+namespace SU2NativeGeometry { class MappedFacetReference; }
 
 namespace SU2NativeLocal3D {
 using ContactBox = std::array<double, 6>;
 constexpr double ContactMargin = 3.0;
 constexpr size_t ContactFreshLimit = 4096;
+
+/*! Only an unchanged original vertex can share its contact with the reference skin. */
+bool SweptTetHitsReference(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& authority,
+                           const SU2Native3D::Tetrahedron& tet, const std::array<std::optional<Id>, 4>& originals,
+                           const ContactBox& box, const std::array<Id, 2>& replaced);
 
 class LocalContactIndex {
  public:
