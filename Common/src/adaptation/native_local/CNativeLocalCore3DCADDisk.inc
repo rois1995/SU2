@@ -148,17 +148,27 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<S
   }
   if (!disk.Close()) return false;
 
+  const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);
+  if (wall.empty()) return false;
+  // An incoming wall diagonal can already be an interior volume edge. A partial star pinches the new skin.
+  for (const auto& face : wall)
+    for (unsigned i = 0; i < 3; ++i) {
+      const auto e = EdgeOf(face.v[i], face.v[(i + 1) % 3]);
+      if (!disk.rim.count(e)) disk.diagonals.insert(e);
+    }
+
   std::set<Slot> core;
   for (const auto& e : disk.diagonals) {
     if (protected_edge(e)) return false;
     const Slot opposite = disk.slots.at(e[1]);
     for (Slot sc : mesh_.Star(disk.slots.at(e[0]))) {
       const auto& row = cells[sc];
-      if (row.live && std::find(row.vertices.begin(), row.vertices.end(), opposite) != row.vertices.end())
-        core.insert(sc);
+      if (!row.live || std::find(row.vertices.begin(), row.vertices.end(), opposite) == row.vertices.end()) continue;
+      core.insert(sc);
+      if (core.size() > SU2Native3D::MaximumCavityCells) return false;
     }
   }
-  if (core.empty() || core.size() > SU2Native3D::MaximumCavityCells) return false;
+  if (core.empty()) return false;
   const auto local = [&](Slot sc) {
     const auto& row = cells[sc];
     for (unsigned k = 0; k < 4; ++k)
@@ -171,14 +181,6 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<S
     for (const auto other : cells[sc].neighbors)
       if (other >= 0 && !core.count(other) && local(other)) ++neighbors[other];
   }
-  const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);
-  if (wall.empty()) return false;
-  for (const auto& face : wall)
-    for (unsigned i = 0; i < 3; ++i) {
-      const auto e = EdgeOf(face.v[i], face.v[(i + 1) % 3]);
-      if (!disk.rim.count(e) && protected_edge(e)) return false;
-    }
-
   // Fill re-entrant edges first. Some disks also need a neighbour sharing only one face.
   size_t previous = 0;
   for (const unsigned threshold : {2u, 1u}) {

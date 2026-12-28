@@ -121,3 +121,27 @@ R3. Dopo l'estrazione della scatola di prova in MakeSymmetryBox mancavano tre va
 [Scansione](pairing1/matching.log) dei 30 bordi IGES con [partners.cpp](partners.cpp), 64 campioni a metà intervallo per bordo, confronto con tutte le altre facce incluse le estremità. Le coppie candidate strette si distinguono fra contorni tangenti e spigoli fisici. Il bordo 29 corrisponde a due segmenti. Questi dati da soli non autorizzano alcuna nuova adiacenza. [Pulizia](retired2.sha256) di 68.109.618 byte nella sola cartella cad9. I tre file CFD iniziali hanno gli stessi hash di 688973. Restano il checkpoint volumetrico, gli input e i log.
 
 [Integrazione 689270](contour2/cad9_merge.o689270) con [lo stesso binario](contour2/runtime.sha256) del test di contorno. Superati i 14 casi con 845 asserzioni di ricostruzione, le prove di migrazione con due e quattro processi, gli split su curva con 101 asserzioni, la prova su due processi con 10 asserzioni per processo e i 34 casi di geometria con 2.512 asserzioni. Questi esiti riguardano il codice coperto dai test. La bocciatura M6 rimane aperta.
+
+## Diagonale di parete già presente nel volume
+
+Controllo R4 su f268f28627. Il [lettore di prova](stage9.py) usa support_build.py, m6_fixture.hpp e m6_support.inc con i sorgenti correnti e mostra il motivo già calcolato da ValidatePrescribedInterface. [689307](m6stage1/selective/result.log) sullo stato fisso di 688973, 214.692 celle, 15.833 triangoli e 12 spigoli prioritari su un proprietario, riproduce 18 / 208 e due rifiuti per connessione faccia a faccia. Delle nove occorrenze distribuite di 689269 sono quindi riproducibili due configurazioni sul volume precedente. La corrispondenza uno a uno non è dimostrata.
+
+La nuova pelle della cavità contiene quattro facce incidenti allo spigolo 68195–69578 oppure 68718–132846. La vecchia ne contiene due. Il [controllo indipendente](../m6plans/expanded/generate.log) chiude quelle stelle con due e una cella aggiuntiva. RecoverCADDisk estrae solo le stelle delle diagonali in ingresso e i primi vicini. La diagonalizzazione avviene troppo tardi per riconoscere una diagonale nuova che esiste già nel volume. CADWallDisk e CommitCADReconnection hanno un solo utilizzatore rilevante in RunCADMultiApexReconnection. La scelta dei rank rimane soggetta alla disponibilità locale di tutte le celle. La prova passa se sulla stella completa si recuperano le due zone, i cappucci e i vincoli restano fissi e un rifiuto lascia intatta la mesh. Nessuna modifica al validatore, ai file o alla configurazione.
+
+Nel [test cilindrico](ring1/disk.log) i tetraedri intorno alla diagonale entrante passano da quattro a tre conservando tutte le facce esterne prescritte. Le due prove di rifiuto proteggono la partizione e il vincolo sulla diagonale. I 14 casi hanno superato 896 asserzioni. Sul [volume di 688973](m6stage1/ring/result.log), 689310 recupera due dischi, senza ricevere alcuna lista di tetraedri, facce da inserire o spigoli da privilegiare. Le query del lettore identificano i testimoni da contare. La costruzione selettiva usa solo le proposte del remesher.
+
+| Misura sullo stesso volume | 689307 | 689310 |
+|---|---:|---:|
+| Celle | 214.692 | 214.687 |
+| Triangoli di parete | 15.833 | 15.833 |
+| Spigoli difettosi originali ancora presenti | 12 | 6 |
+| Violazioni nei campioni M→S / S→M | 18 / 208 | 10 / 94 |
+| Massimo M→S in mm | 0,485247 | 0,276092 |
+| Massimo S→M campionato in mm | 0,196230 | 0,171011 |
+| Triangoli e celle senza dimostrazione continua | 15.814 / 850.711 | 15.822 / 850.930 |
+
+Il job esegue il caricamento con sei processi e la ricostruzione privata con un solo proprietario. Il ritorno 1 del driver è previsto dal lettore. Non è stato richiesto di accettare o esportare questa mesh. Per ripetere la prova mettere [stage9.py](stage9.py), [support_build.py](../support_build.py), m6_fixture.hpp, m6_support.inc, m6-angle-witness.csv e m6_support.sge nella directory padre di una directory di lavoro nuova. Usare il checkpoint e gli input di [688973](m6stage1/ring/inputs.sha256), compilare con `python3 -B ../stage9.py --m6-stage` e usare `qsub ../m6_support.sge` con il manifesto rigenerato per quel binario. Il controllo completo sul caso distribuito rimane necessario.
+
+## Distanza tra curve libere IGES
+
+Il file dichiara 0,001 mm di risoluzione. La [prima misura](interval1/matching.log) escludeva tutti i bordi polinomiali perché la prova assumeva al massimo il terzo grado. I bordi sono invece di quinto grado. [edge_bound.cpp](edge_bound.cpp) include le derivate seconde agli estremi di ciascuna porzione fra nodi e limita la distanza dalla corda tramite il massimo dei sei controlli di Bernstein della differenza. Per un intervallo accoppiato si sommano i due limiti alla massima distanza degli estremi corrispondenti. La ricerca di un parametro col metodo di Newton determina solo un punto di suddivisione interno. I due figli coprono integralmente entrambi gli intervalli. Le [nove coppie](interval2/matching.log) rientrano nella risoluzione con questa stima in doppia precisione. La misura riguarda le curve nello spazio, non prova una topologia comune né certifica l'intera distanza della parete. Restano da verificare la contiguità delle facce nella mesh di riferimento, i lati e i vincoli. [Pulizia](retired3.sha256) limitata ai binari rigenerabili e ai campi duplicati con hash identici.

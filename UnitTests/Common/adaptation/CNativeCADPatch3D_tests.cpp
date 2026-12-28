@@ -695,9 +695,19 @@ Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border 
   };
 
   Owned owned;
-  owned.emplace(1, make_tet(1, 1, 3, 2, 5));
-  owned.emplace(2, make_tet(2, 2, 4, 1, 6));
-  owned.emplace(3, make_tet(3, 1, 2, 5, 6));
+  if (add_existing_diag && !wrap) {
+    // The opposite chord is inside the fluid. Its middle tet shares no face with the old diagonal's star.
+    pts[5] = {11, -3, 0};
+    pts[6] = {11, 3, 0};
+    owned.emplace(1, make_tet(1, 1, 2, 3, 4));
+    owned.emplace(2, make_tet(2, 1, 3, 4, 5));
+    owned.emplace(3, make_tet(3, 5, 3, 4, 6));
+    owned.emplace(4, make_tet(4, 6, 3, 4, 2));
+  } else {
+    owned.emplace(1, make_tet(1, 1, 3, 2, 5));
+    owned.emplace(2, make_tet(2, 2, 4, 1, 6));
+    owned.emplace(3, make_tet(3, 1, 2, 5, 6));
+  }
 
   // Wrap every non-CAD exposed face of the 3-tet star with a back vertex 8=(0,0,0) so apexes 5 and 6
   // are genuine interior volume vertices (not on physical back-cap facets), matching real 3D meshes!
@@ -736,7 +746,7 @@ Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border 
       }
     }
   }
-  if (add_existing_diag) {
+  if (add_existing_diag && wrap) {
     // Face-adjacent tet outside the star of (1,2) sharing (1,3,8) & (1,4,8) that already contains edge (3, 4)!
     owned.emplace(90, make_tet(90, 1, 3, 4, 8));
   }
@@ -880,7 +890,15 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
   AnalyticalCylinderCADGeometry geom;
   // The old diagonal misses the cylinder by 1.224, the two rim chords by 0.311.
   geom.tol = 0.4;
-  bool cut = false, expect_change = false;
+  bool cut = false, expect_change = false, interior = false;
+  SECTION("the proposed diagonal already lies inside the fluid") {
+    geom.normal_sign = -1.;
+    interior = true;
+    expect_change = true;
+    SECTION("include its complete star") {}
+    SECTION("refuse if its star crosses a partition") { cut = true; expect_change = false; }
+    SECTION("preserve a protected interior chord") { geom.feature_edges.insert({3, 4}); expect_change = false; }
+  }
   SECTION("reconnect the complete disk") { expect_change = true; }
   SECTION("refuse a cut star") { cut = true; }
   SECTION("protect the old feature") { geom.feature_edges.insert({1, 2}); }
@@ -891,7 +909,7 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
     geom.has_trim_hole = true;
     geom.hole_r = 0.1;
   }
-  const Owned source = BuildMultiApexStar3(geom, cut, false, false);
+  const Owned source = BuildMultiApexStar3(geom, cut, interior, false);
   CoreOptions opts;
   opts.surface_splits = true;
   opts.min_euclidean_tet_ratio = 0.004;
@@ -918,17 +936,19 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
   const auto original = skin(100);
   REQUIRE(original.size() == 2);
   // A former surface diagonal can be a valid interior chord behind the new wall.
-  const std::set<std::array<Id, 3>> alternate{{1, 4, 3}, {2, 3, 4}};
+  std::set<std::array<Id, 3>> alternate{{1, 4, 3}, {2, 3, 4}};
+  if (interior) alternate = {{1, 3, 4}, {2, 4, 3}};
   const auto n = mesh.Points().size();
   REQUIRE(HasEdge(mesh, 1, 2));
-  REQUIRE_FALSE(HasEdge(mesh, 3, 4));
+  REQUIRE(HasEdge(mesh, 3, 4) == interior);
   for (int pass = 0; pass < 2; ++pass) {
     const auto accepted = SurfaceFixtureAccess::CADPatchWork(mesh, geom, ids, 128, stats);
     mesh.Check();
     CHECK(accepted == size_t(expect_change && pass == 0));
     CHECK(skin(100) == (expect_change ? alternate : original));
     CHECK(skin(999) == before);
-    CHECK(HasEdge(mesh, 3, 4) == expect_change);
+    CHECK(HasEdge(mesh, 3, 4) == (interior || expect_change));
+    if (interior) CHECK(HasEdge(mesh, 1, 2) != expect_change);
     CHECK(mesh.Points().size() == n);
     CHECK_FALSE(geom.in_trial);
   }
