@@ -5,6 +5,7 @@
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
+#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
 #include <algorithm>
 #include <ostream>
 #include <tuple>
@@ -513,6 +514,8 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
 PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
                         SurfaceGeometry* surface, RemoteSurface* remote, const FlipExchange* exchange) {
   options_ = options;
+  // The turning floor guides curvature sizing. It cannot relax the absolute CAD distance checked at export.
+  if (surface && surface->HasCAD()) options_.surface_geom_angle_deg = 0.0;
   cad_candidates_populated_ = false;
   cad_defect_candidates_.clear();
   cad_patch_memo_.clear();

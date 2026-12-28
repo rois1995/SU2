@@ -541,6 +541,23 @@ TEST_CASE("CAD-5H H2.7: Serial repeatability of CADPatchWork", "[CAD-5]") {
   REQUIRE(r1.second == r2.second);
 }
 
+TEST_CASE("CAD distance remains binding when the angular sizing floor admits the chord", "[CAD-9]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.tol = 0.01;
+  geom.normal_sign = -1.0;
+  // Each circumferential edge has sagitta 0.0125 but a 10 degree angular allowance of 0.0218.
+  Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.1, 0.1, -1.0, 1.0, geom.radius, true, geom);
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.surface_geom_angle_deg = 10.0;
+  Mesh mesh(owned, true, opts);
+  IdSequence ids(0, 1, 10000);
+  const auto stats = mesh.RunPass(ids, 10000, true, opts, &geom);
+  mesh.Check();
+  // The mock refuses ordinary splits. These defects must reach recovery.
+  REQUIRE(stats.surface.left_distance >= 8);
+}
+
 TEST_CASE("CAD-6G.1: Already-conforming CAD region performs zero edits and zero CADPatch projections", "[CAD-6]") {
   AnalyticalCylinderCADGeometry geom;
   geom.radius = 10.0;
