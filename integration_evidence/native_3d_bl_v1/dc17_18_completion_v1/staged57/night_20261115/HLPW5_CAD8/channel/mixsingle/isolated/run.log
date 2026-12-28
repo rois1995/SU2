@@ -1,0 +1,591 @@
+
+-------------------------------------------------------------------------
+|    ___ _   _ ___                                                      |
+|   / __| | | |_  )   Release 8.5.0 "Harrier"                           |
+|   \__ \ |_| |/ /                                                      |
+|   |___/\___//___|   Suite (Computational Fluid Dynamics Code)         |
+|                                                                       |
+-------------------------------------------------------------------------
+| SU2 Project Website: https://su2code.github.io                        |
+|                                                                       |
+| The SU2 Project is maintained by the SU2 Foundation                   |
+| (http://su2foundation.org)                                            |
+-------------------------------------------------------------------------
+| Copyright 2012-2026, SU2 Contributors                                 |
+|                                                                       |
+| SU2 is free software; you can redistribute it and/or                  |
+| modify it under the terms of the GNU Lesser General Public            |
+| License as published by the Free Software Foundation; either          |
+| version 2.1 of the License, or (at your option) any later version.    |
+|                                                                       |
+| SU2 is distributed in the hope that it will be useful,                |
+| but WITHOUT ANY WARRANTY; without even the implied warranty of        |
+| MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU      |
+| Lesser General Public License for more details.                       |
+|                                                                       |
+| You should have received a copy of the GNU Lesser General Public      |
+| License along with SU2. If not, see <http://www.gnu.org/licenses/>.   |
+-------------------------------------------------------------------------
+
+Parsing config file for zone 0
+
+----------------- Physical Case Definition ( Zone 0 ) -------------------
+Compressible Euler equations.
+Mach number: 0.5.
+Angle of attack (AoA): 2 deg, and angle of sideslip (AoS): 0 deg.
+Reading and writing binary SU2 native restart files.
+Read flow solution from: seed.
+Dimensional simulation.
+The reference area is 1 m^2.
+The semi-span will be computed using the max y(3D) value.
+The reference length is 1 m.
+Input mesh file name: input.su2
+
+--------------- Space Numerical Integration ( Zone 0 ) ------------------
+Jameson-Schmidt-Turkel scheme (2nd order in space) for the flow inviscid terms.
+JST viscous coefficients (2nd & 4th): 0.5, 0.02.
+The method includes a grid stretching correction (p = 0.3).
+Gradient for upwind reconstruction: Green-Gauss.
+Gradient for viscous and source terms: Green-Gauss.
+
+--------------- Time Numerical Integration  ( Zone 0 ) ------------------
+Local time stepping (steady state simulation).
+Euler implicit method for the flow equations.
+FGMRES is used for solving the linear system.
+Using Jacobi preconditioning.
+Convergence criteria of the linear solver: 1e-06.
+Max number of linear iterations: 10.
+No CFL adaptation.
+Courant-Friedrichs-Lewy number:       20
+
+------------------ Convergence Criteria  ( Zone 0 ) ---------------------
+Maximum number of solver subiterations: 1.
+Begin convergence monitoring at iteration 5.
+Residual minimum value: 1e-14.
+Cauchy series min. value: 1e-10.
+Number of Cauchy elements: 100.
+Begin windowed time average at iteration 0.
+
+-------------------- Output Information ( Zone 0 ) ----------------------
+File writing frequency: 
++------------------------------------+
+|                     File| Frequency|
++------------------------------------+
+|                  RESTART|    100000|
+|                 PARAVIEW|    100000|
++------------------------------------+
+Writing the convergence history file every 1 inner iterations.
+Writing the screen convergence history every 1 inner iterations.
+The tabular file format is CSV (.csv).
+Convergence history file name: history.
+Forces breakdown file name: forces_breakdown.dat.
+Surface file name: surface.
+Volume file name: flow.
+Restart file name: restart_flow.
+
+------------- Config File Boundary Information ( Zone 0 ) ---------------
++-----------------------------------------------------------------------+
+|                        Marker Type|                        Marker Name|
++-----------------------------------------------------------------------+
+|                         Euler wall|                              lower|
+|                                   |                              upper|
++-----------------------------------------------------------------------+
+|                          Far-field|                              floor|
+|                                   |                              side1|
+|                                   |                              inlet|
+|                                   |                             outlet|
++-----------------------------------------------------------------------+
+|                     Symmetry plane|                              side0|
++-----------------------------------------------------------------------+
+
+-------------------- Output Preprocessing ( Zone 0 ) --------------------
+
+WARNING: SURFACE_PRESSURE_DROP can only be computed for at least 2 surfaces (outlet, inlet, ...)
+
+Screen output fields: INNER_ITER, RMS_DENSITY
+History output group(s): ITER, RMS_RES
+Convergence field(s): RMS_DENSITY
+Warning: No (valid) fields chosen for time convergence monitoring. Time convergence monitoring inactive.
+Volume output fields: COORDINATES, SOLUTION, PRIMITIVE, HESSIAN, METRIC
+
+------------------- Geometry Preprocessing ( Zone 0 ) -------------------
+Three dimensional problem.
+418 grid points.
+1470 volume elements.
+7 surface markers.
+64 boundary elements in index 0 (Marker = lower).
+96 boundary elements in index 1 (Marker = upper).
+96 boundary elements in index 2 (Marker = floor).
+96 boundary elements in index 3 (Marker = side1).
+32 boundary elements in index 4 (Marker = inlet).
+32 boundary elements in index 5 (Marker = outlet).
+176 boundary elements in index 6 (Marker = side0).
+1470 tetrahedra.
+Setting point connectivity.
+Renumbering points (Reverse Cuthill McKee Ordering).
+Recomputing point connectivity.
+Setting element connectivity.
+Checking the numerical grid orientation.
+All volume elements are correctly oriented.
+All surface elements are correctly oriented.
+Identifying edges and vertices.
+Setting the control volume structure.
+Volume of the computational grid: 2.75.
+Searching for the closest normal neighbors to the surfaces.
+Storing a mapping from global to local point index.
+Compute the surface curvature.
+Max K: 48.5804. Mean K: 13.7172. Standard deviation K: 14.6315.
+Computing mesh quality statistics for the dual control volumes.
++--------------------------------------------------------------+
+|           Mesh Quality Metric|        Minimum|        Maximum|
++--------------------------------------------------------------+
+|    Orthogonality Angle (deg.)|        12.6441|         74.869|
+|     CV Face Area Aspect Ratio|        1.18565|        400.704|
+|           CV Sub-Volume Ratio|              1|        217.521|
+|                     CV Volume|    1.45117e-05|       0.118252|
++--------------------------------------------------------------+
+Finding max control volume width.
+NATIVE3D_STAGE stage=cfd_geometry_initial rank=0 ranks=1 time_iter=0 total=0.026456467000000004 other=3.3900000000058883e-06 cpu=0.026088999999999998 cpu_other=2.0000000000020002e-06 process_peak_rss=187076608 partition=1.7760999999999819e-05 partition_cpu=6.9999999999999999e-06 migration=0.0017673719999999997 migration_cpu=0.0017189999999999998 preprocess=0.024667943999999997 preprocess_cpu=0.024360999999999997
+CFD geometry seconds partition/migration/preprocess (maximum across ranks): 4.53e-06 0.00176736 0.0249897
+Semi-span length = -1e+10 m.
+Wetted area = 0 m^2.
+Area projection in the x-plane = 0 m^2, y-plane = 0 m^2, z-plane = 0 m^2.
+Max. coordinate in the x-direction = -1e+10 m, y-direction = -1e+10 m, z-direction = -1e+10 m.
+Min. coordinate in the x-direction = 1e+10 m, y-direction = 1e+10 m, z-direction = 1e+10 m.
+Computing wall distances.
+
+-------------------- Solver Preprocessing ( Zone 0 ) --------------------
+Inviscid flow: Computing density based on free-stream
+temperature and pressure using the ideal gas law.
+Force coefficients computed using free-stream values.
+
+-- Models:
++------------------------------------------------------------------------------+
+|          Viscosity Model|        Conductivity Model|              Fluid Model|
++------------------------------------------------------------------------------+
+|                        -|                         -|             STANDARD_AIR|
++------------------------------------------------------------------------------+
+-- Fluid properties:
++------------------------------------------------------------------------------+
+|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
++------------------------------------------------------------------------------+
+|          Gas Constant|       287.058|             1|  N.m/kg.K|       287.058|
+|      Spec. Heat Ratio|             -|             -|         -|           1.4|
++------------------------------------------------------------------------------+
+-- Initial and free-stream conditions:
++------------------------------------------------------------------------------+
+|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
++------------------------------------------------------------------------------+
+|       Static Pressure|        101325|             1|        Pa|        101325|
+|               Density|       1.22498|             1|    kg/m^3|       1.22498|
+|           Temperature|        288.15|             1|         K|        288.15|
+|          Total Energy|        221265|             1|   m^2/s^2|        221265|
+|            Velocity-X|       170.045|             1|       m/s|       170.045|
+|            Velocity-Y|             0|             1|       m/s|             0|
+|            Velocity-Z|        5.9381|             1|       m/s|        5.9381|
+|    Velocity Magnitude|       170.149|             1|       m/s|       170.149|
++------------------------------------------------------------------------------+
+|           Mach Number|             -|             -|         -|           0.5|
++------------------------------------------------------------------------------+
+Initialize Jacobian structure (Euler). MG level: 0.
+
+------------------- Numerics Preprocessing ( Zone 0 ) -------------------
+
+----------------- Integration Preprocessing ( Zone 0 ) ------------------
+
+------------------- Iteration Preprocessing ( Zone 0 ) ------------------
+Euler/Navier-Stokes/RANS fluid iteration.
+Native3D configured working-storage ceiling: 19073 MiB per rank
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+CAD3E_RESTART_ATTACHED file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/channel/block.stp cad_faces=12 facets_mapped=160 vertices_mapped=104
+NATIVE3D_TIMER root=reference boundary=final rank=0 phase=preparation operation=unattributed calls=1 inclusive_call_seconds=0.0067157630000000005 exclusive_seconds=4.1099999999964082e-07
+NATIVE3D_TIMER root=reference boundary=final rank=0 phase=preparation operation=import calls=2 inclusive_call_seconds=0.32441060200000005 exclusive_seconds=0.158526264
+NATIVE3D_TIMER root=reference boundary=final rank=0 phase=preparation operation=mobility_policy calls=2 inclusive_call_seconds=0.15802757000000003 exclusive_seconds=0.15802757000000003
+NATIVE3D_TIMER root=reference boundary=final rank=0 phase=preparation operation=communication calls=27 inclusive_call_seconds=0.0011428149999999995 exclusive_seconds=0.0011410049999999996
+NATIVE3D_TIMER_SUMMARY root=reference boundary=final rank=0 ranks=1 root_seconds=0.31769556000000004 sumexclusive=0.31769556000000004 unattributed=7.2100000000300396e-07 coverage=0.99999773053170782 fixedstorage=4120
+
+------------------------- Mesh Adaptation Cycle -------------------------
+Cycle 0 of 1: 418 points, at most 1 iterations, CFL 20, V multigrid cycle, restart solution.
+Its metric makes the next mesh: complexity 90, sizes 0.32 to 0.33, norm 2, aspect ratio up to 100.
+
+------------------------------ Begin Solver -----------------------------
+
+Simulation Run using the Single-zone Driver
++-------------------------+
+|  Inner_Iter|    rms[Rho]|
++-------------------------+
+|           0|   -0.631410|
+
+----------------------------- Compute Metric ----------------------------
+Hessian recovery: 0.000998772 s (maximum rank time).
+Sensor-only donor metric statistics:
+Minimum density: 30.5176.
+Maximum density: 30.5176.
+Maximum cell AR: 1.
+Mesh complexity after native constraints: 83.9233 (ADAP_COMPLEXITY= 90).
+Sensor metric complexity before gradation: 83.9233.
+Sensor-only donor complexity after gradation: 83.9233.
+Native geometric integration: 0 points, preparation 1.82e-06 s.
+Native metric work: 5 complexity trials, 18 total gradation sweeps, 3494 owned-point visits; gradation 0.0104561 s, halo 4.3281e-05 s, sweep reductions 2.2e-06 s (maximum accumulated rank times).
+Native gradation tensor updates: 276 of 3494 owned-point visits.
+Native sensor gradation: 1 sweeps, fixed point reached, maximum transported-metric ratio 1, directed edges above 1+1e-5: 0.
+Native composed nodal audit: maximum transported-metric ratio 1, directed edges above 1+1e-5: 0. Sensor gradation is not a combined-field certificate.
+Sharp wall points: 20, the isotropic corner metric (ADAP_ISO_CORNER) is applied in 2D only, the metric is not changed.
+WARNING: The mesh complexity 83.9233 differs from ADAP_COMPLEXITY= 90, which cannot be reached with the bounds ADAP_HMIN, ADAP_HMAX and ADAP_ARMAX. The metric has the smallest sizes allowed everywhere.
+NATIVE3D_STAGE stage=metric_build rank=0 ranks=1 time_iter=0 total=0.015188698 other=3.6601000000024975e-05 cpu=0.015094 cpu_other=3.7000000000000574e-05 process_peak_rss=207650816 sensor_frames=0.00047980600000002704 sensor_frames_cpu=0.000475 geometry_rule=3.0399999999541905e-06 geometry_rule_cpu=3.0000000000000001e-06 complexity_gradation_audit=0.014494779000000013 complexity_gradation_audit_cpu=0.014407999999999999 publication=0.00014667200000001435 publication_cpu=0.00014300000000000001 halo=1.4899999999928859e-06 halo_cpu=1.9999999999999999e-06 original_family=2.6309999999973854e-05 original_family_cpu=2.5999999999999998e-05 nested_gradation=0.010456058999999962 nested_gradation_halo=4.328100000000612e-05 nested_gradation_reduction=2.2000000001187736e-06 complexity=83.923339843750014 bracketed=0 original_family_bytes=87480 original_family_replay=0
+NATIVE3D_STAGE stage=metric rank=0 ranks=1 time_iter=0 total=0.016263310000000031 other=1.3400000000163281e-06 cpu=0.016160000000000001 cpu_other=1.0000000000010001e-06 process_peak_rss=207650816 setup=6.2100000000064881e-06 setup_cpu=3.9999999999999998e-06 sensors=6.1800000000222788e-06 sensors_cpu=6.0000000000000002e-06 hessian=0.001006451999999991 hessian_cpu=0.0010009999999999999 construction=0.015243127999999995 construction_cpu=0.015148
+Metric computed in 0.0162696 s.
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=sensors calls=1 inclusive_call_seconds=5.2100000000000001e-06 exclusive_seconds=5.2100000000000001e-06
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=hessian calls=1 inclusive_call_seconds=0.0010056920000000001 exclusive_seconds=0.0010056920000000001
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=target_composition calls=1 inclusive_call_seconds=0.015242158 exclusive_seconds=0.015242158
+NATIVE3D_TIMER_SUMMARY root=metric boundary=final rank=0 ranks=1 root_seconds=0.016272421000000002 sumexclusive=0.016272421000000002 unattributed=1.936100000000246e-05 coverage=0.99881019548351146 fixedstorage=4120
+
+----------------------------- Solver Exit -------------------------------
+
+Maximum number of iterations reached (ITER = 1) before convergence.
++-----------------------------------------------------------------------+
+|      Convergence Field     |     Value    |   Criterion  |  Converged |
++-----------------------------------------------------------------------+
+|                    rms[Rho]|      -0.63141|         < -14|          No|
++-----------------------------------------------------------------------+
+-------------------------------------------------------------------------
++-----------------------------------------------------------------------+
+|        File Writing Summary       |              Filename             |
++-----------------------------------------------------------------------+
+|SU2 binary restart                 |restart_flow_adap_00000.dat        |
+|                                   |                     (337.021 MB/s)|
+|Paraview                           |flow_adap_00000.vtu                |
+|                                   |                     (456.286 MB/s)|
++-----------------------------------------------------------------------+
+Native3D configured working-storage ceiling: 19073 MiB per rank
+BL15B_FLOOR_EXCEEDED target=90 c_min_tot=222.983 c_min_bl=113.428 c_min_outer14=109.556
+BL15B_SOLVE target=90 c_min=222.983 floor_exceeded=1 alpha=1e-06 c_surf_post=23.622 c_bl_post=113.428 c_outer_10=78.254 c_outer_14=109.556 pred_tot=222.983 iters=0 t_bisect=0.000265834
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_length round=0 sweep=1 candidates=0 live_cells=686 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000288514 border_edges=0 refused_ineligible=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=1 candidates=25 live_cells=708 bad_listed=0 evaluated_collapse=0 evaluated_split=21 evaluated_quality=0 deferred=4 skipped_memory=0 blocked=0 collapses=0 splits=8 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.0177764 border_edges=0 refused_ineligible=0 refused_walk=13 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=2 candidates=8 live_cells=718 bad_listed=0 evaluated_collapse=0 evaluated_split=8 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=2 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00152388 border_edges=0 refused_ineligible=0 refused_walk=6 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=3 candidates=2 live_cells=723 bad_listed=0 evaluated_collapse=0 evaluated_split=2 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=1 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00111482 border_edges=0 refused_ineligible=0 refused_walk=1 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=4 candidates=1 live_cells=728 bad_listed=0 evaluated_collapse=0 evaluated_split=1 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=1 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00075278 border_edges=0 refused_ineligible=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=5 candidates=1 live_cells=733 bad_listed=0 evaluated_collapse=0 evaluated_split=1 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=1 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000705319 border_edges=0 refused_ineligible=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=6 candidates=1 live_cells=733 bad_listed=0 evaluated_collapse=0 evaluated_split=1 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000490736 border_edges=0 refused_ineligible=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=1
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=surface_distance round=0 sweep=7 candidates=0 live_cells=733 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000287143 border_edges=0 refused_ineligible=0 refused_walk=0 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_entity=0 refused_near=0
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=1 checkpoint=c1 input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=1 metric=0.024414062499999997 space=0.0078125 a=145 a_xyz=0.5,0.25,0.5 a_surface=1 a_border=0 a_new=0 b=430 b_xyz=0.4921875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=1 checkpoint=c1 input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=2 metric=0.024414062499999997 space=0.0078125 a=429 a_xyz=0.484375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=430 b_xyz=0.4921875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=1 checkpoint=c1 input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=3 metric=0.048828124999999993 space=0.015625 a=428 a_xyz=0.46875,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=429 b_xyz=0.484375,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=1 checkpoint=c1 input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=4 metric=0.097656249999999986 space=0.03125 a=427 a_xyz=0.4375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=428 b_xyz=0.46875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=1 checkpoint=c1 input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=5 metric=0.19531249999999997 space=0.0625 a=425 a_xyz=0.375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=427 b_xyz=0.4375,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_CAD_PATCH rank=0 cands_in=31 groups=1 excl_surf=24 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=0.000274044 t_groups=1.0891e-05 t_stars=1.637e-05 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=1 sweep=1 candidates=11 live_cells=698 bad_listed=0 evaluated_collapse=11 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=11 refused_size=1 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00106504
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=1 sweep=1 candidates=74 live_cells=880 bad_listed=0 evaluated_collapse=0 evaluated_split=36 evaluated_quality=0 deferred=38 skipped_memory=0 blocked=0 collapses=0 splits=36 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000854401
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=1 sweep=2 candidates=39 live_cells=1021 bad_listed=0 evaluated_collapse=0 evaluated_split=28 evaluated_quality=0 deferred=11 skipped_memory=0 blocked=0 collapses=0 splits=28 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00182368
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=1 sweep=3 candidates=11 live_cells=1075 bad_listed=0 evaluated_collapse=0 evaluated_split=9 evaluated_quality=0 deferred=2 skipped_memory=0 blocked=0 collapses=0 splits=9 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00126835
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=1 sweep=4 candidates=2 live_cells=1091 bad_listed=0 evaluated_collapse=0 evaluated_split=2 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=2 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000573937
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=1 sweep=5 candidates=0 live_cells=1091 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000215623
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=2 candidates=164 live_cells=992 bad_listed=0 evaluated_collapse=71 evaluated_split=0 evaluated_quality=0 deferred=61 skipped_memory=0 blocked=0 collapses=23 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=50 refused_size=5 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=2 refused_exact=0 seconds=0.00213367
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=3 candidates=79 live_cells=946 bad_listed=0 evaluated_collapse=31 evaluated_split=0 evaluated_quality=0 deferred=32 skipped_memory=0 blocked=0 collapses=11 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=26 refused_size=2 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00253789
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=4 candidates=46 live_cells=929 bad_listed=0 evaluated_collapse=24 evaluated_split=0 evaluated_quality=0 deferred=16 skipped_memory=2 blocked=0 collapses=3 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=25 refused_size=3 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.00151339
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=5 candidates=28 live_cells=920 bad_listed=0 evaluated_collapse=21 evaluated_split=0 evaluated_quality=0 deferred=7 skipped_memory=0 blocked=0 collapses=2 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=24 refused_size=1 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000927691
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=6 candidates=17 live_cells=915 bad_listed=0 evaluated_collapse=6 evaluated_split=0 evaluated_quality=0 deferred=10 skipped_memory=0 blocked=0 collapses=1 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=8 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000585157
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=7 candidates=11 live_cells=907 bad_listed=0 evaluated_collapse=3 evaluated_split=0 evaluated_quality=0 deferred=5 skipped_memory=0 blocked=0 collapses=1 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=4 refused_size=1 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000375784
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=2 sweep=8 candidates=11 live_cells=907 bad_listed=0 evaluated_collapse=11 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=10 refused_size=5 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000612387
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=2 sweep=6 candidates=0 live_cells=907 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000361035
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=collapse round=3 sweep=9 candidates=62 live_cells=907 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=62 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000605737
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=split round=3 sweep=7 candidates=0 live_cells=907 bad_listed=0 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000141292
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=quality round=0 sweep=1 candidates=19 live_cells=912 bad_listed=19 evaluated_collapse=0 evaluated_split=0 evaluated_quality=12 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=1 face_swaps=2 moves=1 refused_valid=71 refused_size=7 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000306104
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=quality round=0 sweep=2 candidates=22 live_cells=913 bad_listed=22 evaluated_collapse=0 evaluated_split=0 evaluated_quality=19 deferred=0 skipped_memory=0 blocked=0 collapses=0 splits=0 edge_removals=8 face_swaps=0 moves=0 refused_valid=113 refused_size=7 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000446375
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=quality round=0 sweep=3 candidates=20 live_cells=913 bad_listed=20 evaluated_collapse=0 evaluated_split=0 evaluated_quality=18 deferred=0 skipped_memory=2 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=113 refused_size=6 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=0.000553767
+NATIVE3D_LOCAL_SWEEP rank=0 stage=0 pass=1 kind=quality round=0 sweep=4 candidates=20 live_cells=913 bad_listed=20 evaluated_collapse=0 evaluated_split=0 evaluated_quality=0 deferred=0 skipped_memory=20 blocked=0 collapses=0 splits=0 edge_removals=0 face_swaps=0 moves=0 refused_valid=0 refused_size=0 refused_topology=0 refused_memory=0 refused_numeric=0 refused_shape=0 refused_exact=0 seconds=7.0951e-05
+NATIVE3D_LOCAL_NEAR_LEFT rank=0 stage=0 pass=1 printed=0 left_out=0
+NATIVE3D_LOCAL_CORE rank=0 stage=0 pass=1 applicable=1 cells_in=686 cells_out=913 points_in=257 points_out=292 surface_points=251 border_points=0 wall_near_points=41 collapses=41 splits=75 edge_removals=9 face_swaps=2 moves=1 deferred=182 skipped_memory=86 refused_numeric=0 seconds_build=0.00084696 seconds_collapse=0.010466 seconds_split=0.00530103 seconds_quality=0.0101436 seconds_check=0.00077648 seconds_write=0.00076515 evaluated_collapse=178 evaluated_split=75 evaluated_quality=49 round_changes=c0(1)s75(5),c41(7)s0(1),c0(1)s0(1) quality_changes=4,8,0,0 refused_valid=455 refused_size=38 refused_topology=0 refused_memory=0 refused_shape=2 refused_exact=0 blocked=0 long_left_surface=0 long_left_border=0 short_out=584 edges_out=1453 bad_in=0 bad_out=20 bad_out_free=0 sweeps_collapse=9 sweeps_split=7 sweeps_quality=4 rounds=3 limit=0 seconds=0.257679 bytes=19999481794 collapses_wall_near=41 refused_size_wall=18 refused_shape_wall=2 refused_topology_wall=0 refused_valid_wall=158 blocked_wall=0 four_surface_cells=345 short_free=0 short_wall_near=63 short_border=0 short_surface=521 caps_in=0 caps_out=0 cap_splits=0 caps_skipped=0 junction_low=0 cap_left_deferred=0 cap_left_open=0 cap_left_oversize=0 cap_left_blocked=0 cap_left_memory=0 cap_left_tensor=0 cap_left_progress=0 cap_left_prepare=0 cap_left_exact=0
+NATIVE3D_LOCAL_PATCH rank=0 pass=1 seeds_off=31 seeds_bad=18 attempts=49 capped=0 memo_skips=0 too_big=0 traces_big=0 params=0 no_geometry=0 sub_error=0 no_change=0 traces=0 interface=0 removed_fixed=0 memory=0 long=0 prepare=0 exact=0 contact=0 geometry=0 no_gain=0 worse_bad=0 accepted=0 off_before=0 off_after=0 bad_before=0 bad_after=0 cells=0 coupled=0 atlas_work=0 optimizer_seconds=0
+NATIVE3D_LOCAL_SURFACE rank=0 stage=0 pass=1 applicable=1 faces_in=496 faces_out=498 points_in=250 points_out=251 splits_length=0 splits_distance=13 splits_feature=6 sweeps_length=0 sweeps_distance=6 left_long=0 left_border=0 left_distance=33 left_all_feature=0 left_refused=30 left_limit=0 left_short=0 left_neighbor_locked=3 waits_neighbor=4 path_splits=0 path_max=1 left_long_neighbor=0 waits_length=0 star_max=68 star_gt100=0 star_gt1000=0 refused_walk=20 refused_protected=0 refused_feature=0 refused_trace=0 refused_duplicate=0 refused_outward=0 refused_size=0 refused_valid=0 refused_topology=0 refused_memory=0 refused_entity=0 refused_near=1 walk_tol8=0 walk_far=20 walk_no_start=0 walk_exception=0 chord_unknown=12 samples=2192 samples_unconverged=0 outward_max=0 seconds_length=0.000325724 seconds_distance=0.0231262 seconds_samples=0.0108262 seconds_place=0.0010885 seconds_entity=0.00323953 v_rounds=1 v_limit=0 v_collapses=0 v_splits=0 v_changes=c0s0q1 bad_before_v=20 seconds_v=0.00102446 collapses_surface=12 c_sweeps=9 c_candidates=593 c_deferred=95 c_refused_protected=220 c_refused_border=0 c_refused_ineligible=0 c_refused_border_keeper=0 c_refused_feature_chord=119 c_refused_link=2 c_refused_near=7 c_refused_outward=0 c_refused_reverse=0 c_refused_topology=0 c_refused_size=9 c_refused_shape=523 c_refused_validity=7 c_refused_distance=31 c_refused_entity=0 c_refused_bound=0 c_reverse_max=2.22045e-16 seconds_c=0.18258 seconds_c_samples=0.00316386 seconds_c_entity=0.00514211 seconds_c_bound=0.000557744 c_bound_queries=47 faces_before_c=522 points_before_c=263 d_error_edges=281 d_marks_error=13 d_marks_longest=0 d_centroid_only=0 d_nonfinite=0 d_short_metric=0 d_refused_metric=0 c_outward_tried=0 collapses_outward=0 c_refused_contact_remote=0 c_refused_contact=0 c_contact_directions=43 c_contact_candidates=11141 c_contact_calls=11141 c_contact_rebuilds=4 c_contact_fresh_max=85 c_refused_metric=0 short_after_l=0 short_after_d=0 short_after_c=0 seconds_c_contact=0.156747 seconds_c_contact_build=0.0014474 c_changes="2,2,2,2,1,1,1,1,0"
+NATIVE3D_LOCAL_SURFACE_BUDGET rank=0 stage=0 pass=1 overlay_peak=914495466 pass_admitted_bytes=19999481794 query_scratch_max=3362892 conservative_sum=20002844686 ceiling=19999490048
+NATIVE3D_LOCAL_CONTACT rank=0 stage=0 pass=1 kind=verify owner_rows=433 owner_bytes=62352 peak_bytes=42200506 verify_cells=913 verify_candidates=28153 verify_calls=28153 seconds_gather=0.000316244 seconds_verify=0.473522
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=0 checkpoint=shifted input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=1 metric=0.024414062499999997 space=0.0078125 a=145 a_xyz=0.5,0.25,0.5 a_surface=1 a_border=0 a_new=0 b=430 b_xyz=0.4921875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=0 checkpoint=shifted input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=2 metric=0.024414062499999997 space=0.0078125 a=429 a_xyz=0.484375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=430 b_xyz=0.4921875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=0 checkpoint=shifted input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=3 metric=0.048828124999999993 space=0.015625 a=428 a_xyz=0.46875,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=429 b_xyz=0.484375,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=0 checkpoint=shifted input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=4 metric=0.097656249999999986 space=0.03125 a=427 a_xyz=0.4375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=428 b_xyz=0.46875,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SHORT rank=0 stage=0 pass=0 checkpoint=shifted input_point_base=417 lt_1e_6=0 lt_1e_4=0 lt_1e_2=0 lt_01=4 order=5 metric=0.19531249999999997 space=0.0625 a=425 a_xyz=0.375,0.25,0.5 a_surface=1 a_border=0 a_new=1 b=427 b_xyz=0.4375,0.25,0.5 b_surface=1 b_border=0 b_new=1 physical=1
+NATIVE3D_LOCAL_SURFACE_STATE rank=0 stage=0 splits_all=13 removals_all=12 faces=498 points=251 traces=118 revision=2 seconds_exchange=0 seconds_gather=0.000661288 seconds_build=0.0736448 seconds_check=0.000492556 modeled_peak=19999481794 rss_before=225816576 rss_after=226361344
+NATIVE3D_BL_COLUMN_DIST nv=49 layers_min/p10/p50/p90/max=4/4/4/4/4 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=49
+NATIVE3D_LOCAL_BL param_refresh_ok missing=66 hint_faces=16 seconds=0.0953374
+NATIVE3D_CAD2_PARAM_RANKS ok=1/1 snapped=1/1
+NATIVE3D_LOCAL_BL stage=0 already_bl=1 strip_reextrude=1 base_source=disk h0_range=[0.005, 0.005] wing_faces_before=64 wing_faces_after=84 wing_pts_after=49 proj_alpha=1e-06 proj_alpha_outer=1e-06 proj_p1=257 proj_fb=0 proj_col=39 layers=4 bl_tets=1017 exact_bl_pts=245 max_T=0.0450146 h8_splits=0 h8_collapses=0 h8_swaps=0 h8_moves=1 h9_passed=1 h9_faces=84 h9_failed=0 h9_ratio=[1, 1] t_proj=0.0810045 t_pre_bl=0.812544 t_extrude=0.00764893 t_h8=0.00440548 t_param=0.0953374 seconds=1.01346
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=6.87227e-13 m2s_p99=6.87227e-13 s2m_sampled_max=1.11022e-16 s2m_sample_plus_deflection=1.11022e-16 s2m_p99=1.55158e-17 bidir_max=6.87227e-13 ref_deflection=0 tol=0.005 m2s_tris=162 m2s_fail=0 s2m_samples=30572 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 faces_cov=6/6 occt_exc=0 depth_exh=0 failed_proj=0 seconds=0.0856171
+CAD4B_M2S_WORST idx=0 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(0.25,1,0)
+CAD4B_M2S_WORST idx=1 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(-0.25,1,0)
+CAD4B_M2S_WORST idx=2 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(-0.5,1,0)
+CAD4B_M2S_WORST idx=3 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(0,1,0.5)
+CAD4B_M2S_WORST idx=4 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(0.25,1,0.5)
+CAD4B_M2S_WORST idx=5 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(0.5,1,0.5)
+CAD4B_M2S_WORST idx=6 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(0,1,0)
+CAD4B_M2S_WORST idx=7 dist=6.87227e-13 tol=0.005 face=8 proj_type=0 xyz=(-0.25,1,0.5)
+CAD4B_M2S_WORST idx=8 dist=6.872e-13 tol=0.005 face=8 proj_type=0 xyz=(-0.5,1,0.5)
+CAD4B_M2S_WORST idx=9 dist=6.872e-13 tol=0.005 face=8 proj_type=0 xyz=(-0.75,1,0.5)
+CAD4B_S2M_WORST idx=0 dist=1.11022e-16 tol=0.005 face=8 xyz=(1.25977,1,0.427734)
+CAD4B_S2M_WORST idx=1 dist=1.11022e-16 tol=0.005 face=8 xyz=(1.00195,1,0.466797)
+CAD4B_S2M_WORST idx=2 dist=1.11022e-16 tol=0.005 face=8 xyz=(1.25391,1,0.394531)
+CAD4B_S2M_WORST idx=3 dist=1.11022e-16 tol=0.005 face=8 xyz=(1.00195,1,0.482422)
+CAD4B_S2M_WORST idx=4 dist=6.20634e-17 tol=0.005 face=3 xyz=(0.128906,0.75,0.134766)
+CAD4B_S2M_WORST idx=5 dist=5.56195e-17 tol=0.005 face=3 xyz=(0.015625,0.75,0.210938)
+CAD4B_S2M_WORST idx=6 dist=5.55112e-17 tol=0.005 face=8 xyz=(1.01367,1,0.478516)
+CAD4B_S2M_WORST idx=7 dist=5.55112e-17 tol=0.005 face=8 xyz=(1.00195,1,0.462891)
+CAD4B_S2M_WORST idx=8 dist=5.55112e-17 tol=0.005 face=8 xyz=(1.01367,1,0.466797)
+CAD4B_S2M_WORST idx=9 dist=5.55112e-17 tol=0.005 face=8 xyz=(1.00781,1,0.460938)
+CAD3F_CACHE_STATS hits=385 misses=3301 hit_rate_pct=10.4449
+CAD4C_OCCT_PROFILE proj_local=3841 ref_normal_bypass=155 l0_accept=3303 l0b_global=20 l1_ring=0 l2_ring=0 dim1=114 dim0=19 proj_to_face=1940 eval_face=148 max_t_l0=0 max_t_l0b=0 max_t_l1=0 max_t_l2=0 max_t_dim10=0 max_t_p2f=0
+NATIVE3D rank=0 ranks=1 workers=1 complete=1 detailed=1 total=1.197915421 other=0.0038869679999999907 cpu=1.1884029999999999 idle_cpu=0 support=6.3531000000005555e-05 reference=0.00013004199999999688 import=0.0065661009999999909 source=0.00091557099999989289 weights=3.4000000004308362e-07 partition=3.1000000000336314e-07 donor_migration=3.0000000039720476e-08 communicator=0.00010389100000018914 refine=1.099201452 coarsen=0 wait=0.00012696199999995272 return=0.086143233000000041 policy=7.8399999999811953e-06 reassessment=0.00076914999999999623 normalization=0 initial=1470 final=1930 refine_accepted=0 coarsen_accepted=0 tracked_bytes=1493360 tracked_calls=42 nested_tracked_collectives=0.00025196299999968863 tracked_import_bytes=480192 tracked_import_calls=7 nested_tracked_import=0.00023408299999999604 tracked_parent_bytes=9568 tracked_parent_calls=7 nested_tracked_parent=2.6100000003470569e-06 tracked_worker_bytes=1003600 tracked_worker_calls=28 nested_tracked_worker=1.5269999999345529e-05 native_bound=19999481794 process_peak_rss=233295872 job_peak_rss=233295872 job_peak_rss_lower=0 final_proof_faces=0 final_proof_surface_faces=0 geometry_distinct_facets=0 geometry_distinct_scope_keys=0 geometry_prepared_facet_mean_bytes=0
+NATIVE3D_DETAIL stage=import rank=0 ranks=1 workers=1 complete=1 total=0.0065530010000000027 points=0.00013331199999999654 cells=0.00065188800000004488 faces=0.0052569450000000129 source=0 query=0 reader=0 reduction=0 other=0.00051085599999994846 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 batches=0 retries=0 source_point_queries=0 source_point_payloads=0 source_point_seconds=0 source_point_search=0 source_point_interpolation=0 geometry_estimate=0 predicted_geometry_operations=0 predicted_geometry_work=0 geometry_weight_scale=0 boundary_faces=0 cross_chart_faces=0 field_builds=0 nested_field_build=0 nested_search=0 nested_interpolation=0 nested_composition=0 tracked_bytes=480192 tracked_calls=7 nested_tracked_collectives=0.00023408299999999604 nested_source_envelope=0.0017357020000000056 source_envelope_nodes=0 source_envelope_cells=0 source_envelope_solves=0 source_envelope_arithmetic_work_sum=0 source_envelope_arithmetic_limit_per_rank=0 source_envelope_contacts=0 source_envelope_distances=0 nested_envelope_payload=7.3999999999907473e-07 envelope_replicated_bytes=288704 parameter_return=0 parameter_bytes=0 parameter_points=0 parameter_faces=0 native_bound=83790308
+NATIVE3D_DETAIL stage=weights rank=0 ranks=1 workers=1 complete=1 total=0 points=0 cells=0 faces=0 source=0 query=0 reader=0 reduction=0 other=0 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 batches=0 retries=0 source_point_queries=0 source_point_payloads=0 source_point_seconds=0 source_point_search=0 source_point_interpolation=0 geometry_estimate=0 predicted_geometry_operations=0 predicted_geometry_work=0 geometry_weight_scale=0 boundary_faces=0 cross_chart_faces=0 field_builds=0 nested_field_build=0 nested_search=0 nested_interpolation=0 nested_composition=0 tracked_bytes=0 tracked_calls=0 nested_tracked_collectives=0 nested_source_envelope=0 source_envelope_nodes=0 source_envelope_cells=0 source_envelope_solves=0 source_envelope_arithmetic_work_sum=0 source_envelope_arithmetic_limit_per_rank=0 source_envelope_contacts=0 source_envelope_distances=0 nested_envelope_payload=0 envelope_replicated_bytes=0 parameter_return=0 parameter_bytes=0 parameter_points=0 parameter_faces=0 native_bound=0
+NATIVE3D_DETAIL stage=return rank=0 ranks=1 workers=1 complete=1 total=0.08451463299999995 points=0 cells=0 faces=0 source=2.9999999817675871e-08 query=0 reader=0.0016377499999999934 reduction=0 other=0.082876853000000139 requests=491 hits=0 misses=491 invalid_queries=0 failures=0 evictions=0 compositions=0 batches=0 retries=0 source_point_queries=0 source_point_payloads=0 source_point_seconds=0 source_point_search=0 source_point_interpolation=0 geometry_estimate=0 predicted_geometry_operations=0 predicted_geometry_work=0 geometry_weight_scale=0 boundary_faces=0 cross_chart_faces=0 field_builds=0 nested_field_build=0 nested_search=0 nested_interpolation=0 nested_composition=0 tracked_bytes=9568 tracked_calls=7 nested_tracked_collectives=2.6100000003470569e-06 nested_source_envelope=0 source_envelope_nodes=0 source_envelope_cells=0 source_envelope_solves=0 source_envelope_arithmetic_work_sum=0 source_envelope_arithmetic_limit_per_rank=0 source_envelope_contacts=0 source_envelope_distances=0 nested_envelope_payload=0 envelope_replicated_bytes=0 parameter_return=0 parameter_bytes=0 parameter_points=0 parameter_faces=0 native_bound=85168311
+NATIVE3D_DETAIL stage=reassessment rank=0 ranks=1 workers=1 complete=1 total=0 points=0 cells=0 faces=0 source=0 query=0 reader=0 reduction=0 other=0 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 batches=0 retries=0 source_point_queries=0 source_point_payloads=0 source_point_seconds=0 source_point_search=0 source_point_interpolation=0 geometry_estimate=0 predicted_geometry_operations=0 predicted_geometry_work=0 geometry_weight_scale=0 boundary_faces=0 cross_chart_faces=0 field_builds=0 nested_field_build=0 nested_search=0 nested_interpolation=0 nested_composition=0 tracked_bytes=0 tracked_calls=0 nested_tracked_collectives=0 nested_source_envelope=0 source_envelope_nodes=0 source_envelope_cells=0 source_envelope_solves=0 source_envelope_arithmetic_work_sum=0 source_envelope_arithmetic_limit_per_rank=0 source_envelope_contacts=0 source_envelope_distances=0 nested_envelope_payload=0 envelope_replicated_bytes=0 parameter_return=0 parameter_bytes=0 parameter_points=0 parameter_faces=0 native_bound=0
+NATIVE3D_DETAIL stage=parameter_return rank=0 ranks=1 workers=1 complete=1 total=0 points=0 cells=0 faces=0 source=0 query=0 reader=0 reduction=0 other=0 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 batches=0 retries=0 source_point_queries=0 source_point_payloads=0 source_point_seconds=0 source_point_search=0 source_point_interpolation=0 geometry_estimate=0 predicted_geometry_operations=0 predicted_geometry_work=0 geometry_weight_scale=0 boundary_faces=0 cross_chart_faces=0 field_builds=0 nested_field_build=0 nested_search=0 nested_interpolation=0 nested_composition=0 tracked_bytes=0 tracked_calls=0 nested_tracked_collectives=0 nested_source_envelope=0 source_envelope_nodes=0 source_envelope_cells=0 source_envelope_solves=0 source_envelope_arithmetic_work_sum=0 source_envelope_arithmetic_limit_per_rank=0 source_envelope_contacts=0 source_envelope_distances=0 nested_envelope_payload=0 envelope_replicated_bytes=0 parameter_return=0 parameter_bytes=0 parameter_points=0 parameter_faces=0 native_bound=0
+NATIVE3D_DETAIL stage=source rank=0 ranks=1 workers=1 complete=1 build=0 imports=0 requests=0 candidates=0 payloads=0 maximum_patch=0 nested_routing=0 nested_search=0 nested_filter=0 nested_exchange=0
+NATIVE3D_DETAIL stage=partition rank=0 ranks=1 workers=1 complete=1 total=0 graph=0 parmetis=0 migration=0 other=0 nested_directory=0 moved=0 arcs=0 cells_before=0 cells_after=0 work_before=0 work_after=0 geometry_before=0 geometry_after=0 edgecut=0 native_bound=0
+NATIVE3D_DETAIL stage=refine rank=0 ranks=1 workers=1 complete=1 total=0 initialization=0 seed=0 first_layer=0 selection=0 dependency=0 reservation=0 donor=0 reconstruction=0 metric=0 collision=0 collision_builds=0 collision_candidates=0 collision_checks=0 routing=0 publication=0 update=0 completion=0 other=0 tracked_bytes=0 tracked_calls=0 nested_tracked_collectives=0 directory_elections=0 nested_directory_election=0 process_cpu=0 private_reconstruction_cpu=0 private_metric_cpu=0 private_measurement_cpu=0 planning_nested_s=0 batch_considered=0 batch_deferred=0 proposal_duplicates=0 batch_rounds=0 batch_candidates=0 stop=none global_work=0 work_limit=0 progress_windows=0 stagnant_windows=0 search_windows=0 geometry_progress=0 geometry_reactivated=0 size_progress=0 quality_progress=0 cell_removals=0 bidirectional=0 length_split_passes=0 length_collapse_passes=0 length_splits=0 length_collapses=0 length_pass_deferred=0 length_expansion_deferrals=0 quality_stages=0 construction_returns=0 coarsen_checkpoints=0 coarsen_committed_passes=0 coarsen_rolled_back_passes=0 coarsen_retired_directions=0 coarsen_restored_cells=0 coarsen_rolled_back_collapses=0 layer_shape_screens=0 layer_shape_pruned=0 layer_batches=0 layer_maximum_batch=0 layer_donor_batches=0 layer_donor_retries=0 layer_metadata_nested_s=0 layer_donor_nested_s=0 layer_geometry_nested_s=0 layer_metric_nested_s=0 layer_publication_nested_s=0 layer_edge_evaluations=0 layer_edge_reused=0 layer_published=0 height_checks=0 height_rejected=0 footprint_rejected=0 wall_reconstruction_trials=0 wall_reconstruction_accepted=0 wall_joint_trials=0 wall_joint_moves=0 wall_joint_removals=0 wall_joint_accepted=0 wall_joint_flips=0 wall_joint_vertex_moves=0 wall_joint_coordinated=0 wall_joint_solve_rejected=0 wall_joint_move_geometry_rejected=0 wall_joint_move_height_rejected=0 wall_joint_move_loss_rejected=0 oversized_stars=0 optimization_trials=0 optimization_validated=0 atlas_arithmetic_work=0 atlas_peak_bytes=0 optimization_moves=0 optimization_insertions=0 optimization_collapses=0 optimization_swaps=0 placement_connectivity_trials=0 placement_flips=0 placement_moves=0 placement_dependency_expansions=0 placement_classified_vertices=0 placement_trials=0 placement_validated=0 wall_topology_trials=0 wall_topology_accepted=0 geometry_trials=0 geometry_rejected=0 metric_trials=0 metric_shape_rejected=0 metric_progress_rejected=0 metric_measurement_rejected=0 sample_metric_present=0 sample_shape_measured=0 sample_q=unavailable sample_j=unavailable sample_old_shape_cells=0 sample_new_shape_cells=0 sample_old_shape_debt=0 sample_new_shape_debt=0 sample_cell=0 sample_sliver=0 sample_feature=0 sample_v0=0 sample_v1=0 sample_v2=0 sample_x=0 sample_y=0 sample_z=0 batch_reserved=0 concurrent_rounds=0 final_reservations=0 proposal_deferred=0 maximum_parallel_commits=0 rounds=0 attempted=0 accepted=0 region_core_trials=0 region_core_regions=0 region_transition_fronts=0 region_front_trials=0 region_cap_nested_s=0 region_sampling_s=0 region_first_band_s=0 region_transition_s=0 region_junction_s=0 region_core_s=0 region_validation_s=0 region_field_points=0 region_sensor_hits=0 region_interior_hits=0 region_field_edges=0 region_edge_hits=0 region_field_imports=0 region_maximum_resident=0 rejected=0 conflicts=0 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 edge_evaluations=0 collapse_geometry_checks=0 collapse_filtered=0 collapse_orientation_checks=0 collapse_orientation_filtered=0 collapse_correction_plans=0 collapse_correction_cells=0 collapse_correction_global_work=0 nested_collapse_correction=0 blocked_queue_skips=0 blocked_unmeasured=0 collapse_reactivated=0 changed_star_scans=0 changed_vertices_sent=0 changed_vertices_received=0 nested_change_notifications=0 nested_collapse_orientation=0 nested_collapse_geometry=0 edge_reused=0 moved=0 reconnected=0 inserted=0 maximum_donor_patch=0 maximum_owned=0 final_owned_cells=0 cached_measured_cells=0 seed_batches=0 unmeasured_retired=0 cached_invalid_cells=0 remaining_edges=0 remaining_repairs=0 donor_hint_tests=0 donor_hint_hits=0 private_edge_evaluations=0 private_edge_reused=0 private_edge_campaign_hits=0 nested_field_build=0 nested_field_query=0 nested_cache=0 nested_search=0 nested_interpolation=0 nested_composition=0 nested_edge_geometry=0 nested_edge_composition=0 nested_edge=0 nested_edge_search=0 nested_edge_trace=0 nested_edge_integral=0 donor_reused=0 edge_separated=0 metric_support_cells=0 metric_support_edges=0 metric_support_skipped=0 metric_support_duplicates=0 collapse_constraint_filtered=0 donor_batches=0 donor_candidates=0 donor_filtered=0 donor_box_filtered=0 donor_payloads=0 nested_donor_search=0 nested_donor_filter=0 batch_retries=0 query_retries=0 private_query_retries=0 native_bound=0
+NATIVE3D_DETAIL stage=coarsen rank=0 ranks=1 workers=1 complete=1 total=0 initialization=0 seed=0 first_layer=0 selection=0 dependency=0 reservation=0 donor=0 reconstruction=0 metric=0 collision=0 collision_builds=0 collision_candidates=0 collision_checks=0 routing=0 publication=0 update=0 completion=0 other=0 tracked_bytes=0 tracked_calls=0 nested_tracked_collectives=0 directory_elections=0 nested_directory_election=0 process_cpu=0 private_reconstruction_cpu=0 private_metric_cpu=0 private_measurement_cpu=0 planning_nested_s=0 batch_considered=0 batch_deferred=0 proposal_duplicates=0 batch_rounds=0 batch_candidates=0 stop=none global_work=0 work_limit=0 progress_windows=0 stagnant_windows=0 search_windows=0 geometry_progress=0 geometry_reactivated=0 size_progress=0 quality_progress=0 cell_removals=0 bidirectional=0 length_split_passes=0 length_collapse_passes=0 length_splits=0 length_collapses=0 length_pass_deferred=0 length_expansion_deferrals=0 quality_stages=0 construction_returns=0 coarsen_checkpoints=0 coarsen_committed_passes=0 coarsen_rolled_back_passes=0 coarsen_retired_directions=0 coarsen_restored_cells=0 coarsen_rolled_back_collapses=0 layer_shape_screens=0 layer_shape_pruned=0 layer_batches=0 layer_maximum_batch=0 layer_donor_batches=0 layer_donor_retries=0 layer_metadata_nested_s=0 layer_donor_nested_s=0 layer_geometry_nested_s=0 layer_metric_nested_s=0 layer_publication_nested_s=0 layer_edge_evaluations=0 layer_edge_reused=0 layer_published=0 height_checks=0 height_rejected=0 footprint_rejected=0 wall_reconstruction_trials=0 wall_reconstruction_accepted=0 wall_joint_trials=0 wall_joint_moves=0 wall_joint_removals=0 wall_joint_accepted=0 wall_joint_flips=0 wall_joint_vertex_moves=0 wall_joint_coordinated=0 wall_joint_solve_rejected=0 wall_joint_move_geometry_rejected=0 wall_joint_move_height_rejected=0 wall_joint_move_loss_rejected=0 oversized_stars=0 optimization_trials=0 optimization_validated=0 atlas_arithmetic_work=0 atlas_peak_bytes=0 optimization_moves=0 optimization_insertions=0 optimization_collapses=0 optimization_swaps=0 placement_connectivity_trials=0 placement_flips=0 placement_moves=0 placement_dependency_expansions=0 placement_classified_vertices=0 placement_trials=0 placement_validated=0 wall_topology_trials=0 wall_topology_accepted=0 geometry_trials=0 geometry_rejected=0 metric_trials=0 metric_shape_rejected=0 metric_progress_rejected=0 metric_measurement_rejected=0 sample_metric_present=0 sample_shape_measured=0 sample_q=unavailable sample_j=unavailable sample_old_shape_cells=0 sample_new_shape_cells=0 sample_old_shape_debt=0 sample_new_shape_debt=0 sample_cell=0 sample_sliver=0 sample_feature=0 sample_v0=0 sample_v1=0 sample_v2=0 sample_x=0 sample_y=0 sample_z=0 batch_reserved=0 concurrent_rounds=0 final_reservations=0 proposal_deferred=0 maximum_parallel_commits=0 rounds=0 attempted=0 accepted=0 region_core_trials=0 region_core_regions=0 region_transition_fronts=0 region_front_trials=0 region_cap_nested_s=0 region_sampling_s=0 region_first_band_s=0 region_transition_s=0 region_junction_s=0 region_core_s=0 region_validation_s=0 region_field_points=0 region_sensor_hits=0 region_interior_hits=0 region_field_edges=0 region_edge_hits=0 region_field_imports=0 region_maximum_resident=0 rejected=0 conflicts=0 requests=0 hits=0 misses=0 invalid_queries=0 failures=0 evictions=0 compositions=0 edge_evaluations=0 collapse_geometry_checks=0 collapse_filtered=0 collapse_orientation_checks=0 collapse_orientation_filtered=0 collapse_correction_plans=0 collapse_correction_cells=0 collapse_correction_global_work=0 nested_collapse_correction=0 blocked_queue_skips=0 blocked_unmeasured=0 collapse_reactivated=0 changed_star_scans=0 changed_vertices_sent=0 changed_vertices_received=0 nested_change_notifications=0 nested_collapse_orientation=0 nested_collapse_geometry=0 edge_reused=0 moved=0 reconnected=0 inserted=0 maximum_donor_patch=0 maximum_owned=0 final_owned_cells=0 cached_measured_cells=0 seed_batches=0 unmeasured_retired=0 cached_invalid_cells=0 remaining_edges=0 remaining_repairs=0 donor_hint_tests=0 donor_hint_hits=0 private_edge_evaluations=0 private_edge_reused=0 private_edge_campaign_hits=0 nested_field_build=0 nested_field_query=0 nested_cache=0 nested_search=0 nested_interpolation=0 nested_composition=0 nested_edge_geometry=0 nested_edge_composition=0 nested_edge=0 nested_edge_search=0 nested_edge_trace=0 nested_edge_integral=0 donor_reused=0 edge_separated=0 metric_support_cells=0 metric_support_edges=0 metric_support_skipped=0 metric_support_duplicates=0 collapse_constraint_filtered=0 donor_batches=0 donor_candidates=0 donor_filtered=0 donor_box_filtered=0 donor_payloads=0 nested_donor_search=0 nested_donor_filter=0 batch_retries=0 query_retries=0 private_query_retries=0 native_bound=0
+Native3D frozen stages: count=1 shared_work=0 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Native3D candidate complexity unresolved: 
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=preparation operation=unattributed calls=1 inclusive_call_seconds=0.0065548110000000007 exclusive_seconds=6.9000000000023903e-07
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=preparation operation=import calls=1 inclusive_call_seconds=0.0065541210000000004 exclusive_seconds=0.0054524780000000002
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=preparation operation=mobility_policy calls=2 inclusive_call_seconds=8.1800000000000013e-06 exclusive_seconds=8.1800000000000013e-06
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=preparation operation=communication calls=43 inclusive_call_seconds=0.0011159829999999999 exclusive_seconds=0.0011135629999999999
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=unattributed calls=2 inclusive_call_seconds=1.9144816220000003 exclusive_seconds=8.6999999993064847e-07
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=mobility_policy calls=3 inclusive_call_seconds=3.1500000000000003e-06 exclusive_seconds=3.1500000000000003e-06
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=geometry_bound calls=1417 inclusive_call_seconds=0.026230589999999995 exclusive_seconds=0.026230589999999995
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=geometry_projection calls=66 inclusive_call_seconds=0.013487369000000008 exclusive_seconds=0.013487369000000008
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=topology calls=2 inclusive_call_seconds=1.9144807520000002 exclusive_seconds=1.0610039420000006
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=construction operation=communication calls=49 inclusive_call_seconds=0.0012186549999999995 exclusive_seconds=0.0012175249999999995
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=transfer operation=unattributed calls=1 inclusive_call_seconds=0.084515083000000005 exclusive_seconds=3.7999999999427381e-07
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=transfer operation=import calls=1 inclusive_call_seconds=0.08451470300000001 exclusive_seconds=0.084487213000000005
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=transfer operation=mobility_policy calls=1 inclusive_call_seconds=9.300000000000001e-07 exclusive_seconds=9.300000000000001e-07
+NATIVE3D_TIMER root=remesh boundary=final rank=0 phase=transfer operation=communication calls=22 inclusive_call_seconds=2.7900000000000001e-05 exclusive_seconds=2.6560000000000003e-05
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=0 ranks=1 root_seconds=1.1986580200000001 sumexclusive=1.1986580200000001 unattributed=0.0056265199999995822 coverage=0.9953059839369367 fixedstorage=4120
+
+---------------------------- Replace the Mesh ---------------------------
+Three dimensional problem.
+491 grid points.
+1930 volume elements.
+7 surface markers.
+84 boundary elements in index 0 (Marker = lower).
+78 boundary elements in index 1 (Marker = upper).
+96 boundary elements in index 2 (Marker = floor).
+96 boundary elements in index 3 (Marker = side1).
+32 boundary elements in index 4 (Marker = inlet).
+32 boundary elements in index 5 (Marker = outlet).
+176 boundary elements in index 6 (Marker = side0).
+1930 tetrahedra.
+Setting point connectivity.
+Renumbering points (Reverse Cuthill McKee Ordering).
+Recomputing point connectivity.
+Setting element connectivity.
+Checking the numerical grid orientation.
+All volume elements are correctly oriented.
+There has been a re-orientation of 594 TRIANGLE surface elements.
+Identifying edges and vertices.
+Setting the control volume structure.
+Volume of the computational grid: 2.75.
+Searching for the closest normal neighbors to the surfaces.
+Storing a mapping from global to local point index.
+Compute the surface curvature.
+Max K: 79.1578. Mean K: 14.3807. Standard deviation K: 15.8747.
+Computing mesh quality statistics for the dual control volumes.
++--------------------------------------------------------------+
+|           Mesh Quality Metric|        Minimum|        Maximum|
++--------------------------------------------------------------+
+|    Orthogonality Angle (deg.)|        12.6441|        76.3773|
+|     CV Face Area Aspect Ratio|        1.02798|        1006.47|
+|           CV Sub-Volume Ratio|              1|         2205.6|
+|                     CV Volume|     1.6276e-06|      0.0723609|
++--------------------------------------------------------------+
+Finding max control volume width.
+NATIVE3D_STAGE stage=cfd_geometry_return rank=0 ranks=1 time_iter=0 total=0.02992392899999996 other=3.8700000000169155e-06 cpu=0.029758 cpu_other=1.9999999999985307e-06 process_peak_rss=233295872 partition=3.55999999990253e-06 partition_cpu=3.9999999999999998e-06 migration=0.0023781790000001468 migration_cpu=0.0023699999999999997 preprocess=0.027538319999999894 preprocess_cpu=0.027382
+CFD geometry seconds partition/migration/preprocess (maximum across ranks): 9.8e-07 0.00237847 0.0275683
+Wetted area = 0 m^2.
+Area projection in the x-plane = 0 m^2, y-plane = 0 m^2, z-plane = 0 m^2.
+Max. coordinate in the x-direction = -1e+10 m, y-direction = -1e+10 m, z-direction = -1e+10 m.
+Min. coordinate in the x-direction = 1e+10 m, y-direction = 1e+10 m, z-direction = 1e+10 m.
+Computing wall distances.
+
+-------------------- Solver Preprocessing ( Zone 0 ) --------------------
+Inviscid flow: Computing density based on free-stream
+temperature and pressure using the ideal gas law.
+Force coefficients computed using free-stream values.
+
+-- Models:
++------------------------------------------------------------------------------+
+|          Viscosity Model|        Conductivity Model|              Fluid Model|
++------------------------------------------------------------------------------+
+|                        -|                         -|             STANDARD_AIR|
++------------------------------------------------------------------------------+
+-- Fluid properties:
++------------------------------------------------------------------------------+
+|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
++------------------------------------------------------------------------------+
+|          Gas Constant|       287.058|             1|  N.m/kg.K|       287.058|
+|      Spec. Heat Ratio|             -|             -|         -|           1.4|
++------------------------------------------------------------------------------+
+-- Initial and free-stream conditions:
++------------------------------------------------------------------------------+
+|                  Name|    Dim. value|    Ref. value|      Unit|Non-dim. value|
++------------------------------------------------------------------------------+
+|       Static Pressure|        101325|             1|        Pa|        101325|
+|               Density|       1.22498|             1|    kg/m^3|       1.22498|
+|           Temperature|        288.15|             1|         K|        288.15|
+|          Total Energy|        221265|             1|   m^2/s^2|        221265|
+|            Velocity-X|       170.045|             1|       m/s|       170.045|
+|            Velocity-Y|             0|             1|       m/s|             0|
+|            Velocity-Z|        5.9381|             1|       m/s|        5.9381|
+|    Velocity Magnitude|       170.149|             1|       m/s|       170.149|
++------------------------------------------------------------------------------+
+|           Mach Number|             -|             -|         -|           0.5|
++------------------------------------------------------------------------------+
+Initialize Jacobian structure (Euler). MG level: 0.
+
+------------------- Solution Transfer (conservative P1) -------------------
+Distributed conservative transfer on 1 rank(s): import groups 1, imported donor elements 1470 (largest per rank / mean 1); planned memory per rank (largest): resident and coverage 4 MB, import 1 MB (ceiling 19073 MB).
+Supermesh of 1930 new and 1470 donor elements: 9438 overlapping pairs (168982 clipped), measure 2.750e+00 of 2.750e+00 (new) and 2.750e+00 (donor).
+New domain outside the donor (S_n): 0 parts of control volumes at 0 points (0 of points on no marker), measure 0.000e+00, filled with the closest donor values (max distance 0.000e+00, 0.000e+00 of the face); new elements outside the donor: 0.
+Donor domain outside the new one (S_d): 0 donor elements, measure 0.000e+00, at walls and symmetry planes content kept (the difference to the S_n content there spread over the new domain by volume), at open boundaries the totals follow the domain.
+Largest uncovered fraction of a control-volume piece: 7.851e-13.
+Per field: S_n content and S_d content (relative to sum |u| V), correction spread over the domain, supermesh defect (round-off), CG iterations and true residual, values limited:
+             Density:  0.000e+00  0.000e+00  1.070e-15  1.070e-15   18  3.350e-14       5
+          Momentum-x:  0.000e+00  0.000e+00  1.061e-15  1.061e-15   19  3.141e-14       7
+          Momentum-y:  0.000e+00  0.000e+00  1.082e-17  1.082e-17   20  5.659e-14       6
+          Momentum-z:  0.000e+00  0.000e+00 -4.439e-16 -4.439e-16   20  3.896e-14      19
+              Energy:  0.000e+00  0.000e+00  1.105e-15  1.105e-15   18  3.159e-14       5
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Domain volume: donor 2.750e+00, new 2.750e+00, relative change 0.000e+00.
+Change of the integrals (sum of value x control volume), relative to the donor integral (momentum: to the norm of the donor momentum integral):
+             Density: 0.000e+00
+          Momentum-x: 0.000e+00
+          Momentum-y: -6.607e-19
+          Momentum-z: 0.000e+00
+              Energy: 0.000e+00
+Time: setup 0.003873 s, import 0.001593 s, supermesh 0.07034 s, coverage and slivers 9.929e-05 s, solve 0.001003 s, limiter 0.0001664 s, total 0.0778 s.
+
+------------------- Numerics Preprocessing ( Zone 0 ) -------------------
+
+----------------- Integration Preprocessing ( Zone 0 ) ------------------
+
+------------------- Iteration Preprocessing ( Zone 0 ) ------------------
+Euler/Navier-Stokes/RANS fluid iteration.
+The problem uses the new mesh: 491 points, 0 multigrid levels.
+Mesh replaced in 0.112463 s (solution transfer 0.0780077 s).
+Mesh replacement seconds geometry-build/check-wall-distance/solver-init/transfer/finalize (maximum across ranks, exclusive scopes): 0.0321646 4.3401e-05 0.00147755 0.0780077 0.00076992
+NATIVE3D_STAGE stage=replace rank=0 ranks=1 time_iter=0 total=0.11248381799999985 other=1.726999999984713e-05 cpu=0.11186 cpu_other=1.8000000000004124e-05 process_peak_rss=233295872 geometry=0.032170577000000034 geometry_cpu=0.031977999999999999 geometry_checks=4.139099999989071e-05 geometry_checks_cpu=4.1e-05 solver=0.0014751079999999472 solver_cpu=0.001462 transfer=0.078011232000000152 transfer_cpu=0.077593999999999996 finalize=0.00076823999999997561 finalize_cpu=0.000767
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=preparation operation=import calls=2 inclusive_call_seconds=0.033645624999999998 exclusive_seconds=0.033645624999999998
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=preparation operation=topology calls=1 inclusive_call_seconds=0.00082079100000000008 exclusive_seconds=0.00082079100000000008
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=final_proof operation=unattributed calls=1 inclusive_call_seconds=4.1351000000000004e-05 exclusive_seconds=2.800000000000041e-07
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=final_proof operation=certification calls=1 inclusive_call_seconds=4.1071e-05 exclusive_seconds=4.1071e-05
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=transfer operation=unattributed calls=1 inclusive_call_seconds=0.078008482000000004 exclusive_seconds=2.9000000000001247e-07
+NATIVE3D_TIMER root=replace boundary=final rank=0 phase=transfer operation=import calls=1 inclusive_call_seconds=0.078008192000000004 exclusive_seconds=0.078008192000000004
+NATIVE3D_TIMER_SUMMARY root=replace boundary=final rank=0 ranks=1 root_seconds=0.11251775900000001 sumexclusive=0.11251775900000001 unattributed=2.0800000000101309e-06 coverage=0.99998151402926527 fixedstorage=4120
+Writing the adapted mesh of cycle 1: mesh_out_adap_00001.su2.
+NATIVE3D_STAGE stage=mesh_output rank=0 ranks=1 time_iter=0 total=0.12479083999999996 other=6.2600000001467038e-06 cpu=0.117702 cpu_other=4.0000000000040004e-06 process_peak_rss=233295872 mesh=0.0078508569999999889 mesh_cpu=0.0028170000000000001 reference=0.11693372299999982 reference_cpu=0.114881
+NATIVE3D_TIMER root=mesh_output boundary=final rank=0 phase=output operation=mobility_policy calls=1 inclusive_call_seconds=1.15e-06 exclusive_seconds=1.15e-06
+NATIVE3D_TIMER root=mesh_output boundary=final rank=0 phase=output operation=output calls=1 inclusive_call_seconds=0.12484436 exclusive_seconds=0.12484321
+NATIVE3D_TIMER_SUMMARY root=mesh_output boundary=final rank=0 ranks=1 root_seconds=0.12484483 sumexclusive=0.12484483 unattributed=4.7000000000241293e-07 coverage=0.99999623532668513 fixedstorage=4120
+
+------------------------- Mesh Adaptation Cycle -------------------------
+Cycle 1 of 1: 491 points, at most 2 iterations, CFL 20, V multigrid cycle, transferred solution.
+
+------------------------------ Begin Solver -----------------------------
+
+Simulation Run using the Single-zone Driver
++-------------------------+
+|  Inner_Iter|    rms[Rho]|
++-------------------------+
+|           0|   -0.586819|
+|           1|   -0.770771|
+
+----------------------------- Compute Metric ----------------------------
+Hessian recovery: 0.0011568 s (maximum rank time).
+Sensor-only donor metric statistics:
+Minimum density: 30.5176.
+Maximum density: 30.5176.
+Maximum cell AR: 1.
+Mesh complexity after native constraints: 83.9233 (ADAP_COMPLEXITY= 90).
+Sensor metric complexity before gradation: 83.9233.
+Sensor-only donor complexity after gradation: 83.9233.
+Native geometric integration: 0 points, preparation 1.58e-06 s.
+Native metric work: 5 complexity trials, 16 total gradation sweeps, 4149 owned-point visits; gradation 0.0127202 s, halo 4.757e-05 s, sweep reductions 1.55e-06 s (maximum accumulated rank times).
+Native gradation tensor updates: 316 of 4149 owned-point visits.
+Native sensor gradation: 1 sweeps, fixed point reached, maximum transported-metric ratio 1, directed edges above 1+1e-5: 0.
+Native composed nodal audit: maximum transported-metric ratio 1, directed edges above 1+1e-5: 0. Sensor gradation is not a combined-field certificate.
+Sharp wall points: 26, the isotropic corner metric (ADAP_ISO_CORNER) is applied in 2D only, the metric is not changed.
+WARNING: The mesh complexity 83.9233 differs from ADAP_COMPLEXITY= 90, which cannot be reached with the bounds ADAP_HMIN, ADAP_HMAX and ADAP_ARMAX. The metric has the smallest sizes allowed everywhere.
+NATIVE3D_STAGE stage=metric_build rank=0 ranks=1 time_iter=0 total=0.018565858999999962 other=1.4951000000040793e-05 cpu=0.01847 cpu_other=1.4999999999997654e-05 process_peak_rss=233295872 sensor_frames=0.00052117599999990105 sensor_frames_cpu=0.00052099999999999998 geometry_rule=3.0200000000757399e-06 geometry_rule_cpu=3.0000000000000001e-06 complexity_gradation_audit=0.017825229999999914 complexity_gradation_audit_cpu=0.017731 publication=0.00016396200000001748 publication_cpu=0.000163 halo=1.6800000000039006e-06 halo_cpu=9.9999999999999995e-07 original_family=3.5840000000009198e-05 original_family_cpu=3.6000000000000001e-05 nested_gradation=0.012720177000000277 nested_gradation_halo=4.7569999999774737e-05 nested_gradation_reduction=1.5500000003498826e-06 complexity=83.92333984375 bracketed=0 original_family_bytes=102664 original_family_replay=0
+NATIVE3D_STAGE stage=metric rank=0 ranks=1 time_iter=0 total=0.019792393999999991 other=1.2500000001747225e-06 cpu=0.019685999999999999 cpu_other=1.0000000000010001e-06 process_peak_rss=233295872 setup=4.3599999999255346e-06 setup_cpu=3.0000000000000001e-06 sensors=4.5100000001241369e-06 sensors_cpu=4.9999999999999996e-06 hessian=0.0011660449999999489 hessian_cpu=0.0011559999999999999 construction=0.018616228999999818 construction_cpu=0.018520999999999999
+Metric computed in 0.0198033 s.
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=sensors calls=1 inclusive_call_seconds=3.58e-06 exclusive_seconds=3.58e-06
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=hessian calls=1 inclusive_call_seconds=0.001165105 exclusive_seconds=0.001165105
+NATIVE3D_TIMER root=metric boundary=final rank=0 phase=metric operation=target_composition calls=1 inclusive_call_seconds=0.018613569 exclusive_seconds=0.018613569
+NATIVE3D_TIMER_SUMMARY root=metric boundary=final rank=0 ranks=1 root_seconds=0.019805724 sumexclusive=0.019805724 unattributed=2.3470000000001129e-05 coverage=0.998814989040542 fixedstorage=4120
+
+----------------------------- Solver Exit -------------------------------
+
+Maximum number of iterations reached (ITER = 2) before convergence.
++-----------------------------------------------------------------------+
+|      Convergence Field     |     Value    |   Criterion  |  Converged |
++-----------------------------------------------------------------------+
+|                    rms[Rho]|     -0.770771|         < -14|          No|
++-----------------------------------------------------------------------+
+-------------------------------------------------------------------------
++-----------------------------------------------------------------------+
+|        File Writing Summary       |              Filename             |
++-----------------------------------------------------------------------+
+|SU2 binary restart                 |restart_flow_adap_00001.dat        |
+|                                   |                     (639.858 MB/s)|
+|Paraview                           |flow_adap_00001.vtu                |
+|                                   |                     (380.613 MB/s)|
++-----------------------------------------------------------------------+
+
+------------------------ Mesh Adaptation Summary ------------------------
++---------------------------------------------------------------------------------------+
+|     Cycle|      Complexity|          Points|      Iterations|   Solve [s]|   Adapt [s]|
++---------------------------------------------------------------------------------------+
+|         0|      input mesh|             418|               1|    0.033808|     1.43624|
+|         1|              90|             491|               2|   0.0386084|           -|
++---------------------------------------------------------------------------------------+
+Solve: the flow iterations on the mesh of the cycle, with their output. Adapt: metric, native cavities, new geometry and solvers, solution transfer and mesh output that make the mesh of the next cycle.
+
+--------------------------- Finalizing Solver ---------------------------
+Deleted CNumerics container.
+Deleted CIntegration container.
+Deleted CSolver container.
+Deleted CIteration container.
+Deleted CInterface container.
+Deleted CGeometry container.
+Deleted CFreeFormDefBox class.
+Deleted CSurfaceMovement class.
+Deleted CVolumetricMovement class.
+Deleted CConfig container.
+Deleted nInst container.
+Deleted COutput class.
+-------------------------------------------------------------------------
+
+
+-------------------------- Performance Summary --------------------------
+Simulation totals:
+   Wall-clock time (hrs): 7.00329e-05 |            Core-hrs: 7.00329e-05
+                   Cores:           1 |          DOFs/point:           5
+             Points/core:         491 |   Ghost points/core:           0
+ Ghost/Owned Point Ratio:           0 | 
+
+Preprocessing phase:
+       Preproc. Time (s):    0.176527 |   Preproc. Time (%):     70.0173
+
+Compute phase:
+        Compute Time (s):    0.049986 |    Compute Time (%):     19.8264
+         Iteration count:           3 |         Avg. s/iter:    0.016662
+     Core-s/iter/Mpoints:     33.9348 |           Mpoints/s:   0.0294683
+
+Output phase:
+         Output Time (s):   0.0256059 |     Output Time (%):     10.1563
+            Output count:           2 |       Avg. s/output:   0.0128029
+ Restart Aggr. BW (MB/s):      488.44 |           MB/s/core:      488.44
+-------------------------------------------------------------------------
+
+
+------------------------- Exit Success (SU2_CFD) ------------------------
+

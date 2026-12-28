@@ -1,0 +1,21 @@
+Mon Dec 28 11:06:47 CET 2026
+ 11:06:47 up 33 days, 23:38,  0 users,  load average: 71.15, 74.47, 78.54
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        24Gi       716Gi        10Gi        15Gi       716Gi
+Swap:            0B          0B          0B
+m6.su2: OK
+m6.su2.native_ref: OK
+baseline_euler_seed.dat: OK
+prefix.py: OK
+run.cfg: OK
+prefix.sge: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD: OK
+{'command': ['mpirun', '-x', 'SU2_NATIVE_GEOMETRY_WORK_TRACE', '--bind-to', 'none', '-n', '6', '--timestamp-output', '--output-filename', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_curveio_gq_r6/rank_output', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD', 'run.cfg'], 'reason': 'GQ_prefix_captured', 'exit_code': 1, 'windows': {3: 3, 4: 3, 5: 3, 1: 3, 0: 3, 2: 3}, 'seconds': 489.8894576821476, 'rank_hwm_bytes': {'1974664': 1629065216, '1974665': 1589678080, '1974666': 1651494912, '1974667': 1623855104, '1974668': 1674842112, '1974669': 1639849984}, 'sampled_job_hwm_bytes': 9808785408, 'still_running': {}}
+m6.su2: OK
+m6.su2.native_ref: OK
+baseline_euler_seed.dat: OK
+prefix.py: OK
+run.cfg: OK
+prefix.sge: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD: OK
+Mon Dec 28 11:14:57 CET 2026

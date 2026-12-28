@@ -17,6 +17,10 @@ original = dict(r.split("= ",1) for r in Path("mix-exact.cfg").read_text().split
 assert original["ITER"]=="5" and original["ADAP_FLOW_ITER"]=="2"
 assert original["ADAP_HAUSD"]=="0.005" and original["ADAP_NATIVE_RANKS"]=="2"
 assert Path(original["ADAP_CAD_FILE"]).is_file()
+# A separate single-rank control removes MPI cuts. Keep the two-rank acceptance comparison intact.
+nranks = int(sys.argv[2]) if len(sys.argv) > 2 else 2
+assert nranks in (1, 2)
+original["ADAP_NATIVE_RANKS"] = str(nranks)
 names = ["mesh_out_adap_00001.su2"+suffix for suffix in ("",".native_ref",".native_bl_base")]
 
 
@@ -36,7 +40,7 @@ def run(mode,**changes):
     print("RUN",mode,"iterations",cfg["ITER"],cfg["ADAP_FLOW_ITER"],flush=True)
     with (folder/"run.log").open("x") as log:
         proc = subprocess.run(["mpirun","--bind-to","none","--mca","btl","self,vader,tcp",
-                               "-np","2",str(solver),"run.cfg"],cwd=folder,stdout=log,stderr=subprocess.STDOUT)
+                               "-np",str(nranks),str(solver),"run.cfg"],cwd=folder,stdout=log,stderr=subprocess.STDOUT)
     (folder/"status").write_text(str(proc.returncode)+"\n")
     if proc.returncode:
         raise RuntimeError(f"{mode} solver rc={proc.returncode}")
@@ -58,7 +62,7 @@ def validate(folder,steps,sources):
     text = (folder/"run.log").read_text()
     n = len(sources)
     assert "Exit Success" in text and "param_refresh_warning" not in text
-    assert text.count("transferred solution.")==text.count("Distributed conservative transfer on 2 rank(s)")==n
+    assert text.count("transferred solution.")==text.count(f"Distributed conservative transfer on {nranks} rank(s)")==n
     assert text.count("NATIVE3D_LOCAL_BL param_refresh_ok")==n
     with (folder/"history.csv").open() as stream:
         header,*history = csv.reader(stream,skipinitialspace=True)
@@ -73,14 +77,15 @@ def validate(folder,steps,sources):
     # mpirun may append a complete summary to an unfinished line from the other rank.
     summary = "NATIVE3D_TIMER_SUMMARY root=remesh boundary=final "
     times = rows(text.replace(summary, "\n"+summary), summary)
-    assert len(layers)==len(certs)==n and len(runs)==len(times)==2*n
+    assert len(layers)==len(certs)==n and len(runs)==len(times)==nranks*n
     for i,(b,c,source) in enumerate(zip(layers,certs,sources),1):
         assert c["verdict"]=="PASSED" and c["faces_cov"]=="6/6" and float(c["tol"])==.005
         assert all(int(c[k])==0 for k in ["m2s_fail","s2m_fail","m2s_unproven","s2m_unproven","failed_proj"])
         assert b["base_source"]==source and int(b["strip_reextrude"])==int(source!="fresh")
         assert b["h9_passed"]=="1" and int(b["h9_failed"])==0 and int(b["layers"])>1
-        ranks,clocks = runs[2*i-2:2*i],times[2*i-2:2*i]
-        assert all({r["rank"] for r in group}=={"0","1"} for group in (ranks,clocks))
+        span = slice(nranks*(i-1), nranks*i)
+        ranks,clocks = runs[span],times[span]
+        assert all({r["rank"] for r in group}==set(map(str,range(nranks))) for group in (ranks,clocks))
         peak = sum(int(t["process_peak_rss"]) for t in ranks)
         wall = max(float(r["total"]) for r in ranks)
         coverage = min(float(t["coverage"]) for t in clocks)

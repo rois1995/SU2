@@ -6,9 +6,13 @@ import json
 import math
 import re
 import runpy
+import sys
 
 here = Path(__file__).resolve().parent
 night = here.parent
+assert len(sys.argv) <= 2
+if len(sys.argv) == 2:
+    here = here / sys.argv[1]
 data = here / "bl-capture"
 baseline = json.loads((night / "FP2_P3/accepted_reference.json").read_text())
 assert __debug__ and baseline["accepted"]

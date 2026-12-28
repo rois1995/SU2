@@ -10,7 +10,7 @@
 
 set -euo pipefail
 ulimit -c 0
-test "$NSLOTS" -eq 2
+[[ "$NSLOTS" == 2 || "$NSLOTS" == 1 ]]
 study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
 mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
 gcc=/home/aero/share/bin/compiler/gcc-10.2.0
@@ -25,7 +25,7 @@ uptime
 free -h
 nice -n 19 sha256sum --quiet -c inputs.sha256
 rc=0
-nice -n 19 python3 -u -B mixed_restart.py "$study/build/SU2_CFD/src/SU2_CFD" || rc=$?
+nice -n 19 python3 -u -B mixed_restart.py "$study/build/SU2_CFD/src/SU2_CFD" "$NSLOTS" || rc=$?
 nice -n 19 sha256sum --quiet -c inputs.sha256
 date
 exit "$rc"

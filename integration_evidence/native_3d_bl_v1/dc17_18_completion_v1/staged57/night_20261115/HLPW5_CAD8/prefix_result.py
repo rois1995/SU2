@@ -3,9 +3,13 @@ from pathlib import Path
 import hashlib
 import json
 import runpy
+import sys
 
 here = Path(__file__).resolve().parent
 night = here.parent
+assert len(sys.argv) <= 2
+if len(sys.argv) == 2:
+    here = here / sys.argv[1]
 case = here / "prefix-capture"
 reference = json.loads((night / "FP2_P3/accepted_reference.json").read_text())
 assert __debug__ and reference["accepted"]

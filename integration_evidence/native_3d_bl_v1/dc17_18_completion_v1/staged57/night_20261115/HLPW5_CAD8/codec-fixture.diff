@@ -1,0 +1,27 @@
+--- codec/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
++++ curveio/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
+@@ -2486,17 +2486,18 @@
+         geom, support.parameters, support.surface, 2, SIZE_MAX, 0, coverage, policy, &budget, .005, nullptr, cad);
+     const auto bytes = EncodeReference({PlanarReference::WithParameters(ref, split), box.facets, {"wall", "sym"}, 0});
+     auto decoded = DecodeReference(bytes);
+-    const auto* pending = decoded.original->Parameters();
+-    REQUIRE(pending);
++    const auto pending = decoded.original;
++    REQUIRE(pending->Parameters());
+     CHECK_THROWS_AS(EncodeReference(decoded), std::invalid_argument);
+-    CHECK_THROWS_AS(pending->WithCADAttachment(nullptr), std::invalid_argument);
+-    const auto restored = pending->WithCADAttachment(cad);
++    CHECK_THROWS_AS(pending->Parameters()->WithCADAttachment(nullptr), std::invalid_argument);
++    const auto restored = pending->Parameters()->WithCADAttachment(cad);
++    REQUIRE(restored->Find(8));
+     CHECK(restored->Find(8)->binding.u == support.parameters.at(8).binding.u);
+     CHECK(restored->Coverage().traces.size() == coverage.traces.size());
+-    decoded.original = decoded.original->WithParameterState(restored);
++    decoded.original = pending->WithParameterState(restored);
+     CHECK(EncodeReference(decoded) == bytes);
+     cad->facet_to_cad_face.clear();
+-    CHECK_THROWS_AS(pending->WithCADAttachment(cad), std::invalid_argument);
++    CHECK_THROWS_AS(pending->Parameters()->WithCADAttachment(cad), std::invalid_argument);
+     CHECK_THROWS_AS(EncodeReference(decoded), std::invalid_argument);
+   }
+   SECTION("A direct interior plane binding survives restart and another insertion") {

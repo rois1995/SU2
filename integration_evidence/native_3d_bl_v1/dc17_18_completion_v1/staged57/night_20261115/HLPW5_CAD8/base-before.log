@@ -1,0 +1,21 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+8bad03ca3681b0be75a8f34fa29cfd75500095cb39a40ee7c47603b2fb43a638  base_probe
+047805c3c686c2e7980ba5dd41713966b3f02ffa9899dbf65efe8ca824283b58  base_probe.cpp
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+first_id=79 loaded=2/2 expected=1/0
+path=channel/mixsingle/prefix/mesh_out_adap_00001.su2 base=250 live=104 expected=104 wrong=38 missing=41 extra=41 walls=160 changed=160 bad_loaded=38 bad_expected=0
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+first_id=20 loaded=0/2 expected=1/8
+path=channel/mixresume/prefix/mesh_out_adap_00001.su2 base=250 live=104 expected=104 wrong=21 missing=83 extra=83 walls=160 changed=160 bad_loaded=24 bad_expected=0
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[8432,1],0]
+  Exit code:    2
+--------------------------------------------------------------------------
