@@ -354,3 +354,15 @@ The [probe](m6_tmr.cpp) uses [four ranks](m6-tmr.sh) and the existing CAD loader
 All 210 root nodes pass for both models. The full wall distinguishes them. The [cleanup manifest](retired-tmr.log) covers the probe executable and sharp model. The adopted IGES stays in the study.
 
 For [the paired run](m6-iges.sge) use `$STUDY/cases/m6_cad8_iges_4c4367acf2_r6`. The [configuration](m6-iges.cfg) extends the six-rank M6 control with only the CAD file and output unit. The first provenance check detected the older 16-worker config. The [actual inputs](m6-iges-inputs.sha256) reuse the matching six-rank control file, immutable mesh and sidecar, the current solver, and the IGES above. The pre-BL volume is saved for diagnostics. Admission still requires the full bidirectional wall check, two accepted events, transfers, continued flow and restart. Passing the input vertex check does not establish any of these.
+
+## G1 standing identity at 4c4367acf2
+
+[SGE 688970](g1-summary.log) ended with scheduler exit 0 in 658 s. [Runner](g1.sge), [driver](g1_check.py), [reference hashes](g1-refs.sha256) and [input manifest](g1-tests.sha256) pin the release library, selection, N10 comparator and N14 adopted records. The private test build used the same relative Catch2 source prefix as the reference. All three comparisons passed identity. Exit codes from Catch2 reflect the failures also present in N14.
+
+| Report | Cases | Failed cases | Failed assertions | Successful assertions, N14 → current | Catch2 / mpirun exit | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| [Serial](g1-serial.json) | 375 | 9 | 24 | 471650 → 471767 | 24 | 635.645 |
+| [MPI 2](g1-mpi2.json) | 114 | 3 | 19 | 23351 → 23397 | 10 | 8.677 |
+| [MPI 4](g1-mpi4.json) | 228 | 5 | 37 | 35528 → 35586 | 10 | 10.563 |
+
+Totals count each reporter kind once per rank. Case names, pass or fail and failed assertions match. The counts of successful assertions are informational. The cluster build uses OCCT and MPI with the SU2 file fallback. This run gives no CGNS coverage. During setup the first mirror inventory lacked 71 test inputs. Restoring those inputs and checking the manifest preceded compilation. The retained rank logs and XML are in `cad8_review_1a8dc00cc2/g1`. The [retirement manifest](retired-g1.log) covers the test binary, 21 objects and two temporary inventories after verification. The production binary remains in use.
