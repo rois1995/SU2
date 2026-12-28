@@ -1,6 +1,6 @@
 # Remeshing SU2 con CAD 3D
 
-**28 dicembre 2026 · Fase 1 aperta** · [Obiettivo richiesto](order.md) · [Dossier e riproduzione](README.md) · [Tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md) · [Confronto A/B/C/D e decisioni richieste](DECISIONI_3D.md)
+**28 dicembre 2026 · Fase 1 aperta** · [Obiettivo richiesto](order.md) · [Dossier e riproduzione](README.md) · [Tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md) · [Confronto A/B/C/D e decisioni richieste](DECISIONI_3D.md) · [Memoria dello strato limite](cad9/bl_memory.md)
 
 La prova decisiva è un ciclo CFD → adattazione → trasferimento → CFD → seconda adattazione, con geometria verificata nelle due direzioni, celle valide, qualità, altezza degli strati, limiti di risorse e confronto con la ripartenza isolata. La mesh CAD di entrambi gli aerei viene ancora respinta al primo evento. Le verifiche H9 indicano che si riescono a estrudere gli strati nelle prove indicate. L'accettazione geometrica resta separata.
 
