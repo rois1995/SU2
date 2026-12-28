@@ -67,7 +67,13 @@ struct SurfaceFixtureAccess {
         std::cout << "M6_REJECT step=" << step << " a=" << edge[0] << " b=" << edge[1]
                   << " code=" << int(why) << std::endl;
     };
+#ifdef M6_PRIVATE_RIM
+    const bool selective = false;
+    const char* mode = "rim";
+#else
     const bool selective = std::getenv("M6_DIRECT_PATCH") == nullptr;
+    const char* mode = selective ? "selective" : "direct";
+#endif
     if (selective) mesh.SurfaceDistance(geometry,ids,limit,stats);
     std::set<SurfaceEdge> eligible;
     for (const auto& cand : mesh.cad_defect_candidates_) {
@@ -87,7 +93,7 @@ struct SurfaceFixtureAccess {
       mesh.SurfaceDistance(geometry,ids,limit,stats,&mesh.cad_modified_verts_);
     std::cout << "M6_PATCH selective=" << selective << " eligible=" << eligible.size() << " before=" << before
               << " patches=" << accepted << " extra=" << (stats.surface.splits_distance-before) << std::endl;
-    measure(selective ? "selective" : "direct",false);
+    measure(mode,false);
   }
 };
 }  // namespace SU2NativeLocal3D

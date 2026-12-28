@@ -69,7 +69,7 @@ def inspect(group, path, stats, stars, physical, cells, nodes):
     return len(valid)
 
 
-def check(tris, fixed, selected, old, stars, physical, cells):
+def check(tris, fixed, selected, old, stars, physical, cells, replacement=None):
     # An interface facet can become physical only on a retained neighbor, with the opposite winding.
     published = {key(f):f for f in tris}
     overlap = set(fixed) & set(published)
@@ -112,6 +112,8 @@ def check(tris, fixed, selected, old, stars, physical, cells):
         if any(stars[e]-selected for e in introduced):
             continue
         if set(map(key, boundary(candidate))) == set(map(key,leftover)):
+            if replacement is not None:
+                replacement.extend(candidate)
             return f"exposed={len(overlap)},apex={apex},out={len(candidate)}"
     return "no_cone"
 

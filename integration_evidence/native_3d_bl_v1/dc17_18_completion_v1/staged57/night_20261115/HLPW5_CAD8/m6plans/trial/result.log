@@ -1,0 +1,10 @@
+CAD4A_PREBL_LOADED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/m6plans/trial/prebl.bin wall_faces=15833
+M6_SUPPORT_STATE faces=21288 walls=15833 invalid=0 CAD=8 ar_ext=5 minimum_ratio=0.0040000000000000001
+M6_STAGE name=initial cells=214692 wall=15833 survived=12 m2s=18 max=0.00048524677305297715 s2m=208 reverse=0.00019622956449433427 unproven_m=15814 unproven_s=850711 failed=0 covered=8
+M6_RIM tag=11329 fid=2 cells=6 fresh=4 supports=2, min_signed=0.99968550444123738 worst=5.7855575784624956e-05 refusal=9
+M6_RIM tag=12982 fid=0 cells=7 fresh=4 supports=0, min_signed=0.99980270228358592 worst=3.3356455399325167e-05 refusal=9
+M6_RIM tag=8173 fid=4 cells=7 fresh=4 supports=3,4, reason=mixed_support
+M6_PATCH selective=0 eligible=0 before=0 patches=0 extra=0
+M6_STAGE name=rim cells=214692 wall=15833 survived=12 m2s=18 max=0.00048524677305297715 s2m=208 reverse=0.00019622956449433427 unproven_m=15814 unproven_s=850711 failed=0 covered=8
+M6_SUPPORT_DONE queries=18 edges=12 volume=214692
+Native3D rejected event: Stopped at the support diagnostic, before BL.; accepted CFD mesh/solution retained.

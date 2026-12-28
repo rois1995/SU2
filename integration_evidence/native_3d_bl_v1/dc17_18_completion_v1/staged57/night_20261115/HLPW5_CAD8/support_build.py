@@ -17,8 +17,9 @@ item = next(e for e in json.loads((build/"compile_commands.json").read_text())
 cpp = (build/item["file"]).resolve()
 inc = cpp.parent/"native_engine3d"/"NativeRemeshRun.inc"
 assert hashlib.sha256(cpp.read_bytes()).hexdigest() == "2a4221c252de487462a240754e5324b7667049f2828b160bd3e386bbe30a8834"
-assert sys.argv[1:] in ([], ["--diagnose"], ["--reference"], ["--m6"], ["--m6-stage"])
-stage = sys.argv[1:] == ["--m6-stage"]
+assert sys.argv[1:] in ([], ["--diagnose"], ["--reference"], ["--m6"], ["--m6-stage"], ["--m6-rim"])
+rim = sys.argv[1:] == ["--m6-rim"]
+stage = rim or sys.argv[1:] == ["--m6-stage"]
 m6 = stage or sys.argv[1:] == ["--m6"]
 reference = sys.argv[1:] == ["--reference"]
 expected = ("0216ecc543cd999535b5425e681fff147e062568596a32ac6c2be548e4262389" if reference else
@@ -54,11 +55,16 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
         if stage:
             fixture = Path("../m6_fixture.hpp").resolve()
             code = '#define M6_PRIVATE_STAGE\n#include "' + str(fixture) + '"\n' + code
+            if rim:
+                code = "#define M6_PRIVATE_RIM\n" + code
         source.write_text(code)
     obj = str(source.with_suffix(".o"))
     subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(cpp.parent), "-iquote", str(inc.parent),
                    "-c", str(source), "-o", obj], cwd=build, check=True)
     objs = [obj]
+    if rim:
+        from m6_rim_build import patch_object
+        objs.append(patch_object(build, cpp.parent/"native_local", Path(tmp)))
     if sys.argv[1:] == ["--diagnose"]:
         unit = cpp.parent/"CNativeBoundaryParameters3D.cpp"
         assert hashlib.sha256(unit.read_bytes()).hexdigest() == "8c6206956fb5c3bdd84f541eb87a32d4e8050a8f2a7ca1fa146398c0150150df"
