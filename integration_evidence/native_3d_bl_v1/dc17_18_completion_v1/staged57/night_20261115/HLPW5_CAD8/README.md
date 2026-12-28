@@ -1,6 +1,6 @@
 # SU2 remeshing goal
 
-[Stato, risultati e decisioni aperte in italiano](STATUS.md)
+[Stato, risultati e decisioni aperte in italiano](STATUS.md) · [M6 independent continuous check and exact counterexample](m6bounds/README.md)
 
 [User order](order.md) · [SHA256](order.sha256) · [Progress](../progress.md)
 

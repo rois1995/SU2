@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -q aero-ags.q
+#$ -N cad8_bounds
+#$ -l h_rt=00:26:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP=$(dirname "$PWD")
+export PYTHONPATH=$PWD
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+set -o noclobber
+check_input() {
+    sha256sum --quiet -c inputs.sha256
+    (cd ..; sha256sum --quiet -c recovered.sha256; sha256sum --quiet -c nets.sha256)
+}
+check_input
+nice -n19 timeout 120 g++ -std=c++17 -Wall -Wextra -Werror -O3 -ffp-contract=off -o cover cover.cpp
+nice -n19 ./cover
+sha256sum cover >binary.sha256
+for name in seven six; do
+    file=../m6free/witness/changed.dat
+    if [[ "$name" == six ]];then file=../m6free/changed.dat;fi
+    nice -n19 /usr/bin/time -v -o "$name.time" timeout -k 5 650 ./cover "$file" >"$name.log"
+    grep 'comparison=' "$name.log"
+done
+check_input
+grep -qx 'comparison=INCOMPLETE' six.log
+sha256sum {seven,six}.{log,time} >outputs.sha256
+date

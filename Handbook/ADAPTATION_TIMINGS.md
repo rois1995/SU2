@@ -2,6 +2,8 @@
 
 ## Private patch replay on CFDHub, 28 December 2026
 
+[689174, M6 independent check](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6bounds/README.md) used a single slot. The seven-region copy took 27.95 s wall and 42,388 KiB peak process RSS for both directions. The six-region control took 28.24 s and 42,796 KiB. SGE reports 59 s and 176.848 MB peak virtual memory for the combined batch including compilation. The untimed import and separate 4.90 s exact conversion are outside both comparisons. These timings measure the M6 proof fixture only.
+
 Six ranks restore the pre-BL M6 state. One owner runs the patch trials on the complete volume. Native maximum rank time includes the in-process observations. SGE wall includes setup and shutdown. Memory is the reported sum of the six rank peaks. See the [dossier](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) for scope and reproduction.
 
 | M6 job | Wall s | Max native s | Job peak bytes | Observation |
