@@ -58,6 +58,13 @@ def shape(t):
     return abs(float(signed(t))) / (area * length)
 
 
+def prebl_floor(old):
+    # Both captured configurations use ADAP_ARMAX=1e6 and the default BL surface AR cap of 5.
+    # NativeRemeshRun and Mesh::Prepare also respect an already smaller input ratio.
+    base = 1.0 / (50 * 5)
+    return min(base, min(map(shape, old)))
+
+
 def cones(shell, old):
     sides = Counter(e for t in shell for e in edges(t))
     repeated = [(e,n) for e,n in sides.items() if n > 1]
@@ -69,7 +76,7 @@ def cones(shell, old):
     if vertices != {v for t in old for v in t}:
         print("  excluded hidden vertex")
         return []
-    least = min(1e-4, min(map(shape, old)))
+    least = prebl_floor(old)
     expected = sum(signed(f+(min(vertices),)) for f in shell)
     out = []
     for v in sorted(vertices):

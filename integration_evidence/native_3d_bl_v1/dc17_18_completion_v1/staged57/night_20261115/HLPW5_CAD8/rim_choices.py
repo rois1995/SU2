@@ -22,6 +22,7 @@ def feasible(loop, scores):
 
 
 name, checkpoint = sys.argv[1:]
+assert name in ("M6", "HLPW5")
 queries, regions, physical = test.setup(name,checkpoint)
 with open(name+"-support.in") as f:
     assert f.read() == "".join(" ".join(map(str,[i,*row]))+"\n" for i,row in enumerate(queries))
@@ -29,6 +30,10 @@ with open(name+"-support.out") as f:
     data = {int(i):(int(valid),float(dot),float(worst)) for i,valid,dot,worst in map(str.split,f)}
 assert len(data)==len(queries)
 for tag,fid,tol,g,loop,selected,old,fixed,base,asks in regions:
+    old_min = min(map(test.mesh.shape, old))
+    floor = test.mesh.prebl_floor(old)
+    assert 0 < floor == min(.004, old_min)
+    print("RATIO", name, tag, "old_min", old_min, "required", floor)
     def keep(condition):
         return {t:r if r <= 1 and condition(*data[asks[t]]) else float("inf") for t,r in base.items()}
     trimmed = keep(lambda ok,dot,d: ok)

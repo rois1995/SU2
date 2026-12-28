@@ -100,7 +100,7 @@ def check(tris, fixed, selected, old, stars, physical, cells):
     target = sum(signed(f+(min(vertices),)) for f in leftover)
     if target <= 0:
         return "nonpositive_volume"
-    floor = min(1e-4,min(map(shape,old)))
+    floor = mesh.prebl_floor(old)
     for apex in sorted(vertices):
         candidate = [t+(apex,) for t in leftover if apex not in t]
         assert sum(map(signed,candidate)) == target

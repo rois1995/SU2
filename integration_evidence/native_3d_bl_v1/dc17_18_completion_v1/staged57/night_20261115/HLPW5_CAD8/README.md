@@ -463,15 +463,17 @@ Private experiment under sections 5–6 of CAD_3D_HLPW5_NEXT_PROMPT.md, at b966b
 
 | Data and disk | Distance-only choices | Consistent face, trim, distance and sign | Passing the local shell test | Remaining limitation |
 |---|---:|---:|---:|---|
-| M6 8173, 11329, 12982 | 6 | 6 | 6 | Includes exposed retained faces |
+| M6 8173, 11329, 12982 | 6 | 6 | 3 | One choice per disk at the captured shape floor |
 | M6 5171, 5972, 2777 | 3 | 0 | 0 | Trim on the assumed face |
 | HLPW5 1067 | 16 | 16 | 16 | Full transaction untested |
-| HLPW5 306736 | 7 | 3 | 3 | Normal turns 16.37° to 59.81° |
+| HLPW5 306736 | 7 | 3 | 2 | Normal turn 16.37° in both choices |
 | HLPW5 210093 and 142130 | 32 | 32 | 0 | No admissible cone to a shell vertex |
 | HLPW5 306766 | 699 | 80 | 0 | Repeated interface edges in the residual shell |
 | WingTip 12466, 330521, 330444 | 11,885,804 / 10,404,770 / 120 | 0 | 0 | Trim on the assumed face |
 
-These are exact counts for the discrete tests on these inputs. The cone result does not imply that a non-star-shaped cavity cannot be tetrahedralized. The observations distinguish the missing capabilities from a midpoint placement threshold.
+These are counts for the discrete tests on these inputs. A failure to find a cone leaves general tetrahedralization open.
+
+R3 correction on 28 December. The original enumeration in rim-choices.log borrowed a 0.0001 tetrahedron ratio from a historical prototype. The pre-BL driver derives the ratio from the aspect cap. Job 688983 reports 0.004 for M6, and the saved HLPW5 launcher and configuration give the same value. Both use the smaller of this and the old cavity minimum. The adjusted [M6](m6reader/required-ratio.log) and [HLPW5](m6reader/required-hlpw5.log) runs supersede the shell column only. Four options drop out. The same 3/6 and 2/8 disks still have at least one sampled choice. The original HLPW5 comparison CSV had been retired. Regenerating its 9,030 triples with fixed_rim.py recovered its original SHA256 before reusing the 756 cached CAD queries. The earlier aft_patch.cpp fixture remains an experiment at its own ratio.
 
 ### Trim and surface orientation across candidate supports
 
@@ -486,3 +488,13 @@ For reproduction, work in a new private directory on the same reference captures
 No CFDHub case is running for this goal. [G1, G3, 481 and G4](check26f83/retired-controls.log) released 958,440 KiB. [M6 event two](retired-e2.log) released 906,758 KiB. [Private probes](retired-rims.log) released 18,896 KiB. These three receipts alone cover 1,884,094 KiB. The storage pool reported 273.01 GiB of 300 GiB in use by the account at that check. Other workloads share the quota.
 
 The six binary stage outputs are preserved on pc-rausa below bl-capture/g3 and bl-capture/current. The 14 files in [the archive manifest](m6-archive/offline-e2.sha256) are in the local m6-archive directory, with original relative paths. Binaries are deliberately excluded from Git. For a fresh local inspection verify the manifests with sha256sum --check from the corresponding directory. The first M6 event including its fields, the direct CAD pre-BL volumes, STEP/IGES inputs, logs and support evidence remain on the cluster. Run the archived M6 post-processors using the frozen inputs and a working copy of the archive if they require both events.
+
+## M6 single-owner control on the complete IGES checkpoint
+
+On 28 December, [688983](m6reader/ms1/receipt.log) loaded the [688973 inputs](m6reader/ms1/inputs.sha256) on six ranks. The [private hook](m6_support.inc) runs after ReadBLFreeBase and forces a diagnostic stop before publication. Build in an empty subdirectory of the dossier with the four input files and run `python3 -B ../support_build.py --m6`. Record the manifest and submit [m6_support.sge](m6_support.sge). The solver returns 1 for the requested stop. The wrapper checks that reason, hashes, row counts and absent publication. Its exit 0 only records successful measurement.
+
+The six-rank reader restored 21,288 faces including 15,833 walls, eight CAD supports, zero OnEntityFace failures. Rank 0 then read all 214,692 tets through MPI_COMM_SELF. Each edge uses a new private Mesh, the original geometry journal with undo, and one trial through SplitSurface including the metric floor. The requested rank count restores the reference, not the historical migration and decision order. This measures the terminal geometry with each whole star available. It cannot attribute an earlier rank-local decision to a particular cause.
+
+[Reconciliation](m6reader/audit.py) joins the [18 face reports](m6reader/ms1/support.csv) to the [12 independent splits](m6reader/ms1/split.csv) by original triangle and sorted endpoint IDs. Every midpoint is flagged above tolerance by both methods, none is too short. Seven edges give Walk, three Near and two Validity. Two midpoints give 2.21468 mm in Samples and 0.18360 mm globally, a difference of 2.03107 mm. The existence of the defect agrees. The distances require checking the local projection support and trim against the boundary query. Seven Walk results alone do not identify their individual branches.
+
+No new production code or acceptance. [Cleanup](m6reader/ms1/retired.log) removed 62,879 KiB after checking the job handle, output hashes and retained state. Run `python3 -B m6reader/audit.py` from the dossier to verify the retained results.
