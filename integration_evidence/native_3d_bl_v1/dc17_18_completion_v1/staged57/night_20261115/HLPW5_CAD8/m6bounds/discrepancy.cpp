@@ -18,6 +18,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Edge.hxx>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 
@@ -37,6 +38,27 @@ void errors(BRepCheck_Analyzer& check, const TopoDS_Face& f, int id) {
       if (kind!=TopAbs_FACE && res->IsStatusOnShape(f)) report(res->StatusOnShape(f));
     }
   }
+}
+
+// A tested point suffices for an upper bound on the distance to the target curve.
+// Failure to improve the bound says nothing about a global minimum.
+template<class Evaluate>
+double nearby(const gp_Pnt& p, double start, double lo, double hi, Evaluate evaluate) {
+  double t=start;
+  double best=p.Distance(evaluate(t));
+  for (int i=0;i<52;++i) {
+    const double h=std::ldexp(hi-lo,-i-1);
+    const double base=t;
+    for (double r:{base-h,base+h}) {
+      if (r<lo || r>hi) continue;
+      const double d=p.Distance(evaluate(r));
+      if (d<best) {
+        best=d;
+        t=r;
+      }
+    }
+  }
+  return p.Distance(evaluate(t));
 }
 
 int main(int argc,char **argv) {
@@ -114,10 +136,19 @@ int main(int argc,char **argv) {
                    <<" distance="<<dist<<" maximum="<<unit*probe.MaxDistance()<<std::endl;
           return 8;
         }
+        const auto on_face=[&](double r) {
+          const auto q=pcurve->Value(r);
+          return surf->Value(q.X(),q.Y());
+        };
+        const auto q=on_face(t);
+        const double curve_to_face=unit*nearby(point,t,c,d,on_face);
+        const double face_to_curve=unit*nearby(q,t,a,b,[&](double r) { return curve->Value(r); });
+        if (!(curve_to_face<=dist && face_to_curve<=dist)) return 10;
         ++count;
         if (dist>tol) ++above;
         std::cout<<"edge="<<ids.at(edges.FindIndex(edge))<<" face="<<i-1<<" t="<<t<<" delta_mm="<<dist
-                 <<" edge_tol_mm="<<tol<<" ratio="<<dist/tol<<" outside="<<(dist>tol)<<'\n';
+                 <<" edge_tol_mm="<<tol<<" ratio="<<dist/tol<<" outside="<<(dist>tol)
+                 <<" c2p_mm="<<curve_to_face<<" p2c_mm="<<face_to_curve<<'\n';
       }
     }
     if ((!step && (count!=30 || skipped)) || (step && count==0)) return 9;

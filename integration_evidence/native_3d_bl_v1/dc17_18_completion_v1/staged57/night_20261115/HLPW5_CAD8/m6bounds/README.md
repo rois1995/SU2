@@ -46,3 +46,39 @@ Use the single-slot [bounds.sge](bounds.sge) in a fresh child directory with the
 The [first invocation](v1/account.log) ended before reading mesh data because the synthetic test expected one rounding of 156.25. Intermediate integer truncations of the original 500-unit impulse give 155 after five halvings. The test now checks the stepwise value along both axes. The other self-checks exercise lack of coverage, the last allowed unit, a charged proxy error, inside, outside and uncertain trims, a plane and an interior bulge. In the first independent point check the printed distance to the ring was clipped at one UV unit by its initializer. The saved version starts above the full domain diameter and records 1.502137118. The inside test and both distances were unchanged.
 
 The coverage result is conditional on the nominal domain of this imported geometry. It says nothing about whether two unsewn supports belong to the same body, preservation of a physical feature, solution validity, or the choice of a production operator. The solver's own certificate remains incomplete for this private reconstruction.
+
+## Audit of the two CAD imports
+
+[The M6 topology probe](join.cpp) reads the same file three times using the OCCT version of the study. Results in [join.log](join.log) refer to independent, disposable shapes in memory. The import has 8 faces, 30 edges, zero shared pairs and zero shells. The two sewing checks use `Precision::Confusion()` in mm, once without and once with local OCCT tolerances, excluding non-manifold stitching. They give the same four pairs (0/3, 0/6, 2/5, 3/6), two shells and 22 free edges. All eight supports retain their original handles, which alone cannot establish trim equivalence. Neither trial joins 0/1, 1/4, 1/2 or 4/5 required by the experimental reconnections. No sewed file was written.
+
+The [curve-on-surface diagnostic](discrepancy.cpp) compares each 3D edge at a fixed parameter with its image through the p-curve on the incident face. The edge precision in the table comes from the OCCT import. It is separate from remeshing tolerances. `BRepCheck_Analyzer` in exact mode is an OCCT diagnostic, not a mathematical global extremum proof. The code reevaluates both sides at the parameter returned by `BRepLib_CheckCurveOnSurface`. The loader maps only nondegenerate edges with a nonempty 3D curve interval.
+
+| Import | Eligible incidences | Direct discrepancies above edge precision in mm import / after solver scaling | Sampled mode / exact mode |
+|---|---:|---:|---|
+| [M6 IGES](two/iges.log) | 30 | 6 / 6 | valid / invalid |
+| [HLPW5 STEP](two/step.log) | 288 | 122 / 113 | valid / invalid |
+
+On M6 the affected edges are 5, 6, 7 on face 1 and 17, 18, 19 on face 4. In both units the peak at the reported parameters is 0.000510 mm. Face-level checks include `InvalidCurveOnSurface` and `InvalidSameParameterFlag`. This discrepancy is small compared with the 0.1 mm wall tolerance and gives no authorization to join supports. The CAD model in the coverage test uses the surface p-curves at their exported parameters. It does not substitute the 3D curves for the trim.
+
+On HLPW5 the first probe [689177](paired/account.log) counted all 151 raw STEP edges against 144 solver edges. Applying the same filter as `CADModel3D::Load` excluded exactly seven degenerate edges, retained all 144 usable edges and verified both uses of each in [689178](two/account.log). At solver scale the two largest discrepancies at the same parameter were 1.298614 mm on edge 75, face 18 and 0.520932 mm on edge 55, face 7. These comparisons do not measure the shortest distance between two curves.
+
+### Same points with independently chosen parameters
+
+The [second job](match/complete.log) uses the identical 3D source point on each curve and allows the parameter on the other curve to move over its own interval. It does this in both directions. Each returned position on the other curve gives an **upper bound at this point only**. A large bound cannot establish a separation. [summary.py](summary.py) verifies the two input sets and the identity of every original field on all 636 records before generating [summary.log](summary.log).
+
+| Case at solver units | Edge / face | Same parameter, mm | 3D to surface trace, mm | Surface trace to 3D, mm |
+|---|---|---:|---:|---:|
+| STEP | 75 / 18 | 1.298614 | 0.001199 | 0.000982 |
+| STEP | 55 / 7 | 0.520932 | 0.000286 | 0.000310 |
+| STEP | 138 / 32 | 0.011624 | 0.011624 | 0.011624 |
+| STEP | 142 / 32 | 0.002844 | 0.002843 | 0.002843 |
+
+The largest of the two bounds among the original trial positions is 0.046837 mm for STEP and 0.000507 mm for IGES, below even the smallest applicable wall tolerance of 0.127 mm and 0.1 mm respectively. 45 of 288 STEP uses and 4 of 30 IGES uses still have at least one such bound larger than the edge's own precision. The data do not establish a geometric discontinuity of that size. The two large values in the first column are mainly parameter mismatch. Do not equate 3D edge and p-curve parameters without validation, enlarge geometry tolerances or infer smooth connectivity from distance alone.
+
+The existing SU2 `ProjectOnEdgeInInterval` projects against a 3D curve. The trim samples in `CertifyHausdorff` start on a p-curve and evaluate its face. The difference at a shared numerical parameter does not establish that one of these paths causes the mesh defects. It is an input check relevant to any future cross-support mapping.
+
+### Reproduction of the input checks
+
+Use the prior compiler wrapper as for charts, with name `join`, followed by `./join ../AileM6_with_thick_TE.igs`. To reproduce the first paired run, take `check.sge` and `discrepancy.cpp` from c44a45de31 in a fresh subdirectory and use [this manifest](two/inputs.sha256). The second version also checks alternate parameters. The build in [689179](match/account.log) and the separate [wrapper retry](match/compile.time) hit the 120 s compile limit before running any test. The compiler was in disk wait during the retry. [Direct linkage](direct.sh) against the same OCCT installation took [66.39 s](match/direct.time) within that limit. [689186](match/complete.log) used [the verified binary](match/binary.sha256) for 57 s on a single slot. To reproduce it, put the current sources and [manifest](match/inputs.sha256) in the match subdirectory, use the compiler paths from [the script](match/prebuilt.sge), run `bash direct.sh`, then submit `prebuilt.sge`. Run `python3 -B summary.py` from the parent after verifying both output manifests.
+
+The [cleanup receipt](retired.log) records the exact 17 generated files retired from this study after terminal checks. Inputs, proof logs, source and the pinned reconstruction state remain available.
