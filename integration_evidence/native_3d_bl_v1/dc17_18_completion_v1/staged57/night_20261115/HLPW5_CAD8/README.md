@@ -310,3 +310,20 @@ The outward split keeps its exact local cell check and test against the original
 [688969](bidir-receipt.log) completed the [standalone call](full_cert.cpp) on six workers using the [release library and inputs](bidir.sha256) and [launcher](bidir.sge). The expected **VIOLATED** result in [the log](bidir.out) matches the earlier 405 forward violations on the selected 27 faces. It covers the saved 394194 triangles, without rebuilding a mesh or attempting transfer. The 13890165 reverse samples include duplicates. Of those, 977 exceed the face tolerance. The largest sampled distance is 0.54667264 in on face 7. A sample maximum is a lower estimate of the supremum. The unproven counts remain 317054 triangles and 5550263 CAD cells. Reaching the depth limit 7103528 times is a separate counter.
 
 [The isolated boundary walk](trim_events.py) uses the same STEP, face set, p-curves and classifier. Build with `python3 trim_events.py "$STUDY/build"` in the OCCT/MPI environment, then use the four arguments of bidir.sge with one rank. After parsing the full input it keeps a single triangle and skips the adaptive UV grid. This diagnostic has no mesh verdict. All [12 events](trim-events.log) in the initial trim scan are OUT on faces 9, 12, 13, 14, 15, 18 and 31. This accounts for the complete aggregate called occt_exceptions. No Standard_Failure was observed there. The skipped points are unresolved, with no change to classifier tolerances. [Retired three completed probe binaries](retired-bidir.log), 21580 KiB.
+
+### Mixed BL admission and collective failure on two workers
+
+The [first channel](mix-open.cfg) spans four side boundaries. Its layer rim meets inlet, outlet, symmetry and farfield. The refresh rejects vertex 475 at the outlet on a face referencing a different entity. Confirmed twice with diagnostics. The pre-bind face includes an edge on z=0. The updated point has z=0.0125 mm. The layer stitcher takes a single symmetry facet and slip edge mask (NativeRemeshRun.inc and CNativeLocalBL3D.cpp). This case remains rejected. Relaxing the entity check would hide a physical mismatch.
+
+The [fixture](mixed.py) therefore also uses a block cut into the same structured channel, with its complete open perimeter on one symmetry plane. The other CAD wall is the ceiling. The [STEP generator](upper_strip.cpp) holds the block fixed. [Run](mixed.sh) from the channel directory with separate cases `exact`, `upper`, `fault`, `open` under a fresh base. The last case preserves the original failing geometry. The [fault executable](refresh_fault.py) changes one call site in a temporary translation unit. All release sources stayed frozen at 951c897dfd. Each run used 2 CFD ranks, 2 workers, h0 0.005 mm, growth 1.2, nominal thickness 0.025 mm, Hausdorff 0.005 mm.
+
+[Results and input digests](mix-report.log) at eb83f8b717
+
+| Case | Expected and observed |
+|---|---|
+| [Half block](mix-exact.sha256) | 66 new bindings, 4 layers, H9 on 64 faces with zero failures, both directions proven on 6/6 CAD faces. Transfer and continued CFD exit 0. 417 nodes, 1465 positive tets, min volume 1.988e-6 and sum 2.75 mm³. Solver coordinates match the mesh, all densities positive. |
+| [Roof longer by 0.02 mm](mix-upper.sha256) | Same mesh. Only the STEP path changes. Zero forward violations, 37 reverse witnesses, maximum 0.02 mm on the unlayered part. Refused before event publication. |
+| [Rank 1 injected bind failure](mix-fault.sha256) | Same mesh and config as exact. One fault at vertex 15. Both workers refuse the refresh, no certificate or event-one files. No timeout. |
+| [Four-boundary rim](mix-open.sha256) | Entity mismatch, 2/2 refuse. This checks safe failure. Construction of this additional geometry remains open. |
+
+The valid event and receipts remain on CFDHub. [Retired](mixed-retired.log) the generator, injected solver and byte-identical initial outputs after checking the actual mesh_out name (26724 KiB).
