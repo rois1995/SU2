@@ -2270,6 +2270,90 @@ TEST_CASE("CAD-8B: Per-model B-Rep curve chain cache equivalence, isolation, and
   CHECK(st2.resident_bytes == 0);
 }
 
+TEST_CASE("An exterior STEP normal cannot approve a curve triangle", "[NativeCADBackend3D][CADTrimOrientation]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step || !*step) {
+    WARN("Set SU2_NATIVE_CAD3B_TEST_STEP to test orientation across a trimmed seam.");
+    return;
+  }
+  auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+  cad->model = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(cad->model);
+  const auto& model = *cad->model;
+  for (int e = 0; e < int(model.NumEdges()); ++e) {
+    const auto [f, g] = model.EdgeFaces(e);
+    if (f < 0 || g < 0 || !model.FacesSmoothAdjacent(f, g)) continue;
+    const auto [lo, hi] = model.EdgeParamBounds(e);
+    Point p{}, t{};
+    if (!model.EvaluateEdge(e, .5 * (lo + hi), p, t)) continue;
+    const auto foot = model.ProjectOnSpecificFace(p, f);
+    const auto n = foot.normal;
+    if (!foot.valid || std::abs(n.y) < .1 || std::abs(n.z) < .1) continue;
+    const Point b{n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x};
+    const double h = .001 / std::hypot(b.x, b.y, b.z);
+    if (!std::isfinite(h)) continue;
+    Point in{p.x + h * b.x, p.y + h * b.y, p.z + h * b.z}, out{p.x - h * b.x, p.y - h * b.y, p.z - h * b.z};
+    auto inside = model.ProjectOnSpecificFace(in, f), outside = model.ProjectOnSpecificFace(out, f);
+    if (!inside.valid || !outside.valid || inside.in_trim == outside.in_trim) continue;
+    if (!inside.in_trim) {
+      std::swap(in, out);
+      inside = outside;
+    }
+    if (!model.ProjectOnSpecificFace(out, g).in_trim) continue;
+    CAPTURE(e, f, g);
+    BackendFixture box(false, false);
+    std::map<Id, double> errors;
+    for (auto& face : box.facets) {
+      errors.emplace(face.id, 1e-12);
+      for (auto& v : face.v) {
+        v.p.x += in.x - 1. / 3.;
+        v.p.y += in.y - 2. / 3.;
+        v.p.z += in.z;
+      }
+    }
+    auto geom = std::make_shared<MappedFacetReference>(
+        std::make_shared<PlanarReference>(box.facets), errors, 57, SIZE_MAX, false);
+    auto budget = BackendBudget();
+    MobilityPolicy policy;
+    std::string reason;
+    REQUIRE(geom->BuildMobilityPolicy(60, {{0, 2}}, policy, budget, reason));
+    BoundaryPoints points;
+    std::vector<SurfaceFace> skin;
+    for (const auto& face : box.facets) {
+      skin.push_back({{face.v[0].id, face.v[1].id, face.v[2].id}, face.id});
+      for (auto v : face.v) points.emplace(v.id, BoundaryPoint{v, geom->Vertex(v.id)});
+    }
+    BoundaryParameterState initial(geom, points, skin, 1, SIZE_MAX, 0, {}, policy, &budget);
+    cad->facet_to_cad_face.emplace(0, f);
+    auto state = initial.WithEntityGeometry(.005, budget)->WithCADAttachment(cad);
+    // Perpendicular to the flat reference, only the signed STEP test can establish orientation.
+    for (Point center : {in, out}) {
+      std::array<BoundaryPoint, 3> tri{};
+      const double d = .0002;
+      for (unsigned i = 0; i < 3; ++i) {
+        auto q = center;
+        q.x += (int(i) - 1) * d;
+        q.z += i == 1 ? -2 * d : d;
+        Point edge_point{};
+        double param = 0, dist = 0;
+        REQUIRE(model.ProjectOnSpecificEdgeParam(q, e, edge_point, param, dist));
+        REQUIRE(dist < .005);
+        tri[i] = {{i, q}, {Id(e), kCADBindingVersion, 1, param, 0.}};
+      }
+      const auto pr = model.ProjectOnSpecificFace(center, f);
+      REQUIRE(pr.valid);
+      REQUIRE(std::abs(pr.normal.y) > .05);
+      if (inside.normal.z * pr.normal.y < 0) std::swap(tri[0], tri[1]);
+      CAPTURE(pr.in_trim, pr.normal.y, inside.normal.z);
+      CHECK(state->ContainsEntityFace(0, tri) == pr.in_trim);
+      std::swap(tri[0], tri[1]);
+      CHECK_FALSE(state->ContainsEntityFace(0, tri));
+    }
+    return;
+  }
+  FAIL("The fixture must exercise both sides of a smooth trimmed seam");
+}
+
 TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segment",
           "[NativeCADBackend3D][CAD8C][CADChainSplit]") {
   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");

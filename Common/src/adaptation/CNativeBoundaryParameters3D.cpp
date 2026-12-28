@@ -1063,7 +1063,7 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
             }
           }
           const double nl = std::hypot(pr.normal.x, pr.normal.y, pr.normal.z);
-          if (cf >= 0 && pr.valid && nl > 0.5) {
+          if (cf >= 0 && pr.valid && pr.in_trim && nl > 0.5) {
             // Determine the CAD sheet's fluid-side sign from the reference facet centroid on the same CAD face.
             const Point ref_c{(ref_f.v[0].p.x + ref_f.v[1].p.x + ref_f.v[2].p.x) / 3.0,
                               (ref_f.v[0].p.y + ref_f.v[1].p.y + ref_f.v[2].p.y) / 3.0,
