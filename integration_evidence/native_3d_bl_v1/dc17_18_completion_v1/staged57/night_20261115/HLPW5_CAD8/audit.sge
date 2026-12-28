@@ -1,0 +1,20 @@
+#!/bin/bash
+#$ -N hlpw5_witness
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -cwd
+#$ -o audit.out
+#$ -e audit.err
+set -eo pipefail
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+export PATH="$mpi/bin:$PATH"
+export LD_LIBRARY_PATH="$mpi/lib:${LD_LIBRARY_PATH:-}"
+STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+CASE="$STUDY/cases/hlpw5_cad4e_2cyc"
+export LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+date
+uptime
+free -h
+nice -n 19 mpirun -np "$NSLOTS" ./probe "$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp" "$CASE/prebl_surface_cad8ab.csv"
+date

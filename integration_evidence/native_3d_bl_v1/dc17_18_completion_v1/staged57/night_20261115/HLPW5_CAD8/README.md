@@ -22,3 +22,17 @@ Source at takeover is `1a8dc00cc230`. Job 688889 used `run_cad8a_fix/config_aft_
 ## Reproduction
 
 In an empty work directory under the case, run `python3 build_probe.py "$STUDY/build"` on the build node. It generates a temporary, instrumented translation unit from the pinned CAD source. It stops after the forward pass, without issuing a certificate. Submit `qsub -terse audit.sge` there once. Verify the job is terminal and all six rank outputs and totals are present before running `python3 stars.py . ../prebl_surface_cad8ab.csv ../prebl_ckpt_cad8.bin 404`. Retain the summary, sorted witnesses and per-edge results. The only synthetic operation is the midpoint insertion to test child signs using the exact rational values of the recorded double coordinates. CAD membership, contact, MPI and published mesh admissibility remain separate checks.
+
+## Forward replay and exact split signs, 28 December
+
+The instrumented forward pass at `1a8dc00cc230` reproduced 404 / 394194 violations with maximum 1.1897954012038439 in and zero failed projections. All 404 face coordinates matched the binary sidecar exactly. [Job 688898](receipt.log) ran on six ranks in 739 s. The scheduler reports 3.664 GB maximum virtual memory. The [first launch](688896.err) exited before running because the modules script was unavailable. The [launcher](audit.sge) now loads the linked MPI directly. The optional OpenIB plugin was unavailable on the single node. [Replay input and output hashes](replay.sha256) include the retained checkpoint and STEP. The diagnostic executable and rank fragments were removed after verifying their merged data.
+
+| Sample class | Triangles outside tolerance | Over ten times tolerance |
+|---|---:|---:|
+| Vertex | 65 | 0 |
+| Chord, vertices within tolerance | 330 | 33 |
+| Interior only | 9 | 0 |
+
+Of the 404, 221 are on Fuselage, 27 on WingLower, 61 on WingUpper and 95 on WingTip. The earlier independent audit counted 403 with eight interior cases and 94 on WingTip. The input did not include its individual witnesses to identify the original omission. The [full sample table](witness.csv) gives each winning query and its nearest CAD point. Sample 0 is the centroid, 1–3 are vertices, 4–6 edge midpoints and 7–12 other interior samples. The edge column gives the zero-based local index of the largest midpoint distance.
+
+[Full stars](stars.csv) and [summary](stars.log) cover 238 distinct edges for which a midpoint wins. Of the 25 beyond ten times tolerance, 23 give a nonpositive child in the direct insertion experiment, including all 15 with a single surface apex. The positive exceptions are (551,813) and (591,857). Spot (323,368) has cells 1754962 and 4333740, apex 59758, opposite vertices 256078 and 1877576, minimum signed child six-volume −269.91275049 in³. Its incident normals are 124.35° apart and the alternate diagonal still gives 101.16°. Repartitioning alone cannot make that split valid. Replay the complete local connectivity before selecting any repair. A child sign test neither certifies a repair nor identifies what a rank tried before the snapshot.
