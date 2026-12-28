@@ -725,3 +725,9 @@ python3 -B ../tip_review.py | cmp - screen.log
 ```
 
 [Review script](tip_review.py) uses the actual child altitudes, volume signs and ratios. It reads no CASE or CFDHub path. Changing work order or mesh IDs requires a fresh capture and selection of the matching physical regions.
+
+## Retention and decision at the 3D boundary
+
+On 28 December at 14:20 CET, [the cleanup receipt](retired-joint-audits.log) lists 57 reproducible files and 381666 KiB released from the study subdirectory cad8_review_1a8dc00cc2. No matching CAD jobs were in the queue. Checked each deleted path for absence and rechecked the retained native reference, pre-BL volume, original support inputs, STEP and configuration, scripts and tip results. Local and remote copies of the receipt agree on SHA256 1a28174a4e5a6137c8de8c0d6001f3d8f5c37564223bbeffc4a495cfd3e2eda5. The directory remained 703 MiB. Pool 1 reported 261.82 GiB out of 300 for the whole account. Input and proof data are retained, including [the chart observations](tip_chart/rim.out) in this repository.
+
+The last solver change remains 8d34cdbcd7. The [review package](DECISIONI_3D.md) covers the common checkpoint comparison, proof of the fixed-interface obstruction, limits of the three trace cuts and unresolved production choices. No new policy for exchanging or rebuilding cells, for crossing CAD supports, for certifying the unproved remainder or for storage of partition identity was introduced. The exact gates listed in [the status](STATUS.md) are still open or failing. Further production design requires a reviewer order under R2. No scenario work on 2D or optimization campaign has begun.

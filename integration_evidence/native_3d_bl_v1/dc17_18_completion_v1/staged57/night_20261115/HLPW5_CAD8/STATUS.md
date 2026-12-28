@@ -36,6 +36,8 @@ La [verifica delle cinque regioni insieme, 689151](aftplans/five/bidir.out), con
 
 ## Passaggio di consegne
 
+Ultima modifica del solver in `8d34cdbcd7`. Le prove sulla superficie intera di HLPW5 sono in `c16d089228`, quelle dei tre bordi in `7bc809cb84`. La [pulizia di CFDHub](retired-joint-audits.log) ha liberato altri 372,7 MiB. Alle 14:20 del 28 dicembre non risultavano job di questa campagna attivi o in coda. La sottocartella dello studio occupava 703 MiB. Input, checkpoint ed evidenze sono stati conservati.
+
 Il punto di decisione R2 è la transazione fra superfici adiacenti e volume. Il limite di 128 celle, il contatto, le tolleranze per marker e la positività restano in vigore. I chiamanti interessati sono `RunCADPatches`, `RunCADMultiApexReconnection`, `PatchRepair`, `FocusBorders`, `StateSurfaceGeometry` e la gestione delle tracce in `BoundaryParameterState`. Per il restart confrontare la ripartizione in `ReadBLFreeBase` con lo stato in memoria. Per la copertura usare i controesempi e le misure di `CertifyHausdorff`. Le scelte aperte sono in [QUESTIONS_FOR_REVIEWER.md](../QUESTIONS_FOR_REVIEWER.md).
 
 Sul motore condiviso G1 ha riprodotto i fallimenti storici, G2, G3 fisico, 481 e G4 sono passati. Il binario con la correzione degli ID ha dato 2.699 split in G3 nel job 689080, con una differenza di un’unità nell’ultima cifra binaria già alla quarta modifica. [GQ](checkpayload/prefix-review.json), [G3 esatto e saved_current](checkpayload/bl-results.json) falliscono contro il riferimento storico. [G5 689003](g5-off/identity.json) supera entrambi gli eventi fisici e fallisce tutti e sei i confronti binari. Il confronto GQ su CFDHub riproduce la stessa differenza anche con il vecchio binario.
