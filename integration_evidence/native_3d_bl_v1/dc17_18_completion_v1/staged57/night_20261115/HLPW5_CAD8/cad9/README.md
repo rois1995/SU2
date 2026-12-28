@@ -227,3 +227,21 @@ R4 e diagnosi R5. Il parametro angolare in CConfig imposta una dimensione minima
 La prima compilazione necessitava della definizione di SurfaceGeometry. Aggiunto il relativo include. [Build floor2](floor2/runtime.sha256), [test seriali](floor2/pairs.log). Tutti i 16 casi superati, 1.077 asserzioni. Sul cilindro gli otto triangoli con errore di corda 0,0125 contro tolleranza 0,01 arrivano alla riparazione anche quando la soglia angolare da sola ammetterebbe 0,0218. Ripetizione avviata nel job 689386.
 
 **Esito negativo di 005468a2fc**. [689386](orig10b/receipt.txt) in 147 s. [H9 ha verificato 16.328 triangoli](orig10b/outcome.log), il massimo verso il CAD è ancora 0,190546 mm, nella direzione inversa 0,152752 mm. Restano 6 triangoli e 19 campioni fuori tolleranza. Il confronto con 689385 isola l'effetto sul criterio locale, senza certificare la capacità di chiudere ogni residuo. R5 impone di ritirare la modifica e il relativo test. Conservati i due checkpoint prima dell'estrusione. Il risultato a 0° rimane limitato alla propria configurazione.
+
+## Qualità dei volumi prima dell'estrusione
+
+Dopo il ripristino in 398fe6bb54 sono passati [15 test, 1.060 asserzioni](back1/pairs.log). [Dati e binario](back1/runtime.sha256). Il controllo in [base_quality.cpp](base_quality.cpp) riprende dalla base salvata, ricostruisce le incidenze e confronta per ogni cella Mesh::Margin e NodalMargin. Conta gli spigoli unici con Mesh::Length. Le misure usano esattamente i tensori locali salvati. Il controllo riguarda la costruzione intermedia. Per giudicare il risultato finale servono la metrica composta, le colonne e il volume dopo H8.
+
+| Evento M6 a 0° | Tetraedri | q minimo / sotto 0,20 | J minimo / sotto 0,05 | Celle con almeno un difetto | Di cui su faccia fisica | Spigoli oltre 1,8 / totale |
+|---|---:|---|---|---:|---:|---:|
+| 1 | 215.411 | 0,07919 / 37 | 0,01082 / 35 | 46 | 27 | 34 / 265.789 |
+| 2 | 459.164 | 0,12075 / 40 | 0,02847 / 25 | 46 | 31 | 111 / 553.852 |
+
+[Tutte e 92 le celle toccano un vertice di bordo](quality2/audit.log). Il primo valore sotto soglia è 0,18834971860232208 sulla cella 73122 dell'evento 1. Nella [prima lettura](quality1/cpu.log) il programma di analisi non aveva riagganciato l'IGES. Il controllo sugli estremi delle curve lo ha fermato. L'analisi corretta ricrea lo stesso riferimento con il piano di simmetria e l'esclusione del farfield. [Hash](quality2/inputs.sha256), [tempo](quality2/cpu.log). Nella directory di prova, con STUDY e ambiente di compilazione di integrate.sge, copiare il sorgente e [curve_probe.sh](../curve_probe.sh), verificare gli hash delle basi e del riferimento, poi eseguire
+
+```bash
+sed -e 's/curve_probe/base_quality/g' -e '/^cd "\$work"/,$d' curve_probe.sh | bash
+nice -n 19 timeout -k 10 260 mpirun --bind-to none --mca btl self,vader,tcp -np 1 ./base_quality ../angle6/AileM6_with_thick_TE.igs ../angle6/adapted_mesh_adap_0000{1,2}.su2
+```
+
+[Pulizia verificata](retired10.sha256) limitata ai tre duplicati del campo iniziale di 689386 e a due binari superati, 61.860.618 byte. Conservati i checkpoint prima dell'estrusione per i due tentativi, i dati unici, gli input e i log.

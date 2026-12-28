@@ -1,0 +1,25 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+	Command being timed: "nice -n19 timeout -k 10 260 mpirun --bind-to none --mca btl self,vader,tcp -np 1 ./base_quality ../angle6/AileM6_with_thick_TE.igs ../angle6/adapted_mesh_adap_00001.su2 ../angle6/adapted_mesh_adap_00002.su2"
+	User time (seconds): 65.40
+	System time (seconds): 1.92
+	Percent of CPU this job got: 97%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:08.89
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 655040
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 573
+	Minor (reclaiming a frame) page faults: 1374827
+	Voluntary context switches: 8159
+	Involuntary context switches: 1101
+	Swaps: 0
+	File system inputs: 450668
+	File system outputs: 16710
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
