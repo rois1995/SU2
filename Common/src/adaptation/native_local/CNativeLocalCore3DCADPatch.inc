@@ -87,16 +87,18 @@ double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Poi
   return mx;
 }
 
-double CADTriDefect7Pt(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
-                       size_t* occt_calls) {
-  static constexpr double w[7][3] = {
+double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
+                       size_t* occt_calls, bool extended) {
+  static constexpr double w[13][3] = {
       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5},
       {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0},
+      {2. / 3, 1. / 6, 1. / 6}, {1. / 6, 2. / 3, 1. / 6}, {1. / 6, 1. / 6, 2. / 3},
+      {0.25, 0.375, 0.375}, {0.375, 0.25, 0.375}, {0.375, 0.375, 0.25},
   };
   double mx = 0.0;
   all_in_trim = true;
-  for (int i = 0; i < 7; ++i) {
+  for (int i = 0; i < (extended ? 13 : 7); ++i) {
     const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
                   w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
                   w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
@@ -113,6 +115,13 @@ double CADTriDefect7Pt(const SurfaceGeometry& geometry, int fid, Point p0, Point
   }
   return mx;
 }
+
+double CADTriDefect7Pt(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
+                       size_t* occt_calls) {
+  return CADTriDefect(geometry, fid, p0, p1, p2, all_in_trim, occt_calls, false);
+}
+
+#include "CNativeLocalCore3DCADFill.inc"
 
 double CADTriSignedDot(const SurfaceGeometry& geometry, int fid, double cad_sign, Point p0, Point p1, Point p2,
                        bool& in_trim_out, size_t* occt_calls) {
@@ -964,11 +973,70 @@ size_t PatchRepair::RunCADPatches() {
   return tx_accepted + ma_accepted;
 }
 
+PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
+                                                std::vector<SurfaceFace> surface) {
+  Attempt patch;
+  patch.region = region;
+  const auto scope = geometry_.OpenPatchScope(LiveBytes());
+  Transaction transaction(mesh_, geometry_);
+  auto refusal = Copy(patch);
+  if (refusal == PatchRefusal::None) {
+    patch.proposal.parameters = patch.input.parameters;
+    patch.proposal.cells = std::move(cells);
+    patch.proposal.surface = std::move(surface);
+    refusal = Relabel(patch);
+    if (refusal == PatchRefusal::None) refusal = Interface(patch);
+    if (refusal == PatchRefusal::None) {
+      transaction.OpenPoints();
+      StageSurfaceCells(patch, transaction);
+      if (RemovesFixedPoint(patch)) refusal = PatchRefusal::RemovedFixed;
+      else if (!mesh_.Fits(patch.region.size(), patch.fresh.size(), cell_limit_)) refusal = PatchRefusal::Memory;
+      else {
+        patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
+        if (!patch.plan.Accepted()) refusal = PatchRefusal::Prepare;
+        else if (!mesh_.ExactlyPositive(patch.plan)) refusal = PatchRefusal::Exact;
+        else {
+          auto* exchange_contacts = report_ ? &stats_.surface_flips.exchange_contacts : nullptr;
+          if (mesh_.FreshCellsTouch(patch.fresh, patch.region, index_ ? &*index_ : nullptr, remote_, stats_.surface,
+                                    report_, exchange_contacts))
+            refusal = PatchRefusal::Contact;
+        }
+      }
+    }
+  }
+  if (refusal == PatchRefusal::None) {
+    transaction.OpenTrial(0);
+    bool inside = true;
+    if (!CandidateCall([&] {
+          for (const auto& face : patch.final_faces) {
+            const bool old = std::any_of(patch.old_faces.begin(), patch.old_faces.end(),
+                                         [&](const SkinFace& other) { return face.Same(other); });
+            if (old) continue;
+            if (!geometry_.OnEntityFace(SurfaceFace{face.ids, face.binding.facet})) {
+              inside = false;
+              return;
+            }
+          }
+        }))
+      refusal = PatchRefusal::SubError;
+    else if (!inside)
+      refusal = PatchRefusal::Geometry;
+    if (refusal == PatchRefusal::None) {
+      Install(patch, transaction);
+      for (const auto& fv : patch.fresh)
+        for (Slot s : fv) mesh_.cad_modified_verts_.insert(s);
+    }
+  }
+  return refusal;
+}
+
+#include "CNativeLocalCore3DCADDisk.inc"
+
 size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells) {
   if (!geometry_.HasCAD()) return 0;
 
   const double t_start = CADClock(report_);
-  size_t cands_total = 0, attempted = 0, accepted = 0;
+  size_t cands_total = 0, attempted = 0, accepted = 0, disk_attempts = 0, disks = 0;
   size_t max_in = 0, max_out = 0, occt_projs = 0;
   size_t excl_border = 0, excl_unres = 0, excl_feature = 0, excl_diag_exists = 0, memo_skips = 0;
   std::map<std::string, size_t> ref_counts;
@@ -1458,62 +1526,13 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
         continue;
       }
 
-      // Full PatchRepair atomic transaction: Copy -> Relabel -> Interface -> Stage -> Prepare -> Exact -> Contact -> Trial -> Install.
-      Attempt patch;
-      patch.region = star;
-      const auto scope = geometry_.OpenPatchScope(LiveBytes());
-      Transaction transaction(mesh_, geometry_);
-      auto refusal = Copy(patch);
+      const auto nnew = best_cells.size();
+      const auto refusal = CommitCADReconnection(star, std::move(best_cells), std::move(best_surf));
       if (refusal == PatchRefusal::None) {
-        patch.proposal.parameters = patch.input.parameters;  // Zero new vertices!
-        patch.proposal.cells = std::move(best_cells);
-        patch.proposal.surface = std::move(best_surf);
-        refusal = Relabel(patch);
-        if (refusal == PatchRefusal::None) refusal = Interface(patch);
-        if (refusal == PatchRefusal::None) {
-          transaction.OpenPoints();
-          StageSurfaceCells(patch, transaction);
-          if (RemovesFixedPoint(patch)) refusal = PatchRefusal::RemovedFixed;
-          else if (!mesh_.Fits(patch.region.size(), patch.fresh.size(), cell_limit_)) refusal = PatchRefusal::Memory;
-          else {
-            patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
-            if (!patch.plan.Accepted()) refusal = PatchRefusal::Prepare;
-            else if (!mesh_.ExactlyPositive(patch.plan)) refusal = PatchRefusal::Exact;
-            else {
-              auto* exchange_contacts = report_ ? &stats_.surface_flips.exchange_contacts : nullptr;
-              if (mesh_.FreshCellsTouch(patch.fresh, patch.region, index_ ? &*index_ : nullptr, remote_, stats_.surface,
-                                        report_, exchange_contacts))
-                refusal = PatchRefusal::Contact;
-            }
-          }
-        }
-      }
-      if (refusal == PatchRefusal::None) {
-        transaction.OpenTrial(0);
-        bool inside = true;
-        if (!CandidateCall([&] {
-              for (const auto& face : patch.final_faces) {
-                const bool old = std::any_of(patch.old_faces.begin(), patch.old_faces.end(),
-                                             [&](const SkinFace& other) { return face.Same(other); });
-                if (old) continue;
-                if (!geometry_.OnEntityFace(SurfaceFace{face.ids, face.binding.facet})) {
-                  inside = false;
-                  return;
-                }
-              }
-            }))
-          refusal = PatchRefusal::SubError;
-        else if (!inside)
-          refusal = PatchRefusal::Geometry;
-        if (refusal == PatchRefusal::None) {
-          Install(patch, transaction);
-          ++accepted;
-          ++round_accepted;
-          max_in = std::max(max_in, patch.region.size());
-          max_out = std::max(max_out, patch.fresh.size());
-          for (const auto& fv : patch.fresh)
-            for (Slot s : fv) mesh_.cad_modified_verts_.insert(s);
-        }
+        ++accepted;
+        ++round_accepted;
+        max_in = std::max(max_in, star.size());
+        max_out = std::max(max_out, nnew);
       }
       if (refusal != PatchRefusal::None) {
         ref_counts[std::to_string(static_cast<int>(refusal))]++;
@@ -1523,14 +1542,25 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
           mesh_.cad_patch_memo_.insert(cav_hash);
         }
       }
-      transaction.Undo();
     }
-    if (round_accepted == 0) break;
+    if (round_accepted == 0 || round == 2) {
+      // Work only from live residuals after exhausting single-diagonal reconnections.
+      std::set<SurfaceEdge> visited;
+      for (const auto& ec : ordered_edges) {
+        if (disk_attempts == PatchAttemptsPerPass) break;
+        if (visited.count(ec.key)) continue;
+        ++disk_attempts;
+        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.fid, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
+      }
+      accepted += disks;
+      break;
+    }
   }
 
   if (report_ && (attempted > 0 || excl_border > 0 || memo_skips > 0 || cands_total > 0)) {
     const double t_total = CADClock(true) - t_start;
     std::cout << "NATIVE3D_CAD_MULTIAPEX rank=" << SU2_MPI::GetRank()
+              << " disk_attempts=" << disk_attempts << " disks=" << disks
               << " cands=" << cands_total << " attempted=" << attempted << " accepted=" << accepted
               << " max_in=" << max_in << " max_out=" << max_out
               << " excl_border=" << excl_border << " excl_unres=" << excl_unres

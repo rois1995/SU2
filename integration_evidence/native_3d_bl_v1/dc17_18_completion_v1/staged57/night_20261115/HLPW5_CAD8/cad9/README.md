@@ -29,3 +29,17 @@ Conservo la transazione già usata per lo scambio di diagonale, con controllo de
 | 306766 | 30 | 46 | 7 | superato |
 
 La prima compilazione del controllo mancava dell'include di `MaximumReplacementCells`. Aggiunto `CNativeCavity3D.hpp`. Con tutti i vicini insieme la ricerca esplorativa non trovava il terzo riempimento. Limitare la prima espansione ai vicini con due facce comuni ha ridotto la ricerca, da solo è stato insufficiente. Eliminare ricorsivamente i tetraedri con una faccia interna priva di vicino ha dato i tre risultati indicati a parità di limite. La regione 306766 ha 26 celle nelle stelle e quattro vicini a due facce, rettifica della stima iniziale di 28 e due. Sono controlli di un componente ancora isolato. Restano da verificare la selezione delle facce, l'ammissione completa e i passaggi distribuiti.
+
+## Selezione automatica sulla parete e nel volume
+
+[Script](replay.py), [input e binario](joint1/inputs.sha256), [log completo](joint1/run.log). Un rank su nodevg-a-1, `nice -n 19 timeout -k 10 410 python3 -B replay.py` nella cartella dei quattro sorgenti. Il driver usa SU2 e OCCT, con i vincoli fisici e i parametri della cattura. Non legge né le proposte di modifica né i risultati precedenti. Il confronto a 13 campioni per triangolo è diagnostico. Il profilo della superficie è limitato a una singola faccia regolare per volta.
+
+La ricerca parte dagli spigoli residui della fase multi-apice. Se le facce oltre la tolleranza formano un disco semplice, ricava l'anello orientato e minimizza il massimo scarto campionato per intervalli dell'anello. Per il volume conserva esattamente il guscio esterno alla parte sostituita. Prima della transazione controlla anche tutte le coppie di tetraedri. L'inserimento usa lo stesso percorso di validazione e rollback della riconnessione su una diagonale. Non inserisce né sposta nodi. Sono ammesse solo regioni locali, senza attraversare feature, tracce, cambi di supporto o tagli di partizione. Limiti della ricerca privata di questo operatore: 16 vertici di anello, 48 nel volume, 2 milioni di verifiche dei candidati per riempimento, al massimo PatchAttemptsPerPass tentativi, 64 celle in ingresso e 128 in uscita. L'assenza di una proposta valida lascia la mesh inalterata.
+
+| Regione | Violazioni prima e dopo | Max prima e dopo in pollici | Celle con selezione attiva | Angolo max dopo |
+|---|---:|---:|---:|---:|
+| 142130 | 10 → 0 | 0,597589 → 0,021044 | 218 → 228 | 1,77° |
+| 210093 | 10 → 0 | 0,658731 → 0,023210 | 216 → 229 | 2,77° |
+| 306766 | 14 → 0 | 0,549247 → 0,045501 | 351 → 369 | 27,31° |
+
+Il percorso diretto e quello selettivo concordano sulle tre superfici misurate e sul secondo passaggio senza modifiche. Sulla 306766 il primo esegue tre operazioni e termina con 371 celle, il secondo ne esegue una e termina con 369. Ogni controllo include la positività, `Mesh::Check`, le facce fisse e gli spigoli protetti. Nessun angolo oltre 90° rimasto nei tre ritagli. La libreria MPI segnala un dispositivo OpenFabrics non inizializzato sul nodo della prova a un rank. Contatto fra rank, verifica globale di Hausdorff, BL e flusso restano da valutare su questa versione.

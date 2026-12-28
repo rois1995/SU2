@@ -1,0 +1,229 @@
+/*!
+ * \brief Joint CAD surface and volume repair without moving vertices.
+ * Included by CNativeLocalCore3DCADPatch.inc inside namespace SU2NativeLocal3D.
+ * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
+ * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
+ */
+namespace {
+Ids DiskKey(Ids face) {
+  std::sort(face.begin(), face.end());
+  return face;
+}
+
+// Only simple disks without interior vertices admit the polygon recurrence below.
+struct CADWallDisk {
+  static constexpr size_t MaxCorners = 16;
+  std::map<Ids, Id> old;
+  std::map<Id, Slot> slots;
+  std::map<SurfaceEdge, Id> rim;
+  std::set<SurfaceEdge> diagonals;
+  std::vector<Id> loop;
+
+  bool Add(const SurfaceFace& face) {
+    if (old.size() == MaxCorners - 2) return false;
+    old.emplace(DiskKey(face.v), face.facet);
+    for (unsigned i = 0; i < 3; ++i) {
+      const auto a = face.v[i], b = face.v[(i + 1) % 3];
+      const auto e = EdgeOf(a, b);
+      if (diagonals.count(e)) return false;
+      const auto result = rim.emplace(e, a);
+      if (!result.second) {
+        if (result.first->second != b) return false;
+        diagonals.insert(e);
+        rim.erase(e);
+      }
+    }
+    return true;
+  }
+
+  bool Close() {
+    if (old.size() < 2 || rim.size() != old.size() + 2 || rim.size() != slots.size()) return false;
+    std::map<Id, Id> next;
+    for (const auto& [e, a] : rim)
+      if (!next.emplace(a, e[0] == a ? e[1] : e[0]).second) return false;
+    Id current = next.begin()->first;
+    while (!next.empty()) {
+      const auto it = next.find(current);
+      if (it == next.end()) return false;
+      loop.push_back(current);
+      current = it->second;
+      next.erase(it);
+    }
+    return current == loop.front();
+  }
+
+  // Minimize the largest sampled defect of a triangulation of each oriented subpolygon.
+  std::vector<SurfaceFace> Triangulate(const SurfaceGeometry& geometry, int fid, double tol,
+                                       const std::map<Id, Point>& points, size_t* projections) const {
+    const auto sign = geometry.CADFaceNormalSign(fid);
+    if (sign == 0) return {};
+    struct Interval {
+      double error = std::numeric_limits<double>::infinity();
+      size_t split = 0;
+    };
+    Interval best[MaxCorners][MaxCorners];
+    const auto n = loop.size();
+    for (size_t i = 0; i + 1 < n; ++i) best[i][i + 1].error = 0;
+    for (size_t width = 2; width < n; ++width) {
+      for (size_t i = 0; i + width < n; ++i) {
+        const size_t j = i + width;
+        for (size_t k = i + 1; k < j; ++k) {
+          const double lower = std::max(best[i][k].error, best[k][j].error);
+          if (lower >= best[i][j].error) continue;
+          const Point a = points.at(loop[i]), b = points.at(loop[k]), c = points.at(loop[j]);
+          bool inside = false;
+          if (!(CADTriSignedDot(geometry, fid, sign, a, b, c, inside, projections) > 0.05 && inside)) continue;
+          const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, true);
+          if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
+            best[i][j] = {std::max(error, lower), k};
+        }
+      }
+    }
+    if (!std::isfinite(best[0][n - 1].error)) return {};
+
+    std::vector<SurfaceFace> result;
+    const auto emit = [&](auto& recurse, size_t i, size_t j) -> void {
+      if (i + 1 == j) return;
+      const auto k = best[i][j].split;
+      SurfaceFace face{{loop[i], loop[k], loop[j]}, 0};
+      unsigned most = 0;
+      for (const auto& [ids, facet] : old) {
+        unsigned common = 0;
+        for (Id id : face.v) common += std::binary_search(ids.begin(), ids.end(), id);
+        if (common > most) {
+          most = common;
+          face.facet = facet;
+        }
+      }
+      result.push_back(face);
+      recurse(recurse, i, k);
+      recurse(recurse, k, j);
+    };
+    emit(emit, 0, n - 1);
+    return result;
+  }
+};
+}  // namespace
+
+bool PatchRepair::RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<SurfaceEdge>& visited,
+                                 size_t* projections, size_t& max_in, size_t& max_out) {
+  const auto& points = mesh_.points_;
+  const auto& cells = mesh_.cells_;
+  if (u >= points.size() || v >= points.size() || points[u].removed || points[v].removed) return false;
+  const auto protected_edge = [&](SurfaceEdge e) {
+    return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
+  };
+  CADWallDisk disk;
+  std::vector<std::pair<Slot, Slot>> pending{{u, v}};
+  std::set<Ids> checked;
+  std::map<Id, Point> coordinates;
+  while (!pending.empty()) {
+    const auto [a, b] = pending.back();
+    pending.pop_back();
+    const auto edge = EdgeOf(points[a].node.id, points[b].node.id);
+    if (!visited.insert(edge).second || protected_edge(edge)) continue;
+    for (Slot slot : mesh_.Star(a)) {
+      const auto& cell = cells[slot];
+      if (!cell.live || std::find(cell.vertices.begin(), cell.vertices.end(), b) == cell.vertices.end()) continue;
+      for (unsigned k = 0; k < 4; ++k) {
+        if (cell.neighbors[k] != Physical || cell.vertices[k] == a || cell.vertices[k] == b) continue;
+        const auto face = mesh_.SurfaceFaceAt({slot, k});
+        if (!checked.insert(DiskKey(face.v)).second || geometry_.CADFaceForFacet(face.facet) != fid ||
+            geometry_.Tolerance(face.facet) != tol) continue;
+        const auto s = OrientedFace(cell.vertices, k);
+        bool trim = false;
+        const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
+                                       points[s[2]].node.p, trim, projections, true);
+        if (!trim || !std::isfinite(err) || err <= tol) continue;
+        if (!disk.Add(face)) return false;
+        for (unsigned j = 0; j < 3; ++j) {
+          const auto& p = points[s[j]];
+          if (p.border) return false;
+          disk.slots.emplace(p.node.id, s[j]);
+          coordinates.emplace(p.node.id, p.node.p);
+          pending.emplace_back(s[j], s[(j + 1) % 3]);
+        }
+      }
+    }
+  }
+  if (!disk.Close()) return false;
+
+  std::set<Slot> core;
+  for (const auto& e : disk.diagonals) {
+    if (protected_edge(e)) return false;
+    const Slot opposite = disk.slots.at(e[1]);
+    for (Slot sc : mesh_.Star(disk.slots.at(e[0]))) {
+      const auto& row = cells[sc];
+      if (row.live && std::find(row.vertices.begin(), row.vertices.end(), opposite) != row.vertices.end())
+        core.insert(sc);
+    }
+  }
+  if (core.empty() || core.size() > SU2Native3D::MaximumCavityCells) return false;
+  const auto local = [&](Slot sc) {
+    const auto& row = cells[sc];
+    for (unsigned k = 0; k < 4; ++k)
+      if (row.neighbors[k] == Border || points[row.vertices[k]].border) return false;
+    return row.live;
+  };
+  std::map<Slot, unsigned> neighbors;
+  for (const Slot sc : core) {
+    if (!local(sc)) return false;
+    for (const auto other : cells[sc].neighbors)
+      if (other >= 0 && !core.count(other) && local(other)) ++neighbors[other];
+  }
+  const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);
+  if (wall.empty()) return false;
+  for (const auto& face : wall)
+    for (unsigned i = 0; i < 3; ++i) {
+      const auto e = EdgeOf(face.v[i], face.v[(i + 1) % 3]);
+      if (!disk.rim.count(e) && protected_edge(e)) return false;
+    }
+
+  // Fill re-entrant edges first. Some disks also need a neighbour sharing only one face.
+  size_t previous = 0;
+  for (const unsigned threshold : {2u, 1u}) {
+    std::vector<Slot> region(core.begin(), core.end());
+    for (const auto& [slot, shared] : neighbors)
+      if (shared >= threshold) region.push_back(slot);
+    if (region.size() > SU2Native3D::MaximumCavityCells || region.size() == previous) break;
+    previous = region.size();
+    std::vector<Cell> old;
+    std::vector<SurfaceFace> surface = wall;
+    std::vector<Ids> shell;
+    double minimum = mesh_.options_.min_euclidean_tet_ratio;
+    for (Slot sc : region) {
+      const auto& row = cells[sc];
+      Cell cell;
+      cell.id = old.size();
+      for (unsigned k = 0; k < 4; ++k) {
+        cell.v[k] = points[row.vertices[k]].node;
+        if (row.neighbors[k] == Physical) {
+          const auto face = mesh_.SurfaceFaceAt({sc, k});
+          if (!disk.old.count(DiskKey(face.v))) surface.push_back(face);
+        }
+      }
+      minimum = std::min(minimum, mesh_.EuclideanTetRatio(row.vertices));
+      old.push_back(cell);
+    }
+    for (const auto& face : SU2Native3D::Incidence(old).Boundary())
+      if (!disk.old.count(DiskKey(face))) shell.push_back(face);
+    for (const auto& face : wall) shell.push_back(face.v);
+
+    std::vector<Cell> fresh;
+    if (!CADCavityFill().Solve(old, shell, minimum, fresh)) continue;
+    for (size_t i = 0; i < fresh.size(); ++i) {
+      fresh[i].id = old.size() + i;
+      for (size_t j = 0; j < i; ++j)
+        if (!SU2Native3D::ConformingDisjoint(fresh[i], fresh[j])) return false;
+    }
+    const size_t nnew = fresh.size();
+    const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface));
+    if (refusal == PatchRefusal::None) {
+      max_in = std::max(max_in, region.size());
+      max_out = std::max(max_out, nnew);
+      return true;
+    }
+    if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
+  }
+  return false;
+}

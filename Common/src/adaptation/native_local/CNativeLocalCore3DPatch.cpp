@@ -399,6 +399,10 @@ class PatchRepair {
   void StageSurfaceCells(Attempt& patch, Transaction& transaction);
   bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
   PatchRefusal Relabel(Attempt& patch);
+  PatchRefusal CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
+                                     std::vector<SurfaceFace> surface);
+  bool RecoverCADDisk(Slot u, Slot v, int fid, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
+                      size_t& max_in, size_t& max_out);
   PatchRefusal Interface(Attempt& patch) const;
   void StageCells(Attempt& patch, Transaction& transaction);
   PatchRefusal Screen(Attempt& patch);
