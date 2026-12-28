@@ -1,0 +1,35 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad9_owner
+#$ -q aero-ags.q
+#$ -pe mpi 2
+#$ -l h_rt=00:12:00
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "$NSLOTS" -eq 2
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+date; uptime; free -h
+(cd ../union1 && sha256sum --quiet -c inputs.sha256)
+nice -n 19 timeout -k 10 180 python3 -B owner.py
+sha256sum owner.sge CNative* ../pair1/partition.py >>mpi.sha256
+run=$PWD/partition
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../union1 && /usr/bin/time -v nice -n 19 timeout -k 10 200 mpirun --bind-to none -np 2 "$run" "$step" 7) >owner.log 2>&1
+for path in vol6p face6west/vol6p vol7; do
+  fid=6
+  if [[ "$path" == vol7 ]]; then fid=7; fi
+  sub=${path//\//_}
+  echo "BEGIN $path"
+  run=$PWD/partition
+  (cd ../../aftplans/"$path"; /usr/bin/time -v nice -n 19 timeout -k 10 160 mpirun --bind-to none -np 2 "$run" "$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp" "$fid") >"$sub.log" 2>&1
+  echo "END $path"
+done
+sha256sum --quiet -c mpi.sha256
+date

@@ -933,3 +933,51 @@ TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the
     CHECK_FALSE(geom.in_trial);
   }
 }
+
+TEST_CASE("CAD wall diagonal migration elects a participating owner and fails collectively", "[.][CAD9OwnerMPI]") {
+  World world;
+  REQUIRE((world.size == 2 || world.size == 4));
+  const int first = world.size - 2;
+  AnalyticalCylinderCADGeometry geom;
+  geom.tol = 0.4;
+  const auto source = BuildMultiApexStar3(geom, false, false, false);
+  Owned owned;
+  for (const auto& entry : source)
+    if (world.rank == first + int(entry.first == 2)) owned.insert(entry);
+  const auto before = owned;
+  MemoryBudget budget{SIZE_MAX, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+  bool shift = false, reject = false, report = true;
+  SECTION("recover the full star including the bridge") { shift = true; }
+  SECTION("timing counters cannot change the election") {
+    shift = true;
+    report = false;
+  }
+  SECTION("never choose a protected diagonal") { geom.feature_edges.insert({1, 2}); }
+  SECTION("skip the conforming star") { geom.tol = 2.; }
+  SECTION("one worker refuses storage before migration") {
+    if (world.rank == first) budget.ceiling = 1;
+    reject = true;
+  }
+  ShiftStats stats;
+  bool refused = false, moved = false;
+  try {
+    moved = FocusCADPatches(world, owned, budget, geom, stats, report);
+  } catch (const CElectedFailure& failure) {
+    refused = true;
+    CHECK(failure.message.find("CAD wall requests") != std::string::npos);
+  }
+  CHECK(refused == reject);
+  CHECK(moved == shift);
+  CHECK(world.sum(int(owned.size())) == int(source.size()));
+  const Owned empty;
+  const auto& expected = shift ? (world.rank == first ? source : empty) : before;
+  REQUIRE(owned.size() == expected.size());
+  for (const auto& [id, row] : expected) {
+    const auto& actual = owned.at(id);
+    for (unsigned i = 0; i < 4; ++i) {
+      CHECK(actual.cell.v[i].id == row.cell.v[i].id);
+      CHECK(actual.physical[i].present == row.physical[i].present);
+      CHECK(actual.physical[i].facet == row.physical[i].facet);
+    }
+  }
+}

@@ -1477,9 +1477,23 @@ struct RemeshRun {
                                 preparation.pending->state.original->Parameters() &&
                                 preparation.pending->state.original->Parameters()->CADAttachment() &&
                                 preparation.pending->state.original->Parameters()->CADAttachment()->model);
-          for (int r = 0; r < 2; ++r)
-            bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true,
-                             /*pull_short_surface=*/true, /*pull_all_surface=*/has_cad);
+          bool shifted = false;
+          if (has_cad) {
+            const auto geometry = BeginLocalSurface(preparation, working, trial);
+            bl::ShiftStats moves;
+            fbudget.caller_bytes = transfer_memory::Add(trial.kernel.caller_bytes, geometry->ResidentBytes());
+            shifted = bl::FocusCADPatches(workers, working, fbudget, *geometry, moves, control.timings);
+            fbudget.caller_bytes = trial.kernel.caller_bytes;
+            if (control.timings)
+              std::cout << "NATIVE3D_CAD_SHIFT rank=" << workers.rank << " active=" << shifted
+                        << " before=" << moves.cells_before << " after=" << moves.cells_after
+                        << " sent=" << moves.sent << " received=" << moves.received << std::endl;
+          }
+          if (!shifted)
+            for (int r = 0; r < 2; ++r)
+              bl::FocusBorders(workers, working, fbudget, /*report=*/false, SIZE_MAX, /*pull_long=*/true,
+                               /*pull_short_surface=*/true, /*pull_all_surface=*/has_cad);
+          if (has_cad) stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, fbudget.maximum_bytes);
           dump_cavity_snapshot("pre_pass2");
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
                        /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);

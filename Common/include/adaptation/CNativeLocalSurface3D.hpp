@@ -179,6 +179,10 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   std::unique_ptr<Impl> impl_;
 };
 
+/*! Gather the stars of bad wall diagonals on a common worker. All ranks return the same decision. */
+bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
+                     bool report);
+
 size_t SurfaceAtlasIntegerBits();
 SurfaceStateResult BuildSurfaceState(const StateSurfaceGeometry&, const SurfaceEdits&, size_t ceiling, size_t caller,
                                      bool report = true);

@@ -2,6 +2,8 @@
 
 ## Private patch replay on CFDHub, 28 December 2026
 
+[Two-rank cut, 689243](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/cad9/owner2/owner.log). On 2,772 cells, 1,425 moved and max/mean ownership was 1.320. Maximum rank time was 1.555 s for selection and migration with reporting on. Both ranks together counted 1,217,232 bytes in this phase, including messages to themselves. These are small, contended runs and cannot estimate savings for a full event. The previous two untargeted shifts left 35 defects at 0.54925 in, the new exchange left 20 at 0.31823 in. See the [failure and correction](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/cad9/README.md) on a separate cut with 216 cells.
+
 [Automatic selection with joint surface and volume repair](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/cad9/joint1/run.log) took 0.035, 0.057 and 0.095 s in the existing multi-apex phase with selective seeds, including both operators on the affected rank. The combined build and six serial replays took 96.81 s. GNU time reported 686056 KiB peak for a process. These figures do not measure the full job or a change in end-to-end speed.
 
 [CAD cavity volume check](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/cad9/fill.txt) on one worker on nodevg-a-1 used 0.0004–0.0026 seconds per bounded search on three pre-BL regions with the replacement surface supplied. These times exclude CAD surface selection, independent verification, communication and admission.

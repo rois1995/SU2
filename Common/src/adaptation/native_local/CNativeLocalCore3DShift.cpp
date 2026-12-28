@@ -5,6 +5,8 @@
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
+#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+#include <cmath>
 #include <algorithm>
 #include <unistd.h>
 #include <cstdlib>
@@ -436,4 +438,6 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
   stats.shift = ShiftBorders(world, owned, focus, Direction::Lower, budget, nullptr, report);
   return stats;
 }
+
+#include "CNativeLocalCore3DCADShift.inc"
 }  // namespace SU2NativeLocal3D

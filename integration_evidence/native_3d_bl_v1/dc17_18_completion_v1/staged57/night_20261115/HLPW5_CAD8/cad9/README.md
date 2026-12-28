@@ -80,3 +80,22 @@ La mancanza è la proprietà comune delle stelle complete. Il solo spostamento d
 Si mantiene la direzione Lower per l'equilibrio osservato. Nel confronto a due processi tutti i punti della prova condividono una destinazione artificiale. In produzione, per ciascuna componente di stelle connesse usare il minimo rank effettivamente coinvolto, letto dagli incontri sui punti. Conflitti fra stelle vicine possono lasciare un taglio. Mantengono autorità i controlli di completezza, validità, interfaccia e contatto. Usare scambi limitati di identificativi fra i lavoratori. Tetraedri e sensori si spostano solo con la migrazione ordinaria. Non imporre una raccolta della mesh su un processo.
 
 Verifica richiesta. Riuscire a riprodurre sulle 2.772 celle il massimo e i difetti della prova ad un proprietario, senza prescrivere gli spigoli al nuovo metodo. Confrontare con il vecchio metodo, rilevare sbilanciamento, passaggio su altri tagli, conservazione delle righe, rifiuti e contatto MPI. Controllare i costi della selezione rispetto alla migrazione. Le prove ridotte non certificano la mesh intera.
+
+## Prova dello scambio integrato sui volumi di HLPW5
+
+[Generatore](owner.py) e [lancio MPI](owner.sge). Il piano del taglio resta fissato dalla prova. Il codice in Common vede solo le proprie celle e la geometria. Le prove con e senza contatori usano la stessa partizione e lo stesso limite di 19.073 MiB. Il valore di picco stampato da questa prova riguarda le strutture dello scambio.
+
+| Regione | Fuori soglia all'ingresso | [689242](owner1/owner.log) | [689243](owner2/owner.log) | Massimo finale, in |
+|---|---:|---:|---:|---:|
+| [142130](owner2/vol6p.log) | 10 | 0 | 0 | 0,021044 |
+| [210093](owner2/face6west_vol6p.log) | 10 | 10 | 0 | 0,023210 |
+| [306766](owner2/vol7.log) | 14 | 0 | 0 | 0,045501 |
+| Volume di 2.772 celle | 57 | 20 | 20 | 0,318235 |
+
+R5, prima divergenza in [210093](owner1/face6west_vol6p.log). Il primo collegamento di FocusCADPatches trasferiva la stella delle diagonali. Nella stessa operazione RecoverCADDisk considera anche il tetraedro dall'altro lato di ogni faccia. Delle 216 celle, 213 si erano riunite. Le tre rimaste sul secondo processo, 6042199, 6045619 e 6054139, toccano tutte il punto 343515. Il controllo local() lo richiede interno per prendere i vicini 1618539, 6045659 e 6045679. Le prime due celle sono anche nel [volume di controllo](../aftplans/face6west/vol6p/proposals.dat). Ripetizione unica con il collegamento completo, includendo il vicino di faccia anche quando si trova su un altro processo. 216 celle sul medesimo processo, zero violazioni. Restano identici i quattro tagli.
+
+Nel volume più ampio 1.425 trasferimenti, massimo rispetto alla media 1,320, 2.802 celle all'uscita e 487 triangoli di parete. Un diedro fra normali resta oltre 90°. I quattro stati finali hanno gli stessi indicatori con i contatori spenti. Il contatore sent è disabilitato in questa modalità. La verifica del contatto resta attiva. I ritagli piccoli concentrano tutte le celle su un processo, condizione inadatta a stimare la scalabilità del caso intero.
+
+R3. La [build 689248](prod1/build.log) si è fermata prima della compilazione per assenza di libdl-2.17.so sul nodo di calcolo. L'ambiente di configurazione su nodevg-a-1 contiene il file. Separati compilazione e lancio dei test nello [script](integrate.sge). Rimossi solo binari intermedi già utilizzati e rigenerabili, [14 file](retired1.sha256), 74.807.608 byte.
+
+[Integrazione 689249](prod2/cad9_merge.o689249), su [sorgenti](prod2/pins.sha256) e [binari](prod2/runtime.sha256) verificati. `bash integrate.sge build` su nodevg-a-1 in 57,17 secondi e `qsub integrate.sge` con quattro slot. [14 casi seriali](prod2/serial.log), 845 asserzioni. La nuova prova con [due](prod2/mpi-2.log) e [quattro processi](prod2/mpi-4.log) controlla anche un proprietario diverso da zero, rank vuoti, un rifiuto di memoria, una regione conforme e una feature bloccata. Entrambe le prove esistenti di FocusBorders sono passate in ciascuna configurazione. Il test di split e riaggancio delle curve passa con 101 asserzioni e il controllo MPI con 10 su ciascun processo. [Geometria](prod2/backend.log) superata con 34 casi e 2.512 asserzioni. Nessuna di queste prove esegue un ciclo CFD.
