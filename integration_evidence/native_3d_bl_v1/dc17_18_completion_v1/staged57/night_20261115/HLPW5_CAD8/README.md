@@ -63,3 +63,46 @@ Run `python3 -B supports.py ../prebl_ckpt_cad8.bin` from the directory with star
 - The 65 vertex winners come from just 59 nodes, all dimension 1, version 7 on the single original edge 4971. Its chain ends at 1473 and 1474. Their winning x-coordinates span 192.03935 through 196.99139 in. The multi-segment insertion test does not establish that this pre-BL edge is resolved.
 - All eight severe midpoint edges on face 7 have no feature trace, interior apices and absent opposite diagonals. The simple diagonal change has positive child signs at (323,368) but still leaves the 101.16° normal jump. The same change on (368,256078) inverts a child. The shared fan must be evaluated as a connected cavity.
 - Of the 15 severe midpoint edges whose nearest sample is on face 32, twelve touch a surface apex. Three are traced. These flags can overlap. A sheet flip is not valid evidence for a protected curve.
+
+## M6 comparison protocol at ddf6c46c29
+
+Use one job at a time in `$STUDY/cases/m6_cad8_ddf6c46c29_r6`. The inputs are from `m6_cad4_reg/run` with six workers in the private control. The CFDHub case uses NativeMapped and a 500000 nominal metric complexity, 20 iterations on the initial mesh and up to 500 on each adapted mesh. It exercises variable first heights, conservative transfer and the strip and re-extrusion path. It does not substitute for the no-BL reference G5 or an M6 CAD run.
+
+1. Verify the input hashes before launching [the continuous job](m6.sge). Confirm a terminal SGE handle and solver exit, both accepted transfers, BL audits and history. Use [the checker](m6_check.py) with the repository's `TestCases/adaptation/capability/capcheck.py` and the local sidecar readers. Check the actual signed volumes, finite state, positive density and internal energy, and coordinate error within 1e-12. Preserve the restart chain. H9 alone gives no q, Jacobian or size verdict.
+2. [Restart the final CFD state](m6_restart.sh) in a clean directory, with adaptation disabled and one further iteration. Require unchanged coordinates, finite positive state and a changed conservative field. This tests solver restart only.
+3. For the event-2 comparison a normal launch starting with an extra CFD iteration changes the metric. The private [replay driver](replay_m6.py) starts after the cycle-1 solve, from the matching restart. It reads all six double-precision metric components and the wall Y+ field actually exported by CFlowOutput. Require identical input coordinates and conservative/turbulence fields (1e-12 for formatted mesh coordinates). Require every wall sample to be in the direct Y+ branch, since the VTK data alone do not prove the fallback Spalding inputs. Leave the configuration for adaptation and the following 500-iteration solve unchanged. Only the test translation unit is recompiled, in a temporary directory, using the existing release libraries. Check the source pin, hashes, base source and outcomes against the continuous second event. Keep this experiment distinct from an unmodified production restart.
+
+## P1 checks and STEP coverage, source review at ddf6c46c29
+
+Reviewed the production callers, tests and scope in the [review follow-up](../../../../../../CAD_3D_REVIEW_FOLLOWUP.md). The following are hypotheses to check with the pinned code. Discriminating tests are kept separate from release code.
+
+- P1.1. The backend, entity distance and final sample check call ProjectLocal. A normal bypasses the cache. With a null normal, a wide radius may accept L0 on the hint face whereas the narrow radius may reach another valid foot on an adjacent face. The cache line stores the radius but the valid-result hit checks only the distance against the new radius. Compare both radii warm vs cold with the same UV seed and two valid faces. No change to OCCT tolerances, trimming or seam crossing is indicated.
+- P1.4. ContainsEntityFace tests the reference centroid for trim. Its other projection onto the incident CAD face for a dim 0/1 endpoint currently tests valid and normal length but does not check trim. EvaluateFace and ProjectOnSpecificFace expose distinct valid and in_trim bits. A negative test using a binding that already fails admissibility does not exercise that branch.
+- P1.6. ExtrudeAndStitchBLMultiLayer handles the absence of a local stop and retry exhaustion by switching off the remaining columns. It accepts if any earlier layer was built. RunLocalBL only checks the aggregate result and nonpositive volume count before proceeding with the stitch. Use the same input strip with two normal layers, a genuine physical one-layer thickness and a propagated volume conflict on the second layer. The algorithmic abort must be distinguishable from the physical stop before publishing the replacement.
+- P0. The inverse CertifyHausdorff loop drops cells with an outside center at depth two regardless of the corners. A narrow uncovered extension of a planar trimmed face and a fully covered square provide controls independent of NURBS curvature and projection accuracy. A known missing point is a violation regardless of how many other samples pass.
+
+### Executed controls and counterexamples
+
+[Job 688918](m6-job.log) ran on six ranks in 1477 s. [Input hashes](m6-inputs.sha256), [stage excerpts](m6-stages.log), [binary and inputs](m6-source.sha256), [eight output hashes](m6-outputs.sha256), [post-run validation](m6-continuous.log). RANS ran 20 / 500 / 500 iterations, the requested caps. This is a continuation result, with no claim of residual convergence.
+
+| M6 NativeMapped | First adaptation | Second adaptation |
+|---|---:|---:|
+| Points / tetrahedra | 345071 / 1970866 | 431169 / 2479376 |
+| Lowest signed volume | 4.229e−16 | 1.597e−15 |
+| Restart coordinate error | 0 | 0 |
+| Minimum density / internal energy density | 0.54785 / 116793.2 | 0.43289 / 90645.4 |
+| H9 faces / failed | 14329 / 0 | 19531 / 0 |
+| Maximum layers | 39 | 39 |
+| Native seconds, slowest rank | 131.826 | 168.555 |
+| Native sum of process peaks, MiB | 7743.93 | 11837.29 |
+| Minimum timer coverage | 99.857% | 99.808% |
+| Conservative transfer seconds | 45.92 | 85.26 |
+
+Largest change reported for the five conservative integrals was 3.517e−16, with a second-event change of 1.205e−10 for Nu_Tilde. Neither transfer had an inadmissible state after projection. Sum of the highest observed process peaks across all recorded stage boundaries was 14385.35 MiB. The scheduler reports virtual memory, a different quantity. No final q/J/size reference verdict is inferred from this BL configuration. The final state was copied to an isolated directory and reloaded by the original solver in [688949](m6-isolated.log). One further iteration in 46 s, identical coordinates, changed fields and positive density and internal energy. [Hashes](m6-restart.sha256). The first private event-2 comparison driver failed to compile because the test lookup omitted MESH_0. Corrected the two lookups before submission.
+
+Diagnostics below used the same release library on CFDHub, a single process per test. They passed through the real production predicates.
+
+- [Contour and cache](curve-results.log). Endpoints of the original chord map to edges 51 and 52, adjacent via B-Rep vertex 48. Faces are (5,11) and (5,10). No eligible single edge or per-face chain contains both. The 59 nodes on the mapped polyline therefore need a support spanning two incident wall faces. The validated conversion within one chain cannot resolve this case on its own.
+- P1.1 failed for 217 of 223 selected two-valid-radius trials. First reproducer on edge 59 gives faces 7 and 6 cold, but 7 and 7 warm. This is an adversarial set near seams, not a population frequency.
+- [P0 trimmed face](trim-before.log). The square control passed. A single additional face extension 32 mm long by 0.01 mm wide also passed despite a verified interior CAD point (63, 0.075, 0) 31 mm beyond the mesh at tolerance 0.05 mm. The measurement returned zero with zero exhausted cells. Run `bash curve_probe.sh trim_probe` with the study root exported as STUDY, from a private test directory. Code 1 is the failed regression.
+- [P1.6](layer-before.log). A strip of 72 sheared prisms subdivided into 432 tets produced two valid control layers. Setting the thickness to one layer gave the expected physical stop. Limiting only the two upstream columns started a propagating inversion on layer 2. At retry 31 three bad cells remained, the algorithm killed 28 additional columns and returned success with one layer and 864 cells. Six assertions failed. This tests a real abort without lowering the retry limit.

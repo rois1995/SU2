@@ -1,0 +1,30 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_cad8
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -l h_rt=00:45:00
+set -euo pipefail
+test "$NSLOTS" -eq 6
+test ! -e run.log
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+date
+uptime
+free -h
+sha256sum --check inputs.sha256
+set +e
+nice -n 19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS \
+  -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS "$study/build/SU2_CFD/src/SU2_CFD" run.cfg >run.log 2>&1
+rc=$?
+set -e
+echo "M6_RC=$rc"
+date
+exit "$rc"

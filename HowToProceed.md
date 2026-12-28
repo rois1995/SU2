@@ -1,6 +1,6 @@
 # Work order status
 
-The active [28 December remeshing order](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) starts with 3D integration. Resume from its evidence and the current progress file. Preserve all gates and verify live job handles before launching a new stage.
+The active [28 December remeshing order](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md) starts with 3D integration. Keep the M6 final CFD restart separate from the event-2 comparison. Verify the three counterexamples and the STEP coverage limits before retrying HLPW5. Resume from the current progress file and check live handles. Preserve all gates.
 
 TOL2 build687 and CL4 are closed. Keep scalar `ADAP_HAUSD= 1E-4` and the DEF1 legacy parameters in new standing configurations. The FP3-E S reference remains in force. CL4 passed all four adaptation events. CFD cycles 1–4 reached the convergence cap. Full OFF and CORE were unevaluated. Wait for the next user order. [TOL2 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/TOL2/reports/TOL2_687.md) · [CL4 report](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CL4/reports/CL4_687.md)
 

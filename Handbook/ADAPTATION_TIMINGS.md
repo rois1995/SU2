@@ -1,5 +1,9 @@
 # Adaptation timings and computational work
 
+## M6 NativeMapped control, 28 December 2026
+
+Six ranks at ddf6c46c29 completed the two-event RANS control in 1477 s. [Stage log](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-stages.log) and [file checks](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-continuous.log). The driver measured 191.46 / 272.76 s for adaptation, including 131.83 / 168.56 s of native work and 45.92 / 85.26 s of conservative transfer. Pre-BL surface work (85.72 / 100.46 s), extrusion (6.86 / 16.18 s), H8 (13.54 / 20.00 s) and parameter refresh (11.21 / 8.50 s) are nested. The first and second 500-iteration solves took 357.33 / 614.67 s. Minimum native timer coverage was 99.86% / 99.81%. The largest sum of per-rank peaks observed across stage logs was 14385.35 MiB. The machine was shared. No speed comparison with other rank counts is intended. A separate isolated CFD step from the final mesh took 46 s wall.
+
 ## HLPW5 TC1 post-BL replay, 28 December 2026
 
 Job 688889 used 20 ranks and a saved pre-BL state. Rank 0 measured 1500.99 s for remeshing, including a 995.76 s BL phase and 492.34 s for the final STEP check. Extrusion (388.72 s), H8 (159.73 s) and parameter refresh (94.81 s) are nested in the BL phase. The scheduler recorded 1663 s wall time and 124.036 GB maximum virtual memory. The pre-BL construction was skipped. No full-event speedup or peak RSS follows from this replay. H9 passed and the mesh was rejected by the STEP certificate. See [stage provenance](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/README.md).
