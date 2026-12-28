@@ -2660,6 +2660,8 @@ struct RemeshRun {
             new_bpts.emplace(bp.node.id, bp);
           }
         }
+        // The lower bound returned by a new binding can round an exact zero down by one ULP.
+        for (auto& entry : new_bpts) entry.second.node.p = bl::CanonicalBLPoint(entry.second.node.p);
         auto build_next_params = [&]() {
           try {
             return std::make_shared<BoundaryParameterState>(
@@ -2765,14 +2767,20 @@ struct RemeshRun {
           }
         };
         auto next_params = build_next_params();
-        preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
-        // Snap ALL boundary vertices in working bit-for-bit to new_bpts so Event 2 ImportGeometry Parameter(p) matches 100%.
         for (auto& [cid, row] : working) {
-          for (unsigned k = 0; k < 4; ++k) {
-            const auto bit = new_bpts.find(row.cell.v[k].id);
-            if (bit != new_bpts.end()) row.cell.v[k].p = bit->second.node.p;
+          auto& v = row.cell.v;
+          bool moved = false;
+          for (auto& node : v) {
+            const auto it = new_bpts.find(node.id);
+            if (it == new_bpts.end()) continue;
+            const auto& p = it->second.node.p;
+            moved |= node.p.x != p.x || node.p.y != p.y || node.p.z != p.z;
+            node.p = p;
           }
+          if (moved && SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) <= 0)
+            throw std::invalid_argument("BL boundary refresh invalidated cell " + std::to_string(cid));
         }
+        preparation.pending->state.original = preparation.pending->state.original->WithParameterState(std::move(next_params));
         pr_ok_local = 1;
         pr_snapped_local = 1;
         t_param = workers.seconds() - t_pr;

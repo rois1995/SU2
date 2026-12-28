@@ -1045,6 +1045,13 @@ TEST_CASE("BL-6 Option 1 Strip & Re-extrude: Event 1 -> RANS metric change -> Ev
   World world;
   ClearBLFreeBaseCache();
 
+  const double tiny = std::nextafter(0.0, -1.0);
+  const auto p = CanonicalBLPoint({tiny, -tiny, -1e-300});
+  REQUIRE(p.x == 0.0);
+  REQUIRE_FALSE(std::signbit(p.x));
+  REQUIRE(p.y == 0.0);
+  REQUIRE(p.z == -1e-300);
+
   // 1. Event 1: build mapped distributed unit cube (n=3 -> 162 tets, 18 WALL faces) & snapshot BLFreeBase.
   Owned working_e1;
   WallSurfaceMesh wall_e1;

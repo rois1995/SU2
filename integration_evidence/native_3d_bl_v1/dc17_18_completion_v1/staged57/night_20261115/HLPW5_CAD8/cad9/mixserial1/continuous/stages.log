@@ -1,0 +1,16 @@
+Cycle 0 of 2: 319 points, at most 5 iterations, CFL 20, V multigrid cycle, initial solution.
+NATIVE3D_LOCAL_BL param_refresh_ok missing=66 hint_faces=16 seconds=0.0922198
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[0.005, 0.005] wing_faces_before=64 wing_faces_after=64 wing_pts_after=39 proj_alpha=1 proj_alpha_outer=1 proj_p1=0 proj_fb=0 proj_col=0 layers=4 bl_tets=780 exact_bl_pts=195 max_T=0.0450146 h8_splits=1 h8_collapses=0 h8_swaps=0 h8_moves=0 h9_passed=1 h9_faces=64 h9_failed=0 h9_ratio=[1, 1] t_proj=0 t_pre_bl=0.678861 t_extrude=0.00480918 t_h8=0.00248233 t_param=0.0922198 seconds=0.783774
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=3.72839e-13 m2s_p99=3.72839e-13 s2m_sampled_max=0 s2m_sample_plus_deflection=0 s2m_p99=0 bidir_max=3.72839e-13 ref_deflection=0 tol=0.005 m2s_tris=160 m2s_fail=0 s2m_samples=29004 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=0 initial_open_mesh=0 initial_open_cad=0 initial_depth_exh=0 faces_cov=6/6 occt_exc=0 depth_exh=0 failed_proj=0 seconds=0.0733826
+Distributed conservative transfer on 1 rank(s): import groups 1, imported donor elements 1056 (largest per rank / mean 1); planned memory per rank (largest): resident and coverage 3 MB, import 1 MB (ceiling 19073 MB).
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Mesh replaced in 0.0763077 s (solution transfer 0.049472 s).
+Cycle 1 of 2: 418 points, at most 2 iterations, CFL 20, V multigrid cycle, transferred solution.
+NATIVE3D_LOCAL_BL param_refresh_ok missing=66 hint_faces=16 seconds=0.0919622
+NATIVE3D_LOCAL_BL stage=0 already_bl=1 strip_reextrude=1 base_source=memory h0_range=[0.005, 0.005] wing_faces_before=64 wing_faces_after=62 wing_pts_after=38 proj_alpha=1e-06 proj_alpha_outer=1e-06 proj_p1=257 proj_fb=0 proj_col=39 layers=4 bl_tets=756 exact_bl_pts=190 max_T=0.0450146 h8_splits=0 h8_collapses=0 h8_swaps=0 h8_moves=0 h9_passed=1 h9_faces=62 h9_failed=0 h9_ratio=[1, 1] t_proj=0.00233121 t_pre_bl=0.677363 t_extrude=0.00518439 t_h8=0.00266772 t_param=0.0919622 seconds=0.784892
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=5.2709e-13 m2s_p99=5.27081e-13 s2m_sampled_max=0 s2m_sample_plus_deflection=0 s2m_p99=0 bidir_max=5.2709e-13 ref_deflection=0 tol=0.005 m2s_tris=158 m2s_fail=0 s2m_samples=29004 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=0 initial_open_mesh=0 initial_open_cad=0 initial_depth_exh=0 faces_cov=6/6 occt_exc=0 depth_exh=0 failed_proj=0 seconds=0.0732269
+Distributed conservative transfer on 1 rank(s): import groups 1, imported donor elements 1470 (largest per rank / mean 1); planned memory per rank (largest): resident and coverage 3 MB, import 1 MB (ceiling 19073 MB).
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Mesh replaced in 0.0911056 s (solution transfer 0.0628348 s).
+Cycle 2 of 2: 446 points, at most 2 iterations, CFL 20, V multigrid cycle, transferred solution.
+------------------------- Exit Success (SU2_CFD) ------------------------

@@ -59,3 +59,20 @@ La correzione condivide la rappresentazione BL già applicata da `Add` e `StripB
 Dopo 500 iterazioni sul secondo adattamento i quattro file sono identici senza mascherare alcun byte. Anche il VTU coincide. Restano aperti qualità, progressione, verifica della configurazione ad angolo originario e HLPW5.
 
 La [deduplicazione su CFDHub](dedup9.log) ha sostituito copie identiche per 1.438.184.115 byte con collegamenti relativi **dopo** la verifica diretta e il confronto tra i due eventi. Le impronte di tutti i file di uscita di 689339, 689364 e 689375 sono state controllate di nuovo. Conservati entrambi i formati di base. [Ulteriori 100.010.090 byte](retired9.sha256) di binari riproducibili e uscite del ciclo iniziale sono stati rimossi solo nella cartella di studio.
+
+## Caso STEP senza intervento privato
+
+Lo stesso formato BL-5d viene usato in `CanonicalBLPoint` per crescita, strip e bordo della mesh estrusa. Dopo una modifica, il solver verifica l'orientazione di ogni tetraedro interessato. I 15 casi CAD su `ident1` passano [1.060 asserzioni](ident1/pairs.log). I test di integrazione usano [il driver originale](../mixed_restart.py).
+
+| Job | Processo | Punti e tetraedri E2 | Scarti in ingresso su coordinate / campi / tensore | File E2 identici |
+|---|---|---|---|---|
+| [689384](mixserial1/cad8_disk.o689384) | 1 | 446 / 1.648 | 0 / 0 / 0 | 4 / 4 |
+| [689380](mixident1/cad8_disk.o689380) | 2 | 445 / 1.648 | 0 / 0 / 0 | 4 / 4 |
+
+La mesh, il riferimento CAD, la base senza strati e la soluzione finale sono identici fra memoria e disco **a parità del numero di processi**. Le durate native del secondo evento sono 0,943 e 1,036 s su un processo, 6,308 e 6,350 s su due processi, rispettivamente in memoria e da disco. Questo caso è il controllo del formato di restart e delle entità miste. Il caso HLPW5 resta aperto.
+
+### Risultato distinto della suite di strato limite
+
+[689381](ident1/cad9_merge.o689381). Tutti i 12 casi passano in seriale e a due rank. A quattro rank fallisce solo il caso Mode S di scambio della diagonale, con `163.6114733307 < 148.6114733307` falso alla riga 1392. Il [controllo 689383](swap4ctl/control.log) sul binario precedente riproduce lo stesso errore su tutti e quattro i rank alla riga 1385. Il controllo 689382 si è fermato prima dell'esecuzione per l'assenza del file degli hash. Per 689383 ho verificato le quattro copie archiviate in base2 e l'eseguibile originale.
+
+Diagnosi. Il test richiede che il vertice spostato a i=2 rimanga all'interno di un singolo rank. La formula `(i*size)/6` distingue le colonne 1 e 2 a quattro rank. `MarkBorderSurface` protegge il vertice comune e il test locale non esegue un passaggio di trasferimento della proprietà. Nessuna chiamata alla nuova normalizzazione in questo test. Il caso originario resta fallito con entrambi i binari. I casi BL-6 e arresto con rollback al secondo strato non presentano fallimenti nemmeno a quattro rank.

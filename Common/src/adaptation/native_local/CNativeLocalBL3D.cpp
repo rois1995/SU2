@@ -32,9 +32,8 @@ constexpr double kThicknessSlopeLimit = 0.40;
 Vec3 Sub(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 Sub(Vec3 a, Vec3 b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 Vec3 Add(Vec3 a, Vec3 b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
-inline double FlushSubnormal(double x) { return (std::abs(x) < 1e-300) ? 0.0 : x; }
 Point Add(Point a, Vec3 b) {
-  return {FlushSubnormal(a.x + b[0]), FlushSubnormal(a.y + b[1]), FlushSubnormal(a.z + b[2])};
+  return CanonicalBLPoint({a.x + b[0], a.y + b[1], a.z + b[2]});
 }
 Vec3 Scale(Vec3 a, double s) { return {a[0] * s, a[1] * s, a[2] * s}; }
 double Dot(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -5246,7 +5245,7 @@ BLStripResult StripBLFromVolume(World& world, Owned& working,
       if (bl_verts.count(vid) && !wall.id_to_index.count(vid)) {
         const auto fit = v_foot.find(vid);
         if (fit != v_foot.end()) {
-          oc.cell.v[k].p = {FlushSubnormal(fit->second.x), FlushSubnormal(fit->second.y), FlushSubnormal(fit->second.z)};
+          oc.cell.v[k].p = CanonicalBLPoint(fit->second);
           snapped_ids.insert(vid);
         }
       }

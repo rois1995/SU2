@@ -10,6 +10,7 @@
 #include "CNativeDistributed3D.hpp"
 #include "CNativeMetric3D.hpp"
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -24,6 +25,12 @@ using SU2Native3D::Owned;
 using SU2Native3D::Point;
 using SU2Native3D::Tensor;
 using SU2Native3D::World;
+
+//! Use the same coordinates as the ASCII mesh writer before validating the boundary and transferring the solution.
+inline Point CanonicalBLPoint(Point p) {
+  const auto coordinate = [](double x) { return std::abs(x) < 1e-300 ? 0.0 : x; };
+  return {coordinate(p.x), coordinate(p.y), coordinate(p.z)};
+}
 
 /*! H0: Per-marker boundary-layer specification (identical on all ranks). Empty list = Euler default. */
 struct BLWallSpec {
