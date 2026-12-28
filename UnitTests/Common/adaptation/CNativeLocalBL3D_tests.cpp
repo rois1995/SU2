@@ -1132,6 +1132,23 @@ WallSurfaceMesh CollectWallFaces(World& world, const Owned& working, const SU2Na
 
 }  // namespace
 
+TEST_CASE("BL first height uses the nearest sample even outside the first voxel ring", "[NativeLocalBL3D]") {
+  WallSurfaceMesh wall;
+  AppendPlate(wall, 1, 1, 0, 1, 0, 1, 0, false, 0);
+  std::vector<BLWallSpec> specs{{"WALL", 0.002, 1.35, 0.015}};
+  specs.front().h0_max = 0.01;
+  // The farther corner is in the searched ring of width sqrt(2). The nearer sample is two voxels away.
+  const std::vector<WallH0Sample> samples{{{2.8, 2.8, 2.8}, 0.002}, {{0.5, 0.5, 2.85}, 0.004}};
+  const std::vector<double> altitude(wall.coords.size(), 0.01);
+  const auto free = BuildBLWallFrame(wall, specs, &samples);
+  const auto capped = BuildBLWallFrame(wall, specs, &samples, &altitude);
+  for (size_t i = 0; i < wall.coords.size(); ++i) {
+    CHECK(free.h0_loc[i] == 0.004);
+    CHECK(capped.h0_loc[i] == 0.35 * altitude[i]);
+    CHECK(capped.rows[i] > free.rows[i]);
+  }
+}
+
 TEST_CASE("BL-6 Option 1 Strip & Re-extrude: Event 1 -> RANS metric change -> Event 2 surface re-adapt & H9 (MPI)",
           "[NativeLocalBL3D]") {
   World world;
@@ -1257,6 +1274,47 @@ TEST_CASE("BL-6 Option 1 Strip & Re-extrude: Event 1 -> RANS metric change -> Ev
     SU2Native3D::Directory dir_reload(world);
     std::string reason;
     REQUIRE(dir_reload.Build(reloaded.working, reason));
+  }
+
+  // Compare the normalization with the same base and donors, including cells owned by other ranks.
+  {
+    const auto altitudes = WallVertexAltitudes(world, reloaded.working, wall_e1);
+    REQUIRE(altitudes.size() == wall_e1.vertex_ids.size());
+    CHECK(*std::min_element(altitudes.begin(), altitudes.end()) > 0.15);
+    CHECK(*std::max_element(altitudes.begin(), altitudes.end()) < 0.34);
+    auto limits = specs;
+    limits.front().h0_max = 0.01;
+    std::vector<WallH0Sample> samples;
+    for (const auto& p : wall_e1.coords) samples.push_back({p, limits.front().h0});
+    constexpr double target = 200.0;
+    auto project = [&](Owned& cells, const std::vector<WallH0Sample>* heights) {
+      return ProjectMetricOntoBLFreeBase(world, working_e1, cells, *reloaded.reference, marker_to_spec, limits,
+                                         target, 0.0, false, 0.0, heights);
+    };
+    auto nominal = reloaded.working, sampled = nominal;
+    const auto fixed = project(nominal, nullptr);
+    const auto equivalent = project(sampled, &samples);
+    REQUIRE(fixed.valid);
+    REQUIRE(equivalent.valid);
+    CHECK(fixed.sensor_scale_alpha == equivalent.sensor_scale_alpha);
+    CHECK(fixed.predicted_total_points == equivalent.predicted_total_points);
+    bool same = true;
+    for (const auto& [id, row] : nominal) {
+      const auto& other = sampled.at(id);
+      for (unsigned k = 0; k < 4; ++k) {
+        const auto& a = row.sensor[k];
+        const auto& b = other.sensor[k];
+        same &= std::tie(a.xx, a.xy, a.xz, a.yy, a.yz, a.zz) == std::tie(b.xx, b.xy, b.xz, b.yy, b.yz, b.zz);
+      }
+    }
+    CHECK(same);
+    for (auto& sample : samples) sample.h0 *= 2.0;
+    sampled = reloaded.working;
+    const auto taller = project(sampled, &samples);
+    REQUIRE(taller.valid);
+    CHECK(taller.sensor_scale_alpha > fixed.sensor_scale_alpha);
+    CHECK(std::abs(fixed.predicted_total_points - target) <= 1e-3 * target);
+    CHECK(std::abs(taller.predicted_total_points - target) <= 1e-3 * target);
   }
 
   const auto proj = ProjectMetricOntoBLFreeBase(world, working_e1, reloaded.working, *reloaded.reference,

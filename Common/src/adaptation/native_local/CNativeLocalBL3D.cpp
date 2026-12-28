@@ -465,6 +465,30 @@ bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reas
   return true;
 }
 
+std::vector<double> WallVertexAltitudes(World& world, const Owned& working, const WallSurfaceMesh& wall) {
+  static constexpr int opposite[4][3] = {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}};
+  std::vector<double> local(wall.vertex_ids.size(), 1e30);
+  for (const auto& [cid, row] : working) {
+    const auto& v = row.cell.v;
+    for (unsigned k = 0; k < 4; ++k) {
+      const auto it = wall.id_to_index.find(v[k].id);
+      if (it == wall.id_to_index.end()) continue;
+      const auto& f = opposite[k];
+      const auto& a = v[f[0]].p;
+      const auto normal = Cross(Sub(v[f[1]].p, a), Sub(v[f[2]].p, a));
+      const double area2 = Norm(normal);
+      if (area2 > 1e-30) {
+        const double altitude = std::abs(Dot(Sub(v[k].p, a), normal)) / area2;
+        local[it->second] = std::min(local[it->second], altitude);
+      }
+    }
+  }
+  if (world.size == 1) return local;
+  std::vector<double> global(local.size());
+  CPassiveComm::Allreduce(local.data(), global.data(), local.size(), CPassiveComm::Op::MIN, world.comm);
+  return global;
+}
+
 BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
                              const std::vector<WallH0Sample>* h0_samples,
                              const std::vector<double>* vol_alt_cap) {
@@ -573,7 +597,8 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
               if (d2 < best_d2) { best_d2 = d2; best_h0 = (*h0_samples)[si].h0; }
             }
           }
-      if (best_d2 > 1e290) {
+      // An unvisited voxel is at least one voxel width away.
+      if (best_d2 > cell_sz * cell_sz) {
         for (const auto& s : *h0_samples) {
           const Vec3 d = Sub(s.p, pv);
           const double d2 = Dot(d, d);
@@ -4075,7 +4100,9 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
   WallSpatialGrid wall_grid;
 
   if (!wall_base.Empty()) {
-    frame_base = BuildBLWallFrame(wall_base, specs);
+    const bool sampled = h0_samples && !h0_samples->empty();
+    const auto altitudes = sampled ? WallVertexAltitudes(world, base_working, wall_base) : std::vector<double>{};
+    frame_base = BuildBLWallFrame(wall_base, specs, h0_samples, sampled ? &altitudes : nullptr);
     const double col_outer_max = (target_points > 0.0) ? (1.8 * max_T) : max_T;
     wall_grid.Build(wall_base, std::max(col_outer_max, 1e-4));
     const size_t nv_w = wall_base.coords.size();
@@ -4723,21 +4750,21 @@ BLMetricProjectionResult ProjectMetricOntoBLFreeBase(
       for (size_t v = 0; v < nv_w; ++v) m_post[v] = combine_wall_2d(v, alpha);
       GradateSurfaceMetrics(wall_base, frame_base, specs, m_post);
       if (world.rank == 0 && h0_samples && !h0_samples->empty()) {
-        const auto frame_v = BuildBLWallFrame(wall_base, specs, h0_samples);
-        double cb_v = 0.0, area_tot = 0.0, rw_c_sum = 0.0, rw_v_sum = 0.0;
+        const auto nominal = BuildBLWallFrame(wall_base, specs);
+        double cb_c = 0.0, area_tot = 0.0, rw_c_sum = 0.0, rw_v_sum = 0.0;
         for (size_t ti = 0; ti < wall_base.triangles.size(); ++ti) {
           const auto& t = wall_base.triangles[ti];
           const double r = (m_post[t[0]].Density() + m_post[t[1]].Density() + m_post[t[2]].Density()) / 3.0;
-          const double rwc = wall_tri_rows[ti];
-          const double rwv = (frame_v.rows[t[0]] + frame_v.rows[t[1]] + frame_v.rows[t[2]]) / 3.0;
+          const double rwc = (nominal.rows[t[0]] + nominal.rows[t[1]] + nominal.rows[t[2]]) / 3.0;
+          const double rwv = wall_tri_rows[ti];
           const double dv = inv_s3_2_b15 * wall_tri_area[ti] * r;
-          cb_v += dv * (1.0 + rwv);
+          cb_c += dv * (1.0 + rwc);
           area_tot += wall_tri_area[ti];
           rw_c_sum += wall_tri_area[ti] * rwc;
           rw_v_sum += wall_tri_area[ti] * rwv;
         }
         std::cout << "BL15C_C2 target=" << target_points << " alpha=" << alpha
-                  << " c_bl_const=" << ev_final.c_bl << " c_bl_varh0=" << cb_v
+                  << " c_bl_const=" << cb_c << " c_bl_varh0=" << ev_final.c_bl
                   << " avg_rows_const=" << (rw_c_sum / std::max(area_tot, 1e-30))
                   << " avg_rows_varh0=" << (rw_v_sum / std::max(area_tot, 1e-30)) << std::endl;
       }

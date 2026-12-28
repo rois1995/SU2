@@ -147,6 +147,9 @@ double AnalyticBLRows(double h0, double growth, double thickness);
 /*! Validate H0 specs locally (strict positivity and finite bounds). */
 bool ValidateBLWallSpecs(const std::vector<BLWallSpec>& specs, std::string& reason);
 
+/*! Minimum altitude to an opposite face over every incident cell, in replicated wall order. */
+std::vector<double> WallVertexAltitudes(World& world, const Owned& working, const WallSurfaceMesh& wall);
+
 /*! H1b: Build geometric wall frame, curvatures, creases, h0_loc, and T_loc <= T (deterministic). */
 BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWallSpec>& specs,
                              const std::vector<WallH0Sample>* h0_samples = nullptr,
@@ -345,6 +348,7 @@ struct BLMetricProjectionResult {
  *     stripping (eliminating the 1/h0^2 BL normal eigenvalue leak while preserving shock/wake tangential anisotropy);
  *  3) Normal-component stripping on near-wall interior vertices (0 < d <= 2*T) + outer AR <= 5.0 cap;
  *  4) 1D bisection on global scalar alpha so predicted (outer + newly-extruded BL + H8) points hit target_points
+ *     using the extrusion law including sampled heights and incident altitude limits on the current base
  *     (when target_points > 0; if target_points <= 0, alpha = 1.0 is preserved verbatim).
  *  Collective on world. */
 BLMetricProjectionResult ProjectMetricOntoBLFreeBase(

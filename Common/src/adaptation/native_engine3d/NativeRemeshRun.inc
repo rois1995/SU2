@@ -49,6 +49,7 @@ struct WorkerMesh {
   const std::vector<DonorCell>*& worker_source;
   bool repartition;
   bool& ready;
+  std::vector<SU2NativeLocal3D::WallH0Sample> wall_samples{};
 };
 
 // Borrows a single worker trial, including its private policy and deadline accounting.
@@ -812,6 +813,15 @@ struct RemeshRun {
     auto& working = mesh.working;
     auto& migrated = mesh.migrated;
     auto& ready = mesh.ready;
+    // Wall samples belong to the CFD owners, some of whom can be idle during remeshing.
+    if (UseModeSBL() && config.GetAdap_BL_AdaptFirstHeight()) {
+      std::vector<SU2NativeLocal3D::WallH0Sample> local;
+      if (bl_wall_h0_samples) {
+        local.reserve(bl_wall_h0_samples->size());
+        for (const auto& s : *bl_wall_h0_samples) local.push_back({{s[0], s[1], s[2]}, s[3]});
+      }
+      mesh.wall_samples = CPassiveComm::Allgatherv(local, nullptr, parent.comm);
+    }
     const auto idle_peak = CPassiveComm::Allreduce(uint64_t(parent.rank >= stats.workers ? ProcessPeakRSS3D() : 0),
                                                    CPassiveComm::Op::SUM, parent.comm);
     auto comm = parent.comm;
@@ -900,6 +910,7 @@ struct RemeshRun {
     // The engine charges its input map/source; caller_bytes covers only other live runtime buffers.
     kernel.caller_bytes =
         transfer_memory::Add(Held(preparation), transfer_memory::Bytes(imported.original),
+                             transfer_memory::Bytes(mesh.wall_samples),
                              worker_source == &imported.original ? 0 : transfer_memory::Bytes(*worker_source));
     try {
       struct RestoreShape {
@@ -1312,7 +1323,10 @@ struct RemeshRun {
     }
     if (!bl::ValidateBLWallSpecs(specs, trial.detail)) return false;
 
-    // 1b. Detect whether incoming mesh already has a BL (Event 2+) and measure incoming WING3D face count.
+    const auto& all_h0_samples = mesh.wall_samples;
+    const auto* samples = all_h0_samples.empty() ? nullptr : &all_h0_samples;
+
+    // 1b. Detect layers from incident cells independently of the source of the requested heights.
     const std::array<std::array<unsigned, 3>, 4> fidx{{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}}};
     bool pre_has_bl = false;
     uint64_t wing_faces_before = 0;
@@ -1351,11 +1365,8 @@ struct RemeshRun {
       const uint64_t thin_wf_g = (workers.size > 1)
           ? CPassiveComm::Allreduce(loc_thin_wf, CPassiveComm::Op::SUM, workers.comm) : loc_thin_wf;
       const double h_tol_pre = control.wall_heights.tolerance;
-      if (config.GetAdap_BL_AdaptFirstHeight()) {
-        pre_has_bl = (wing_faces_before > 0 && (thin_wf_g * 2 >= wing_faces_before));
-      } else {
-        pre_has_bl = (wing_faces_before > 0 && pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre);
-      }
+      const bool at_prescribed_height = pre_min_g >= 1.0 - h_tol_pre && pre_max_g <= 1.0 + h_tol_pre;
+      pre_has_bl = wing_faces_before > 0 && (at_prescribed_height || thin_wf_g * 2 >= wing_faces_before);
     }
 
     std::string base_source = "fresh";
@@ -1635,28 +1646,6 @@ struct RemeshRun {
         }
       }
 
-      // Gather varh0 samples upfront so both ProjectMetricOntoBLFreeBase (C2) and BuildBLWallFrame share them.
-      std::vector<bl::WallH0Sample> pre_h0_samples;
-      if (config.GetAdap_BL_AdaptFirstHeight() && bl_wall_h0_samples) {
-        std::vector<bl::WallH0Sample> loc_s;
-        loc_s.reserve(bl_wall_h0_samples->size());
-        for (const auto& s : *bl_wall_h0_samples) loc_s.push_back({{s[0], s[1], s[2]}, s[3]});
-        if (workers.size > 1) {
-#ifdef HAVE_MPI
-          int loc_bytes = int(loc_s.size() * sizeof(bl::WallH0Sample));
-          std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
-          MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
-          int tot_bytes = 0;
-          for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
-          pre_h0_samples.resize(size_t(tot_bytes) / sizeof(bl::WallH0Sample));
-          MPI_Allgatherv(loc_s.data(), loc_bytes, MPI_BYTE, pre_h0_samples.data(), counts.data(), displs.data(),
-                         MPI_BYTE, workers.comm);
-#endif
-        } else {
-          pre_h0_samples.swap(loc_s);
-        }
-      }
-
       // BL-15b: pass nominal target complexity directly to the coherent post-gradation global normalizer (no 0.70 factor).
       double target_pts = SU2_TYPE::GetValue(config.GetAdap_Complexity());
       if (const char* tov = std::getenv("SU2_NATIVE_BL15B_TARGET_OVERRIDE")) {
@@ -1667,8 +1656,7 @@ struct RemeshRun {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, working, base.working, *base.reference, marker_to_spec, specs,
             target_pts, control.surface_tolerance,
-            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()),
-            pre_h0_samples.empty() ? nullptr : &pre_h0_samples);
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()), samples);
         if (!proj.valid) {
           trial.detail = "Mode S BL Strip & Re-extrude metric projection failed: " + proj.reason;
           return false;
@@ -1712,8 +1700,7 @@ struct RemeshRun {
         const auto proj = bl::ProjectMetricOntoBLFreeBase(
             workers, donor_copy, working, *preparation.pending->state.original, marker_to_spec, specs,
             target_pts, control.surface_tolerance,
-            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()),
-            pre_h0_samples.empty() ? nullptr : &pre_h0_samples);
+            config.GetAdap_Hausd_Aniso(), SU2_TYPE::GetValue(config.GetAdap_Geom_Angle()), samples);
         Owned().swap(donor_copy);
         ReleaseFreedHeap();
         if (!proj.valid) {
@@ -2037,66 +2024,8 @@ struct RemeshRun {
     size_t exact_bl_pts = 0;
     double max_T_built = 0.0;
     std::unordered_map<Id, double> outer_skin_h;
-    std::vector<bl::WallH0Sample> all_h0_samples;
-    if (config.GetAdap_BL_AdaptFirstHeight() && bl_wall_h0_samples) {
-      std::vector<bl::WallH0Sample> loc_s;
-      loc_s.reserve(bl_wall_h0_samples->size());
-      for (const auto& s : *bl_wall_h0_samples) loc_s.push_back({{s[0], s[1], s[2]}, s[3]});
-      if (workers.size > 1) {
-#ifdef HAVE_MPI
-        int loc_bytes = int(loc_s.size() * sizeof(bl::WallH0Sample));
-        std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
-        MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
-        int tot_bytes = 0;
-        for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
-        all_h0_samples.resize(size_t(tot_bytes) / sizeof(bl::WallH0Sample));
-        MPI_Allgatherv(loc_s.data(), loc_bytes, MPI_BYTE, all_h0_samples.data(), counts.data(), displs.data(),
-                       MPI_BYTE, workers.comm);
-#endif
-      } else {
-        all_h0_samples.swap(loc_s);
-      }
-    }
-    std::vector<double> wall_vol_alt_cap;
-    if (!all_h0_samples.empty() && !wall.vertex_ids.empty()) {
-      const size_t nv_w = wall.vertex_ids.size();
-      std::unordered_map<Id, uint32_t> wid_map;
-      wid_map.reserve(nv_w * 2);
-      for (uint32_t i = 0; i < nv_w; ++i) wid_map.emplace(wall.vertex_ids[i], i);
-      std::vector<double> loc_alt(nv_w, 1e30);
-      static constexpr int opp[4][3] = {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}};
-      for (const auto& [cid, row] : working) {
-        const auto& v = row.cell.v;
-        for (int k = 0; k < 4; ++k) {
-          const auto it = wid_map.find(v[k].id);
-          if (it == wid_map.end()) continue;
-          const Point& a = v[opp[k][0]].p;
-          const Point& b = v[opp[k][1]].p;
-          const Point& c = v[opp[k][2]].p;
-          const Point& p = v[k].p;
-          const double abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
-          const double acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
-          const double cx = aby * acz - abz * acy;
-          const double cy = abz * acx - abx * acz;
-          const double cz = abx * acy - aby * acx;
-          const double area2 = std::sqrt(cx * cx + cy * cy + cz * cz);
-          if (area2 > 1e-30) {
-            const double alt = std::abs((p.x - a.x) * cx + (p.y - a.y) * cy + (p.z - a.z) * cz) / area2;
-            if (alt < loc_alt[it->second]) loc_alt[it->second] = alt;
-          }
-        }
-      }
-      wall_vol_alt_cap.assign(nv_w, 1e30);
-      if (workers.size > 1) {
-#ifdef HAVE_MPI
-        MPI_Allreduce(loc_alt.data(), wall_vol_alt_cap.data(), int(nv_w), MPI_DOUBLE, MPI_MIN, workers.comm);
-#endif
-      } else {
-        wall_vol_alt_cap.swap(loc_alt);
-      }
-    }
-    const auto frame = bl::BuildBLWallFrame(wall, specs, all_h0_samples.empty() ? nullptr : &all_h0_samples,
-                                            wall_vol_alt_cap.empty() ? nullptr : &wall_vol_alt_cap);
+    const auto altitudes = samples ? bl::WallVertexAltitudes(workers, working, wall) : std::vector<double>{};
+    const auto frame = bl::BuildBLWallFrame(wall, specs, samples, samples ? &altitudes : nullptr);
     if (const char* bl_diag_env = std::getenv("SU2_NATIVE_BL_LAYER_DIAG");
         bl_diag_env && bl_diag_env[0] == '1' && workers.rank == 0 && !frame.t_loc.empty()) {
       auto pct = [](std::vector<double> v, double q) -> double {
