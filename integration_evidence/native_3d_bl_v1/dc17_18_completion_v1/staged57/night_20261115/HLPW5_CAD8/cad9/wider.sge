@@ -1,0 +1,30 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad9_wider
+#$ -q aero-ags.q
+#$ -pe mpi 2
+#$ -l h_rt=00:12:00
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "$NSLOTS" -eq 2
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+date; uptime; free -h
+(cd ../pair1 && sha256sum --quiet -c mpi.sha256)
+(cd ../joint1 && sha256sum --quiet -c inputs.sha256)
+(cd ../.. && echo "c273c677fe76ff21d4163bf60fd546fd6a27883001ec3cbe2f2629f9db29f57e  aft.dat" | sha256sum --quiet -c -)
+(cd ../.. && nice -n19 sha256sum --quiet -c aft-inputs.sha256)
+nice -n19 timeout 120 python3 -B wider.py
+sha256sum wider.py wider.sge aft.dat ../../{aft.dat,stars.py,supports.py,aft_cells.py} >inputs.sha256
+run=$PWD/../pair1/partition
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../.. && nice -n 19 timeout -k 10 160 mpirun --bind-to none -np 1 "$run" "$step" 7) >base.log 2>&1
+nice -n 19 timeout -k 10 160 mpirun --bind-to none -np 1 "$run" "$step" 7 >single.log 2>&1
+nice -n 19 timeout -k 10 160 mpirun --bind-to none -np 2 "$run" "$step" 7 >pair.log 2>&1
+date
