@@ -1,0 +1,36 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -q aero-ags.q
+#$ -N cad9_step_cost
+#$ -l h_rt=00:30:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP=$(dirname "$(dirname "$PWD")")
+export PYTHONPATH=$WP
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+set -u -o noclobber
+ref=../prefix1/initial.native_ref
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+export SU2_NATIVE_CAD_PROFILE=1
+(cd ../prefix1; sha256sum --quiet -c outputs.sha256)
+(cd ../stream2; sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../stream2/pins.sha256")
+sha256sum tip_trace.cpp specific_cost.inc cost_probe.inc cost_probe.sge build_h8.py build_cost.py "$ref" "$step" ../prefix1/after1.bin ../stream2/runtime.sha256 >inputs.sha256
+nice -n 19 timeout -k 10 260 python3 -Bu build_cost.py >build.log 2>&1
+sha256sum cost >program.sha256
+nice -n 19 /usr/bin/time -v timeout -k 15 1450 ./cost "$ref" "$step" >projection.log 2>&1
+sha256sum --quiet -c inputs.sha256
+sha256sum --quiet -c program.sha256
+sha256sum projection.log >results.sha256
+date
