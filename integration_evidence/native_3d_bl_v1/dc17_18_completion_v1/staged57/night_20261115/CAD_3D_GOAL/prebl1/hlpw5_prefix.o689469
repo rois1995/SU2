@@ -1,0 +1,22 @@
+Mon Dec 28 22:04:08 CET 2026
+node-a-ag2
+ 22:04:08 up 34 days, 10:35,  0 users,  load average: 75.75, 76.01, 76.34
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        27Gi       711Gi        10Gi        16Gi       713Gi
+Swap:            0B          0B          0B
+prefix_cfd: OK
+build_h8.py: OK
+hlpw5_prefix.py: OK
+hlpw5_prefix.sge: OK
+HLPW5_TC1_Adapt.su2: OK
+symmetry_ref.txt: OK
+run.cfg: OK
+original.cfg: OK
+../trim1/runtime.sha256: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp: OK
+PREFIX_SOLVER_RC=1
+Mon Dec 28 22:40:49 CET 2026
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+PREBL_RESOURCE point=certificate peak=18744782848 timeout=0
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=1.054763598031657 m2s_p99=0.033552313021600111 s2m_max=1.1754583146176802 s2m_p99=0.027655697263995669 m2s_fail=232 s2m_fail=620 m2s_unproven=213837 s2m_unproven=5543776 faces_cov=27/27 depth_exh=7006252 seconds=766.86506656099982
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=214110

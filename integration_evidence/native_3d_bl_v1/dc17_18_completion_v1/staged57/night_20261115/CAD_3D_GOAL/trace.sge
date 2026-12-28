@@ -1,0 +1,31 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_trace
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=01:30:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e initial.csv && test ! -e trace || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../prebl1; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+nice -n19 sha256sum trace.sge trace.inc build_trace.py build_h8.py ../prebl1/initial.native_ref ../prebl1/prebl.csv ../prebl1/run.cfg "$step" ../trim1/runtime.sha256 > inputs.sha256
+nice -n19 timeout -k 10 260 python3 -Bu build_trace.py > build.log 2>&1
+sha256sum trace >program.sha256
+nice -n19 timeout -k 15 5000 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./trace ../prebl1/initial.native_ref "$step" ../prebl1/prebl.csv >measure.log 2>&1
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+nice -n19 sha256sum *.csv measure.log >results.sha256
+date

@@ -1,0 +1,33 @@
+PREFIX_CAPTURE file=input.bin ok=1 faces=77264 cells=1224216 peak=13986549760 elapsed=0.57764023300001099
+PREBL_RESOURCE point=1 peak=13986549760 timeout=0
+PREBL_RESOURCE point=2 peak=15954853888 timeout=0
+PREBL_RESOURCE point=3 peak=16973971456 timeout=0
+PREBL_RESOURCE point=4 peak=17209241600 timeout=0
+PREBL_RESOURCE point=5 peak=17238536192 timeout=0
+PREBL_RESOURCE point=6 peak=17306415104 timeout=0
+PREFIX_CAPTURE file=before_focus.bin ok=1 faces=214050 cells=2746940 peak=17306415104 elapsed=750.39086284699999
+NATIVE3D_CAD_SHIFT rank=4 active=1 before=388197 after=385747 sent=2450 received=0
+NATIVE3D_CAD_SHIFT rank=1 active=1 before=437402 after=438362 sent=1152 received=2112
+NATIVE3D_CAD_SHIFT rank=3 active=1 before=471941 after=471791 sent=307 received=157
+NATIVE3D_CAD_SHIFT rank=5 active=1 before=485966 after=484062 sent=1904 received=0
+NATIVE3D_CAD_SHIFT rank=2 active=1 before=493584 after=493914 sent=1292 received=1622
+NATIVE3D_CAD_SHIFT rank=0 active=1 before=469850 after=473064 sent=0 received=3214
+PREFIX_CAPTURE file=after_focus.bin ok=1 faces=214050 cells=2746940 peak=17722834944 elapsed=761.27572523400011
+PREBL_RESOURCE point=1 peak=17722834944 timeout=0
+PREBL_RESOURCE point=2 peak=18593337344 timeout=0
+PREBL_RESOURCE point=3 peak=18666831872 timeout=0
+PREBL_RESOURCE point=4 peak=18705092608 timeout=0
+PREBL_RESOURCE point=5 peak=18707902464 timeout=0
+PREBL_RESOURCE point=6 peak=18744782848 timeout=0
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=214110
+PREBL_RESOURCE point=base peak=18744782848 timeout=0
+PREBL_SURFACE_SAVED path=prebl.csv tris=214110 pts=107274
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=1.054763598031657 m2s_p99=0.033552313021600111 s2m_max=1.1754583146176802 s2m_p99=0.027655697263995669 m2s_fail=232 s2m_fail=620 m2s_unproven=213837 s2m_unproven=5543776 faces_cov=27/27 depth_exh=7006252 seconds=766.86506656099982
+PREBL_RESOURCE point=certificate peak=18744782848 timeout=0
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=3 ranks=6 root_seconds=1929.261134005 sumexclusive=1929.2611340050071 unattributed=0.24430022500003745 coverage=0.99987337109492647 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=5 ranks=6 root_seconds=1929.2619053540002 sumexclusive=1929.2619053539679 unattributed=0.24454964999972084 coverage=0.99987324186036064 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=2 ranks=6 root_seconds=1929.2634435110001 sumexclusive=1929.263443510968 unattributed=0.26014960800017262 coverage=0.99986515599573755 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=4 ranks=6 root_seconds=1929.267394897 sumexclusive=1929.2673948970062 unattributed=0.23783276200000336 coverage=0.99987672379545256 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=1 ranks=6 root_seconds=1929.2616154900002 sumexclusive=1929.2616154899781 unattributed=0.24379607900014133 coverage=0.99987363244204797 fixedstorage=4120
+NATIVE3D_TIMER_SUMMARY root=remesh boundary=final rank=0 ranks=6 root_seconds=1929.2611957450001 sumexclusive=1929.2611957449933 unattributed=0.28908100700006967 coverage=0.99985015973594571 fixedstorage=4120

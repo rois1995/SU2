@@ -1,0 +1,33 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -q aero-ags.q
+#$ -N cad9_front
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP=$(dirname "$(dirname "$PWD")")
+export PYTHONPATH=$WP
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+set -u -o noclobber
+(cd ../h8observer2;sha256sum --quiet -c outputs.sha256)
+(cd ../trim1; sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+sha256sum front_split.cpp front_split.sge curve_probe.sh ../trim1/runtime.sha256 ../h8observer2/outputs.sha256 >inputs.sha256
+sed 's/full_cert/front_split/g' curve_probe.sh | nice -n19 timeout 240 bash -s -- front_split >build.log 2>&1
+sha256sum front_split >program.sha256
+nice -n19 /usr/bin/time -v timeout -k 15 780 ./front_split --transition >replay.log 2>&1
+sha256sum --quiet -c inputs.sha256
+sha256sum --quiet -c program.sha256
+sha256sum replay.log >results.sha256
+date
