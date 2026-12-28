@@ -7,9 +7,9 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 #include "catch.hpp"
-#include "adaptation/CNativeLocalCore3D.hpp"
-#include "adaptation/CNativeLocalSurface3D.hpp"
-#include "adaptation/CNativeCavity3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalCore3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalSurface3D.hpp"
+#include "../../../Common/include/adaptation/CNativeCavity3D.hpp"
 
 #include <algorithm>
 #include <cmath>

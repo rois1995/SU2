@@ -166,6 +166,7 @@ class BoundaryParameterState {
   bool EntityGeometry()const{return geometry_tolerance>0;}
   double GeometryTolerance()const{return geometry_tolerance;}
   EntityKey Entity(Id facet)const;
+  BoundaryPoint ProjectAffinePoint(Id facet, Node point) const;
   bool ContainsEntityFace(Id facet,const std::array<BoundaryPoint,3>&)const;
   std::shared_ptr<BoundaryParameterState> WithEntityGeometry(double tolerance,
       SU2NativeGeometry::AtlasBudget&,size_t ceiling=SIZE_MAX,size_t caller_bytes=0)const;

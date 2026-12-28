@@ -968,6 +968,15 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
 BoundaryParameterState::EntityKey BoundaryParameterState::Entity(Id facet)const {
   return {geometry->Body(facet),mobility.identity?mobility.sheets.at(facet):geometry->Canonical(facet),geometry->Reference().Get(facet).marker};
 }
+BoundaryPoint BoundaryParameterState::ProjectAffinePoint(Id facet, Node point) const {
+  const auto& planes = geometry->Reference().Affine();
+  const auto plane = planes.find(facet);
+  if (plane == planes.end()) throw std::invalid_argument("Affine point lost its prescribed plane.");
+  const SU2NativeGeometry::AffineChart chart(plane->second);
+  point.p = chart.Project(point.p);
+  const Point flat = chart.Coordinates(point.p);
+  return {point, {facet, SU2NativeGeometry::kAffinePlaneBindingVersion, 2, flat.x, flat.y}};
+}
 bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<BoundaryPoint,3>& points)const {
   const auto entity=Entity(facet);std::array<Point,3> actual;for(unsigned k=0;k<3;++k)actual[k]=points[k].node.p;
   auto log_cad2_fail=[&](const char* cause,int bad_k,int n_sides,int n_ent,int n_ori){
@@ -1863,7 +1872,8 @@ void AddSeamSegment(const State& state, Edge edge, const SeamIncidence& faces, c
   if (state.CADAttachment() && state.CADAttachment()->model) {
     interval = state.ResolveCADCurveInterval(bp0, bp1, faces[0]->facet, faces[1]->facet);
   }
-  if (!interval && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+  if (!interval && !SU2NativeGeometry::IsDirectSurfaceBinding(bp0.binding) &&
+      !SU2NativeGeometry::IsDirectSurfaceBinding(bp1.binding)) {
     interval = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
   }
   if (!interval) RejectFrozenSeam();
@@ -2868,7 +2878,7 @@ namespace {
 template<class Points>Id CurrentEntityHint(const State& state,Id anchor,Point query,const Points& points) {
   Id hint=UINT64_MAX;long double best=INFINITY;const auto entity=state.Entity(anchor);
   for(const auto* point:points){
-    if(SU2NativeGeometry::IsCADBinding(point->binding))continue;
+    if(SU2NativeGeometry::IsDirectSurfaceBinding(point->binding))continue;
     const long double distance=std::hypot((long double)point->node.p.x-query.x,
       (long double)point->node.p.y-query.y,(long double)point->node.p.z-query.z);
     state.Geometry().ForFacets(point->binding,[&](Id side){
@@ -2913,7 +2923,7 @@ GeometrySplitPrediction PredictGeometrySplit(Edge edge,const std::array<Point,2>
   if(!state||!geometry.EntityGeometry())return prediction;
   for(unsigned k=0;k<2;++k) {
     const auto* p=state->Find(edge[k]);
-    if(!p||PointKey(p->node.p)!=PointKey(endpoints[k])||
+    if(!p||PointKey(p->node.p)!=PointKey(endpoints[k])||SU2NativeGeometry::IsDirectSurfaceBinding(p->binding)||
         state->Geometry().MobilityDimension(p->binding,state->Mobility())!=2)return prediction;
   }
   // Feature traces and constrained split positions retain their existing search policy.
@@ -2976,6 +2986,7 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
     auto find=[&](Id id)->const BoundaryPoint& {const auto local=parameter_view->local.find(id);if(local!=parameter_view->local.end())return local->second;
       const auto* old=state.Find(id);if(!old)throw std::invalid_argument("Entity edge lost an endpoint association.");return *old;};
     const EdgeTrace* curve=nullptr;Edge key{};
+    SU2NativeCAD::CADCurveSplit cad_split;
     std::optional<SeamInterval> seam;
     if(edge){key=*edge;std::sort(key.begin(),key.end());
       const auto local=parameter_view->coverage.traces.find(key);const auto accepted=state.Coverage().traces.find(key);
@@ -2985,22 +2996,20 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
         const auto& bp0 = find(key[0]);
         const auto& bp1 = find(key[1]);
         if (state.CADAttachment() && state.CADAttachment()->model) {
-          seam = state.ResolveCADCurveInterval(bp0, bp1, *incident.begin(), *incident.rbegin());
+          cad_split = SU2NativeCAD::ProjectCurveSplit(state, bp0, bp1, *incident.begin(), *incident.rbegin(), point);
+          seam = cad_split.interval;
         }
-        if (!seam && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+        if (!seam && !SU2NativeGeometry::IsDirectSurfaceBinding(bp0.binding) &&
+            !SU2NativeGeometry::IsDirectSurfaceBinding(bp1.binding)) {
           seam = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
         }
         if (!seam || !curve) RejectFrozenSeam();
       }
     }
     if(curve) {
-      if (seam && seam->is_cad && state.CADAttachment() && state.CADAttachment()->model) {
-        Point cp{};
-        double ct = 0.0, cd = 0.0;
-        if (!state.CADAttachment()->model->ProjectOnEdgeInInterval(point.p, int(seam->edge), seam->first, seam->last,
-                                                                   cp, ct, cd))
-          throw std::invalid_argument("CAD curve seam split projection failed.");
-        projected = {{point.id, cp}, {seam->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct, 0.0}};
+      if (seam && seam->is_cad) {
+        if (!cad_split.point) throw std::invalid_argument("CAD curve seam split projection failed.");
+        projected = *cad_split.point;
       } else if (!ProposeFeaturePoint(state.Geometry(), state.Mobility(), {*curve}, find(key[0]).node.p,
                                       find(key[1]).node.p, point, projected, budget, reason, seam ? &*seam : nullptr)) {
         throw std::invalid_argument(reason);
@@ -3013,9 +3022,20 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
         for(const auto& row:parameter_view->surface)if(state.Entity(row.second.facet)==state.Entity(*incident.begin()))
           for(Id id:row.second.v)associations.push_back(&find(id));
       }
-      const Id hint=CurrentEntityHint(state,*incident.begin(),point.p,associations);
-      const auto previous=state.Geometry().FacetPoint(hint,.25,.25);
-      const auto projection=ProjectEntitySurface(state,point.p,previous,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
+      const auto direct = !edge ? associations.end() : std::find_if(associations.begin(), associations.end(), [](const auto* p) {
+        return SU2NativeGeometry::IsAffinePlaneBinding(p->binding);
+      });
+      if (direct != associations.end()) {
+        const auto plane = (*direct)->binding.feature;
+        for (auto facet : incident)
+          if (!Affine().count(facet) || state.Entity(facet) != state.Entity(plane))
+            throw std::invalid_argument("Affine edge split crosses its prescribed plane.");
+        projected = state.ProjectAffinePoint(plane, point);
+      } else {
+        const Id hint=CurrentEntityHint(state,*incident.begin(),point.p,associations);
+        const auto previous=state.Geometry().FacetPoint(hint,.25,.25);
+        const auto projection=ProjectEntitySurface(state,point.p,previous,hint,budget);projected={{point.id,projection.evaluation.point},projection.binding};
+      }
     }
     if (!seam && !SU2NativeGeometry::IsDirectSurfaceBinding(projected.binding) &&
         state.Geometry().FrozenSeamPoint(projected.binding, state.Mobility())) RejectFrozenSeam();
@@ -3032,15 +3052,7 @@ Node PlanarReference::BindMovedPoint(Id old,Node point,const std::set<Id>& incid
     const auto& state=*parameter_view->accepted;auto& budget=*parameter_view->reservation;
     if (state.FrozenSeamPoint(old)) RejectFrozenSeam();
     if (SU2NativeGeometry::IsAffinePlaneBinding(previous->binding)) {
-      const auto ait = state.Geometry().Reference().Affine().find(previous->binding.feature);
-      if (ait == state.Geometry().Reference().Affine().end())
-        throw std::invalid_argument("Affine plane movement lost its prescribed plane.");
-      const SU2NativeGeometry::AffineChart chart(ait->second);
-      const Point p_aff = chart.Project(point.p);
-      const Point flat = chart.Coordinates(p_aff);
-      const BoundaryPoint aff_proj{{point.id, p_aff},
-                                   {previous->binding.feature, SU2NativeGeometry::kAffinePlaneBindingVersion, 2,
-                                    flat.x, flat.y}};
+      const auto aff_proj = state.ProjectAffinePoint(previous->binding.feature, point);
       parameter_view->Insert(aff_proj);
       return aff_proj.node;
     }
@@ -3150,7 +3162,20 @@ bool PlanarReference::ParameterFindFace(int marker,const std::array<Point,3>& p,
   const auto local=parameter_view->surface.find(key);const auto accepted=parameter_view->accepted->Surface().find(key);
   const auto known=local!=parameter_view->surface.end()?&local->second:accepted!=parameter_view->accepted->Surface().end()?&accepted->second:nullptr;
   if(known&&known->v==FaceOrder(face)&&Get(known->facet).marker==marker&&ParameterContainsFace(known->facet,p,stats)){facet=known->facet;return true;}
-  const auto chosen=*std::max_element(b.begin(),b.end(),[](auto a,auto b){return a->binding.dimension<b->binding.dimension;});
+  const BoundaryPoint* chosen = nullptr;
+  for (const auto* point : b) {
+    const auto& binding = point->binding;
+    if (SU2NativeGeometry::IsAffinePlaneBinding(binding)) {
+      if (Get(binding.feature).marker == marker && ParameterContainsFace(binding.feature, p, stats)) {
+        facet = binding.feature;
+        return true;
+      }
+    } else if (!SU2NativeGeometry::IsCADBinding(binding) &&
+               (!chosen || binding.dimension > chosen->binding.dimension)) {
+      chosen = point;
+    }
+  }
+  if (!chosen) return false;
   std::vector<Id> candidates;parameter_view->accepted->Geometry().ForFacets(chosen->binding,[&](Id id){if(Get(id).marker==marker)candidates.push_back(parameter_view->accepted->Geometry().Canonical(id));});
   std::sort(candidates.begin(),candidates.end());candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());
   for(Id id:candidates)if(ParameterContainsFace(id,p,stats)){facet=id;return true;}return false;

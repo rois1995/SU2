@@ -10,6 +10,7 @@
 #include "../../../Common/include/adaptation/CNativeCurvedAtlas3D.hpp"
 #include "../../../Common/include/adaptation/CNativeBoundary3D.hpp"
 #include "../../../Common/include/adaptation/CNativeDistributed3D.hpp"
+#include "../../../Common/include/adaptation/CNativeLocalSurface3D.hpp"
 #include "../../../Common/include/adaptation/CNativeReferenceIO3D.hpp"
 #include <cmath>
 #include <cstring>
@@ -2216,6 +2217,122 @@ TEST_CASE("CAD-8B: Per-model B-Rep curve chain cache equivalence, isolation, and
   CHECK(st2.resident_bytes == 0);
 }
 
+TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segment",
+          "[NativeCADBackend3D][CAD8C][CADChainSplit]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  if (!step || !*step) {
+    SUCCEED("Set SU2_NATIVE_CAD3B_TEST_STEP to check a multi-segment STEP seam.");
+    return;
+  }
+  auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+  cad->model = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(cad->model);
+  std::vector<SU2NativeCAD::CADCurveChainSegment> chain;
+  for (int face = 0; face < int(cad->model->NumFaces()); ++face) {
+    auto candidates = cad->model->CurveChains(face, -1, true, {}, {0, -1, 0}, 5e-4);
+    if (candidates.empty()) continue;
+    chain = candidates.front();
+    cad->facet_to_cad_face.emplace(1, face);
+    break;
+  }
+  REQUIRE(chain.size() >= 2);
+  const auto& segment = chain[1];
+  const double span = segment.t_hi - segment.t_lo;
+  Point a{}, b{}, tangent{};
+  REQUIRE(cad->model->EvaluateEdge(segment.edge_id, segment.t_lo + .75 * span, a, tangent));
+  REQUIRE(cad->model->EvaluateEdge(segment.edge_id, segment.t_lo + .25 * span, b, tangent));
+  // The box edge (0,1) lies on the chord of the selected symmetry curve.
+  BackendFixture box(false, false);
+  const double dx = b.x - a.x, dz = b.z - a.z;
+  const AffineAuthority plane{42, 1, 3, {}, {0, -1, 0}, 1e-12};
+  std::map<Id, AffineAuthority> planes;
+  std::map<Id, double> errors;
+  for (auto& f : box.facets) {
+    for (auto& v : f.v) {
+      const auto p = v.p;
+      v.p = {a.x + dx * p.x - dz * p.z, p.y, a.z + dz * p.x + dx * p.z};
+    }
+    if (f.id == 8 || f.id == 9) {
+      f.marker = 1;
+      planes.emplace(f.id, plane);
+    }
+    errors.emplace(f.id, 1e-12);
+  }
+  auto ref = std::make_shared<PlanarReference>(box.facets, SIZE_MAX, std::map<Id, AnalyticSurface>{}, planes);
+  auto geom = std::make_shared<MappedFacetReference>(ref, errors, 57, SIZE_MAX, false);
+  MobilityPolicy policy;
+  auto budget = BackendBudget();
+  std::string reason;
+  REQUIRE(geom->BuildMobilityPolicy(60, {{0, 2}, {1, 6}}, policy, budget, reason));
+  Patch support;
+  for (const auto& f : box.facets) {
+    support.surface.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+    for (auto n : f.v) support.parameters.emplace(n.id, BoundaryPoint{n, geom->Vertex(n.id)});
+  }
+  BoundaryParameterState initial(geom, support.parameters, support.surface, 1, SIZE_MAX, 0, {}, policy, &budget);
+  auto entity = initial.WithEntityGeometry(.005, budget);
+  SECTION("A direct interior plane binding survives restart and another insertion") {
+    const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
+    const Point uv = AffineChart(plane).Coordinates(p);
+    support.parameters.emplace(8, BoundaryPoint{{8, p}, {8, kAffinePlaneBindingVersion, 2, uv.x, uv.y}});
+    support.surface[8] = {{0, 1, 8}, 8};
+    support.surface.push_back({{1, 5, 8}, 8});
+    support.surface.push_back({{5, 0, 8}, 8});
+    auto updated = std::make_shared<BoundaryParameterState>(geom, support.parameters, support.surface, 2, SIZE_MAX,
+                                                           0, entity->Coverage(), policy, &budget, .005);
+    const auto encoded = EncodeReference({PlanarReference::WithParameters(ref, updated), box.facets, {"wall", "sym"}, 0});
+    auto decoded = DecodeReference(encoded).original;
+    SU2NativeLocal3D::StateSurfaceGeometry local(decoded, budget);
+    REQUIRE(local.Find(8));
+    CHECK(IsAffinePlaneBinding(local.Find(8)->binding));
+    CHECK(local.Dimension(8) == 2);
+    CHECK_FALSE(local.FrozenSeamPoint(8));
+    CHECK(local.Samples(support.surface[8]).unconverged == 0);
+    const Edge radial{0, 8};
+    auto place = local.Place({support.parameters.at(0).node, support.parameters.at(8).node},
+                             {support.surface.at(8), support.surface.back()}, 9);
+    REQUIRE(place.Accepted());
+    CHECK(IsAffinePlaneBinding(place.point.binding));
+    auto insertion = decoded->PrivateParameters(support, &budget);
+    const auto next = insertion->BindNewPoint({9, {.5 * (a.x + p.x), 0, .5 * (a.z + p.z)}}, {8}, &radial);
+    CHECK(next.p.y == 0);
+    REQUIRE(insertion->Parameter(next.p));
+    CHECK(IsAffinePlaneBinding(insertion->Parameter(next.p)->binding));
+    CHECK(DisplacementBound(next.p, place.point.node.p) < 1e-10);
+    CHECK_THROWS_AS(insertion->BindNewPoint({10, p}, {1}, &radial), std::invalid_argument);
+    Id found = UINT64_MAX;
+    CHECK(insertion->FindFace(1, {p, next.p, support.parameters.at(1).node.p}, found));
+    CHECK(found == 8);
+    CHECK_FALSE(insertion->FindFace(1, {p, support.parameters.at(1).node.p, next.p}, found));
+    CHECK(decoded->Parameters()->Find(Id{9}) == nullptr);
+  }
+  SECTION("A split retains the segment ID and the native edge parameter") {
+    const auto bytes = EncodeReference({PlanarReference::WithParameters(ref, entity), box.facets, {"wall", "sym"}, 0});
+    const auto restored = DecodeReference(bytes).original;
+    auto state = restored->Parameters()->WithCADAttachment(cad);
+    const Edge edge{0, 1};
+    REQUIRE(state->FrozenSeamEdge(edge));
+    const auto interval = state->ResolveCADCurveInterval(*state->Find(0), *state->Find(1), 1, 8);
+    REQUIRE(interval);
+    REQUIRE(interval->first > 1.0);
+    REQUIRE(interval->last > 1.0);
+    auto view = PlanarReference::WithParameters(restored, state)->PrivateParameters(support, &budget);
+    const auto added = view->BindNewPoint({8, {a.x + .5 * dx, 0, a.z + .5 * dz}}, {1, 8}, &edge);
+    const auto* inserted = view->Parameter(added.p);
+    REQUIRE(inserted);
+    const auto& binding = inserted->binding;
+    REQUIRE(IsCADBinding(binding));
+    REQUIRE(binding.dimension == 1);
+    REQUIRE(binding.feature == Id(segment.edge_id));
+    CHECK(binding.u > segment.t_lo + .25 * span);
+    CHECK(binding.u < segment.t_lo + .75 * span);
+    Point evaluated{};
+    REQUIRE(cad->model->EvaluateEdge(segment.edge_id, binding.u, evaluated, tangent));
+    CHECK(DisplacementBound(evaluated, added.p) < 1e-9);
+    CHECK(state->Find(Id{8}) == nullptr);
+  }
+}
+
 TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent splits, and negative checks",
           "[NativeCADBackend3D][CAD8C]") {
   // 1. Negative SeamInterval check: wrong curve ID and wrong domain must be rejected.
@@ -2395,50 +2512,35 @@ TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent spli
 }
 
 #ifdef HAVE_MPI
-TEST_CASE("CAD-8C MPI: 2-rank migration of CAD dim=1 BoundaryPoint and SeamInterval",
+TEST_CASE("Native MPI exchange preserves CAD curve and affine plane associations",
           "[NativeCADBackend3D][CAD8C_MPI]") {
-  int mpi_init = 0;
-  MPI_Initialized(&mpi_init);
-  if (!mpi_init) {
-    SUCCEED("MPI not initialized in serial test run.");
+  int initialized = 0;
+  MPI_Initialized(&initialized);
+  if (!initialized) return;
+  SU2Native3D::World world(MPI_COMM_WORLD);
+  if (world.size < 2) {
+    SUCCEED("Run with at least two ranks for the direct binding exchange.");
     return;
   }
-  int rank = 0, size = 1;
-  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-  MPI_Comm_size(MPI_COMM_WORLD, &size);
-  if (size < 2) {
-    SUCCEED("Run with mpirun -np 2 to exercise 2-rank CAD dim=1 migration.");
-    return;
-  }
-  // Rank 0 serializes a CAD dim=1 BoundaryPoint + SeamInterval and transmits to Rank 1 (simulating ownership exchange).
-  struct WireCAD1 {
-    uint64_t node_id;
-    double x, y, z;
-    uint64_t feature;
-    uint32_t version;
-    uint8_t dimension;
-    double u, v;
-    uint64_t iv_edge;
-    double iv_t0, iv_t1;
-    uint8_t iv_is_cad;
-  };
-  WireCAD1 msg{};
-  if (rank == 0) {
-    msg = {4242, 123.45, 0.0, 67.89, 17, kCADBindingVersion, 1, 0.375, 0.0, 17, 0.125, 0.875, 1};
-    MPI_Send(&msg, sizeof(WireCAD1), MPI_BYTE, 1, 801, MPI_COMM_WORLD);
-  } else if (rank == 1) {
-    MPI_Recv(&msg, sizeof(WireCAD1), MPI_BYTE, 0, 801, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    const SurfaceBinding rx_b{Id(msg.feature), msg.version, msg.dimension, msg.u, msg.v};
-    const SeamInterval rx_iv{Id(msg.iv_edge), msg.iv_t0, msg.iv_t1, msg.iv_is_cad != 0};
-    CHECK(IsCADBinding(rx_b));
-    CHECK(rx_b.feature == Id(17));
-    CHECK(rx_b.dimension == 1);
-    CHECK(rx_b.u == 0.375);
-    CHECK(rx_iv.ContainsInterior(rx_b));
-    const SurfaceBinding wrong_dom{Id(17), 1, 1, 0.375, 0.0};
-    CHECK_FALSE(rx_iv.ContainsInterior(wrong_dom));
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
+  std::vector<std::vector<BoundaryPoint>> send(world.size);
+  const Id own = 2 * Id(world.rank);
+  auto& next = send[(world.rank + 1) % world.size];
+  next.push_back({{own, {123.45, 0, 67.89}}, {17, kCADBindingVersion, 1, .375, 0}});
+  next.push_back({{own + 1, {12, 0, 34}}, {8, kAffinePlaneBindingVersion, 2, 12, 34}});
+  const auto received = world.exchange(send);
+  REQUIRE(received.size() == 2);
+  const Id previous = 2 * Id((world.rank + world.size - 1) % world.size);
+  CHECK(received[0].node.id == previous);
+  CHECK(received[0].node.p.z == 67.89);
+  const auto& binding = received[0].binding;
+  const SeamInterval interval{17, .125, .875, true};
+  CHECK(interval.ContainsInterior(binding));
+  CHECK(binding.u == .375);
+  CHECK(received[1].node.id == previous + 1);
+  CHECK(IsAffinePlaneBinding(received[1].binding));
+  CHECK(received[1].binding.feature == 8);
+  CHECK(received[1].binding.u == 12);
+  CHECK(received[1].binding.v == 34);
 }
 #endif
 #endif

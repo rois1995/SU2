@@ -1,0 +1,23 @@
+--------------------------------------------------------------------------
+WARNING: There was an error initializing an OpenFabrics device.
+
+  Local host:   nodevg-a-1
+  Local device: mlx5_0
+--------------------------------------------------------------------------
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2288: failed: unexpected exception with message: 'Mapped binding version/nonfinite parameter conflict.'; expression was: local.Dimension(8) == 2
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2290: failed: unexpected exception with message: 'Mapped binding version/nonfinite parameter conflict.'; expression was: local.Samples(support.surface[8]).unconverged == 0
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2290: failed: unexpected exception with message: 'Mapped binding version/nonfinite parameter conflict.'; expression was: {Unknown expression after the reported line}
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2315: failed: binding.feature == Id(segment.edge_id) for: 17 == 18
+Failed 1 test case, failed 4 assertions.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[56206,1],0]
+  Exit code:    4
+--------------------------------------------------------------------------

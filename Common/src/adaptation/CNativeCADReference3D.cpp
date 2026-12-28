@@ -102,6 +102,59 @@ std::string ToUpper(std::string s) {
 
 }  // namespace
 
+CADCurveSplit ProjectCurveSplit(const SU2Native3D::BoundaryParameterState& state,
+                               const SU2Native3D::BoundaryPoint& a, const SU2Native3D::BoundaryPoint& b,
+                               Id facet0, Id facet1, SU2Native3D::Node query) {
+  CADCurveSplit split;
+  Point origin{}, normal{};
+  bool affine = false;
+  std::vector<CADCurveChainSegment> chain;
+  split.interval = state.ResolveCADCurveInterval(a, b, facet0, facet1, &origin, &normal, &affine, &chain);
+  if (!split.interval) return split;
+  const auto& interval = *split.interval;
+  const auto& model = *state.CADAttachment()->model;
+  const auto delta = Sub(b.node.p, a.node.p);
+  const double plane_tol = std::max(1e-4, 1e-3 * std::hypot(delta.x, delta.y, delta.z));
+  double best = std::numeric_limits<double>::infinity();
+  const double lo = std::min(interval.first, interval.last);
+  const double hi = std::max(interval.first, interval.last);
+  const double margin = std::max(1e-12, 1e-9 * (hi - lo));
+  auto project = [&](int edge, double first, double last, size_t k) {
+    Point p{};
+    double t = 0.0, distance = 0.0;
+    if (!model.ProjectOnEdgeInInterval(query.p, edge, first, last, p, t, distance) || !(distance < best)) return;
+    if (affine && !(std::abs(Dot(Sub(p, origin), normal)) <= plane_tol)) return;
+    const SU2NativeGeometry::SurfaceBinding binding{Id(edge), SU2NativeGeometry::kCADBindingVersion, 1, t, 0.0};
+    if (chain.empty()) {
+      if (!interval.ContainsInterior(binding)) return;
+    } else {
+      const auto& seg = chain[k];
+      const double fraction = (seg.dir > 0 ? t - seg.t_lo : seg.t_hi - t) / (seg.t_hi - seg.t_lo);
+      const double s = double(k) + std::clamp(fraction, 0.0, 1.0);
+      if (!(s > lo + margin && s < hi - margin)) return;
+    }
+    best = distance;
+    split.point = SU2Native3D::BoundaryPoint{{query.id, p}, binding};
+  };
+  if (chain.empty()) {
+    project(int(interval.edge), interval.first, interval.last, 0);
+  } else {
+    // Each unit interval in chain space maps to one oriented native STEP parameter range.
+    for (size_t k = 0; k < chain.size(); ++k) {
+      const double f0 = std::clamp(lo - double(k), 0.0, 1.0);
+      const double f1 = std::clamp(hi - double(k), 0.0, 1.0);
+      if (!(f1 > f0 + 1e-12)) continue;
+      const auto& seg = chain[k];
+      const auto native = [&](double f) {
+        const double offset = f * (seg.t_hi - seg.t_lo);
+        return seg.dir > 0 ? seg.t_lo + offset : seg.t_hi - offset;
+      };
+      project(seg.edge_id, native(f0), native(f1), k);
+    }
+  }
+  return split;
+}
+
 uint64_t CanonicalCoordBits(double x) {
   if (x == 0.0) x = 0.0;  // normalize -0.0 to +0.0
   uint64_t bits = 0;

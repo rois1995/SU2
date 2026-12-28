@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -111,6 +112,15 @@ struct CADProfileStats {
 
 /*! CAD-8B: Immutable B-Rep curve chain segment (mesh-independent CAD topology). */
 using CADCurveChainSegment = SU2Native3D::BoundaryParameterState::CADCurveChainEntry;
+
+/*! Keep an identified seam even if projection fails, so a frozen seam cannot fall back to a polyline. */
+struct CADCurveSplit {
+  std::optional<SU2NativeGeometry::SeamInterval> interval;
+  std::optional<SU2Native3D::BoundaryPoint> point;
+};
+CADCurveSplit ProjectCurveSplit(const SU2Native3D::BoundaryParameterState& state,
+                               const SU2Native3D::BoundaryPoint& a, const SU2Native3D::BoundaryPoint& b,
+                               Id facet0, Id facet1, SU2Native3D::Node query);
 
 /*! CAD-8B: Per-model B-Rep curve chain cache statistics (memory & hit/miss accounting). */
 struct CADChainCacheStats {

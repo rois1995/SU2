@@ -114,7 +114,7 @@ class Walker {
 
   WalkStart Start(const SurfaceFace& face, const Triangle& triangle, Point query, const WalkWeights& weights) const {
     if (std::all_of(triangle.begin(), triangle.end(), [&](const auto& point) {
-          return !SU2NativeGeometry::IsCADBinding(point.binding) && geometry.Supports(face.facet, point.binding);
+          return !SU2NativeGeometry::IsDirectSurfaceBinding(point.binding) && geometry.Supports(face.facet, point.binding);
         }))
       return Interpolated(face.facet, triangle, weights);
 
@@ -122,7 +122,7 @@ class Walker {
       const auto left = WalkDistance(a.node.p, query), right = WalkDistance(b.node.p, query);
       return left == right ? a.node.id < b.node.id : left < right;
     });
-    if (SU2NativeGeometry::IsCADBinding(nearest->binding)) {
+    if (SU2NativeGeometry::IsDirectSurfaceBinding(nearest->binding)) {
       return {face.facet, 1.0 / 3.0, 1.0 / 3.0};
     }
     Id oriented = UINT64_MAX, equal = UINT64_MAX;
@@ -145,7 +145,7 @@ class Walker {
     weights.at(first) = weights.at(second) = .5;
     const auto& a = triangle.at(first).binding;
     const auto& b = triangle.at(second).binding;
-    if (SU2NativeGeometry::IsCADBinding(a) || SU2NativeGeometry::IsCADBinding(b))
+    if (SU2NativeGeometry::IsDirectSurfaceBinding(a) || SU2NativeGeometry::IsDirectSurfaceBinding(b))
       return Start(face, triangle, query, weights);
     if (geometry.Supports(face.facet, a) && geometry.Supports(face.facet, b))
       return Interpolated(face.facet, triangle, weights);
@@ -573,81 +573,17 @@ struct StateSurfaceGeometry::Impl {
     // CAD-7C.3: When a CAD B-Rep curve applies to this feature/seam edge, project Midpoint(a, b) strictly
     // inside the oriented B-Rep parameter interval and evaluate the STEP curve directly (persistent dim=1 binding).
     if (cad && cad->attachment.model) {
-      std::optional<SU2NativeGeometry::SeamInterval> cad_iv;
-      std::vector<SU2Native3D::BoundaryParameterState::CADCurveChainEntry> chain;
-      Point plane_p{}, plane_n{};
-      bool has_affine = false;
       const auto edge = EdgeKey(ends[0].id, ends[1].id);
+      SU2NativeCAD::CADCurveSplit proposal;
       if (parents) {
-        cad_iv = state.ResolveCADCurveInterval(At(edge[0]), At(edge[1]), (*parents)[0].facet, (*parents)[1].facet,
-                                               &plane_p, &plane_n, &has_affine, &chain);
-      } else if (split && split->is_cad) {
-        cad_iv = *split;
+        proposal = SU2NativeCAD::ProjectCurveSplit(state, At(edge[0]), At(edge[1]), (*parents)[0].facet,
+                                                  (*parents)[1].facet, {id, Midpoint(a, b)});
       }
-      if (cad_iv && cad_iv->is_cad) {
-        const Point mid = Midpoint(a, b);
-        const double elen = std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-        const double ptol = std::max(1e-4, 1e-3 * elen);
-        auto plane_ok_pt = [&](const Point& p) -> bool {
-          if (!has_affine) return true;
-          const double pdist = std::abs((p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y +
-                                        (p.z - plane_p.z) * plane_n.z);
-          return pdist <= ptol;
-        };
-        if (chain.size() >= 2) {
-          // Multi-segment B-Rep curve chain: project midpoint across overlapping segments in [s_lo, s_hi].
-          const double s_lo = std::min(cad_iv->first, cad_iv->last);
-          const double s_hi = std::max(cad_iv->first, cad_iv->last);
-          const double s_margin = std::max(1e-12, 1e-9 * (s_hi - s_lo));
-          double best_cd = std::numeric_limits<double>::infinity();
-          int best_eid = -1;
-          double best_ct = 0.0;
-          Point best_cp{};
-          for (size_t k = 0; k < chain.size(); ++k) {
-            const double seg_lo = double(k);
-            const double seg_hi = double(k + 1);
-            if (seg_hi <= s_lo || seg_lo >= s_hi) continue;
-            const double f0 = std::clamp(s_lo - seg_lo, 0.0, 1.0);
-            const double f1 = std::clamp(s_hi - seg_lo, 0.0, 1.0);
-            if (!(f1 > f0 + 1e-12)) continue;
-            const auto& seg = chain[k];
-            const double span = seg.t_hi - seg.t_lo;
-            const double ta = (seg.dir > 0) ? (seg.t_lo + f0 * span) : (seg.t_hi - f0 * span);
-            const double tb = (seg.dir > 0) ? (seg.t_lo + f1 * span) : (seg.t_hi - f1 * span);
-            Point cp{};
-            double ct = 0.0, cd = 0.0;
-            if (!cad->attachment.model->ProjectOnEdgeInInterval(mid, seg.edge_id, ta, tb, cp, ct, cd)) continue;
-            const double frac = (seg.dir > 0) ? (ct - seg.t_lo) / span : (seg.t_hi - ct) / span;
-            const double s_mid = seg_lo + std::clamp(frac, 0.0, 1.0);
-            if (s_mid <= s_lo + s_margin || s_mid >= s_hi - s_margin) continue;
-            if (!plane_ok_pt(cp)) continue;
-            if (cd < best_cd) {
-              best_cd = cd;
-              best_eid = seg.edge_id;
-              best_ct = ct;
-              best_cp = cp;
-            }
-          }
-          if (best_eid >= 0) {
-            const SU2NativeGeometry::SurfaceBinding cand_b{Id(best_eid), SU2NativeGeometry::kCADBindingVersion, 1,
-                                                           best_ct, 0.0};
-            point = BoundaryPoint{{id, best_cp}, cand_b};
-            reason.clear();
-            return true;
-          }
-        } else {
-          Point cp{};
-          double ct = 0.0, cd = 0.0;
-          if (cad->attachment.model->ProjectOnEdgeInInterval(mid, int(cad_iv->edge), cad_iv->first, cad_iv->last, cp,
-                                                             ct, cd)) {
-            const SU2NativeGeometry::SurfaceBinding cand_b{cad_iv->edge, SU2NativeGeometry::kCADBindingVersion, 1, ct,
-                                                           0.0};
-            if (plane_ok_pt(cp) && cad_iv->ContainsInterior(cand_b)) {
-              point = BoundaryPoint{{id, cp}, cand_b};
-              reason.clear();
-              return true;
-            }
-          }
+      if (proposal.interval || (split && split->is_cad)) {
+        if (proposal.point) {
+          point = *proposal.point;
+          reason.clear();
+          return true;
         }
         // If this edge is a CAD frozen seam (split->is_cad) or has a CAD endpoint, do NOT silently fall back
         // to the coarse initial mesh polyline!
@@ -989,6 +925,17 @@ struct StateSurfaceGeometry::Impl {
       return result;
     };
     try {
+      for (const auto& end : ends) {
+        const auto& b = At(end.id).binding;
+        if (!SU2NativeGeometry::IsAffinePlaneBinding(b)) continue;
+        for (const auto& face : parents)
+          if (!state.Geometry().Reference().Affine().count(face.facet) || state.Entity(face.facet) != state.Entity(b.feature))
+            return refused(SurfaceRefusal::Protected, SurfaceWalk::None);
+        SurfacePlacement result;
+        result.point = state.ProjectAffinePoint(b.feature, {id, query});
+        if (Duplicate(result.point)) return refused(SurfaceRefusal::Duplicate, SurfaceWalk::None);
+        return result;
+      }
       const auto hit = walker.Run(query, walker.EdgeStart(first, Corners(first), corner(ends[0].id),
                                                           corner(ends[1].id), query));
       if (hit.facet == UINT64_MAX) return refused(SurfaceRefusal::Walk, SurfaceWalk::NoStart);
@@ -1223,7 +1170,8 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
     if (impl_->cad && impl_->cad->attachment.model) {
       split = state.ResolveCADCurveInterval(bp0, bp1, parents[0].facet, parents[1].facet);
     }
-    if (!split && !SU2NativeGeometry::IsCADBinding(bp0.binding) && !SU2NativeGeometry::IsCADBinding(bp1.binding)) {
+    if (!split && !SU2NativeGeometry::IsDirectSurfaceBinding(bp0.binding) &&
+        !SU2NativeGeometry::IsDirectSurfaceBinding(bp1.binding)) {
       split = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
     }
     const auto has_edge = [&](const SurfaceFace& face) {
@@ -1237,7 +1185,7 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   }
   auto placement = trace ? impl_->PlaceOnFeature(ends, parents, id, *trace, split ? &*split : nullptr)
                          : impl_->PlaceOnSheet(ends, parents, id);
-  if (!split && placement.Accepted() && !SU2NativeGeometry::IsCADBinding(placement.point.binding) &&
+  if (!split && placement.Accepted() && !SU2NativeGeometry::IsDirectSurfaceBinding(placement.point.binding) &&
       state.Geometry().FrozenSeamPoint(placement.point.binding, state.Mobility())) {
     SU2NativeGeometry::CountFrozenSeamRefusal();
     return Refused(SurfaceRefusal::Feature, SU2NativeGeometry::FrozenSeamChanged);
@@ -1250,7 +1198,7 @@ bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
   if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
   if (impl_->created_frozen_seam_points.count(id)) return true;
   const auto& b = impl_->At(id).binding;
-  if (!SU2NativeGeometry::IsCADBinding(b)) return state.Geometry().FrozenSeamPoint(b, state.Mobility());
+  if (!SU2NativeGeometry::IsDirectSurfaceBinding(b)) return state.Geometry().FrozenSeamPoint(b, state.Mobility());
   return state.FrozenSeamPoint(id);
 }
 
@@ -1260,7 +1208,7 @@ bool StateSurfaceGeometry::FrozenSeamEdge(const SurfaceEdge& edge) const {
   if (impl_->created_frozen_seam_edges.count(edge) || state.FrozenSeamEdge(edge)) return true;
   const auto& b0 = impl_->At(edge[0]).binding;
   const auto& b1 = impl_->At(edge[1]).binding;
-  return !SU2NativeGeometry::IsCADBinding(b0) && !SU2NativeGeometry::IsCADBinding(b1) &&
+  return !SU2NativeGeometry::IsDirectSurfaceBinding(b0) && !SU2NativeGeometry::IsDirectSurfaceBinding(b1) &&
          state.Geometry().FrozenSeamEdge(b0, b1, state.Mobility());
 }
 
@@ -1312,7 +1260,7 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
 unsigned StateSurfaceGeometry::Dimension(Id id) const {
   if (impl_->cad_feature_points.count(id)) return 1;
   const auto& b = impl_->At(id).binding;
-  if (SU2NativeGeometry::IsCADBinding(b)) return b.dimension;
+  if (SU2NativeGeometry::IsDirectSurfaceBinding(b)) return b.dimension;
   return impl_->state.Geometry().MobilityDimension(b, impl_->state.Mobility());
 }
 
