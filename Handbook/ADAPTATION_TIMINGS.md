@@ -2,13 +2,14 @@
 
 ## M6 direct IGES diagnostics, 28 December 2026
 
-Six ranks on the same solver with a 0.1 mm final geometric gate. Each reported job peak equals the sum of the six rank peaks. Stage times are nested in the event and do not account for the whole wall clock. The initial solution file matches across the three runs. All failed admission, so elapsed times cover different amounts of completed work.
+Six ranks with a 0.1 mm final geometric gate. Each reported job peak equals the sum of the six rank peaks. Stage times are nested in the event and do not account for the whole wall clock. The initial solution file matches across the four runs. The first three used the same solver. The fourth repeated the first case with the corrected trace logic. All failed admission at different stages.
 
 | Job | Wall s | Max native s | Pre-BL s | Extrusion s | H8 s | Refresh s | CAD check s | Job MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [Old reference](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688971.log) | 94 | 47.649 | — | — | — | — | — | 4210.48 |
 | [Direct, 10°](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688972.log) | 169 | 120.214 | 71.467 | 8.093 | 12.295 | 13.822 | 3.673 | 7461.94 |
 | [Direct, angle disabled](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688973.log) | 211 | 155.671 | 81.292 | 8.994 | 14.418 | 28.983 | 4.609 | 8443.09 |
+| [Old reference after trace fix](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688975.log) | 143 | 98.311 | 59.051 | 6.767 | 10.896 | 11.216 | 3.519 | 7343.89 |
 
 ## M6 NativeMapped control, 28 December 2026
 
