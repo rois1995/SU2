@@ -339,3 +339,18 @@ On 44333efe18 the [live OCCT tests](reindex.sh) swapped an original CRMHL curve 
 The [test](../../../../../../UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp) writes an OCCT cylinder in a unique temporary BREP on POSIX and uses the actual StateSurfaceGeometry. The two original tets would fit a limit of 17. The CAD midpoint crosses the interior face of one neighbour, growing the required cavity from two to three old cells. The test checks the Memory refusal, unchanged serialized mesh, missing overlay entry and unconsumed ID. With the same mesh at 18 cells it accepts, verifies the four boundary triangles and runs Mesh::Check. Both limits are local fixture inputs. Production limits were untouched.
 
 [Build and run](expanded.sh) with [source and fixture digests](expanded.sha256). [Serial](expanded-1.log) passed 10438 assertions in 11 cases. [MPI-2](expanded-2.log) passed 744 and 912 assertions in 4 contact cases on each rank. An external grep anchored at column one returned 1 after the test runner finished because of terminal colour escapes. Unanchored extraction of all three success lines confirmed the runner outcome. The saved excerpts omit terminal colours. [Cleanup](retired-expanded.log) removed both temporary executables after verifying the solver and test binaries (27690 KiB).
+
+## ONERA M6 with direct CAD, 4c4367acf2
+
+The existing WING3D grid has distinct upper and lower trailing-edge points at x=0.8059 m on the root, separated by 0.00113664136 m. The [Turbulence Modeling Resource page](https://tmbwg.github.io/turbmodels/onerawingnumerics_val.html) distinguishes the original blunt trailing edge from the sharp computational variant. For an independent check, retrieve the [thick-edge IGES](https://tmbwg.github.io/turbmodels/Onerawingnumerics_grids/AileM6_with_thick_TE.igs) and [sharp-edge STEP](https://tmbwg.github.io/turbmodels/Onerawingnumerics_grids/AileM6_with_sharp_TE.stp) into the probe directory and verify [hashes](m6-tmr.sha256). The source geometries remain external. This checks compatibility of the SU2 mesh with each representation, without attempting to reproduce the TMR sharp-edge flow study.
+
+The [probe](m6_tmr.cpp) uses [four ranks](m6-tmr.sh) and the existing CAD loader with output coordinates in metres. It compares distances to trim-valid faces and B-Rep edges at every unique WING3D vertex. No registration, scaling beyond units or movement of nodes. [Measurements](m6-tmr.log) at tolerance 1e-4 m
+
+| Input | CAD faces | Vertices over tolerance | p99 (m) | Maximum (m) |
+|---|---:|---:|---:|---:|
+| STEP, sharp | 11 | 597 / 19506 | 3.17075e-4 | 5.63563e-4 |
+| IGES, thick | 8 | 0 / 19506 | 5.49098e-7 | 1.01493e-6 |
+
+All 210 root nodes pass for both models. The full wall distinguishes them. The [cleanup manifest](retired-tmr.log) covers the probe executable and sharp model. The adopted IGES stays in the study.
+
+For [the paired run](m6-iges.sge) use `$STUDY/cases/m6_cad8_iges_4c4367acf2_r6`. The [configuration](m6-iges.cfg) extends the six-rank M6 control with only the CAD file and output unit. The first provenance check detected the older 16-worker config. The [actual inputs](m6-iges-inputs.sha256) reuse the matching six-rank control file, immutable mesh and sidecar, the current solver, and the IGES above. The pre-BL volume is saved for diagnostics. Admission still requires the full bidirectional wall check, two accepted events, transfers, continued flow and restart. Passing the input vertex check does not establish any of these.
