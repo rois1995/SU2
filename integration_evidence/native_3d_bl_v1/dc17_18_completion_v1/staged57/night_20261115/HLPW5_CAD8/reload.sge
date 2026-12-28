@@ -1,0 +1,37 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N hlpw5_read
+#$ -pe mpi 2
+#$ -q aero-ags.q
+#$ -l h_vmem=9G
+#$ -l h_fsize=8G
+#$ -l h_rt=01:30:00
+set -euo pipefail
+test "$NSLOTS" -eq 2
+test -s initial.csv && test -s HLPW5_TC1_Adapt.su2.native_ref && test ! -f reloaded.log
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+date
+uptime
+free -h
+sha256sum --check inputs.sha256
+for mode in reloaded; do
+  date
+  uptime
+  free -h
+  rc=0
+  nice -n 19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS \
+     -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS ./support_cfd run.cfg > "$mode.log" 2>&1 || rc=$?
+  echo "STAGE_SOLVER_RC=$rc mode=$mode"
+  test "$rc" = 1
+  grep -F "AUTHORITY_DONE mode=$mode" "$mode.log"
+  grep -F "Intentional stop after reference capture." "$mode.log"
+  test -s "$mode.csv" && test -s HLPW5_TC1_Adapt.su2.native_ref
+done
+sha256sum HLPW5_TC1_Adapt.su2.native_ref roundtrip.native_ref initial.log reloaded.log initial.csv reloaded.csv > results.sha256
+date

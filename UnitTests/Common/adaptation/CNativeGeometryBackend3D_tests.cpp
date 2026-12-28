@@ -2598,6 +2598,18 @@ TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent spli
       for (auto n : f.v) pts_cad.emplace(n.id, BoundaryPoint{n, cad_geom->Vertex(n.id)});
     }
     const Id v_target = cad_facets[0].v[0].id;  // vertex 0 is at pm (distance 0 from STEP curve eid at tm)
+    // The box touches the STEP exactly at pm. Excluding its marker must leave every vertex unassociated.
+    {
+      auto plain = std::make_shared<BoundaryParameterState>(cad_geom, pts_cad, skin_cad, 2, SIZE_MAX, 0,
+                                                            BoundaryCoverage{}, cad_pol, &budget);
+      const auto excluded = SU2NativeCAD::AttachCADToExistingReference(
+          PlanarReference::WithParameters(cad_ref, plain), cad_facets, {}, step_path, "IN", {0});
+      const auto& isolated = excluded->Parameters()->CADAttachment();
+      REQUIRE(isolated);
+      CHECK(isolated->facet_to_cad_face.empty());
+      CHECK(isolated->ref_vertex_associations.empty());
+      CHECK(isolated->vertex_associations.empty());
+    }
     pts_cad.at(v_target).binding = b_cad1;
     auto st_cad_base = std::make_shared<BoundaryParameterState>(
         cad_geom, pts_cad, skin_cad, 2, SIZE_MAX, 0, BoundaryCoverage{}, cad_pol, &budget, 0.05, nullptr, att);
@@ -2616,9 +2628,15 @@ TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent spli
     CHECK(bp_restored->binding.dimension == 1);
     CHECK(std::abs(bp_restored->binding.u - tm) <= 1e-12);
     CHECK(bp_restored->binding.v == 0.0);
-    // Re-attach CAD model after isolated restart and verify subsequent split on restored parameter!
-    auto st_reattached = decoded.original->Parameters()->WithCADAttachment(att);
+    // Load the STEP again, without carrying the in-memory attachment through the restart.
+    const auto restored_ref =
+        SU2NativeCAD::AttachCADToExistingReference(decoded.original, cad_facets, {}, step_path, "IN");
+    const auto* st_reattached = restored_ref->Parameters();
     REQUIRE(st_reattached->CADAttachment() != nullptr);
+    const auto& original_curve = st_reattached->CADAttachment()->vertex_associations.at(v_target);
+    CHECK(original_curve.dim == 1);
+    CHECK(original_curve.entity_id == eid);
+    CHECK(original_curve.u == bp_restored->binding.u);
     Point pm_post{};
     double tm_post = 0.0, dm_post = 0.0;
     const double t_restored = st_reattached->Find(v_target)->binding.u;
@@ -2637,6 +2655,8 @@ TEST_CASE("CAD-8C: CAD dim=1 .native_ref persistence, re-attach, subsequent spli
     CHECK(bp_rebound->binding.feature == Id(eid));
     CHECK(bp_rebound->binding.dimension == 1);
     CHECK(std::abs(bp_rebound->binding.u - tm) <= 1e-12);
+    CHECK(st_rebound->CADAttachment()->vertex_associations.count(v_target) == 0);
+    CHECK(st_rebound->CADAttachment()->vertex_associations.at(v_target + 5000).entity_id == eid);
 
     // 5. Generic non-y=0 affine plane canonicalization check (no y=0 hardcoding in CurveChains cache key).
     const auto before_st = model->ChainCacheStats();

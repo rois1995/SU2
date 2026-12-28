@@ -1696,45 +1696,13 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
   return store_cache(best);
 }
 
-std::shared_ptr<const PlanarReference> PromoteCADReference(
-    std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
-    const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
-    double relative_error, double& declared_error, CADPromotionStats& stats, size_t ceiling,
-    const std::set<int>& excluded_markers) {
-  if (!reference || facets.empty())
-    throw std::invalid_argument("Native3D CAD promotion needs a reference and its facets.");
-  if (!(relative_error > 0.0) || !std::isfinite(relative_error))
-    throw std::invalid_argument("Native3D CAD promotion error must be finite and positive.");
-
-  stats = CADPromotionStats{};
-  const auto cad = CADModel3D::Load(cad_file, cad_unit);
-  stats.cad_vertices = cad->NumVertices();
-  stats.cad_faces = cad->NumFaces();
-  stats.cad_edges = cad->NumEdges();
-  stats.cad_smooth_seams = cad->NumSmoothSeams();
-  stats.cad_physical_edges = cad->NumPhysicalEdges();
-  stats.resolved_unit = cad->ResolvedUnit();
-
-  long double scale = 0.0L;
-  for (const auto& f : facets)
-    for (const auto& x : f.v)
-      scale = std::max({scale, std::abs((long double)x.p.x), std::abs((long double)x.p.y), std::abs((long double)x.p.z)});
-  declared_error = double(relative_error * std::max(1.0L, scale));
-
-  // 1. Fit planar markers (e.g. symmetry planes) first so they stay exact affine planes.
-  size_t fitted_planes = 0;
-  auto fitted_ref = SU2Native3D::FitPlanarMarkers(reference, facets, planar_markers, relative_error, fitted_planes, ceiling);
-
-  int mpi_rank = 0, mpi_size = 1;
-#ifdef HAVE_MPI
-  int mpi_init = 0;
-  MPI_Initialized(&mpi_init);
-  if (mpi_init) {
-    MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
-    MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
-  }
-#endif
-
+namespace {
+// Immutable vertex IDs, incident faces and local edge scales belong to the original reference.
+// A restart may rebind the live numbering, but it must make the same STEP support decisions.
+void AssociateReference(const PlanarReference& reference, const std::vector<Facet>& facets,
+                        CADReferenceAttachment& attachment, CADPromotionStats& stats, int mpi_rank, int mpi_size) {
+  const auto& cad = attachment.model;
+  const auto& excluded_markers = attachment.excluded_markers;
   // 2. Associate each non-affine, non-excluded wall facet deterministically to its closest trimmed-IN CAD TopoDS_Face.
   const size_t nf = facets.size();
   const double cad_diag = cad->Diagonal();
@@ -1744,7 +1712,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   uint64_t loc_trim_reassigned = 0, loc_trim_out_accepted = 0;
   for (size_t i = size_t(mpi_rank); i < nf; i += size_t(mpi_size)) {
     const auto& f = facets[i];
-    if (fitted_ref->Affine().count(f.id) || excluded_markers.count(f.marker)) continue;
+    if (reference.Affine().count(f.id) || excluded_markers.count(f.marker)) continue;
     const Point n_raw = Cross(Sub(f.v[1].p, f.v[0].p), Sub(f.v[2].p, f.v[0].p));
     const double n_len = Norm(n_raw);
     const Point n_unit = (n_len > 1e-30) ? Scale(n_raw, 1.0 / n_len) : Point{0, 0, 0};
@@ -1864,7 +1832,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     }
   }
 
-  std::map<Id, int> facet_cad_face;
+  auto& facet_cad_face = attachment.facet_to_cad_face;
   std::vector<std::pair<std::array<uint64_t, 10>, int>> canonical_facets;
   canonical_facets.reserve(nf);
   for (size_t i = 0; i < nf; ++i) {
@@ -1900,7 +1868,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   std::map<Id, VtxInput> vtx_inputs;
   for (size_t i = 0; i < nf; ++i) {
     const auto& f = facets[i];
-    const bool is_aff = fitted_ref->Affine().count(f.id) != 0;
+    const bool is_aff = reference.Affine().count(f.id) != 0;
     const int cf = glob_cad_face[i];
     if (cf < 0 && !is_aff) continue;
     const double e01 = Norm(Sub(f.v[1].p, f.v[0].p));
@@ -1921,7 +1889,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     }
   }
   for (size_t i = 0; i < nf; ++i) {
-    if (!fitted_ref->Affine().count(facets[i].id)) continue;
+    if (!reference.Affine().count(facets[i].id)) continue;
     for (unsigned k = 0; k < 3; ++k) {
       auto it = vtx_inputs.find(facets[i].v[k].id);
       if (it != vtx_inputs.end()) it->second.on_affine = true;
@@ -2064,7 +2032,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     glob_v_uvd.swap(loc_v_uvd);
   }
 
-  std::map<Id, CADEntityAssociation> vertex_associations;
+  auto& vertex_associations = attachment.ref_vertex_associations;
   std::vector<double> vtx_cad_dists;
   vtx_cad_dists.reserve(nv);
   uint64_t vdigest = 14695981039346656037ULL;
@@ -2096,6 +2064,57 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     stats.vtx_cad_dist_p99 = vtx_cad_dists[std::min(vtx_cad_dists.size() - 1, size_t(0.99 * vtx_cad_dists.size()))];
     stats.vtx_cad_dist_max = vtx_cad_dists.back();
   }
+}
+}  // namespace
+
+std::shared_ptr<const PlanarReference> PromoteCADReference(
+    std::shared_ptr<const PlanarReference> reference, const std::vector<Facet>& facets,
+    const std::set<int>& planar_markers, const std::string& cad_file, const std::string& cad_unit,
+    double relative_error, double& declared_error, CADPromotionStats& stats, size_t ceiling,
+    const std::set<int>& excluded_markers) {
+  if (!reference || facets.empty())
+    throw std::invalid_argument("Native3D CAD promotion needs a reference and its facets.");
+  if (!(relative_error > 0.0) || !std::isfinite(relative_error))
+    throw std::invalid_argument("Native3D CAD promotion error must be finite and positive.");
+
+  stats = CADPromotionStats{};
+  const auto cad = CADModel3D::Load(cad_file, cad_unit);
+  stats.cad_vertices = cad->NumVertices();
+  stats.cad_faces = cad->NumFaces();
+  stats.cad_edges = cad->NumEdges();
+  stats.cad_smooth_seams = cad->NumSmoothSeams();
+  stats.cad_physical_edges = cad->NumPhysicalEdges();
+  stats.resolved_unit = cad->ResolvedUnit();
+
+  long double scale = 0.0L;
+  for (const auto& f : facets)
+    for (const auto& x : f.v)
+      scale = std::max({scale, std::abs((long double)x.p.x), std::abs((long double)x.p.y), std::abs((long double)x.p.z)});
+  declared_error = double(relative_error * std::max(1.0L, scale));
+
+  // 1. Fit planar markers (e.g. symmetry planes) first so they stay exact affine planes.
+  size_t fitted_planes = 0;
+  auto fitted_ref = SU2Native3D::FitPlanarMarkers(reference, facets, planar_markers, relative_error, fitted_planes, ceiling);
+
+  int mpi_rank = 0, mpi_size = 1;
+#ifdef HAVE_MPI
+  int mpi_init = 0;
+  MPI_Initialized(&mpi_init);
+  if (mpi_init) {
+    MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
+  }
+#endif
+
+  auto attachment = std::make_shared<CADReferenceAttachment>();
+  attachment->model = cad;
+  attachment->planar_markers = planar_markers;
+  attachment->excluded_markers = excluded_markers;
+  AssociateReference(*fitted_ref, facets, *attachment, stats, mpi_rank, mpi_size);
+  attachment->vertex_associations = attachment->ref_vertex_associations;
+  const auto& facet_cad_face = attachment->facet_to_cad_face;
+  const auto& vertex_associations = attachment->ref_vertex_associations;
+  const size_t nf = facets.size();
 
   // 2c. Evaluate exact OCCT unit surface normals per (vertex_id, cad_face) pair (MPI-sharded).
   //     Requires pr.in_trim on the target CAD face; when a coarse triangle straddles a G1-smooth seam,
@@ -2109,7 +2128,7 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
   std::map<VtxFaceKey, VtxFaceRec> vtx_face_map;
   for (size_t i = 0; i < nf; ++i) {
     const auto& f = facets[i];
-    const int cf = glob_cad_face[i];
+    const int cf = facet_cad_face.at(f.id);
     if (cf < 0 || fitted_ref->Affine().count(f.id)) continue;
     for (unsigned k = 0; k < 3; ++k) {
       auto& rec = vtx_face_map[{f.v[k].id, cf}];
@@ -2455,13 +2474,6 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
     skin.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
     for (const auto& x : f.v) points.emplace(x.id, SU2Native3D::BoundaryPoint{x, authority->Vertex(x.id)});
   }
-  auto attachment = std::make_shared<CADReferenceAttachment>();
-  attachment->model = cad;
-  attachment->facet_to_cad_face = std::move(facet_cad_face);
-  attachment->ref_vertex_associations = vertex_associations;
-  attachment->vertex_associations = std::move(vertex_associations);
-  attachment->planar_markers = planar_markers;
-  attachment->excluded_markers = excluded_markers;
   auto param_state = std::make_shared<SU2Native3D::BoundaryParameterState>(authority, points, skin, 1, ceiling);
   param_state = param_state->WithCADAttachment(std::move(attachment));
   return PlanarReference::WithParameters(fitted_ref, std::move(param_state));
@@ -3368,64 +3380,24 @@ std::shared_ptr<const PlanarReference> AttachCADToExistingReference(
   attachment->model = cad;
   attachment->planar_markers = planar_markers;
   attachment->excluded_markers = excluded_markers;
-  const double max_search = (cad->Diagonal() > 0.0) ? (0.05 * cad->Diagonal()) : 1e30;
-  for (const auto& f : facets) {
-    if (reference->Affine().count(f.id) || excluded_markers.count(f.marker) || planar_markers.count(f.marker)) continue;
-    const Point c = Scale(Add(Add(f.v[0].p, f.v[1].p), f.v[2].p), 1.0 / 3.0);
-    const auto pr = cad->ProjectToFace(c, -1, nullptr, max_search, /*require_in_trim=*/true);
-    if (pr.valid && pr.face_id >= 0) attachment->facet_to_cad_face[f.id] = pr.face_id;
+  // Reattachment must also work on one caller outside a worker collective.
+  CADPromotionStats stats;
+  AssociateReference(*reference, facets, *attachment, stats, 0, 1);
+  // Only mapped facets belong in the restart table. Promotion also needs the negative placeholders.
+  auto& mapped = attachment->facet_to_cad_face;
+  for (auto it = mapped.begin(); it != mapped.end();) {
+    if (it->second < 0) it = mapped.erase(it);
+    else ++it;
   }
-  // P1.2: Use the same tight physical radii as PromoteCADReference (never scaled by farfield/CAD diagonal).
-  const double vtx_tol = 1e-3;
-  const double edge_tol = 5e-2;
   for (const auto& row : reference->Parameters()->Records()) {
-    const auto& bp = row.second.point;
-    CADEntityAssociation a;
-    if (SU2NativeGeometry::IsCADBinding(bp.binding)) {
-      a.dim = uint8_t(bp.binding.dimension);
-      a.entity_id = int(bp.binding.feature);
-      a.u = bp.binding.u;
-      a.v = bp.binding.v;
-      a.in_trim = true;
-    } else {
-      // P1.2: Preserve original CAD B-Rep vertices (dim 0) and physical edges (dim 1) on restart
-      // instead of coercing every non-CAD-bound node to dim 2.
-      Point vp{};
-      double vd = 0.0;
-      const int vid = cad->ProjectToAnyVertex(bp.node.p, vtx_tol, vp, vd);
-      if (vid >= 0) {
-        a.dim = 0;
-        a.entity_id = vid;
-        a.distance = vd;
-        a.in_trim = true;
-      } else {
-        Point ep{};
-        double et = 0.0, ed = 0.0;
-        const int eid = cad->ProjectToAnyEdgeParam(bp.node.p, edge_tol, ep, et, ed, /*physical_only=*/true);
-        if (eid >= 0) {
-          a.dim = 1;
-          a.entity_id = eid;
-          a.u = et;
-          a.distance = ed;
-          a.in_trim = true;
-        } else {
-          const auto pr = cad->ProjectToFace(bp.node.p, -1, nullptr, max_search, /*require_in_trim=*/true);
-          if (pr.valid && pr.face_id >= 0) {
-            a.dim = 2;
-            a.entity_id = pr.face_id;
-            a.u = pr.u;
-            a.v = pr.v;
-            a.distance = pr.distance;
-            a.in_trim = pr.in_trim;
-          }
-        }
-      }
-    }
-    if (a.Valid()) {
-      attachment->vertex_associations.emplace(row.first, a);
-      if (!SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 0) {
-        attachment->ref_vertex_associations.emplace(bp.binding.feature, a);
-      }
+    const auto& b = row.second.point.binding;
+    if (SU2NativeGeometry::IsCADBinding(b)) {
+      const CADEntityAssociation a{uint8_t(b.dimension), int(b.feature), b.u, b.v, 0.0, true};
+      if (a.Valid()) attachment->vertex_associations.emplace(row.first, a);
+    } else if (b.dimension == 0) {
+      const auto it = attachment->ref_vertex_associations.find(b.feature);
+      if (it != attachment->ref_vertex_associations.end())
+        attachment->vertex_associations.emplace(row.first, it->second);
     }
   }
   auto updated = reference->Parameters()->WithCADAttachment(std::move(attachment));

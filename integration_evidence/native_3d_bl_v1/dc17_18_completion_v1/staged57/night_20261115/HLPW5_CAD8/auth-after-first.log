@@ -1,0 +1,15 @@
+run.cfg: OK
+HLPW5_TC1_Adapt.su2: OK
+symmetry_ref.txt: OK
+authority.sge: OK
+support_cfd: OK
+queries.txt: OK
+../support_build.py: OK
+../authority_check.inc: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp: OK
+ORIGINAL_SUPPORTS_EQUAL
+ORIGINAL_BYTES_EQUAL
+Native symmetry reference verified: changed_points=0 junction_points=302 maximum_displacement=0 maximum_mapping_error=2.0384751687014673e-13 body_displacement_bound=0 minimum_volume_ratio=1 boundary_witnesses=0 boundary_pairs=0 boundary_check_seconds=0 maximum_requested_bytes=6682203 frozen_fields_moved=0
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp unit=IN cad_vertices=115 cad_faces=33 cad_edges=144 smooth_seams=65 physical_edges=79 facets_matched=77264/85104 curved=77135 flat=7969 cad_curve_edges=2788 max_dist=3.74274
+CAD3B_ASSOCIATION_AUDIT trim_out_accepted=0 trim_reassigned=93 topo_reassigned=2 adj_same=112042 adj_smooth_seam=871 adj_physical=25 adj_vertex_corner=1 adj_incompatible=0 vtx_pairs=42509 vtx_pair_p99=1.31674 vtx_pair_max=11.3474 vtx_cad=38764 vtx_dim0=27 vtx_dim1=2752 vtx_dim2=35985 vtx_out_of_trim=0 vtx_cad_p99=0.000742842 vtx_cad_max=0.00275997 facet_digest=0xc92de09711c7ae92 vertex_digest=0x60fe01681b3ae6af
+AUTHORITY_DONE mode=initial facets=85104 mapped=77264 vertices=38764 original=38764 records=42554

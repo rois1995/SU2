@@ -6,7 +6,9 @@ Six ranks at ddf6c46c29 completed the two-event RANS control in 1477 s. [Stage l
 
 The [isolated event-two diagnostic](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-replay.log) ran on six ranks in 973 s including 500 CFD iterations. Native time was 163.67 s, including 94.00 s pre-BL, 16.40 s extrusion, 9.90 s H8 and 9.08 s parameter refresh. Conservative transfer took 77.23 s. The peak sum observed across stage logs was 13565.65 MiB and minimum native coverage was 99.84%. The disk path used different partitions and mesh counts. These timings do not establish an efficiency gain.
 
-## HLPW5 TC1 post-BL replay, 28 December 2026
+## HLPW5 TC1 geometry and post-BL replay, 28 December 2026
+
+[Job 688966](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/auth-timing.log) at two ranks took 944 s with 378 s for initial preparation and 565 s for the independent reader. [The same prepared controls](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/auth-after.log) now have equal original and live STEP supports. The earlier reader in 688965 took 167 s and changed the associations. The replacement repeats the original local-scale and adjacency checks on each reader, avoiding a new reader collective. Times include I/O, process startup and observation. These were separate preparations under variable node load.
 
 The [two-rank readers](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/diagnose-receipt.log) 688960 and 688962 ran for 477 s and 459 s. Both exited during diagnostic pre-BL restoration, before local sampling. These times include setup and metric construction and cannot count as remeshing timings. The later certificate changes have only targeted measurements so far.
 
