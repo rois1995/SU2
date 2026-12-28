@@ -1,0 +1,33 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ 05:55:21 up 241 days, 16:44, 21 users,  load average: 2.07, 2.13, 2.58
+              total        used        free      shared  buff/cache   available
+Mem:           376G        9.2G        113G        6.5G        253G        356G
+Swap:            0B          0B          0B
+07f7f7e96c1283268958ea9d571bbea89dec197d94c14392c0cdc7a0fefa3638  m6-wall.sh
+94848f6c02750e1c3ba5f889135101a5a0164a02a00c9955f6b2a6093a47dc67  m6_wall.py
+ee7dc7687dd4062c69e1d9dbe8c82ae29a3dfaa012b8215e21daf1d34fb651fc  active/probe_main.inc
+f286dc507fe26058934990608a6729fbc8e7ed10a8afbe250dfd1c7d72e8291f  active/build_probe.py
+18e016a076b3325800384d341bd49aea995f84f100d15c16cbc6bb10900d6af5  stars.py
+16eb64fb08ce73d2d81ef151a705de31829ec2f4de44144fb650a757dc6d3eca  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_iges_4c4367acf2_r6_fresh/prebl.bin
+407ba52c4e3d23761a760092662531a87b210020a74a04f235d85693176e1bb2  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_iges_4c4367acf2_r6_fresh/AileM6_with_thick_TE.igs
+0ad87db9ad8d53bb0c063e26240c5df8f488dddf71d06616646c719fc833f463  /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/Common/src/libSU2Common.a
+    auto cad = SU2NativeCAD::CADModel3D::Load(argv[1], "M");
+wall 13556 physical 19056 vertices 38915 tets 211560
+CAD source SHA256 5f1bd99aaab598b83b03fefdda163de38949e9a3feca750b86173a7a954cfc21
+3879c73d6c8541a1cbd4400791bf7ef5a808d0671a5dee814c4ac64e126bd079  probe
+53fc40ad3261bf5414718a74ba2034048914cedeb223369b418ce9eb8871c5fc  probe_main.inc
+c1ab71260f82f24ee768f375179f6cacf9623d50526f8de4fb9d11aaaa6da2b4  wall.csv
+[32;1mTotal number of loaded entities 99.
+[0m
+[32;1mTotal number of loaded entities 99.
+[0m
+M2S_UNPROVEN 12058
+M2S_ONLY checked=13556 violations=1495 max=0.00044271415943454042 failed_proj=0
+checkpoint 13556 wall triangles 38915 vertices 211560 tets
+MPI ownership unavailable in v1. All stars are global.
+all 1495 {'chord': 1485, 'interior': 10} by marker [(0, 1495)]
+above 10x 0 {} by marker []
+Unique edges with a midpoint worst sample 993
+Counts by severity, apex count, nonpositive child [(('<=10', 1, False), 487), (('<=10', 1, True), 2), (('<=10', 2, False), 502), (('<=10', 2, True), 2)]
+07bda7ea70895d5207cf0aa36fb540a30e614378cb779fe5e6bf9d76b2ec2b92  witness.csv
+b9d5df984fe4b9342a6309c70fc4ba61cb46527f47c3d6814d8999119128aff0  stars.csv

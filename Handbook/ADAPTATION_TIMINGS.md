@@ -1,5 +1,15 @@
 # Adaptation timings and computational work
 
+## M6 direct IGES diagnostics, 28 December 2026
+
+Six ranks on the same solver with a 0.1 mm final geometric gate. Each reported job peak equals the sum of the six rank peaks. Stage times are nested in the event and do not account for the whole wall clock. The initial solution file matches across the three runs. All failed admission, so elapsed times cover different amounts of completed work.
+
+| Job | Wall s | Max native s | Pre-BL s | Extrusion s | H8 s | Refresh s | CAD check s | Job MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [Old reference](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688971.log) | 94 | 47.649 | — | — | — | — | — | 4210.48 |
+| [Direct, 10°](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688972.log) | 169 | 120.214 | 71.467 | 8.093 | 12.295 | 13.822 | 3.673 | 7461.94 |
+| [Direct, angle disabled](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-688973.log) | 211 | 155.671 | 81.292 | 8.994 | 14.418 | 28.983 | 4.609 | 8443.09 |
+
 ## M6 NativeMapped control, 28 December 2026
 
 Six ranks at ddf6c46c29 completed the two-event RANS control in 1477 s. [Stage log](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-stages.log) and [file checks](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/m6-continuous.log). The driver measured 191.46 / 272.76 s for adaptation, including 131.83 / 168.56 s of native work and 45.92 / 85.26 s of conservative transfer. Pre-BL surface work (85.72 / 100.46 s), extrusion (6.86 / 16.18 s), H8 (13.54 / 20.00 s) and parameter refresh (11.21 / 8.50 s) are nested. The first and second 500-iteration solves took 357.33 / 614.67 s. Minimum native timer coverage was 99.86% / 99.81%. The largest sum of per-rank peaks observed across stage logs was 14385.35 MiB. The machine was shared. No speed comparison with other rank counts is intended. A separate isolated CFD step from the final mesh took 46 s wall.
