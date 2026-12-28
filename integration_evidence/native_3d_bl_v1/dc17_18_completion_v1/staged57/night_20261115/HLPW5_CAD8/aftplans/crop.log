@@ -1,0 +1,33 @@
+boundary 203836 faces 407668 mapped version 7 feature traces 35682
+142130 source [1725975, 1772275, 1782203, 1855883, 2004923, 2028583, 2043083, 4136535, 4139675, 4511183, 4689143, 4692883, 5176003, 5177103, 5177143] halo 203 released [(230831, 2008799, 2008039, 857)]
+142130 replaced 10 CAD labels {49262: 30, 54824: 28}
+Traceback (most recent call last):
+  File "rim_crop.py", line 83, in <module>
+    crop(label,face,nodes,cells,labels,traces)
+  File "rim_crop.py", line 50, in crop
+    assert hit == remove and {supports[k] for k in eligible}=={fid}
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 180 taskset -c 1 python3 -u -B rim_crop.py"
+	User time (seconds): 0.88
+	System time (seconds): 0.28
+	Percent of CPU this job got: 64%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.81
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 524964
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 520
+	Minor (reclaiming a frame) page faults: 180158
+	Voluntary context switches: 7315
+	Involuntary context switches: 5256
+	Swaps: 0
+	File system inputs: 748413
+	File system outputs: 1
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

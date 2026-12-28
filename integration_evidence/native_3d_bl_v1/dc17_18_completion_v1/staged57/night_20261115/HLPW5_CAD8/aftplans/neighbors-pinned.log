@@ -1,0 +1,35 @@
+142130 old 14 neighbors 17 vertices 27 targets 16 potential_tets 17550
+Traceback (most recent call last):
+  File "neighbors_pinned.py", line 146, in <module>
+    screen(name,Path("independent")/(name+".dat"))
+  File "neighbors_pinned.py", line 83, in screen
+    p = {i:tuple(int(x*scale) for x in mesh.point[i]) for i in ids}
+  File "neighbors_pinned.py", line 83, in <dictcomp>
+    p = {i:tuple(int(x*scale) for x in mesh.point[i]) for i in ids}
+  File "neighbors_pinned.py", line 83, in <genexpr>
+    p = {i:tuple(int(x*scale) for x in mesh.point[i]) for i in ids}
+OverflowError: int too large to convert to float
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 480 taskset -c 1 python3 -u -B neighbors_pinned.py 142130 306766"
+	User time (seconds): 0.40
+	System time (seconds): 0.21
+	Percent of CPU this job got: 50%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.22
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 338984
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 221
+	Minor (reclaiming a frame) page faults: 131298
+	Voluntary context switches: 8364
+	Involuntary context switches: 2986
+	Swaps: 0
+	File system inputs: 628368
+	File system outputs: 1
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

@@ -12,6 +12,8 @@ Six ranks restore the pre-BL M6 state. One owner runs the patch trials on the co
 | 688989 | 85 | 37.859 | 4724121600 | Two pinched shells and one mixed support excluded |
 | 688991 | 83 | 37.137 | 4741201920 | Two transactions passed locally, leaving 10 and 94 |
 
+The 28 December HLPW5 [neighbour search](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/neighbors-bounded.log) took 4.76 s for the two discrete proposals on one pinned CPU, peak 545720 KiB. Each C++ replay includes OCCT loading and two passes on each branch. The first [comparison](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/replay.log) took 63.56 s including compilation and both cases. Face 6 initially refused missing fixed parameters. Its [corrected replay](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/vol6p/trial.log) took 18.03 s plus 23.04 s separate build. These times exclude earlier wall enumeration and MPI handoff. No production speedup follows.
+
 HLPW5 [single-process replay](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/trial/run.log) took 20.70 s and 558420 KiB peak for both branches combined. Neither branch closed the local 0.54925 in defect. The [full incidence test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/HLPW5_CAD8/aftplans/independent/all.log) took 4.75 s and 380856 KiB peak. These measurements do not establish an integrated speedup.
 
 ## Shared-engine checks at 26f83e688e, 28 December 2026
