@@ -135,6 +135,55 @@ TEST_CASE("BL-1 H0 validation and analytic BL row counts match BL1-P0", "[Native
   CHECK(AnalyticBLRows(2.0e-6, 1.2, 0.01) == Approx(37.89).margin(0.05));
 }
 
+TEST_CASE("BL fits at mesh vertices use the same adjacent CAD normals after reindexing",
+          "[NativeLocalBL3D][MixedCADFrame]") {
+  constexpr double radius = .02;
+  auto wall = MakeConcaveCylinder(16, 3, radius, .1);
+  const std::vector<BLWallSpec> specs{{"CYL", 1e-4, 1.2, .03, 1.3, 60., 1e-6, 100.}};
+  // Keep the cylinder exact but use uneven arc lengths so the mesh normals differ from the radial ones.
+  for (size_t i = 0; i < wall.coords.size(); ++i) {
+    auto& p = wall.coords[i];
+    if (i % 2) {
+      const auto x = p.x;
+      p.x = x * std::cos(.1) - p.y * std::sin(.1);
+      p.y = x * std::sin(.1) + p.y * std::cos(.1);
+    }
+    wall.cad_has_diff.push_back(i % 3 == 0);
+    wall.cad_normal.push_back({-p.x / radius, -p.y / radius, 0.});
+    wall.cad_k1.push_back(0.);
+    wall.cad_k2.push_back(-1. / radius);
+  }
+  const auto original = BuildBLWallFrame(wall, specs);
+  const size_t n = wall.coords.size();
+  auto reverse = [](auto& v) { std::reverse(v.begin(), v.end()); };
+  reverse(wall.vertex_ids);
+  reverse(wall.coords);
+  reverse(wall.cad_has_diff);
+  reverse(wall.cad_normal);
+  reverse(wall.cad_k1);
+  reverse(wall.cad_k2);
+  for (auto& tri : wall.triangles)
+    for (auto& v : tri) v = uint32_t(n - 1 - v);
+  wall.BuildIndex();
+  const auto reversed = BuildBLWallFrame(wall, specs);
+  wall.cad_has_diff.assign(n, 0);
+  const auto mesh_only = BuildBLWallFrame(wall, specs);
+  size_t changed_fits = 0;
+  for (size_t i = 0; i < n; ++i) {
+    const size_t j = wall.id_to_index.at(i + 1);
+    CAPTURE(i, j);
+    CHECK(original.k1[i] == Approx(reversed.k1[j]).epsilon(1e-12).margin(1e-12));
+    CHECK(original.k2[i] == Approx(reversed.k2[j]).epsilon(1e-12).margin(1e-12));
+    CHECK(original.t_loc[i] == Approx(reversed.t_loc[j]).epsilon(1e-12).margin(1e-14));
+    if (i % 3 == 0) {
+      CHECK(original.k2[i] == -1. / radius);
+    } else if (std::abs(reversed.k2[j] - mesh_only.k2[j]) > 1e-6) {
+      ++changed_fits;
+    }
+  }
+  CHECK(changed_fits > 0);
+}
+
 TEST_CASE("BL-1 H1b geometric wall frame limits concave curvature, concave corner, and facing gap", "[NativeLocalBL3D]") {
   // 1. Concave cylinder of radius R = 0.02 (k = -50), requested T = 0.03 -> T_loc <= 0.5 / 50 = 0.01.
   {

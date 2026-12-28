@@ -327,3 +327,9 @@ The [fixture](mixed.py) therefore also uses a block cut into the same structured
 | [Four-boundary rim](mix-open.sha256) | Entity mismatch, 2/2 refuse. This checks safe failure. Construction of this additional geometry remains open. |
 
 The valid event and receipts remain on CFDHub. [Retired](mixed-retired.log) the generator, injected solver and byte-identical initial outputs after checking the actual mesh_out name (26724 KiB).
+
+### ID and traversal order, P1.3 and P1.7
+
+On 44333efe18 the [live OCCT tests](reindex.sh) swapped an original CRMHL curve point with an inserted affine point after decoding the reference. The live association moved, the original lookup and curve parameter remained fixed, and the next plane insertion was unchanged. The CAD-4C title now describes its actual point projection assertions. On a nonuniform cylinder with CAD normals at every third vertex, the fallback fits differed from the mesh-only control. Reversing the index order preserved both curvatures and the local thickness at every physical ID within the stated test precision.
+
+[Focused](reindex-focused.log) 394 assertions over 4 cases, [two ranks](reindex-mpi.log) 367 and 354 over 5 cases each, [broader serial selection](reindex-wider.log) 11786 over 59 cases passed. [Solver digest](reindex-binaries.sha256) remained 677ea6e83c04. These checks cover ID permutation and mixed differentials. The M6 disk event-two comparison remains open.

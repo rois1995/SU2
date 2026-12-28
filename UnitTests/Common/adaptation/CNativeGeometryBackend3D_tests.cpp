@@ -1763,7 +1763,7 @@ TEST_CASE("CAD-3B NativeCADGeometryBackend3D evaluates, projects locally, and en
   }
 }
 
-TEST_CASE("CAD-4C damped-Newton KKT projection is monotone, accurate, and CertifyHausdorff passes on exact CAD tris",
+TEST_CASE("CAD-4C face projections recover sampled STEP points and bound the normal perturbation",
           "[NativeCADBackend3D][CAD4]") {
   const char* step_path = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
   if (!step_path || step_path[0] == '\0') {
@@ -1774,11 +1774,7 @@ TEST_CASE("CAD-4C damped-Newton KKT projection is monotone, accurate, and Certif
   REQUIRE(model != nullptr);
   REQUIRE(model->NumFaces() > 0);
 
-  // Sample several faces and verify ProjectOnSpecificFace + ProjectOnFaceWithGuess recover exact surface points
-  // and stay strictly monotone when projecting perturbed off-surface queries.
   size_t checked = 0;
-  std::vector<std::array<SU2Native3D::Point, 3>> exact_tris;
-  std::set<int> active_faces;
   const size_t n_faces = std::min<size_t>(model->NumFaces(), 12);
   for (size_t fi = 0; fi < n_faces; ++fi) {
     SU2Native3D::Point vp{};
@@ -2454,6 +2450,41 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
     CHECK(found == 8);
     CHECK_FALSE(insertion->FindFace(1, {p, support.parameters.at(1).node.p, next.p}, found));
     CHECK(decoded->Parameters()->Find(Id{9}) == nullptr);
+
+    // Swap an original point on a CAD curve with the new plane point. Only the live ID table moves.
+    cad->vertex_associations[0] = {1, segment.edge_id, segment.t_lo + .75 * span, 0., 0., true};
+    cad->ref_vertex_associations = cad->vertex_associations;
+    auto attached = decoded->Parameters()->WithCADAttachment(cad);
+    std::map<Id, Id> swap_ids;
+    for (const auto& kv : attached->Records()) swap_ids.emplace(kv.first, kv.first);
+    std::swap(swap_ids.at(0), swap_ids.at(8));
+    const auto rebound = attached->Rebind(swap_ids);
+    REQUIRE(rebound->CADAttachment());
+    REQUIRE(rebound->Find(8));
+    REQUIRE(attached->Find(0));
+    const auto& moved = *rebound->CADAttachment();
+    CHECK(moved.vertex_associations.count(0) == 0);
+    CHECK(moved.ref_vertex_associations.count(8) == 0);
+    const auto& live = moved.vertex_associations.at(8);
+    const auto& original = moved.ref_vertex_associations.at(rebound->Find(8)->binding.feature);
+    REQUIRE(live.dim == 1);
+    REQUIRE(live.entity_id == original.entity_id);
+    CHECK(live.u == original.u);
+    Point q{};
+    REQUIRE(moved.model->EvaluateEdge(live.entity_id, live.u, q, tangent));
+    CHECK(DisplacementBound(q, a) < 1e-9);
+    CHECK(DisplacementBound(q, rebound->Find(8)->node.p) == DisplacementBound(q, attached->Find(0)->node.p));
+    const auto* on_plane = rebound->Find(0);
+    REQUIRE(on_plane);
+    REQUIRE(IsAffinePlaneBinding(on_plane->binding));
+    auto left = support.surface.at(8), right = support.surface.back();
+    for (auto* face : {&left, &right})
+      for (auto& id : face->v) id = swap_ids.at(id);
+    SU2NativeLocal3D::StateSurfaceGeometry reordered(decoded->WithParameterState(rebound), budget);
+    auto swapped = reordered.Place({rebound->Find(8)->node, on_plane->node}, {left, right}, 9);
+    REQUIRE(swapped.Accepted());
+    CHECK(IsAffinePlaneBinding(swapped.point.binding));
+    CHECK(DisplacementBound(swapped.point.node.p, place.point.node.p) < 1e-10);
   }
   SECTION("A split retains the segment ID and the native edge parameter") {
     const auto bytes = EncodeReference({PlanarReference::WithParameters(ref, entity), box.facets, {"wall", "sym"}, 0});
