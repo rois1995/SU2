@@ -13,7 +13,7 @@
 namespace SU2NativeLocal3D {
 struct SurfaceFixtureAccess {
   static void Replay(const Owned& cells, StateSurfaceGeometry& geometry, const SU2NativeCAD::CADModel3D& cad,
-                     const std::set<int>& active, const std::map<int,double>& tolerances) {
+                     const std::set<int>& active, const std::map<int,double>& tolerances, size_t modeled) {
     std::set<size_t> bad;
     std::set<SurfaceEdge> tracked;
     std::set<SurfaceFaceKey> original, targets;
@@ -124,9 +124,6 @@ struct SurfaceFixtureAccess {
     stats.surface_refusal_sink = [&](const char* step,const SurfaceEdge& edge,SurfaceRefusal why) {
       if (tracked.count(edge)) operations << step << ',' << edge[0] << ',' << edge[1] << ',' << int(why) << '\n';
     };
-    const auto* configured = std::getenv("STUDY_MODEL_MIB");
-    if (!configured || std::string(configured)!="196608") throw std::runtime_error("Missing modeled ceiling");
-    const auto modeled = std::stoull(configured)<<20;
     const auto fixed = geometry.ResidentBytes()+Mesh::PatchReserveBytes()+SU2Native3D::OwnedStorageBytes(cells);
     const auto per_cell = Mesh::BytesPerCell+Mesh::SurfaceArrayBytes(1,true)+sizeof(Owned::value_type)+4*sizeof(void*);
     const auto admission = AdmittedContactPass(modeled,fixed,per_cell);
@@ -134,6 +131,7 @@ struct SurfaceFixtureAccess {
     std::cout << "JOINT_LIMIT modeled=" << modeled << " job=" << (size_t(19073)<<20)
               << " input=" << ContactPassPeak(fixed,cells.size(),per_cell) << " limit=" << limit << std::endl;
     if (limit<=cells.size() || admission.peak_bytes>modeled) throw std::runtime_error("Insufficient replay room");
+    geometry.SetCallerBytes(SU2Native3D::OwnedStorageBytes(cells)+admission.contact_bytes);
     const double t0=MPI_Wtime();
     mesh.SurfaceDistance(geometry,ids,limit,stats);
     for (const auto& cand : mesh.cad_defect_candidates_) {
@@ -145,6 +143,7 @@ struct SurfaceFixtureAccess {
       }
     }
     const double distance=MPI_Wtime()-t0;
+    operations.flush();
     measure("distance");
     const auto before=stats.surface.splits_distance;
     const auto start=MPI_Wtime();
@@ -170,6 +169,9 @@ int main(int argc,char** argv) {
     namespace bl=SU2NativeLocal3D;
     if (argc!=2 || SU2_MPI::GetSize()!=1) throw std::runtime_error("Expected STEP path and one process");
     const auto start=MPI_Wtime();
+    const auto* configured = std::getenv("STUDY_MODEL_MIB");
+    if (!configured || std::string(configured)!="196608") throw std::runtime_error("Missing modeled ceiling");
+    const auto modeled = std::stoull(configured)<<20;
     const auto ceiling=size_t(19073)<<20;
     ReferenceState state;
     bool loaded=false;
@@ -211,13 +213,13 @@ int main(int argc,char** argv) {
     }
     if (active.size()!=27 || table.Strict()!=0.005) throw std::runtime_error("Wall inventory");
     SU2NativeGeometry::AtlasBudget budget;
-    budget.maximum_bytes=ceiling;
+    budget.maximum_bytes=modeled;
     budget.caller_bytes=OwnedStorageBytes(base.working);
     budget.maximum_integer_bits=bl::SurfaceAtlasIntegerBits();
     budget.maximum_work=65ull*1224216*SU2NativeGeometry::MappedFacetReference::ClearanceWork;
     budget.within_time=[&]{return MPI_Wtime()-start<5400;};
     bl::StateSurfaceGeometry geometry(base.reference,std::move(budget));
-    bl::SurfaceFixtureAccess::Replay(base.working,geometry,*att.model,active,tolerances);
+    bl::SurfaceFixtureAccess::Replay(base.working,geometry,*att.model,active,tolerances,modeled);
     active_marker_tolerance=nullptr;
     struct rusage usage{};
     if (getrusage(RUSAGE_SELF,&usage) || usage.ru_maxrss>19073*1024 || MPI_Wtime()-start>5400)

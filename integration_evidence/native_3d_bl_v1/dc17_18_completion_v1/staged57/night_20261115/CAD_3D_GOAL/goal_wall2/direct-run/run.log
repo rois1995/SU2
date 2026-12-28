@@ -1,0 +1,37 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+JOINT_SURFACE stage=initial cells=2731218 wall=214110 seam=valid retained=232 fresh=0 checked=232 m2s=232 max=1.0547635980316565 missing=0
+JOINT_LIMIT modeled=206158430208 job=19999490048 input=53871720144 limit=10638519
+JOINT_SURFACE stage=distance cells=2731318 wall=214196 seam=valid retained=228 fresh=125 checked=353 m2s=228 max=1.0547635980316565 missing=0
+Replay exception Native local surface overlay exceeds its working-storage ceiling.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 0 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+Command exited with non-zero status 1
+	Command being timed: "../direct /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+	User time (seconds): 740.32
+	System time (seconds): 2.48
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 12:27.87
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 4102724
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 683
+	Minor (reclaiming a frame) page faults: 556911
+	Voluntary context switches: 3617
+	Involuntary context switches: 1422
+	Swaps: 0
+	File system inputs: 908266
+	File system outputs: 543
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
