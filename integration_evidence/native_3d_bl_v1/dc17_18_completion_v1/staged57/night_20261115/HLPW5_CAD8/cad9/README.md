@@ -43,3 +43,9 @@ La ricerca parte dagli spigoli residui della fase multi-apice. Se le facce oltre
 | 306766 | 14 → 0 | 0,549247 → 0,045501 | 351 → 369 | 27,31° |
 
 Il percorso diretto e quello selettivo concordano sulle tre superfici misurate e sul secondo passaggio senza modifiche. Sulla 306766 il primo esegue tre operazioni e termina con 371 celle, il secondo ne esegue una e termina con 369. Ogni controllo include la positività, `Mesh::Check`, le facce fisse e gli spigoli protetti. Nessun angolo oltre 90° rimasto nei tre ritagli. La libreria MPI segnala un dispositivo OpenFabrics non inizializzato sul nodo della prova a un rank. Contatto fra rank, verifica globale di Hausdorff, BL e flusso restano da valutare su questa versione.
+
+## Verifiche di ammissione e rifiuto
+
+[Driver Catch2](unit.py), [esito iniziale](test2/run.log), [esito finale](test3/run.log), [hash](test3/unit.sha256). Compilazione a un processo in una nuova cartella sorella di `joint1` con `python3 -B unit.py`. Riutilizzato l'oggetto della patch del replay. La prima ricerca nella banca dati di compilazione trovava due target con lo stesso sorgente principale, selezionato esplicitamente `UnitTests/test_driver.p/`.
+
+Sul cilindro chiuso senza apice interno una diagonale rimossa dalla parete può ancora appartenere a un tetraedro dietro la parete. Due delle 98 asserzioni iniziali confondevano questi due insiemi di spigoli. Sostituito il controllo con l'uguaglianza dell'insieme esatto dei triangoli fisici orientati della parete. Le facce posteriori restano identiche. Il test copre anche il taglio della stella, i vincoli sulla diagonale vecchia e nuova, il rollback geometrico, il caso già conforme e il foro nel dominio. Superate 105 asserzioni su 105 e le 740 asserzioni dei 13 casi CAD precedenti. Il solver è rimasto fermo a `824314e503` per tutta la verifica.

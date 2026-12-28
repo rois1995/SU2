@@ -1,0 +1,71 @@
+--------------------------------------------------------------------------
+WARNING: There was an error initializing an OpenFabrics device.
+
+  Local host:   nodevg-a-1
+  Local device: mlx5_0
+--------------------------------------------------------------------------
+Filters: [CAD-9]
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=1 cands=1 attempted=1 accepted=1 max_in=3 max_out=4 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=0.00112499 ref_NoExistingReconn=1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test_driver is a Catch v2.13.9 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+CAD wall disk preserves fixed caps when no interior apex can span the cavity
+-------------------------------------------------------------------------------
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/test2/CNativeCADPatch3D_tests.cpp:879
+...............................................................................
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/test2/CNativeCADPatch3D_tests.cpp:925: FAILED:
+  CHECK( HasEdge(mesh, 1, 2) == !expect_change )
+with expansion:
+  true == false
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/test2/CNativeCADPatch3D_tests.cpp:925: FAILED:
+  CHECK( HasEdge(mesh, 1, 2) == !expect_change )
+with expansion:
+  true == false
+
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=5 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=1.616e-06
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=5 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=8.83e-07
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=1 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=4.3169e-05 ref_NoExistingReconn=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=1 occt_projs=73 t_total=1.8432e-05
+NATIVE3D_CAD_DISK cells=3 refusal=16
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=1 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=0.000210291 ref_NoExistingReconn=1
+NATIVE3D_CAD_DISK cells=3 refusal=16
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=1 occt_projs=73 t_total=0.000181063
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+assertions: 98 | 96 passed | 2 failed
+
+Traceback (most recent call last):
+  File "unit.py", line 32, in <module>
+    sp.run([test,filters],check=True,timeout=120)
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/test2/test_driver', '[CAD-9]']' returned non-zero exit status 2.
+Command exited with non-zero status 1
+	Command being timed: "nice -n19 timeout -k 10 410 python3 -B unit.py"
+	User time (seconds): 19.29
+	System time (seconds): 1.91
+	Percent of CPU this job got: 79%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:26.61
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 618768
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 407
+	Minor (reclaiming a frame) page faults: 687894
+	Voluntary context switches: 74300
+	Involuntary context switches: 745
+	Swaps: 0
+	File system inputs: 738387
+	File system outputs: 27711
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

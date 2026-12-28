@@ -1,0 +1,100 @@
+--------------------------------------------------------------------------
+WARNING: There was an error initializing an OpenFabrics device.
+
+  Local host:   nodevg-a-1
+  Local device: mlx5_0
+--------------------------------------------------------------------------
+Filters: [CAD-9]
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=1 cands=1 attempted=1 accepted=1 max_in=3 max_out=4 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=0.00135055 ref_NoExistingReconn=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=5 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=1.387e-06
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=5 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=8.18e-07
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=1 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=4.2609e-05 ref_NoExistingReconn=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=1 occt_projs=73 t_total=1.7774e-05
+NATIVE3D_CAD_DISK cells=3 refusal=16
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=1 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=104 t_total=0.000214161 ref_NoExistingReconn=1
+NATIVE3D_CAD_DISK cells=3 refusal=16
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=1 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=1 occt_projs=73 t_total=0.000182122
+===============================================================================
+All tests passed (105 assertions in 1 test case)
+
+--------------------------------------------------------------------------
+WARNING: There was an error initializing an OpenFabrics device.
+
+  Local host:   nodevg-a-1
+  Local device: mlx5_0
+--------------------------------------------------------------------------
+Filters: [CAD-5],[CAD-6],[CAD-7D]
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=14 splits=21 max_in=8 max_out=50 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=3444 t_total=0.00364412 t_groups=8.882e-06 t_stars=0.000215649 t_uv=1.5262e-05 t_flips=0.000860717 t_splits=0.00131837 t_verify=0.00177846 t_publish=3.6471e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=4 disks=0 cands=8 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=431 t_total=0.000319923 ref_NoGainFlip=3 ref_SurfOrientFail=1
+NATIVE3D_CAD_REEVAL rank=0 verts=31 faces_visited=116 splits=0 seconds=0.000139803
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=14 splits=29 max_in=8 max_out=66 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=4959 t_total=0.00348776 t_groups=1.252e-06 t_stars=2.2939e-05 t_uv=8.058e-06 t_flips=0.00112015 t_splits=0.0019117 t_verify=0.00124625 t_publish=3.9049e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=4 disks=0 cands=8 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=442 t_total=0.00036263 ref_NoGainFlip=3 ref_SurfOrientFail=1
+NATIVE3D_CAD_REEVAL rank=0 verts=39 faces_visited=148 splits=0 seconds=0.000181076
+NATIVE3D_CAD_PATCH rank=0 cands_in=160 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=4 accepted=3 flips=74 splits=35 max_in=64 max_out=98 memo_skips=0 no_free_skips=0 uv_hits=235 uv_misses=2 occt_projs=44243 t_total=0.0300051 t_groups=1.2248e-05 t_stars=0.00148366 t_uv=0.000217895 t_flips=0.0138758 t_splits=0.0122149 t_verify=0.0105172 t_publish=0.000272073 t_nochange=0 ref_9=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=9 disks=0 cands=55 attempted=50 accepted=46 max_in=2 max_out=2 excl_border=0 excl_unres=0 excl_feature=24 excl_diag_exists=0 memo_skips=3 occt_projs=2904 t_total=0.00737324 ref_NoGainFlip=4
+NATIVE3D_CAD_REEVAL rank=0 verts=140 faces_visited=556 splits=0 seconds=0.000413906
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=14 splits=21 max_in=8 max_out=50 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=3444 t_total=0.00243013 t_groups=1.486e-06 t_stars=2.2059e-05 t_uv=7.888e-06 t_flips=0.00078502 t_splits=0.00119946 t_verify=0.000963378 t_publish=3.1542e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=4 disks=0 cands=8 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=431 t_total=0.000296312 ref_NoGainFlip=3 ref_SurfOrientFail=1
+NATIVE3D_CAD_REEVAL rank=0 verts=31 faces_visited=116 splits=0 seconds=0.000134139
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=1.622e-06 t_groups=1.296e-06 t_stars=0 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0 ref_AmbiguousSign=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=10 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=120 t_total=6.2818e-05 ref_AmbiguousSign=10
+NATIVE3D_CAD_PATCH rank=0 cands_in=18 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=3 splits=12 max_in=18 max_out=42 memo_skips=0 no_free_skips=0 uv_hits=16 uv_misses=0 occt_projs=2756 t_total=0.00220079 t_groups=1.814e-06 t_stars=4.9337e-05 t_uv=1.5774e-05 t_flips=0.000610837 t_splits=0.000780403 t_verify=0.00105837 t_publish=3.6451e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=6 disks=0 cands=6 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=6 excl_diag_exists=0 memo_skips=0 occt_projs=303 t_total=0.000198236
+NATIVE3D_CAD_REEVAL rank=0 verts=29 faces_visited=108 splits=0 seconds=0.00014776
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=2 splits=2 max_in=8 max_out=12 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=259 t_total=0.000537446 t_groups=1.081e-06 t_stars=2.2631e-05 t_uv=8.039e-06 t_flips=3.5889e-05 t_splits=5.0208e-05 t_verify=0.000362359 t_publish=1.3354e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=8 disks=0 cands=8 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=182 t_total=9.3245e-05 ref_NoGainFlip=4
+NATIVE3D_CAD_REEVAL rank=0 verts=12 faces_visited=40 splits=0 seconds=4.3716e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=3444 t_total=0.00248872 t_groups=1.493e-06 t_stars=2.4161e-05 t_uv=8.64e-06 t_flips=0.000819629 t_splits=0.00129596 t_verify=0.000959261 t_publish=2.754e-06 t_nochange=0 ref_16=1
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=10 attempted=6 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=126 t_total=8.5175e-05 ref_NoGainFlip=6
+NATIVE3D_CAD_PATCH rank=0 cands_in=18 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=7 splits=8 max_in=18 max_out=34 memo_skips=0 no_free_skips=0 uv_hits=16 uv_misses=0 occt_projs=2094 t_total=0.00176558 t_groups=1.86e-06 t_stars=4.5666e-05 t_uv=1.4647e-05 t_flips=0.00051015 t_splits=0.000577031 t_verify=0.000877305 t_publish=2.9051e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=6 disks=0 cands=6 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=6 excl_diag_exists=0 memo_skips=0 occt_projs=291 t_total=0.000178748
+NATIVE3D_CAD_REEVAL rank=0 verts=25 faces_visited=92 splits=0 seconds=7.9151e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=18 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=7 splits=8 max_in=18 max_out=34 memo_skips=0 no_free_skips=0 uv_hits=16 uv_misses=0 occt_projs=2094 t_total=0.00180678 t_groups=1.829e-06 t_stars=4.9114e-05 t_uv=1.5277e-05 t_flips=0.000520127 t_splits=0.00059045 t_verify=0.000892074 t_publish=2.874e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=6 disks=0 cands=6 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=6 excl_diag_exists=0 memo_skips=0 occt_projs=291 t_total=0.000181034
+NATIVE3D_CAD_REEVAL rank=0 verts=25 faces_visited=92 splits=0 seconds=7.8789e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=1 flips=14 splits=21 max_in=8 max_out=50 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=3444 t_total=0.00235161 t_groups=1.056e-06 t_stars=2.1245e-05 t_uv=7.797e-06 t_flips=0.000768348 t_splits=0.00119411 t_verify=0.000913277 t_publish=3.0872e-05 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=4 disks=0 cands=8 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=431 t_total=0.000285396 ref_NoGainFlip=3 ref_SurfOrientFail=1
+NATIVE3D_CAD_REEVAL rank=0 verts=31 faces_visited=116 splits=0 seconds=0.000134938
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=1 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=9 uv_misses=0 occt_projs=16 t_total=8.5821e-05 t_groups=1.147e-06 t_stars=3.736e-05 t_uv=8.216e-06 t_flips=1.0911e-05 t_splits=4.992e-06 t_verify=0 t_publish=0 t_nochange=4.1588e-05 ref_7=1
+NATIVE3D_CAD_PATCH rank=0 cands_in=160 groups=1 excl_surf=0 excl_border=0 excl_unres=0 attempted=2 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=2 no_free_skips=0 uv_hits=129 uv_misses=0 occt_projs=34011 t_total=0.0190239 t_groups=1.2151e-05 t_stars=0.00110295 t_uv=0.000105644 t_flips=0.00933583 t_splits=0.010488 t_verify=0.00597921 t_publish=5.623e-06 t_nochange=0 ref_16=2
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=18 disks=0 cands=164 attempted=156 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=8 excl_diag_exists=0 memo_skips=0 occt_projs=3493 t_total=0.00117382 ref_NoGainFlip=156
+NATIVE3D_CAD_PATCH rank=0 cands_in=8 groups=0 excl_surf=0 excl_border=8 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=3.78e-07 t_groups=2.09e-07 t_stars=0 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=16 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=1.3895e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=2 groups=2 excl_surf=0 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=4.934e-06 t_groups=9.79e-07 t_stars=2.944e-06 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=5 attempted=1 accepted=1 max_in=3 max_out=4 excl_border=0 excl_unres=0 excl_feature=8 excl_diag_exists=0 memo_skips=0 occt_projs=95 t_total=0.000214184
+NATIVE3D_CAD_REEVAL rank=0 verts=6 faces_visited=12 splits=0 seconds=1.4775e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=2 groups=2 excl_surf=0 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=4.403e-06 t_groups=8.32e-07 t_stars=2.719e-06 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=5 attempted=1 accepted=1 max_in=3 max_out=4 excl_border=0 excl_unres=0 excl_feature=8 excl_diag_exists=0 memo_skips=0 occt_projs=95 t_total=0.000202725
+NATIVE3D_CAD_REEVAL rank=0 verts=6 faces_visited=12 splits=0 seconds=1.4557e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=2 groups=0 excl_surf=0 excl_border=2 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=2.6e-07 t_groups=1.4e-07 t_stars=0 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=0 disks=0 cands=0 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=5 excl_unres=0 excl_feature=0 excl_diag_exists=0 memo_skips=0 occt_projs=0 t_total=1.596e-06
+NATIVE3D_CAD_PATCH rank=0 cands_in=2 groups=2 excl_surf=0 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=7.598e-06 t_groups=1.009e-06 t_stars=5.561e-06 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=2 disks=0 cands=4 attempted=0 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=5 excl_diag_exists=0 memo_skips=0 occt_projs=30 t_total=2.1212e-05
+NATIVE3D_CAD_PATCH rank=0 cands_in=2 groups=2 excl_surf=0 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=4.237e-06 t_groups=7.91e-07 t_stars=2.662e-06 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=0 disk_attempts=1 disks=0 cands=5 attempted=1 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=4 excl_diag_exists=0 memo_skips=0 occt_projs=90 t_total=0.000199286 ref_16=1
+===============================================================================
+All tests passed (740 assertions in 13 test cases)
+
+	Command being timed: "nice -n19 timeout -k 10 410 python3 -B unit.py"
+	User time (seconds): 19.75
+	System time (seconds): 2.18
+	Percent of CPU this job got: 81%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:26.76
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 618756
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 784
+	Minor (reclaiming a frame) page faults: 877414
+	Voluntary context switches: 77447
+	Involuntary context switches: 1388
+	Swaps: 0
+	File system inputs: 821776
+	File system outputs: 27742
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

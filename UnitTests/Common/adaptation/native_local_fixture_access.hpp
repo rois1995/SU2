@@ -17,6 +17,10 @@
 
 namespace SU2NativeLocal3D {
 struct SurfaceFixtureAccess {
+  static size_t CADPatchWork(Mesh& mesh, SurfaceGeometry& geometry, IdSequence& ids, size_t limit, PassStats& stats) {
+    return mesh.CADPatchWork(geometry, ids, limit, stats, nullptr);
+  }
+
   static const auto& Frozen(const Mesh& mesh) { return mesh.frozen_; }
   static uint32_t SweepStamp(const Mesh& mesh) { return mesh.sweep_; }
 

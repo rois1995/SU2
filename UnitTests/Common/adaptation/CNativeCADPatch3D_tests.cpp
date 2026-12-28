@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 #include "catch.hpp"
+#include "native_local_fixture_access.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalCore3D.hpp"
 #include "../../../Common/include/adaptation/CNativeLocalSurface3D.hpp"
 #include "../../../Common/include/adaptation/CNativeCavity3D.hpp"
@@ -666,7 +667,7 @@ namespace {
 //   Back-cap physical facets (facet=999, fid=-1) close the non-CAD boundary so the mesh is manifold (allow_border=false)
 //   unless `open_border` is true (to simulate an MPI partition boundary on the star).
 Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border = false,
-                          bool add_existing_diag = false) {
+                          bool add_existing_diag = false, bool wrap = true) {
   const double R = geom.radius;
   auto cyl = [&](double th, double z) -> Point { return {R * std::cos(th), R * std::sin(th), z}; };
   std::map<Id, Point> pts = {
@@ -707,7 +708,10 @@ Owned BuildMultiApexStar3(AnalyticalCylinderCADGeometry& geom, bool open_border 
   };
   const auto cad_f0 = fkey(1, 2, 3);
   const auto cad_f1 = fkey(1, 2, 4);
-  if (!open_border) {
+  if (!wrap) {
+    for (Id id : {Id(5), Id(6)})
+      geom.points.emplace(id, BoundaryPoint{{id, pts[id]}, {Id(999), SU2NativeGeometry::kCADBindingVersion, 2, 0, 0}});
+  } else if (!open_border) {
     pts[8] = {1.0, 0.0, 0.0};
     std::map<std::array<Id, 3>, int> sfcnt;
     std::map<std::array<Id, 3>, std::pair<std::array<Id, 3>, Id>> sfv;
@@ -869,5 +873,63 @@ TEST_CASE("CAD-7D.2: B4.1 respects MPI border, existing diagonal, conforming reg
     mesh.RunPass(ids, 10000, stats, opts, &geom);
     mesh.Check();
     CHECK(HasEdge(mesh, 1, 2));
+  }
+}
+
+TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the cavity", "[CAD-9]") {
+  AnalyticalCylinderCADGeometry geom;
+  // The old diagonal misses the cylinder by 1.224, the two rim chords by 0.311.
+  geom.tol = 0.4;
+  bool cut = false, expect_change = false;
+  SECTION("reconnect the complete disk") { expect_change = true; }
+  SECTION("refuse a cut star") { cut = true; }
+  SECTION("protect the old feature") { geom.feature_edges.insert({1, 2}); }
+  SECTION("protect the proposed diagonal") { geom.feature_edges.insert({3, 4}); }
+  SECTION("roll back a rejected surface transaction") { geom.force_reject_entity = true; }
+  SECTION("skip the conforming star") { geom.tol = 2.; }
+  SECTION("respect the trim on the new diagonal") {
+    geom.has_trim_hole = true;
+    geom.hole_r = 0.1;
+  }
+  const Owned source = BuildMultiApexStar3(geom, cut, false, false);
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.min_euclidean_tet_ratio = 0.004;
+  Mesh mesh(source, cut, opts);
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  const auto skin = [&](Id facet) {
+    std::set<std::array<Id, 3>> faces;
+    for (Slot c = 0; c < mesh.Cells().size(); ++c) {
+      const auto& cell = mesh.Cells()[c];
+      if (!cell.live) continue;
+      for (unsigned f = 0; f < 4; ++f) {
+        if (cell.neighbors[f] != Physical) continue;
+        if (mesh.Bindings(c)[f].facet != facet) continue;
+        const auto v = OrientedFace(cell.vertices, f);
+        std::array<Id, 3> face{mesh.Points()[v[0]].node.id, mesh.Points()[v[1]].node.id, mesh.Points()[v[2]].node.id};
+        std::rotate(face.begin(), std::min_element(face.begin(), face.end()), face.end());
+        faces.insert(face);
+      }
+    }
+    return faces;
+  };
+  const auto before = skin(999);
+  const auto original = skin(100);
+  REQUIRE(original.size() == 2);
+  // A former surface diagonal can be a valid interior chord behind the new wall.
+  const std::set<std::array<Id, 3>> alternate{{1, 4, 3}, {2, 3, 4}};
+  const auto n = mesh.Points().size();
+  REQUIRE(HasEdge(mesh, 1, 2));
+  REQUIRE_FALSE(HasEdge(mesh, 3, 4));
+  for (int pass = 0; pass < 2; ++pass) {
+    const auto accepted = SurfaceFixtureAccess::CADPatchWork(mesh, geom, ids, 128, stats);
+    mesh.Check();
+    CHECK(accepted == size_t(expect_change && pass == 0));
+    CHECK(skin(100) == (expect_change ? alternate : original));
+    CHECK(skin(999) == before);
+    CHECK(HasEdge(mesh, 3, 4) == expect_change);
+    CHECK(mesh.Points().size() == n);
+    CHECK_FALSE(geom.in_trial);
   }
 }
