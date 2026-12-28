@@ -833,6 +833,107 @@ double PlaneSignedDist(Point p, Point plane_p, Point plane_n) {
   return (p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y + (p.z - plane_p.z) * plane_n.z;
 }
 
+// A reference wall edge can straddle a smooth chart seam on an affine boundary.
+// Clip both B-Rep segments to the immutable endpoints, independently of live point numbering.
+struct AffineContour {
+  Id key{}, plane{};
+  std::array<Id, 2> endpoints;
+  std::array<SU2NativeCAD::CADCurveChainSegment, 2> segments;
+
+  std::optional<double> Position(const SurfaceBinding& b) const {
+    if (!IsCADBinding(b) || b.dimension != 1) return std::nullopt;
+    for (unsigned i = 0; i < 2; ++i) {
+      const auto& s = segments[i];
+      if (b.feature == Id(s.edge_id) && b.u >= s.t_lo && b.u <= s.t_hi)
+        return i + (s.dir > 0 ? b.u - s.t_lo : s.t_hi - b.u) / (s.t_hi - s.t_lo);
+    }
+    return std::nullopt;
+  }
+};
+
+std::optional<AffineContour> JoinedContour(const MappedFacetReference& geometry,
+                                           const SU2NativeCAD::CADReferenceAttachment& cad,
+                                           Id wall, int cf, double tolerance) {
+  const auto& ref = geometry.Reference();
+  const auto& assoc = cad.ref_vertex_associations;
+  if (assoc.empty() || ref.Affine().empty() || cf < 0 || !(tolerance > 0)) return std::nullopt;
+  const auto& model = *cad.model;
+  const auto& v = ref.Get(wall).v;
+  std::array<const SU2NativeCAD::CADEntityAssociation*, 3> supports{};
+  for (unsigned k = 0; k < 3; ++k) {
+    const auto it = assoc.find(v[k].id);
+    if (it != assoc.end() && it->second.dim == 1 && it->second.Valid() && it->second.in_trim)
+      supports[k] = &it->second;
+  }
+  std::optional<AffineContour> found;
+  for (unsigned k = 0; k < 3; ++k) {
+    unsigned i = k, j = (k + 1) % 3;
+    if (!supports[i] || !supports[j] || supports[i]->entity_id == supports[j]->entity_id) continue;
+    if (supports[i]->entity_id > supports[j]->entity_id) std::swap(i, j);
+    const int a = supports[i]->entity_id, b = supports[j]->entity_id;
+    if (model.EdgeIsSmoothSeam(a) || model.EdgeIsSmoothSeam(b)) continue;
+
+    const auto [af, ag] = model.EdgeFaces(a);
+    const auto [bf, bg] = model.EdgeFaces(b);
+    const int cap = (af == bf || af == bg) ? af : (ag == bf || ag == bg) ? ag : -1;
+    const int fa = af == cap ? ag : af, fb = bf == cap ? bg : bf;
+    if (cap < 0 || fa < 0 || fb < 0 || fa == fb || (cf != fa && cf != fb)) continue;
+    const auto [a0, a1] = model.EdgeVertices(a);
+    const auto [b0, b1] = model.EdgeVertices(b);
+    const int vertex = (a0 == b0 || a0 == b1) ? a0 : (a1 == b0 || a1 == b1) ? a1 : -1;
+    if (vertex < 0 || a0 == a1 || b0 == b1) continue;
+    const auto incident = model.VertexIncidentEdges(vertex);
+    if (incident.size() != 3) continue;
+    bool smooth = false;
+    for (int id : incident) {
+      if (id == a || id == b || !model.EdgeIsSmoothSeam(id)) continue;
+      const auto [p, q] = model.EdgeFaces(id);
+      smooth = (p == fa && q == fb) || (p == fb && q == fa);
+    }
+    if (!smooth) continue;
+
+    const auto edge = geometry.EdgePoint({std::min(v[i].id, v[j].id), std::max(v[i].id, v[j].id)}, .5);
+    std::optional<Id> plane;
+    geometry.ForFacets(edge, [&](Id side) {
+      if (ref.Affine().count(side)) plane = side;
+    });
+    if (!plane || edge.feature > UINT64_MAX - model.NumEdges()) continue;
+    const auto& authority = ref.Affine().at(*plane);
+    const AffineChart chart(authority);
+    const auto close = [](Point p, Point q, double limit) {
+      return std::hypot(p.x - q.x, p.y - q.y, p.z - q.z) <= limit;
+    };
+    Point junction{};
+    if (!model.EvaluateVertex(vertex, junction)) continue;
+    const double join_tol = std::min(tolerance, std::max(1e-4, .1 * tolerance));
+    const auto segment = [&](unsigned n, bool first, SU2NativeCAD::CADCurveChainSegment& s, Point& tangent) {
+      const auto& ep = *supports[n];
+      const auto [lo, hi] = model.EdgeParamBounds(ep.entity_id);
+      Point start{}, end{}, at{}, mid{}, tmp{};
+      if (!(lo <= ep.u && ep.u <= hi) || !model.EvaluateEdge(ep.entity_id, lo, start, tmp) ||
+          !model.EvaluateEdge(ep.entity_id, hi, end, tmp)) return false;
+      const bool at_lo = close(start, junction, join_tol);
+      if (at_lo == close(end, junction, join_tol)) return false;
+      const double joint = at_lo ? lo : hi;
+      if (!(std::abs(joint - ep.u) > 1e-12) || !model.EvaluateEdge(ep.entity_id, joint, at, tangent) ||
+          !model.EvaluateEdge(ep.entity_id, ep.u, start, tmp) || !close(start, v[n].p, tolerance) ||
+          !model.EvaluateEdge(ep.entity_id, .5 * (joint + ep.u), mid, tmp)) return false;
+      for (Point p : {start, mid, at})
+        if (!(chart.ErrorBound(p) <= authority.maximum_error)) return false;
+      s = {ep.entity_id, first != at_lo ? 1 : -1, std::min(ep.u, joint), std::max(ep.u, joint)};
+      return true;
+    };
+    AffineContour contour{Id(model.NumEdges()) + edge.feature, *plane, {v[i].id, v[j].id}, {}};
+    Point t0{}, t1{};
+    if (!segment(i, true, contour.segments[0], t0) || !segment(j, false, contour.segments[1], t1)) continue;
+    const double dot = t0.x * t1.x + t0.y * t1.y + t0.z * t1.z;
+    if (!(contour.segments[0].dir * contour.segments[1].dir * dot > 0.9659258262890683)) continue;
+    if (found) return std::nullopt;
+    found = contour;
+  }
+  return found;
+}
+
 // CAD-7C.4: Strict validation of a persistent CAD binding as a feature-trace endpoint.
 // Distinguishes truly affine facets from missing CAD associations and requires exact B-Rep incidence.
 bool CADFeatureEndpointValid(const std::shared_ptr<const SU2NativeGeometry::MappedFacetReference>& geometry,
@@ -857,7 +958,11 @@ bool CADFeatureEndpointValid(const std::shared_ptr<const SU2NativeGeometry::Mapp
   const auto& model = *cad_att->model;
   if (bp.binding.dimension == 1) {
     const auto [ef0, ef1] = model.EdgeFaces(int(bp.binding.feature));
-    return ef0 == cf || ef1 == cf;
+    if (ef0 == cf || ef1 == cf) return true;
+    const auto joined = JoinedContour(*geometry, *cad_att, piece_facet, cf, geom_tol);
+    if (!joined || !joined->Position(bp.binding)) return false;
+    const auto& plane = geometry->Reference().Affine().at(joined->plane);
+    return AffineChart(plane).ErrorBound(bp.node.p) <= plane.maximum_error;
   }
   const auto vfaces = model.VertexIncidentFaces(int(bp.binding.feature));
   return std::find(vfaces.begin(), vfaces.end(), cf) != vfaces.end();
@@ -1727,6 +1832,41 @@ std::optional<SU2NativeGeometry::SeamInterval> BoundaryParameterState::ResolveCA
 
   const bool c0 = SU2NativeGeometry::IsCADBinding(bp0.binding);
   const bool c1 = SU2NativeGeometry::IsCADBinding(bp1.binding);
+
+  if (has_affine && !cad_attachment->ref_vertex_associations.empty()) {
+    const Id wall = aff0 ? facet1 : facet0;
+    const auto joined = JoinedContour(*geometry, *cad_attachment, wall, aff0 ? cf1 : cf0, geometry_tolerance);
+    if (joined) {
+      const auto& planes = geometry->Reference().Affine();
+      const auto& plane = planes.at(joined->plane);
+      const auto& target = planes.at(aff0 ? facet0 : facet1);
+      if (plane.identity != target.identity || plane.version != target.version) return std::nullopt;
+      const auto position = [&](const BoundaryPoint& bp) -> std::optional<double> {
+        if (SU2NativeGeometry::IsCADBinding(bp.binding)) return joined->Position(bp.binding);
+        if (SU2NativeGeometry::IsDirectSurfaceBinding(bp.binding)) return std::nullopt;
+        if (bp.binding.dimension == 0) {
+          if (bp.binding.feature == joined->endpoints[0]) return 0.;
+          if (bp.binding.feature == joined->endpoints[1]) return 2.;
+          return std::nullopt;
+        }
+        double best = std::numeric_limits<double>::infinity();
+        std::optional<double> result;
+        for (const auto& seg : joined->segments) {
+          Point q{};
+          double t = 0, distance = 0;
+          if (!model.ProjectOnSpecificEdgeParam(bp.node.p, seg.edge_id, q, t, distance) ||
+              !(distance <= local_tol && distance < best && t >= seg.t_lo && t <= seg.t_hi)) continue;
+          best = distance;
+          result = joined->Position({Id(seg.edge_id), SU2NativeGeometry::kCADBindingVersion, 1, t, 0.});
+        }
+        return result;
+      };
+      const auto a = position(bp0), b = position(bp1);
+      if (!a || !b || !(std::abs(*a - *b) > 1e-12)) return std::nullopt;
+      if (out_chain) out_chain->assign(joined->segments.begin(), joined->segments.end());
+      return SU2NativeGeometry::SeamInterval{joined->key, *a, *b, true};
+    }
+  }
 
   // CAD-7C / CAD-8B: Multi-segment B-Rep curve chain support for (cf, affine plane P) or (cf0, cf1),
   // using the immutable per-CADModel3D memoized topology cache (strictly mesh-independent).

@@ -2382,6 +2382,122 @@ TEST_CASE("An exterior STEP normal cannot approve a curve triangle", "[NativeCAD
   FAIL("The fixture must exercise both sides of a smooth trimmed seam");
 }
 
+namespace {
+auto MakeSymmetryBox(Point a, Point b, AtlasBudget& budget) {
+  // The box edge (0,1) lies on the chord of the selected symmetry curve.
+  BackendFixture box(false, false);
+  const double dx = b.x - a.x, dz = b.z - a.z;
+  const AffineAuthority plane{42, 1, 3, {}, {0, -1, 0}, 1e-12};
+  std::map<Id, AffineAuthority> planes;
+  std::map<Id, double> errors;
+  for (auto& f : box.facets) {
+    for (auto& v : f.v) {
+      const auto p = v.p;
+      v.p = {a.x + dx * p.x - dz * p.z, p.y, a.z + dz * p.x + dx * p.z};
+    }
+    if (f.id == 8 || f.id == 9) {
+      f.marker = 1;
+      planes.emplace(f.id, plane);
+    }
+    errors.emplace(f.id, 1e-12);
+  }
+  auto ref = std::make_shared<PlanarReference>(box.facets, SIZE_MAX, std::map<Id, AnalyticSurface>{}, planes);
+  auto geom = std::make_shared<MappedFacetReference>(ref, errors, 57, SIZE_MAX, false);
+  MobilityPolicy policy;
+  std::string reason;
+  REQUIRE(geom->BuildMobilityPolicy(60, {{0, 2}, {1, 6}}, policy, budget, reason));
+  Patch support;
+  for (const auto& f : box.facets) {
+    support.surface.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
+    for (auto n : f.v) support.parameters.emplace(n.id, BoundaryPoint{n, geom->Vertex(n.id)});
+  }
+  BoundaryParameterState initial(geom, support.parameters, support.surface, 1, SIZE_MAX, 0, {}, policy, &budget);
+  auto entity = initial.WithEntityGeometry(.005, budget);
+  return std::make_tuple(std::move(box), ref, geom, policy, support, entity);
+}
+}  // namespace
+
+TEST_CASE("A wall seam spanning two smooth STEP charts keeps its bounded interval after restart",
+          "[.][CAD9Contour]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+  REQUIRE((step && *step));
+  auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+  cad->model = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(cad->model);
+  const Point a{189.3603819704915, 0, 282.8930841553018}, b{199.7515377002665, 0, 287.7347917973561};
+  auto budget = BackendBudget();
+  auto [box, ref, geom, policy, support, entity] = MakeSymmetryBox(a, b, budget);
+  for (int i = 0; i < 2; ++i) {
+    auto& p = cad->ref_vertex_associations[i];
+    p.dim = 1;
+    p.entity_id = 51 + i;
+    Point target{};
+    p.in_trim = cad->model->ProjectOnSpecificEdgeParam(i ? b : a, p.entity_id, target, p.u, p.distance);
+    REQUIRE(p.in_trim);
+    REQUIRE(p.distance <= .005);
+  }
+  cad->facet_to_cad_face.emplace(1, 10);
+  auto state = entity->WithCADAttachment(cad);
+  const auto left = support.parameters.at(0), right = support.parameters.at(1);
+  const auto span = state->ResolveCADCurveInterval(left, right, 1, 8);
+  REQUIRE(span);
+  CHECK(span->first == 0.);
+  CHECK(span->last == 2.);
+  const auto reverse = state->ResolveCADCurveInterval(right, left, 8, 1);
+  REQUIRE(reverse);
+  CHECK(reverse->edge == span->edge);
+  CHECK(reverse->first == span->last);
+  CHECK(reverse->last == span->first);
+  SU2NativeLocal3D::StateSurfaceGeometry local(PlanarReference::WithParameters(ref, state), budget);
+  auto place = local.Place({left.node, right.node}, {support.surface.at(1), support.surface.at(8)}, 8);
+  REQUIRE(place.Accepted());
+  REQUIRE(IsCADBinding(place.point.binding));
+  REQUIRE(place.point.binding.dimension == 1);
+  CHECK(place.point.binding.feature == 51);
+  CHECK(place.point.node.p.y == 0.);
+  const auto middle = place.point;
+  local.Accept(std::move(place));
+  auto coverage = state->Coverage();
+  REQUIRE(coverage.traces.erase({0, 1}) == 1);
+  for (const Edge child : {Edge{0, 8}, Edge{1, 8}}) {
+    REQUIRE(local.FindTrace(child));
+    coverage.traces.emplace(child, *local.FindTrace(child));
+  }
+  support.parameters.emplace(8, middle);
+  support.surface[1] = {{0, 3, 8}, 1};
+  support.surface.push_back({{8, 3, 1}, 1});
+  support.surface[8] = {{0, 8, 5}, 8};
+  support.surface.push_back({{8, 1, 5}, 8});
+  auto split = std::make_shared<BoundaryParameterState>(
+      geom, support.parameters, support.surface, 2, SIZE_MAX, 0, coverage, policy, &budget, .005, nullptr, cad);
+  const auto bytes = EncodeReference({PlanarReference::WithParameters(ref, split), box.facets, {"wall", "sym"}, 0});
+  auto decoded = DecodeReference(bytes);
+  auto restored = decoded.original->Parameters()->WithCADAttachment(cad);
+  const auto lo = restored->ResolveCADCurveInterval(left, *restored->Find(8), 1, 8);
+  const auto hi = restored->ResolveCADCurveInterval(*restored->Find(8), right, 1, 8);
+  REQUIRE(lo);
+  REQUIRE(hi);
+  CHECK(lo->edge == span->edge);
+  CHECK(hi->edge == span->edge);
+  CHECK(lo->first == span->first);
+  CHECK(lo->last == hi->first);
+  CHECK(hi->last == span->last);
+  const Point q{(middle.node.p.x + b.x) / 2., 0, (middle.node.p.z + b.z) / 2.};
+  const auto next = SU2NativeCAD::ProjectCurveSplit(*restored, middle, right, 1, 8, {9, q});
+  REQUIRE(next.point);
+  CHECK(next.point->binding.feature == 52);
+  CHECK(next.point->node.p.y == 0.);
+  auto outside = middle;
+  outside.binding.u = cad->model->EdgeParamBounds(51).first;
+  Point tangent{};
+  REQUIRE(cad->model->EvaluateEdge(51, outside.binding.u, outside.node.p, tangent));
+  CHECK_FALSE(restored->ResolveCADCurveInterval(outside, right, 1, 8));
+  auto wrong = std::make_shared<SU2NativeCAD::CADReferenceAttachment>(*cad);
+  wrong->facet_to_cad_face.at(1) = 7;
+  CHECK_FALSE(entity->WithCADAttachment(wrong)->ResolveCADCurveInterval(left, right, 1, 8));
+  CHECK_THROWS_AS(decoded.original->Parameters()->WithCADAttachment(wrong), std::invalid_argument);
+}
+
 TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segment",
           "[NativeCADBackend3D][CAD8C][CADChainSplit]") {
   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
@@ -2406,36 +2522,11 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
   Point a{}, b{}, tangent{};
   REQUIRE(cad->model->EvaluateEdge(segment.edge_id, segment.t_lo + .75 * span, a, tangent));
   REQUIRE(cad->model->EvaluateEdge(segment.edge_id, segment.t_lo + .25 * span, b, tangent));
-  // The box edge (0,1) lies on the chord of the selected symmetry curve.
-  BackendFixture box(false, false);
-  const double dx = b.x - a.x, dz = b.z - a.z;
-  const AffineAuthority plane{42, 1, 3, {}, {0, -1, 0}, 1e-12};
-  std::map<Id, AffineAuthority> planes;
-  std::map<Id, double> errors;
-  for (auto& f : box.facets) {
-    for (auto& v : f.v) {
-      const auto p = v.p;
-      v.p = {a.x + dx * p.x - dz * p.z, p.y, a.z + dz * p.x + dx * p.z};
-    }
-    if (f.id == 8 || f.id == 9) {
-      f.marker = 1;
-      planes.emplace(f.id, plane);
-    }
-    errors.emplace(f.id, 1e-12);
-  }
-  auto ref = std::make_shared<PlanarReference>(box.facets, SIZE_MAX, std::map<Id, AnalyticSurface>{}, planes);
-  auto geom = std::make_shared<MappedFacetReference>(ref, errors, 57, SIZE_MAX, false);
-  MobilityPolicy policy;
   auto budget = BackendBudget();
+  auto [box, ref, geom, policy, support, entity] = MakeSymmetryBox(a, b, budget);
+  const double dx = b.x - a.x, dz = b.z - a.z;
+  const auto& plane = ref->Affine().at(8);
   std::string reason;
-  REQUIRE(geom->BuildMobilityPolicy(60, {{0, 2}, {1, 6}}, policy, budget, reason));
-  Patch support;
-  for (const auto& f : box.facets) {
-    support.surface.push_back({{f.v[0].id, f.v[1].id, f.v[2].id}, f.id});
-    for (auto n : f.v) support.parameters.emplace(n.id, BoundaryPoint{n, geom->Vertex(n.id)});
-  }
-  BoundaryParameterState initial(geom, support.parameters, support.surface, 1, SIZE_MAX, 0, {}, policy, &budget);
-  auto entity = initial.WithEntityGeometry(.005, budget);
   SECTION("A new CAD seam cannot fall back to the mapped polyline before the incident faces are published") {
     // Historical mapped references can use a single role for both markers.
     MobilityPolicy uniform;

@@ -1,0 +1,57 @@
+[1/5] Linking static target Common/src/libSU2Common.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[2/5] Compiling C++ object UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o
+FAILED: [code=1] UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o 
+c++ -IUnitTests/test_driver.p -IUnitTests -I../src/UnitTests -ISU2_CFD/src -I../src/SU2_CFD/src -ICommon/src -I../src/Common/src -I../src/externals/CLI11 -I../src/externals/eigen -I../src/externals/metis/include -I../src/externals/metis/GKlib -I../src/externals/metis/libmetis -I../src/externals/parmetis/include -I../src/externals/parmetis/libparmetis -I../src/externals/mel -I../src/externals/catch2 -I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include -fdiagnostics-color=always -D_GLIBCXX_ASSERTIONS=1 -D_FILE_OFFSET_BITS=64 -std=c++17 -O3 -march=native -mtune=native -O2 -pipe -fPIC -pthread -isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade -fPIC -Wno-empty-body -Wno-ignored-qualifiers -Wno-unused-parameter -Wno-deprecated-declarations -Wno-error=cast-function-type -Wno-cast-function-type -Wno-error=stringop-truncation -Wno-stringop-truncation -Wno-error=missing-field-initializers -Wno-missing-field-initializers -Wno-error=class-memaccess -Wno-class-memaccess -Wno-overloaded-virtual -Wno-array-bounds -march=native -ffast-math -fno-finite-math-only -DHAVE_MPI -DHAVE_METIS -DHAVE_PARMETIS -DHAVE_OCCT -MD -MQ UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o -MF UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o.d -o UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o -c ../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp: In function 'void C_A_T_C_H_T_E_S_T_143()':
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2598:30: error: 'dx' was not declared in this scope
+ 2598 |     const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
+      |                              ^~
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2598:41: error: 'dz' was not declared in this scope
+ 2598 |     const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
+      |                                         ^~
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2599:34: error: 'plane' was not declared in this scope
+ 2599 |     const Point uv = AffineChart(plane).Coordinates(p);
+      |                                  ^~~~~
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2688:59: error: 'dx' was not declared in this scope
+ 2688 |     const auto added = view->BindNewPoint({8, {a.x + .5 * dx, 0, a.z + .5 * dz}}, {1, 8}, &edge);
+      |                                                           ^~
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2688:77: error: 'dz' was not declared in this scope
+ 2688 |     const auto added = view->BindNewPoint({8, {a.x + .5 * dx, 0, a.z + .5 * dz}}, {1, 8}, &edge);
+      |                                                                             ^~
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2688:96: error: cannot convert '<brace-enclosed initializer list>' to 'SU2Native3D::Node'
+ 2688 |     const auto added = view->BindNewPoint({8, {a.x + .5 * dx, 0, a.z + .5 * dz}}, {1, 8}, &edge);
+      |                                                                                                ^
+In file included from ../src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeCADReference3D.hpp:11,
+                 from ../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:8:
+../src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeBoundary3D.hpp:123:26: note:   initializing argument 1 of 'SU2Native3D::Node SU2Native3D::PlanarReference::BindNewPoint(SU2Native3D::Node, const std::set<long unsigned int>&, const Edge*) const'
+  123 |   Node BindNewPoint(Node point,const std::set<Id>& incident,const Edge* edge=nullptr)const;
+      |                     ~~~~~^~~~~
+[3/5] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundaryParameters3D.cpp.o
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+ninja: build stopped: subcommand failed.
+Command exited with non-zero status 1
+	Command being timed: "nice -n 19 ../src/ninja -j4 SU2_CFD/src/SU2_CFD UnitTests/test_driver.p/test_driver.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeCADPatch3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalCore3DShift_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o Common/src/libSU2AccurateSum.a"
+	User time (seconds): 23.46
+	System time (seconds): 1.67
+	Percent of CPU this job got: 121%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:20.70
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 772608
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 13
+	Minor (reclaiming a frame) page faults: 1017797
+	Voluntary context switches: 30175
+	Involuntary context switches: 81
+	Swaps: 0
+	File system inputs: 66205
+	File system outputs: 3628
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

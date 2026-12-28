@@ -1,0 +1,18 @@
+NATIVE3D_CAD_DISK cells=7 refusal=9
+NATIVE3D_CAD_SHIFT rank=5 active=1 before=38799 after=38799 sent=0 received=0
+NATIVE3D_CAD_SHIFT rank=3 active=1 before=35631 after=35631 sent=0 received=0
+NATIVE3D_CAD_SHIFT rank=2 active=1 before=35758 after=35758 sent=0 received=0
+NATIVE3D_CAD_SHIFT rank=1 active=1 before=37800 after=37806 sent=0 received=6
+NATIVE3D_CAD_SHIFT rank=4 active=1 before=29680 after=29674 sent=6 received=0
+NATIVE3D_CAD_SHIFT rank=0 active=1 before=40061 after=40061 sent=0 received=0
+NATIVE3D_CAD_DISK cells=7 refusal=9
+NATIVE3D_CAD_DISK cells=9 refusal=9
+NATIVE3D_CAD_DISK cells=7 refusal=9
+NATIVE3D_CAD_DISK cells=9 refusal=9
+NATIVE3D_CAD_DISK cells=7 refusal=9
+NATIVE3D_CAD_DISK cells=8 refusal=9
+NATIVE3D_CAD_DISK cells=7 refusal=9
+NATIVE3D_CAD_DISK cells=9 refusal=9
+CAD4A_PREBL_SAVED ok=1 path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/angle1/prebl.bin wall_faces=16122
+CAD3E_HAUSDORFF_CERT verdict=VIOLATED passed=0 m2s_max=0.00048524677305297715 m2s_p99=6.9025200835607663e-05 s2m_sampled_max=0.00019622956449433427 s2m_sample_plus_deflection=0.0011119922854135335 s2m_p99=6.1607477319523772e-05 bidir_max=0.0011119922854135335 ref_deflection=0.00091576272091919921 tol=0.0001 m2s_tris=16122 m2s_fail=18 s2m_samples=2209019 s2m_fail=208 m2s_unproven=16103 s2m_unproven=867199 faces_cov=8/8 occt_exc=0 depth_exh=703634 failed_proj=0 seconds=4.5925927650000062
+Native3D rejected event: CAD Hausdorff certification VIOLATED (m2s_fail=18, s2m_fail=208, m2s_unproven=16103, s2m_unproven=867199, bidir_max=0.001112, faces_cov=8/8).; accepted CFD mesh/solution retained.

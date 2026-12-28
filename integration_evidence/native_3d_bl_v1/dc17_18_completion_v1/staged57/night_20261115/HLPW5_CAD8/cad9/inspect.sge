@@ -1,0 +1,36 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -q aero-ags.q
+#$ -N cad9_bind
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP=$(dirname "$(dirname "$PWD")")
+export PYTHONPATH=$WP
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+set -u -o noclobber
+ref="$WP/authority/HLPW5_TC1_Adapt.su2.native_ref"
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+echo "7af657eb8652b8d15f4fa832b885d4a13197ffd1ecab03f47a07d01d48d2efb0  $ref"|nice -n19 sha256sum --quiet -c -
+sha256sum tip_trace.cpp inspect.inc inspect.sge curve_probe.sh "$STUDY/build/Common/src/"libSU2*.a "$ref" "$step" >inputs.sha256
+sed -e 's/Three queries/Read-only contour queries/' -e '/std::ofstream out("proposals.txt");/,$d' tip_trace.cpp >inspect.cpp
+cat inspect.inc >> inspect.cpp
+sed -n '/^int main(/,$p' tip_trace.cpp >>inspect.cpp
+sed 's/full_cert/inspect/g' curve_probe.sh | nice -n19 timeout 240 bash -s -- inspect >build.log 2>&1
+sha256sum inspect.cpp inspect >program.sha256
+nice -n19 /usr/bin/time -v timeout -k 15 780 ./inspect "$ref" "$step" >projection.log 2>&1
+sha256sum --quiet -c inputs.sha256
+sha256sum --quiet -c program.sha256
+sha256sum projection.log >results.sha256
+date
