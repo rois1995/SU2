@@ -1,0 +1,23 @@
+cycle 1 CFD iterations 500
+sum of rank peaks at logged stage boundaries MiB 13425.265625
+event 1 native seconds 172.68409779299998 native sum of peaks MiB 11085.640625 coverage 0.9972011084539469
+BL disk max layers 39 H9 faces 19531
+base 81416 nodes 457095 cells
+boundary 12915 faces 25826 mapped version 18 feature traces 754
+restart_flow_adap_00001.dat 431169 min density 0.43289300726082985 min internal energy density 90645.36509394192
+event 1 nodes 431169 cells 2479376 min volume 1.5974696721485009e-15 xyz error 0.0
+verified exact xyz and six solution fields on all owned input points
+memory first surface input by rank [4204, 3440, 2828, 4838, 2056, 1800] sum 19166
+memory BL projection / H8 {'proj_alpha': '0.274304', 'proj_alpha_outer': '0.274304', 'proj_p1': '38745', 'proj_fb': '0', 'proj_col': '7127', 'h8_splits': '32722', 'h8_collapses': '17310', 'h8_swaps': '230', 'h8_moves': '1284'}
+memory before BL faces=25826 points=12915 traces=754
+disk first surface input by rank [4204, 3440, 2828, 4838, 2056, 1800] sum 19166
+disk BL projection / H8 {'proj_alpha': '0.274304', 'proj_alpha_outer': '0.274304', 'proj_p1': '38745', 'proj_fb': '0', 'proj_col': '7127', 'h8_splits': '32722', 'h8_collapses': '17310', 'h8_swaps': '230', 'h8_moves': '1284'}
+disk before BL faces=25826 points=12915 traces=754
+adapted_mesh_adap_00001.su2 equal bytes True
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+boundary 12915 faces 25826 mapped version 18 feature traces 754
+boundary 12915 faces 25826 mapped version 18 feature traces 754
+shared boundary xyz 12915 memory only 0 disk only 0
+on shared xyz, different dimension 0 different binding 0
