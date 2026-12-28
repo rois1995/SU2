@@ -1,0 +1,31 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_disk
+#$ -pe mpi 2
+#$ -q aero-ags.q
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -l h_rt=00:20:00
+
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 2
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/mpi_tmp" OMPI_MCA_orte_tmpdir_base="$PWD/mpi_tmp"
+export SU2_NATIVE_CAD2_DIAG=1
+mkdir -p "$TMPDIR"
+date
+uptime
+free -h
+nice -n 19 sha256sum --quiet -c inputs.sha256
+rc=0
+nice -n 19 python3 -u -B mixed_restart.py "$study/build/SU2_CFD/src/SU2_CFD" || rc=$?
+nice -n 19 sha256sum --quiet -c inputs.sha256
+date
+exit "$rc"

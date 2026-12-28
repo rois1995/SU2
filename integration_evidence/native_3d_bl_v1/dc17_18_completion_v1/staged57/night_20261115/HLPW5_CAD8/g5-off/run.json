@@ -1,0 +1,34 @@
+{
+  "argv": [
+    "/usr/bin/time",
+    "-v",
+    "-o",
+    "outer.time.txt",
+    "timeout",
+    "14400",
+    "mpirun",
+    "-x",
+    "SU2_NATIVE_GEOMETRY_WORK_TRACE",
+    "--bind-to",
+    "none",
+    "-n",
+    "6",
+    "--timestamp-output",
+    "--output-filename",
+    "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_26f83_G5_off/rank_output",
+    "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD",
+    "run.cfg"
+  ],
+  "seconds": 2084.6727446657605,
+  "reason": "normal_exit",
+  "rc": 0,
+  "observed_hwm": {
+    "1849551": 2041319424,
+    "1849552": 2097459200,
+    "1849553": 2189860864,
+    "1849554": 2108297216,
+    "1849555": 2073485312,
+    "1849556": 2113044480
+  },
+  "alive": {}
+}

@@ -1,0 +1,25 @@
+Mon Dec 28 10:00:23 CET 2026
+ 10:00:23 up 33 days, 22:31,  0 users,  load average: 70.05, 69.96, 69.85
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        23Gi       716Gi        10Gi        15Gi       717Gi
+Swap:            0B          0B          0B
+staged57/f3b_20261115/check_timer_tree.py: OK
+staged57/measurement_20261114_v2/analyze_B.py: OK
+staged57/measurement_20261114_v2/summarize_samples.py: OK
+staged57/nobl_clean_check_20261114/extract_markers.py: OK
+staged57/trial1/check_complete_events.py: OK
+staged57/trial1/check_connected_events.py: OK
+staged57/trial1/check_timer_tree.py: OK
+staged57/trial1/full_controller.py: OK
+staged57/accepted_reference.json: OK
+TestCases/adaptation/capability/capcheck.py: OK
+g5.sge: OK
+g5.py: OK
+m6.su2: OK
+m6.su2.native_ref: OK
+baseline_euler_seed.dat: OK
+run.cfg: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD: OK
+{'argv': ['/usr/bin/time', '-v', '-o', 'outer.time.txt', 'timeout', '14400', 'mpirun', '-x', 'SU2_NATIVE_GEOMETRY_WORK_TRACE', '--bind-to', 'none', '-n', '6', '--timestamp-output', '--output-filename', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_26f83_G5_off/rank_output', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build/SU2_CFD/src/SU2_CFD', 'run.cfg'], 'seconds': 2084.6727446657605, 'reason': 'normal_exit', 'rc': 0, 'observed_hwm': {'1849551': 2041319424, '1849552': 2097459200, '1849553': 2189860864, '1849554': 2108297216, '1849555': 2073485312, '1849556': 2113044480}, 'alive': {}}
+workflow True identity False
+Mon Dec 28 10:35:19 CET 2026

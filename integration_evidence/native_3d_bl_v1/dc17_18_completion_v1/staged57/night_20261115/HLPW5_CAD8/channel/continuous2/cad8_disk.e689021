@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "mixed_restart.py", line 122, in <module>
+    isolated = check("isolated",[1,2],["disk"])
+  File "mixed_restart.py", line 112, in check
+    run(folder,**changes[folder])
+  File "mixed_restart.py", line 42, in run
+    raise RuntimeError(f"{mode} solver rc={proc.returncode}")
+RuntimeError: isolated solver rc=1

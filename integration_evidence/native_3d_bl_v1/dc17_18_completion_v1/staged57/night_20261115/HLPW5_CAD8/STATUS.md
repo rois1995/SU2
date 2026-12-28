@@ -34,6 +34,8 @@ Sulla [porzione di fusoliera HLPW5](aftplans/trial/run.log) entrambe le transazi
 
 Il punto di decisione R2 è la transazione fra superfici adiacenti e volume. Il limite di 128 celle, il contatto, le tolleranze per marker e la positività restano in vigore. I chiamanti interessati sono `RunCADPatches`, `RunCADMultiApexReconnection`, `PatchRepair`, `FocusBorders`, `StateSurfaceGeometry` e la gestione delle tracce in `BoundaryParameterState`. Per il restart confrontare la ripartizione in `ReadBLFreeBase` con lo stato in memoria. Per la copertura usare i controesempi e le misure di `CertifyHausdorff`. Le scelte aperte sono in [QUESTIONS_FOR_REVIEWER.md](../QUESTIONS_FOR_REVIEWER.md).
 
-Sul motore condiviso G1 ha riprodotto i fallimenti storici, G2, G3 fisico, 481 e G4 sono passati. [GQ](prefix-pair.json), [G3 esatto e saved_current](bl-results.json) falliscono contro il riferimento storico. G5 sul nuovo binario è in verifica nel job 689003. Il confronto GQ su CFDHub riproduce la stessa differenza anche con il vecchio binario.
+Sul motore condiviso G1 ha riprodotto i fallimenti storici, G2, G3 fisico, 481 e G4 sono passati. [GQ](prefix-pair.json), [G3 esatto e saved_current](bl-results.json) falliscono contro il riferimento storico. [G5 689003](g5-off/identity.json) supera entrambi gli eventi fisici e fallisce tutti e sei i confronti binari. Il confronto GQ su CFDHub riproduce la stessa differenza anche con il vecchio binario.
+
+Sul piccolo caso STEP misto [689021](channel/continuous2/account.log) i due eventi continui passano. Il secondo da disco supera H9 e trasferimento, ma cambia connettività e fallisce durante la verifica di scrittura di una traccia CAD.
 
 **Sequenza successiva.** Accettare entrambe le campagne 3D, quindi eseguire NACA 0012 transonico analitico e RAE2822 ricostruito dai punti. L'ottimizzazione complessiva viene per ultima. I controlli G4 eseguiti finora proteggono il motore condiviso e non coprono i due casi 2D.
