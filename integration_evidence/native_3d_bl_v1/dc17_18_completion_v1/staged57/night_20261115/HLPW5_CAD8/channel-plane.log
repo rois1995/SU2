@@ -1,0 +1,14 @@
+CHANNEL exact status=0
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/channel/exact.stp unit=MM cad_faces=6 cad_edges=12 facets_matched=384/448 curved=0 flat=448 cad_curve_edges=70 max_dist=1.17871e-13
+NATIVE3D rank=0 ranks=1 workers=1 complete=1 detailed=0 total=4.4882335940000004 other=2.8551338620000006 cpu=4.46 idle_cpu=0 support=3.1808000000008163e-05 reference=0.00037026499999999463 import=0.0084473970000000093 source=7.8139999999393694e-06 weights=1.1200000016309275e-07 partition=9.700000003221021e-08 donor_migration=2.9999999817675871e-08 communicator=0.00023928099999981356 refine=0.49902171600000012 coarsen=0 wait=0.00014954600000027796 return=0.080767241999999406 policy=0.9974256239999999 reassessment=0.046638800000000202 normalization=0 initial=1152 final=697 refine_accepted=0 coarsen_accepted=0 tracked_bytes=6271184 tracked_calls=1095 nested_tracked_collectives=0.00078968799999558359 tracked_import_bytes=374784 tracked_import_calls=7 ne
+Native3D frozen stages: count=1 shared_work=0 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+------------------------- Exit Success (SU2_CFD) ------------------------
+CAD promotion lines 1 cert lines 0
+CHANNEL extended status=1
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/channel/extended.stp unit=MM cad_faces=6 cad_edges=12 facets_matched=384/448 curved=0 flat=448 cad_curve_edges=57 max_dist=1.50473e-13
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=4.385682138 other=2.8868810399999996 cpu=4.3599999999999994 idle_cpu=0 support=3.4665999999988761e-05 reference=0.0003843840000000015 import=0.0086172909999999991 source=1.1031999999966402e-05 weights=1.1600000004996502e-07 partition=4.1999999922381903e-08 donor_migration=2.8000000096284339e-08 communicator=0.00034871100000000155 refine=0.4792923469999999 coarsen=0 wait=0.00013941100000014472 return=1.8782999999800154e-05 policy=1.009594356 reassessment=0.00035993100000020206 normalization=0 initial=1152 final=0 refine_accepted=0 coarsen_accepted=0 tracked_bytes=1385264 tracked_calls=97 nested_tracked_collectives=0.00028537799999966973 tracked_import_bytes=374784 tracked_import_calls=7 nes
+Native3D rejected event: CAD Hausdorff certification VIOLATED (m2s_fail=0, s2m_fail=148, m2s_unproven=0, s2m_unproven=0, bidir_max=0.020000, faces_cov=4/4).; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=0 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 1 cert lines 0

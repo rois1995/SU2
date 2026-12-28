@@ -1,0 +1,16 @@
+CHANNEL exact status=1
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/channel/exact.stp unit=MM cad_faces=6 cad_edges=12 facets_matched=384/448 curved=0 flat=448 cad_curve_edges=70 max_dist=1.17871e-13
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=4.3553605330000007 other=2.833256565000001 cpu=4.2999999999999998 idle_cpu=0 support=3.2431999999998906e-05 reference=0.00037556300000000931 import=0.0086326989999999937 source=9.170000000002787e-06 weights=1.1799999999340116e-07 partition=1.2599999998919031e-07 donor_migration=2.7000000013543968e-08 communicator=0.00029488999999927046 refine=0.48841224900000002 coarsen=0 wait=0.00014730200000023785 return=1.049799999996992e-05 policy=1.023835273 reassessment=0.00035362100000035923 normalization=0 initial=1152 final=0 refine_accepted=0 coarsen_accepted=0 tracked_bytes=1385264 tracked_calls=97 nested_tracked_collectives=0.00027143600000460733 tracked_import_bytes=374784 tracked_import_calls
+Native3D rejected event: CAD Hausdorff certification INCOMPLETE (m2s_fail=0, s2m_fail=0, m2s_unproven=92, s2m_unproven=0, bidir_max=0.000000, faces_cov=4/4).; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=0 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 1 cert lines 0
+CHANNEL extended status=1
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/channel/extended.stp unit=MM cad_faces=6 cad_edges=12 facets_matched=384/448 curved=0 flat=448 cad_curve_edges=57 max_dist=1.50473e-13
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=4.3285139619999997 other=2.883845376 cpu=4.3099999999999996 idle_cpu=0 support=3.2983000000000318e-05 reference=0.00039562099999999878 import=0.0086543420000000093 source=5.6390000000572371e-06 weights=1.0599999988869513e-07 partition=2.3600000020884693e-07 donor_migration=2.7999999874239734e-08 communicator=0.00021928199999976528 refine=0.4667803389999996 coarsen=0 wait=0.00015539900000050011 return=2.5192999999923416e-05 policy=0.96807541000000008 reassessment=0.00032400799999976471 normalization=0 initial=1152 final=0 refine_accepted=0 coarsen_accepted=0 tracked_bytes=1385264 tracked_calls=97 nested_tracked_collectives=0.00025102799999925096 tracked_import_bytes=374784 tracked_import_ca
+Native3D rejected event: CAD Hausdorff certification VIOLATED (m2s_fail=0, s2m_fail=148, m2s_unproven=92, s2m_unproven=0, bidir_max=0.020000, faces_cov=4/4).; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=0 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 1 cert lines 0

@@ -9,8 +9,17 @@ int main(int argc, char **argv) {
   int rank = 0;
   MPI_Comm_rank(MPI_COMM_WORLD, &rank);
   try {
-    if (argc != 3) throw std::runtime_error("Need STEP file and pre-BL CSV");
+    if (argc != 3 && argc != 4) throw std::runtime_error("Need STEP file, pre-BL CSV and optional face list");
     auto cad = SU2NativeCAD::CADModel3D::Load(argv[1], "IN");
+    std::set<int> active;
+    if (argc == 4) {
+      std::ifstream faces(argv[3]);
+      int f;
+      while (faces >> f)
+        if (f < 0 || size_t(f) >= cad->NumFaces() || !active.insert(f).second)
+          throw std::runtime_error("Invalid or duplicate active face");
+      if (!faces.eof() || active.empty()) throw std::runtime_error("Invalid active face list");
+    }
     std::ifstream input(argv[2]);
     std::string line;
     if (!std::getline(input, line) || line != "tri,v0,v1,v2,x0,y0,z0,x1,y1,z1,x2,y2,z2,spec,hausd")
@@ -35,7 +44,7 @@ int main(int argc, char **argv) {
     probe_output = std::fopen(file.c_str(), "wx");
     if (!probe_output || tris.empty()) throw std::runtime_error("Output exists, is unwritable or CSV is empty");
     const auto result = cad->CertifyHausdorff(tris, tol, *std::min_element(tol.begin(), tol.end()),
-                                              0., nullptr, nullptr, MPI_COMM_WORLD);
+                                              0., active.empty() ? nullptr : &active, nullptr, MPI_COMM_WORLD);
     if (std::ferror(probe_output) || std::fclose(probe_output)) throw std::runtime_error("Write failed");
     if (rank == 0)
       std::cout << std::setprecision(17) << "M2S_ONLY checked=" << result.mesh_triangles_checked

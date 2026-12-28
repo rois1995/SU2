@@ -1,0 +1,14 @@
+CHANNEL exact status=1
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=54.306632944 other=0.2111686550000087 cpu=54.159999999999997 idle_cpu=0 support=5.3392999999998803e-05 reference=0.0003668500000000019 import=0.0086757520000000088 source=6.3049999999981177e-06 weights=4.8000000002490495e-08 partition=1.7800000000345317e-07 donor_migration=2.7999999999139824e-08 communicator=6.6996999997570583e-05 refine=54.071784127999997 coarsen=0 wait=0.00015535999999372052 return=9.2700000209333666e-07 policy=5.2519999999972589e-06 reassessment=0.014349070999998048 normalization=0 initial=1152 final=0 refine_accepted=11278 coarsen_accepted=0 tracked_bytes=409771856 tracked_calls=1254347 nested_tracked_collectives=0.45966118700089764 tracked_import_bytes=374784 tracked_
+Native3D rejected event: Native 3D global proposal budget exhausted before admission; feasibility is undetermined. Last local rejection: feature 1:42: Native 3D repair reduces neither frozen size excess nor complete measured shape debt.; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=73681 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 0 cert lines 0
+CHANNEL extended status=1
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=55.111776522999996 other=0.20573036300000069 cpu=54.57 idle_cpu=0 support=3.6180000000010648e-05 reference=0.00039138599999999357 import=0.0080357139999999994 source=1.7261999999990119e-05 weights=4.9000000001964139e-08 partition=1.2100000000569988e-07 donor_migration=2.9999999998087112e-08 communicator=5.030199999822571e-05 refine=54.881123963999997 coarsen=0 wait=0.00015606399999512632 return=7.4100000091448237e-07 policy=4.6949999999990055e-06 reassessment=0.016229651999999817 normalization=0 initial=1152 final=0 refine_accepted=11278 coarsen_accepted=0 tracked_bytes=409771856 tracked_calls=1254347 nested_tracked_collectives=0.49112754999836206 tracked_import_bytes=374784 tracked_import
+Native3D rejected event: Native 3D global proposal budget exhausted before admission; feasibility is undetermined. Last local rejection: feature 1:42: Native 3D repair reduces neither frozen size excess nor complete measured shape debt.; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=73681 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 0 cert lines 0

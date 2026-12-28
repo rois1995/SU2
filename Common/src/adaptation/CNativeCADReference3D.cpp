@@ -2947,7 +2947,15 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
       ++loc_m_exceed;
     } else if (!convex_support) {
       auto in_ball = [&](Point a) { return Norm(Sub(a, pc.point)) <= tol_i; };
-      if (!pc.valid || !std::all_of(T.begin(), T.end(), in_ball)) ++loc_unproven_m;
+      if (pc.valid && std::all_of(T.begin(), T.end(), in_ball)) continue;
+      // On a shared edge the closest-face tie can select the neighboring plane.
+      auto on_plane = [&](Point a) {
+        const auto q = ProjectOnSpecificFace(a, pc.face_id, false, false);
+        return q.valid && q.in_trim && q.distance <= tol_i;
+      };
+      if (!pc.valid || !active(pc.face_id) || !convex[size_t(pc.face_id)] ||
+          !std::all_of(T.begin(), T.end(), on_plane))
+        ++loc_unproven_m;
     }
   }
   std::vector<double> glob_m2s(nt, 0.0);

@@ -99,6 +99,10 @@ struct RemeshRun {
 
   size_t CertificateBytes() const { return certificates ? certificates->Bytes() : 0; }
   size_t ToleranceBytes() const { return tolerance_table ? tolerance_table->Bytes() : 0; }
+  bool CADRequested() const {
+    const auto& file = config.GetAdap_CAD_File();
+    return !file.empty() && file != "NONE";
+  }
   bool UseModeSBL() const {
     return config.GetAdap_Native_Local_Core() && config.GetAdap_Native_Local_Surface() &&
            config.GetnAdap_BL() > 0 && !construction;
@@ -306,7 +310,7 @@ struct RemeshRun {
         failure.Set(1, 0, "Native3D restart requires its original .native_ref sidecar; geometry cannot be rebased.");
       if (pending->state.original && pending->state.original->Mapped() &&
           pending->state.original->Parameters() && !pending->state.original->Parameters()->CADAttachment() &&
-          !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE") {
+          CADRequested()) {
         try {
           std::set<int> planar, excluded;
           for (size_t m = 0; m < pending->state.marker_names.size(); ++m) {
@@ -390,8 +394,7 @@ struct RemeshRun {
     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, stats.imported.maximum_native_bytes);
     Phase(2);
     if (!ready) return;
-    const bool has_cad_file = !config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE";
-    if (has_cad_file && !pending->state.original->Mapped()) {
+    if (CADRequested() && !pending->state.original->Mapped()) {
       if (!PromoteReference(pending)) return;
     }
     const auto imported_bytes = transfer_memory::Add(retained, OwnedStorageBytes(imported.cells),
@@ -419,10 +422,9 @@ struct RemeshRun {
 
   // Uses one authority kind on all parent ranks before staging first-row work.
   bool PromoteReference(const std::shared_ptr<Publication>& pending) {
-    // A construction works on the mapped authority: a plain faceted original is promoted on EVERY rank (deterministic,
-    // identical inputs), so later parameter synchronization sees one authority kind on all ranks.
-    if (construction && !pending->state.original->Mapped() && pending->state.original->Analytic().empty() &&
-        pending->state.original->Affine().empty()) {
+    // A configured CAD file needs the same authority on every rank, with or without a layer request.
+    if ((CADRequested() || (construction && pending->state.original->Affine().empty())) &&
+        !pending->state.original->Mapped() && pending->state.original->Analytic().empty()) {
       CLocalFailure promotion;
       try {
         double declared = 0;
@@ -438,7 +440,7 @@ struct RemeshRun {
             excluded.insert(int(m));
         }
         const std::string& cad_file = config.GetAdap_CAD_File();
-        if (!cad_file.empty() && cad_file != "NONE") {
+        if (CADRequested()) {
           SU2NativeCAD::CADPromotionStats cad_stats;
           pending->state.original = SU2NativeCAD::PromoteCADReference(
               pending->state.original, pending->state.facets, planar, cad_file, config.GetAdap_CAD_Unit(),
@@ -2879,133 +2881,142 @@ struct RemeshRun {
                 << " t_extrude=" << t_extrude << " t_h8=" << t_h8 << " t_param=" << t_param
                 << " seconds=" << (workers.seconds() - t0) << std::endl;
     }
-    // P0.3 & P0.4: Mandatory bidirectional Hausdorff certification against exact STEP on the worker
-    // communicator whenever a CAD model is attached. Distinguishes Passed, Violated, and Incomplete,
-    // and governs mesh admissibility independently of telemetry flags.
-    bool cad_hausdorff_failed = false;
-    std::string cad_hausdorff_detail;
-    if (preparation.pending->state.original && preparation.pending->state.original->Mapped() &&
-        preparation.pending->state.original->Parameters() &&
-        preparation.pending->state.original->Parameters()->CADAttachment() &&
-        preparation.pending->state.original->Parameters()->CADAttachment()->model) {
-      const auto cad_att = preparation.pending->state.original->Parameters()->CADAttachment();
-      const auto& cad = *cad_att->model;
-      {
-        const double t_cert0 = workers.seconds();
-        // P0-D: Extract the final published non-planar, non-excluded physical surface triangles directly
-        // from `working` AFTER param_refresh (covers both BL and non-BL curved markers with final snapped coords).
-        const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
-                                                          : SU2_TYPE::GetValue(config.GetAdap_Hausd());
-        struct PublishedTriRec {
-          std::array<Point, 3> pts{};
-          double tol = 0.0;
-        };
-        std::vector<PublishedTriRec> loc_pub_tris;
-        static constexpr unsigned kFidx[4][3]{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
-        for (const auto& [cid, row] : working) {
-          const auto& v = row.cell.v;
-          for (unsigned f = 0; f < 4; ++f) {
-            if (!row.physical[f].present) continue;
-            const Id fid = row.physical[f].facet;
-            const int mk = preparation.pending->state.original->Get(fid).marker;
-            if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
-            unsigned a = kFidx[f][0], b = kFidx[f][1], c = kFidx[f][2];
-            if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
-            const double tol_i = active_marker_tolerance ? active_marker_tolerance->Marker(mk) : global_tol;
-            PublishedTriRec rec;
-            rec.pts = {v[a].p, v[b].p, v[c].p};
-            rec.tol = tol_i;
-            loc_pub_tris.push_back(rec);
-          }
-        }
-        std::vector<PublishedTriRec> all_pub_tris;
-#ifdef HAVE_MPI
-        if (workers.size > 1) {
-          const int loc_b = int(loc_pub_tris.size() * sizeof(PublishedTriRec));
-          std::vector<int> counts(size_t(workers.size), 0), displs(size_t(workers.size), 0);
-          MPI_Allgather(&loc_b, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
-          int tot_b = 0;
-          for (int r = 0; r < workers.size; ++r) { displs[size_t(r)] = tot_b; tot_b += counts[size_t(r)]; }
-          all_pub_tris.resize(size_t(tot_b) / sizeof(PublishedTriRec));
-          MPI_Allgatherv(loc_pub_tris.data(), loc_b, MPI_BYTE, all_pub_tris.data(), counts.data(), displs.data(),
-                         MPI_BYTE, workers.comm);
-        } else
-#endif
-        {
-          all_pub_tris.swap(loc_pub_tris);
-        }
-        std::vector<std::array<Point, 3>> wall_tris;
-        std::vector<double> tri_tols;
-        wall_tris.reserve(all_pub_tris.size());
-        tri_tols.reserve(all_pub_tris.size());
-        for (const auto& rec : all_pub_tris) {
-          wall_tris.push_back(rec.pts);
-          tri_tols.push_back(rec.tol);
-        }
-        std::set<int> active_cad_faces;
-        std::map<int, double> face_tols;
-        for (const auto& kv : cad_att->facet_to_cad_face) {
-          if (kv.second < 0) continue;
-          const int mk = preparation.pending->state.original->Get(kv.first).marker;
+    const bool cad_ok = CertifyCADSurface(mesh, trial, preparation);
+    if (!audit.passed) {
+      trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";
+      return false;
+    }
+    if (!cad_ok) return false;
+    stats.phases[8] += workers.seconds() - t0;
+    return true;
+  }
+
+  // Check all walls on the final worker mesh, including coordinates changed by BL refresh.
+  bool CertifyCADSurface(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation) {
+    auto& workers = trial.workers;
+    const auto& state = preparation.pending->state;
+    const auto* params = state.original ? state.original->Parameters() : nullptr;
+    const auto cad_att = params ? params->CADAttachment() : nullptr;
+    if (!CADRequested() && !cad_att) return true;
+    const double t_cert0 = workers.seconds();
+    const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
+                                                      : SU2_TYPE::GetValue(config.GetAdap_Hausd());
+    auto tolerance = [&](int marker) {
+      return active_marker_tolerance ? active_marker_tolerance->Marker(marker) : global_tol;
+    };
+    struct PublishedTriRec {
+      std::array<Point, 3> pts;
+      int marker;
+    };
+    std::vector<PublishedTriRec> local;
+    std::set<int> active_cad_faces, expected_markers, mapped_markers;
+    std::map<int, double> face_tols;
+    CLocalFailure failure;
+    try {
+      if (!cad_att || !cad_att->model) throw std::runtime_error("CAD Hausdorff INCOMPLETE (missing CAD model).");
+      for (const auto& facet : state.facets) {
+        const int mk = facet.marker;
+        if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
+        expected_markers.insert(mk);
+        const auto it = cad_att->facet_to_cad_face.find(facet.id);
+        if (it == cad_att->facet_to_cad_face.end() || it->second < 0) continue;
+        const int face = it->second;
+        if (size_t(face) >= cad_att->model->NumFaces())
+          throw std::runtime_error("CAD Hausdorff INCOMPLETE (unknown STEP face).");
+        mapped_markers.insert(mk);
+        active_cad_faces.insert(face);
+        const double tol = tolerance(mk);
+        const auto inserted = face_tols.emplace(face, tol);
+        if (!inserted.second) inserted.first->second = std::min(inserted.first->second, tol);
+      }
+      if (expected_markers.empty() || mapped_markers != expected_markers)
+        throw std::runtime_error("CAD Hausdorff INCOMPLETE (wall without STEP support).");
+      static constexpr unsigned kFidx[4][3]{{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
+      for (const auto& [cid, row] : mesh.working) {
+        const auto& v = row.cell.v;
+        for (unsigned f = 0; f < 4; ++f) {
+          if (!row.physical[f].present) continue;
+          const Id fid = row.physical[f].facet;
+          const int mk = state.original->Get(fid).marker;
           if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
-          active_cad_faces.insert(kv.second);
-          double ftol = global_tol;
-          if (active_marker_tolerance) ftol = active_marker_tolerance->Marker(mk);
-          auto it = face_tols.find(kv.second);
-          if (it == face_tols.end() || ftol < it->second) face_tols[kv.second] = ftol;
-        }
-        const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0,
-                                               active_cad_faces.empty() ? nullptr : &active_cad_faces,
-                                               face_tols.empty() ? nullptr : &face_tols
-#ifdef HAVE_MPI
-                                               , workers.comm
-#endif
-                                               );
-        const char* verdict_str =
-            cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed
-                ? "PASSED"
-                : (cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated ? "VIOLATED" : "INCOMPLETE");
-        if (workers.rank == 0) {
-          std::cout << "CAD3E_HAUSDORFF_CERT verdict=" << verdict_str
-                    << " passed=" << (cert.within_tolerance ? 1 : 0)
-                    << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
-                    << " s2m_sampled_max=" << cert.cad_to_mesh_sampled_max
-                    << " s2m_sample_plus_deflection=" << cert.cad_to_mesh_max
-                    << " s2m_p99=" << cert.cad_to_mesh_p99
-                    << " bidir_max=" << cert.bidirectional_max
-                    << " ref_deflection=" << cert.ref_deflection
-                    << " tol=" << global_tol
-                    << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
-                    << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
-                    << " m2s_unproven=" << cert.unproven_mesh_triangles << " s2m_unproven=" << cert.unproven_cad_cells
-                    << " faces_cov=" << cert.covered_cad_faces << "/" << cert.expected_cad_faces
-                    << " occt_exc=" << cert.occt_exceptions << " depth_exh=" << cert.depth_exhausted_cells
-                    << " failed_proj=" << cert.failed_projections
-                    << " seconds=" << (workers.seconds() - t_cert0) << std::endl;
-          for (size_t wi = 0; wi < cert.worst_m2s.size(); ++wi) {
-            const auto& w = cert.worst_m2s[wi];
-            std::cout << "CAD4B_M2S_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
-                      << " face=" << w.face_id << " proj_type=" << int(w.proj_type)
-                      << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
-          }
-          for (size_t wi = 0; wi < cert.worst_s2m.size(); ++wi) {
-            const auto& w = cert.worst_s2m[wi];
-            std::cout << "CAD4B_S2M_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
-                      << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
-          }
-        }
-        if (cert.verdict != SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed) {
-          cad_hausdorff_failed = true;
-          cad_hausdorff_detail = std::string("CAD Hausdorff certification ") + verdict_str +
-                                 " (m2s_fail=" + std::to_string(cert.mesh_exceeding_tol) +
-                                 ", s2m_fail=" + std::to_string(cert.cad_exceeding_tol) +
-                                 ", m2s_unproven=" + std::to_string(cert.unproven_mesh_triangles) +
-                                 ", s2m_unproven=" + std::to_string(cert.unproven_cad_cells) +
-                                 ", bidir_max=" + std::to_string(cert.bidirectional_max) +
-                                 ", faces_cov=" + std::to_string(cert.covered_cad_faces) + "/" +
-                                 std::to_string(cert.expected_cad_faces) + ").";
+          unsigned a = kFidx[f][0], b = kFidx[f][1], c = kFidx[f][2];
+          if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
+          local.push_back({{v[a].p, v[b].p, v[c].p}, mk});
         }
       }
+    } catch (const std::exception& e) {
+      failure.Set(2, 0, e.what());
+    }
+    if (const auto elected = workers.elect(failure); elected.any) throw elected;
+
+    std::vector<std::array<Point, 3>> wall_tris;
+    std::vector<double> tri_tols;
+    try {
+      const auto all = workers.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, workers.comm) : std::move(local);
+      wall_tris.reserve(all.size());
+      tri_tols.reserve(all.size());
+      for (const auto& rec : all) {
+        expected_markers.erase(rec.marker);
+        wall_tris.push_back(rec.pts);
+        tri_tols.push_back(tolerance(rec.marker));
+      }
+      if (!expected_markers.empty())
+        throw std::runtime_error("CAD Hausdorff INCOMPLETE (wall missing from output surface).");
+    } catch (const std::exception& e) {
+      failure.Set(2, 0, e.what());
+    }
+    if (const auto elected = workers.elect(failure); elected.any) throw elected;
+
+    const auto& cad = *cad_att->model;
+    const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0, &active_cad_faces, &face_tols
+#ifdef HAVE_MPI
+                                           , workers.comm
+#endif
+                                           );
+    const char* verdict_str =
+        cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed
+            ? "PASSED"
+            : (cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated ? "VIOLATED" : "INCOMPLETE");
+    if (workers.rank == 0 && (UseModeSBL() || control.timings)) {
+      std::cout << "CAD3E_HAUSDORFF_CERT verdict=" << verdict_str
+                << " passed=" << (cert.within_tolerance ? 1 : 0)
+                << " m2s_max=" << cert.mesh_to_cad_max << " m2s_p99=" << cert.mesh_to_cad_p99
+                << " s2m_sampled_max=" << cert.cad_to_mesh_sampled_max
+                << " s2m_sample_plus_deflection=" << cert.cad_to_mesh_max
+                << " s2m_p99=" << cert.cad_to_mesh_p99
+                << " bidir_max=" << cert.bidirectional_max
+                << " ref_deflection=" << cert.ref_deflection
+                << " tol=" << global_tol
+                << " m2s_tris=" << cert.mesh_triangles_checked << " m2s_fail=" << cert.mesh_exceeding_tol
+                << " s2m_samples=" << cert.cad_ref_samples_checked << " s2m_fail=" << cert.cad_exceeding_tol
+                << " m2s_unproven=" << cert.unproven_mesh_triangles << " s2m_unproven=" << cert.unproven_cad_cells
+                << " faces_cov=" << cert.covered_cad_faces << "/" << cert.expected_cad_faces
+                << " occt_exc=" << cert.occt_exceptions << " depth_exh=" << cert.depth_exhausted_cells
+                << " failed_proj=" << cert.failed_projections
+                << " seconds=" << (workers.seconds() - t_cert0) << std::endl;
+      for (size_t wi = 0; wi < cert.worst_m2s.size(); ++wi) {
+        const auto& w = cert.worst_m2s[wi];
+        std::cout << "CAD4B_M2S_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
+                  << " face=" << w.face_id << " proj_type=" << int(w.proj_type)
+                  << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
+      }
+      for (size_t wi = 0; wi < cert.worst_s2m.size(); ++wi) {
+        const auto& w = cert.worst_s2m[wi];
+        std::cout << "CAD4B_S2M_WORST idx=" << wi << " dist=" << w.dist << " tol=" << w.tol
+                  << " face=" << w.face_id << " xyz=(" << w.p.x << "," << w.p.y << "," << w.p.z << ")" << std::endl;
+      }
+    }
+    if (cert.verdict != SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed) {
+      trial.detail = std::string("CAD Hausdorff certification ") + verdict_str +
+                     " (m2s_fail=" + std::to_string(cert.mesh_exceeding_tol) +
+                     ", s2m_fail=" + std::to_string(cert.cad_exceeding_tol) +
+                     ", m2s_unproven=" + std::to_string(cert.unproven_mesh_triangles) +
+                     ", s2m_unproven=" + std::to_string(cert.unproven_cad_cells) +
+                     ", bidir_max=" + std::to_string(cert.bidirectional_max) +
+                     ", faces_cov=" + std::to_string(cert.covered_cad_faces) + "/" +
+                     std::to_string(cert.expected_cad_faces) + ").";
+    }
+    if (UseModeSBL()) {
       const auto ps = cad.ProfileStats();
       const uint64_t tot_hits = workers.reduce<uint64_t>(ps.cache_hits, CPassiveComm::Op::SUM);
       const uint64_t tot_misses = workers.reduce<uint64_t>(ps.cache_misses, CPassiveComm::Op::SUM);
@@ -3041,16 +3052,7 @@ struct RemeshRun {
                   << " max_t_dim10=" << max_td10 << " max_t_p2f=" << max_tp2f << std::endl;
       }
     }
-    if (!audit.passed) {
-      trial.detail = "Mode S BL H9 first-row height audit failed (" + std::to_string(audit.failed_faces) + " faces).";
-      return false;
-    }
-    if (cad_hausdorff_failed) {
-      trial.detail = cad_hausdorff_detail;
-      return false;
-    }
-    stats.phases[8] += workers.seconds() - t0;
-    return true;
+    return cert.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Passed;
   }
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
@@ -3128,8 +3130,7 @@ struct RemeshRun {
       options.min_euclidean_tet_ratio = min_euclidean_tet_ratio;
     }
     options.patch_repair = patch_enabled;
-    options.skip_legacy_patch_optimizer =
-        (!config.GetAdap_CAD_File().empty() && config.GetAdap_CAD_File() != "NONE");
+    options.skip_legacy_patch_optimizer = CADRequested();
     if (patch_enabled) options.patch_memo = &*patch_memo;
     for (unsigned pass = 1; pass <= last; ++pass) {
       const double begin = report ? workers.seconds() : 0;
@@ -3568,6 +3569,7 @@ struct RemeshRun {
     Owned().swap(refined.cells);
     std::vector<SplitRecord>().swap(refined.splits);
     std::vector<Edge>().swap(refined.collapses);
+    if (valid && CADRequested()) valid = CertifyCADSurface(mesh, trial, preparation);
     stats.phases[8] += workers.seconds() - refine_begin;
     if (valid) {
       kernel.maximum_work -= refined.stats.global_work;

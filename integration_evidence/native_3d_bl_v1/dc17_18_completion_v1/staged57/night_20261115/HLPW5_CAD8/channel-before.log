@@ -1,0 +1,14 @@
+CHANNEL exact status=1
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=56.509989529000002 other=0.011392541000006418 cpu=56.349999999999994 idle_cpu=0 support=6.1334999999995699e-05 reference=0.00046033899999997629 import=0.0090130999999999961 source=7.2990000000161537e-06 weights=1.6299999999747072e-07 partition=6.4999999993542446e-08 donor_migration=7.200000001761353e-08 communicator=5.1847000001714605e-05 refine=56.472311685999998 coarsen=0 wait=0.00017280699999844273 return=1.2439999963476112e-06 policy=4.9639999999961937e-06 reassessment=0.016512067000000741 normalization=0 initial=1152 final=0 refine_accepted=11469 coarsen_accepted=0 tracked_bytes=402893168 tracked_calls=1258000 nested_tracked_collectives=0.52194509400070588 tracked_import_bytes=374784
+Native3D rejected event: Native 3D global proposal budget exhausted before admission; feasibility is undetermined. Last local rejection: feature 2:18159837: Native 3D cone obstructed by interface face 197,18114757,18159837 at apex 28043788.; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=73708 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 0 cert lines 0
+CHANNEL extended status=1
+NATIVE3D rank=0 ranks=1 workers=1 complete=0 detailed=0 total=56.924659923 other=0.012504980000002774 cpu=56.75 idle_cpu=0 support=3.9573999999986675e-05 reference=0.00036061700000000751 import=0.010460856000000018 source=7.2049999999546088e-06 weights=5.1000000000911427e-08 partition=4.6000000031298782e-08 donor_migration=5.2999999944347564e-08 communicator=5.5062999997801398e-05 refine=56.885316366000005 coarsen=0 wait=0.00015734400000155802 return=6.1200000089911555e-07 policy=4.9970000000065795e-06 reassessment=0.015752158999994492 normalization=0 initial=1152 final=0 refine_accepted=11469 coarsen_accepted=0 tracked_bytes=402893168 tracked_calls=1258000 nested_tracked_collectives=0.53060007200054482 tracked_import_bytes=374784 tracked_import_call
+Native3D rejected event: Native 3D global proposal budget exhausted before admission; feasibility is undetermined. Last local rejection: feature 2:18159837: Native 3D cone obstructed by interface face 197,18114757,18159837 at apex 28043788.; accepted CFD mesh/solution retained.
+Native3D frozen stages: count=1 shared_work=73708 correction_trials=0 correction=0 correction_status=1 correction_density_queries=0 correction_geometry_queries=0 correction_seconds=0 reason=
+Error in "void CSinglezoneDriver::RunAdaptationLoop()":
+Mesh adaptation failed at cycle 1: remesher did not produce an accepted mesh.
+CAD promotion lines 0 cert lines 0
