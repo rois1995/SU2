@@ -1,0 +1,31 @@
+queries 13659 cuts 3
+region 12466 vertices 25 original_place 1
+  insert 0 chart32_counts_minus_plus 0 0
+  insert 1 chart32_counts_minus_plus 0 0
+  side (8235, 8236) trim 408 min_peak 0.00023322547687000395 near 3 negative_faces [] positive_faces []
+  side (-12466, 8235) trim 408 min_peak 0.00023322547687000395 near 3 negative_faces [] positive_faces []
+  side (-12466, 8236) trim 408 min_peak 0.00023322547687000395 near 3 negative_faces [28] positive_faces []
+region 330444 vertices 14 original_place 1
+  insert 0 chart32_counts_minus_plus 0 0
+  insert 1 chart32_counts_minus_plus 0 0
+  side (25523, 25524) trim 221 min_peak 0.00040990950381003874 near 1 negative_faces [] positive_faces []
+  side (-330444, 25523) trim 221 min_peak 0.00040990950381003874 near 1 negative_faces [] positive_faces []
+  side (-330444, 25524) trim 221 min_peak 0.00040990950381003874 near 1 negative_faces [] positive_faces []
+region 330521 vertices 32 original_place 1
+  insert 0 chart32_counts_minus_plus 0 0
+  insert 1 chart32_counts_minus_plus 0 0
+  side (25525, 25526) trim 527 min_peak 4.812551808512854e-05 near 2 negative_faces [] positive_faces [30]
+  side (-330521, 25525) trim 527 min_peak 4.812551808512854e-05 near 2 negative_faces [] positive_faces [30]
+  side (-330521, 25526) trim 527 min_peak 4.812551808512854e-05 near 2 negative_faces [] positive_faces [30]
+screen 12466 children 10 required_ratio 0.004 min_ratio 0.04837060335931821 min_altitude_in 0.06922648940478236
+incidence (8235, 8236) cap [] other []
+incidence (-12466, 8235) cap [] other []
+incidence (-12466, 8236) cap [] other [(28, (-12466, 8236, 8237), -0.052111234447520735), (28, (-12466, 8236, 8238), -0.051831605555078215)]
+screen 330444 children 8 required_ratio 0.004 min_ratio 0.07116382748858463 min_altitude_in 0.2629541567377034
+incidence (25523, 25524) cap [] other []
+incidence (-330444, 25523) cap [] other []
+incidence (-330444, 25524) cap [] other []
+screen 330521 children 8 required_ratio 0.004 min_ratio 0.07414239323905342 min_altitude_in 0.2840183705255614
+incidence (25525, 25526) cap [(30, 0.18396475366946113)] other []
+incidence (-330521, 25525) cap [(30, 0.18396475366946113)] other []
+incidence (-330521, 25526) cap [(30, 0.18396475366946113)] other []

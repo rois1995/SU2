@@ -61,6 +61,20 @@ Il [conteggio](witness-area.log) usa l'area intera dei triangoli con violazioni 
 
 I due marker del bordo d'uscita hanno zero violazioni campionate in avanti. La [lista dei massimi fisici](aftplans/five.log) distingue i marker. In fusoliera 59 vertici distinti spiegano 65 triangoli. Sono legati al singolo spigolo originario 4971 fra 1473 e 1474. Gli estremi [proiettano su due curve STEP diverse](curve-after.log), la 51 e la 52, con un vertice comune. Gli stessi dati escludono una catena utilizzabile restando sulla singola faccia prevista. Conservare il piano di simmetria e trattare insieme le facce incidenti prima di scegliere un punto della curva.
 
+### Perché uno split della curva non basta sul WingTip
+
+Tre regioni comprendono 65 dei 95 triangoli fuori soglia. Il [posizionamento sulla geometria originale](tip_active/projection.log) riesce su tutti e tre gli spigoli vincolati. Gli estremi coincidono con quelli del volume pre-BL salvato. Su questo volume tutti i [26 tetraedri figli](tip_active/volume.log) sono positivi e il loro rapporto minimo supera 0,004.
+
+| Regione | Estremi | Curva STEP | Spostamento dal centro corda, in | Rapporto minimo dei figli | Primo ostacolo geometrico |
+|---|---|---:|---:|---:|---|
+| 12466 | 8235–8236 | 138 | 0,0002332 | 0,04837 | La metà verso 8235 resta senza triangolo |
+| 330521 | 25525–25526 | 142 | 0,0000116 | 0,07414 | L'unico triangolo candidato conserva la vecchia corda, senza secondo triangolo incidente |
+| 330444 | 25523–25524 | 142 | 0,0004100 | 0,07116 | Entrambe le metà restano senza triangolo |
+
+Il [confronto prima e dopo l'inserimento](tip_chart/result.log) non trova alcuna triangolazione sulla faccia 32 nei tre contorni. Anche esaminando separatamente i [27 supporti per i triangoli incidenti](tip_chart/screen.log), resta il vincolo indicato in tabella. Questa è una prova sui vertici disponibili e sui punti proposti, con un supporto per triangolo. Il codice non ricostruisce dal checkpoint la causa storica di rifiuto o la metrica composta.
+
+Per il prossimo esperimento serve consentire altri vertici interni della superficie o coinvolgere triangoli adiacenti, conservando su entrambi i lati le tracce di WingLower e WingUpper. La scelta richiede revisione prima di intervenire sul solver.
+
 ## ONERA M6 con IGES
 
 Stesso stato pre-BL di [688973](m6-688973.log), 15.833 triangoli di parete, 214.692 tetraedri, soglia 0,1 mm. Ho usato il modello con bordo d'uscita a spessore finito compatibile con le coordinate della mesh. Quest'analisi non modifica il controllo separato NativeMapped.

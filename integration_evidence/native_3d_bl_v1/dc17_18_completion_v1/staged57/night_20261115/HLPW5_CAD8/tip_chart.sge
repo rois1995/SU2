@@ -1,0 +1,38 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -q aero-ags.q
+#$ -N cad8_tipring
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP=$(dirname "$PWD")
+export PYTHONPATH=$PWD
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+set -o noclobber
+sha256sum --quiet -c inputs.sha256
+(cd ..; sed -n '5,7p' bidir.sha256 | sha256sum --quiet -c -)
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+test ! -e rim.out
+test ! -e rim.in
+test ! -e rim_support
+sed 's/full_cert/rim_support/g' ../curve_probe.sh | nice -n19 timeout 240 bash -s -- rim_support >build.log 2>&1
+sha256sum rim_support >program.sha256
+check=(python3 -B tip_rim.py ../aftplans/five/observed.csv ../tip_active/proposals.txt)
+nice -n19 "${check[@]}" write
+nice -n19 /usr/bin/time -v timeout -k 15 780 ./rim_support "$step" IN rim.in rim.out >time.log 2>&1
+nice -n19 "${check[@]}" check >result.log
+sha256sum --quiet -c inputs.sha256
+sha256sum --quiet -c program.sha256
+sha256sum rim.in rim.out time.log result.log >results.sha256
+date

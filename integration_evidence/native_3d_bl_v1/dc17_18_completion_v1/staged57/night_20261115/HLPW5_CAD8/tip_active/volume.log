@@ -1,0 +1,31 @@
+boundary 203836 faces 407668 mapped version 7 feature traces 35682
+edge (8235, 8236) tets 5 wall [((8235, 8236, 9716), (1, 0.02, 12458)), ((8235, 8236, 276366), (5, 0.01, 12460))]
+initial_place 1 disp_in 0.0002332252670171816 nonpositive 0 min_vol6 0.0005310964529136053 at 1679730 replace 8236 child_turn [0.1348979204636869, 0.13218024013050475]
+edge (25523, 25524) tets 4 wall [((25523, 25524, 29502), (2, 0.02, 47628)), ((25523, 25524, 282866), (5, 0.01, 47631))]
+initial_place 1 disp_in 0.00040998758182283617 nonpositive 0 min_vol6 0.2606882013101492 at 3002350 replace 25524 child_turn [0.07011035069901111, 0.06899441092084381]
+edge (25525, 25526) tets 4 wall [((8240, 25525, 25526), (5, 0.01, 47635)), ((25525, 25526, 235166), (2, 0.02, 106705))]
+initial_place 1 disp_in 1.1553545944503477e-05 nonpositive 0 min_vol6 0.07723228457353748 at 2223970 replace 25525 child_turn [0.002126559522954342, 0.0005690228521086158]
+matched 3 out of 3
+	Command being timed: "timeout -k 15 120 python3 -B tip_trace.py ../aftplans/prebl.bin ../../prebl_surface_cad8ab.csv"
+	User time (seconds): 2.44
+	System time (seconds): 0.19
+	Percent of CPU this job got: 62%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.24
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 415848
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 3202
+	Minor (reclaiming a frame) page faults: 16176
+	Voluntary context switches: 5450
+	Involuntary context switches: 3536
+	Swaps: 0
+	File system inputs: 886521
+	File system outputs: 1
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
