@@ -1,0 +1,64 @@
+--------------------------------------------------------------------------
+WARNING: There was an error initializing an OpenFabrics device.
+
+  Local host:   nodevg-a-1
+  Local device: mlx5_0
+--------------------------------------------------------------------------
+[32;1mTotal number of loaded entities 99.
+[0m
+sign 0 pos=64 neg=0 solver=1 measured=1
+sign 1 pos=0 neg=40 solver=-1 measured=-1
+sign 2 pos=64 neg=0 solver=1 measured=1
+sign 3 pos=0 neg=64 solver=-1 measured=-1
+sign 4 pos=41 neg=0 solver=1 measured=1
+sign 5 pos=64 neg=0 solver=0 measured=1
+sign 6 pos=0 neg=0 solver=0 measured=0
+sign 7 pos=0 neg=0 solver=0 measured=0
+edge_pair 0/5 faces=0/1 adjacent=0 same_vertex=0 gap_mm=0.000601286814177 bilateral_normal_samples=24 min_signed=0.999169645981
+edge_pair 1/9 faces=0/2 adjacent=0 same_vertex=0 gap_mm=0.000327691665399 bilateral_normal_samples=62 min_signed=0.999999990336
+edge_pair 2/26 faces=0/6 adjacent=0 same_vertex=0 gap_mm=3.22069636702e-09 bilateral_normal_samples=0
+edge_pair 4/16 faces=0/3 adjacent=0 same_vertex=0 gap_mm=2.22049022366e-13 bilateral_normal_samples=62 min_signed=1
+edge_pair 6/10 faces=1/2 adjacent=0 same_vertex=0 gap_mm=0.000848777173885 bilateral_normal_samples=10 min_signed=0.999995242038
+edge_pair 7/19 faces=1/4 adjacent=0 same_vertex=0 gap_mm=0.000883033166293 bilateral_normal_samples=14 min_signed=0.999988236877
+edge_pair 11/21 faces=2/5 adjacent=0 same_vertex=0 gap_mm=9.2943108117e-11 bilateral_normal_samples=62 min_signed=0.999999999999
+edge_pair 12/17 faces=3/4 adjacent=0 same_vertex=0 gap_mm=0.000601286423527 bilateral_normal_samples=24 min_signed=0.999169645981
+edge_pair 13/23 faces=3/5 adjacent=0 same_vertex=0 gap_mm=0.0003276917748 bilateral_normal_samples=62 min_signed=0.999999990337
+edge_pair 14/24 faces=3/6 adjacent=0 same_vertex=0 gap_mm=5.58144022608e-10 bilateral_normal_samples=0
+edge_pair 18/22 faces=4/5 adjacent=0 same_vertex=0 gap_mm=0.000848777169576 bilateral_normal_samples=10 min_signed=0.999995242038
+edge_pair 27/28 faces=6/7 adjacent=0 same_vertex=0 gap_mm=3.49284985369e-05 bilateral_normal_samples=0
+topology shared_edges=0 sampled_pairs=12 smooth=0
+disk 5171 alt=0 resolved=13 face_mm=0.169559816156 min_signed=0.969618054426 charts=0,1,4,
+disk 5171 alt=0 resolved=13 face_mm=0.169559816156 min_signed=0.971734981315 charts=0,1,4,
+disk 5171 alt=1 resolved=13 face_mm=0.0569673092495 min_signed=0.993843016425 charts=0,1,4,
+disk 5171 alt=1 resolved=13 face_mm=0.081997196209 min_signed=0.991882852639 charts=1,4,
+disk 5972 alt=0 resolved=13 face_mm=0.183602267581 min_signed=0.970964465628 charts=1,2,
+disk 5972 alt=0 resolved=13 face_mm=0.183602267581 min_signed=0.980686069924 charts=1,2,
+disk 5972 alt=1 resolved=13 face_mm=0.0947678399593 min_signed=0.992574345552 charts=1,2,
+disk 5972 alt=1 resolved=13 face_mm=0.0753594219926 min_signed=0.993354742112 charts=1,2,
+disk 2777 alt=0 resolved=13 face_mm=0.183602267581 min_signed=0.966417122015 charts=4,5,
+disk 2777 alt=0 resolved=13 face_mm=0.183602267581 min_signed=0.97096446502 charts=4,5,
+disk 2777 alt=1 resolved=13 face_mm=0.0593676748107 min_signed=0.994199535187 charts=4,5,
+disk 2777 alt=1 resolved=13 face_mm=0.0996503084004 min_signed=0.990553331933 charts=4,5,
+	Command being timed: "timeout -k 15 90 taskset -c 1 ./aftplans/m6_interfaces AileM6_with_thick_TE.igs m6-interface.in"
+	User time (seconds): 0.55
+	System time (seconds): 0.13
+	Percent of CPU this job got: 41%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.67
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 162172
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 421
+	Minor (reclaiming a frame) page faults: 40575
+	Voluntary context switches: 3642
+	Involuntary context switches: 741
+	Swaps: 0
+	File system inputs: 93033
+	File system outputs: 5
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

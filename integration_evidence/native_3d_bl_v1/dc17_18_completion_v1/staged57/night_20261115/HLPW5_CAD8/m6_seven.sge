@@ -1,0 +1,21 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad8_m6fine
+#$ -q aero-ags.q
+#$ -l h_rt=01:05:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+test "${NSLOTS:-1}" -eq 1
+export WP=$PWD STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+date; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL; gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+
+cd "$WP"
+sha256sum --quiet -c m6second/start.sha256
+nice -n 19 bash m6_seven_dense.sh
+date

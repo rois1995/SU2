@@ -1,0 +1,33 @@
+case 5171 old [(4284, 68357, 23685, 75245), (23685, 4284, 75245, 55858), (68369, 23685, 55858, 4284)] surface ((68357, 23685, 68369), (4284, 68357, 68369))
+candidate [(4284, 55858, 68357, 68369), (55858, 4284, 68357, 75245), (55858, 23685, 68357, 68369), (23685, 55858, 68357, 75245)] ratio 0.03148543998912132 conflict False
+candidate [(55858, 4284, 68369, 75245), (4284, 68357, 68369, 75245), (23685, 55858, 68369, 75245), (68357, 23685, 68369, 75245)] ratio 0.11662763437926334 conflict False
+candidate [(4284, 55858, 68357, 68369), (55858, 4284, 68357, 75245), (23685, 55858, 68369, 75245), (68357, 23685, 68369, 75245), (55858, 68357, 68369, 75245)] ratio 0.03148543998912132 conflict False
+summary 6 nodes 32768 subsets 3 exact incidence 3 screened, floor 0.004
+case 5972 old [(62693, 68327, 23794, 68345), (62693, 65705, 23794, 92039), (62693, 68327, 92039, 23794)] surface ((68345, 62693, 65705), (23794, 68345, 65705))
+summary 6 nodes 32768 subsets 0 exact incidence 0 screened, floor 0.004
+case 2777 old [(65711, 62699, 24143, 92603), (24143, 68321, 92603, 62699)] surface ((65711, 62699, 68321), (24143, 65711, 68321))
+candidate [(24143, 65711, 68321, 92603), (65711, 62699, 68321, 92603)] ratio 0.2761554112674136 conflict False
+summary 5 nodes 32 subsets 1 exact incidence 1 screened, floor 0.004
+	Command being timed: "timeout -k 15 90 taskset -c 1 python3 -u -B aftplans/m6_fill.py /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/m6_cad8_iges_4c4367acf2_r6_fresh_angleoff/prebl.bin"
+	User time (seconds): 0.16
+	System time (seconds): 0.04
+	Percent of CPU this job got: 56%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.38
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 49072
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 52
+	Minor (reclaiming a frame) page faults: 22610
+	Voluntary context switches: 2462
+	Involuntary context switches: 296
+	Swaps: 0
+	File system inputs: 54921
+	File system outputs: 2
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
