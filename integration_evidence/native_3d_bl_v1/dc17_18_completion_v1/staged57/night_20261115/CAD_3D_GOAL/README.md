@@ -2,7 +2,7 @@
 
 [Ordine](CAD_3D_GOAL_PROMPT.md) e [SHA256](order.sha256) del 28 dicembre 2026. Ramo `codex/native-3d-bl`, ingresso `a268cf21ca`, solver iniziale `6bd2a6e8b9`, candidata `751510fc30` in verifica. [Prove precedenti](../HLPW5_CAD8/STATUS.md). L'autorizzazione dell'utente sostituisce R2. Un solo core in locale e un solo lavoro pesante fra PC e CFDHub. Invariati 5.400 s per evento e 19.073 MiB per somma dei picchi. Sviluppo limitato al 3D, con le regressioni obbligatorie del codice condiviso.
 
-[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. [689585](transition.md) conferma H9 e CAD sul primo evento a 10° con i file CFD di riferimento. [689589](design.md) ricostruisce i 27 supporti STEP. [689619](wall.md) elimina le 430 corde iniziali più gravi nella prova privata, con quattro nuove richieste rifiutate per validità. Il confronto aritmetico tra binari è fallito, con tutte le differenze riprodotte dalle due norme. La validazione integrata resta aperta.
+[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. [689585](transition.md) conferma H9 e CAD sul primo evento a 10° con i file CFD di riferimento. [689589](design.md) ricostruisce i 27 supporti STEP. [689619](wall.md) elimina le 430 corde iniziali più gravi nella prova privata, con quattro nuove richieste rifiutate per validità. Il confronto aritmetico tra binari è fallito, con tutte le differenze riprodotte dalle due norme. [689620](wall.md) conferma tutte le decisioni e la mesh anticipata byte per byte dopo la selezione spaziale dei supporti. La validazione integrata resta aperta.
 
 ## Stato di accettazione
 
