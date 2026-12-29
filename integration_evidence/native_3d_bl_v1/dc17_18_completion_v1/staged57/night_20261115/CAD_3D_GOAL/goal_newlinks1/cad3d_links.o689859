@@ -1,0 +1,69 @@
+Tue Dec 29 14:50:49 CET 2026
+node-a-ag1
+ 14:50:49 up 35 days,  3:07,  0 users,  load average: 65.56, 74.81, 82.00
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       205Gi       534Gi       9.6Gi        14Gi       535Gi
+Swap:            0B          0B          0B
+../goal_fresh2/prebl.bin cells q J shape long any 2652099 3635 3461 3966 2868 5989 extrema (value,id) (0.0033715466761704417, 4737744) (0.00011784397034154637, 4737744) (8.019310521553637, 1313648)
+Recheck RC=0
+curve marker 0 samples 19 over 0 old maximum 2.0289402514232364 new p50 p95 max [0.00462534 0.02295096 0.022954  ] maximum relative 0.00021529230625720244
+curve marker 5 samples 5 over 0 old maximum 5.176254859291943 new p50 p95 max [0.06147107 0.08891137 0.09306461] maximum relative 0.0004901090892370001
+rim marker 0 samples 13 over 0 old maximum 1.1363190552204738 new p50 p95 max [0.00745502 0.02295197 0.022954  ] maximum relative 0.00021529230625720244
+loaded marker 0 samples 2 over 2 old maximum 1.3974610985825493 new p50 p95 max [1.00924771 1.00927278 1.00927557] maximum relative 0.004232626584649533
+unique panels 13 area 67.5818930976813 owners [0 2 3] incident 272 q/J/L misses 17 extrema 0.05864731361466052 0.006195044644812832 1.7986647421837147
+	Command being timed: "timeout -k 10 450 python3 -Bu recheck_gaps.py ../goal_fresh2"
+	User time (seconds): 1.06
+	System time (seconds): 0.19
+Endpoints RC=1
+goal_fresh2
+B-Rep vertices at the junction []
+original bridge intact True
+curve 69 anchors 5 new dim1 10 traversed 14 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 55.12285464106516 47.710731707674526 7.412122933390634 0.0
+curve 70 anchors 84 new dim1 108 traversed 191 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 996.2378703903582 990.0017077985515 1.7206165480540139 4.515546043752693
+continuous edges on both curves 205 traces on wall 4553
+69 all 257 over 4 normalized [0.05204735 0.60454508 1.04609199] fraction at max 0.05859375 gap at ends [5.07054603e-02 3.22827650e-08] touch protected 237
+69 discontinuous 76 over 4 normalized [0.29020636 0.97635244 1.04609199] fraction at max 0.05859375 gap at ends [0.05070546 0.01448708] touch protected 56
+70 all 4097 over 9 normalized [0.007163  0.2536964 1.3635438] fraction at max 0.99951171875 gap at ends [0.00556466 0.05038672] touch protected 4086
+70 discontinuous 942 over 9 normalized [0.10695638 0.44905263 1.3635438 ] fraction at max 0.99951171875 gap at ends [0.00601952 0.05038672] touch protected 940
+71 all 257 over 0 normalized [0.15096187 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+Traceback (most recent call last):
+  File "links.py", line 114, in <module>
+    assert junction is not None,"CAD junction absent after remeshing"
+AssertionError: CAD junction absent after remeshing
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 10 450 python3 -Bu links.py ../goal_fresh2"
+	User time (seconds): 2.10
+	System time (seconds): 0.21
+	Percent of CPU this job got: 88%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 326856
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2521
+	Minor (reclaiming a frame) page faults: 20704
+input.bin keys [(63, [1713.56868721,  121.1106773 ,  206.43450121], 63, 7, 0, [0., 0.])] nearest 4.513756380652893 id 601
+prebl.bin keys [(63, [1713.56868721,  121.1106773 ,  206.43450121], 63, 7, 0, [0., 0.])] nearest 0.5348841281795977 id 1522776
+bridge chord offers [(1, 1, 7), (2, 1, 7)]
+Distinct directed refusals 3
+REFILL 222268 1381228 in=2 prepared=1 exact=0 out=0 x=2364.5305814852813,49.534555325895106,242.52833416957719
+WALL_OFFER round=1 a=222268 b=1381228 frac=0.48794848324869339 before=1.1685222616749593 after=0.87603930404206232 reason=10
+saved ring 2 cells [3872382 3963606] owners [0 0]
+original [2360.06049155   49.67498754  241.17364473] [2369.22227133   49.50692681  243.95458817] length 9.576016896739434 displacement 0.05847250530506367 ratio floor 0.004
+cell 3872382 replace 222268 volume 0.18970940067854491 ratio 0.0059795308183704906 valid opposite [    464 1381228 1377532] boundary 0 both ids [3872382 4051974] owners [0 0]
+cell 3872382 replace 1381228 volume 0.11358888375417286 ratio 0.0016820736799663435 thin opposite [    464  222268 1377532] boundary 0 both ids [3872382 5141245] owners [0 0]
+cell 3963606 replace 222268 volume 0.1657338974197766 ratio 0.02010255335385709 valid opposite [1381228  315988 1377532] boundary 0 both ids [3963606 4051968] owners [0 0]
+cell 3963606 replace 1381228 volume 0.15868289634940086 ratio 0.018925133152574984 valid opposite [ 222268  315988 1377532] boundary 0 both ids [3257436 3963606] owners [0 0]
+REFILL 222268 1381228 in=2 prepared=1 exact=0 out=0 x=2364.5870732055973,49.533529452739586,242.54548882862255
+WALL_OFFER round=1 a=222268 b=1381228 frac=0.49411186844263488 before=1.1685222616749593 after=0.88373315571299293 reason=10
+saved ring 2 cells [3872382 3963606] owners [0 0]
+original [2360.06049155   49.67498754  241.17364473] [2369.22227133   49.50692681  243.95458817] length 9.576016896739434 displacement 0.058461842670231565 ratio floor 0.004
+cell 3872382 replace 222268 volume 0.18767431716455318 ratio 0.005977196923331537 valid opposite [    464 1381228 1377532] boundary 0 both ids [3872382 4051974] owners [0 0]
+cell 3872382 replace 1381228 volume 0.11564887746419751 ratio 0.0017125789643393083 thin opposite [    464  222268 1377532] boundary 0 both ids [3872382 5141245] owners [0 0]
+inverse total 868938 witnesses 13 proxies 0 boundary 0
+Survey RC=0
+Tue Dec 29 14:51:57 CET 2026

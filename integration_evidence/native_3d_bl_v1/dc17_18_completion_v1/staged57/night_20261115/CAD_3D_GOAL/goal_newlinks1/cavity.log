@@ -1,0 +1,46 @@
+input.bin keys [(63, [1713.56868721,  121.1106773 ,  206.43450121], 63, 7, 0, [0., 0.])] nearest 4.513756380652893 id 601
+prebl.bin keys [(63, [1713.56868721,  121.1106773 ,  206.43450121], 63, 7, 0, [0., 0.])] nearest 0.5348841281795977 id 1522776
+bridge chord offers [(1, 1, 7), (2, 1, 7)]
+Distinct directed refusals 3
+REFILL 222268 1381228 in=2 prepared=1 exact=0 out=0 x=2364.5305814852813,49.534555325895106,242.52833416957719
+WALL_OFFER round=1 a=222268 b=1381228 frac=0.48794848324869339 before=1.1685222616749593 after=0.87603930404206232 reason=10
+saved ring 2 cells [3872382 3963606] owners [0 0]
+original [2360.06049155   49.67498754  241.17364473] [2369.22227133   49.50692681  243.95458817] length 9.576016896739434 displacement 0.05847250530506367 ratio floor 0.004
+cell 3872382 replace 222268 volume 0.18970940067854491 ratio 0.0059795308183704906 valid opposite [    464 1381228 1377532] boundary 0 both ids [3872382 4051974] owners [0 0]
+cell 3872382 replace 1381228 volume 0.11358888375417286 ratio 0.0016820736799663435 thin opposite [    464  222268 1377532] boundary 0 both ids [3872382 5141245] owners [0 0]
+cell 3963606 replace 222268 volume 0.1657338974197766 ratio 0.02010255335385709 valid opposite [1381228  315988 1377532] boundary 0 both ids [3963606 4051968] owners [0 0]
+cell 3963606 replace 1381228 volume 0.15868289634940086 ratio 0.018925133152574984 valid opposite [ 222268  315988 1377532] boundary 0 both ids [3257436 3963606] owners [0 0]
+REFILL 222268 1381228 in=2 prepared=1 exact=0 out=0 x=2364.5870732055973,49.533529452739586,242.54548882862255
+WALL_OFFER round=1 a=222268 b=1381228 frac=0.49411186844263488 before=1.1685222616749593 after=0.88373315571299293 reason=10
+saved ring 2 cells [3872382 3963606] owners [0 0]
+original [2360.06049155   49.67498754  241.17364473] [2369.22227133   49.50692681  243.95458817] length 9.576016896739434 displacement 0.058461842670231565 ratio floor 0.004
+cell 3872382 replace 222268 volume 0.18767431716455318 ratio 0.005977196923331537 valid opposite [    464 1381228 1377532] boundary 0 both ids [3872382 4051974] owners [0 0]
+cell 3872382 replace 1381228 volume 0.11564887746419751 ratio 0.0017125789643393083 thin opposite [    464  222268 1377532] boundary 0 both ids [3872382 5141245] owners [0 0]
+cell 3963606 replace 222268 volume 0.1639879723950032 ratio 0.019890782850002682 valid opposite [1381228  315988 1377532] boundary 0 both ids [3963606 4051968] owners [0 0]
+cell 3963606 replace 1381228 volume 0.16040013105612624 ratio 0.01912993717510456 valid opposite [ 222268  315988 1377532] boundary 0 both ids [3257436 3963606] owners [0 0]
+REFILL 222268 1381228 in=2 prepared=1 exact=0 out=0 x=2364.6410419956496,49.532574928917406,242.56187843121535
+WALL_OFFER round=1 a=222268 b=1381228 frac=0.5 before=1.1685222616749593 after=0.89075777507219189 reason=10
+saved ring 2 cells [3872382 3963606] owners [0 0]
+original [2360.06049155   49.67498754  241.17364473] [2369.22227133   49.50692681  243.95458817] length 9.576016896739434 displacement 0.05842611308374265 ratio floor 0.004
+cell 3872382 replace 222268 volume 0.18572036825139673 ratio 0.005948862567518381 valid opposite [    464 1381228 1377532] boundary 0 both ids [3872382 4051974] owners [0 0]
+cell 3872382 replace 1381228 volume 0.11763771072335509 ratio 0.0017420304737520657 thin opposite [    464  222268 1377532] boundary 0 both ids [3872382 5141245] owners [0 0]
+cell 3963606 replace 222268 volume 0.16231022526549974 ratio 0.01968728192647284 valid opposite [1381228  315988 1377532] boundary 0 both ids [3963606 4051968] owners [0 0]
+cell 3963606 replace 1381228 volume 0.16203099984945946 ratio 0.019245349114971267 valid opposite [ 222268  315988 1377532] boundary 0 both ids [3257436 3963606] owners [0 0]
+input differences id 0
+input differences xyz 0
+input differences metric 407985
+input differences id 0
+input differences v 0
+input differences facets 0
+input differences mask 0
+input differences sensor 0
+input differences padding 0
+input differences owner 341152
+original binding changes 0 facets 0 sheets 0
+added trace {(600, 601)} removed set() new corners set() unlocked {600, 601}
+Traceback (most recent call last):
+  File "cavity.py", line 117, in <module>
+    compare()
+  File "cavity.py", line 31, in compare
+    assert np.array_equal(a,b) and np.array_equal(x,y) and np.array_equal(p,q) and np.array_equal(s,t)
+AssertionError

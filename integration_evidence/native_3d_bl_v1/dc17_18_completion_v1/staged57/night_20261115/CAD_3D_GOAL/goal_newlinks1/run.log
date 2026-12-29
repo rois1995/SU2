@@ -1,0 +1,41 @@
+goal_fresh2
+B-Rep vertices at the junction []
+original bridge intact True
+curve 69 anchors 5 new dim1 10 traversed 14 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 55.12285464106516 47.710731707674526 7.412122933390634 0.0
+curve 70 anchors 84 new dim1 108 traversed 191 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 996.2378703903582 990.0017077985515 1.7206165480540139 4.515546043752693
+continuous edges on both curves 205 traces on wall 4553
+69 all 257 over 4 normalized [0.05204735 0.60454508 1.04609199] fraction at max 0.05859375 gap at ends [5.07054603e-02 3.22827650e-08] touch protected 237
+69 discontinuous 76 over 4 normalized [0.29020636 0.97635244 1.04609199] fraction at max 0.05859375 gap at ends [0.05070546 0.01448708] touch protected 56
+70 all 4097 over 9 normalized [0.007163  0.2536964 1.3635438] fraction at max 0.99951171875 gap at ends [0.00556466 0.05038672] touch protected 4086
+70 discontinuous 942 over 9 normalized [0.10695638 0.44905263 1.3635438 ] fraction at max 0.99951171875 gap at ends [0.00601952 0.05038672] touch protected 940
+71 all 257 over 0 normalized [0.15096187 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+Traceback (most recent call last):
+  File "links.py", line 114, in <module>
+    assert junction is not None,"CAD junction absent after remeshing"
+AssertionError: CAD junction absent after remeshing
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 10 450 python3 -Bu links.py ../goal_fresh2"
+	User time (seconds): 2.10
+	System time (seconds): 0.21
+	Percent of CPU this job got: 88%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 326856
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2521
+	Minor (reclaiming a frame) page faults: 20704
+	Voluntary context switches: 4292
+	Involuntary context switches: 2544
+	Swaps: 0
+	File system inputs: 623253
+	File system outputs: 1441
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
