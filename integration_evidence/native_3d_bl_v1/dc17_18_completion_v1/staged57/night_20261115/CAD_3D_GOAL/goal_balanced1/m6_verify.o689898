@@ -1,0 +1,31 @@
+Tue Dec 29 16:39:13 CET 2026
+node-a-ag1
+ 16:39:13 up 35 days,  4:55,  0 users,  load average: 58.95, 60.28, 62.05
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        15Gi       619Gi
+Swap:            0B          0B          0B
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224656 5254 4512 6132 54422 55183 extrema (value,id) (0.004453251243348517, 1000000958) (0.00032148186934139594, 492865) (28.87992007109922, 333174)
+oriented skin outer.bin 20902
+after.bin cells q J shape long any 259136 1416 1324 1540 8790 9054 extrema (value,id) (0.004453251243348517, 1000000958) (0.00025406137141576363, 1002223765) (12.222285462890744, 1002125281)
+oriented skin after.bin 20902
+Traceback (most recent call last):
+  File "compare.py", line 61, in <module>
+    assert np.array_equal(prior[k][fixed],table[k][fixed]),k
+AssertionError: h0_no_altitude
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 480 python3 -Bu compare.py"
+	User time (seconds): 4.23
+	System time (seconds): 0.28
+	Percent of CPU this job got: 90%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.97
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 206852
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1805

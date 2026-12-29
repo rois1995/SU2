@@ -1,0 +1,41 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+[32;1mTotal number of loaded entities 99.
+[0m
+JOINT_SURFACE stage=initial cells=224656 wall=20902 seam=valid fresh=0 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=45.174668027999999
+JOINT_LIMIT modeled=17179869184 job=19999490048 input=4450071000 limit=885635
+WALL_SEED panels=20902 first=1060 front=1042 urgent=1995
+WALL_STEP fixed=472 eligible=1523 moved=1397 max=0.0092658968568827462 reduction=7609.1194131800794 calls=106506 first=488 front=922 panels=20902
+WALL_OUTCOME code=0 trials=1397
+WALL_OUTCOME code=7 trials=127
+WALL_OUTCOME code=9 trials=16
+WALL_OUTCOME code=12 trials=22
+WALL_OUTCOME code=13 trials=9
+WALL_OUTCOME code=16 trials=98
+WALL_OUTCOME code=18 trials=359
+JOINT_EDITS patches=1397 extra_splits=0 seconds_repair=4.5131952509999991 elapsed=4.5132009009999905
+JOINT_SURFACE stage=final cells=224656 wall=20902 seam=valid fresh=4691 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=45.082727679999991
+WALL_CONTACT calls=1569728
+JOINT_STOP peak_KiB=915296 elapsed=128.16622391000001
+	Command being timed: "./joint /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_balance1/../orig10a/AileM6_with_thick_TE.igs ../goal_elastic2/first"
+	User time (seconds): 127.50
+	System time (seconds): 0.57
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:09.42
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 915296
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 694
+	Minor (reclaiming a frame) page faults: 120620
+	Voluntary context switches: 3648
+	Involuntary context switches: 1116
+	Swaps: 0
+	File system inputs: 253190
+	File system outputs: 66691
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

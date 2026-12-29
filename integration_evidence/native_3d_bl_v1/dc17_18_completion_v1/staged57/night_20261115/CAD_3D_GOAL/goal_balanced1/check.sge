@@ -1,0 +1,24 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_verify
+#$ -q aero-ags.q
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=6G
+#$ -j y
+set -euo pipefail -C
+ulimit -c 0
+date; hostname; uptime; free -h
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+src=../goal_balance1
+nice -n19 sha256sum --quiet -c inputs.sha256
+(cd "$src"; nice -n19 sha256sum --quiet -c results.sha256 -c program.sha256 -c proof.sha256 -c wall.sha256 -c inputs.sha256)
+(cd ../goal_layers2; nice -n19 sha256sum --quiet -c results.sha256 -c checks.sha256)
+(cd ../goal_motion1; nice -n19 sha256sum --quiet -c results.sha256 -c checks.sha256)
+ln -s "$src"/{base,*bin,*csv,run.log,stars.py,volume.py,check_collar.py,columns.py} .
+cmp previous.bin ../goal_motion1/previous.bin
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu verify.py base M >verify.log 2>&1 || { tail -32 verify.log; exit 3; }
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu compare.py >compare.log 2>&1 || { head -25 compare.log; exit 4; }
+sha256sum verify.log compare.log inputs.sha256 quality-step.csv layers-step.csv wall-step.csv >results.sha256
+head -18 compare.log
+date

@@ -1,0 +1,31 @@
+Tue Dec 29 16:41:58 CET 2026
+node-a-ag1
+ 16:41:58 up 35 days,  4:58,  0 users,  load average: 58.27, 59.51, 61.47
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       702Gi       9.6Gi        15Gi       702Gi
+Swap:            0B          0B          0B
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224656 5254 4512 6132 54422 55183 extrema (value,id) (0.004453251243348517, 1000000958) (0.00032148186934139594, 492865) (28.87992007109922, 333174)
+oriented skin outer.bin 20902
+after.bin cells q J shape long any 259136 1416 1324 1540 8790 9054 extrema (value,id) (0.004453251243348517, 1000000958) (0.00025406137141576363, 1002223765) (12.222285462890744, 1002125281)
+oriented skin after.bin 20902
+../goal_motion1 h0_no_altitude sweeps 7 range 1.5397036151510174e-06 1.1002852814864275e-05 different 2925
+Traceback (most recent call last):
+  File "compare.py", line 59, in <module>
+    old=reconstruct(previous,prior,old_t)[rows]
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_heightbalance1/heights.py", line 49, in reconstruct
+    assert not len(delta),(delta[0],h[delta[0]],table[k][delta[0]])
+AssertionError: (5, 2.3509905365441683e-06, 2.2601610860061326e-06)
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 480 python3 -Bu compare.py"
+	User time (seconds): 5.89
+	System time (seconds): 0.28
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:06.55
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
