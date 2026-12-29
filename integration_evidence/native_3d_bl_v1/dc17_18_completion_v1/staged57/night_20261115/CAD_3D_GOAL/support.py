@@ -44,13 +44,27 @@ core = core[:i]+"""
     }
     const int kind = full ? 1 : trim.classify(n.box);
     if (!full && (roots<3 || splits%1024==0) && baseline_checks<256) {
-      const int control = trim.baseline(n.box);
+      int control = trim.baseline(n.box);
+      for (const auto& hole : trim.holes) {
+        const auto h = hole.baseline(n.box);
+        if (h>=0) control=-h;
+      }
       if (kind!=0 && kind!=control) throw std::logic_error("Indexed winding mismatch");
       ++baseline_checks;
     }
     if (kind<0) { ++outside; return; }
     bool along;
-    if (n.error(false,along)+extra<=radius/5) {
+    const auto flat = n.error(false,along)+extra<=radius/5;
+    // A flat affine piece still needs an interior rectangle to be a witness.
+    // If none exists yet, bisect the longest physical direction down to the local radius.
+    bool need_inside = false;
+    if (flat && !kind && !inside_count) {
+      Box bounds;
+      for (const auto& row : n.c) for (auto v : row) bounds.add(v);
+      need_inside = l1(bounds.hi - bounds.lo) > radius;
+      n.error(true,along);
+    }
+    if (flat && !need_inside) {
       if (kind) ++inside_count; else ++boundary;
       ++tiles;
       return;

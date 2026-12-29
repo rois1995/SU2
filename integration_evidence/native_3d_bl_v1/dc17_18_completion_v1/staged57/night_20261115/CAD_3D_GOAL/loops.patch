@@ -1,0 +1,288 @@
+--- a/CNativeCADCoverage3D.inc
++++ b/CNativeCADCoverage3D.inc
+@@ -206,25 +206,72 @@
+ struct Trim {
+   std::vector<UV> ring;
+   I band = 0;
+-  // 0 is an uncertain tile. It participates as a CAD source, never as a CAD target.
+-  int classify(const Param& t) const {
+-    if (ring.empty()) return 1;
+-    const I g = band + 128;
+-    const I u = t.u0 - g, U = t.u1 + g, v = t.v0 - g, V = t.v1 + g;
+-    int winding = 0;
+-    UV a = ring.back();
+-    for (UV b : ring) {
++  std::vector<Param> gaps;
++  std::vector<Trim> holes;
++  struct Chain {
++    Param box;
++    size_t i, j, left = 0, right = 0;
++  };
++  std::vector<Chain> chains;
++
++  UV at(size_t i) const { return i ? ring[i - 1] : ring.back(); }
++
++  // Each chain includes both endpoints. A ray crossing a complete chain to the
++  // right only needs the signed difference of their heights relative to it.
++  size_t index(size_t i, size_t j) {
++    Chain c{{at(i).x, at(i).x, at(i).y, at(i).y}, i, j};
++    for (size_t k = i + 1; k <= j; ++k) {
++      const auto p = at(k);
++      c.box.u0 = std::min(c.box.u0, p.x);
++      c.box.u1 = std::max(c.box.u1, p.x);
++      c.box.v0 = std::min(c.box.v0, p.y);
++      c.box.v1 = std::max(c.box.v1, p.y);
++    }
++    if (j - i > 8) {
++      c.left = index(i, (i + j) / 2);
++      c.right = index((i + j) / 2, j);
++    }
++    chains.push_back(c);
++    return chains.size() - 1;
++  }
++
++  bool crosses(const Chain& c, const Param& box, int& winding) const {
++    const auto [u, U, v, V] = box;
++    if (c.box.v1 < v || c.box.v0 > V || c.box.u1 < u) return false;
++    if (c.box.u0 > U) {
++      winding += int(at(c.j).y > v) - int(at(c.i).y > v);
++      return false;
++    }
++    if (c.right) return crosses(chains[c.left], box, winding) || crosses(chains[c.right], box, winding);
++    UV a = at(c.i);
++    for (size_t k = c.i + 1; k <= c.j; ++k) {
++      const auto b = at(k);
+       if (std::min(a.y, b.y) <= V && std::max(a.y, b.y) >= v && std::max(a.x, b.x) >= u) {
+         const auto d = side(a, b, {u, v});
+         if (std::min(a.x, b.x) <= U) {
+           const auto e = side(a, b, {U, v}), f = side(a, b, {U, V}), h = side(a, b, {u, V});
+-          if (std::min({d, e, f, h}) <= 0 && std::max({d, e, f, h}) >= 0) return 0;
++          if (std::min({d, e, f, h}) <= 0 && std::max({d, e, f, h}) >= 0) return true;
+         }
+         if (a.y <= v && b.y > v && d > 0) ++winding;
+         if (a.y > v && b.y <= v && d < 0) --winding;
+       }
+       a = b;
+     }
++    return false;
++  }
++  // 0 is an uncertain tile. It participates as a CAD source, never as a CAD target.
++  int classify(const Param& t) const {
++    if (ring.empty()) return 1;
++    const I g = band + 128;
++    const I u = t.u0 - g, U = t.u1 + g, v = t.v0 - g, V = t.v1 + g;
++    int winding = 0;
++    for (const auto& b : gaps)
++      if (b.v0 <= V && b.v1 >= v && b.u0 <= U && b.u1 >= u) return 0;
++    if (crosses(chains.back(), {u, U, v, V}, winding)) return 0;
++    for (const auto& hole : holes) {
++      const auto kind = hole.classify(t);
++      if (kind >= 0) return -kind;
++    }
+     return winding ? 1 : -1;
+   }
+ };
+@@ -384,7 +431,7 @@
+     if (!active[i]) continue;
+     const auto& face = faces[i];
+     atlas.radius = face_tol(int(i));
+-    atlas.trim.ring.clear();
++    atlas.trim = {};
+     atlas.extra = 0;
+     const auto before = atlas.inside.size();
+     if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
+--- a/CNativeCADCoverageCharts3D.inc
++++ b/CNativeCADCoverageCharts3D.inc
+@@ -38,8 +38,13 @@
+         const double t = step <= j ? hi : lo;
+         for (int i = degree; i >= step; --i) {
+           const double a = knots[span - degree + i], b = knots[span + i + 1 - step];
+-          Check(a <= t && t <= b && std::isnormal(b - a));
+-          work[i] = Mix(work[i - 1], work[i], (t - a) / (b - a));
++          Check(std::isnormal(b - a));
++          const double fraction = (t - a) / (b - a);
++          // Extend only an end polynomial. Limit the growth in the absolute
++          // sum of polar weights to (3/2)^5 on each of the two axes.
++          if (t < a) Check(knots[span] == knots.front() && fraction >= -0.25);
++          if (t > b) Check(knots[span + 1] == knots.back() && fraction <= 1.25);
++          work[i] = Mix(work[i - 1], work[i], fraction);
+         }
+       }
+       result[j] = work[degree];
+@@ -78,19 +83,16 @@
+   Flatten(right, trim, depth + 1);
+ }
+ 
+-I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
+-  auto f = face.face;
+-  f.Orientation(TopAbs_FORWARD);
+-  TopExp_Explorer wires(f, TopAbs_WIRE);
+-  Check(wires.More());
+-  const auto wire = TopoDS::Wire(wires.Current());
+-  wires.Next();
+-  // A hole or an incomplete traversal cannot be interpreted as filled material.
+-  Check(!wires.More() && wire.IsSame(BRepTools::OuterWire(f)));
++I OutlineWire(const TopoDS_Face& f, const TopoDS_Wire& wire, const Grid& uv, Trim& trim) {
+   int edges = 0;
+   for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) ++edges;
+   bool straight = true;
+   I gap = 0;
++  const auto join = [&](UV a, UV b) {
++    gap = std::max(gap, Gap(a, b));
++    if (Gap(a, b) > trim.band)
++      trim.gaps.push_back({std::min(a.x, b.x), std::max(a.x, b.x), std::min(a.y, b.y), std::max(a.y, b.y)});
++  };
+   for (BRepTools_WireExplorer e(wire, f); e.More(); e.Next()) {
+     Check(--edges >= 0);
+     const auto& edge = e.Current();
+@@ -110,10 +112,10 @@
+       auto bs = Handle(Geom2d_BSplineCurve)::DownCast(curve);
+       Check(!bs.IsNull() && !bs->IsPeriodic() && !bs->IsRational());
+       const Axis axis(bs->Degree(), bs->KnotSequence());
+-      Check(lo >= axis.knots.front() && hi <= axis.knots.back());
++      Check(lo < axis.knots.back() && hi > axis.knots.front());
+       axis.Spans([&](int i, double a, double b) {
+-        a = std::max(a, lo);
+-        b = std::min(b, hi);
++        a = a == axis.knots.front() ? lo : std::max(a, lo);
++        b = b == axis.knots.back() ? hi : std::min(b, hi);
+         if (!(a < b)) return;
+         const auto controls = axis.Bezier(i, a, b, [&](int k) {
+           const auto p = XY(bs->Pole(k));
+@@ -131,16 +133,44 @@
+     Check(trim.ring.size() >= begin + 2 && trim.ring.size() <= 65536);
+     Check(edge.Orientation() == TopAbs_REVERSED || edge.Orientation() == TopAbs_FORWARD);
+     if (edge.Orientation() == TopAbs_REVERSED) std::reverse(trim.ring.begin() + begin, trim.ring.end());
+-    if (begin) gap = std::max(gap, Gap(trim.ring[begin - 1], trim.ring[begin]));
++    if (begin) join(trim.ring[begin - 1], trim.ring[begin]);
+   }
+   Check(edges == 0 && trim.ring.size() >= 6);
+-  gap = std::max(gap, Gap(trim.ring.front(), trim.ring.back()));
+-  Check(gap <= trim.band);
++  join(trim.ring.front(), trim.ring.back());
++  trim.index(0, trim.ring.size());
++  if (!trim.gaps.empty()) return 0;
+   // Collinear subdivisions of a straight trim add no curve deflection.
+   if (straight) trim.band = gap + 4;
+   return straight && trim.ring.size() == 8 ? trim.band : 0;
+ }
+ 
++I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
++  auto f = face.face;
++  f.Orientation(TopAbs_FORWARD);
++  const auto outer = BRepTools::OuterWire(f);
++  Check(!outer.IsNull());
++  const I band = trim.band;
++  I quad = 0;
++  size_t points = 0;
++  int found = 0;
++  for (TopExp_Explorer wires(f, TopAbs_WIRE); wires.More(); wires.Next()) {
++    const auto& wire = TopoDS::Wire(wires.Current());
++    if (wire.IsSame(outer)) {
++      Check(!found++);
++      quad = OutlineWire(f, wire, uv, trim);
++      points += trim.ring.size();
++    } else {
++      auto& hole = trim.holes.emplace_back();
++      hole.band = band;
++      OutlineWire(f, wire, uv, hole);
++      points += hole.ring.size();
++    }
++    Check(points <= 65536);
++  }
++  Check(found == 1);
++  return trim.holes.empty() ? quad : 0;
++}
++
+ // Bound the Lipschitz constant from UV grid units to spatial grid units in the L1 norm.
+ double Slope(const Net& n) {
+   const auto du = n.box.u1 - n.box.u0 - 2, dv = n.box.v1 - n.box.v0 - 2;
+@@ -161,46 +191,58 @@
+                               std::abs(v.knots.back())}));
+   const Param box{uv.Coord(u.knots.front()), uv.Coord(u.knots.back()), uv.Coord(v.knots.front()),
+                   uv.Coord(v.knots.back())};
+-  std::vector<Net> nets;
+-  double slope = 0;
+-  u.Spans([&](int i, double a, double b) {
+-    v.Spans([&](int j, double c, double d) {
+-      Check(nets.size() < 32768);
+-      Net net;
+-      net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
+-      std::array<Controls, 6> rows{};
+-      for (int k = 0; k <= u.degree; ++k) {
+-        rows[k] = v.Bezier(j, c, d, [&](int n) {
+-          const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
+-          atlas.grid.Position(p);
+-          return p;
+-        });
+-      }
+-      for (int l = 0; l <= 5; ++l) {
+-        const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
+-        for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
+-      }
+-      slope = std::max(slope, Slope(net));
+-      nets.push_back(net);
++  auto visit = [&](Param bounds, auto apply) {
++    u.Spans([&](int i, double a, double b) {
++      if (a == u.knots.front() && bounds.u0 < box.u0) a = bounds.u0 / uv.scale;
++      if (b == u.knots.back() && bounds.u1 > box.u1) b = bounds.u1 / uv.scale;
++      v.Spans([&](int j, double c, double d) {
++        if (c == v.knots.front() && bounds.v0 < box.v0) c = bounds.v0 / uv.scale;
++        if (d == v.knots.back() && bounds.v1 > box.v1) d = bounds.v1 / uv.scale;
++        Net net;
++        net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
++        std::array<Controls, 6> rows{};
++        for (int k = 0; k <= u.degree; ++k) {
++          rows[k] = v.Bezier(j, c, d, [&](int n) {
++            const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
++            atlas.grid.Position(p);
++            return p;
++          });
++        }
++        for (int l = 0; l <= 5; ++l) {
++          const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
++          for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
++        }
++        apply(net);
++      });
+     });
+-  });
+-  Check(!nets.empty() && slope > 0);
++  };
++  double slope = 0;
++  visit(box, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
++  Check(slope > 0);
+   auto& trim = atlas.trim;
+   trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (256 * slope)));
+   Outline(face, uv, trim);
+   const I pad = trim.band + 256;
+   const Param inner{box.u0 + 2 * pad, box.u1 - 2 * pad, box.v0 + 2 * pad, box.v1 - 2 * pad};
+-  const bool full = inner.u0 < inner.u1 && inner.v0 < inner.v1 && trim.classify(inner) == 1;
++  Param bounds = box;
++  for (auto p : trim.ring) {
++    bounds.u0 = std::min(bounds.u0, p.x - pad);
++    bounds.u1 = std::max(bounds.u1, p.x + pad);
++    bounds.v0 = std::min(bounds.v0, p.y - pad);
++    bounds.v1 = std::max(bounds.v1, p.y + pad);
++  }
++  const bool full = trim.holes.empty() && trim.gaps.empty() && inner.u0 < inner.u1 && inner.v0 < inner.v1 &&
++                    trim.classify(inner) == 1 &&
++                    bounds.u0 >= box.u0 - 2*pad && bounds.u1 <= box.u1 + 2*pad &&
++                    bounds.v0 >= box.v0 - 2*pad && bounds.v1 <= box.v1 + 2*pad;
+   if (full) {
+-    // Every point of the full rectangle can move to the proved inner box by at most 2*pad per axis.
+-    const double charge = 6 * pad * slope;
++    // Include both the extrapolated end strips and the inset of the inner rectangle.
++    visit(bounds, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
++    const double charge = 9 * pad * slope;
+     Check(charge < atlas.goal / 8);
+     atlas.extra = I(std::ceil(charge));
+-  } else {
+-    for (auto p : trim.ring)
+-      Check(p.x >= box.u0 + pad && p.x <= box.u1 - pad && p.y >= box.v0 + pad && p.y <= box.v1 - pad);
+   }
+-  for (const auto& net : nets) atlas.Tile(net, full);
++  visit(bounds, [&](const Net& n) { atlas.Tile(n, full); });
+ }
+ 
+ void Plane(Atlas& atlas, const FaceRecord& face, const Handle(Geom_Plane) & plane) {

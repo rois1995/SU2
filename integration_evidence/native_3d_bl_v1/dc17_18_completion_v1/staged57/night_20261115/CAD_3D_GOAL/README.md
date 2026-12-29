@@ -2,15 +2,15 @@
 
 [Ordine](CAD_3D_GOAL_PROMPT.md) e [SHA256](order.sha256) del 28 dicembre 2026. Ramo `codex/native-3d-bl`, ingresso `a268cf21ca`, solver iniziale `6bd2a6e8b9`, candidata `751510fc30` in verifica. [Prove precedenti](../HLPW5_CAD8/STATUS.md). L'autorizzazione dell'utente sostituisce R2. Un solo core in locale e un solo lavoro pesante fra PC e CFDHub. Invariati 5.400 s per evento e 19.073 MiB per somma dei picchi. Sviluppo limitato al 3D, con le regressioni obbligatorie del codice condiviso.
 
-[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. [689583](transition.md) supera H9 e CAD su M6 a 10° dopo la ricompilazione completa, ma fallisce il confronto degli ingressi CFD. [689584](design.md) lascia aperti 5 supporti STEP su 27. La validazione integrata resta aperta.
+[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. [689585](transition.md) conferma H9 e CAD sul primo evento a 10° con i file CFD di riferimento. [689589](design.md) ricostruisce i 27 supporti STEP. La validazione integrata resta aperta.
 
 ## Stato di accettazione
 
 | Requisito | M6 IGES | HLPW5 STEP |
 |---|---|---|
-| Geometria nei due versi, copertura e angolo | Originale 10° [689564](transition.md) rifiutato, 6 e 19 violazioni su tre corde. 689568 peggiora il massimo a 0,195472 mm con 4 e 15 violazioni. 689573 certifica la prima base ricostruita su un processo prima del BL. Sulla seconda fallisce il limite di memoria modellata. Controllo 0° accettato dal solver in 689364 | 689469 pre-BL violato in entrambi i versi e copertura incompleta |
-| Conformità, positività, contatti e qualità finale | 689400 a 0° fallisce su 178.467 celle esterne. 689550 rileva anche difetti interni su due metriche di prova | Base pre-BL positiva. Restano da verificare la mesh completa e tutti i criteri finali |
-| H9, progressione, copertura e indipendenza da h₀ | [689547](heights.md) H9 superato, fissa e campioni equivalenti identici dopo H9 sulla base salvata. Restano aperti preparazione e progressione | H9 sul caso storico 688889 a 20 processi. Da verificare a sei processi |
+| Geometria nei due versi, copertura e angolo | Originale 10° [689585](transition.md), H9 e CAD superati al primo evento, 0/0 contro 6/19 in 689564, 237.637 tessere e 8 supporti. Controllo 0° accettato dal solver in 689364 | 689469 pre-BL violato in entrambi i versi e copertura incompleta |
+| Conformità, positività, contatti e qualità finale | 689400 a 0° fallisce su 178.467 celle esterne. 689585 a 10° conferma il fronte conforme ma fallisce su 184.153 esterne e 201.877 interne nel modello delle righe | Base pre-BL positiva. Restano da verificare la mesh completa e tutti i criteri finali |
+| H9, progressione, copertura e indipendenza da h₀ | [689547](heights.md) H9 superato, fissa e campioni equivalenti identici dopo H9 sulla base salvata. 689585 verifica la quota locale sui 16.306 triangoli. Restano progressione completa, preparazione a quota equivalente e secondo evento | H9 sul caso storico 688889 a 20 processi. Da verificare a sei processi |
 | Trasferimento conservativo, prosecuzione, secondo evento e ripartenza | Controllo 0° continuo e isolato 689364 e 689375. Originale aperto | Non raggiunti |
 | Ripetibilità e risorse della candidata | Da dimostrare | Da dimostrare |
 | NativeMapped e regressioni condivise | Controlli 689390, 689395, 689397. Candidata da confrontare | GQ, G3 esatto, saved_current e G5 identità storicamente falliti. Nessuna deroga |

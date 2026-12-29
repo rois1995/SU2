@@ -25,7 +25,7 @@ date; hostname; uptime; free -h
 (cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
 cp ../step3/{CNativeCADCoverage3D.inc,CNativeCADCoverageCharts3D.inc,observe_cover.cpp,screen_step.py,input.sha256} .
 sha256sum --quiet -c input.sha256
-patch -p1 --fuzz=0 -i trim.patch
+patch -p1 --fuzz=0 -i chord.patch
 sha256sum *.inc *.cpp *.py *.patch *.sge ../step3/input.sha256 ../trim1/runtime.sha256 ../trim1/pins.sha256 >inputs.sha256
 rc=0
 /usr/bin/time -v nice -n19 timeout -k 10 900 python3 -Bu support.py >screen.log 2>&1 || rc=$?
