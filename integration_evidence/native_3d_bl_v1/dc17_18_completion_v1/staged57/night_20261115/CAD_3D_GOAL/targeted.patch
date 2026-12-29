@@ -1,0 +1,108 @@
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -527,7 +527,7 @@
+   SurfaceRefusal SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                               uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+                               bool report = true, std::string* near_row = nullptr, double metric_floor = 0,
+-                              ContactContext* contact = nullptr);
++                              ContactContext* contact = nullptr, double fraction = 0.5);
+   SurfaceCollapseRefusal CollapseSurface(
+       Edge edge, Slot seed, SurfaceGeometry& geometry, uint32_t stamp, SurfaceCounters& counters, bool report,
+       const std::function<void(const SU2Native3D::SurfaceFace&)>& sink = {}, ContactContext* contact = nullptr);
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -855,8 +855,11 @@
+     return samples;
+   }
+ 
+-  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id) {
+-    const auto query = Midpoint(ends[0].p, ends[1].p);
++  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id,
++                                     double fraction = 0.5) {
++    const auto a = ends[0].p, b = ends[1].p;
++    const auto mix = [fraction](double x, double y) { return x + fraction * (y - x); };
++    const Point query = fraction == 0.5 ? Midpoint(a, b) : Point{mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z)};
+     const auto refused = [](SurfaceRefusal reason, SurfaceWalk walk, std::string message = {}) {
+       auto result = Refused(reason, std::move(message));
+       result.walk = walk;
+@@ -870,8 +873,8 @@
+         // Midpoint (u0+u1)/2, (v0+v1)/2 used strictly as initial guess to NextValueOfUV + FClass2d.
+         seed.dim = 2;
+         seed.entity_id = h0.entity_id;
+-        seed.u = 0.5 * (h0.u + h1.u);
+-        seed.v = 0.5 * (h0.v + h1.v);
++        seed.u = fraction == 0.5 ? 0.5 * (h0.u + h1.u) : mix(h0.u, h1.u);
++        seed.v = fraction == 0.5 ? 0.5 * (h0.v + h1.v) : mix(h0.v, h1.v);
+         seed.in_trim = true;
+       } else if (h0.dim == 2 && h0.Valid()) {
+         seed = h0;
+@@ -1234,6 +1237,20 @@
+   return placement;
+ }
+ 
++SurfacePlacement StateSurfaceGeometry::PlaceOnChord(const std::array<Node, 2>& ends,
++                                                      const std::array<SurfaceFace, 2>& parents, Id id, double fraction) {
++  if (fraction == 0.5) return Place(ends, parents, id);
++  const auto edge = EdgeKey(ends[0].id, ends[1].id);
++  if (!(fraction > 0. && fraction < 1.) || Feature(edge) || FrozenSeamEdge(edge) || impl_->Trace(edge) ||
++      !impl_->IsCADFacet(parents[0].facet) || !impl_->IsCADFacet(parents[1].facet) ||
++      impl_->state.Entity(parents[0].facet) != impl_->state.Entity(parents[1].facet))
++    return Refused(SurfaceRefusal::Protected);
++  Scope timing(Operation::GeometryBound);
++  impl_->BeginQuery();
++  const QueryPeak query_peak(impl_->budget);
++  return impl_->CADPlaceOnSheet(ends, parents, id, fraction);
++}
++
+ bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
+   const auto& state = impl_->state;
+   if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -137,6 +137,7 @@
+   SurfaceSamples Samples(const SurfaceFace&) override;
+   std::optional<double> Chord(const std::array<Node, 2>&) override;
+   SurfacePlacement Place(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id) override;
++  SurfacePlacement PlaceOnChord(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id, double);
+   bool OnEntity(const SurfaceFace&, const BoundaryPoint&) override;
+   void Accept(SurfacePlacement&&) override;
+   unsigned Dimension(Id) const override;
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -563,7 +563,7 @@
+ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                                   uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+                                   bool report, std::string* near_row, double metric_floor,
+-                                  ContactContext* contact) {
++                                  ContactContext* contact, double fraction) {
+   const auto refuse = [&](SurfaceRefusal code) {
+     if (report) ++(stats.*RefusalCount(code));
+     return code;
+@@ -619,7 +619,10 @@
+   // P0.1: Decision inputs must never depend on diagnostic logging flags.
+   const double tol_local = std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet));
+   const double place_start = ReportClock(report);
+-  auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++  auto* state = dynamic_cast<StateSurfaceGeometry*>(&geometry);
++  if (!state && fraction != 0.5) return refuse(SurfaceRefusal::Ineligible);
++  auto placement = fraction == 0.5 ? geometry.Place(ends, old_faces, point_ids.Peek())
++                                   : state->PlaceOnChord(ends, old_faces, point_ids.Peek(), fraction);
+   if (report) {
+     stats.seconds_place += ReportClock(report) - place_start;
+     switch (placement.walk) {
+@@ -803,7 +806,14 @@
+     }
+   }
+ 
+-  PointRow middle{point.node, Mean(a.tensor, b.tensor)};
++  auto metric = Mean(a.tensor, b.tensor);
++  if (fraction != 0.5) {
++    const auto mix = [fraction](double x, double y) { return (1. - fraction) * x + fraction * y; };
++    const auto& l = a.tensor;
++    const auto& r = b.tensor;
++    metric = {mix(l.xx,r.xx), mix(l.xy,r.xy), mix(l.xz,r.xz), mix(l.yy,r.yy), mix(l.yz,r.yz), mix(l.zz,r.zz)};
++  }
++  PointRow middle{point.node, metric};
+   middle.surface = true;
+   if (metric_floor > 0) {
+     // Rule 2 bounds physical altitude. Bound every proposed edge with the hand-over census metric.

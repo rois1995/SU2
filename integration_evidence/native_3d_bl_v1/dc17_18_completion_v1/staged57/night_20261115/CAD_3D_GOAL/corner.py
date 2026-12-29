@@ -6,9 +6,27 @@ import numpy as np
 from bindings import authority, data, point
 
 assert __debug__
-directory, stars = map(Path, sys.argv[1:])
-_, original, _ = data(directory / "input.bin")
+directory, stars, *alternative = map(Path, sys.argv[1:])
+assert len(alternative) <= 1
+base, original, _ = data(directory / "input.bin")
 points, faces, sheets = data(directory / "prebl.bin")
+reference = directory
+if alternative:
+    reference, = alternative
+    candidate, surface, sheets = data(reference / "prepared.bin")
+    assert np.array_equal(candidate, base) and np.array_equal(surface, original)
+    with (reference / 'run.log').open() as stream:
+        counts = {}
+        for line in stream:
+            fields = line.split()
+            if not fields or fields[0] not in ("LOST", "ADDED"):
+                continue
+            u, v = map(int, fields[1:])
+            sides = original[(original[:, :3] == u).any(axis=1) & (original[:, :3] == v).any(axis=1), 3]
+            assert len(sides) == 2
+            counts[fields[0]] = 1 + counts.get(fields[0], 0)
+            print("protection", fields[0], u, v, "facets", *sides)
+    print("changed", counts)
 samples = {}
 for path in sorted(directory.glob("witness-*.csv")):
     with path.open() as stream:
@@ -17,7 +35,7 @@ for path in sorted(directory.glob("witness-*.csv")):
 with stars.open() as stream:
     edges = list(csv.DictReader(stream))
 focus = [int(edge[key]) for edge in edges for key in ("a", "b")]
-facets, nets = authority(directory, set(original[np.isin(original[:, :3], focus).any(axis=1), 3]))
+facets, nets = authority(reference, set(original[np.isin(original[:, :3], focus).any(axis=1), 3]))
 sheet = dict(sheets)
 
 
@@ -43,6 +61,7 @@ def signed(triangle, normal):
     return (n @ normal) / np.linalg.norm(n)
 
 
+accepted = True
 for edge in edges:
     a, b = int(edge["a"]), int(edge["b"])
     q = samples[int(edge["tri"])]
@@ -65,4 +84,7 @@ for edge in edges:
                 moved = corners.copy()
                 moved[ids.index(replace)] = q
                 new = max(signed(moved, n) for n in normals)
+                accepted &= new > 0
                 print(a, b, 'facet', facet, 'retains', v, 'replaces', replace, 'old', round(old, 6), 'new', round(new, 6))
+if alternative and not accepted:
+    raise SystemExit("Unresolved original corner")

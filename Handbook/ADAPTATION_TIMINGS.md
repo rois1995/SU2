@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CRM-HL reference 689638](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md) took 249 s in SGE, 220.273 s in the program, including at most 145.172 s through CAD promotion. Summed peaks 9,726,292 KiB. Of 3,043 candidate edges, 3,036 changed and all 85,104 nets passed positive Jacobian checks. The experiment ends after rereading the initial volume. Seven inferred edges need a STEP incidence check.
+
+[CRM-HL replay 689635](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 367 s in SGE, 286.154 s in the program, including 147.952 s to attach the geometry and 24.194 s for local edits and witness checks. Summed peaks 8,578,164 KiB. The repair left 8 forward and 63 inverse samples over tolerance.
+
 [CAD coverage 689634](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md), SGE 214 s on node-a-ag1 with 38.49 s compilation. Trim and cavity 1.68 s, STEP 109.19 s and MPI 1.44 s, M6 pair 37.14 s serial and 24.55 s reversed on two ranks. Summed process peaks 195132, 986596, 348196, 492208 and 696660 KiB. All five groups passed. Timings include driver startup and the plate test uses a separate B-Rep.
 
 [CAD coverage integration 689631](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md), SGE 215 s including 40.38 s to compile. STEP 109.01 s and 1.44 s on two ranks passed. Trim 3.66 s and M6 34.47 s serial, 23.99 s reverse on two ranks failed. Respective summed peaks 197416, 489620 and 695272 KiB. No time comparison on the incomplete proofs.
