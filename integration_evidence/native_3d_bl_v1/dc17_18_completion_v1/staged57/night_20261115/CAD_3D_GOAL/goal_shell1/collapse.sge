@@ -1,0 +1,29 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_shell
+#$ -q aero-ags.q
+#$ -l h_rt=00:28:00
+#$ -l h_vmem=10G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e run.log
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+date; hostname; uptime; free -h
+sha256sum --quiet -c inputs.sha256
+(cd ../goal_elastic2/first; nice -n19 sha256sum --quiet -c outputs.sha256)
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH" LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export TMPDIR="$PWD"
+nice -n19 g++ -std=c++17 -O3 -Wall -Wextra -Werror -fPIC -shared tangent.cpp -o tangent.so
+sha256sum tangent.so >program.sha256
+rc=0
+nice -n19 /usr/bin/time -v timeout -k 10 1440 python3 -Bu collapse.py ../goal_elastic2 . >run.log 2>&1 || rc=$?
+echo "Closure RC=$rc"
+head -23 run.log
+sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+sha256sum run.log inputs.sha256 program.sha256 *.csv *.npz >results.sha256
+date
+exit "$rc"

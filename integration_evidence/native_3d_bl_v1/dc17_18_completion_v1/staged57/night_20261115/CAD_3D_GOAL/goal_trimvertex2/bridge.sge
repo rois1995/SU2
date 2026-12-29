@@ -1,0 +1,57 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_bridge
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:32:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e run.log && test ! -e cadcheck && test ! -e results.sha256 || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build1)" CFD_BUILD="$root/build"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+(cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+nice -n19 sha256sum --quiet -c inputs.sha256
+(cd changes; nice -n19 sha256sum --quiet -c ../candidate.sha256)
+export SU2_NATIVE_CAD_TEST_MIXED="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+echo "13a5ea75499026b9f4799451cd498c6e16a86368a01ffd3204077a9cf782afd9  $SU2_NATIVE_CAD_TEST_MIXED" | sha256sum --quiet -c -
+nice -n19 python3 -Bu equivalence.py >equivalence.log
+rc=0
+nice -n19 timeout -k 10 900 python3 -Bu build.py --bridge >build.log 2>&1 || rc=$?
+if ((rc)); then
+  tail -24 build.log
+  sha256sum inputs.sha256 build.log >results.sha256
+  exit "$rc"
+fi
+sha256sum cadcheck >program.sha256
+date; uptime; free -h
+mpi_run=(mpirun --bind-to none --mca btl self,vader,tcp -x SU2_NATIVE_CAD_TEST_MIXED -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+run_check() {
+  local n="$1" group="$2"
+  export RANK_LOG="$PWD/$3"
+  local status=0
+  nice -n19 timeout -k 12 540 "${mpi_run[@]}" -np "$n" -x RANK_LOG bash -c 'exec /usr/bin/time -q -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ./cadcheck "$@"' check "$group" --reporter compact --use-colour no >"$RANK_LOG" 2>&1 || status=$?
+  awk -v n="$n" '{s+=$1} END{print "RSS KiB",s; if (NR!=n || s<=0 || s>19073*1024)exit 1}' "$RANK_LOG".*.kib || return 5
+  return "$status"
+}
+run_check 1 '[NativeLocalSupport]' unit.log || rc=$?
+if ((rc==0)); then run_check 6 '[BridgeReplay]' run.log || rc=$?; fi
+shopt -s nullglob
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+(cd changes; sha256sum --quiet -c ../candidate.sha256)
+nice -n19 sha256sum inputs.sha256 program.sha256 *.log *.kib *.native_ref >results.sha256
+grep -Eh 'BRIDGE_|[Pp]assed|[Ff]ailed|[Ee]rror' *.log |tail -24 || true
+test "$rc" -eq 0 || exit "$rc"
+cmp bridge.native_ref resume.native_ref
+grep -q BRIDGE_RESTORED run.log
+date

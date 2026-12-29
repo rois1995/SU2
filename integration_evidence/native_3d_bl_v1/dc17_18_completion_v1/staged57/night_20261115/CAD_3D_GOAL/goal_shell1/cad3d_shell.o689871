@@ -1,0 +1,31 @@
+Tue Dec 29 15:13:58 CET 2026
+node-a-ag1
+ 15:13:58 up 35 days,  3:30,  0 users,  load average: 62.85, 78.55, 84.27
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        71Gi       668Gi       9.6Gi        15Gi       669Gi
+Swap:            0B          0B          0B
+Closure RC=0
+rebound 7932 max shift 4.981160801743946e-12
+rows, outer cells, active interface 2048219 270194 10334
+initial inner cells q J shape long any 2048219 33478 31156 44438 26166 64588 extrema (value,id) (0.007392829424039291, 1978044) (0.0005672652348667797, 2420909) (13.007196055715202, 2656345)
+initial outer cells q J shape long any 270194 2933 2720 3095 11130 11540 extrema (value,id) (0.00566411780319862, 2785127) (0.00020610642005878315, 2761354) (12.604304430324833, 2729925)
+initial first cells q J shape long any 62706 2093 1921 2809 37 2846 extrema (value,id) (0.015261437007229447, 730045) (0.001107539042434887, 730046) (1.8071457043193704, 680127)
+initial first [668733] [[0.46821331 0.26805879 1.80585887]] near front 24520
+initial first [786] [[0.14217851 0.02991313 6.82680629]] near front 8829
+first independent misses 0 blocked faces 0 forced columns 0
+checked all stacks 20902 locked 658
+directions after link 56598 59194
+outer inverted 27701 more outside gates 19184
+folded 191 removed outside all supporting planes 592
+outer inverted 0 more outside gates 0
+folded 0 removed outside all supporting planes 0
+wall alternatives 8930 panels 33159 distinct 31898
+H9 or sign 1743 quality regression 2671
+admissible directions and independent choices 4516 720
+optimistic independent total first, stack, cells, external [   804  16260 142682] 347
+rebuilt outer cells q J shape long any 267973 2785 2576 2926 10849 11193 extrema (value,id) (1.584718299940805e-10, 265202) (1.1770020296248693e-15, 265202) (12.604304430324833, 225424)
+oriented boundary 41660 40220 first, stack, count [   2042   48328 1905537] total misses 59521
+steps saved 23745 full thickness quantiles [0.05523392 0.71919852 1.         1.        ]
+	Command being timed: "timeout -k 10 1440 python3 -Bu collapse.py ../goal_elastic2 ."
+	User time (seconds): 35.84
+Tue Dec 29 15:14:47 CET 2026

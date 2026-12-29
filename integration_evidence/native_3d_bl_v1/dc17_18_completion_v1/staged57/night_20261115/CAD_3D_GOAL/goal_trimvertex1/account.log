@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag1.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      cad3d_bridge        
+jobnumber    689860              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Tue Dec 29 14:50:48 2026
+start_time   Tue Dec 29 14:53:18 2026
+end_time     Tue Dec 29 14:57:25 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  1                   
+ru_wallclock 247s
+ru_utime     136.640s
+ru_stime     12.082s
+ru_maxrss    1.136MB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    2230789             
+ru_majflt    6508                
+ru_nswap     0                   
+ru_inblock   3795364             
+ru_oublock   109052              
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     285754              
+ru_nivcsw    8918                
+cpu          148.723s
+mem          75.936GBs
+io           2.537GB
+iow          0.000s
+maxvmem      1.190GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=8G,h_rt=1920,h_vmem=6G -pe mpi 6
