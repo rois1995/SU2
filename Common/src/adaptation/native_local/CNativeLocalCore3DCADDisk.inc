@@ -197,6 +197,14 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<
       if (core.size() > SU2Native3D::MaximumCavityCells) return false;
     }
   }
+  return FillCADWall(core, disk.old, wall, max_in, max_out);
+}
+
+bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
+                              const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
+                              const SurfaceEdge* remove, double minimum_ratio) {
+  const auto& cells = mesh_.cells_;
+  const auto& points = mesh_.points_;
   if (core.empty()) return false;
   const auto local = [&](Slot sc) {
     const auto& row = cells[sc];
@@ -230,18 +238,36 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<
         cell.v[k] = points[row.vertices[k]].node;
         if (row.neighbors[k] == Physical) {
           const auto face = mesh_.SurfaceFaceAt({sc, k});
-          if (!disk.old.count(DiskKey(face.v))) surface.push_back(face);
+          if (!replaced.count(DiskKey(face.v))) surface.push_back(face);
         }
       }
       minimum = std::min(minimum, mesh_.EuclideanTetRatio(row.vertices));
       old.push_back(cell);
     }
     for (const auto& face : SU2Native3D::Incidence(old).Boundary())
-      if (!disk.old.count(DiskKey(face))) shell.push_back(face);
+      if (!replaced.count(DiskKey(face))) shell.push_back(face);
     for (const auto& face : wall) shell.push_back(face.v);
 
     std::vector<Cell> fresh;
-    if (!CADCavityFill().Solve(old, shell, minimum, fresh)) continue;
+    // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove)) continue;
+
+    // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+    std::set<SurfaceEdge> lost;
+    for (Slot sc : region) {
+      const auto& v = cells[sc].vertices;
+      for (unsigned i = 0; i < 4; ++i)
+        for (unsigned j = i + 1; j < 4; ++j)
+          if (points[v[i]].surface && points[v[j]].surface)
+            lost.insert(EdgeOf(points[v[i]].node.id, points[v[j]].node.id));
+    }
+    for (const auto& cell : fresh)
+      for (unsigned i = 0; i < 4; ++i)
+        for (unsigned j = i + 1; j < 4; ++j)
+          lost.erase(EdgeOf(cell.v[i].id, cell.v[j].id));
+    if (std::any_of(lost.begin(), lost.end(), [&](const SurfaceEdge& e) {
+          return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
+        })) continue;
     for (size_t i = 0; i < fresh.size(); ++i) {
       fresh[i].id = old.size() + i;
       for (size_t j = 0; j < i; ++j)

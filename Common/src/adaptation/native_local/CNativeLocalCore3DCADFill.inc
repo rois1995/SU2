@@ -70,12 +70,14 @@ class CADCavityFill {
     return false;
   }
 
-  void Candidates(double minimum) {
+  void Candidates(double minimum, const SurfaceEdge* remove) {
     const unsigned n = vertices_.size();
     std::array<Mask, MaxNodes> edges{};
     for (unsigned a = 0; a < n; ++a)
       for (unsigned b = a + 1; b < n; ++b)
-        if (!Crosses(a, b)) edges[a] |= Bit(b);
+        // B4.1 eliminates its old chord completely. A CAD disk may retain a chord inside the volume.
+        if ((!remove || EdgeOf(vertices_[a].id, vertices_[b].id) != *remove) && !Crosses(a, b))
+          edges[a] |= Bit(b);
 
     for (unsigned a = 0; a < n; ++a) {
       for (unsigned b = a + 1; b < n; ++b) {
@@ -204,7 +206,8 @@ class CADCavityFill {
   static constexpr int Closed = 1 << 20;
 
  public:
-  bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out) {
+  bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
+             const SurfaceEdge* remove = nullptr) {
     std::map<Id, SU2Native3D::Node> nodes;
     for (const auto& cell : old)
       for (const auto& v : cell.v) nodes.emplace(v.id, v);
@@ -244,7 +247,7 @@ class CADCavityFill {
         if (side.needed == faces[i]) side.kept = t[i];
       }
     }
-    Candidates(minimum);
+    Candidates(minimum, remove);
     Prune();
     if (!Search(0)) return false;
     for (const auto& tet : fill_) {

@@ -541,6 +541,23 @@ TEST_CASE("CAD-5H H2.7: Serial repeatability of CADPatchWork", "[CAD-5]") {
   REQUIRE(r1.second == r2.second);
 }
 
+TEST_CASE("Pre-BL surface distance remains binding when angular sizing admits the chord", "[CAD-9]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.tol = 0.01;
+  geom.normal_sign = -1.0;
+  // The circumferential edges have sagitta 0.0125 but a 10 degree angular allowance of 0.0218.
+  Owned owned = BuildCylinderSingleApexMesh(2, 2, -0.1, 0.1, -1.0, 1.0, geom.radius, true, geom);
+  CoreOptions opts;
+  opts.surface_splits = true;
+  opts.surface_geom_angle_deg = 10.0;
+  opts.cad_wall = CADWallStage::Adapt;
+  Mesh mesh(owned, true, opts);
+  IdSequence ids(0, 1, 10000);
+  const auto stats = mesh.RunPass(ids, 10000, true, opts, &geom);
+  mesh.Check();
+  REQUIRE(stats.surface.left_distance >= 8);
+}
+
 TEST_CASE("CAD-6G.1: Already-conforming CAD region performs zero edits and zero CADPatch projections", "[CAD-6]") {
   AnalyticalCylinderCADGeometry geom;
   geom.radius = 10.0;
@@ -910,6 +927,39 @@ TEST_CASE("CAD-7D.2: B4.1 respects MPI border, existing diagonal, conforming reg
     mesh.Check();
     CHECK(HasEdge(mesh, 1, 2));
   }
+}
+
+TEST_CASE("Final CAD wall check can expose an interior diagonal without a split request", "[CAD-9]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.tol = 0.4;
+  geom.normal_sign = -1.;
+  bool expect_change = true;
+  SECTION("reconnect both stars") {}
+  SECTION("keep a protected chord") {
+    geom.feature_edges.insert({3, 4});
+    expect_change = false;
+  }
+  SECTION("preserve the input on an entity refusal") {
+    geom.force_reject_entity = true;
+    expect_change = false;
+  }
+  const auto owned = BuildMultiApexStar3(geom, false, true, false);
+  CoreOptions opts;
+  opts.patch_only = true;
+  opts.min_euclidean_tet_ratio = 0.004;
+  Mesh mesh(owned, false, opts);
+  IdSequence ids(0, 1, 10000);
+  REQUIRE(HasEdge(mesh, 1, 2));
+  REQUIRE(HasEdge(mesh, 3, 4));
+  mesh.RunPass(ids, 128, false, opts, &geom);
+  REQUIRE(HasEdge(mesh, 1, 2));
+  opts.cad_wall = CADWallStage::Close;
+  mesh.RunPass(ids, 128, false, opts, &geom);
+  mesh.Check();
+  CHECK(HasEdge(mesh, 1, 2) != expect_change);
+  CHECK(HasEdge(mesh, 3, 4));
+  CHECK(mesh.Points().size() == 6);
+  CHECK_FALSE(geom.in_trial);
 }
 
 TEST_CASE("CAD wall disk preserves fixed caps when no interior apex can span the cavity", "[CAD-9]") {

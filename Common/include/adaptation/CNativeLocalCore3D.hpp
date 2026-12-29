@@ -128,6 +128,9 @@ struct FlipExchange {
   std::function<FlipExchangeResult(std::vector<SU2Native3D::Cell> made, bool failed, size_t live_cells)> exchange;
 };
 
+// A pre-BL group has one physical wall check, after surface and volume edits finish.
+enum class CADWallStage : uint8_t { Off, Adapt, Close };
+
 struct CoreOptions {
   bool memory = true;
   bool shape_test = true;
@@ -175,6 +178,7 @@ struct CoreOptions {
   double min_euclidean_tet_ratio = 0.0;
   // TEST ONLY (fixture P4), never set in production: 1 refuses after staging, 2 refuses inside the geometry trial.
   unsigned patch_test_refusal = 0;
+  CADWallStage cad_wall = CADWallStage::Off;
 };
 
 struct PointRow {

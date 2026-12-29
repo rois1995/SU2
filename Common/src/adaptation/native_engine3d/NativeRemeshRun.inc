@@ -1475,12 +1475,13 @@ struct RemeshRun {
       const double t_sb = workers.seconds();
       if (LocalSurfaceEligible(preparation)) {
         const bool do_swap = env_surface_swap(/*default_val=*/true);
+        const bool refocus = workers.size > 1;
         dump_cavity_snapshot("pre_pass1");
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                     /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
+                     do_swap, min_tet_ratio, refocus ? bl::CADWallStage::Adapt : bl::CADWallStage::Close);
         // Pull any remaining long OR short surface rank-border edges strictly interior (2 rings so both collapse
         // endpoints and their surface stars live on one rank) and close them in a fast 2nd pass!
-        if (workers.size > 1) {
+        if (refocus) {
           dump_cavity_snapshot("post_pass1");
           constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
           bl::MemoryBudget fbudget{trial.kernel.memory_ceiling, trial.kernel.caller_bytes, owned_row_bytes};
@@ -1507,7 +1508,7 @@ struct RemeshRun {
           if (has_cad) stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, fbudget.maximum_bytes);
           dump_cavity_snapshot("pre_pass2");
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                       /*enable_surface_swap=*/do_swap, /*min_euclidean_tet_ratio=*/min_tet_ratio);
+                       do_swap, min_tet_ratio, bl::CADWallStage::Close);
           dump_cavity_snapshot("post_pass2");
         }
       }
@@ -3022,7 +3023,8 @@ struct RemeshRun {
 
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
                                bool enable_surface, double surface_collapse_min_cos = -2.0,
-                               bool enable_surface_swap = false, double min_euclidean_tet_ratio = 0.0) {
+                               bool enable_surface_swap = false, double min_euclidean_tet_ratio = 0.0,
+                               SU2NativeLocal3D::CADWallStage cad_wall = SU2NativeLocal3D::CADWallStage::Off) {
     namespace core = SU2NativeLocal3D;
     SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
     SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
@@ -3076,6 +3078,7 @@ struct RemeshRun {
     double exchange_seconds = 0;
     core::BorderMeeting previous;
     core::CoreOptions options;
+    if (cad_wall != core::CADWallStage::Off && (!surface || !surface->HasCAD())) cad_wall = core::CADWallStage::Off;
     if (surface) {
       options.surface_splits = true;
       options.wall_collapses = true;
@@ -3109,8 +3112,11 @@ struct RemeshRun {
       options.port1_split = options.closure;
       // SURF1A: the closure pass flips the long surface edges before those splits.
       options.surface_flips = options.closure;
+      options.cad_wall = pass < last && cad_wall == core::CADWallStage::Close ? core::CADWallStage::Adapt : cad_wall;
       // The patch window is admitted at its peak together with the pass (ZR1 2.4).
-      const size_t patch_bytes = options.patch_repair && !options.patch_skip ? core::Mesh::PatchReserveBytes() : 0;
+      const bool needs_patch =
+          (options.patch_repair && !options.patch_skip) || options.cad_wall != core::CADWallStage::Off;
+      const size_t patch_bytes = needs_patch ? core::Mesh::PatchReserveBytes() : 0;
       if (surface) budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
       auto meeting = core::MeetBorderPoints(workers, working, budget, previous.Bytes(), report);
       const auto held = transfer_memory::Add(kernel.caller_bytes, previous.Bytes(), meeting.Bytes());

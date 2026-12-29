@@ -270,7 +270,7 @@ size_t PatchRepair::RunCADPatches() {
       if (!ins) it->second = std::max(it->second, rt);
     }
   } else {
-    // Standalone fallback (only when CADPatchWork is invoked directly in unit tests without SurfaceDistance).
+    // Independent check of the live wall before extrusion, also used by standalone patch tests.
     for (Slot cell = 0; cell < mesh_.cells_.size(); ++cell) {
       const auto& row = mesh_.cells_[cell];
       if (!row.live) continue;
@@ -1079,24 +1079,12 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
 
   const double t_start = CADClock(report_);
   size_t cands_total = 0, attempted = 0, accepted = 0, disk_attempts = 0, disks = 0;
+  size_t examples = 0;
   size_t max_in = 0, max_out = 0, occt_projs = 0;
   size_t excl_border = 0, excl_unres = 0, excl_feature = 0, excl_diag_exists = 0, memo_skips = 0;
   std::map<std::string, size_t> ref_counts;
   size_t* proj_cnt = report_ ? &occt_projs : nullptr;
   constexpr size_t kMaxMemoEntries = 65536;
-
-  auto face_key3 = [](Id a, Id b, Id c) {
-    std::array<Id, 3> k{a, b, c};
-    std::sort(k.begin(), k.end());
-    return k;
-  };
-  auto tet_vol6 = [](Point a, Point b, Point c, Point d) {
-    const Point ab{b.x - a.x, b.y - a.y, b.z - a.z};
-    const Point ac{c.x - a.x, c.y - a.y, c.z - a.z};
-    const Point ad{d.x - a.x, d.y - a.y, d.z - a.z};
-    const Point cr{ac.y * ad.z - ac.z * ad.y, ac.z * ad.x - ac.x * ad.z, ac.x * ad.y - ac.y * ad.x};
-    return ab.x * cr.x + ab.y * cr.y + ab.z * cr.z;
-  };
 
   struct EdgeCand {
     SurfaceEdge key{};
@@ -1156,7 +1144,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
     std::vector<EdgeCand> ordered_edges;
     ordered_edges.reserve(cand_map.size());
     for (auto& [ek, ec] : cand_map) {
-      if (geometry_.Feature(ek) || geometry_.FindTrace(ek) != nullptr) {
+      if (geometry_.Feature(ek) || geometry_.FrozenSeamEdge(ek) || geometry_.FindTrace(ek) != nullptr) {
         if (round == 0) ++excl_feature;
         continue;
       }
@@ -1310,9 +1298,35 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
         continue;
       }
 
-      // Check that the alternative diagonal (w0, w1) does not already exist in the mesh.
-      if (mesh_.FlipEdgeRefusal(w0_slot, w1_slot, PatchMaximumCells) != Mesh::FlipNewEdge::Free) {
+      const auto trace = [&](const char* reason) {
+        if (!report_ || ec.ratio < 10. || examples >= 8) return;
+        ++examples;
+        std::cout << "NATIVE3D_CAD_LINK rank=" << SU2_MPI::GetRank() << " edge=" << ec.key[0] << ',' << ec.key[1]
+                  << " support=" << ec.fid << " opposite=" << w0 << ',' << w1 << " ratio=" << ec.ratio
+                  << " status=" << reason << std::endl;
+      };
+      const auto diagonal = EdgeOf(w0, w1);
+      if (mesh_.points_[w0_slot].border || mesh_.points_[w1_slot].border ||
+          geometry_.Feature(diagonal) || geometry_.FrozenSeamEdge(diagonal) || geometry_.FindTrace(diagonal)) {
+        ++excl_feature;
+        trace("feature");
+        continue;
+      }
+
+      // An existing interior diagonal can become a boundary edge only with its entire link.
+      std::set<Slot> core(star.begin(), star.end());
+      bool boundary = false;
+      for (Slot sc : mesh_.Star(w0_slot)) {
+        const auto& cell = mesh_.cells_[sc];
+        if (!cell.live || std::find(cell.vertices.begin(), cell.vertices.end(), w1_slot) == cell.vertices.end()) continue;
+        core.insert(sc);
+        for (unsigned k = 0; k < 4; ++k)
+          if (cell.vertices[k] != w0_slot && cell.vertices[k] != w1_slot && cell.neighbors[k] == Physical)
+            boundary = true;
+      }
+      if (boundary || core.size() > SU2Native3D::MaximumCavityCells) {
         ++excl_diag_exists;
+        trace("boundary_or_limit");
         continue;
       }
 
@@ -1334,9 +1348,9 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       CADHashMix(cav_hash, CADQuantize(ec.tol));
       CADHashMix(cav_hash, CADQuantize(min_tet_ratio));
       std::vector<std::array<Id, 4>> sorted_keys;
-      sorted_keys.reserve(star.size());
+      sorted_keys.reserve(core.size());
       std::map<Id, Point> star_pts;
-      for (Slot sc : star) {
+      for (Slot sc : core) {
         sorted_keys.push_back(mesh_.Key(mesh_.cells_[sc].vertices));
         for (unsigned k = 0; k < 4; ++k) {
           const auto& pt = mesh_.points_[mesh_.cells_[sc].vertices[k]].node;
@@ -1376,6 +1390,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       if (!geometry_.CADProjectOnFace(mid_new, ec.fid, pm_new, un, vn, d_new, nullptr, tr_new) || !tr_new ||
           !(d_new < ec.err - 1e-3 * ec.tol)) {
         ref_counts["NoGainFlip"]++;
+        trace("NoGainFlip");
         if (mesh_.cad_patch_memo_.size() < kMaxMemoEntries) mesh_.cad_patch_memo_.insert(cav_hash);
         continue;
       }
@@ -1384,6 +1399,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       const double dc1 = CADTriSignedDot(geometry_, ec.fid, cad_sign, pw1, pe1, pw0, it_n1, proj_cnt);
       if (!it_n0 || !it_n1 || !(dc0 > 0.05) || !(dc1 > 0.05)) {
         ref_counts["SurfOrientFail"]++;
+        trace("SurfOrientFail");
         if (mesh_.cad_patch_memo_.size() < kMaxMemoEntries) mesh_.cad_patch_memo_.insert(cav_hash);
         continue;
       }
@@ -1396,6 +1412,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       const double ea1 = CADTriDefect7Pt(geometry_, ec.fid, pw1, pe1, pw0, trim_a1, proj_cnt);
       if (!trim_a0 || !trim_a1 || !std::isfinite(ea0) || !std::isfinite(ea1)) {
         ref_counts["TrimFail"]++;
+        trace("TrimFail");
         if (mesh_.cad_patch_memo_.size() < kMaxMemoEntries) mesh_.cad_patch_memo_.insert(cav_hash);
         continue;
       }
@@ -1411,178 +1428,21 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       if (!(eexc_a < eexc_b - 1e-6 * std::max(1.0, eexc_b) || emax_a < emax_b - 1e-4) ||
           emax_a > emax_b + 1e-4) {
         ref_counts["NoGain"]++;
+        trace("NoGain");
         if (mesh_.cad_patch_memo_.size() < kMaxMemoEntries) mesh_.cad_patch_memo_.insert(cav_hash);
         continue;
       }
 
-      // Extract closed inward-oriented shell of star.
-      struct ShellF {
-        std::array<Id, 3> inw{};  // Orientation(inw[0], inw[1], inw[2], p_inside) > 0
-        std::array<Id, 3> out{};
-        bool is_phys = false;
-        Id facet = 0;
-      };
-      std::map<std::array<Id, 3>, int> fcnt;
-      std::map<std::array<Id, 3>, ShellF> fdata;
-      for (Slot sc : star) {
-        const auto& row = mesh_.cells_[sc];
-        for (unsigned k = 0; k < 4; ++k) {
-          const auto fslots = OrientedFace(row.vertices, k);
-          const Id a = mesh_.points_[fslots[0]].node.id;
-          const Id b = mesh_.points_[fslots[1]].node.id;
-          const Id c = mesh_.points_[fslots[2]].node.id;
-          const Id opp = mesh_.points_[row.vertices[k]].node.id;
-          std::array<Id, 3> inw{a, c, b};
-          if (SU2Native3D::Orientation(star_pts.at(inw[0]), star_pts.at(inw[1]), star_pts.at(inw[2]),
-                                       star_pts.at(opp)) < 0)
-            std::swap(inw[1], inw[2]);
-          const auto fk = face_key3(a, b, c);
-          fcnt[fk]++;
-          if (fcnt[fk] == 1) {
-            const bool is_p = (row.neighbors[k] == Physical);
-            const Id fac = is_p ? mesh_.SurfaceFaceAt({sc, k}).facet : 0;
-            fdata[fk] = {inw, {a, b, c}, is_p, fac};
-          }
-        }
-      }
-
-      const auto old_fk0 = face_key3(edge_phys[0].out_ids[0], edge_phys[0].out_ids[1], edge_phys[0].out_ids[2]);
-      const auto old_fk1 = face_key3(edge_phys[1].out_ids[0], edge_phys[1].out_ids[1], edge_phys[1].out_ids[2]);
-      std::vector<ShellF> new_shell;
-      new_shell.reserve(fcnt.size());
-      bool shell_ok = true;
-      for (const auto& [fk, cnt] : fcnt) {
-        if (cnt > 2) {
-          shell_ok = false;
-          break;
-        }
-        if (cnt == 1) {
-          if (fk == old_fk0 || fk == old_fk1) continue;
-          new_shell.push_back(fdata.at(fk));
-        }
-      }
-      // Insert the 2 flipped physical faces with exact topological inward winding: {out[0], out[2], out[1]}.
-      new_shell.push_back({{new_out0[0], new_out0[2], new_out0[1]}, new_out0, true, edge_phys[0].facet});
-      new_shell.push_back({{new_out1[0], new_out1[2], new_out1[1]}, new_out1, true, edge_phys[1].facet});
-
-      // Verify closed manifold shell (every directed edge matches its reverse exactly once).
-      if (shell_ok) {
-        std::map<std::pair<Id, Id>, int> dir_e;
-        for (const auto& sf : new_shell) {
-          for (int k = 0; k < 3; ++k) dir_e[{sf.inw[k], sf.inw[(k + 1) % 3]}]++;
-        }
-        for (const auto& [de, c] : dir_e) {
-          if (c != 1 || dir_e[{de.second, de.first}] != 1) {
-            shell_ok = false;
-            break;
-          }
-        }
-      }
-      if (!shell_ok || new_shell.empty()) {
-        ref_counts["ShellInvalid"]++;
-        continue;
-      }
-
-      // Compute oriented closed-shell volume: V = -(1/6) sum (a-ref) . ((b-a) x (c-a)) for inward faces.
-      const Point vref = star_pts.at(new_shell[0].inw[0]);
-      double shell_vol6 = 0.0;
-      std::set<Id> phys_verts, cand_apexes;
-      for (const auto& sf : new_shell) {
-        const Point a = star_pts.at(sf.inw[0]), b = star_pts.at(sf.inw[1]), c = star_pts.at(sf.inw[2]);
-        const Point ar{a.x - vref.x, a.y - vref.y, a.z - vref.z};
-        const Point ba{b.x - a.x, b.y - a.y, b.z - a.z};
-        const Point ca{c.x - a.x, c.y - a.y, c.z - a.z};
-        const Point cr{ba.y * ca.z - ba.z * ca.y, ba.z * ca.x - ba.x * ca.z, ba.x * ca.y - ba.y * ca.x};
-        shell_vol6 += -(ar.x * cr.x + ar.y * cr.y + ar.z * cr.z);
-        for (Id vid : sf.inw) {
-          cand_apexes.insert(vid);
-          if (sf.is_phys) phys_verts.insert(vid);
-        }
-      }
-      const double shell_vol = shell_vol6 / 6.0;
-      if (!(shell_vol > 0.0) || !std::isfinite(shell_vol)) {
-        ref_counts["ShellVolInvalid"]++;
-        continue;
-      }
-
-      // Deterministic search over all existing non-physical vertices of the cavity (sorted by Id asc).
-      Id best_apex = 0;
-      double best_min_r = -1.0;
-      std::vector<Cell> best_cells;
-      std::vector<SurfaceFace> best_surf;
-      for (Id apex_id : cand_apexes) {
-        if (phys_verts.count(apex_id)) continue;  // Never drop any physical face from the shell!
-        const Point& pa = star_pts.at(apex_id);
-        std::vector<Cell> cand_cells;
-        std::vector<SurfaceFace> cand_surf;
-        cand_cells.reserve(new_shell.size());
-        double cur_min_r = std::numeric_limits<double>::infinity();
-        double sum_vol6 = 0.0;
-        bool ok = true;
-        Id cid_seq = star.size();
-        for (const auto& sf : new_shell) {
-          if (sf.inw[0] == apex_id || sf.inw[1] == apex_id || sf.inw[2] == apex_id) continue;
-          const Point& p0 = star_pts.at(sf.inw[0]);
-          const Point& p1 = star_pts.at(sf.inw[1]);
-          const Point& p2 = star_pts.at(sf.inw[2]);
-          if (SU2Native3D::Orientation(p0, p1, p2, pa) <= 0) {
-            ok = false;
-            break;
-          }
-          const double r = CADTetRatio(p0, p1, p2, pa);
-          if (min_tet_ratio > 0.0 && r < min_tet_ratio) {
-            ok = false;
-            break;
-          }
-          cur_min_r = std::min(cur_min_r, r);
-          sum_vol6 += tet_vol6(p0, p1, p2, pa);
-          Cell cell;
-          cell.id = cid_seq++;
-          cell.v[0] = {sf.inw[0], p0};
-          cell.v[1] = {sf.inw[1], p1};
-          cell.v[2] = {sf.inw[2], p2};
-          cell.v[3] = {apex_id, pa};
-          cand_cells.push_back(cell);
-          if (sf.is_phys) cand_surf.push_back({sf.out, sf.facet});
-        }
-        if (!ok || cand_cells.empty() || cand_cells.size() > SU2Native3D::MaximumReplacementCells) continue;
-        // Closed-shell signed volume consistency check (proves zero internal overlaps).
-        const double sum_vol = sum_vol6 / 6.0;
-        if (std::abs(sum_vol - shell_vol) > 1e-6 * std::max(1.0, shell_vol)) continue;
-        if (cur_min_r > best_min_r + 1e-12) {
-          best_min_r = cur_min_r;
-          best_apex = apex_id;
-          best_cells = std::move(cand_cells);
-          best_surf = std::move(cand_surf);
-        }
-      }
-
-      if (best_apex == 0) {
-        ref_counts["NoExistingReconn"]++;
-        if (report_ && ec.ratio >= 10.0) {
-          std::cout << "NATIVE3D_CAD_MA_SEVERE rank=" << SU2_MPI::GetRank() << " edge=(" << ec.key[0] << ","
-                    << ec.key[1] << ") fid=" << ec.fid << " star=" << star.size() << " err=" << ec.err
-                    << " tol=" << ec.tol << " reason=NoExistingReconn" << std::endl;
-        }
-        if (mesh_.cad_patch_memo_.size() < kMaxMemoEntries) mesh_.cad_patch_memo_.insert(cav_hash);
-        continue;
-      }
-
-      const auto nnew = best_cells.size();
-      const auto refusal = CommitCADReconnection(star, std::move(best_cells), std::move(best_surf));
-      if (refusal == PatchRefusal::None) {
+      const std::map<Ids, Id> replaced{{DiskKey(edge_phys[0].out_ids), edge_phys[0].facet},
+                                       {DiskKey(edge_phys[1].out_ids), edge_phys[1].facet}};
+      const std::vector<SurfaceFace> wall{{new_out0, edge_phys[0].facet}, {new_out1, edge_phys[1].facet}};
+      if (FillCADWall(core, replaced, wall, max_in, max_out, &ec.key, min_tet_ratio)) {
         ++accepted;
         ++round_accepted;
-        max_in = std::max(max_in, star.size());
-        max_out = std::max(max_out, nnew);
-      }
-      if (refusal != PatchRefusal::None) {
-        ref_counts[std::to_string(static_cast<int>(refusal))]++;
-        if ((refusal == PatchRefusal::Interface || refusal == PatchRefusal::Geometry ||
-             refusal == PatchRefusal::Prepare) &&
-            mesh_.cad_patch_memo_.size() < kMaxMemoEntries) {
-          mesh_.cad_patch_memo_.insert(cav_hash);
-        }
+        trace("accepted");
+      } else {
+        ++ref_counts["Reconnection"];
+        trace("Reconnection");
       }
     }
     if (round_accepted == 0 || round == 2) {

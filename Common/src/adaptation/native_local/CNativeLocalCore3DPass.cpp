@@ -513,10 +513,19 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, bool report, C
 PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stats, CoreOptions options,
                         SurfaceGeometry* surface, RemoteSurface* remote, const FlipExchange* exchange) {
   options_ = options;
-  cad_candidates_populated_ = false;
-  cad_defect_candidates_.clear();
-  cad_patch_memo_.clear();
-  cad_modified_verts_.clear();
+  // The turning angle guides the metric. Physical CAD edits must meet the marker distance.
+  if (options.cad_wall != CADWallStage::Off) options_.surface_geom_angle_deg = 0.0;
+  const auto reset_cad = [&] {
+    cad_candidates_populated_ = false;
+    cad_defect_candidates_.clear();
+    cad_patch_memo_.clear();
+    cad_modified_verts_.clear();
+  };
+  const auto repair_cad = [&] {
+    if (CADPatchWork(*surface, point_ids, cell_limit, stats, remote) && !cad_modified_verts_.empty())
+      SurfaceDistance(*surface, point_ids, cell_limit, stats, &cad_modified_verts_);
+  };
+  reset_cad();
   if (stats.report) {
     stats.cells_in = live_cells_;
     stats.points_in = points_.size();
@@ -538,17 +547,10 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
     if (options.closure) QualityWork(point_ids, cell_limit, stats);
     if (options.closure && options.enable_surface_swap && surface)
       SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
-    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
   } else {
-    // Volume work preserves surface points, faces and edges, so a second surface stage would find nothing.
-    if (options.surface_splits && surface) SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
     if (options.surface_splits && surface) {
-      // CAD-6B/C/D/E: selective CAD UV patch recovery consuming unresolved SurfaceDistance defects;
-      // re-evaluate locally ONLY when >= 1 patch was actually accepted (zero extra scans when unchanged!).
-      const size_t cad_accepted = CADPatchWork(*surface, point_ids, cell_limit, stats, remote);
-      if (cad_accepted > 0 && !cad_modified_verts_.empty()) {
-        SurfaceDistance(*surface, point_ids, cell_limit, stats, &cad_modified_verts_);
-      }
+      SurfaceWork(*surface, point_ids, cell_limit, stats, remote);
+      repair_cad();  // Selective recovery from SurfaceDistance.
     }
     if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     LengthWork(point_ids, cell_limit, stats);
@@ -556,11 +558,15 @@ PassStats Mesh::RunPass(IdSequence& point_ids, size_t cell_limit, PassStats stat
     QualityWork(point_ids, cell_limit, stats);
     if (options.enable_surface_swap && surface) SurfaceQualitySwaps(*surface, cell_limit, stats, remote);
     if (options.surface_splits && surface) RepairRounds(point_ids, cell_limit, stats);
-    // Patches run before the cap repair, so CAP1 writes back its own last edits.
-    if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
-    // Every edit above can re-attach physical faces, so flat caps are repaired last (design CAP1).
-    if (options.cap_repair) CapWork(point_ids, cell_limit, stats);
   }
+  if (patch) PatchWork(*surface, point_ids, cell_limit, stats, remote);
+  if (surface && options.cad_wall == CADWallStage::Close) {
+    // Test the live wall independently of earlier split candidates and their slot numbers.
+    reset_cad();
+    repair_cad();
+  }
+  // CAP1 must see the final physical faces.
+  if (!options.patch_only && options.cap_repair) CapWork(point_ids, cell_limit, stats);
   const auto check_start = ReportClock(stats);
   Check();
   if (stats.report) {
