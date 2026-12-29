@@ -78,6 +78,15 @@ def prepare():
             for rank in range(6):
                 requests.update(pattern.findall((case/f"ranks/1/rank.{rank}/stdout").read_text()))
             ids,xyz,marker=table(case/"prebl.csv")
+            chords=set()
+            for hit in read_parts(case,"witness"):
+                i,j=int(hit[0]),int(hit[6])
+                if j<0 or hit[5]<=tol[marker[i]]: continue
+                assert 0<=j<3
+                chords.add(tuple(sorted((ids[i,j],ids[i,(j+1)%3]))))
+            with open("residual-"+case.name+".txt","x") as edges_out:
+                for a,b in sorted(chords):
+                    print(a,b,file=edges_out)
             edges={(int(a),int(b)) for a,b,*_ in requests}
             found=set()
             for i,j in [(0,1),(1,2),(2,0)]:

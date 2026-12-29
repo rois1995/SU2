@@ -69,5 +69,13 @@ if test -n "${DIRECT_CONTROL:-}"; then
 else
   test "$(grep -h '^NATIVE3D_CAD_CHORDS rank=' ranks/1/rank.*/stdout |wc -l)" -eq 12
 fi
-awk '/^[0-9]+$/ {n++; peak+=$1} END{print "Peak KiB sum",peak,"ranks",n; exit (n!=6 || peak>19073*1024)}' peak-*.kib
+# MPI_Abort may terminate /usr/bin/time before it can record the intentional stop.
+awk '/^NATIVE3D rank=/ {
+  n++
+  for (i=1;i<=NF;i++) {
+    split($i,a,"=")
+    if(a[1]=="process_peak_rss"){ s+=a[2]; k+=(a[2]>0) }
+    if(a[1]=="job_peak_rss"){ if (p && p!=a[2]) exit 1; p=a[2]; j++ }
+  }
+} END{print "RSS bytes",s,"job",p,"ranks",n; if (n!=6 || k!=6 || j!=6 || s!=p || s>19073*1048576) exit 1}' ranks/1/rank.*/stdout
 date

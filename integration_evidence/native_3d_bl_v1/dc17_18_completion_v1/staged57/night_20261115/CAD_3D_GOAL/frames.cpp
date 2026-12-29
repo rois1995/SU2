@@ -35,6 +35,51 @@ std::vector<bl::WallH0Sample> Samples(const std::string& path, int ranks) {
   return result;
 }
 
+void Chords(const std::shared_ptr<const PlanarReference>& ref, const std::string& name, bool before, size_t ceiling) {
+  SU2NativeGeometry::AtlasBudget budget;
+  budget.maximum_bytes = ceiling;
+  budget.maximum_integer_bits = bl::SurfaceAtlasIntegerBits();
+  budget.maximum_work = 65ull * 1224216 * SU2NativeGeometry::MappedFacetReference::ClearanceWork;
+  bl::StateSurfaceGeometry geometry(ref, std::move(budget));
+  const auto& state = geometry.State();
+  std::ifstream in("residual-" + name + ".txt");
+  std::ofstream out((before ? "initial-" : "final-") + name + ".csv");
+  out.exceptions(std::ios::failbit | std::ios::badbit);
+  out << std::setprecision(17)
+      << "a,b,facet,support,tol,sample,projected,trim,trace,frozen,chord,refusal,px,py,pz\n";
+  Edge e;
+  while (in >> e[0] >> e[1]) {
+    const auto faces = state.IncidentFaces(e);
+    if (before && !faces[0] && !faces[1]) continue;
+    if (!faces[0] || !faces[1] || !state.Find(e[0]) || !state.Find(e[1])) throw std::runtime_error("Missing chord");
+    const std::array<Node, 2> ends{state.Find(e[0])->node, state.Find(e[1])->node};
+    const auto a = ends[0].p, b = ends[1].p;
+    const Point mid{.5*(a.x+b.x), .5*(a.y+b.y), .5*(a.z+b.z)};
+    const auto chord = geometry.Chord(ends);
+    const auto placed = geometry.Place(ends, {*faces[0], *faces[1]}, state.Records().rbegin()->first + 1);
+    for (const auto* f : faces) {
+      const auto cf = geometry.CADFaceForFacet(f->facet);
+      if (cf < 0) continue;
+      const auto samples = geometry.Samples(*f);
+      for (unsigned j = 0; j < 3; ++j) {
+        const auto sorted = std::minmax(f->v[j], f->v[(j+1)%3]);
+        if (e[0] != sorted.first || e[1] != sorted.second) continue;
+        Point foot{};
+        bool inside = false;
+        double u, v, d;
+        if (!geometry.CADProjectOnFace(mid, cf, foot, u, v, d, nullptr, inside)) d = -1.;
+        const auto p = placed.point.node.p;
+        out << e[0] << ',' << e[1] << ',' << f->facet << ',' << cf << ',' << geometry.Tolerance(f->facet)
+            << ',' << samples.distances[j+1] << ',' << d << ',' << inside << ',' << geometry.Feature(e)
+            << ',' << geometry.FrozenSeamEdge(e) << ',' << chord.value_or(-1.) << ',' << int(placed.refusal)
+            << ',' << p.x << ',' << p.y << ',' << p.z << '\n';
+      }
+    }
+  }
+  if (!in.eof()) throw std::runtime_error("Chord input");
+  out.close();
+}
+
 void Measure(World& workers, const ReferenceState& state, const std::string& name, size_t ceiling) {
   const std::string path = "../" + name;
   std::vector<bl::BLWallSpec> specs;
@@ -52,6 +97,10 @@ void Measure(World& workers, const ReferenceState& state, const std::string& nam
       !bl::ReadBLFreeBase(workers, path + "/prebl.bin", state.original, ceiling, base, reason))
     throw std::runtime_error(reason);
   const auto& working = base.working;
+  if (!workers.rank) {
+    Chords(state.original, name, true, ceiling);
+    Chords(base.reference, name, false, ceiling);
+  }
   // solver wall
   if (wall.triangles.size() != base.wall_faces || wall.cad_has_diff.size() != wall.coords.size() ||
       std::count(wall.cad_has_diff.begin(), wall.cad_has_diff.end(), 1) == 0) throw std::runtime_error("Missing surface");
