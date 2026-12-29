@@ -1,0 +1,282 @@
+--- a/CNativeLocalCore3DPatch.cpp
++++ b/CNativeLocalCore3DPatch.cpp
+@@ -26,6 +26,9 @@
+ #include "../../../include/adaptation/CNativeCavity3D.hpp"
+ #include "../../../include/adaptation/CNativeMetricTransport3D.hpp"
+ 
++#include <fstream>
++#include <sstream>
++#include <iomanip>
+ #include <unistd.h>
+ 
+ #include <algorithm>
+@@ -231,6 +234,7 @@
+         remote_(remote), report_(stats.report) {}
+ 
+   void Run();
++  size_t CompactCADWall();
+   size_t RunCADPatches();
+   size_t RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells);
+ 
+@@ -400,15 +404,15 @@
+   bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
+   PatchRefusal Relabel(Attempt& patch);
+   PatchRefusal CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
+-                                     std::vector<SurfaceFace> surface);
++                                     std::vector<SurfaceFace> surface, const Id* drop=nullptr);
+   bool FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
+-                   size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.);
++                   size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0., const Id* drop=nullptr);
+   bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
+                       size_t& max_in, size_t& max_out, const Ids* isolated = nullptr);
+   PatchRefusal Interface(Attempt& patch) const;
+   void StageCells(Attempt& patch, Transaction& transaction);
+   PatchRefusal Screen(Attempt& patch);
+-  bool RemovesFixedPoint(const Attempt& patch) const;
++  bool RemovesFixedPoint(const Attempt& patch, const Id* drop=nullptr) const;
+   bool AddsLongEdge(const Attempt& patch) const;
+   double Debt(const std::vector<Vertices>& cells) const;
+   void FinalFaces(Attempt& patch) const;
+@@ -986,7 +990,7 @@
+   return PatchRefusal::None;
+ }
+ 
+-bool PatchRepair::RemovesFixedPoint(const Attempt& patch) const {
++bool PatchRepair::RemovesFixedPoint(const Attempt& patch, const Id* drop) const {
+   // A fixed point may leave the patch only as a surface point that the optimizer moved (a new identity).
+   std::set<Slot> used;
+   for (const auto& vertices : patch.fresh) used.insert(vertices.begin(), vertices.end());
+@@ -995,6 +999,13 @@
+       const auto& point = mesh_.points_[slot];
+       if (point.Free() || used.count(slot)) continue;
+       if (point.surface && patch.report.relabel.count(point.node.id)) continue;
++      if (drop && point.surface && point.node.id==*drop && !point.border && !point.unresolved &&
++          !geometry_.FrozenSeamPoint(*drop) && geometry_.Dimension(*drop)==2 && !patch.live_skin.count(*drop)) {
++        const auto star=mesh_.Star(slot);
++        if (std::all_of(star.begin(),star.end(),[&](Slot i) {
++              return std::find(patch.region.begin(),patch.region.end(),i)!=patch.region.end();
++            })) continue;
++      }
+       return true;
+     }
+   return false;
+--- a/CNativeLocalCore3DCADPatch.inc
++++ b/CNativeLocalCore3DCADPatch.inc
+@@ -1016,7 +1016,7 @@
+ }
+ 
+ PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
+-                                                std::vector<SurfaceFace> surface) {
++                                                std::vector<SurfaceFace> surface, const Id* drop) {
+   Attempt patch;
+   patch.region = region;
+   const auto scope = geometry_.OpenPatchScope(LiveBytes());
+@@ -1031,7 +1031,8 @@
+     if (refusal == PatchRefusal::None) {
+       transaction.OpenPoints();
+       StageSurfaceCells(patch, transaction);
+-      if (RemovesFixedPoint(patch)) refusal = PatchRefusal::RemovedFixed;
++      if (RemovesFixedPoint(patch,drop)) refusal = PatchRefusal::RemovedFixed;
++      else if (drop && AddsLongEdge(patch)) refusal = PatchRefusal::Long;
+       else if (!mesh_.Fits(patch.region.size(), patch.fresh.size(), cell_limit_)) refusal = PatchRefusal::Memory;
+       else {
+         patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
+@@ -1072,7 +1073,9 @@
+   return refusal;
+ }
+ 
++#include "prism.inc"
+ #include "CNativeLocalCore3DCADDisk.inc"
++#include "compact.inc"
+ 
+ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells) {
+   if (!geometry_.HasCAD()) return 0;
+--- a/CNativeLocalCore3DCADFill.inc
++++ b/CNativeLocalCore3DCADFill.inc
+@@ -207,10 +207,11 @@
+ 
+  public:
+   bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
+-             const SurfaceEdge* remove = nullptr) {
++             const SurfaceEdge* remove = nullptr, const Id* drop=nullptr) {
+     std::map<Id, SU2Native3D::Node> nodes;
+     for (const auto& cell : old)
+       for (const auto& v : cell.v) nodes.emplace(v.id, v);
++    if (drop && !nodes.erase(*drop)) return false;
+     const unsigned n = nodes.size();
+     if (n < 4 || n > MaxNodes || shell.empty() || shell.size() > 4 * MaxCells) return false;
+     for (const auto& entry : nodes) vertices_.push_back(entry.second);
+@@ -241,6 +242,7 @@
+     for (const auto& cell : old) {
+       Tet t{};
+       for (unsigned i = 0; i < 4; ++i) t[i] = Local(cell.v[i].id);
++      if (drop && std::find(t.begin(),t.end(),MaxNodes)!=t.end()) continue;
+       const auto faces = Outward(t);
+       for (unsigned i = 0; i < 4; ++i) {
+         auto& side = sides_[std::abs(faces[i])];
+--- a/CNativeLocalCore3DCADDisk.inc
++++ b/CNativeLocalCore3DCADDisk.inc
+@@ -46,8 +46,8 @@
+     return true;
+   }
+ 
+-  bool Close() {
+-    if (old.size() < 2 || rim.size() != old.size() + 2 || rim.size() != slots.size()) return false;
++  bool Close(bool one_interior=false) {
++    if (old.size() < 2 || rim.size() != old.size() + (one_interior ? 0 : 2) || rim.size() != slots.size()) return false;
+     std::map<Id, Id> next;
+     for (const auto& [e, a] : rim)
+       if (!next.emplace(a, e[0] == a ? e[1] : e[0]).second) return false;
+@@ -64,7 +64,8 @@
+ 
+   // Minimize the largest sampled defect of a triangulation of each oriented subpolygon.
+   std::vector<SurfaceFace> Triangulate(const SurfaceGeometry& geometry, int fid, double tol,
+-                                       const std::map<Id, Point>& points, size_t* projections) const {
++                                       const std::map<Id, Point>& points, size_t* projections,
++                                       const std::function<double(const Ids&)>& predicted={}) const {
+     const auto sign = geometry.CADFaceNormalSign(fid);
+     if (sign == 0) return {};
+     struct Interval {
+@@ -80,6 +81,8 @@
+         for (size_t k = i + 1; k < j; ++k) {
+           const double lower = std::max(best[i][k].error, best[k][j].error);
+           if (lower >= best[i][j].error) continue;
++          const double load=predicted ? predicted({loop[i],loop[k],loop[j]}) : 0.;
++          if (predicted && (!(load<=1.) || load>=best[i][j].error)) continue;
+           const Point a = points.at(loop[i]), b = points.at(loop[k]), c = points.at(loop[j]);
+           bool inside = false;
+           Point normal{};
+@@ -90,8 +93,9 @@
+           }
+           const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, tol,
+                                           supports.empty() ? nullptr : &supports, &normal);
+-          if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
+-            best[i][j] = {std::max(error, lower), k};
++          const double score=std::max(lower,predicted ? std::max(error/tol,load) : error);
++          if (inside && error <= tol && score < best[i][j].error)
++            best[i][j] = {score, k};
+         }
+       }
+     }
+@@ -202,7 +206,7 @@
+ 
+ bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
+                               const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
+-                              const SurfaceEdge* remove, double minimum_ratio) {
++                              const SurfaceEdge* remove, double minimum_ratio, const Id* drop) {
+   const auto& cells = mesh_.cells_;
+   const auto& points = mesh_.points_;
+   if (core.empty()) return false;
+@@ -220,11 +224,13 @@
+   }
+   // Fill re-entrant edges first. Some disks also need a neighbour sharing only one face.
+   size_t previous = 0;
+-  for (const unsigned threshold : {2u, 1u}) {
++  for (const unsigned threshold : {3u, 2u, 1u}) {
++    if (!drop && threshold==3) continue;
+     std::vector<Slot> region(core.begin(), core.end());
+     for (const auto& [slot, shared] : neighbors)
+-      if (shared >= threshold) region.push_back(slot);
+-    if (region.size() > SU2Native3D::MaximumCavityCells || region.size() == previous) break;
++      if (threshold!=3 && shared >= threshold) region.push_back(slot);
++    if (region.size() > SU2Native3D::MaximumCavityCells) break;
++    if (region.size() == previous) continue;
+     previous = region.size();
+     std::vector<Cell> old;
+     std::vector<SurfaceFace> surface = wall;
+@@ -250,7 +256,7 @@
+ 
+     std::vector<Cell> fresh;
+     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove)) continue;
++    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, drop)) continue;
+ 
+     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+     std::set<SurfaceEdge> lost;
+@@ -274,7 +280,7 @@
+         if (!SU2Native3D::ConformingDisjoint(fresh[i], fresh[j])) return false;
+     }
+     const size_t nnew = fresh.size();
+-    const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface));
++    const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface),drop);
+     if (refusal == PatchRefusal::None) {
+       max_in = std::max(max_in, region.size());
+       max_out = std::max(max_out, nnew);
+--- a/m6_wall.inc
++++ b/m6_wall.inc
+@@ -1,9 +1,10 @@
+-#include "../../include/adaptation/CNativeReferenceIO3D.hpp"
+-#include "../../include/adaptation/CNativeLocalBL3D.hpp"
+-#include "../../include/adaptation/CNativeLocalContact3D.hpp"
+-#include "../../include/adaptation/CNativeLocalSurface3D.hpp"
+-#include "../../include/adaptation/CNativeMarkerTolerance3D.hpp"
+-#include "../../include/parallelization/mpi_structure.hpp"
++#include "../../../include/adaptation/CNativeCADReference3D.hpp"
++#include "../../../include/adaptation/CNativeReferenceIO3D.hpp"
++#include "../../../include/adaptation/CNativeLocalBL3D.hpp"
++#include "../../../include/adaptation/CNativeLocalContact3D.hpp"
++#include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../include/adaptation/CNativeMarkerTolerance3D.hpp"
++#include "../../../include/parallelization/mpi_structure.hpp"
+ #include <fstream>
+ #include <iomanip>
+ #include <iostream>
+@@ -20,7 +21,7 @@
+     opts.surface_splits = opts.wall_collapses = opts.surface_collapses = opts.cap_repair = true;
+     opts.distance_error_cut = opts.outward_collapses = opts.skip_legacy_patch_optimizer = true;
+     opts.surface_hausd_aniso = true;
+-    opts.surface_geom_angle_deg = 0.;
++    opts.surface_geom_angle_deg = 10.;
+     opts.min_euclidean_tet_ratio = 1./(50*5);
+     Mesh mesh(cells,false,opts);
+     const auto measure = [&](std::string stage) {
+@@ -63,19 +64,8 @@
+       geometry.CheckSeam(geometry.GatherEdits(skin));
+       if (!details || !triangles.size()) throw std::runtime_error("Empty wall comparison");
+       if (initial && total!=base.wall_faces) throw std::runtime_error("Wall inventory mismatch");
+-      const auto open = [&](const char* suffix) {
+-        auto file = std::fopen((stage+suffix).c_str(),"wx");
+-        if (!file) throw std::runtime_error("Cannot record witnesses");
+-        return file;
+-      };
+-      ::coarse = false;
+-      ::forward = open("-witness.csv");
+-      ::inverse = open("-inverse.csv");
+-      ::coverage_file = open("-coverage.csv");
+       const auto t = MPI_Wtime();
+       const auto test = cad.CertifyHausdorff(triangles,limits,1.e-4,0.,&active,&tolerances,MPI_COMM_SELF);
+-      for (auto file : {::forward,::inverse,::coverage_file})
+-        if (std::ferror(file) || std::fclose(file)) throw std::runtime_error("Writing witnesses");
+       std::cout << std::setprecision(17) << "JOINT_SURFACE stage=" << stage << " cells=" << live << " wall=" << total
+                 << " seam=valid fresh=" << new_faces << " m2s=" << test.mesh_exceeding_tol
+                 << " max_m=" << test.mesh_to_cad_max << " s2m=" << test.cad_exceeding_tol
+@@ -86,13 +76,9 @@
+                 << " seconds=" << MPI_Wtime()-t << std::endl;
+       if (test.failed_projections || test.mesh_triangles_checked!=total || test.covered_cad_faces!=active.size())
+         throw std::runtime_error("Incomplete replay");
+-      if (initial && !((total==19116 && test.mesh_exceeding_tol==6 && test.cad_exceeding_tol==19 &&
+-                        std::abs(test.mesh_to_cad_max-0.00019054612960580435)<1.e-11 &&
+-                        std::abs(test.cad_to_mesh_sampled_max-0.00015275219187138104)<1.e-11) ||
+-                       (total==35237 && test.mesh_exceeding_tol==4 && test.cad_exceeding_tol==15 &&
+-                        std::abs(test.mesh_to_cad_max-0.00019547190012769128)<1.e-11 &&
+-                        std::abs(test.cad_to_mesh_sampled_max-0.00011358292158925726)<1.e-11)))
+-        throw std::runtime_error("Control differs from the original measurement");
++      if (initial && (total!=20902 || !test.within_tolerance || test.mesh_exceeding_tol ||
++          test.cad_exceeding_tol || test.continuous_tiles!=237662))
++        throw std::runtime_error("M6 before compression differs from the sealed wall");
+       return total;
+     };
+     measure("initial");
+@@ -109,10 +95,8 @@
+     geometry.SetCallerBytes(SU2Native3D::OwnedStorageBytes(cells)+admission.contact_bytes);
+     // Independent physical check before extrusion, including regions without a failed split.
+     const auto start = MPI_Wtime();
+-    const auto accepted = mesh.CADPatchWork(geometry,ids,limit,stats,nullptr);
+-    const auto repair = MPI_Wtime()-start;
+-    if (accepted && !mesh.cad_modified_verts_.empty())
+-      mesh.SurfaceDistance(geometry,ids,limit,stats,&mesh.cad_modified_verts_);
++    const auto accepted=PatchRepair(mesh,geometry,ids,limit,stats,nullptr).CompactCADWall();
++    const auto repair=MPI_Wtime()-start;
+     std::cout << "JOINT_EDITS patches=" << accepted << " extra_splits=" << stats.surface.splits_distance
+               << " seconds_repair=" << repair << " elapsed=" << MPI_Wtime()-start << std::endl;
+     base.wall_faces = measure("final");

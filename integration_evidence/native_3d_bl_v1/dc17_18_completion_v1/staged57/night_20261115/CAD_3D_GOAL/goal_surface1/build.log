@@ -1,0 +1,852 @@
+e7728b6555950f335ad59ed0e62d6b5e2ef5a87469a957ee230d938a133b300e  CNativeCADCoverage3D.inc
+3af1bed449897a753d9c1f230fb4f9fa4ec06529579a10097bd0a73a035b4844  CNativeCADCoverageCharts3D.inc
+syntax without OCCT CNativeRemesher3D.cpp
+syntax without OCCT CNativeCADReference3D.cpp
+syntax without OCCT native_local/CNativeLocalCore3DSurface.cpp
+syntax without OCCT native_local/CNativeLocalCore3DPatch.cpp
+syntax without OCCT native_local/CNativeLocalSurfaceGeometry3D.cpp
+syntax without OCCT native_local/CNativeLocalCore3DShift.cpp
+compiled /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:40:16:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const Slot SU2NativeLocal3D::NoSlot[m[K’
+   40 | constexpr Slot [01;31m[KNoSlot[m[K = UINT32_MAX;
+      |                [01;31m[K^~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:40:16:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const Slot SU2NativeLocal3D::NoSlot[m[K’ previously defined here
+   40 | constexpr Slot [01;36m[KNoSlot[m[K = UINT32_MAX;
+      |                [01;36m[K^~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:41:19:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const int32_t SU2NativeLocal3D::Physical[m[K’
+   41 | constexpr int32_t [01;31m[KPhysical[m[K = -1;
+      |                   [01;31m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:41:19:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const int32_t SU2NativeLocal3D::Physical[m[K’ previously defined here
+   41 | constexpr int32_t [01;36m[KPhysical[m[K = -1;
+      |                   [01;36m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:42:19:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const int32_t SU2NativeLocal3D::Border[m[K’
+   42 | constexpr int32_t [01;31m[KBorder[m[K = -2;
+      |                   [01;31m[K^~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:42:19:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const int32_t SU2NativeLocal3D::Border[m[K’ previously defined here
+   42 | constexpr int32_t [01;36m[KBorder[m[K = -2;
+      |                   [01;36m[K^~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:43:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::LongEdge[m[K’
+   43 | constexpr double [01;31m[KLongEdge[m[K = SU2Native3D::MaximumMetricEdge * (1 - 1e-12);
+      |                  [01;31m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:43:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::LongEdge[m[K’ previously defined here
+   43 | constexpr double [01;36m[KLongEdge[m[K = SU2Native3D::MaximumMetricEdge * (1 - 1e-12);
+      |                  [01;36m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:44:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::ShortEdge[m[K’
+   44 | constexpr double [01;31m[KShortEdge[m[K = SU2Native3D::CoarseningMetricEdge;
+      |                  [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:44:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::ShortEdge[m[K’ previously defined here
+   44 | constexpr double [01;36m[KShortEdge[m[K = SU2Native3D::CoarseningMetricEdge;
+      |                  [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:46:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::HandoverMetricEdge[m[K’
+   46 | constexpr double [01;31m[KHandoverMetricEdge[m[K = 1e-2;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:46:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::HandoverMetricEdge[m[K’ previously defined here
+   46 | constexpr double [01;36m[KHandoverMetricEdge[m[K = 1e-2;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:47:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::BadMargin[m[K’
+   47 | constexpr double [01;31m[KBadMargin[m[K = 1 + 1e-12;
+      |                  [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:47:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::BadMargin[m[K’ previously defined here
+   47 | constexpr double [01;36m[KBadMargin[m[K = 1 + 1e-12;
+      |                  [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:48:20:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::PassCount[m[K’
+   48 | constexpr unsigned [01;31m[KPassCount[m[K = 2;
+      |                    [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:48:20:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::PassCount[m[K’ previously defined here
+   48 | constexpr unsigned [01;36m[KPassCount[m[K = 2;
+      |                    [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:50:20:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::PatchPassCount[m[K’
+   50 | constexpr unsigned [01;31m[KPatchPassCount[m[K = PassCount + 3;
+      |                    [01;31m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:50:20:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::PatchPassCount[m[K’ previously defined here
+   50 | constexpr unsigned [01;36m[KPatchPassCount[m[K = PassCount + 3;
+      |                    [01;36m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:53:20:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::FocusShiftRounds[m[K’
+   53 | constexpr unsigned [01;31m[KFocusShiftRounds[m[K = 2;
+      |                    [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:53:20:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::FocusShiftRounds[m[K’ previously defined here
+   53 | constexpr unsigned [01;36m[KFocusShiftRounds[m[K = 2;
+      |                    [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:57:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::CapMargin[m[K’
+   57 | constexpr double [01;31m[KCapMargin[m[K = 1.5;
+      |                  [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:57:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::CapMargin[m[K’ previously defined here
+   57 | constexpr double [01;36m[KCapMargin[m[K = 1.5;
+      |                  [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:58:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const double SU2NativeLocal3D::CapCosine[m[K’
+   58 | constexpr double [01;31m[KCapCosine[m[K = 0.86602540378443864676;  // cos(30 deg)
+      |                  [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:58:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const double SU2NativeLocal3D::CapCosine[m[K’ previously defined here
+   58 | constexpr double [01;36m[KCapCosine[m[K = 0.86602540378443864676;  // cos(30 deg)
+      |                  [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:59:20:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::CapSweepLimit[m[K’
+   59 | constexpr unsigned [01;31m[KCapSweepLimit[m[K = 4;
+      |                    [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:59:20:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::CapSweepLimit[m[K’ previously defined here
+   59 | constexpr unsigned [01;36m[KCapSweepLimit[m[K = 4;
+      |                    [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:60:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapRingLimit[m[K’
+   60 | constexpr size_t [01;31m[KCapRingLimit[m[K = 16;
+      |                  [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:60:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapRingLimit[m[K’ previously defined here
+   60 | constexpr size_t [01;36m[KCapRingLimit[m[K = 16;
+      |                  [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:61:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapEvaluations[m[K’
+   61 | constexpr size_t [01;31m[KCapEvaluations[m[K = 160;
+      |                  [01;31m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:61:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapEvaluations[m[K’ previously defined here
+   61 | constexpr size_t [01;36m[KCapEvaluations[m[K = 160;
+      |                  [01;36m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:65:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchSeedCells[m[K’
+   65 | constexpr size_t [01;31m[KPatchSeedCells[m[K = 64;
+      |                  [01;31m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:65:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchSeedCells[m[K’ previously defined here
+   65 | constexpr size_t [01;36m[KPatchSeedCells[m[K = 64;
+      |                  [01;36m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:66:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMaximumCells[m[K’
+   66 | constexpr size_t [01;31m[KPatchMaximumCells[m[K = SU2Native3D::MaximumReplacementCells;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:66:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMaximumCells[m[K’ previously defined here
+   66 | constexpr size_t [01;36m[KPatchMaximumCells[m[K = SU2Native3D::MaximumReplacementCells;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:67:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchAttemptsPerPass[m[K’
+   67 | constexpr size_t [01;31m[KPatchAttemptsPerPass[m[K = 80;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:67:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchAttemptsPerPass[m[K’ previously defined here
+   67 | constexpr size_t [01;36m[KPatchAttemptsPerPass[m[K = 80;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:69:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchClosureAttempts[m[K’
+   69 | constexpr size_t [01;31m[KPatchClosureAttempts[m[K = 400;  // QC1 2.3a: the closure pass only
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:68:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchClosureAttempts[m[K’ previously defined here
+   68 | constexpr size_t [01;36m[KPatchClosureAttempts[m[K = 400;  // QC1 2.3a: the closure pass only
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:72:23:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const long double SU2NativeLocal3D::SurfaceMoveSteps [][m[K’
+   72 | constexpr long double [01;31m[KSurfaceMoveSteps[m[K[] = {1.0L, 0.5L, 0.25L};
+      |                       [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:71:23:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const long double SU2NativeLocal3D::SurfaceMoveSteps [3][m[K’ previously defined here
+   71 | constexpr long double [01;36m[KSurfaceMoveSteps[m[K[] = {1.0L, 0.5L, 0.25L};
+      |                       [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:73:20:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::SurfaceFlipFans[m[K’
+   73 | constexpr unsigned [01;31m[KSurfaceFlipFans[m[K = 4;
+      |                    [01;31m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:72:20:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const unsigned int SU2NativeLocal3D::SurfaceFlipFans[m[K’ previously defined here
+   72 | constexpr unsigned [01;36m[KSurfaceFlipFans[m[K = 4;
+      |                    [01;36m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:76:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMemoEntryBytes[m[K’
+   76 | constexpr size_t [01;31m[KPatchMemoEntryBytes[m[K = 64;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:75:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMemoEntryBytes[m[K’ previously defined here
+   75 | constexpr size_t [01;36m[KPatchMemoEntryBytes[m[K = 64;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:77:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMemoEntries[m[K’
+   77 | constexpr size_t [01;31m[KPatchMemoEntries[m[K = PatchAttemptsPerPass * (PatchPassCount - 1) + PatchClosureAttempts;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:76:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchMemoEntries[m[K’ previously defined here
+   76 | constexpr size_t [01;36m[KPatchMemoEntries[m[K = PatchAttemptsPerPass * (PatchPassCount - 1) + PatchClosureAttempts;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:78:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchOptimizerWork[m[K’
+   78 | constexpr size_t [01;31m[KPatchOptimizerWork[m[K = 200;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:77:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchOptimizerWork[m[K’ previously defined here
+   77 | constexpr size_t [01;36m[KPatchOptimizerWork[m[K = 200;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:79:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchCacheEntries[m[K’
+   79 | constexpr size_t [01;31m[KPatchCacheEntries[m[K = 8 * SU2Native3D::MaximumReplacementCells;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:78:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchCacheEntries[m[K’ previously defined here
+   78 | constexpr size_t [01;36m[KPatchCacheEntries[m[K = 8 * SU2Native3D::MaximumReplacementCells;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:80:14:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const Id SU2NativeLocal3D::PatchTemporaryIds[m[K’
+   80 | constexpr Id [01;31m[KPatchTemporaryIds[m[K = Id(1) << 60;
+      |              [01;31m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:79:14:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const Id SU2NativeLocal3D::PatchTemporaryIds[m[K’ previously defined here
+   79 | constexpr Id [01;36m[KPatchTemporaryIds[m[K = Id(1) << 60;
+      |              [01;36m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:81:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchTraceBytes[m[K’
+   81 | constexpr size_t [01;31m[KPatchTraceBytes[m[K = size_t(64) << 10;
+      |                  [01;31m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:80:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchTraceBytes[m[K’ previously defined here
+   80 | constexpr size_t [01;36m[KPatchTraceBytes[m[K = size_t(64) << 10;
+      |                  [01;36m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:91:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::CollapseProbe[m[K’
+   91 | enum class [01;31m[KCollapseProbe[m[K { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
+      |            [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:89:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+   89 | enum class [01;36m[KCollapseProbe[m[K { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
+      |            [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:105:7:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kclass SU2NativeLocal3D::ScopedAllocationAbort[m[K’
+  105 | class [01;31m[KScopedAllocationAbort[m[K {
+      |       [01;31m[K^~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:103:7:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kclass SU2NativeLocal3D::ScopedAllocationAbort[m[K’
+  103 | class [01;36m[KScopedAllocationAbort[m[K {
+      |       [01;36m[K^~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:117:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::FlipExchangeResult[m[K’
+  117 | struct [01;31m[KFlipExchangeResult[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:115:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::FlipExchangeResult[m[K’
+  115 | struct [01;36m[KFlipExchangeResult[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:124:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::FlipExchange[m[K’
+  124 | struct [01;31m[KFlipExchange[m[K {
+      |        [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:122:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::FlipExchange[m[K’
+  122 | struct [01;36m[KFlipExchange[m[K {
+      |        [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:134:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::CADWallStage[m[K’
+  134 | enum class [01;31m[KCADWallStage[m[K : uint8_t { Off, Adapt, Close };
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:132:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  132 | enum class [01;36m[KCADWallStage[m[K : uint8_t { Off, Adapt, Close };
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:136:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::CoreOptions[m[K’
+  136 | struct [01;31m[KCoreOptions[m[K {
+      |        [01;31m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:134:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::CoreOptions[m[K’
+  134 | struct [01;36m[KCoreOptions[m[K {
+      |        [01;36m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:186:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::PointRow[m[K’
+  186 | struct [01;31m[KPointRow[m[K {
+      |        [01;31m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:184:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::PointRow[m[K’
+  184 | struct [01;36m[KPointRow[m[K {
+      |        [01;36m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:195:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::CellRow[m[K’
+  195 | struct [01;31m[KCellRow[m[K {
+      |        [01;31m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:193:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::CellRow[m[K’
+  193 | struct [01;36m[KCellRow[m[K {
+      |        [01;36m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:206:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::EdgeUse[m[K’
+  206 | struct [01;31m[KEdgeUse[m[K {
+      |        [01;31m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:204:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::EdgeUse[m[K’
+  204 | struct [01;36m[KEdgeUse[m[K {
+      |        [01;36m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:211:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::Refusal[m[K’
+  211 | enum class [01;31m[KRefusal[m[K { None, Ineligible, Validity, Size, Topology, Memory, Numeric, Shape, Blocked };
+      |            [01;31m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:209:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  209 | enum class [01;36m[KRefusal[m[K { None, Ineligible, Validity, Size, Topology, Memory, Numeric, Shape, Blocked };
+      |            [01;36m[K^~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:212:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::SurfaceRefusal[m[K’
+  212 | enum class [01;31m[KSurfaceRefusal[m[K {
+      |            [01;31m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:210:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  210 | enum class [01;36m[KSurfaceRefusal[m[K {
+      |            [01;36m[K^~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:215:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::SurfaceCollapseRefusal[m[K’
+  215 | enum class [01;31m[KSurfaceCollapseRefusal[m[K {
+      |            [01;31m[K^~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:213:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  213 | enum class [01;36m[KSurfaceCollapseRefusal[m[K {
+      |            [01;36m[K^~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:221:6:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 4 of ‘[01m[Kbool SU2NativeLocal3D::SampleMovedTensorFloat(const std::vector<SU2Native3D::DonorCell>&, SU2Native3D::Point, SU2Native3D::Tensor&, size_t*)[m[K’ [[01;31m[K-fpermissive[m[K]
+  221 | bool [01;31m[KSampleMovedTensorFloat[m[K(const std::vector<DonorCell>& donors, Point point, Tensor& tensor, size_t* chosen = nullptr);
+      |      [01;31m[K^~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:219:6:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[Kbool SU2NativeLocal3D::SampleMovedTensorFloat(const std::vector<SU2Native3D::DonorCell>&, SU2Native3D::Point, SU2Native3D::Tensor&, size_t*)[m[K’ here
+  219 | bool [01;36m[KSampleMovedTensorFloat[m[K(const std::vector<DonorCell>& donors, Point point, Tensor& tensor, size_t* chosen = nullptr);
+      |      [01;36m[K^~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:225:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::SweepCounters[m[K’
+  225 | struct [01;31m[KSweepCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:223:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::SweepCounters[m[K’
+  223 | struct [01;36m[KSweepCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:235:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::SurfaceRemaining[m[K’
+  235 | enum class [01;31m[KSurfaceRemaining[m[K { Limit, Border, Refused, Short, NeighborLocked };
+      |            [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:233:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  233 | enum class [01;36m[KSurfaceRemaining[m[K { Limit, Border, Refused, Short, NeighborLocked };
+      |            [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:237:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::SweepRow[m[K’
+  237 | struct [01;31m[KSweepRow[m[K {
+      |        [01;31m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:235:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::SweepRow[m[K’
+  235 | struct [01;36m[KSweepRow[m[K {
+      |        [01;36m[K^~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:249:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceCounters[m[K’
+  249 | struct [01;31m[KSurfaceCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:247:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceCounters[m[K’
+  247 | struct [01;36m[KSurfaceCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:285:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::CapOutcome[m[K’
+  285 | enum class [01;31m[KCapOutcome[m[K { Split, Open, Oversize, Blocked, Memory, Tensor, Progress, Prepare, Exact };
+      |            [01;31m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:283:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  283 | enum class [01;36m[KCapOutcome[m[K { Split, Open, Oversize, Blocked, Memory, Tensor, Progress, Prepare, Exact };
+      |            [01;36m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:286:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapOutcomeCount[m[K’
+  286 | constexpr size_t [01;31m[KCapOutcomeCount[m[K = static_cast<size_t>(CapOutcome::Exact) + 1;
+      |                  [01;31m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:284:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::CapOutcomeCount[m[K’ previously defined here
+  284 | constexpr size_t [01;36m[KCapOutcomeCount[m[K = static_cast<size_t>(CapOutcome::Exact) + 1;
+      |                  [01;36m[K^~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:289:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::CapSplitRow[m[K’
+  289 | struct [01;31m[KCapSplitRow[m[K {
+      |        [01;31m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:287:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::CapSplitRow[m[K’
+  287 | struct [01;36m[KCapSplitRow[m[K {
+      |        [01;36m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:299:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::CapCounters[m[K’
+  299 | struct [01;31m[KCapCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:297:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::CapCounters[m[K’
+  297 | struct [01;36m[KCapCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:310:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::PatchRefusal[m[K’
+  310 | enum class [01;31m[KPatchRefusal[m[K {
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:308:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  308 | enum class [01;36m[KPatchRefusal[m[K {
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:314:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchRefusalCount[m[K’
+  314 | constexpr size_t [01;31m[KPatchRefusalCount[m[K = static_cast<size_t>(PatchRefusal::WorseBad) + 1;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:312:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::PatchRefusalCount[m[K’ previously defined here
+  312 | constexpr size_t [01;36m[KPatchRefusalCount[m[K = static_cast<size_t>(PatchRefusal::WorseBad) + 1;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:317:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::PatchCounters[m[K’
+  317 | struct [01;31m[KPatchCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:315:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::PatchCounters[m[K’
+  315 | struct [01;36m[KPatchCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:333:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::PatchTally[m[K’
+  333 | struct [01;31m[KPatchTally[m[K {
+      |        [01;31m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:331:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::PatchTally[m[K’
+  331 | struct [01;36m[KPatchTally[m[K {
+      |        [01;36m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:343:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::PatchDecision[m[K’
+  343 | struct [01;31m[KPatchDecision[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:341:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::PatchDecision[m[K’
+  341 | struct [01;36m[KPatchDecision[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:351:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceTrialStep[m[K’
+  351 | struct [01;31m[KSurfaceTrialStep[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:349:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceTrialStep[m[K’
+  349 | struct [01;36m[KSurfaceTrialStep[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:358:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::Port1SplitCounters[m[K’
+  358 | struct [01;31m[KPort1SplitCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:356:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::Port1SplitCounters[m[K’
+  356 | struct [01;36m[KPort1SplitCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:368:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::SurfaceFlipRefusal[m[K’
+  368 | enum class [01;31m[KSurfaceFlipRefusal[m[K {
+      |            [01;31m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:366:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  366 | enum class [01;36m[KSurfaceFlipRefusal[m[K {
+      |            [01;36m[K^~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:373:18:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kconstexpr const size_t SU2NativeLocal3D::SurfaceFlipRefusalCount[m[K’
+  373 | constexpr size_t [01;31m[KSurfaceFlipRefusalCount[m[K = static_cast<size_t>(SurfaceFlipRefusal::Orientation) + 1;
+      |                  [01;31m[K^~~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:371:18:[m[K [01;36m[Knote: [m[K‘[01m[Kconstexpr const size_t SU2NativeLocal3D::SurfaceFlipRefusalCount[m[K’ previously defined here
+  371 | constexpr size_t [01;36m[KSurfaceFlipRefusalCount[m[K = static_cast<size_t>(SurfaceFlipRefusal::Orientation) + 1;
+      |                  [01;36m[K^~~~~~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:377:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceFlipCounters[m[K’
+  377 | struct [01;31m[KSurfaceFlipCounters[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:375:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::SurfaceFlipCounters[m[K’
+  375 | struct [01;36m[KSurfaceFlipCounters[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:395:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::PassStats[m[K’
+  395 | struct [01;31m[KPassStats[m[K : SweepCounters {
+      |        [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:393:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::PassStats[m[K’
+  393 | struct [01;36m[KPassStats[m[K : SweepCounters {
+      |        [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:436:7:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kclass SU2NativeLocal3D::IdSequence[m[K’
+  436 | class [01;31m[KIdSequence[m[K {
+      |       [01;31m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:434:7:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kclass SU2NativeLocal3D::IdSequence[m[K’
+  434 | class [01;36m[KIdSequence[m[K {
+      |       [01;36m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:447:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::MemoryBudget[m[K’
+  447 | struct [01;31m[KMemoryBudget[m[K {
+      |        [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:445:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::MemoryBudget[m[K’
+  445 | struct [01;36m[KMemoryBudget[m[K {
+      |        [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:453:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::BorderPoint[m[K’
+  453 | struct [01;31m[KBorderPoint[m[K {
+      |        [01;31m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:451:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::BorderPoint[m[K’
+  451 | struct [01;36m[KBorderPoint[m[K {
+      |        [01;36m[K^~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:464:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::BorderMeeting[m[K’
+  464 | struct [01;31m[KBorderMeeting[m[K {
+      |        [01;31m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:462:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::BorderMeeting[m[K’
+  462 | struct [01;36m[KBorderMeeting[m[K {
+      |        [01;36m[K^~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:471:12:[m[K [01;31m[Kerror: [m[Kmultiple definition of ‘[01m[Kenum class SU2NativeLocal3D::Direction[m[K’
+  471 | enum class [01;31m[KDirection[m[K { Lower, Higher };
+      |            [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:469:12:[m[K [01;36m[Knote: [m[Kprevious definition here
+  469 | enum class [01;36m[KDirection[m[K { Lower, Higher };
+      |            [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:473:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::ShiftStats[m[K’
+  473 | struct [01;31m[KShiftStats[m[K {
+      |        [01;31m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:471:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::ShiftStats[m[K’
+  471 | struct [01;36m[KShiftStats[m[K {
+      |        [01;36m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:478:15:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 4 of ‘[01m[KSU2NativeLocal3D::BorderMeeting SU2NativeLocal3D::MeetBorderPoints(SU2Native3D::World&, const Owned&, SU2NativeLocal3D::MemoryBudget&, size_t, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  478 | BorderMeeting [01;31m[KMeetBorderPoints[m[K(World& world, const Owned& owned, MemoryBudget& budget, size_t retained = 0,
+      |               [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:476:15:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::BorderMeeting SU2NativeLocal3D::MeetBorderPoints(SU2Native3D::World&, const Owned&, SU2NativeLocal3D::MemoryBudget&, size_t, bool)[m[K’ here
+  476 | BorderMeeting [01;36m[KMeetBorderPoints[m[K(World& world, const Owned& owned, MemoryBudget& budget, size_t retained = 0,
+      |               [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:478:15:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 5 of ‘[01m[KSU2NativeLocal3D::BorderMeeting SU2NativeLocal3D::MeetBorderPoints(SU2Native3D::World&, const Owned&, SU2NativeLocal3D::MemoryBudget&, size_t, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  478 | BorderMeeting [01;31m[KMeetBorderPoints[m[K(World& world, const Owned& owned, MemoryBudget& budget, size_t retained = 0,
+      |               [01;31m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:476:15:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::BorderMeeting SU2NativeLocal3D::MeetBorderPoints(SU2Native3D::World&, const Owned&, SU2NativeLocal3D::MemoryBudget&, size_t, bool)[m[K’ here
+  476 | BorderMeeting [01;36m[KMeetBorderPoints[m[K(World& world, const Owned& owned, MemoryBudget& budget, size_t retained = 0,
+      |               [01;36m[K^~~~~~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:480:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 6 of ‘[01m[KSU2NativeLocal3D::ShiftStats SU2NativeLocal3D::ShiftBorders(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::BorderMeeting&, SU2NativeLocal3D::Direction, SU2NativeLocal3D::MemoryBudget&, const SU2NativeLocal3D::BorderMeeting*, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  480 | ShiftStats [01;31m[KShiftBorders[m[K(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:478:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::ShiftStats SU2NativeLocal3D::ShiftBorders(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::BorderMeeting&, SU2NativeLocal3D::Direction, SU2NativeLocal3D::MemoryBudget&, const SU2NativeLocal3D::BorderMeeting*, bool)[m[K’ here
+  478 | ShiftStats [01;36m[KShiftBorders[m[K(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:480:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 7 of ‘[01m[KSU2NativeLocal3D::ShiftStats SU2NativeLocal3D::ShiftBorders(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::BorderMeeting&, SU2NativeLocal3D::Direction, SU2NativeLocal3D::MemoryBudget&, const SU2NativeLocal3D::BorderMeeting*, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  480 | ShiftStats [01;31m[KShiftBorders[m[K(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:478:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::ShiftStats SU2NativeLocal3D::ShiftBorders(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::BorderMeeting&, SU2NativeLocal3D::Direction, SU2NativeLocal3D::MemoryBudget&, const SU2NativeLocal3D::BorderMeeting*, bool)[m[K’ here
+  478 | ShiftStats [01;36m[KShiftBorders[m[K(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:485:8:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kstruct SU2NativeLocal3D::FocusStats[m[K’
+  485 | struct [01;31m[KFocusStats[m[K {
+      |        [01;31m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:483:8:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kstruct SU2NativeLocal3D::FocusStats[m[K’
+  483 | struct [01;36m[KFocusStats[m[K {
+      |        [01;36m[K^~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:494:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 4 of ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  494 | FocusStats [01;31m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:492:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ here
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:494:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 5 of ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  494 | FocusStats [01;31m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:492:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ here
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:494:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 6 of ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  494 | FocusStats [01;31m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:492:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ here
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:494:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 7 of ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  494 | FocusStats [01;31m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:492:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ here
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:494:12:[m[K [01;31m[Kerror: [m[Kdefault argument given for parameter 8 of ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ [[01;31m[K-fpermissive[m[K]
+  494 | FocusStats [01;31m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;31m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:492:12:[m[K [01;36m[Knote: [m[Kprevious specification in ‘[01m[KSU2NativeLocal3D::FocusStats SU2NativeLocal3D::FocusBorders(SU2Native3D::World&, SU2Native3D::Owned&, SU2NativeLocal3D::MemoryBudget&, bool, size_t, bool, bool, bool)[m[K’ here
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:499:7:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kclass SU2NativeLocal3D::Mesh[m[K’
+  499 | class [01;31m[KMesh[m[K {
+      |       [01;31m[K^~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:497:7:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kclass SU2NativeLocal3D::Mesh[m[K’
+  497 | class [01;36m[KMesh[m[K {
+      |       [01;36m[K^~~~[m[K
+Traceback (most recent call last):
+  File "joined.py", line 84, in <module>
+    parts_test=compile_unit(unit,file)
+  File "private observer", line 34, in compile_unit
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-IUnitTests/test_driver.p', '-IUnitTests', '-I../src/UnitTests', '-ISU2_CFD/src', '-I../src/SU2_CFD/src', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I../src/externals/catch2', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-fPIC', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.o']' returned non-zero exit status 1.

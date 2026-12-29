@@ -1,0 +1,52 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_stars
+#$ -q aero-ags.q
+#$ -l h_rt=01:30:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1 && test ! -e joint && test ! -e run.log || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+cad="$PWD/../orig10a/AileM6_with_thick_TE.igs"
+(cd ../orig10a; grep '  AileM6_with_thick_TE.igs$' inputs.sha256 | sha256sum --quiet -c -)
+export STUDY="$(realpath ../goal_build1)"
+(cd "$STUDY"; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+base=../goal_elastic2/first
+(cd "$base"; echo '55ef08365df9399cf10b3eaa7446560132c5d2ac27e3b5e2c6638cef7b78bdeb  outputs.sha256'|sha256sum --quiet -c -
+  nice -n19 sha256sum --quiet -c outputs.sha256
+  test "$(awk '$1=="ADAP_NATIVE_MEMORY_LIMIT=" {print $2}' run.cfg)" = 16384
+  test "$(awk '$1=="ADAP_GEOM_ANGLE=" {print $2}' run.cfg)" = 10.0)
+ln -s "$base/columns.csv" columns.csv
+nice -n19 sha256sum *.inc *.py compact.patch stars.sge columns.csv "$base"/{outputs.sha256,initial.native_ref,run.cfg,prebl.bin} ../orig10a/{AileM6_with_thick_TE.igs,inputs.sha256} ../goal_build1/{runtime,candidate}.sha256 >inputs.sha256
+nice -n19 timeout -k 10 390 python3 -Bu build.py >build.log 2>&1 || { tail -16 build.log; exit 1; }
+nice -n19 sha256sum patch_tests joint >program.sha256
+export STUDY_MODEL_MIB=16384
+test "$(ulimit -v)" -eq $((19073*1024))
+mpi_run=(mpirun -np 1 -x STUDY_MODEL_MIB --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+rc=0
+nice -n19 timeout -k 15 160 "${mpi_run[@]}" /usr/bin/time -v ./patch_tests '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' --reporter compact --use-colour no >serial.log 2>&1 || rc=$?
+echo "Serial tests RC=$rc"
+test "$rc" -eq 0
+grep -F 'Passed all 16 test cases with 1051 assertions.' serial.log
+date; uptime; free -h
+nice -n19 timeout -k 15 3900 "${mpi_run[@]}" /usr/bin/time -v ./joint "$cad" "$base" >run.log 2>&1 || rc=$?
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+nice -n19 sha256sum build.log inputs.sha256 program.sha256 serial.log run.log *.csv *.bin >results.sha256
+grep -E '^(WALL_|JOINT_|Replay exception)' run.log || true
+test "$rc" -eq 0
+grep -q '^JOINT_STOP peak_KiB=' run.log
+date

@@ -1,0 +1,26 @@
+Tue Dec 29 10:51:49 CET 2026
+node-a-ag1
+ 10:51:49 up 34 days, 23:08,  0 users,  load average: 59.02, 59.16, 60.60
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       113Gi       627Gi       9.6Gi        14Gi       628Gi
+Swap:            0B          0B          0B
+  492 | FocusStats [01;36m[KFocusBorders[m[K(World& world, Owned& owned, MemoryBudget& budget, bool report = true,
+      |            [01;36m[K^~~~~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalContact3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:10[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:499:7:[m[K [01;31m[Kerror: [m[Kredefinition of ‘[01m[Kclass SU2NativeLocal3D::Mesh[m[K’
+  499 | class [01;31m[KMesh[m[K {
+      |       [01;31m[K^~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalSurface3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/native_local_fixture_access.hpp:10[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:7[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation/../../../Common/include/adaptation/CNativeLocalCore3D.hpp:497:7:[m[K [01;36m[Knote: [m[Kprevious definition of ‘[01m[Kclass SU2NativeLocal3D::Mesh[m[K’
+  497 | class [01;36m[KMesh[m[K {
+      |       [01;36m[K^~~~[m[K
+Traceback (most recent call last):
+  File "joined.py", line 84, in <module>
+    parts_test=compile_unit(unit,file)
+  File "private observer", line 34, in compile_unit
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-IUnitTests/test_driver.p', '-IUnitTests', '-I../src/UnitTests', '-ISU2_CFD/src', '-I../src/SU2_CFD/src', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I../src/externals/catch2', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-fPIC', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_surface1/tmpwoohwd3k/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.o']' returned non-zero exit status 1.
