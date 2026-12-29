@@ -1,0 +1,59 @@
+goal_elastic2
+first layer termination on panels 0
+base area in metric 4137.711907446682 base edge p10,50,90,100 [0.32086527 0.69416021 1.10901325 1.49526592]
+equilateral side, faces, additional BL vertices 1.0 9555.636334373849 163565.87195627444
+equilateral side, faces, additional BL vertices 1.4966629547095767 4265.9090778454665 73020.4785519082
+equilateral side, faces, additional BL vertices 1.8 2949.270473572175 50483.29381366494
+protected current edges, corners, vertices 723 2 658
+before proposal blocked, impossible upper bound, long front 1060 117 1935
+impossible by number of constrained vertices 0 through 3 [92  6 19  0]
+worst 20529 [153069 153093 153099] upper margin 0.16183660374296227 h0 [1.74117074e-06 1.74117074e-06 1.74117074e-06] center [ 7.04815078e-01  1.20630549e+00 -8.19867474e-05]
+pairs free, oriented, first, also upper, independent 2018 965 149 91 71
+after proposal blocked, impossible upper bound, long front 986 111 1929
+goal_rebuilt1
+first layer termination on panels 0
+base area in metric 4137.066534604357 base edge p10,50,90,100 [0.32449308 0.69676269 1.11049477 1.49526592]
+equilateral side, faces, additional BL vertices 1.0 9554.145909636873 163598.18195385177
+equilateral side, faces, additional BL vertices 1.4966629547095767 4265.243709659317 73034.90265796952
+equilateral side, faces, additional BL vertices 1.8 2948.8104659373057 50493.26603513943
+protected current edges, corners, vertices 723 2 658
+before proposal blocked, impossible upper bound, long front 927 93 1938
+impossible by number of constrained vertices 0 through 3 [69  5 19  0]
+worst 20360 [153069 153093 153099] upper margin 0.16183660374296227 h0 [1.74117074e-06 1.74117074e-06 1.74117074e-06] center [ 7.04815078e-01  1.20630549e+00 -8.19867474e-05]
+pairs free, oriented, first, also upper, independent 1758 813 124 72 62
+after proposal blocked, impossible upper bound, long front 862 88 1932
+goal_rim1
+first layer termination on panels 21
+base area in metric 58314.22164539041 base edge p10,50,90,100 [0.4500162  0.9164243  1.44792935 7.69843379]
+equilateral side, faces, additional BL vertices 1.0 134670.92625819863 2274863.407042932
+equilateral side, faces, additional BL vertices 1.4966629547095767 60120.94922241008 1015564.0210013086
+equilateral side, faces, additional BL vertices 1.8 41565.100696974885 702118.3355070776
+protected current edges, corners, vertices 4441 2864 4336
+before proposal blocked, impossible upper bound, long front 34851 1936 28129
+impossible by number of constrained vertices 0 through 3 [1135  131  425  245]
+worst 168024 [1824317 1824293 1824323] upper margin 0.049283112160671425 h0 [0.0012365 0.0012365 0.0012365] center [1436.11524771  427.00437765  212.60012155]
+pairs free, oriented, first, also upper, independent 70976 55498 3871 3191 2247
+after proposal blocked, impossible upper bound, long front 30484 1884 27829
+	Command being timed: "timeout -k 10 480 python3 -Bu bases.py . ../goal_elastic2 ../goal_rebuilt1 ../goal_rim1"
+	User time (seconds): 29.36
+	System time (seconds): 1.25
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:32.54
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 791452
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 6513
+	Minor (reclaiming a frame) page faults: 316018
+	Voluntary context switches: 9704
+	Involuntary context switches: 6665
+	Swaps: 0
+	File system inputs: 1527601
+	File system outputs: 25173
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

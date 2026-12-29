@@ -30,8 +30,11 @@ code=0
 nice -n19 /usr/bin/time -v timeout -k 10 450 python3 -Bu links.py ../goal_rim1 ../goal_surface2 ../goal_loaded2 >run.log 2>&1 || code=$?
 echo "Endpoints RC=$code"
 head -31 run.log
+replay=0
+bash review.sh || replay=$?
+echo "Survey RC=$replay"
 nice -n19 sha256sum --quiet -c inputs.sha256
 shopt -s nullglob
-sha256sum run.log tracked.log inputs.sha256 *.csv receipt.log check.log repair.log volume.log >results.sha256
+sha256sum *.log inputs.sha256 *.csv >results.sha256
 date
-exit $((rc+code))
+exit $((rc+code+replay))

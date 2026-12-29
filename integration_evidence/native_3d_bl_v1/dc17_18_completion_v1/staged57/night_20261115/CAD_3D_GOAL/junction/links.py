@@ -28,18 +28,29 @@ assert 996<s[-1]<997
 
 
 def trial():
-    # The STEP intersection vertex is sampled independently of the original triangles.
+    # The B-Rep vertex and the limits of the three trimmed curves need not coincide.
+    model = Path(Path("step.sha256").read_text().split()[1])
+    points = {}
+    with model.open(encoding="latin-1") as step:
+        for row in step:
+            if row.startswith(("#2486=", "#3261=")):
+                key, raw = row.split("=CARTESIAN_POINT('Vertex',(")
+                points[int(key[1:])] = np.array([float(x) for x in raw.split(")")[0].split(",")])
+    assert len(points)==2
     path=Path("../goal_crease1/updated.bin")
     _,nodes,cells=sidecar(path)
     edges,_=traces(path)
-    for i,j,ref in [(600,601,-1),(684,685,0)]:
+    for i,j,ref,vid in [(600,601,-1,2486),(684,685,0,3261)]:
         assert (i,j) not in edges
         hit=cells[(cells["v"]==i).any(axis=1)&(cells["v"]==j).any(axis=1)]
         assert len(hit)>0
         vi=np.searchsorted(nodes["id"],hit["v"])
         assert np.array_equal(nodes["id"][vi],hit["v"])
         a,b=nodes["xyz"][np.searchsorted(nodes["id"],[i,j])]
-        v=p70[ref,6:9]
+        v=points[vid]
+        difference=np.linalg.norm(v-p70[ref,6:9])
+        print("vertex",vid,v,"distance to edge end",difference)
+        assert v.shape==(3,) and 0<difference<p70[ref,12]
         d=b-a
         u=(v-a)@d/(d@d)
         assert 0<u<1

@@ -1,0 +1,120 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_direct
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=02:06:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e run.log && test ! -e prefix_cfd && test ! -e results.sha256 || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build1)" CFD_BUILD="$root/build"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+(cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+(cd ../goal_matched1; nice -n19 sha256sum --quiet -c objects.sha256)
+(cd ../goal_arc1; nice -n19 sha256sum --quiet -c results.sha256; cmp control.bin ../prebl1/input.bin)
+(cd ../goal_crease1; sha256sum --quiet -c results.sha256; cmp updated.native_ref reloaded.native_ref)
+cp ../goal_crease1/recovered.csv .
+grep -v '  prefix_cfd$' ../prebl1/inputs.sha256 > inputs.sha256
+(cd changes; sha256sum --quiet -c ../candidate.sha256)
+(cd ../control2; nice -n19 sha256sum --quiet -c ../../m6bounds/recovered.sha256)
+export SU2_NATIVE_CAD_TEST_IGES="$(realpath ../../AileM6_with_thick_TE.igs)"
+export SU2_NATIVE_CAD_TEST_WALL_PAIR="$(realpath ../control2/m6free)"
+nice -n19 sha256sum *.py legacy.csv recheck.inc recovered.csv ../goal_crease1/results.sha256 joined.sge surface.patch candidate.sha256 "$SU2_NATIVE_CAD_TEST_IGES" ../goal_crease1/updated.bin ../goal_crease1/updated.native_ref ../goal_build1/{runtime,candidate}.sha256 ../goal_matched1/objects.sha256 >>inputs.sha256
+nice -n19 sha256sum --quiet -c inputs.sha256
+(cd ../goal_pair2; nice -n19 sha256sum --quiet -c results.sha256)
+rc=0
+nice -n19 timeout -k 10 900 python3 -Bu joined.py --prebl >build.log 2>&1 || rc=$?
+if ((rc)); then
+  tail -20 build.log
+  sha256sum inputs.sha256 build.log >results.sha256
+  exit "$rc"
+fi
+sha256sum prefix_cfd cadcheck >program.sha256
+cmp objects.sha256 ../goal_matched1/objects.sha256
+mkdir tests
+(
+cd tests
+export SU2_NATIVE_CAD3B_TEST_STEP="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+test -s "$SU2_NATIVE_CAD3B_TEST_STEP"
+test_group() {
+  local n=$1 filter=$2 log=$3
+  uptime; free -h
+  echo "BEGIN $log"
+  export RANK_LOG="$PWD/$log"
+  /usr/bin/time -v nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" -x RANK_LOG bash -c 'exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@"' check "$filter" --reporter compact --use-colour no > "$log" 2>&1 || { head -14 "$log"; return 1; }
+  awk -v n="$n" '{s+=$1} END{print "RSS KiB",s; if (NR!=n || s<=0 || s>19073*1024)exit 1}' "$log".*.kib
+  grep -Ei 'passed|all tests|failed' "$log" |tail -6
+}
+export SU2_NATIVE_CAD_TEST_MIXED="$SU2_NATIVE_CAD3B_TEST_STEP"
+test_group 1 '[CADMixedSeam]' mixed.log
+test_group 1 '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' serial.log
+test_group 1 '[CADTrimOrientation]' orientation.log
+test_group 1 '[CADTrimCoverage],[CADCellLimit]' trim.log
+unset SU2_NATIVE_CAD_TEST_REVERSE
+test_group 1 '[CAD9Coverage]' serial-pair.log
+export SU2_NATIVE_CAD_TEST_REVERSE=1
+test_group 2 '[CAD9Coverage]' reverse-pair.log
+unset SU2_NATIVE_CAD_TEST_REVERSE
+test_group 1 'BL first height*' height.log
+test_group 1 'BL-6 Option 1*' bl-1.log
+for n in 2 4; do
+  test_group "$n" 'BL-6 Option 1*' "bl-$n.log"
+  test_group "$n" '[CAD9OwnerMPI]' "mpi-$n.log"
+  test_group "$n" '[NativeLocalFocusShift]' "focus-$n.log"
+done
+test_group 1 '[CADChainSplit]' chain.log
+test_group 2 '[CAD8C_MPI]' chain-mpi.log
+test_group 1 '[NativeGeometryBackend3D],[CAD7C],[CAD8C]~[CADChainSplit],[CAD8B],[CAD7E]' backend.log
+sha256sum *.log *.kib >checks.sha256
+)
+sha256sum --quiet -c program.sha256
+date; uptime; free -h
+unset SU2_NATIVE_PREBL_LOAD
+export SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
+rc=0
+nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" --output-filename ranks \
+   -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS \
+   -x SU2_NATIVE_PREBL_SAVE -x SU2_NATIVE_SAVE_PREBL_DIAG -x SU2_NATIVE_STOP_AFTER_PREBL_DIAG \
+   bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./prefix_cfd run.cfg' >run.log 2>&1 || rc=$?
+echo "PREFIX_SOLVER_RC=$rc"
+date
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256 -c objects.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 tests/checks.sha256 program.sha256 objects.sha256 build.log *.native_ref *.bin *.csv peak-*.kib run.log >results.sha256
+grep -E 'PREFIX_CAPTURE|PREBL_RESOURCE|PREBL_HAUSDORFF_CERT|Native3D rejected|NATIVE3D_CAD_(COARSE_SHIFT|CHORDS|TARGETS)|WALL_(REPAIR|OFFER)|CAD4A_PREBL_' run.log >stages.log || true
+tail -10 stages.log
+test "$rc" -eq 1
+grep -F 'Stopped after pre-BL diagnostic dump' run.log
+grep -F 'PREBL_RESOURCE point=certificate' run.log
+grep -F 'CAD reference promoted:' run.log
+test "$(grep -c '^CREASEREF' run.log)" -ge 1
+test -s initial.native_ref && test ! -f HLPW5_TC1_Adapt.su2.native_ref || exit 6
+grep -F 'PREBL_HAUSDORFF_CERT verdict=' run.log
+grep -F 'NATIVE3D_CAD_TARGETS panels=' run.log
+grep -F 'CAD4A_PREBL_SAVED ok=1' run.log
+test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 3
+! grep -Eq '^Mesh replaced|^NATIVE3D_BL_COLUMN_DIST' run.log || exit 4
+for n in 1 2 3 4 5; do cmp curvecheck-0.csv curvecheck-$n.csv; done
+for f in height-*.csv; do cmp "$f" ../goal_pair2/"$f"; done
+test "$(grep -h '^NATIVE3D_CAD_CHORDS rank=' ranks/1/rank.*/stdout |wc -l)" -eq 12
+# MPI_Abort may terminate /usr/bin/time before it can record the intentional stop.
+awk '/^NATIVE3D rank=/ {
+  n++
+  for (i=1;i<=NF;i++) {
+    split($i,a,"=")
+    if(a[1]=="process_peak_rss"){ s+=a[2]; k+=(a[2]>0) }
+    if(a[1]=="job_peak_rss"){ if (p && p!=a[2]) exit 1; p=a[2]; j++ }
+  }
+} END{print "RSS bytes",s,"job",p,"ranks",n; if (n!=6 || k!=6 || j!=6 || s!=p || s>19073*1048576) exit 1}' ranks/1/rank.*/stdout
+date

@@ -1,0 +1,51 @@
+Tue Dec 29 13:42:04 CET 2026
+node-a-ag1
+ 13:42:04 up 35 days,  1:58,  0 users,  load average: 59.59, 62.80, 65.37
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       619Gi       9.6Gi        14Gi       619Gi
+Swap:            0B          0B          0B
+../goal_loaded2/prebl.bin cells q J shape long any 2651025 3719 3593 4062 2415 5636 extrema (value,id) (0.0032804355272692143, 4234062) (0.00011454423155794149, 4234062) (8.019310521553637, 1280516)
+Recheck RC=0
+curve marker 0 samples 19 over 0 old maximum 2.0289402514232364 new p50 p95 max [0.00462534 0.02295105 0.02295408] maximum relative 0.00021529312488160506
+curve marker 5 samples 5 over 0 old maximum 5.176254859291943 new p50 p95 max [0.06147107 0.08891137 0.09306461] maximum relative 0.0004901090892370001
+rim marker 0 samples 13 over 0 old maximum 1.1363190552204738 new p50 p95 max [0.00745502 0.02295206 0.02295408] maximum relative 0.00021529312488160506
+unique panels 12 area 74.57949418041227 owners [1 2 3 4] incident 248 q/J/L misses 13 extrema 0.04708034969935571 0.006195044644812834 1.778359474917108
+	Command being timed: "timeout -k 10 450 python3 -Bu recheck_gaps.py ../goal_loaded2"
+	User time (seconds): 1.02
+	System time (seconds): 0.19
+	Percent of CPU this job got: 77%
+Endpoints RC=0
+vertex 2486 [890.4371474   44.56588704 107.57101885] distance to edge end 0.00013964904456567598
+junction 600 601 fraction 0.6214813371896312 gap 0.08717348103702433 cells 2
+candidate signed volumes 4 4
+interpolated cells q J shape long any 4 0 0 0 4 4 extrema (value,id) (0.43348743295522024, 0) (0.13937669724881355, 1) (4.392609934382749, 1)
+vertex 3261 [1617.67165608   19.66199782  100.7347713 ] distance to edge end 0.00011145340342197064
+junction 684 685 fraction 0.14401139644429956 gap 0.15782196167298496 cells 2
+candidate signed volumes 4 4
+interpolated cells q J shape long any 4 1 2 2 4 4 extrema (value,id) (0.1987833393336108, 3) (0.04249294632048608, 3) (3.5529844814403657, 1)
+goal_rim1
+traces 4441 new dim1 on 70 0 no path from first anchor
+69 all 257 over 0 normalized [0.1329003  0.61365466 0.80323429] fraction at max 0.046875 gap at ends [3.89677262e-02 3.22827650e-08] touch protected 1
+69 discontinuous 76 over 0 normalized [0.1408777  0.70815923 0.80323429] fraction at max 0.046875 gap at ends [0.03896773 0.00695732] touch protected 0
+70 all 4097 over 4 normalized [0.02196914 0.58395215 1.05565906] fraction at max 0.107421875 gap at ends [0.00556466 0.0390424 ] touch protected 0
+70 discontinuous 942 over 3 normalized [0.16790816 0.55521067 1.05565906] fraction at max 0.107421875 gap at ends [0.00556429 0.0390424 ] touch protected 0
+71 all 257 over 2 normalized [0.17589019 0.85959056 1.01742967] fraction at max 0.80859375 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+goal_surface2
+traces 4441 new dim1 on 70 0 no path from first anchor
+69 all 257 over 0 normalized [0.1329003  0.61365466 0.80323429] fraction at max 0.046875 gap at ends [3.89677262e-02 3.22827650e-08] touch protected 1
+69 discontinuous 76 over 0 normalized [0.1408777  0.70815923 0.80323429] fraction at max 0.046875 gap at ends [0.03896773 0.00695732] touch protected 0
+70 all 4097 over 4 normalized [0.02196419 0.55257571 1.26901793] fraction at max 0.10498046875 gap at ends [0.00556466 0.0390424 ] touch protected 0
+70 discontinuous 942 over 4 normalized [0.16368622 0.51969531 1.26901793] fraction at max 0.10498046875 gap at ends [0.00556429 0.0390424 ] touch protected 0
+71 all 257 over 0 normalized [0.15096187 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+goal_loaded2
+traces 4659 new dim1 on 70 108 traversed 191 nodes off path 0 missed original 0 bad order 0
+curve length, covered between anchors, unsupported ends 996.2378703903582 990.0017077985515 1.7206165480540139 4.515546043752693
+69 all 257 over 4 normalized [0.04773129 0.33006533 1.30649388] fraction at max 0.05078125 gap at ends [3.58843226e-03 3.22827650e-08] touch protected 222
+69 discontinuous 76 over 4 normalized [0.20231608 0.97102194 1.30649388] fraction at max 0.05078125 gap at ends [0.00358843 0.01448708] touch protected 41
+70 all 4097 over 0 normalized [0.00705605 0.24547514 0.54144517] fraction at max 0.959228515625 gap at ends [0.00556466 0.0035876 ] touch protected 4068
+70 discontinuous 942 over 0 normalized [0.10516623 0.40669028 0.54144517] fraction at max 0.959228515625 gap at ends [0.00601952 0.0035876 ] touch protected 922
+71 all 257 over 0 normalized [0.15096181 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+	Command being timed: "timeout -k 10 450 python3 -Bu links.py ../goal_rim1 ../goal_surface2 ../goal_loaded2"
+inverse total 865572 witnesses 2 proxies 0 boundary 0
+Survey RC=0
+Tue Dec 29 13:43:11 CET 2026

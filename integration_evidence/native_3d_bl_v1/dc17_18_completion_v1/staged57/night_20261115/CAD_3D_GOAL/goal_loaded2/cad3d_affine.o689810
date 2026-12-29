@@ -1,0 +1,32 @@
+Tue Dec 29 12:54:34 CET 2026
+node-a-ag1
+ 12:54:34 up 35 days,  1:10,  0 users,  load average: 81.67, 89.75, 86.80
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       149Gi       592Gi       9.6Gi        14Gi       592Gi
+Swap:            0B          0B          0B
+same vertex array 219472 symmetry substitutions 187 max displacement 3.671134427542133e-05
+Tue Dec 29 12:54:38 CET 2026
+ 12:54:38 up 35 days,  1:11,  0 users,  load average: 80.89, 89.45, 86.72
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       149Gi       592Gi       9.6Gi        14Gi       592Gi
+Swap:            0B          0B          0B
+PREFIX_SOLVER_RC=1
+Tue Dec 29 13:39:46 CET 2026
+WALL_OFFER round=4 a=231482 b=1821681 frac=0.5 before=1.1891401334884486 after=1.1029526513651176 reason=0
+WALL_REPAIR round=5 local=43 edges=5 witnesses=13 max=1.1029526513685124
+WALL_OFFER round=5 a=231482 b=1821687 frac=0.5 before=1.1029526513685124 after=0.52907201375868318 reason=0
+WALL_REPAIR round=6 local=45 edges=0 witnesses=13 max=0.9435989055288877
+PREBL_RESOURCE point=7 peak=18440749056 timeout=0
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=168006
+PREBL_RESOURCE point=base peak=18440749056 timeout=0
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=0.049363515109524289 m2s_p99=0.033560046232628198 s2m_max=0.10801167383415405 s2m_p99=0.027673219636193243 s2m_sampled_max=0.058098924893480126 ref_deflection=0.049912748940673921 m2s_fail=0 s2m_fail=4 m2s_unproven=167967 s2m_unproven=5555696 faces_cov=27/27 depth_exh=6698835 seconds=806.06544316499981
+PREBL_RESOURCE point=certificate peak=18440749056 timeout=0
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+PREBL_RESOURCE point=certificate peak=18440749056 timeout=0
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=0.049363515109524289 m2s_p99=0.033560046232628198 s2m_max=0.10801167383415405 s2m_p99=0.027673219636193243 s2m_sampled_max=0.058098924893480126 ref_deflection=0.049912748940673921 m2s_fail=0 s2m_fail=4 m2s_unproven=167967 s2m_unproven=5555696 faces_cov=27/27 depth_exh=6698835 seconds=806.06544316499981
+NATIVE3D_CAD_TARGETS panels=10 inverse=19 seconds=233.02520480499993
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=168006
+CAD4A_PREBL_LOADED path=../goal_crease1/updated.bin wall_faces=77264
+RSS bytes 18440749056 job 18440749056 ranks 6
+Tue Dec 29 13:40:21 CET 2026

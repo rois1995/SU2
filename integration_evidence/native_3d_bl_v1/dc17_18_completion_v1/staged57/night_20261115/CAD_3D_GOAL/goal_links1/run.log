@@ -1,0 +1,53 @@
+vertex 2486 [890.4371474   44.56588704 107.57101885] distance to edge end 0.00013964904456567598
+junction 600 601 fraction 0.6214813371896312 gap 0.08717348103702433 cells 2
+candidate signed volumes 4 4
+interpolated cells q J shape long any 4 0 0 0 4 4 extrema (value,id) (0.43348743295522024, 0) (0.13937669724881355, 1) (4.392609934382749, 1)
+vertex 3261 [1617.67165608   19.66199782  100.7347713 ] distance to edge end 0.00011145340342197064
+junction 684 685 fraction 0.14401139644429956 gap 0.15782196167298496 cells 2
+candidate signed volumes 4 4
+interpolated cells q J shape long any 4 1 2 2 4 4 extrema (value,id) (0.1987833393336108, 3) (0.04249294632048608, 3) (3.5529844814403657, 1)
+goal_rim1
+traces 4441 new dim1 on 70 0 no path from first anchor
+69 all 257 over 0 normalized [0.1329003  0.61365466 0.80323429] fraction at max 0.046875 gap at ends [3.89677262e-02 3.22827650e-08] touch protected 1
+69 discontinuous 76 over 0 normalized [0.1408777  0.70815923 0.80323429] fraction at max 0.046875 gap at ends [0.03896773 0.00695732] touch protected 0
+70 all 4097 over 4 normalized [0.02196914 0.58395215 1.05565906] fraction at max 0.107421875 gap at ends [0.00556466 0.0390424 ] touch protected 0
+70 discontinuous 942 over 3 normalized [0.16790816 0.55521067 1.05565906] fraction at max 0.107421875 gap at ends [0.00556429 0.0390424 ] touch protected 0
+71 all 257 over 2 normalized [0.17589019 0.85959056 1.01742967] fraction at max 0.80859375 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+goal_surface2
+traces 4441 new dim1 on 70 0 no path from first anchor
+69 all 257 over 0 normalized [0.1329003  0.61365466 0.80323429] fraction at max 0.046875 gap at ends [3.89677262e-02 3.22827650e-08] touch protected 1
+69 discontinuous 76 over 0 normalized [0.1408777  0.70815923 0.80323429] fraction at max 0.046875 gap at ends [0.03896773 0.00695732] touch protected 0
+70 all 4097 over 4 normalized [0.02196419 0.55257571 1.26901793] fraction at max 0.10498046875 gap at ends [0.00556466 0.0390424 ] touch protected 0
+70 discontinuous 942 over 4 normalized [0.16368622 0.51969531 1.26901793] fraction at max 0.10498046875 gap at ends [0.00556429 0.0390424 ] touch protected 0
+71 all 257 over 0 normalized [0.15096187 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+goal_loaded2
+traces 4659 new dim1 on 70 108 traversed 191 nodes off path 0 missed original 0 bad order 0
+curve length, covered between anchors, unsupported ends 996.2378703903582 990.0017077985515 1.7206165480540139 4.515546043752693
+69 all 257 over 4 normalized [0.04773129 0.33006533 1.30649388] fraction at max 0.05078125 gap at ends [3.58843226e-03 3.22827650e-08] touch protected 222
+69 discontinuous 76 over 4 normalized [0.20231608 0.97102194 1.30649388] fraction at max 0.05078125 gap at ends [0.00358843 0.01448708] touch protected 41
+70 all 4097 over 0 normalized [0.00705605 0.24547514 0.54144517] fraction at max 0.959228515625 gap at ends [0.00556466 0.0035876 ] touch protected 4068
+70 discontinuous 942 over 0 normalized [0.10516623 0.40669028 0.54144517] fraction at max 0.959228515625 gap at ends [0.00601952 0.0035876 ] touch protected 922
+71 all 257 over 0 normalized [0.15096181 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+	Command being timed: "timeout -k 10 450 python3 -Bu links.py ../goal_rim1 ../goal_surface2 ../goal_loaded2"
+	User time (seconds): 6.15
+	System time (seconds): 0.50
+	Percent of CPU this job got: 88%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:07.48
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 370400
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 9477
+	Minor (reclaiming a frame) page faults: 32384
+	Voluntary context switches: 12041
+	Involuntary context switches: 9509
+	Swaps: 0
+	File system inputs: 2272074
+	File system outputs: 4312
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

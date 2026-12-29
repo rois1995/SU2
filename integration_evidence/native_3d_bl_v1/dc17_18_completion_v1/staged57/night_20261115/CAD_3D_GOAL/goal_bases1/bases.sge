@@ -1,0 +1,26 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_bases
+#$ -q aero-ags.q
+#$ -l h_rt=00:10:00
+#$ -l h_vmem=5G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e run.log
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c inputs.sha256
+for d in ../goal_elastic2 ../goal_rebuilt1; do
+  (cd "$d/first"; nice -n19 sha256sum --quiet -c outputs.sha256)
+done
+rc=0
+nice -n19 /usr/bin/time -v timeout -k 10 480 python3 -Bu bases.py . ../goal_elastic2 ../goal_rebuilt1 ../goal_rim1 >run.log 2>&1 || rc=$?
+echo "Rewire RC=$rc"
+head -19 run.log
+nice -n19 sha256sum --quiet -c inputs.sha256
+shopt -s nullglob
+sha256sum run.log inputs.sha256 *.csv >results.sha256
+date
+exit "$rc"

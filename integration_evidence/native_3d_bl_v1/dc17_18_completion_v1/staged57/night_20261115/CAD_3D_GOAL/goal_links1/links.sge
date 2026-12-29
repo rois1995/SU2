@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_links
+#$ -q aero-ags.q
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=5G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e run.log
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c inputs.sha256
+(
+ cd ../goal_loaded2
+ nice -n19 sha256sum --quiet -c archive.sha256 -c results.sha256 -c ranks.sha256
+ nice -n19 /usr/bin/time -v python3 -Bu "$OLDPWD/check_prefix.py" --prebl
+) >check.log 2>&1 || { tail -30 check.log;exit 4; }
+nice -n19 python3 -B paired_stats.py ../goal_loaded2 >passes.csv 2>receipt.log
+grep -E "^PREBL_RESOURCE |^PREFIX_CAPTURE |^Native3D rejected|^PREBL_HAUSDORFF_CERT " ../goal_loaded2/run.log >> receipt.log
+grep -hE "^NATIVE3D_CAD_(MULTIAPEX|PATCH |CHORDS |COARSE_SHIFT |TARGETS)|^WALL_" ../goal_loaded2/ranks/1/rank.*/stdout >repair.log
+nice -n19 python3 -Bu -c 'from pathlib import Path; from volume import audit; audit(Path("../goal_loaded2/prebl.bin"))' >volume.log
+head -1 volume.log
+rc=0
+nice -n19 /usr/bin/time -v timeout -k 10 450 python3 -Bu recheck_gaps.py ../goal_loaded2 >tracked.log 2>&1 || rc=$?
+echo "Recheck RC=$rc"
+head -8 tracked.log
+code=0
+nice -n19 /usr/bin/time -v timeout -k 10 450 python3 -Bu links.py ../goal_rim1 ../goal_surface2 ../goal_loaded2 >run.log 2>&1 || code=$?
+echo "Endpoints RC=$code"
+head -31 run.log
+replay=0
+bash review.sh || replay=$?
+echo "Survey RC=$replay"
+nice -n19 sha256sum --quiet -c inputs.sha256
+shopt -s nullglob
+sha256sum *.log inputs.sha256 *.csv >results.sha256
+date
+exit $((rc+code+replay))
