@@ -82,3 +82,25 @@ for m in [None,*np.unique(skin[:,13])]:
 for label,k in [("conflict on wall",wall[:,9]>1.8),("long after displacement",wall[:,10]>1.8),
                 ("long on interface",wall[:,11]>1.8),("short termination",np.min(ratio[ix],axis=1)<.9)]:
     print(label,int(k.sum()),"failures",int(q[k,-1].sum()),"length",int(q[k,5].sum()),"q",int(q[k,3].sum()),"J",int(q[k,4].sum()))
+# Follow the shared point IDs through both outer saves, including H8.
+from volume import measures
+for file in ("outer.bin","after.bin"):
+    _,mesh,cells=sidecar(root/file)
+    order=np.argsort(c[:,1])
+    v=np.searchsorted(mesh["id"],c[order,1])
+    assert np.array_equal(mesh["id"][v],c[order,1])
+    assert np.array_equal(mesh["xyz"][v],c[order,14:17])
+    for cell in ((4202697,4202703,2169046) if file=="outer.bin" else (4202697,23099125)):
+        t=cells[np.searchsorted(cells["id"],cell)]
+        assert t["id"]==cell
+        j=np.searchsorted(mesh["id"],t["v"])
+        assert np.array_equal(mesh["id"][j],t["v"])
+        r=mesh[j]
+        print(file,"cell owner q J L",cell,t["owner"],*measures(r["xyz"][None],r["metric"][None])[0])
+        for node in r:
+            col=np.searchsorted(c[order,1],node["id"])
+            field=node["metric"][[0,1,2,1,3,4,2,4,5]].reshape(3,3)
+            print("  node xyz metric_lengths",node["id"],*node["xyz"],*(np.linalg.eigvalsh(field)**-.5))
+            if col<len(order) and c[order[col],1]==node["id"]:
+                k=order[col]
+                print("    column h0 T rows frac",int(c[k,0]),c[k,10],c[k,12],int(c[k,13]),ratio[k])

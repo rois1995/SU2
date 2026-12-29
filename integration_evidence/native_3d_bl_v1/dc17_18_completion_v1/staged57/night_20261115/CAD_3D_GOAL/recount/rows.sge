@@ -1,0 +1,42 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_rows
+#$ -q aero-ags.q
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=10G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test ! -e verify.log || exit 3
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH" LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+old=../goal_qualified1
+base=../goal_traceends2
+nice -n19 sha256sum --quiet -c pin.sha256
+(cd "$old";nice -n19 sha256sum --quiet -c archive.sha256 -c results.sha256 -c region.sha256)
+for f in "$old"/{run.log,*.bin,columns.csv,triangles.csv,rows-?.csv,verify.py,check_collar.py,columns.py,volume.py,stars.py,row_metric.py};do
+  ln -s "$f" .
+done
+nice -n19 sha256sum pin.sha256 "$old"/{archive,results,region}.sha256 run.log columns.csv triangles.csv *.py *.inc *.sge >inputs.sha256
+status=0
+nice -n19 /usr/bin/time -v timeout -k 15 660 python3 -Bu driver.py "$base" IN >verify.log 2>&1 || { tail -18 verify.log; status=1; }
+if test -s reader.so;then
+  nice -n19 sha256sum reader.cpp reader.so >program.sha256
+fi
+nice -n19 /usr/bin/time -v timeout -k 15 100 python3 -Bu regions.py "$old" "$base" ../goal_traced1 >regions.log 2>&1 || { head -14 regions.log;status=2; }
+nice -n19 sha256sum --quiet -c inputs.sha256
+nice -n19 sha256sum inputs.sha256 verify.log regions.log >results.sha256
+if test "$status" -eq 0;then
+  for f in wall-step.csv quality-step.csv layers-step.csv;do cmp "$f" "$old/$f";done
+  grep -q '^row agreement 17068353 3131820' verify.log
+  grep -q '^disagreement 5560232 136770 1 ' verify.log
+  nice -n19 sha256sum verify.log regions.log *-step.csv program.sha256 >checks.sha256
+fi
+date
+exit "$status"

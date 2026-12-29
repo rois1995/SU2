@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689949](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/recount/README.md) checked the original and factored C++ shape measures against 17,068,353 stored protected cells in 140.97 s at 3,183,604 KiB on one process. Regional joins ran separately in 2.98 s at 740,168 KiB. Scheduler 159 s. The replay used existing volume and geometry results throughout.
+
 [689941](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build2/suite.csv) compiled the 78c4e5aaae candidate in 333.09 s with three build workers, including the solver link. The build tool reported 1,833,332 KiB for the largest process. The scheduler measured 790 s including setup, frozen inputs and 17 test groups. The largest measured sum of test process peaks was 756,332 KiB for BL at four ranks. Backend tests ran for 154.51 s. These are isolated build and test measurements.
 
 [689938](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/qualified_steps/README.md) read the sealed HLPW5 wall on six processes. Reopen took 163.610 s, with 162.274 s through the base load. The complete OCCT certificate took 956.719 s, cumulative elapsed 1,120.344 s. The sum of six rank peaks at this point was 9,925,736 KiB. Both directions passed over 27 surfaces and 865,253 inverse tiles. The original 689905 verdict took 834.721 s and was incomplete. Different cluster load and the extra restricted enclosure both contribute to the elapsed difference. The separate offline 118.01 s is not additive. This stage time does not include original construction.
