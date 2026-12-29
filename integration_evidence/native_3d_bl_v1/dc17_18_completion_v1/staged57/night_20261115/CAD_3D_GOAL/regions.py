@@ -18,7 +18,10 @@ assert __debug__
 markers = ["Fuselage","WingLower","WingUpper","WingTEIB","WingTEOB","WingTip"]
 tols = np.array([.05,.02,.02,.005,.005,.01])
 out.mkdir(exist_ok=True)
-for path, manifest in ((trace,"results.sha256"),(base,"outputs.sha256")):
+manifests=[(trace,"results.sha256")]
+if base!=trace:
+    manifests.append((base,"outputs.sha256"))
+for path,manifest in manifests:
     with (path/manifest).open() as f:
         for line in f:
             digest, name = line.split()
@@ -67,7 +70,8 @@ def chord_scale():
         print(marker, len(error), "p50/p95/max",quantile(error), "above 16/4/1",*(sum(error>k) for k in (16,4,1)))
 
 
-chord_scale()
+if base!=trace:
+    chord_scale()
 cells,ids,xyz,m=coords(base/"prebl.csv","prebl.bin")
 forward=rank_data("witness")
 reverse=rank_data("inverse")

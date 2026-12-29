@@ -70,6 +70,14 @@ void test() {
   Cover proof{flat};
   assert(proof.prove({{a,b,c},k-Reserve-1},k));
   assert(!proof.prove({{a,b,c},k-Reserve+1},k));
+  const P d{0,4*k,0}, e{4*k,2*k,0}, f{2*k,4*k,0};
+  const Targets aligned{{{a,b,c},0},{{a,c,d},0}}, cross{{{a,b,d},0},{{b,c,d},0}};
+  const BVH ac(aligned), bd(cross), gap(Targets{{{a,b,e},0},{{a,f,d},0}});
+  Cover from_ac{bd}, from_bd{ac}, missing{gap};
+  for (const auto& t:aligned) assert(from_ac.prove(t,k/128));
+  for (const auto& t:cross) assert(from_bd.prove(t,k/128));
+  assert(from_ac.visits==6 && from_bd.visits==6);
+  assert(!missing.prove(cross[0],k/128));
 }
 
 int main(int argc, char** argv) {

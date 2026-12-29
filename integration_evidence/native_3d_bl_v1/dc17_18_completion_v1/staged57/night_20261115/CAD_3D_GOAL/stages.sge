@@ -1,0 +1,58 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_stages
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e initial.csv && test ! -e trace || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export PYTHONPATH="$PWD/HLPW5_CAD8" TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+for case in goal_pair2 goal_direct1; do
+  (cd "../$case"; nice -n19 sha256sum --quiet -c inputs.sha256 -c results.sha256 -c ranks.sha256)
+done
+for f in input.bin initial.native_ref program.sha256 objects.sha256 run.cfg height-{0..5}.csv; do
+  cmp "../goal_pair2/$f" "../goal_direct1/$f"
+done
+(cd ../goal_trace1; nice -n19 sha256sum --quiet -c results.sha256)
+(cd ../goal_chord1; nice -n19 sha256sum --quiet -c results.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+cp stages.inc trace.inc
+nice -n19 sha256sum *.sge *.inc *.py G/*.py HLPW5_CAD8/*.py "$step" ../{goal_pair2,goal_direct1,goal_trace1,goal_chord1}/results.sha256 ../trim1/{pins,runtime}.sha256 >inputs.sha256
+nice -n19 python3 -Bu stages.py prepare >prepare.log 2>&1
+nice -n19 timeout -k 10 260 python3 -Bu build_trace.py >build.log 2>&1
+sha256sum trace >program.sha256
+rc=0
+nice -n19 timeout -k 15 1200 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./trace "$step" >measure.log 2>&1 || rc=$?
+echo "Projection RC=$rc"
+if test "$rc" = 0; then
+  nice -n19 python3 -Bu stages.py report >report.log 2>&1 || rc=$?
+fi
+for case in goal_pair2 goal_direct1; do
+  mkdir "$case"
+  (cd "../$case"; nice -n19 /usr/bin/time -v python3 -Bu "$PYTHONPATH/check_prefix.py" --prebl) >"$case/check.log" 2>&1 || rc=$?
+  nice -n19 python3 -Bu paired_stats.py "../$case" >"$case/passes.csv" 2>"$case/passes.log" || rc=$?
+  nice -n19 /usr/bin/time -v python3 -Bu G/regions.py "../$case" "../$case" "$case" >"$case/analysis.log" 2>&1 || rc=$?
+  if test -s "$case/locations.csv"; then
+    nice -n19 /usr/bin/time -v python3 -Bu -c 'from pathlib import Path; import sys; from volume import audit; base=Path(sys.argv[1]); audit(base/"prebl.bin",base/"prebl.csv",sys.argv[2])' "../$case" "$case/locations.csv" >"$case/volume.log" 2>&1 || rc=$?
+  fi
+done
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 program.sha256 *.log *.txt *.csv goal_*/*.log goal_*/*.csv >results.sha256
+date
+exit "$rc"

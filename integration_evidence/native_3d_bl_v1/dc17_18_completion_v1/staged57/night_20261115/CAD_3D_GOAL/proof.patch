@@ -75,9 +75,41 @@
      double cost = double(r) * r;
      search(x, r, nodes.size() - 1, hit, cost);
      return hit;
-@@ -162,17 +176,18 @@
+@@ -161,17 +175,66 @@
+   const BVH& dst;
    size_t visits = 0;
  
++  // Project the edges of a witness triangle onto the source. Scores choose cuts only.
++  struct Section {
++    double margin = Reserve;
++    std::array<double, 3> level{};
++
++    void consider(const Tri& t, const Tri& support) {
++      for (int i = 0; i < 3; ++i) {
++        const P a = support[i], u = support[(i+1)%3] - a, v = support[(i+2)%3] - a;
++        const double uu = sq(u);
++        if (!uu) continue;
++        const double s = dot(u,v)/uu, width2 = sq(v) - s*dot(u,v);
++        if (!(width2 > 0)) continue;
++        std::array<double,3> d;
++        for (int j = 0; j < 3; ++j) d[j] = dot(v,t[j]-a) - s*dot(u,t[j]-a);
++        const auto bounds = std::minmax_element(d.begin(),d.end());
++        const double score = std::min(-*bounds.first, *bounds.second) / std::sqrt(width2);
++        if (score > margin) {
++          margin = score;
++          level = d;
++        }
++      }
++    }
++
++    P cut(const Tri& t, int i, int j) const {
++      const auto w = std::clamp<I>(std::llround(Q*(level[i]/(level[i]-level[j]))),0,Q);
++      P p = t[i];
++      for (int k = 0; k < 3; ++k) p[k] += I((Wide(t[j][k]-t[i][k])*w)/Q);
++      return p;
++    }
++  };
++
    // A single convex offset of a target triangle contains the full source triangle.
 -  bool cover(const Tri& t, std::array<size_t, 3> hit, I r, int depth = 0) {
 +  bool cover(const Tri& t, std::array<Hit, 3> hit, I r, int depth = 0) {
@@ -93,16 +125,35 @@
 -      const auto& a = dst.t[hit[i]];
 -      if ((hit[i] == hit[j] || witnesses(t[j], a, r)) && (hit[i] == hit[k] || witnesses(t[k], a, r))) {
 -        return true;
--      }
 +      Hull h{hit[0].q, hit[1].q, hit[2].q};
 +      double cost;
 +      if ((a == hit[j].t || witness(t[j], *a, r, h[j], cost)) &&
 +          (a == hit[k].t || witness(t[k], *a, r, h[k], cost)) && (!a->clip || inside(*a->clip, h))) return true;
++    }
++    if (depth >= 55) return false;
++    Section plane;
++    for (int i = 0; i < 3; ++i)
++      if ((!i || hit[i].t != hit[0].t) && (i < 2 || hit[i].t != hit[1].t))
++        plane.consider(t,hit[i].t->t);
++    if (plane.margin > Reserve) {
++      const auto& d = plane.level;
++      const int i = (d[0] < 0) == (d[1] < 0) ? 2 : (d[0] < 0) == (d[2] < 0) ? 1 : 0;
++      const int j = (i+1)%3, k = (i+2)%3;
++      const auto p = plane.cut(t,i,j), q = plane.cut(t,i,k);
++      if (p != t[i] && q != t[i] && (p != t[j] || q != t[k])) {
++        const auto a = dst.find(p,r), b = dst.find(q,r);
++        if (!cover({t[i],p,q},{hit[i],a,b},r,depth+1)) return false;
++        if (p != t[j] && !cover({p,t[j],q},{a,hit[j],b},r,depth+1)) return false;
++        return q == t[k] || cover({t[j],t[k],q},{hit[j],hit[k],b},r,depth+1);
+       }
      }
      int i = 0;
-     for (int n = 1; n < 3; ++n)
-@@ -182,7 +197,7 @@
-     if (depth >= 55 || p == t[i] || p == t[j]) {
+@@ -179,10 +242,10 @@
+       if (sq(t[n] - t[(n + 1) % 3]) > sq(t[i] - t[(i + 1) % 3])) i = n;
+     const int j = (i + 1) % 3, k = (i + 2) % 3;
+     const P p = mid(t[i], t[j]);
+-    if (depth >= 55 || p == t[i] || p == t[j]) {
++    if (p == t[i] || p == t[j]) {
        return false;
      }
 -    const size_t id = dst.find(p, r);
@@ -110,7 +161,7 @@
      return cover({t[i], p, t[k]}, {hit[i], id, hit[k]}, r, depth + 1) &&
             cover({p, t[j], t[k]}, {id, hit[j], hit[k]}, r, depth + 1);
    }
-@@ -195,9 +210,6 @@
+@@ -195,9 +258,6 @@
    }
  };
  
@@ -120,7 +171,7 @@
  struct Param {
    I u0, u1, v0, v1;
  };
-@@ -276,6 +288,87 @@
+@@ -276,6 +336,87 @@
    }
  };
  
@@ -208,7 +259,7 @@
  using Row = std::array<P, 6>;
  struct Net {
    Param box;
-@@ -359,93 +452,58 @@
+@@ -359,93 +500,58 @@
    I radius = 0, goal = 0, extra = 0;
    explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
  
