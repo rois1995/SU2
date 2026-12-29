@@ -1,0 +1,100 @@
+--- a/build_collar.py	2026-12-29 10:09:00.891123952 +0100
++++ b/build_collar.py	2026-12-29 10:12:00.492933679 +0100
+@@ -54,15 +54,22 @@
+   const study::Growth forecast(wall, frame, specs, options.max_layers);
+   const auto order = study::FirstOrder(wall, frame, v_tris);
+ """)
+-    # Reuse the same MPI sum on the projected corrections as on the harmonic increments.
+     start = body.index("  auto run_jacobi_smoothing =")
+     a = body.index("      if (world.size > 1 && n_global_border > 0) {",start)
+     b = body.index("      for (size_t i = 0; i < n_local; ++i) {",a)
+-    body = (body[:start] + "  auto sync_motion = [&]() {\n" + body[a:b] + "  };\n"
+-            + body[start:a] + "      sync_motion();\n" + body[b:])
+-    a = body.index("      // Local interior damping:")
++    end = body.index("  // Record initial outer-tet height ratio",b)
++    body = body[:start] + "  auto sync_motion = [&]() {\n" + body[a:b] + "  };\n" + body[end:]
++    body = insert(body, "  for (unsigned layer = 1; layer <= options.max_layers; ++layer) {",
++                  Path("elastic_motion.inc").read_text())
++    a = body.index("      // (b) Smooth harmonic push-back")
+     b = body.index("      std::vector<uint8_t> stop_wall_local",a)
+-    body = body[:a] + Path("volume_projection.inc").read_text() + body[b:]
++    body = body[:a] + "      extend_front(wall_dx, std::max<unsigned>(options.smoothing_iters, 30), layer, retry);\n" + body[b:]
++    body = body.replace("bl_diag_on && layer <= 3", "bl_diag_on").replace("world.rank == 0 && layer <= 4","world.rank == 0")
++    body = insert(body, "      if (any_stopped) continue;", """
++      if (any_stopped && bl_diag_on && !world.rank)
++        std::cout << "WALL_RETRY layer=" << layer << " retry=" << retry
++                  << " stopped_total=" << res.stopped_by_validity << std::endl;
++""")
+     split = "BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)"
+     assert body.count(split)==2
+     body = body.replace(split,"study::Advance(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)")
+--- a/run.sh	2026-12-29 10:09:00.891123952 +0100
++++ b/run.sh	2026-12-29 10:11:51.074943312 +0100
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ #$ -S /bin/bash
+ #$ -cwd
+-#$ -N m6_prebl
++#$ -N m6_elastic
+ #$ -pe mpi 6
+ #$ -q aero-ags.q
+ #$ -l h_rt=02:10:00
+@@ -27,11 +27,12 @@
+ mkdir candidate
+ while read -r hash path; do ln -s "../../goal_build1/src/$path" "candidate/${path##*/}"; done < candidate.sha256
+ (cd candidate; awk '{n=split($2,a,"/");print $1 "  " a[n]}' ../candidate.sha256|sha256sum --check -)
++(cd ../goal_envelope1/first; nice -n19 sha256sum --quiet -c outputs.sha256)
+ (cd ../goal_coordinate3/first; sha256sum --quiet -c outputs.sha256)
+ (cd ../orig10a; sha256sum -c <(tail -n +2 inputs.sha256); sha256sum -c <(tail -n +9 receipt.txt))
+ (cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+ (cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+-nice -n19 sha256sum *.py *.inc cad9/check_h8.py stage_candidate.sge collar.sge *.hpp envelope.patch run.sh candidate.sha256 ../goal_build1/runtime.sha256 ../goal_build1/checks.sha256 ../orig10a/receipt.txt ../h8observer2/outputs.sha256 ../goal_heights1/field/outputs.sha256 \
++nice -n19 sha256sum *.py *.inc cad9/check_h8.py stage_candidate.sge collar.sge *.hpp envelope.patch elastic.patch ../goal_envelope1/first/outputs.sha256 run.sh candidate.sha256 ../goal_build1/runtime.sha256 ../goal_build1/checks.sha256 ../orig10a/receipt.txt ../h8observer2/outputs.sha256 ../goal_heights1/field/outputs.sha256 \
+   ../orig10a/inputs.sha256 ../trim1/runtime.sha256 ../trim1/pins.sha256 >inputs.sha256
+ STUDY="$(realpath ../goal_build1)" nice -n19 timeout -k 10 900 python3 -Bu build_collar.py >build.log 2>&1
+ sha256sum observe_cfd objects.sha256 >program.sha256
+@@ -42,9 +43,10 @@
+   for f in mesh.su2 AileM6_with_thick_TE.igs; do ln -s "../../orig10a/$f" "$f"; done
+   cp ../../orig10a/run.cfg run.cfg
+   sha256sum -c <(grep -E '  (mesh.su2|AileM6_with_thick_TE.igs|run.cfg)$' ../../orig10a/inputs.sha256)
++  export SU2_NATIVE_PREBL_LOAD="$(realpath ../../goal_envelope1/first/prebl.bin)"
+   export SU2_NATIVE_PREBL_SAVE="$PWD/prebl.bin" SU2_NATIVE_BL15C_DIAG=1 SU2_NATIVE_BL_LAYER_DIAG=1
+   rc=0
+-  nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" "${mpi_flags[@]}" -x SU2_NATIVE_PREBL_SAVE \
++  nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" "${mpi_flags[@]}" -x SU2_NATIVE_PREBL_LOAD -x SU2_NATIVE_PREBL_SAVE \
+     -x SU2_NATIVE_BL15C_DIAG -x SU2_NATIVE_BL_LAYER_DIAG \
+     bash -c 'exec /usr/bin/time -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ../observe_cfd run.cfg' >run.log 2>&1 || rc=$?
+   echo "M6 first RC=$rc"
+@@ -55,10 +57,16 @@
+   shopt -s nullglob
+   nice -n19 sha256sum *.bin *.dat *.vtu *.native_ref *.csv *.log *.txt run.cfg peak-*.kib >outputs.sha256
+   sha256sum -c <(grep -E '  .*_adap_00000\.' ../../orig10a/receipt.txt)
+-  cmp input.bin ../../goal_coordinate3/first/input.bin
+-  cmp source.csv ../../goal_coordinate3/first/source.csv
++  grep -q '^CAD4A_PREBL_LOADED ' run.log
++  cmp prebl.bin "$SU2_NATIVE_PREBL_LOAD"
+   cmp initial.native_ref ../../goal_coordinate3/first/initial.native_ref
+   awk '/^NATIVE3D rank=/ {n++;for (i=1;i<=NF;i++) {split($i,a,"="); if(a[1]=="process_peak_rss") {s+=a[2]; k+=(a[2]>0)} if(a[1]=="job_peak_rss")p=a[2]}} END{print "RSS bytes",s; if (n!=6 || k!=6 || s!=p || s>19073*1048576)exit 1}' ranks.log
++  grep -E '^(CAD4A_|ELASTIC |WALL_RETRY |Native3D rejected)' run.log >motion.log
++  if grep -q '^CAD4A_LAYER_ABORT' run.log; then
++    tail -6 motion.log
++    exit 78
++  fi
++  cmp source.csv ../../goal_coordinate3/first/source.csv
+   test "$rc" -eq 1
+   grep -q '^CAD3E_HAUSDORFF_CERT' run.log
+ )
+--- a/check_collar.py	2026-12-29 10:09:00.891123952 +0100
++++ b/check_collar.py	2026-12-29 10:11:51.074943312 +0100
+@@ -13,7 +13,11 @@
+ 
+ 
+ stage=checked("check_coordinate.py","e8bd5531dfff84938bd5577771e7c7d430112b091e4211bd682689e1fce7e0fb")
++assert stage.count('"CAD4A_PREBL_LOADED " not in log') == 1
++stage=stage.replace('"CAD4A_PREBL_LOADED " not in log','"CAD4A_PREBL_LOADED " in log')
+ exec(stage.split("# Reuse the exact subdivision")[0])
++assert Path("first/prebl.bin").read_bytes()==Path("../goal_envelope1/first/prebl.bin").read_bytes()
++assert "ELASTIC layer=1 " in log and "CAD4A_LAYER_ABORT" not in log
+ source=checked("columns.py","a348831e6bfea1f1d46665edf2cfb4ef0ce8a23efff514a8c54f0486d9516adf")
+ exec(source.split("def events(")[0])
+ exec(source[source.index("def metric("):source.index("def run(")])
