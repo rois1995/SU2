@@ -1,0 +1,69 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_active
+#$ -q aero-ags.q
+#$ -l h_rt=00:55:00
+#$ -l h_vmem=19G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+ulimit -v $((19073*1024))
+test "${NSLOTS:-1}" -eq 1 && test ! -e joint && test ! -e joint-run || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../goal_wall1; nice -n19 sha256sum --quiet -c failure.sha256)
+(cd ../prebl1; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../goal_trace1; nice -n19 sha256sum --quiet -c results.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+nice -n19 sha256sum active.sge wall_summary.awk replay_wall.inc active.patch build_active.py build_wall.py build_trace.py build_h8.py ../prebl1/{initial.native_ref,run.cfg,prebl.bin,prebl.csv} ../goal_trace1/witness-*.csv "$step" ../trim1/runtime.sha256 >inputs.sha256
+(cd ../goal_wall3/direct-run; sha256sum --quiet -c results.sha256)
+cmp replay_wall.inc ../goal_wall3/replay_wall.inc
+cmp build_wall.py ../goal_wall3/build_wall.py
+nice -n19 timeout -k 10 390 python3 -Bu build_active.py >build.log 2>&1
+nice -n19 sha256sum patch_tests joint >program.sha256
+date
+export STUDY_MODEL_MIB=$(awk '$1=="ADAP_NATIVE_MEMORY_LIMIT=" {print $2}' ../prebl1/run.cfg)
+test "$STUDY_MODEL_MIB" = 196608
+test "$(awk '$1=="ADAP_NATIVE_JOB_MEMORY_LIMIT=" {print $2}' ../prebl1/run.cfg)" = 19073
+test "$(ulimit -v)" -eq $((19073*1024))
+mpi_run=(mpirun -np 1 -x STUDY_MODEL_MIB --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+rc=0
+nice -n19 timeout -k 15 160 "${mpi_run[@]}" ./patch_tests '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' --reporter compact --use-colour no >serial.log 2>&1 || rc=$?
+tail -6 serial.log
+echo "Serial tests RC=$rc"
+test "$rc" -eq 0
+grep -qF 'Passed all 14 test cases with 1013 assertions.' serial.log
+date; uptime; free -h
+mkdir joint-run
+(
+  cd joint-run
+  nice -n19 timeout -k 15 2350 "${mpi_run[@]}" /usr/bin/time -v ../joint "$step" >run.log 2>&1
+  grep -E '^JOINT_(SURFACE|EDITS|STOP)' run.log
+  grep -q '^JOINT_STOP peak_KiB=' run.log
+  for f in placement.csv initial-faces.csv initial-witness.csv distance-faces.csv distance-witness.csv; do
+    cmp "$f" ../../goal_wall3/direct-run/"$f"
+  done
+  nice -n19 sha256sum run.log *.csv >results.sha256
+)
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+for arm in ../goal_wall3/direct-run ../goal_wall3/joint-run joint-run; do
+  (cd "$arm"; sha256sum --quiet -c results.sha256)
+  echo "$arm"
+  for stage in initial distance repair final; do
+    echo "$stage"
+    nice -n19 awk -f wall_summary.awk "$arm/$stage-faces.csv" "$arm/$stage-witness.csv"
+  done
+done >summary.log
+sha256sum build.log serial.log summary.log ../goal_wall3/{direct,joint}-run/results.sha256 joint-run/results.sha256 >checks.sha256
+date

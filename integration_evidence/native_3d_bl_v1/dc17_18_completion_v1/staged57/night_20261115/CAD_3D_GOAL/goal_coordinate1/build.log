@@ -1,0 +1,46 @@
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:[m[K In member function ‘[01m[KSU2NativeCAD::CADHausdorffCertificate SU2NativeCAD::CADModel3D::CertifyHausdorff(const std::vector<std::array<SU2Native3D::Point, 3> >&, const std::vector<double>&, double, double, const std::set<int>*, const std::map<int, double>*, MPI_Comm) const[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:3028:27:[m[K [01;31m[Kerror: [m[K‘[01m[Kcoarse[m[K’ was not declared in this scope
+ 3028 |     if (tri_has_valid && ([01;31m[Kcoarse[m[K || tri_max > tol_i))
+      |                           [01;31m[K^~~~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:3029:20:[m[K [01;31m[Kerror: [m[K‘[01m[Kforward[m[K’ was not declared in this scope; did you mean ‘[01m[Kstd::forward[m[K’?
+ 3029 |       std::fprintf([01;31m[Kforward[m[K, "%zu,%d,%u,%.17g,%.17g,%.17g,%d,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%u,%.17g,%.17g,%.17g\n",
+      |                    [01;31m[K^~~~~~~[m[K
+      |                    [32m[Kstd::forward[m[K
+In file included from [01m[K/home/aero/share/bin/compiler/gcc-10.2.0/include/c++/10.2.0/bits/stl_pair.h:59[m[K,
+                 from [01m[K/home/aero/share/bin/compiler/gcc-10.2.0/include/c++/10.2.0/utility:70[m[K,
+                 from [01m[K/home/aero/share/bin/compiler/gcc-10.2.0/include/c++/10.2.0/array:38[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/../../include/adaptation/CNativeMesh3D.hpp:9[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/../../include/adaptation/CNativeTopology3D.hpp:8[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/../../include/adaptation/CNativeCavity3D.hpp:8[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/../../include/adaptation/CNativeBoundary3D.hpp:8[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/../../include/adaptation/CNativeCADReference3D.hpp:11[m[K,
+                 from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:7[m[K:
+[01m[K/home/aero/share/bin/compiler/gcc-10.2.0/include/c++/10.2.0/bits/move.h:87:5:[m[K [01;36m[Knote: [m[K‘[01m[Kstd::forward[m[K’ declared here
+   87 |     [01;36m[Kforward[m[K(typename std::remove_reference<_Tp>::type&& __t) noexcept
+      |     [01;36m[K^~~~~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:3105:7:[m[K [01;31m[Kerror: [m[K‘[01m[Kcoarse[m[K’ was not declared in this scope
+ 3105 |   if ([01;31m[Kcoarse[m[K) return cert; // Input chord statistics only.
+      |       [01;31m[K^~~~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:[m[K In lambda function:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:3224:18:[m[K [01;31m[Kerror: [m[K‘[01m[Kinverse[m[K’ was not declared in this scope; did you mean ‘[01m[Kinverse_hit[m[K’?
+ 3224 |     std::fprintf([01;31m[Kinverse[m[K, "%d,%.17g,%.17g,%.17g,%.17g,%.17g,%d\n", face, tol, distance, p.x, p.y, p.z, tri);
+      |                  [01;31m[K^~~~~~~[m[K
+      |                  [32m[Kinverse_hit[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:[m[K In member function ‘[01m[KSU2NativeCAD::CADHausdorffCertificate SU2NativeCAD::CADModel3D::CertifyHausdorff(const std::vector<std::array<SU2Native3D::Point, 3> >&, const std::vector<double>&, double, double, const std::set<int>*, const std::map<int, double>*, MPI_Comm) const[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp:3405:18:[m[K [01;31m[Kerror: [m[K‘[01m[Kcoverage_file[m[K’ was not declared in this scope
+ 3405 |     std::fprintf([01;31m[Kcoverage_file[m[K, "%zu,%zu,%llu,%llu,%llu,%llu\n", fi, loc_s2m_dists.size() - samples_before,
+      |                  [01;31m[K^~~~~~~~~~~~~[m[K
+Traceback (most recent call last):
+  File "build_coordinate.py", line 135, in <module>
+    observer.main()
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/build_h8.py", line 98, in main
+    objects = [compile_copy(name, text, tmp) for name, text in
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/build_h8.py", line 98, in <listcomp>
+    objects = [compile_copy(name, text, tmp) for name, text in
+  File "build_coordinate.py", line 124, in compile_all
+    extra.append(compile_unit(obj, cpp, tmp))
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/build_h8.py", line 36, in compile_copy
+    subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(unit.parent), "-iquote", str(src / "native_engine3d"),
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-ICommon/src/libSU2AccurateSum.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-fno-fast-math', '-fno-unsafe-math-optimizations', '-ffp-contract=off', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/src/Common/src/adaptation/native_engine3d', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coordinate1/tmp4t_89eld/CNativeCADReference3D.o']' returned non-zero exit status 1.

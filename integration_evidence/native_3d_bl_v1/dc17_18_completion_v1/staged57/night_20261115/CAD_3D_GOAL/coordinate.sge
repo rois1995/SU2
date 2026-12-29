@@ -45,8 +45,11 @@ date; uptime; free -h
   grep -E 'PREFIX_CAPTURE|BL15[CDB]_|HEIGHT_ENTRY|NATIVE3D_BL_COLUMN_DIST|NATIVE3D_LOCAL_BL stage|CAD3E_HAUSDORFF_CERT|HEIGHT_STOP|Native3D rejected|CAD4A_(PREBL|FRAME)|FRONT_GEOMETRY' run.log >stages.log || true
   grep -E '^NATIVE3D rank=|^NATIVE3D_TIMER_SUMMARY .*boundary=final' run.log >ranks.log || true
   cat stages.log
+  shopt -s nullglob
   nice -n19 sha256sum *.bin *.dat *.vtu *.native_ref *.csv *.log *.txt run.cfg peak-*.kib >outputs.sha256
   sha256sum -c <(grep -E '  .*_adap_00000\.' ../../orig10a/receipt.txt)
+  cmp input.bin ../../goal_coordinate2/first/input.bin
+  cmp initial.native_ref ../../goal_coordinate2/first/initial.native_ref
   test "$rc" -eq 1
   grep -q '^CAD3E_HAUSDORFF_CERT' run.log
 )

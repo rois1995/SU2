@@ -26,8 +26,9 @@ surface_cpp = "native_local/CNativeLocalCore3DSurface.cpp"
 collapse_cpp = "native_local/CNativeLocalCore3DCollapse.cpp"
 surface = read(surface_cpp, "c6d8b9d1276de6162b75a8ae619a788854f1072e27554c27782db3249db02fa2")
 collapse = read(collapse_cpp, "eb5081cbe382a9ef3d83f85e1d7f8cd9d9174dbd99080990447a59e74ab3107b")
-exec(levels[levels.index("# At the unrestricted distance sweep exit"):levels.index("link = shlex.split(")])
+exec(levels[levels.index("# At the unrestricted distance sweep exit"):levels.rindex("link = shlex.split(")])
 cad_cpp = name
+assert "const bool coarse = false" in cad and "residuals.open" in surface
 study = '#include "coordinate.hpp"\n'
 surface = study + "extern unsigned study_core, study_pass;\n" + surface
 surface = insert(surface, "  point_ids.Take();",
@@ -62,6 +63,8 @@ def coordinated(unit, sha):
         return text
     # Reuse the saved-input writer, with the original memory ceiling and the stricter application limit.
     capture = prefix.split('          auto checkpoint = ')[1].split('""")')[0]
+    capture = change(capture, "!control.job_memory_limit || peak > control.job_memory_limit",
+                     "peak > (uint64_t(19073) << 20) || (control.job_memory_limit && peak > control.job_memory_limit)")
     text = insert(text, "          run_pre_bl_surface_adapt();\n          if (const auto* pre_params",
                   "          auto checkpoint = " + capture)
     for stage, space in [(1, "        "), (2, "          ")]:
