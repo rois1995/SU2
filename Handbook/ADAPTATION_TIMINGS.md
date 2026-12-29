@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CAD coverage 689634](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md), SGE 214 s on node-a-ag1 with 38.49 s compilation. Trim and cavity 1.68 s, STEP 109.19 s and MPI 1.44 s, M6 pair 37.14 s serial and 24.55 s reversed on two ranks. Summed process peaks 195132, 986596, 348196, 492208 and 696660 KiB. All five groups passed. Timings include driver startup and the plate test uses a separate B-Rep.
+
 [CAD coverage integration 689631](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md), SGE 215 s including 40.38 s to compile. STEP 109.01 s and 1.44 s on two ranks passed. Trim 3.66 s and M6 34.47 s serial, 23.99 s reverse on two ranks failed. Respective summed peaks 197416, 489620 and 695272 KiB. No time comparison on the incomplete proofs.
 
 [HLPW5 offline edits 689628](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 331 s in SGE, 266.093 s including 121.663 s for attachment and 39.394 s for the 18 cuts and final local scan, 8575784 KiB summed peaks. The final check still found 11 forward and 57 old reverse violations.

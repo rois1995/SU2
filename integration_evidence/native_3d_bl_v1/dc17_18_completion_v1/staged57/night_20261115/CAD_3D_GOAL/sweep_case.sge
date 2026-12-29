@@ -1,0 +1,52 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_sweep
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=01:55:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e early && test ! -e run.log || exit 3
+export STUDY="$(realpath ../goal_build1)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+(cd ../goal_join1; nice -n19 sha256sum --quiet -c results.sha256 -c ranks.sha256)
+(cd ../goal_matched1; nice -n19 sha256sum --quiet -c objects.sha256)
+export STUDY_MODEL_MIB=$(awk '$1=="ADAP_NATIVE_MEMORY_LIMIT=" {print $2}' ../goal_join1/run.cfg)
+test "$STUDY_MODEL_MIB" = 196608
+test "$(awk '$1=="ADAP_NATIVE_JOB_MEMORY_LIMIT=" {print $2}' ../goal_join1/run.cfg)" = 19073
+nice -n19 sha256sum *.sge *.inc *.py *.patch ../goal_join1/{results.sha256,ranks.sha256,run.cfg} "$step" ../goal_build1/{runtime.sha256,candidate.sha256} ../goal_matched1/objects.sha256 >inputs.sha256
+rc=0
+nice -n19 timeout -k 10 750 python3 -Bu sweep_case.py >build.log 2>&1 || rc=$?
+if ((rc)); then
+  tail -24 build.log
+  sha256sum inputs.sha256 build.log >results.sha256
+  exit "$rc"
+fi
+sha256sum early generated.cpp >program.sha256
+date; uptime; free -h
+mpi_run=(mpirun -np 6 --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x STUDY_MODEL_MIB -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+nice -n19 timeout -k 15 5400 "${mpi_run[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./early "$1"' replay "$step" >run.log 2>&1 || rc=$?
+echo "Replay RC=$rc"
+tail -14 run.log
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256 -c ../goal_matched1/objects.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 build.log run.log program.sha256 *.bin *.native_ref *.kib *.csv >results.sha256
+date
+if ((rc)); then exit "$rc"; fi
+awk '{s+=$1} END{print "peak KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+test "$(grep -c '^JOINT_STOP ' run.log)" -eq 6
+test -s result.bin
+date

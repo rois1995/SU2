@@ -1,0 +1,104 @@
+--- a/cavity.inc
++++ b/cavity.inc
+@@ -56,8 +56,8 @@
+     if (admission.cell_limit<=cells.size() || admission.peak_bytes>modeled)
+       throw std::runtime_error("Insufficient replay room");
+     geometry.SetCallerBytes(SU2Native3D::OwnedStorageBytes(cells)+admission.contact_bytes);
+-    LocalContactIndex index(mesh,ContactFreshLimit,&stats.surface);
+-    ContactContext contact{index,nullptr};
++    std::optional<LocalContactIndex> index;
++    index.emplace(mesh,ContactFreshLimit,&stats.surface);
+     std::ofstream edits("edits.csv"),done("working.csv");
+     for (auto out : {&edits,&done}) {
+       out->exceptions(std::ios::failbit|std::ios::badbit);
+@@ -69,6 +69,7 @@
+       SurfaceFace face;
+       Face v;
+       Slot cell;
++      unsigned side;
+       double tol;
+     };
+     struct Offer {
+@@ -97,7 +98,7 @@
+         if (original.count(key) && std::none_of(key.begin(),key.end(),[&](Id p){return region.count(p);})) continue;
+         const auto v=OrientedFace(mesh.Cells()[parent.cell].vertices,parent.face);
+         for (unsigned j=0;j<3;++j) adjacent[edge(f.v[j],f.v[(j+1)%3])].push_back(rows.size());
+-        rows.push_back({f,v,parent.cell,geometry.Tolerance(f.facet)});
++        rows.push_back({f,v,parent.cell,parent.face,geometry.Tolerance(f.facet)});
+         limits.push_back(rows.back().tol);
+         tris.push_back({mesh.Points()[v[0]].node.p,mesh.Points()[v[1]].node.p,mesh.Points()[v[2]].node.p});
+       }
+@@ -142,6 +143,11 @@
+       if (queue.empty() || round==40) break;
+       // Include both parents, all four children and the unchanged local surroundings in the comparison.
+       std::vector<Offer> trial;
++      std::map<size_t,SurfaceRefusal> deferred;
++      const auto postpone=[&](size_t a, size_t b, SurfaceRefusal why) {
++        if (why!=SurfaceRefusal::Walk && why!=SurfaceRefusal::Validity) return;
++        for (auto v:{a,b}) if (error[v]>1) deferred[v]=why;
++      };
+       for (const auto key:queue) {
+         const auto& group=adjacent.at(key);
+         if (group.size()!=2) continue;
+@@ -159,6 +165,8 @@
+         }
+         const auto proposal=geometry.Place({p,q},{row.face,rows[b].face},ids.Peek());
+         if (!proposal.Accepted()) {
++          postpone(a,b,proposal.refusal);
++          std::cout<<"WALK edge="<<key[0]<<','<<key[1]<<" walk="<<int(proposal.walk)<<" why="<<proposal.reason<<std::endl;
+           edits<<round<<','<<key[0]<<','<<key[1]<<','<<before<<",,place,"<<int(proposal.refusal)<<'\n';
+           continue;
+         }
+@@ -171,8 +179,7 @@
+           limits.push_back(rows[i].tol);
+         }
+       }
+-      if (trial.empty()) break;
+-      const auto predicted=scan();
++      const auto predicted=trial.empty()?std::vector<double>{}:scan();
+       for (auto& offer:trial) {
+         for (size_t j=offer.first;j<offer.first+4;++j)
+           offer.after=std::max(offer.after,predicted[j]/limits[j]);
+@@ -192,20 +199,40 @@
+       bool changed=false;
+       for (const auto& offer:trial) {
+         edits<<round<<','<<offer.key[0]<<','<<offer.key[1]<<','<<offer.before<<','<<offer.after;
+-        if (!(offer.after<offer.before)) {
++        if (!(offer.after<offer.before-1e-4)) {
+           edits<<",gain,0\n";
+           continue;
+         }
++        ContactContext contact{*index,nullptr};
+         const auto result=mesh.SplitSurface(offer.e,rows[offer.a].cell,geometry,ids,++mesh.sweep_,admission.cell_limit,
+                                             stats.surface,false,true,nullptr,HandoverMetricEdge,&contact);
+         edits<<",split,"<<int(result)<<std::endl;
++        postpone(offer.a,offer.b,result);
+         if (result==SurfaceRefusal::None) {
+           for (auto i:{offer.a,offer.b}) region.insert(rows[i].face.v.begin(),rows[i].face.v.end());
+           changed=true;
+           break;
+         }
+       }
+-      if (!changed) break;
++      if (changed) continue;
++      if (deferred.empty()) break;
++      index.reset();
++      mesh.cad_defect_candidates_.clear();
++      mesh.cad_candidates_populated_=true;
++      mesh.cad_modified_verts_.clear();
++      for (const auto& [i,why]:deferred) {
++        const auto& row=rows[i];
++        const auto& p=tris[i];
++        const Point a{p[1].x-p[0].x,p[1].y-p[0].y,p[1].z-p[0].z};
++        const Point b{p[2].x-p[0].x,p[2].y-p[0].y,p[2].z-p[0].z};
++        const double area=.5*std::hypot(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
++        mesh.cad_defect_candidates_.push_back({row.cell,row.side,geometry.CADFaceForFacet(row.face.facet),
++                                               error[i]*row.tol,row.tol,area,why});
++      }
++      const auto made=mesh.CADPatchWork(geometry,ids,admission.cell_limit,stats,nullptr);
++      std::cout<<"deferred="<<deferred.size()<<" restored="<<made<<std::endl;
++      if (!made) break;
++      index.emplace(mesh,ContactFreshLimit,&stats.surface);
+     }
+     edits.close();
+     done.close();

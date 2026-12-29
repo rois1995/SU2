@@ -14,9 +14,12 @@
 #if defined(HAVE_OCCT) && !defined(_WIN32)
 #include "../../../Common/include/adaptation/CNativeCADReference3D.hpp"
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepTools.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Pln.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Wire.hxx>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -907,10 +910,7 @@ local::MemoryBudget ExchangeBudget() { return {ExchangeCeiling, 0, sizeof(Owned:
 }  // namespace
 
 #if defined(HAVE_OCCT) && !defined(_WIN32)
-TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint ID", "[CADCellLimit]") {
-  // The convex wall is x^2 + z^2 = 1. Its diagonal has a chord midpoint at z=.8 and splits at z=1.
-  const gp_Cylinder cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 0)), 1.);
-  const auto face = BRepBuilderAPI_MakeFace(cylinder, 4., 5.5, -1., 1.).Face();
+static auto LoadTestFace(const TopoDS_Face& face) {
   char path[] = "/tmp/su2-cad-limit-XXXXXX.brep";
   const int fd = mkstemps(path, 5);
   REQUIRE(fd >= 0);
@@ -920,9 +920,52 @@ TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint I
   } cleanup{path};
   REQUIRE(close(fd) == 0);
   REQUIRE(BRepTools::Write(face, path));
+  auto model = SU2NativeCAD::CADModel3D::Load(path, "MM");
+  REQUIRE(model->NumFaces() == 1);
+  return model;
+}
+
+#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
+TEST_CASE("Continuous CAD coverage detects a hole between all wall samples", "[CADTrimCoverage]") {
+  using P = SU2NativeCAD::Point;
+  using Wall = std::vector<std::array<P, 3>>;
+  const std::array<P, 4> box{{{0, 0, 0}, {4, 0, 0}, {4, 4, 0}, {0, 4, 0}}};
+  const std::array<P, 4> hole{{{.47, 1.73, 0}, {.69, 1.73, 0}, {.69, 1.95, 0}, {.47, 1.95, 0}}};
+  const auto point = [](P p) { return gp_Pnt(p.x, p.y, p.z); };
+  BRepBuilderAPI_MakePolygon outer(point(box[0]), point(box[1]), point(box[2]), point(box[3]), true);
+  BRepBuilderAPI_MakePolygon inner(point(hole[0]), point(hole[3]), point(hole[2]), point(hole[1]), true);
+  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), outer.Wire());
+  face.Add(inner.Wire());
+  const auto cad = LoadTestFace(face.Face());
+  Wall ring;
+  for (int i = 0; i < 4; ++i) {
+    const int j = (i + 1) % 4;
+    ring.push_back({box[i], box[j], hole[j]});
+    ring.push_back({box[i], hole[j], hole[i]});
+  }
+  const auto complete = cad->CertifyHausdorff(ring, {}, .02);
+  REQUIRE(complete.within_tolerance);
+  CHECK(complete.continuous_tiles > 0);
+
+  const Wall filled{{box[0], box[1], box[2]}, {box[0], box[2], box[3]}};
+  const auto bridge = cad->CertifyHausdorff(filled, {}, .02);
+  CHECK(bridge.mesh_exceeding_tol == 0);
+  CHECK(bridge.cad_exceeding_tol == 0);
+  CHECK(bridge.unproven_mesh_triangles > 0);
+  CHECK(bridge.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Incomplete);
+
+  ring.erase(ring.begin());
+  const auto missing = cad->CertifyHausdorff(ring, {}, .02);
+  CHECK(missing.cad_exceeding_tol > 0);
+  CHECK(missing.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated);
+}
+#endif
+
+TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint ID", "[CADCellLimit]") {
+  // The convex wall is x^2 + z^2 = 1. Its diagonal has a chord midpoint at z=.8 and splits at z=1.
+  const gp_Cylinder cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 0)), 1.);
   auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
-  cad->model = SU2NativeCAD::CADModel3D::Load(path, "MM");
-  REQUIRE(cad->model->NumFaces() == 1);
+  cad->model = LoadTestFace(BRepBuilderAPI_MakeFace(cylinder, 4., 5.5, -1., 1.).Face());
 
   auto box = Box();
   std::vector<Point> p(8);

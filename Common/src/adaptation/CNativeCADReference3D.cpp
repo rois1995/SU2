@@ -14,6 +14,7 @@
 #include <mutex>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -3236,7 +3237,10 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
         for (double t : {lo, .5 * (lo + hi), hi}) {
           const gp_Pnt2d uv = curve->Value(t);
           const auto st = rec.fclass->Perform(uv);
-          if (st != TopAbs_IN && st != TopAbs_ON) {
+          if (st == TopAbs_OUT) {
+            // A p-curve on the trimming edge can round outside. Measure it and require continuous coverage.
+            ++loc_unproven_s;
+          } else if (st != TopAbs_IN && st != TopAbs_ON) {
             ++loc_occt_exc;
             continue;
           }

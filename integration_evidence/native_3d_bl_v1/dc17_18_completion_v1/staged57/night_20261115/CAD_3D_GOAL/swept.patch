@@ -1,0 +1,62 @@
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
+@@ -251,7 +251,10 @@
+ 
+     std::vector<Cell> fresh;
+     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) continue;
++    const bool solved = CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted);
++    if (inserted) std::cout << "SWEEP_FILL old=" << old.size() << " shell=" << shell.size() << " new=" << fresh.size()
++                            << " solved=" << solved << std::endl;
++    if (!solved) continue;
+ 
+     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+     std::set<SurfaceEdge> lost;
+@@ -316,9 +319,38 @@
+       wall.push_back(child);
+     }
+   }
+-  const std::set<Slot> core(ring.cells.begin(), ring.cells.end());
++  std::set<Slot> core(ring.cells.begin(), ring.cells.end());
+   double minimum = options_.min_euclidean_tet_ratio;
+   for (auto sc : core) minimum = std::min(minimum, EuclideanTetRatio(cells_[sc].vertices));
++  // Follow the swept volumes through the old mesh. A contact confined to a shared simplex is harmless.
++  std::vector<Cell> swept;
++  for (const auto& edit : edits) {
++    const auto face = OrientedFace(cells_[edit.cell].vertices, edit.face);
++    Cell cut;
++    cut.v = {points_[face[0]].node, points_[face[1]].node, points_[face[2]].node, point};
++    const auto sign = SU2Native3D::Orientation(cut.v[0].p, cut.v[1].p, cut.v[2].p, point.p);
++    if (!sign) continue;
++    if (sign < 0) std::swap(cut.v[0], cut.v[1]);
++    swept.push_back(cut);
++  }
++  std::vector<Slot> pending(ring.cells.begin(), ring.cells.end());
++  std::set<Slot> checked(core);
++  for (size_t i = 0; i < pending.size(); ++i) {
++    for (auto neighbor : cells_[pending[i]].neighbors) {
++      if (neighbor < 0 || !checked.insert(neighbor).second) continue;
++      const auto& row = cells_[neighbor];
++      if (!row.live) return {};
++      Cell cell;
++      for (unsigned j = 0; j < 4; ++j) cell.v[j] = points_[row.vertices[j]].node;
++      if (std::all_of(swept.begin(), swept.end(),
++                      [&](const auto& v) { return SU2Native3D::ConformingDisjoint(cell, v); })) continue;
++      core.insert(neighbor);
++      if (core.size() > SU2Native3D::MaximumCavityCells) return {};
++      pending.push_back(neighbor);
++    }
++  }
++  std::cout << "SWEEP edge=" << remove[0] << ',' << remove[1] << " ring=" << ring.cells.size()
++            << " touched=" << core.size() << " floor=" << minimum << std::endl;
+   Plan plan;
+   const auto try_fill = [&](const std::vector<Slot>& region, const std::vector<Cell>& cells,
+                             const std::vector<SurfaceFace>&) {
+@@ -330,6 +362,7 @@
+     for (size_t i = 0; i < cells.size(); ++i)
+       for (unsigned k = 0; k < 4; ++k) fresh[i][k] = slots.at(cells[i].v[k].id);
+     auto candidate = Prepare(region, fresh, edits);
++    std::cout << "SWEEP_PLAN reason=" << static_cast<int>(candidate.refusal) << std::endl;
+     if (!candidate.Accepted() || !ExactlyPositive(candidate)) return false;
+     plan = std::move(candidate);
+     return true;
