@@ -42,6 +42,30 @@ void Chords(const std::shared_ptr<const PlanarReference>& ref, const std::string
   budget.maximum_work = 65ull * 1224216 * SU2NativeGeometry::MappedFacetReference::ClearanceWork;
   bl::StateSurfaceGeometry geometry(ref, std::move(budget));
   const auto& state = geometry.State();
+  if (before && name == "goal_pair2") {
+    const auto& att = *state.CADAttachment();
+    std::map<int, std::map<decltype(state.Entity(0)), Id>> owners;
+    for (const auto& entry : att.facet_to_cad_face) {
+      if (geometry.CADFaceForFacet(entry.first) >= 0)
+        owners[entry.second].emplace(state.Entity(entry.first), entry.first);
+    }
+    std::ofstream pairs("charts.csv");
+    pairs.exceptions(std::ios::failbit | std::ios::badbit);
+    pairs << "a,b,owners_a,owners_b,same,smooth,paired,sign_a,sign_b\n";
+    for (const auto& a : owners) for (const auto& b : owners) {
+      if (a.first == b.first) continue;
+      unsigned common = 0, paired = 0;
+      for (const auto& row : a.second) if (b.second.count(row.first)) {
+        ++common;
+        const auto adjacent = geometry.CADPatchFaces(row.second);
+        paired += std::count(adjacent.begin(), adjacent.end(), b.first);
+      }
+      pairs << a.first << ',' << b.first << ',' << a.second.size() << ',' << b.second.size() << ','
+            << common << ',' << att.model->FacesSmoothAdjacent(a.first, b.first) << ',' << paired << ','
+            << geometry.CADFaceNormalSign(a.first) << ',' << geometry.CADFaceNormalSign(b.first) << '\n';
+    }
+    pairs.close();
+  }
   std::ifstream in("residual-" + name + ".txt");
   std::ofstream out((before ? "initial-" : "final-") + name + ".csv");
   out.exceptions(std::ios::failbit | std::ios::badbit);
@@ -143,6 +167,10 @@ int main(int argc, char** argv) {
     std::string reason;
     if (!LoadReference("../goal_pair2/initial.native_ref", state, loaded, reason, ceiling, 0, peak, true) || !loaded)
       throw std::runtime_error(reason);
+    if (argc != 2 || state.marker_names.at(0) != "Farfield" || state.marker_names.at(1) != "Symmetry")
+      throw std::runtime_error("Need original STEP, far field and symmetry");
+    state.original = SU2NativeCAD::AttachCADToExistingReference(state.original, state.facets, {1}, argv[1], "IN", {0});
+    if (!state.original->Parameters()->CADAttachment()) throw std::runtime_error("Missing CAD attachment");
     double maximum = 0;
     for (const auto& f : state.facets) for (const auto& v : f.v)
       maximum = std::max({maximum, std::abs(v.p.x), std::abs(v.p.y), std::abs(v.p.z)});

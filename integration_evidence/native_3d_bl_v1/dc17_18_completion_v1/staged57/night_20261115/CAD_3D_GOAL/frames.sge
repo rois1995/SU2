@@ -1,0 +1,55 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_frames
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e early && test ! -e inputs.sha256 || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export PYTHONPATH="$PWD/HLPW5_CAD8" TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+for case in goal_pair2 goal_direct1; do
+  (cd "../$case"; nice -n19 sha256sum --quiet -c inputs.sha256 -c results.sha256 -c ranks.sha256)
+done
+for f in input.bin initial.native_ref program.sha256 objects.sha256 run.cfg height-{0..5}.csv; do
+  cmp "../goal_pair2/$f" "../goal_direct1/$f"
+done
+(cd ../goal_trace1; nice -n19 sha256sum --quiet -c results.sha256)
+(cd ../goal_chord1; nice -n19 sha256sum --quiet -c results.sha256)
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+(cd ../goal_build1; nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+(cd ../goal_audit2; nice -n19 sha256sum --quiet -c inputs.sha256 -c results.sha256)
+cp ../goal_audit2/residual-goal_*.txt .
+nice -n19 sha256sum *.sge *.py frames.cpp HLPW5_CAD8/*.py *.txt "$step" ../{goal_pair2,goal_direct1,goal_audit2}/results.sha256 ../{goal_pair2,goal_direct1}/ranks.sha256 ../trim1/{pins,runtime}.sha256 ../goal_build1/{runtime,candidate,checks}.sha256 >inputs.sha256
+rc=0
+if STUDY="$(realpath ../goal_build1)" nice -n19 timeout 180 python3 -Bu frames.py >compile_frames.log 2>&1; then
+  sha256sum early >program.sha256
+  sha256sum authority.cpp >frames.sha256
+  nice -n19 timeout -k 15 540 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./early "$step" >frames.log 2>&1 || rc=$?
+  nice -n19 sha256sum --quiet -c frames.sha256
+  if test "$rc" = 0; then
+    nice -n19 /usr/bin/time -v python3 -Bu storage.py ../goal_pair2 ../goal_direct1 >storage.log 2>&1 || rc=$?
+  fi
+else
+  rc=5
+fi
+nice -n19 sha256sum --quiet -c inputs.sha256
+if test -e program.sha256; then sha256sum --quiet -c program.sha256; fi
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 program.sha25? frames.sha25? *.log *.txt *.csv >results.sha256
+date
+exit "$rc"

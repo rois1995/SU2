@@ -1,0 +1,47 @@
+../goal_pair2 wall faces 201396 tetrahedra 2701363
+base vertices edges, wall vertices edges 493430 3299938 100916 302311
+uniform rows, vertices, edges, 2 matrices + 2 ILU MiB, flow Krylov capacity MiB, combined MiB
+0 493430 3299938 2814.12 790.56 3604.68
+10 1502590 10355318 8812.62 2407.41 11220.03
+20 2511750 17410698 14811.12 4024.26 18835.38
+25 3016330 20938388 17810.38 4832.68 22643.06
+30 3520910 24466078 20809.63 5641.11 26450.73
+35 4025490 27993768 23808.88 6449.53 30258.41
+40 4530070 31521458 26808.13 7257.96 34066.09
+Last uniform count under 19073 MiB for matrices alone 27
+Traceback (most recent call last):
+  File "storage.py", line 97, in <module>
+    planned(root,nodes,wall,ids,tri,volume)
+  File "storage.py", line 46, in planned
+    data=np.genfromtxt("plan-"+root.name+".csv",names=True,delimiter=",")
+  File "/home/aero/arausa/.local/lib/python3.8/site-packages/numpy/lib/npyio.py", line 1977, in genfromtxt
+    fid = np.lib._datasource.open(fname, 'rt', encoding=encoding)
+  File "/home/aero/arausa/.local/lib/python3.8/site-packages/numpy/lib/_datasource.py", line 193, in open
+    return ds.open(path, mode, encoding=encoding, newline=newline)
+  File "/home/aero/arausa/.local/lib/python3.8/site-packages/numpy/lib/_datasource.py", line 533, in open
+    raise FileNotFoundError(f"{path} not found.")
+FileNotFoundError: plan-goal_pair2.csv not found.
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu storage.py ../goal_pair2 ../goal_direct1"
+	User time (seconds): 2.90
+	System time (seconds): 0.22
+	Percent of CPU this job got: 79%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.95
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 683836
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2455
+	Minor (reclaiming a frame) page faults: 24977
+	Voluntary context switches: 4827
+	Involuntary context switches: 2468
+	Swaps: 0
+	File system inputs: 600465
+	File system outputs: 2
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

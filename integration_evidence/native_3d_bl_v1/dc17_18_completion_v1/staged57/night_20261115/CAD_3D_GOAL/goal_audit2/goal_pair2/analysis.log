@@ -1,0 +1,38 @@
+Inverse printed maximum, measured maximum, inferred reference deflection 1.224356287579895 0.12068736391940467 1.1036689236604904
+Reproduced forward/reverse 279 531 maxima in 0.3357867324897494 0.12068736391940467
+Unique edges with a midpoint worst sample 209
+Counts by severity, apex count, nonpositive child [(('<=10', 1, False), 96), (('<=10', 1, True), 6), (('<=10', 2, False), 97), (('<=10', 2, True), 10)]
+Star owners / nonpositive proposed child [((1, False), 193), ((1, True), 16)]
+Multi-apex log matches by persistent edge ID 0 of 209
+Connected regions 30 unique implicated triangles 284 area in2 1241.2306812325573
+M2S Fuselage {'chord': 18, 'interior': 3} triangles 21 area 248.27406733957562 max_in 0.3357867324897494 ratio 1.3983/4.1727/6.7157 max_dihedral 103.3346834729 over_90 2
+M2S WingLower {'chord': 44} triangles 44 area 91.80418716020564 max_in 0.09385857830322782 ratio 2.7922/4.5248/4.6929 max_dihedral 99.52009245390241 over_90 2
+M2S WingUpper {'chord': 151} triangles 151 area 837.8576518960228 max_in 0.12645122166071446 ratio 3.6785/6.2272/6.3226 max_dihedral 94.45971063105996 over_90 2
+M2S WingTip {'chord': 63} triangles 63 area 10.58627972512161 max_in 0.07417224347304664 ratio 2.5795/7.095/7.4172 max_dihedral 71.69679724506905 over_90 0
+S2M Fuselage {'inverse': 109} triangles 15 area 206.70101724800313 max_in 0.08364397117689218 ratio 1.1196/1.4477/1.6729 max_dihedral 69.07469430275857 over_90 0
+S2M WingLower {'inverse': 83} triangles 29 area 67.67790566985227 max_in 0.09018760923209673 ratio 1.3024/3.853/4.5094 max_dihedral 24.454455072930248 over_90 0
+S2M WingUpper {'inverse': 245} triangles 47 area 252.8195012661151 max_in 0.12068736391940467 ratio 1.5253/5.4371/6.0344 max_dihedral 94.45971063105996 over_90 2
+S2M WingTip {'inverse': 94} triangles 24 area 5.805773558477511 max_in 0.06800864269694568 ratio 1.9076/4.5531/6.8009 max_dihedral 71.69679724506905 over_90 0
+	Command being timed: "python3 -Bu G/regions.py ../goal_pair2 ../goal_pair2 goal_pair2"
+	User time (seconds): 7.28
+	System time (seconds): 0.65
+	Percent of CPU this job got: 89%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:08.84
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 465948
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 4978
+	Minor (reclaiming a frame) page faults: 43492
+	Voluntary context switches: 10410
+	Involuntary context switches: 5066
+	Swaps: 0
+	File system inputs: 3407781
+	File system outputs: 744
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

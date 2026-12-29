@@ -166,3 +166,30 @@ R3. L'arresto richiesto del solver restituisce codice 1, complete=0, nessuna sos
 R5, dal log e dai dati firmati, 06:01 CET. Il primo superamento ha indice 103, corda 42–43 e distanza 0,33578673248974938 in in entrambi i casi. Nel diretto cambiano il vertice opposto e la triangolazione interna. Il triangolo 175.802, sul supporto 7, ha massimo diretto sulla corda 459–461, 7,86 volte la soglia. Il massimo relativo è alla tip, sul supporto 32. Triangolo 208.101, spigolo 8239–25527, 0,17944931 in, 17,94 volte la soglia. È anche la zona del massimo inverso, vicino all'altra faccia dello stesso spigolo, numero 12.425. Nel diretto sono 115 le facce con un punto medio oltre soglia, zero quelle con un vertice oltre. Le corde anticipate riducono i massimi sulle due zone, ma i superamenti sull'estradosso crescono da 32 a 151 e sull'intradosso da 6 a 44. Il calcolo a livelli nel suo insieme è quindi scartato. Restano di interesse la rimozione tempestiva delle corde effettive e la riconnessione delle cavità. Verificare la selezione delle facce, gli effetti sui due lati della giunzione e le pieghe sulla parete salvata, senza ulteriori variazioni dei moltiplicatori.
 
 [Spazio recuperato su CFDHub](goal_direct1/shared.log). Dopo la verifica di stato terminale, proprietario e SHA256 dei tre job, le copie identiche di file CFD, coefficienti, riferimento immutabile, volume iniziale e campioni puntano ai rispettivi originali, per 647.672.671 byte liberati. Mantenere i riferimenti di prebl1, goal_pair1, goal_pair2 e goal_authority1. La prenotazione locale aggiuntiva per il riepilogo delle fasi è stata annullata prima dell'avvio dello script. La stessa estrazione è inclusa in stages.sge.
+
+### Geometria e volume a parità di ingresso, 689608
+
+[Livelli e pieghe](goal_audit2/error.csv), [lavoro](goal_audit2/report.log), [regioni con progressione](goal_audit2/goal_pair2/regions.csv), [diretto](goal_audit2/goal_direct1/regions.csv). Le aree sommano una sola volta l'intero triangolo con almeno un campione diretto fuori limite. La parte della sua superficie effettivamente fuori limite può essere inferiore. Le regioni separano i due versi, la scala locale, la normale e il diedro. I conteggi per supporto distinguono campioni, esaurimenti del lavoro e zone prive di prova continua. I livelli intermedi usano gli stessi campioni diretti e la tolleranza finale pertinente.
+
+| Stato | Triangoli | Oltre 16 | Oltre 4 | Oltre 1 | Area interessata, in² | Diedri interni al marker oltre 90° |
+|---|---:|---:|---:|---:|---:|---:|
+| Iniziale | 77.264 | 758 | 4.888 | 16.554 | 1.018.980 | 0 |
+| Dopo 16 | 78.546 | 92 | 5.859 | 17.559 | 1.018.589 | 0 |
+| Dopo 4 | 88.946 | 8 | 716 | 26.593 | 1.010.354 | 0 |
+| Finale con progressione | 201.396 | 0 | 101 | 279 | 1.188,52 | 4 |
+| Finale diretto | 215.136 | 2 | 37 | 121 | 320,60 | 6 |
+
+La progressione riduce il massimo diedro interno sulla fusoliera da 146,3° a 103,3° e il massimo campionato sulla tip da 4,56 a 1,88 mm. Si formano però tre pieghe sull'ala invece di una. L'area dei triangoli interessati sul solo estradosso passa da 127,75 a 837,86 in². Il rapporto mediano fra errore e tolleranza sui triangoli interessati passa da 1,99 a 3,68. La massima distanza di 3,21 mm supera 0,508 mm. I bordi d'uscita hanno zero superamenti diretti, nessun diedro interno oltre 90° e massimi angolari sotto 0,004°. I dati giustificano un intervento sui difetti che disturbano la direzione e la continuità del fronte. Non stabiliscono un effetto aerodinamico.
+
+Le due verifiche [con livelli](goal_audit2/goal_pair2/check.log) e [senza](goal_audit2/goal_direct1/check.log) conservano tutto salvo la proprietà di 8.586 e 8.118 celle allo scambio tra gruppi. Volume minimo positivo 3,46463e-8 in³ in entrambe le basi finali. I conteggi di uscita del nucleo riguardano q o J. Il ricalcolo sugli stessi tensori, includendo L, porta questi risultati.
+
+| Preparazione | q o J | L | Almeno uno | Incidenti a un vertice di residuo, fallite / totali | q minimo | J minimo | L massimo |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Con livelli](goal_audit2/goal_pair2/volume.log) | 23.210 | 15.994 | 32.970 | 2.234 / 3.534 | 0,000543 | 0,00000785 | 8,019 |
+| [Diretta](goal_audit2/goal_direct1/volume.log) | 28.326 | 18.865 | 39.128 | 760 / 1.918 | 0,000796 | 0,00001324 | 11,049 |
+
+[Stelle MPI](goal_audit2/ownership.log). I 67 rifiuti alla frontiera a 16 riguardano 35 spigoli e 52 vertici in 12 componenti. Sulla partizione iniziale si trasferirebbero 329 delle 545 celle incidenti. Il trasferimento dei 53.299 tetraedri misurato in 689601 usa invece tutte le stelle oltre la soglia finale dopo i primi tagli. Il calcolo a priori discrimina il costo delle due selezioni, senza anticipare il conteggio effettivo dopo modifica delle stelle.
+
+[Proiezioni](goal_audit2/links.csv). I 115 e 105 tentativi campionati oltre dieci volte la tolleranza, con spigolo ricostruibile sulla parete finale, hanno tutti un piede entro tolleranza su un altro supporto dello stesso marker. Serve verificare se i supporti appartengano al medesimo foglio prima di trarne una decisione.
+
+R3. 689608 finisce con stato 1. Le proiezioni, il controllo dei passaggi, le regioni e la qualità sono completi. La rilettura della base finale per le colonne si ferma sul primo controllo delle associazioni delle curve. Il programma di prova decodificava il riferimento con CAD differito, senza ripristinare il modello prima di leggere la parete modificata. Il successivo calcolo dei costi si ferma per il file mancante. [Ripresa](frames.sge) degli stessi ingressi con il ricollegamento dello STEP in pollici, simmetria e campo lontano del restart. Le fasi già verificate restano valide.
