@@ -15,3 +15,15 @@ I [primi scarti di GQ](../../HLPW5_CAD8/checkpayload/prefix-check.log) e di [G3 
 [Build integrata](../goal_build2/integrated.sge) in una nuova directory, applicando i [23 file](../goal_build2/candidate.sha256) a una copia controllata di 751510fc30. SU2_CFD e gruppi di prova compilati con GCC 10.2.0 e OCCT 7.8.1. [Contabilità](../goal_build2/account.log) con uscita 0. [Tempi, picchi e asserzioni](../goal_build2/suite.csv) su 17 gruppi e 31 processi, stessi riepiloghi per gruppo di 689905. La coppia CADMixedSeam e NativeLocalSupport dà 95 asserzioni. I controlli a 1, 2 e 4 processi coprono prima altezza, proprietà e scambio di stelle secondo i [filtri](../goal_build2/integrated.sge). Le firme di eseguibile, archivio e input sono in [runtime.sha256](../goal_build2/runtime.sha256). I controlli G1–G5, NativeMapped e la qualità finale delle due mesh hanno verifiche proprie.
 
 [689954](../goal_regate1/assembly-account.log) costruisce gli eseguibili storici sulla libreria integrata 689941, con gli [ingressi originali](../goal_regate1/refs.sha256) e [l'elenco degli oggetti di G1](../goal_regate1/g1-tests.sha256). Corrispondono i nomi di 375 prove seriali e 57 MPI. Manca ancora la verifica delle asserzioni e dell'esito. Inizio esecuzione su 1, 2 e 4 processi nel job 689956.
+
+## 689956, G1 su 78c4e5aaae
+
+[SGE 0](../goal_regate1/g1-account.log) in 671 s. [Esecuzione](../goal_regate1/g1.sge) con [firme](../goal_regate1/g1-capture.sha256) verificate prima e dopo, inclusi i flussi XML per processo. I registri completi restano in goal_regate1 e nella copia locale in checkpoints/goal_regate1. Per ricalcolare l'identità usare i filtri e il lettore originali inclusi con i manifesti. Il verdetto positivo riguarda la corrispondenza al riferimento N14. Le prove storicamente fallite restano tali.
+
+| Gruppo | Record | Casi o asserzioni fallite differenti | Asserzioni fallite per processo | Asserzioni riuscite prima → ora | Secondi |
+|---|---:|---:|---|---|---:|
+| [Seriale](../goal_regate1/g1-serial.json) | 375 | 0 | 24 | 471650 → 471767 | 644,210 |
+| [MPI 2](../goal_regate1/g1-mpi2.json) | 114 | 0 | 10, 9 | 12546, 10805 → 12586, 10811 | 8,967 |
+| [MPI 4](../goal_regate1/g1-mpi4.json) | 228 | 0 | 10, 9, 9, 9 | 10505, 8838, 8041, 8144 → 10467, 8910, 8125, 8084 | 9,916 |
+
+I tempi non includono il confronto delle firme e la lettura XML. I codici dei processi di prova sono 24, 9 e 9. G1 confronta ogni esito e asserzione fallita. Il totale dei successi è informativo. Questi risultati precedono le modifiche in prova su curvatura, qualità e ricostruzione delle pile.

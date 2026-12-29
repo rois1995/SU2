@@ -1,0 +1,53 @@
+[node-a-ag1:1769874] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1769875] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-FlKGWh/full_rank1_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-FlKGWh/full_rank0_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-bvZR5i/full_rank0_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-bvZR5i/full_rank1_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-J4p9cW/full_rank1_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-J4p9cW/full_rank0_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Failure capture scratch was not admitted.
+NATIVE3D_FAILURE_EXPORT rank=1 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-QfrCMg/full_rank1_manifest.json
+NATIVE3D_FAILURE_EXPORT rank=0 complete=0 reason=Refusing to overwrite failure capture: /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/compile-tmp/native-failure-capture-QfrCMg/full_rank0_manifest.json
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[21618,1],1]
+  Exit code:    9
+--------------------------------------------------------------------------
+Command exited with non-zero status 9
+	Command being timed: "timeout 23 mpirun --bind-to none -n 2 --output-filename /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/mpi2/rank_output /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_regate1/test_driver [NativeStagedConstruction3D]~[.],[NativeConstructionHandoff3D]~[.],[NativeInteriorPlacement3D]~[.],[NativeConcurrentRepair3D]~[.],[NativeConcurrentComposed3D]~[.],[NativeQualityPass3D]~[.],[NativeHeightOptimization3D]~[.],[NativeCoarsenQualityReturn3D]~[.],[NativeBatchEngine3D]~[.],[NativeBatchLookup3D]~[.],[NativeBatchPlanning3D]~[.],[NativeCollapseCorrection3D]~[.],[NativeCollision3D]~[.],[NativeConcurrentRepair3D]~[.],[NativeConstructionHandoff3D]~[.],[NativeConstructionPassClaims3D]~[.],[NativeCurvedTransaction3D]~[.],[NativeCycles3D]~[.],[NativeDeadline3D]~[.],[NativeDonorPointProbe3D]~[.],[NativeDonorReuse3D]~[.],[NativeFailureCapture3D]~[.],[NativeFirstLayerRanking3D]~[.],[NativeGeometryReturn3D]~[.],[NativeInteriorBatch3D]~[.],[NativeLayeredDistributed3D]~[.],[NativeMetricFootprint3D]~[.],[NativeMetricSamples3D]~[.],[NativeMidpointSamples3D]~[.],[NativeOriginalSupport3D]~[.],[NativeOversizedStar3D]~[.],[NativePolicy3D]~[.],[NativeProgressiveMeasurement3D]~[.],[NativeQualityPass3D]~[.],[NativeRegionField3D]~[.],[NativeRejectedState3D]~[.],[NativeRepairFairness3D]~[.],[NativeSplitLanes3D]~[.],[NativeStaticFix3D]~[.],[NativeSurfacePreparationEngine3D]~[.] --durations yes --reporter xml"
+	User time (seconds): 9.88
+	System time (seconds): 0.88
+	Percent of CPU this job got: 120%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:08.95
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 215128
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1750
+	Minor (reclaiming a frame) page faults: 31212
+	Voluntary context switches: 16598
+	Involuntary context switches: 2639
+	Swaps: 0
+	File system inputs: 177290
+	File system outputs: 41554
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 9

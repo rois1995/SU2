@@ -1,0 +1,32 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_link
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:45:00
+#$ -l h_vmem=5G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+date;hostname;uptime;free -h
+test "$NSLOTS" -eq 4
+test ! -e test_driver && test ! -e checks2d || exit 3
+candidate="$(realpath ../goal_build2)"
+test -s "$candidate/runtime.sha256"
+(cd "$candidate";nice -n19 sha256sum --quiet -c runtime.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 sha256sum --quiet -c refs.sha256
+base="$(realpath ../../checkpayload)"
+cmp bl-inputs.sha256 "$base/bl-inputs.sha256"
+while read -r hash file;do
+  test -s "$base/$file"
+  mkdir -p "$(dirname "$file")"
+  ln -s "$base/$file" "$file"
+done < bl-inputs.sha256
+nice -n19 sha256sum --quiet -c bl-inputs.sha256
+nice -n19 bash g1.sge build
+nice -n19 sha256sum test_driver bl-control.sge bl-inputs.sha256 "$candidate"/{runtime.sha256,build/Common/src/libSU2Common.a,build/SU2_CFD/src/SU2_CFD} >bl-runtime.sha256
+nice -n19 bash shared.sge build
+(cd "$candidate";nice -n19 sha256sum --quiet -c runtime.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 sha256sum --quiet -c refs.sha256 -c shared-runtime.sha256 -c bl-runtime.sha256
+date
