@@ -1,0 +1,46 @@
+Tue Dec 29 03:27:34 CET 2026
+node-a-ag1
+ 03:27:34 up 34 days, 15:43,  0 users,  load average: 59.13, 60.66, 70.63
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        97Gi       644Gi       9.6Gi        12Gi       644Gi
+Swap:            0B          0B          0B
+initial.native_ref: OK
+input.bin: OK
+coarse-0.csv: OK
+coarse-1.csv: OK
+coarse-2.csv: OK
+coarse-3.csv: OK
+coarse-4.csv: OK
+coarse-5.csv: OK
+initial.csv: OK
+Fit RC=0
+tip 952976 [8240, 8241, 25525, 213885] order ((8240, 25525), (8241, 25525)) required 0.004 least 0.0021660555798624285
+tip 952976 [8240, 8241, 25525, 213885] order ((8241, 25525), (8240, 25525)) required 0.004 least 0.0021660555798624285
+patterns Counter({(1, 1): 880, (2, 2): 124, (1, 0): 1, (2, 0): 1}) mandatory [] unreachable [(8240, 25525), (8241, 25525), (8242, 25524)]
+topological order 430 of 430
+replay 428 failures [((8242, 25524), 0.004, 0.0026210035011421215), ((8240, 25525), 0.004, 0.0021660555798624285)]
+replay 428 failures [((8242, 25524), 0.004, 0.0026210035011421215), ((8240, 25525), 0.004, 0.0021660555798624285)]
+	Command being timed: "nice -n19 timeout 120 python3 -Bu schedule.py .."
+	User time (seconds): 2.51
+	System time (seconds): 0.17
+	Percent of CPU this job got: 88%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.04
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 205216
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2130
+	Minor (reclaiming a frame) page faults: 20280
+	Voluntary context switches: 4599
+	Involuntary context switches: 2214
+	Swaps: 0
+	File system inputs: 641173
+	File system outputs: 68
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+Tue Dec 29 03:27:37 CET 2026
