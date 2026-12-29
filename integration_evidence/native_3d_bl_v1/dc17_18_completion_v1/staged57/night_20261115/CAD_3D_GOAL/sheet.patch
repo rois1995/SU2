@@ -1,0 +1,689 @@
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -65,6 +65,7 @@
+ constexpr size_t PatchSeedCells = 64;
+ constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
+ constexpr size_t PatchAttemptsPerPass = 80;
++constexpr size_t CADChordRequests = PatchAttemptsPerPass * 16;
+ constexpr size_t PatchClosureAttempts = 400;  // QC1 2.3a: the closure pass only
+ // QC1 2.5 (surface rungs): steps of a surface-vertex move toward the centroid of its surface neighbours, and the fan
+ // triangulations tried for one surface edge flip.
+@@ -523,7 +524,8 @@
+   Refusal Split(Edge edge, Slot seed, IdSequence& point_ids, uint32_t stamp, size_t cell_limit, PassStats& stats);
+   SurfaceRefusal SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                               uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+-                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0);
++                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0,
++                              ContactContext* contact = nullptr);
+   SurfaceCollapseRefusal CollapseSurface(
+       Edge edge, Slot seed, SurfaceGeometry& geometry, uint32_t stamp, SurfaceCounters& counters, bool report,
+       const std::function<void(const SU2Native3D::SurfaceFace&)>& sink = {}, ContactContext* contact = nullptr);
+@@ -660,6 +662,8 @@
+   bool FreshCellsTouch(const std::vector<Vertices>& fresh, const std::vector<Slot>& replaced, LocalContactIndex* index,
+                        RemoteSurface* remote, SurfaceCounters& counters, bool report,
+                        size_t* exchange_contacts = nullptr) const;
++  Plan CADSplitPlan(const Ring& ring, const std::vector<ReplacedFace>& replaced, SurfaceGeometry& geometry,
++                    size_t cell_limit) const;
+   Plan CollapsePlan(Slot remove, Slot keep) const;
+   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
+   static double SmallestAltitude(Point a, Point b, Point c);
+@@ -711,6 +715,8 @@
+                                 const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
+                                 size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
+   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
++  void CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                    RemoteSurface* remote, std::vector<SU2Native3D::Edge>& border);
+   void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                        const std::set<Slot>* restrict_verts = nullptr);
+   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -154,6 +154,7 @@
+   bool HasCAD() const override;
+   int CADFaceForFacet(Id facet) const override;
+   std::vector<int> CADPatchFaces(Id facet) const override;
++  double CADWallDistance(Id facet, Point query, size_t* projections) const;
+   double CADFaceNormalSign(int cad_face) const override;
+   bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
+                         Point* out_normal, bool& out_in_trim) const override;
+@@ -181,6 +182,10 @@
+   std::unique_ptr<Impl> impl_;
+ };
+ 
++/*! Gather the endpoint stars of obstructed chords without collecting the entire coarse wall. */
++bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
++                    ShiftStats& stats, bool report);
++
+ /*! Gather the stars of bad wall diagonals on a common worker. All ranks return the same decision. */
+ bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
+                      bool report);
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -543,7 +543,7 @@
+     static_assert(alignof(std::unique_ptr<CADState>) == alignof(std::unique_ptr<PatchState>),
+                   "Native local surface CAD pointer alignment mismatch.");
+     const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
+-    const size_t cad_bytes = cad ? sizeof(CADState) : 0;
++    const size_t cad_bytes = cad ? Add(sizeof(CADState), MapBytes(cad->owners)) : 0;
+     return Add(sizeof(*this) - sizeof(patch) - sizeof(cad), patch_bytes, cad_bytes, walker.ResidentBytes(),
+                MapBytes(created), MapBytes(removed), MapBytes(erased), MapBytes(supports), MapBytes(coordinates),
+                SU2Native3D::BoundaryCoverageBytes(overlay), transfer_memory::Bytes(pending_points),
+@@ -714,9 +714,36 @@
+     return {};
+   }
+ 
++  // A persistent UV is a seed. Across a smooth seam it can converge to a distant local minimum.
++  SU2NativeCAD::CADProjection SheetFoot(Id facet, Point query, double limit, const Point* oriented,
++                                       size_t* projections = nullptr) const {
++    const auto& model = *cad->attachment.model;
++    const int primary = cad->attachment.facet_to_cad_face.at(facet);
++    SU2NativeCAD::CADProjection best;
++    const auto consider = [&](int face) {
++      if (projections) ++*projections;
++      const auto p = model.ProjectOnSpecificFace(query, face, false, oriented != nullptr);
++      if (!p.valid || !p.in_trim || !(p.distance <= limit) || (best.valid && p.distance >= best.distance)) return;
++      if (oriented) {
++        const double dot = oriented->x * p.normal.x + oriented->y * p.normal.y + oriented->z * p.normal.z;
++        if (!(cad->face_normal_sign.at(face) * dot > 0.05)) return;
++      }
++      best = p;
++    };
++    consider(primary);
++    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), facet, state.GeometryTolerance());
++    if ((!best.valid || best.distance > SurfaceDistanceFactor * tol) && !cad->owners.empty()) {
++      const auto owner = state.Entity(facet);
++      for (int face : model.SmoothAdjacentFaces(primary))
++        if (face != primary && cad->owners.count({face, owner})) consider(face);
++    }
++    return best;
++  }
++
+   SurfaceSamples CADSamples(const SurfaceFace& face) {
+     SurfaceSamples samples;
+     const auto tri = Corners(face);
++    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
+     std::array<SU2NativeCAD::CADEntityAssociation, 3> hints;
+     for (unsigned k = 0; k < 3; ++k) hints[k] = CADHintForPoint(tri[k], face.facet);
+     const Point e1{tri[1].node.p.x - tri[0].node.p.x, tri[1].node.p.y - tri[0].node.p.y,
+@@ -796,27 +823,21 @@
+       std::string reason;
+       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
+       bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
+-      if (!ok && cad->attachment.model) {
++      if (!ok || pr.distance > SurfaceDistanceFactor * tol) {
+         CheckBudget();
+-        if (seed.Valid() && Add(budget.caller_bytes, sizeof(pr)) > budget.maximum_bytes)
++        if (Add(budget.caller_bytes, 2 * sizeof(pr)) > budget.maximum_bytes)
+           throw std::length_error("CAD sample storage exhausted.");
+-        // CAD-5D: separate vertex binding (dim 0/1) from interior face sample support (incident CAD face),
+-        // strictly enforcing trimming and smooth-seam adjacency without altering any vertex association.
+-        const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
+-        if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
+-          const auto pr_face = cad->attachment.model->ProjectOnSpecificFace(q, fit->second, false, false);
+-          if (pr_face.valid && pr_face.in_trim && pr_face.distance <= max_d) {
+-            pr = pr_face;
+-            ok = true;
+-          } else {
+-            // A nearby trim point bounds distance only. It cannot provide a surface normal or a new binding.
+-            const double tol =
+-                SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
+-            const double d = cad->attachment.model->TrimDistance(q, fit->second, std::min(max_d, tol), &budget);
+-            if (std::isfinite(d)) {
+-              samples.distances[i] = d;
+-              continue;
+-            }
++        const auto candidate = SheetFoot(face.facet, q, ok ? pr.distance : max_d, nullptr);
++        if (candidate.valid) {
++          pr = candidate;
++          ok = true;
++        } else if (!ok) {
++          // A trim point bounds distance only. It cannot provide a surface normal or a new binding.
++          const int fid = cad->attachment.facet_to_cad_face.at(face.facet);
++          const double d = cad->attachment.model->TrimDistance(q, fid, std::min(max_d, tol), &budget);
++          if (std::isfinite(d)) {
++            samples.distances[i] = d;
++            continue;
+           }
+         }
+       }
+@@ -876,6 +897,10 @@
+       std::string reason;
+       if (!cad->backend.ProjectFromCADHint(query, seed, max_d, ref_n, pr, budget, reason))
+         return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, reason);
++      if (ref_n) {
++        const auto candidate = SheetFoot(parents[0].facet, query, pr.distance, ref_n);
++        if (candidate.valid && candidate.distance < pr.distance) pr = candidate;
++      }
+       // Guard against folding any of the 4 child triangles relative to its parent triangle normal.
+       auto tri_normal = [](Point p0, Point p1, Point p2, Point& n_out) -> bool {
+         const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+@@ -1011,12 +1036,16 @@
+     const SU2NativeCAD::CADReferenceAttachment& attachment;
+     // CAD-5D: per-CAD-face fluid-side orientation sign (+1 or -1; 0 = ambiguous -> refuse).
+     std::vector<double> face_normal_sign;
++    std::set<std::pair<int, BoundaryState::EntityKey>> owners;
+     explicit CADState(const SU2Native3D::BoundaryParameterState& s)
+         : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {
+       if (!attachment.model) return;
+       const auto& model = *attachment.model;
+       const size_t nf = model.NumFaces();
+       face_normal_sign.assign(nf, 0.0);
++      if (s.Mobility().identity)
++        for (const auto& [facet, face] : attachment.facet_to_cad_face)
++          if (face >= 0 && !s.Geometry().Reference().Affine().count(facet)) owners.emplace(face, s.Entity(facet));
+       std::vector<int> pos_votes(nf, 0), neg_votes(nf, 0), seen(nf, 0);
+       for (const auto& entry : s.Surface()) {
+         const auto& sf = entry.second;
+@@ -1340,6 +1369,12 @@
+   const auto it = impl_->cad->attachment.facet_to_cad_face.find(facet);
+   return (it != impl_->cad->attachment.facet_to_cad_face.end()) ? it->second : -1;
+ }
++double StateSurfaceGeometry::CADWallDistance(Id facet, Point query, size_t* projections) const {
++  if (!impl_->IsCADFacet(facet)) return std::numeric_limits<double>::infinity();
++  const auto foot = impl_->SheetFoot(facet, query, std::numeric_limits<double>::infinity(), nullptr, projections);
++  return foot.valid ? foot.distance : std::numeric_limits<double>::infinity();
++}
++
+ std::vector<int> StateSurfaceGeometry::CADPatchFaces(Id facet) const {
+   if (!impl_->cad || impl_->cad->attachment.patch_pairs.empty()) return {};
+   const int fid = CADFaceForFacet(facet);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -562,7 +562,8 @@
+ 
+ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                                   uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+-                                  bool report, std::string* near_row, double metric_floor) {
++                                  bool report, std::string* near_row, double metric_floor,
++                                  ContactContext* contact) {
+   const auto refuse = [&](SurfaceRefusal code) {
+     if (report) ++(stats.*RefusalCount(code));
+     return code;
+@@ -1018,6 +1019,13 @@
+         }
+       }
+     }
++    if (contact && is_cad && (prep_valid_fail || exact_pos_fail)) {
++      auto alternate = CADSplitPlan(ring, replaced, geometry, cell_limit);
++      if (alternate.Accepted()) {
++        plan = std::move(alternate);
++        prep_valid_fail = exact_pos_fail = false;
++      }
++    }
+     if (prep_valid_fail || exact_pos_fail) {
+       if (rdiag.enabled) {
+         if (prep_valid_fail) ++rdiag.valid_prepare;
+@@ -1046,6 +1054,14 @@
+       restore();
+       return refuse(SurfaceRefusal::Topology);
+     }
++    if (contact) {
++      std::vector<Vertices> children;
++      for (const auto& child : plan.fresh) children.push_back(child.vertices);
++      if (FreshCellsTouch(children, plan.old, &contact->index, contact->remote, stats, report)) {
++        restore();
++        return refuse(SurfaceRefusal::Near);
++      }
++    }
+     const auto entity_start = ReportClock(report);
+     for (auto face : old_faces)
+       for (const auto& end : ends) {
+@@ -1068,7 +1084,8 @@
+   RememberWorkPoints(plan);
+   if (!append) free_points_.pop_back();
+   point_ids.Take();
+-  Commit(plan, stamp);
++  const auto made = Commit(plan, stamp);
++  if (contact) contact->index.Committed(made, stats, report);
+   geometry.Accept(std::move(placement));
+   frozen_.push_back({slot, middle.node, middle.tensor});
+   if (report && near_row) WriteSurfaceNear(edge, slot, geometry, old_faces, feature, *near_row);
+@@ -1334,6 +1351,71 @@
+   return {path.edge, false, std::nullopt, path.steps};
+ }
+ 
++// Refine coarse chords before metric splits can strand them between short children.
++void Mesh::CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                        RemoteSurface* remote, std::vector<SurfaceEdge>& border) {
++  const auto begin = ReportClock(stats.report);
++  std::map<SurfaceEdge, Candidate> marks;
++  for (const auto parent : PhysicalFaces()) {
++    const auto face = SurfaceFaceAt(parent);
++    if (geometry.CADFaceForFacet(face.facet) < 0) continue;
++    const auto samples = geometry.Samples(face);
++    const double limit = geometry.Tolerance(face.facet);
++    const auto v = OrientedFace(cells_[parent.cell].vertices, parent.face);
++    for (unsigned k = 0; k < 3; ++k) {
++      const auto edge = ById({v[k], v[(k + 1) % 3]});
++      const auto ids = Ids(points_, edge);
++      const auto& a = points_[edge[0]].node;
++      const auto& b = points_[edge[1]].node;
++      double distance;
++      if (geometry.Feature(ids)) {
++        // A seam can have a valid B-Rep curve interval even when the surface foot lies outside the trim.
++        distance = geometry.Chord({a, b}).value_or(0.);
++      } else {
++        if (!(samples.distances[k + 1] > limit)) continue;
++        const Point mid{(a.p.x + b.p.x) * .5, (a.p.y + b.p.y) * .5, (a.p.z + b.p.z) * .5};
++        distance = geometry.CADWallDistance(face.facet, mid, nullptr);
++      }
++      if (!(distance > limit && std::isfinite(distance)) ||
++          Distance(a.p, b.p) < 2 * geometry.Limit() || DistanceMetricTooShort(edge, stats)) continue;
++      const Candidate candidate{{edge, parent.cell}, ids, -distance / limit};
++      const auto [it, added] = marks.emplace(ids, candidate);
++      if (!added && candidate < it->second) it->second = candidate;
++    }
++  }
++  std::vector<Candidate> queue;
++  queue.reserve(marks.size());
++  for (const auto& entry : marks) queue.push_back(entry.second);
++  std::sort(queue.begin(), queue.end());
++  if (!queue.empty()) {
++    LocalContactIndex index(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
++    ContactContext contact{index, remote};
++    for (const auto& candidate : queue) {
++      auto [edge, seed] = candidate.use;
++      const auto incident = [&](Slot sc) {
++        const auto& row = cells_[sc];
++        return row.live && Has(row.vertices, edge[0]) && Has(row.vertices, edge[1]);
++      };
++      if (!incident(seed)) {
++        const auto star = Star(edge[0]);
++        const auto found = std::find_if(star.begin(), star.end(), incident);
++        if (found == star.end()) continue;
++        seed = *found;
++      }
++      const auto result = SplitSurface(edge, seed, geometry, point_ids, ++sweep_, cell_limit, stats.surface, false,
++                                       stats.report, nullptr, HandoverMetricEdge, &contact);
++      if (result == SurfaceRefusal::None) stats.Increment(stats.surface.splits_distance);
++      if (result == SurfaceRefusal::Border && border.size() < CADChordRequests) border.push_back(candidate.ids);
++    }
++  }
++  if (stats.report) {
++    std::ostringstream line;
++    line << "NATIVE3D_CAD_CHORDS rank=" << SU2_MPI::GetRank() << " border=" << border.size()
++         << " requested=" << queue.size() << " seconds=" << ReportClock(true) - begin;
++    std::cout << line.str() << std::endl;
++  }
++}
++
+ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                            const std::set<Slot>* restrict_verts) {
+   const auto begin = ReportClock(stats.report);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -230,6 +230,11 @@
+       : mesh_(mesh), geometry_(geometry), ids_(ids), cell_limit_(cell_limit), stats_(stats), counts_(stats.patch),
+         remote_(remote), report_(stats.report) {}
+ 
++  template <class Accept>
++  static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
++                            const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
++                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept);
++
+   void Run();
+   size_t RunCADPatches();
+   size_t RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADFill.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADFill.inc
+@@ -207,10 +207,11 @@
+ 
+  public:
+   bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
+-             const SurfaceEdge* remove = nullptr) {
++             const SurfaceEdge* remove = nullptr, const Node* inserted = nullptr) {
+     std::map<Id, SU2Native3D::Node> nodes;
+     for (const auto& cell : old)
+       for (const auto& v : cell.v) nodes.emplace(v.id, v);
++    if (inserted && !nodes.emplace(inserted->id, *inserted).second) return false;
+     const unsigned n = nodes.size();
+     if (n < 4 || n > MaxNodes || shell.empty() || shell.size() > 4 * MaxCells) return false;
+     for (const auto& entry : nodes) vertices_.push_back(entry.second);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
+@@ -200,11 +200,12 @@
+   return FillCADWall(core, disk.old, wall, max_in, max_out);
+ }
+ 
+-bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
+-                              const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
+-                              const SurfaceEdge* remove, double minimum_ratio) {
+-  const auto& cells = mesh_.cells_;
+-  const auto& points = mesh_.points_;
++template <class Accept>
++bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
++                                const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
++                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept) {
++  const auto& cells = mesh.cells_;
++  const auto& points = mesh.points_;
+   if (core.empty()) return false;
+   const auto local = [&](Slot sc) {
+     const auto& row = cells[sc];
+@@ -229,7 +230,7 @@
+     std::vector<Cell> old;
+     std::vector<SurfaceFace> surface = wall;
+     std::vector<Ids> shell;
+-    double minimum = mesh_.options_.min_euclidean_tet_ratio;
++    double minimum = mesh.options_.min_euclidean_tet_ratio;
+     for (Slot sc : region) {
+       const auto& row = cells[sc];
+       Cell cell;
+@@ -237,11 +238,11 @@
+       for (unsigned k = 0; k < 4; ++k) {
+         cell.v[k] = points[row.vertices[k]].node;
+         if (row.neighbors[k] == Physical) {
+-          const auto face = mesh_.SurfaceFaceAt({sc, k});
++          const auto face = mesh.SurfaceFaceAt({sc, k});
+           if (!replaced.count(DiskKey(face.v))) surface.push_back(face);
+         }
+       }
+-      minimum = std::min(minimum, mesh_.EuclideanTetRatio(row.vertices));
++      minimum = std::min(minimum, mesh.EuclideanTetRatio(row.vertices));
+       old.push_back(cell);
+     }
+     for (const auto& face : SU2Native3D::Incidence(old).Boundary())
+@@ -250,7 +251,7 @@
+ 
+     std::vector<Cell> fresh;
+     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove)) continue;
++    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) continue;
+ 
+     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+     std::set<SurfaceEdge> lost;
+@@ -266,13 +267,22 @@
+         for (unsigned j = i + 1; j < 4; ++j)
+           lost.erase(EdgeOf(cell.v[i].id, cell.v[j].id));
+     if (std::any_of(lost.begin(), lost.end(), [&](const SurfaceEdge& e) {
+-          return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
++          return geometry.Feature(e) || geometry.FrozenSeamEdge(e) || geometry.FindTrace(e);
+         })) continue;
+     for (size_t i = 0; i < fresh.size(); ++i) {
+       fresh[i].id = old.size() + i;
+       for (size_t j = 0; j < i; ++j)
+         if (!SU2Native3D::ConformingDisjoint(fresh[i], fresh[j])) return false;
+     }
++    if (accept(region, std::move(fresh), std::move(surface))) return true;
++  }
++  return false;
++}
++
++bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
++                              const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
++                              const SurfaceEdge* remove, double minimum_ratio) {
++  const auto commit = [&](const std::vector<Slot>& region, std::vector<Cell> fresh, std::vector<SurfaceFace> surface) {
+     const size_t nnew = fresh.size();
+     const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface));
+     if (refusal == PatchRefusal::None) {
+@@ -281,6 +291,49 @@
+       return true;
+     }
+     if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
++    return false;
++  };
++  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit);
++}
++
++// Keep the four surface children and let the existing disk solver choose their volume apices.
++// The point and both trace changes remain provisional until SplitSurface has checked the whole plan.
++Mesh::Plan Mesh::CADSplitPlan(const Ring& ring, const std::vector<ReplacedFace>& edits, SurfaceGeometry& geometry,
++                              size_t cell_limit) const {
++  if (edits.size() != 2 || ring.cells.size() > SU2Native3D::MaximumCavityCells) return {};
++  const auto& e = edits.front();
++  const auto remove = EdgeOf(points_[e.a].node.id, points_[e.b].node.id);
++  if (geometry.Feature(remove) || geometry.FrozenSeamEdge(remove) || geometry.FindTrace(remove)) return {};
++  const Node& point = points_[e.m].node;
++  std::map<Ids, Id> replaced;
++  std::vector<SurfaceFace> wall;
++  for (const auto& edit : edits) {
++    const auto face = SurfaceFaceAt({edit.cell, edit.face});
++    replaced.emplace(DiskKey(face.v), face.facet);
++    for (Id end : remove) {
++      auto child = face;
++      std::replace(child.v.begin(), child.v.end(), end, point.id);
++      wall.push_back(child);
++    }
+   }
+-  return false;
++  const std::set<Slot> core(ring.cells.begin(), ring.cells.end());
++  double minimum = options_.min_euclidean_tet_ratio;
++  for (auto sc : core) minimum = std::min(minimum, EuclideanTetRatio(cells_[sc].vertices));
++  Plan plan;
++  const auto try_fill = [&](const std::vector<Slot>& region, const std::vector<Cell>& cells,
++                            const std::vector<SurfaceFace>&) {
++    if (!Fits(region.size(), cells.size(), cell_limit)) return false;
++    std::map<Id, Slot> slots{{point.id, e.m}};
++    for (Slot sc : region)
++      for (Slot v : cells_[sc].vertices) slots.emplace(points_[v].node.id, v);
++    std::vector<Vertices> fresh(cells.size());
++    for (size_t i = 0; i < cells.size(); ++i)
++      for (unsigned k = 0; k < 4; ++k) fresh[i][k] = slots.at(cells[i].v[k].id);
++    auto candidate = Prepare(region, fresh, edits);
++    if (!candidate.Accepted() || !ExactlyPositive(candidate)) return false;
++    plan = std::move(candidate);
++    return true;
++  };
++  PatchRepair::FillCADRegion(*this, geometry, core, replaced, wall, &remove, minimum, &point, try_fill);
++  return plan;
+ }
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
+@@ -66,7 +66,18 @@
+ }
+ 
+ // CAD-6D: 4-point quick defect screen. Projection failure returns +inf (indeterminate, never silently 0).
+-double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, size_t* occt_calls) {
++double CADScreenDistance(const SurfaceGeometry& geometry, Id facet, Point q, size_t* projections) {
++  if (const auto* active = dynamic_cast<const StateSurfaceGeometry*>(&geometry))
++    return active->CADWallDistance(facet, q, projections);
++  Point foot{};
++  double u, v, d;
++  bool inside;
++  if (projections) ++*projections;
++  return geometry.CADProjectOnFace(q, geometry.CADFaceForFacet(facet), foot, u, v, d, nullptr, inside) && inside
++             ? d : std::numeric_limits<double>::infinity();
++}
++
++double CADTriQuickDefect(const SurfaceGeometry& geometry, Id facet, Point p0, Point p1, Point p2, size_t* occt_calls) {
+   static constexpr double w[4][3] = {
+       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5}, {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0},
+   };
+@@ -75,14 +86,7 @@
+     const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
+                   w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
+                   w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
+-    Point proj{};
+-    double pu = 0.0, pv = 0.0, pd = 0.0;
+-    bool in_trim = false;
+-    if (occt_calls) ++(*occt_calls);
+-    if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
+-      return std::numeric_limits<double>::infinity();
+-    }
+-    mx = std::max(mx, pd);
++    mx = std::max(mx, CADScreenDistance(geometry, facet, q, occt_calls));
+   }
+   return mx;
+ }
+@@ -286,7 +290,7 @@
+         const double tol_k = geometry_.Tolerance(sf_k.facet);
+         if (!(tol_k > 0.0)) continue;
+         const auto fslots_k = OrientedFace(row.vertices, k);
+-        const double err_k = CADTriQuickDefect(geometry_, fid_k, mesh_.points_[fslots_k[0]].node.p,
++        const double err_k = CADTriQuickDefect(geometry_, sf_k.facet, mesh_.points_[fslots_k[0]].node.p,
+                                                mesh_.points_[fslots_k[1]].node.p, mesh_.points_[fslots_k[2]].node.p,
+                                                report_ ? &occt_projs : nullptr);
+         if (!std::isfinite(err_k) || err_k > tol_k) cell_has_defect = true;
+@@ -317,7 +321,7 @@
+       const Point p0 = mesh_.points_[fslots[0]].node.p;
+       const Point p1 = mesh_.points_[fslots[1]].node.p;
+       const Point p2 = mesh_.points_[fslots[2]].node.p;
+-      const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
++      const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
+       const double rt = std::isfinite(err) ? (err / tol) : 1e6;
+       if (!(rt > 1.0)) continue;
+       const GroupKey gk{fid, apex_pt.node.id};
+@@ -415,7 +419,7 @@
+           const Point p0 = mesh_.points_[fslots[0]].node.p;
+           const Point p1 = mesh_.points_[fslots[1]].node.p;
+           const Point p2 = mesh_.points_[fslots[2]].node.p;
+-          const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
++          const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
+           const double rt = std::isfinite(err) ? (err / tol) : 1e6;
+           if (rt > 1.0) cell_rt[sc] = rt;
+         }
+@@ -1174,11 +1178,8 @@
+       const Point& pu = mesh_.points_[ec.u_slot].node.p;
+       const Point& pv = mesh_.points_[ec.v_slot].node.p;
+       const Point mid{0.5 * (pu.x + pv.x), 0.5 * (pu.y + pv.y), 0.5 * (pu.z + pv.z)};
+-      Point pm{};
+-      double u_d = 0.0, v_d = 0.0, d = 0.0;
+-      bool in_trim = false;
+-      if (proj_cnt) ++(*proj_cnt);
+-      if (!geometry_.CADProjectOnFace(mid, ec.fid, pm, u_d, v_d, d, nullptr, in_trim) || !in_trim) continue;
++      const double d = CADScreenDistance(geometry_, ec.facet, mid, proj_cnt);
++      if (!std::isfinite(d)) continue;
+       ec.err = d;
+       if (!(d > ec.tol)) continue;
+       ec.ratio = d / ec.tol;
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADShift.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADShift.inc
+@@ -42,8 +42,96 @@
+   Id parent;
+   int lower, upper;
+ };
++
++bool ShiftCADGroups(World& world, Owned& owned, MemoryBudget& budget, size_t base, std::vector<CADStarLink> links,
++                    ShiftStats& stats, bool report) {
++  using namespace transfer_memory;
++  BorderMeeting chosen;
++  {
++    const auto all = ShareCADSelection(world, budget, base, links);
++    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
++                   "CAD star labels exceed storage admission.");
++    LocalStep(world, [&] {
++      std::map<Id, CADGroup> groups;
++      auto root = [&](Id id) {
++        while (id != groups.at(id).parent) {
++          auto& parent = groups.at(id).parent;
++          parent = groups.at(parent).parent;
++          id = parent;
++        }
++        return id;
++      };
++      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
++      for (const auto& e : all) {
++        const Id a = root(e.anchor), b = root(e.point);
++        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
++      }
++      for (const auto& e : all) {
++        auto& component = groups.at(root(e.point));
++        component.lower = std::min(component.lower, e.lower);
++        component.upper = std::max(component.upper, e.upper);
++      }
++      chosen.points.reserve(groups.size());
++      for (const auto& point : groups) {
++        const auto& component = groups.at(root(point.first));
++        if (component.upper > component.lower)
++          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
++      }
++    });
++  }
++  if (chosen.points.empty()) return false;
++  std::vector<CADStarLink>().swap(links);
++  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
++  return true;
++}
+ }  // namespace
+ 
++bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
++                    ShiftStats& stats, bool report) {
++  if (world.size == 1) return false;
++  using namespace transfer_memory;
++  const FocusAllocationGuard guard;
++  const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), Bytes(border));
++  constexpr size_t limit = 4 * SU2Native3D::MaximumCavityCells * PatchAttemptsPerPass;
++  std::vector<CADStarLink> links;
++  {
++    budget.Require(world, Add(base, Mul(border.size(), sizeof(CADStarLink))), "CAD chord requests exceed admission.");
++    std::vector<CADStarLink> local;
++    LocalStep(world, [&] {
++      local.reserve(border.size());
++      for (const auto& e : border) local.push_back({e[0], e[1], world.rank, world.rank});
++    });
++    const auto requests = ShareCADSelection(world, budget, base, local);
++    if (requests.empty()) return false;
++    budget.Require(world, Add(base, Bytes(local), Bytes(requests), Mul(requests.size(), 128),
++                              Mul(limit, sizeof(CADStarLink))), "CAD chord endpoints exceed admission.");
++    bool full = false;
++    LocalStep(world, [&] {
++      links.reserve(limit);
++      std::set<Id> points;
++      for (const auto& e : requests) {
++        points.insert(e.anchor);
++        points.insert(e.point);
++      }
++      // A cell touching several requested endpoints must have a single destination.
++      for (const auto& entry : owned) {
++        Id anchor = UINT64_MAX;
++        for (const auto& v : entry.second.cell.v) {
++          if (!points.count(v.id)) continue;
++          if (links.size() == limit) {
++            full = true;
++            return;
++          }
++          if (anchor == UINT64_MAX) anchor = v.id;
++          links.push_back({anchor, v.id, world.rank, world.rank});
++        }
++      }
++    });
++    if (world.sum(int(full))) return false;
++  }
++  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
++}
++
+ bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
+                      bool report) {
+   if (world.size == 1) return false;
+@@ -183,41 +271,5 @@
+     // Retain the ordinary shifts when a rank could publish only part of its incidence.
+     if (world.sum(int(full))) return false;
+   }
+-  BorderMeeting chosen;
+-  {
+-    const auto all = ShareCADSelection(world, budget, base, links);
+-    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
+-                   "CAD star labels exceed storage admission.");
+-    LocalStep(world, [&] {
+-      std::map<Id, CADGroup> groups;
+-      auto root = [&](Id id) {
+-        while (id != groups.at(id).parent) {
+-          auto& parent = groups.at(id).parent;
+-          parent = groups.at(parent).parent;
+-          id = parent;
+-        }
+-        return id;
+-      };
+-      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
+-      for (const auto& e : all) {
+-        const Id a = root(e.anchor), b = root(e.point);
+-        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
+-      }
+-      for (const auto& e : all) {
+-        auto& component = groups.at(root(e.point));
+-        component.lower = std::min(component.lower, e.lower);
+-        component.upper = std::max(component.upper, e.upper);
+-      }
+-      chosen.points.reserve(groups.size());
+-      for (const auto& point : groups) {
+-        const auto& component = groups.at(root(point.first));
+-        if (component.upper > component.lower)
+-          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
+-      }
+-    });
+-  }
+-  if (chosen.points.empty()) return false;
+-  std::vector<CADStarLink>().swap(links);
+-  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
+-  return true;
++  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
+ }
