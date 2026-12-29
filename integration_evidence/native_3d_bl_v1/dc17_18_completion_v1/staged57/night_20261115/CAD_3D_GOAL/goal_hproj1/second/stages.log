@@ -1,0 +1,16 @@
+REPLAY_INPUT rank=5 owned=61807 xyz=0 fields=0
+REPLAY_INPUT rank=4 owned=61038 xyz=0 fields=0
+REPLAY_INPUT rank=0 owned=65863 xyz=0 fields=0
+REPLAY_INPUT rank=2 owned=61563 xyz=0 fields=0
+REPLAY_INPUT rank=1 owned=65093 xyz=0 fields=0
+REPLAY_INPUT rank=3 owned=65704 xyz=0 fields=0
+HEIGHT_ENTRY variable=1 existing=1 faces=16128
+BL15B_SOLVE target=500000 c_min=110193 floor_exceeded=0 alpha=0.37474 c_surf_post=12759.4 c_bl_post=381949 c_outer_10=84505 c_outer_14=118307 pred_tot=500256 iters=13 t_bisect=5.32623
+BL15C_C2 target=500000 alpha=0.37474 c_bl_const=537932 c_bl_varh0=381949 avg_rows_const=41.5963 avg_rows_varh0=27.9196
+BL15C_C3_PRED target=500000 Farfield=1466.14 Symmetry=88.486 BLTrans=75901.9 NearField=14896.4 VolShock=6853.27 Wake=15324.4 RestVol=3776.4
+NATIVE3D_BL_COLUMN_DIST nv=11839 layers_min/p10/p50/p90/max=3/22/28/35/38 T_ratio_min/p10/p50/p90/max=0.0591705/0.536941/0.981818/1/1 stop_valid=4684 stop_collision=1 stop_thickness=7154
+BL15C_C3_REAL glob_bl=344915 glob_outer=176408 Farfield=2762 Symmetry=2303 BLTrans=130715 NearField=14587 VolShock=6336 Wake=16598 RestVol=3107
+NATIVE3D_LOCAL_BL stage=0 already_bl=1 strip_reextrude=1 base_source=disk h0_range=[1.50328e-06, 5e-05] wing_faces_before=16128 wing_faces_after=23443 wing_pts_after=11839 proj_alpha=0.37474 proj_alpha_outer=0.37474 proj_p1=39884 proj_fb=0 proj_col=8024 layers=38 bl_tets=1977043 exact_bl_pts=343497 max_T=0.0104384 h8_splits=34141 h8_collapses=19432 h8_swaps=160 h8_moves=861 h9_passed=1 h9_faces=23443 h9_failed=0 h9_ratio=[0.914634, 1.07999] t_proj=9.92993 t_pre_bl=109.258 t_extrude=31.1408 t_h8=25.1578 t_param=6.61978 seconds=183.604
+HEIGHT_STOP peak=10306228224 h9=1
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=8.91185e-05 m2s_p99=6.83584e-05 s2m_sampled_max=8.14623e-05 s2m_sample_plus_deflection=0.000106908 s2m_p99=6.02265e-05 bidir_max=0.000106908 ref_deflection=2.54453e-05 tol=0.0001 m2s_tris=23443 m2s_fail=0 s2m_samples=2479362 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=237634 initial_open_mesh=23442 initial_open_cad=957309 initial_depth_exh=812630 faces_cov=8/8 occt_exc=0 depth_exh=0 failed_proj=0 seconds=34.7466
+Native3D rejected event: Stopped at the recorded projection and CAD audit.; accepted CFD mesh/solution retained.

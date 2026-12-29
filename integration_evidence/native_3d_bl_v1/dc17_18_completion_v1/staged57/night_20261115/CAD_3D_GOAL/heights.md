@@ -53,8 +53,32 @@ Con la normale di parete [falliscono](goal_review1/layer.log) 348.851 celle. Con
 
 [Pulizia verificata](goal_review1/retired.log). Ritirati i tre binari riproducibili di 689548 e deduplicato il volume equivalente dopo verifica di hash e contenuto. Risparmiati 273.128.200 byte.
 
-## Candidata a66c157d14, da verificare
+## Candidata a66c157d14, perimetro di verifica
 
 [Controllo dei sorgenti e condizioni di prova](design.md). Si raccoglie il campo sui proprietari CFD prima che il gruppo di lavoratori venga ristretto. Si usa la stessa legge locale per la bisezione sulla base salvata e la successiva estrusione sulla nuova parete. C2 continua a calcolare le due stime sullo stesso tensore. Per le prove si conserva [la versione del lettore usata dal 689550](goal_review1/audit_heights.py). Il [lettore riutilizzabile](audit_heights.py) applica le stesse verifiche anche a un singolo evento. Il [confronto della nuova proiezione](review_projection.py) riporta i cambiamenti di mesh rispetto a 689547 e verifica la coerenza di C2, i sei ingressi, la quota imposta, H9 e il certificato.
 
 [Impronte](candidate.sha256) dei quattro sorgenti candidati. La [compilazione](build_projection.py) usa le copie separate sullo stesso albero e gli stessi oggetti di 689547. Il [lancio](projection.sge) prevede le prove sintetiche su uno, due e quattro processi, poi il secondo evento su sei processi con il controllo M6 a 0° fino al certificato. Il caso originale a 10° e la riproducibilità integrata richiedono le prove successive.
+
+## 689557, secondo evento da disco con le quote locali nella previsione
+
+R3. Il primo confronto della lista dei sorgenti si è fermato prima dell'invio perché elencavo l'header per primo. Ordinati i nomi come nel manifesto originale, le quattro impronte hanno coinciso in entrambe le sedi. [Manifesto dei sorgenti](candidate.sha256), [ingressi](goal_hproj1/inputs.sha256), [eseguibili](goal_hproj1/program.sha256), [contabilità](goal_hproj1/account.log), [verifiche](goal_hproj1/checks.sha256). I due casi mirati superano i test a [uno](goal_hproj1/test-1.log), [due](goal_hproj1/test-2.log) e [quattro processi](goal_hproj1/test-4.log), 82 asserzioni alla radice e 78 sugli altri processi. Somme dei picchi 195.512, 403.468 e 768.952 KiB.
+
+Lo [stadio a sei processi](goal_hproj1/second/stages.log) ricarica lo stesso stato M6 a 0° di 689547 con errori di coordinate e campi nulli, 381.068 punti e 16.128 facce iniziali di parete. Raggiunge il certificato e si arresta come richiesto, codice 1 del solver e 0 del job. [Verifica offline](goal_hproj1/review.log). Il parametro della bisezione passa da 0,27944 a 0,37474. Il vincolo di geometria non esaurisce il budget. Sulla medesima metrica finale di questa bisezione, la stima nominale di 537.932 punti negli strati scende a 381.949 con il campo, valore identico a quello usato per scegliere il parametro. La differenza fra 381.949 e i precedenti 301.321 della lettura a posteriori dipende dal cambio della metrica normalizzata.
+
+| Secondo evento | Controllo 689547 | Candidata 689557 |
+|---|---:|---:|
+| Punti previsti con obiettivo nominale 500.000 | 500.215 | 500.256 |
+| Punti della mesh, inclusi i vertici delle suddivisioni interne | 428.450 | 521.323 |
+| Punti di strato e punti esterni | 293.116 e 135.334 | 344.915 e 176.408 |
+| Punti nella zona di transizione esterna | 103.707 | 130.715 |
+| Tetraedri di strato e tetraedri esterni | 1.678.551 e 790.381 | 1.977.043 e 1.040.865 |
+| Punti di parete e posizioni nuove rispetto ai campioni | 9.937 e 2.492 | 11.839 e 3.992 |
+| Colonne interrotte per validità o collisione | 3.332 e 0 | 4.684 e 1 |
+| Facce H9 valide e fallite | 19.639 e 0 | 23.443 e 0 |
+| Celle esterne con q, J o lunghezza fuori soglia | 203.417 (25,74%) | 223.337 (21,46%) |
+
+L'ordine di grandezza della previsione migliora, con 4,26% di punti oltre l'obiettivo nominale contro il precedente difetto di 14,31%. Restano 3.017.908 celle effettive sulla nuova mesh. La previsione media sulla parete ricalcolata è 40,77 file a quota fissa e 28,90 a quota locale. La media realizzata è 28,01. Le 11.839 quote, fra 1,5033 e 50 µm, sono ricostruite dai campioni. La gradazione ne modifica 6.320 in 12 passaggi con rapporto massimo 1,14. Il limite di altitudine non interviene in questa prova. Il rapporto H9 sulla quota effettiva va da 0,914634 a 1,079994. Dei 331.658 passi, 5.224 sono limitati e 4.072 colonne terminano prima della parte intera della stima. Il rapporto normale dei passi va da 0,25014 a 1,49512. La progressione completa resta da dimostrare.
+
+Il certificato IGES supera i due versi sulle otto facce e 2.479.362 campioni inversi, massimi campionati 0,0891185 e 0,0814623 mm. Il limite iniziale con deflessione arriva a 0,106908 mm. Il controllo continuo successivo chiude con 237.634 tessere, zero zone non dimostrate, zero esaurimenti ed eccezioni. Il controllo della proiezione è superato. La qualità esterna fallisce in entrambi i run. La prima lunghezza finale registrata nella fascia del rank 0 è 11,09845 sulla cella 8151. Il massimo sale da 19,79 a 24,52. Gli arresti di crescita aumentano. Conservare la candidata per l'integrazione con la transizione. Nessuna accettazione della mesh. Trasferimento, CFD, identità e caso originale a 10° non eseguiti in questo job.
+
+[Righe dei sei processi](goal_hproj1/second/ranks.log), [uscite](goal_hproj1/second/outputs.sha256). La somma dei sei picchi native corrisponde al valore aggregato di 10.306.228.224 byte, 9.828,79 MiB. I file peak prodotti da time rimangono incompleti all'arresto MPI richiesto. Non si deduce da questi ultimi un picco di fine workflow. Copertura dei timer di remeshing almeno 99,889%, fixedstorage 4120 su tutte le 18 righe finali.
