@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[HLPW5 689798](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_creased1/archive.sha256) took 695 s in SGE through compilation, 17 test groups and early rejection of a persisted reference on the raw grid. The abort before remeshing left one of six process peaks. No event RSS claim. [689809](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_loaded1/account.log) took 14 s through a failed comparison before solver start. Both checks concern the fixture. The same program is reused with the adopted symmetry positions.
+
 [HLPW5 689770](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_crease1/run.log) took 617 s in SGE and 538.96 s for one serial process including STEP, rebuilding the policy, writing and reading the volume. Peak 2,923,152 KiB. Failed the single-curve test on the four-member chain.
 
 [M6 689748](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_layers2/verify.log) took 112 s in SGE. The expanded and indexed replays took 36.614 and 37.785 s including 26.798 and 28.697 s through base loading. Summed peaks 3,638,848 and 2,943,852 KiB. Exact reconstruction of 2,048,219 protected cells on the common reader. No CFD allocation in either measurement.

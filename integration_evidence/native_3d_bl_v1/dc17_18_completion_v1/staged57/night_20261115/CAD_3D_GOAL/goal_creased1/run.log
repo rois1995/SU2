@@ -1,0 +1,183 @@
+[node-a-ag1:1713043] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1713042] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1713040] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1713039] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1713038] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1713041] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+
+-------------------------------------------------------------------------
+|    ___ _   _ ___                                                      |
+|   / __| | | |_  )   Release 8.5.0 "Harrier"                           |
+|   \__ \ |_| |/ /                                                      |
+|   |___/\___//___|   Suite (Computational Fluid Dynamics Code)         |
+|                                                                       |
+-------------------------------------------------------------------------
+| SU2 Project Website: https://su2code.github.io                        |
+|                                                                       |
+| The SU2 Project is maintained by the SU2 Foundation                   |
+| (http://su2foundation.org)                                            |
+-------------------------------------------------------------------------
+| Copyright 2012-2026, SU2 Contributors                                 |
+|                                                                       |
+| SU2 is free software; you can redistribute it and/or                  |
+| modify it under the terms of the GNU Lesser General Public            |
+| License as published by the Free Software Foundation; either          |
+| version 2.1 of the License, or (at your option) any later version.    |
+|                                                                       |
+| SU2 is distributed in the hope that it will be useful,                |
+| but WITHOUT ANY WARRANTY; without even the implied warranty of        |
+| MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU      |
+| Lesser General Public License for more details.                       |
+|                                                                       |
+| You should have received a copy of the GNU Lesser General Public      |
+| License along with SU2. If not, see <http://www.gnu.org/licenses/>.   |
+-------------------------------------------------------------------------
+
+Parsing config file for zone 0
+
+----------------- Physical Case Definition ( Zone 0 ) -------------------
+Compressible RANS equations.
+Turbulence model: Spalart-Allmaras-noft2
+Hybrid RANS/LES: No Hybrid RANS/LES
+Mach number: 0.2.
+Angle of attack (AoA): 6 deg, and angle of sideslip (AoS): 0 deg.
+Reynolds number: 5.9e+06. Reference length 275.8.
+No restart solution, use the values at infinity (freestream).
+Dimensional simulation.
+The reference area is 297360 m^2.
+The semi-span will be computed using the max y(3D) value.
+The reference length is 275.8 m.
+Surface(s) where the force coefficients are evaluated and 
+their reference origin for moment computation: 
+   - Fuselage (1325.9, 0, 177.95).
+   - WingLower (1325.9, 0, 177.95).
+   - WingUpper (1325.9, 0, 177.95).
+   - WingTEIB (1325.9, 0, 177.95).
+   - WingTEOB (1325.9, 0, 177.95).
+   - WingTip (1325.9, 0, 177.95) m.
+Surface(s) plotted in the output file: Fuselage, WingLower, WingUpper, WingTEIB, WingTEOB, WingTip.
+Input mesh file name: HLPW5_TC1_Adapt.su2
+
+--------------- Space Numerical Integration ( Zone 0 ) ------------------
+Jameson-Schmidt-Turkel scheme (2nd order in space) for the flow inviscid terms.
+JST viscous coefficients (2nd & 4th): 0.5, 0.02.
+The method includes a grid stretching correction (p = 0.3).
+Scalar upwind solver for the turbulence model.
+First order integration in space.
+Average of gradients with correction (viscous flow terms).
+Average of gradients with correction (viscous turbulence terms).
+Gradient for upwind reconstruction: Green-Gauss.
+Gradient for viscous and source terms: Green-Gauss.
+
+--------------- Time Numerical Integration  ( Zone 0 ) ------------------
+Local time stepping (steady state simulation).
+Euler implicit method for the flow equations.
+FGMRES is used for solving the linear system.
+Using ILU(0) preconditioning.
+Convergence criteria of the linear solver: 0.001.
+Max number of linear iterations: 20.
+CFL adaptation. Factor down: 0.5, factor up: 1.1,
+                lower limit: 4, upper limit: 1000,
+                acceptable linear residual: 0.01'
+                starting iteration: 0.
+Courant-Friedrichs-Lewy number:        4
+Euler implicit time integration for the turbulence model.
+
+------------------ Convergence Criteria  ( Zone 0 ) ---------------------
+Maximum number of solver subiterations: 1.
+Begin convergence monitoring at iteration 10.
+Residual minimum value: 1e-10.
+Cauchy series min. value: 1e-06.
+Number of Cauchy elements: 100.
+Begin windowed time average at iteration 0.
+
+-------------------- Output Information ( Zone 0 ) ----------------------
+File writing frequency: 
++------------------------------------+
+|                     File| Frequency|
++------------------------------------+
+|                  RESTART|         1|
+|         SURFACE_PARAVIEW|         1|
+|              SURFACE_CSV|         1|
++------------------------------------+
+Writing the convergence history file every 1 inner iterations.
+Writing the screen convergence history every 1 inner iterations.
+The tabular file format is CSV (.csv).
+Convergence history file name: history.
+Forces breakdown file name: forces_breakdown.dat.
+Surface file name: surface.
+Volume file name: vol_solution.
+Restart file name: restart_flow.dat.
+
+------------- Config File Boundary Information ( Zone 0 ) ---------------
++-----------------------------------------------------------------------+
+|                        Marker Type|                        Marker Name|
++-----------------------------------------------------------------------+
+|                          Far-field|                           Farfield|
++-----------------------------------------------------------------------+
+|                     Symmetry plane|                           Symmetry|
++-----------------------------------------------------------------------+
+|                     Heat flux wall|                           Fuselage|
+|                                   |                          WingLower|
+|                                   |                          WingUpper|
+|                                   |                           WingTEIB|
+|                                   |                           WingTEOB|
+|                                   |                            WingTip|
++-----------------------------------------------------------------------+
+
+-------------------- Output Preprocessing ( Zone 0 ) --------------------
+
+WARNING: SURFACE_PRESSURE_DROP can only be computed for at least 2 surfaces (outlet, inlet, ...)
+
+Screen output fields: INNER_ITER, RMS_DENSITY, RMS_NU_TILDE, LIFT, DRAG, TOTAL_HEATFLUX
+  Info: Ignoring the following history output groups:
+  AERO_COEFF_NODAL, CAUCHY
+History output group(s): ITER, RMS_RES, AERO_COEFF, LINSOL, INNER_ITER, RMS_DENSITY, DRAG, LIFT
+Convergence field(s): RMS_DENSITY
+Warning: No (valid) fields chosen for time convergence monitoring. Time convergence monitoring inactive.
+Volume output fields: COORDINATES, SOLUTION, PRIMITIVE, METRIC
+
+------------------- Geometry Preprocessing ( Zone 0 ) -------------------
+Three dimensional problem.
+219472 grid points before partitioning.
+1224216 volume elements before partitioning.
+8 surface markers.
+766 boundary elements in index 0 (Marker = Farfield).
+8424 boundary elements in index 1 (Marker = Fuselage).
+7074 boundary elements in index 2 (Marker = Symmetry).
+33183 boundary elements in index 3 (Marker = WingLower).
+638 boundary elements in index 4 (Marker = WingTEIB).
+1647 boundary elements in index 5 (Marker = WingTEOB).
+294 boundary elements in index 6 (Marker = WingTip).
+33078 boundary elements in index 7 (Marker = WingUpper).
+Executing the partitioning functions.
+Building the graph adjacency structure.
+Calling ParMETIS... graph partitioning complete (17343 edge cuts).
+Distributing ParMETIS coloring.
+Rebalancing vertices.
+Rebalancing volume element connectivity.
+Rebalancing markers and surface elements.
+229229 vertices including ghost points. 
+1250232 interior elements including halo cells. 
+1250232 tetrahedra.
+Establishing MPI communication patterns.
+Native symmetry reference audit: marker=Symmetry schema=2 maximum_original_deviation=3.6711344275421337e-05 declared_limit=0.0001
+
+
+Error in "static void CDriver::BuildGeometryFVM(CConfig*, CGeometry*, CGeometry**&, bool)": 
+-------------------------------------------------------------------------
+Cannot change coordinates beneath a persisted native reference; prepare a fresh initial reference explicitly.
+------------------------------ Error Exit -------------------------------
+
+
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 4 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+Interrupt signal (15) received, saving files and exiting.
+[node-a-ag1:1713028] 5 more processes have sent help message help-mpi-api.txt / mpi-abort
+[node-a-ag1:1713028] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
