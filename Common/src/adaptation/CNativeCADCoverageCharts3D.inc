@@ -38,13 +38,8 @@ struct Axis {
         const double t = step <= j ? hi : lo;
         for (int i = degree; i >= step; --i) {
           const double a = knots[span - degree + i], b = knots[span + i + 1 - step];
-          Check(std::isnormal(b - a));
-          const double fraction = (t - a) / (b - a);
-          // Extend only an end polynomial. Limit the growth in the absolute
-          // sum of polar weights to (3/2)^5 on each of the two axes.
-          if (t < a) Check(knots[span] == knots.front() && fraction >= -0.25);
-          if (t > b) Check(knots[span + 1] == knots.back() && fraction <= 1.25);
-          work[i] = Mix(work[i - 1], work[i], fraction);
+          Check(a <= t && t <= b && std::isnormal(b - a));
+          work[i] = Mix(work[i - 1], work[i], (t - a) / (b - a));
         }
       }
       result[j] = work[degree];
@@ -61,30 +56,15 @@ Point XYZ(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
 Point XY(const gp_Pnt2d& p) { return {p.X(), p.Y(), 0}; }
 I Gap(UV a, UV b) { return std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)); }
 
-// The segment plus a box of radius band/5 is convex. A control point only
-// needs a witness on that segment, even when the curve has nonuniform speed.
-bool InChordBand(const Row& c, I band) {
-  const P d = c[5] - c[0];
-  const int k = std::abs(d[0]) > std::abs(d[1]) ? 0 : 1;
-  const I width = std::abs(d[k]);
-  for (int j = 1; j < 5; ++j) {
-    const P p = c[j] - c[0];
-    if (!width) {
-      if (5 * std::max(std::abs(p[0]), std::abs(p[1])) > band) return false;
-      continue;
-    }
-    const I t = std::clamp<I>(d[k] < 0 ? -p[k] : p[k], 0, width);
-    for (int axis = 0; axis < 2; ++axis) {
-      const Wide e = 5 * (Wide(p[axis]) * width - Wide(d[axis]) * t);
-      if (e > Wide(band) * width || -e > Wide(band) * width) return false;
-    }
-  }
-  return true;
-}
-
+// Flatten the parameter curves with a hull bound. The expanded boxes in Trim::classify
+// also cover the rounding at input, recursive halving and nominal wire closure.
 void Flatten(const Row& c, Trim& trim, int depth = 0) {
   Check(depth <= 48 && trim.ring.size() < 65536);
-  if (InChordBand(c, trim.band)) {
+  I error = 0;
+  for (int j = 1; j < 5; ++j)
+    for (int axis = 0; axis < 2; ++axis)
+      error = std::max(error, std::abs(5 * c[j][axis] - (5 - j) * c[0][axis] - j * c[5][axis]));
+  if (error <= trim.band) {
     trim.ring.push_back({c[0][0], c[0][1]});
     return;
   }
@@ -98,16 +78,19 @@ void Flatten(const Row& c, Trim& trim, int depth = 0) {
   Flatten(right, trim, depth + 1);
 }
 
-I OutlineWire(const TopoDS_Face& f, const TopoDS_Wire& wire, const Grid& uv, Trim& trim) {
+I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
+  auto f = face.face;
+  f.Orientation(TopAbs_FORWARD);
+  TopExp_Explorer wires(f, TopAbs_WIRE);
+  Check(wires.More());
+  const auto wire = TopoDS::Wire(wires.Current());
+  wires.Next();
+  // A hole or an incomplete traversal cannot be interpreted as filled material.
+  Check(!wires.More() && wire.IsSame(BRepTools::OuterWire(f)));
   int edges = 0;
   for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) ++edges;
   bool straight = true;
   I gap = 0;
-  const auto join = [&](UV a, UV b) {
-    gap = std::max(gap, Gap(a, b));
-    if (Gap(a, b) > trim.band)
-      trim.gaps.push_back({std::min(a.x, b.x), std::max(a.x, b.x), std::min(a.y, b.y), std::max(a.y, b.y)});
-  };
   for (BRepTools_WireExplorer e(wire, f); e.More(); e.Next()) {
     Check(--edges >= 0);
     const auto& edge = e.Current();
@@ -127,10 +110,10 @@ I OutlineWire(const TopoDS_Face& f, const TopoDS_Wire& wire, const Grid& uv, Tri
       auto bs = Handle(Geom2d_BSplineCurve)::DownCast(curve);
       Check(!bs.IsNull() && !bs->IsPeriodic() && !bs->IsRational());
       const Axis axis(bs->Degree(), bs->KnotSequence());
-      Check(lo < axis.knots.back() && hi > axis.knots.front());
+      Check(lo >= axis.knots.front() && hi <= axis.knots.back());
       axis.Spans([&](int i, double a, double b) {
-        a = a == axis.knots.front() ? lo : std::max(a, lo);
-        b = b == axis.knots.back() ? hi : std::min(b, hi);
+        a = std::max(a, lo);
+        b = std::min(b, hi);
         if (!(a < b)) return;
         const auto controls = axis.Bezier(i, a, b, [&](int k) {
           const auto p = XY(bs->Pole(k));
@@ -148,43 +131,14 @@ I OutlineWire(const TopoDS_Face& f, const TopoDS_Wire& wire, const Grid& uv, Tri
     Check(trim.ring.size() >= begin + 2 && trim.ring.size() <= 65536);
     Check(edge.Orientation() == TopAbs_REVERSED || edge.Orientation() == TopAbs_FORWARD);
     if (edge.Orientation() == TopAbs_REVERSED) std::reverse(trim.ring.begin() + begin, trim.ring.end());
-    if (begin) join(trim.ring[begin - 1], trim.ring[begin]);
+    if (begin) gap = std::max(gap, Gap(trim.ring[begin - 1], trim.ring[begin]));
   }
   Check(edges == 0 && trim.ring.size() >= 6);
-  join(trim.ring.front(), trim.ring.back());
-  trim.index(0, trim.ring.size());
-  if (!trim.gaps.empty()) return 0;
+  gap = std::max(gap, Gap(trim.ring.front(), trim.ring.back()));
+  Check(gap <= trim.band);
   // Collinear subdivisions of a straight trim add no curve deflection.
   if (straight) trim.band = gap + 4;
   return straight && trim.ring.size() == 8 ? trim.band : 0;
-}
-
-I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
-  auto f = face.face;
-  f.Orientation(TopAbs_FORWARD);
-  const auto outer = BRepTools::OuterWire(f);
-  Check(!outer.IsNull());
-  const I band = trim.band;
-  I quad = 0;
-  size_t points = 0;
-  int found = 0;
-  for (TopExp_Explorer wires(f, TopAbs_WIRE); wires.More(); wires.Next()) {
-    const auto& wire = TopoDS::Wire(wires.Current());
-    if (wire.IsSame(outer)) {
-      Check(!found);
-      ++found;
-      quad = OutlineWire(f, wire, uv, trim);
-      points += trim.ring.size();
-    } else {
-      auto& hole = trim.holes.emplace_back();
-      hole.band = band;
-      OutlineWire(f, wire, uv, hole);
-      points += hole.ring.size();
-    }
-    Check(points <= 65536);
-  }
-  Check(found == 1);
-  return trim.holes.empty() ? quad : 0;
 }
 
 // Bound the Lipschitz constant from UV grid units to spatial grid units in the L1 norm.
@@ -207,67 +161,55 @@ void Spline(Atlas& atlas, const FaceRecord& face, const Handle(Geom_BSplineSurfa
                               std::abs(v.knots.back())}));
   const Param box{uv.Coord(u.knots.front()), uv.Coord(u.knots.back()), uv.Coord(v.knots.front()),
                   uv.Coord(v.knots.back())};
-  auto visit = [&](Param bounds, auto apply) {
-    u.Spans([&](int i, double a, double b) {
-      if (a == u.knots.front() && bounds.u0 < box.u0) a = bounds.u0 / uv.scale;
-      if (b == u.knots.back() && bounds.u1 > box.u1) b = bounds.u1 / uv.scale;
-      v.Spans([&](int j, double c, double d) {
-        if (c == v.knots.front() && bounds.v0 < box.v0) c = bounds.v0 / uv.scale;
-        if (d == v.knots.back() && bounds.v1 > box.v1) d = bounds.v1 / uv.scale;
-        Net net;
-        net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
-        std::array<Controls, 6> rows{};
-        for (int k = 0; k <= u.degree; ++k) {
-          rows[k] = v.Bezier(j, c, d, [&](int n) {
-            const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
-            atlas.grid.Position(p);
-            return p;
-          });
-        }
-        for (int l = 0; l <= 5; ++l) {
-          const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
-          for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
-        }
-        apply(net);
-      });
-    });
-  };
+  std::vector<Net> nets;
   double slope = 0;
-  visit(box, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
-  Check(slope > 0);
-  auto& trim = atlas.boundaries.back();
+  u.Spans([&](int i, double a, double b) {
+    v.Spans([&](int j, double c, double d) {
+      Check(nets.size() < 32768);
+      Net net;
+      net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
+      std::array<Controls, 6> rows{};
+      for (int k = 0; k <= u.degree; ++k) {
+        rows[k] = v.Bezier(j, c, d, [&](int n) {
+          const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
+          atlas.grid.Position(p);
+          return p;
+        });
+      }
+      for (int l = 0; l <= 5; ++l) {
+        const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
+        for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
+      }
+      slope = std::max(slope, Slope(net));
+      nets.push_back(net);
+    });
+  });
+  Check(!nets.empty() && slope > 0);
+  auto& trim = atlas.trim;
   trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (256 * slope)));
   Outline(face, uv, trim);
   const I pad = trim.band + 256;
   const Param inner{box.u0 + 2 * pad, box.u1 - 2 * pad, box.v0 + 2 * pad, box.v1 - 2 * pad};
-  Param bounds = box;
-  for (auto p : trim.ring) {
-    bounds.u0 = std::min(bounds.u0, p.x - pad);
-    bounds.u1 = std::max(bounds.u1, p.x + pad);
-    bounds.v0 = std::min(bounds.v0, p.y - pad);
-    bounds.v1 = std::max(bounds.v1, p.y + pad);
-  }
-  const bool full = trim.holes.empty() && trim.gaps.empty() && inner.u0 < inner.u1 && inner.v0 < inner.v1 &&
-                    trim.classify(inner) == 1 && bounds.u0 >= box.u0 - 2 * pad && bounds.u1 <= box.u1 + 2 * pad &&
-                    bounds.v0 >= box.v0 - 2 * pad && bounds.v1 <= box.v1 + 2 * pad;
+  const bool full = inner.u0 < inner.u1 && inner.v0 < inner.v1 && trim.classify(inner) == 1;
   if (full) {
-    // Include both the extrapolated end strips and the inset of the inner rectangle.
-    visit(bounds, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
-    const double charge = 9 * pad * slope;
+    // Every point of the full rectangle can move to the proved inner box by at most 2*pad per axis.
+    const double charge = 6 * pad * slope;
     Check(charge < atlas.goal / 8);
     atlas.extra = I(std::ceil(charge));
+  } else {
+    for (auto p : trim.ring)
+      Check(p.x >= box.u0 + pad && p.x <= box.u1 - pad && p.y >= box.v0 + pad && p.y <= box.v1 - pad);
   }
-  visit(bounds, [&](const Net& n) { atlas.Tile(n, full); });
+  for (const auto& net : nets) atlas.Tile(net, full);
 }
 
 void Plane(Atlas& atlas, const FaceRecord& face, const Handle(Geom_Plane) & plane) {
   const Grid uv(2 * std::max({std::abs(face.umin), std::abs(face.umax), std::abs(face.vmin), std::abs(face.vmax)}));
   const double scale = atlas.grid.scale / uv.scale;
   Check(std::isnormal(scale) && scale < atlas.goal / 65536.);
-  auto& trim = atlas.boundaries.back();
-  trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (512 * scale)));
-  const auto quad = Outline(face, uv, trim);
-  const auto& ring = trim.ring;
+  atlas.trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (512 * scale)));
+  const auto quad = Outline(face, uv, atlas.trim);
+  const auto& ring = atlas.trim.ring;
   Net net;
   std::array<UV, 4> corners;
   if (quad) {
@@ -291,7 +233,7 @@ void Plane(Atlas& atlas, const FaceRecord& face, const Handle(Geom_Plane) & plan
       b.v0 = std::min(b.v0, p.y);
       b.v1 = std::max(b.v1, p.y);
     }
-    const auto pad = trim.band + 128;
+    const auto pad = atlas.trim.band + 128;
     b.u0 -= pad;
     b.v0 -= pad;
     b.u1 += pad;
