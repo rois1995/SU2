@@ -1,0 +1,55 @@
+Tue Dec 29 15:37:28 CET 2026
+node-a-ag1
+ 15:37:28 up 35 days,  3:53,  0 users,  load average: 61.65, 64.42, 68.79
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+Tue Dec 29 15:39:28 CET 2026
+ 15:39:28 up 35 days,  3:55,  0 users,  load average: 60.27, 62.98, 67.73
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+REBUILT rank=0 peak_KiB=1801092 sum_KiB=10466716 modeled=206158424720 cells=427298 wall=168292 elapsed=207.504
+RESTORED rank=3 peak_KiB=1942880 sum_KiB=11609560 modeled=206158425792 cells=467581 wall=168292 elapsed=245.23
+RESTORED rank=4 peak_KiB=1926916 sum_KiB=11609560 modeled=206158422664 cells=437491 wall=168292 elapsed=245.23
+RESTORED rank=1 peak_KiB=1936484 sum_KiB=11609560 modeled=206158420328 cells=460017 wall=168292 elapsed=245.23
+RESTORED rank=5 peak_KiB=1907604 sum_KiB=11609560 modeled=206158415348 cells=390721 wall=168292 elapsed=245.23
+RESTORED rank=2 peak_KiB=1948364 sum_KiB=11609560 modeled=206158419956 cells=468992 wall=168292 elapsed=245.23
+RESTORED rank=0 peak_KiB=1947312 sum_KiB=11609560 modeled=206158424720 cells=427298 wall=168292 elapsed=245.23
+NEW_WALL size=168292 patch=31 old_edge=0 forward_ratio=0.652449
+JOINT_STOP rank=0 peak_KiB=1947312 sum_KiB=11609560 modeled=206158424720 cells=427298 wall=168292 elapsed=246.443
+JOINT_STOP rank=1 peak_KiB=1936484 sum_KiB=11609560 modeled=206158420328 cells=460017 wall=168292 elapsed=246.443
+JOINT_STOP rank=5 peak_KiB=1907604 sum_KiB=11609560 modeled=206158415348 cells=390721 wall=168292 elapsed=246.443
+JOINT_STOP rank=2 peak_KiB=1948364 sum_KiB=11609560 modeled=206158419956 cells=468992 wall=168292 elapsed=246.443
+JOINT_STOP rank=3 peak_KiB=1942880 sum_KiB=11609560 modeled=206158425792 cells=467581 wall=168292 elapsed=246.443
+JOINT_STOP rank=4 peak_KiB=1926916 sum_KiB=11609560 modeled=206158422664 cells=437491 wall=168292 elapsed=246.443
+600 601 63 initial False proposal (0, 63) min length 4.513756380652903 positive 4 of 4
+5601 5602 98 initial True proposal (1, 113) min length 0.9979090354465484 positive 4 of 4
+5622 5623 97 initial False proposal (0, 97) min length 2.606058161144806 positive 2 of 2
+5646 5647 96 initial False proposal (0, 96) min length 3.8909518207887337 positive 2 of 2
+5755 5756 93 initial False proposal (0, 93) min length 0.45755583286247486 positive 2 of 2
+5779 5780 92 initial False proposal (0, 92) min length 1.2953317532567605 positive 2 of 2
+8233 9675 112 initial True proposal (1, 137) min length 0.12500071637757162 positive 8 of 8
+25533 42443 113 initial True proposal (1, 139) min length 0.06440502396550814 positive 8 of 8
+mixed seam parents 2560 split trees 224 depth 6.0
+Counter({'kept': 3443, ('kept', 'missing third'): 1208, 'bisected': 883, ('bisected', 'sample request'): 492, ('bisected', 'closer point in range'): 398, ('bisected', 'trim in range'): 398, ('kept', 'sample request'): 88, ('bisected', 'chord'): 84, ('kept', 'closer point in range'): 83, ('kept', 'trim in range'): 83, ('bisected', 'both miss'): 79, ('kept', 'chord'): 8, ('kept', 'both miss'): 3})
+closer by face and status Counter({(30, 'bisected'): 398, (30, 'kept'): 82, (24, 'kept'): 1})
+most cuts [((25734, 25735), 10), ((25735, 25736), 10), ((25736, 25737), 10), ((25737, 25738), 10), ((25738, 25739), 10)]
+child 25791 face 29 L, limit, move, surface, trim, sampled, ends 0.765741644 0.0035 5.09585416e-05 3.66209728e-11 5.09585416e-05 3.66209728e-11 4.73692173e-05 5.95421328e-05
+peak KiB 11609560
+inverse total 868784 witnesses 11 proxies 0 boundary 0
+Global interior observations 11
+Probe 1441.0 now 166470 before 1.078779167763425 after 0.004064425025757995
+Probe 46040.0 now 46039 before 1.5330050145047431 after 1.53300456991533
+Probe 153802.0 now 153801 before 1.506648238095826 after 1.5066481985660107
+Probe 162759.0 now 162758 before 1.1805645221702212 after 1.180564472380129
+Probe 163234.0 now 163233 before 1.4543029089849406 after 1.4543028626377015
+Probe 167458.0 now 85658 before 1.071330151236196 after 0.0012503304553956873
+Probe 168124.0 now 168128 before 1.5043321081121377 after 1.504332087521726
+Probe 168129.0 now 168128 before 1.4252240927920403 after 1.4252240763896495
+Probe 168282.0 now 168281 before 2.0560799361306983 after 2.0560795269595618
+Probe 168284.0 now 168283 before 1.9292519733598434 after 1.9292515716185974
+Probe 168285.0 now 168284 before 2.063230229647719 after 2.0632298090912196
+Probe 168289.0 now 168288 before 1.157870209637708 after 1.1578701979656796
+Probe 168290.0 now 168289 before 1.4564128481026168 after 1.4564128251571526
+Tue Dec 29 15:44:32 CET 2026

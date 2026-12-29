@@ -1,0 +1,60 @@
+Tue Dec 29 15:45:13 CET 2026
+node-a-ag1
+ 15:45:13 up 35 days,  4:01,  0 users,  load average: 60.52, 62.89, 66.34
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+run.cfg: OK
+generated.cpp: OK
+Tue Dec 29 15:45:53 CET 2026
+ 15:45:53 up 35 days,  4:02,  0 users,  load average: 60.16, 62.49, 66.06
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       618Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+Tue Dec 29 15:45:53 CET 2026
+ 15:45:53 up 35 days,  4:02,  0 users,  load average: 60.16, 62.49, 66.06
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       618Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+Growth RC=0
+LAYER_STORE rank=1 points=83482 indexed=440724 explicit=14550 outer=42182 last=2738212 owned_bytes=6518400
+LAYER_STORE rank=3 points=47254 indexed=246406 explicit=11305 outer=36210 last=2738189 owned_bytes=5064640
+LAYER_STORE rank=5 points=45454 indexed=236491 explicit=10905 outer=36799 last=2738203 owned_bytes=4885440
+LAYER_STORE rank=2 points=52034 indexed=281422 explicit=8964 outer=31163 last=2737546 owned_bytes=4015872
+LAYER_STORE rank=4 points=65452 indexed=349793 explicit=10929 outer=35626 last=2737983 owned_bytes=4896192
+LAYER_COST stage=saved rank=2 peak_kib=489608 sum_kib=2939124 elapsed=35.5069
+LAYER_COST stage=saved rank=1 peak_kib=490392 sum_kib=2939124 elapsed=35.5069
+LAYER_COST stage=saved rank=0 peak_kib=489020 sum_kib=2939124 elapsed=35.506885574999998
+LAYER_COST stage=saved rank=5 peak_kib=490364 sum_kib=2939124 elapsed=35.5069
+LAYER_COST stage=saved rank=3 peak_kib=489688 sum_kib=2939124 elapsed=35.5069
+LAYER_COST stage=saved rank=4 peak_kib=490052 sum_kib=2939124 elapsed=35.5069
+LAYER_COST stage=H8 rank=5 peak_kib=490364 sum_kib=2939124 elapsed=55.7376
+LAYER_COST stage=H8 rank=2 peak_kib=489608 sum_kib=2939124 elapsed=55.7376
+LAYER_COST stage=H8 rank=4 peak_kib=490052 sum_kib=2939124 elapsed=55.7376
+LAYER_COST stage=H8 rank=1 peak_kib=490392 sum_kib=2939124 elapsed=55.7376
+LAYER_COST stage=H8 rank=0 peak_kib=489020 sum_kib=2939124 elapsed=55.737566665000003
+LAYER_COST stage=H8 rank=3 peak_kib=489688 sum_kib=2939124 elapsed=55.7376
+RSS KiB 2939124
+Tue Dec 29 15:46:51 CET 2026
+ 15:46:51 up 35 days,  4:03,  0 users,  load average: 63.16, 62.93, 65.98
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       122Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+motions attempted, fully resolved, linearizations 39 23 283
+tet failures before, after, inverted, low ratio, no wall, columns stopped 1347 46 2 44 21 817
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224656 6218 5528 7190 55418 56205 extrema (value,id) (0.0033113970697320467, 638363) (7.52636681287875e-05, 638363) (22.243994587134825, 534702)
+oriented skin outer.bin 20902
+after.bin cells q J shape long any 266516 2065 1902 2200 9342 9675 extrema (value,id) (0.002989655583944358, 2795500) (7.380000176160955e-05, 2816026) (11.334548849629305, 2795326)
+oriented skin after.bin 20902
+layer delta shorter/same/taller 381 8784 1405 steps 3515
+pred_fixed [17.61819827 32.78748414 41.69228515 41.69228515 41.69228515] 417262
+pred_sampled [12.02596261 23.08736296 35.57364746 37.40098247 38.80287122] 349646
+pred_actual [12.02596261 23.08736296 35.57364746 37.40098247 38.80287122] 349646
+layers [12. 22. 36. 38. 39.] 348816
+	Command being timed: "timeout -k 15 480 python3 -Bu compare.py check"
+	User time (seconds): 3.95
+Tue Dec 29 15:47:08 CET 2026
