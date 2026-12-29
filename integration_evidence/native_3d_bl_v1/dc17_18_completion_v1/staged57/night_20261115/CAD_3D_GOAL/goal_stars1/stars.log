@@ -1,0 +1,45 @@
+../goal_early2/early.bin vertices 226518 cells 1242695 wall 91346 owners [221400, 206264, 202756, 200592, 200941, 210742] surface_state 10257680 sha256 668c6906cda405833e10a2362513ae48be3c578afad066b3786a2dc473f993cf
+../goal_early2/early.bin minimum_volume 5.158212363608972e-05 exact_rechecks 0
+Severe outcomes Counter({(16, ()): 403, ((1, 1), (1, 1)): 22, (4, ()): 3, ((1,), (1,)): 1, ((10,), (3,)): 1})
+marker 0 initial 405 removed 383 remaining 22 max_left 52.54406584004366 moved_vs_witness 242 max_delta 0.00019413257245628937
+marker 1 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 2 initial 2 removed 2 remaining 0 max_left 0.0 moved_vs_witness 1 max_delta 3.0743215438837284e-07
+marker 3 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 4 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 5 initial 23 removed 21 remaining 2 max_left 26.27846077136192 moved_vs_witness 13 max_delta 1.351085230217239e-06
+Level 16 outcomes Counter({0: 1133, 3: 195, 14: 128, 1: 83, 10: 10, 8: 1, 5: 1, 13: 1})
+  marker 0 scored 383 overestimate 0 max_ratio_gap 4.618527782440651e-14
+  marker 2 scored 2 overestimate 0 max_ratio_gap 0.0
+  marker 5 scored 18 overestimate 5 max_ratio_gap 30.41685101117106
+Level 4 outcomes Counter({0: 5913, 3: 243, 1: 232, 14: 148, 10: 15, 5: 1})
+  marker 5 scored 3 overestimate 2 max_ratio_gap 16.518191235990244
+ring original 3 trial 6 nonpositive 0 min_volume6 0.13473603849195673
+ring after_8241 3 trial 6 nonpositive 0 min_volume6 0.0019783134613042593
+ring published 3 trial 6 nonpositive 0 min_volume6 0.020077022568448472
+policy (8236, 25529) markers [5. 5.] supports_of_worst_samples [32. 32.] action (16, ())
+policy (8237, 25528) markers [5. 5.] supports_of_worst_samples [32. 32.] action (4, ())
+policy (8240, 25525) markers [5. 5.] supports_of_worst_samples [32. 32.] action ((10,), (3,))
+policy (8238, 25527) markers [5. 5.] supports_of_worst_samples [32. 32.] action (16, ())
+	Command being timed: "nice -n19 timeout 120 python3 -Bu early_check.py .. goal_early2"
+	User time (seconds): 8.20
+	System time (seconds): 0.38
+	Percent of CPU this job got: 90%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:09.44
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 395032
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 5206
+	Minor (reclaiming a frame) page faults: 75763
+	Voluntary context switches: 7252
+	Involuntary context switches: 5276
+	Swaps: 0
+	File system inputs: 1260662
+	File system outputs: 3
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

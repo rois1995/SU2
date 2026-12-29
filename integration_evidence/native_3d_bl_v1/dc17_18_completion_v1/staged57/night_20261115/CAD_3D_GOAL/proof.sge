@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_cover
+#$ -q aero-ags.q
+#$ -l h_rt=01:35:00
+#$ -l h_vmem=5G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e proof && test ! -e run.log || exit 3
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH" LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+(cd ../goal_chord1; nice -n19 sha256sum --quiet -c inputs.sha256 -c results.sha256)
+(cd ../prebl1; nice -n19 sha256sum --quiet -c <(grep '  prebl.csv$' outputs.sha256))
+cp ../goal_chord1/CNativeCADCoverage3D.inc core.inc
+patch --fuzz=0 -p1 -i proof.patch
+nice -n19 sha256sum proof.cpp core.inc proof.patch proof.sge ../goal_chord1/{inputs,results}.sha256 ../prebl1/prebl.csv >inputs.sha256
+rc=0
+nice -n19 timeout 120 g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic proof.cpp -o proof >build.log 2>&1 || rc=$?
+if ((rc)); then
+  tail -18 build.log
+  sha256sum inputs.sha256 build.log >results.sha256
+  exit "$rc"
+fi
+sha256sum proof >program.sha256
+date; uptime; free -h
+/usr/bin/time -v nice -n19 timeout -k 10 5400 ./proof ../prebl1/prebl.csv ../goal_chord1 >run.log 2>&1 || rc=$?
+echo "Offline RC=$rc"
+tail -24 run.log
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 build.log run.log program.sha256 *.csv >results.sha256
+date
+exit "$rc"

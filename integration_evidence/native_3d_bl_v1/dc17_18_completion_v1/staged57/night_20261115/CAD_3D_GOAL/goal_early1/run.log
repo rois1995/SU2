@@ -1,0 +1,30 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+REFIT 8236 25529 67893 68538
+REFIT 8236 25530 67893 69209
+REFIT 8237 25528 67894 69889
+REFIT 8237 25529 68538 69889
+REFIT 8238 25528 66518 67894
+REFIT 8239 25527 68539 68540
+REFIT 8240 25525 67181 67898
+REFIT 8240 25526 67895 67898
+REFIT 8241 25525 67181 69891
+PROMOTED rank=0 changed=12 elapsed=147.674
+PROMOTED rank=4 changed=12 elapsed=147.686
+PROMOTED rank=1 changed=12 elapsed=147.714
+PROMOTED rank=3 changed=12 elapsed=147.725
+PROMOTED rank=2 changed=12 elapsed=147.758
+PROMOTED rank=5 changed=12 elapsed=147.758
+Replay exception Boundary mobility policy differs from immutable geometry/configuration.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 2 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+Replay exception Boundary mobility policy differs from immutable geometry/configuration.
+Replay exception Boundary mobility policy differs from immutable geometry/configuration.
+Replay exception Boundary mobility policy differs from immutable geometry/configuration.
+[node-a-ag1:1613723] 2 more processes have sent help message help-mpi-api.txt / mpi-abort
+[node-a-ag1:1613723] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages

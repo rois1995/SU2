@@ -168,8 +168,54 @@ int main(int argc,char** argv) {
                             state.marker_names,maximum);
     active_marker_tolerance=&table;
     bl::BLFreeBase base;
-    if (!bl::ReadBLFreeBase(world,"../prebl1/input.bin",ref,ceiling,base,reason)) throw std::runtime_error(reason);
+    state.original=state.original->WithParameterState(
+        state.original->Parameters()->WithCADAttachment(ref->Parameters()->CADAttachment()));
+    if (!bl::ReadBLFreeBase(world,"../prebl1/input.bin",state.original,ceiling,base,reason)) throw std::runtime_error(reason);
     if (!bl::WriteBLFreeBase(world,"control.bin",base,reason)) throw std::runtime_error(reason);
+    {
+      // The persisted policy includes the old control net. Rebuild as on the first import.
+      const auto* old=base.reference->Parameters();
+      const auto* next=ref->Parameters();
+      const auto& policy=old->Mobility();
+      if (!old->EntityGeometry() || policy.angle!=60 || !policy.identity ||
+          old->Records().size()!=next->Records().size() || old->Surface().size()!=next->Surface().size())
+        throw std::runtime_error("Initial mobility state");
+      for (const auto& pair:old->Records()) {
+        const auto& pt=pair.second.point;
+        const auto& replacement=next->Records().at(pair.first).point;
+        const auto a=pt.node.p,b=replacement.node.p;
+        if (a.x!=b.x || a.y!=b.y || a.z!=b.z || pt.binding.dimension || replacement.binding.dimension ||
+            pt.binding.feature!=replacement.binding.feature) throw std::runtime_error("Initial binding");
+      }
+      for (const auto& pair:old->Surface())
+        if (next->Surface().at(pair.first).facet!=pair.second.facet) throw std::runtime_error("Initial facet");
+      SU2NativeGeometry::AtlasBudget setup;
+      const auto baseline=ref->ResidentBytes()+base.reference->ResidentBytes()+OwnedStorageBytes(base.working);
+      setup.maximum_bytes=ceiling;
+      setup.caller_bytes=baseline;
+      setup.maximum_integer_bits=(ceiling-baseline)*8;
+      setup.maximum_work=(ref->Facets().size()+next->Surface().size())*SU2NativeGeometry::MappedFacetReference::ClearanceWork;
+      const PreparationRanks ranks{world.comm,world.rank,world.size};
+      const auto live=baseline+next->Geometry().ResidentBytes()+next->ResidentBytes();
+      auto edges=SharedMobilityEdges(next->Geometry(),policy.angle,setup,live,ceiling,ranks);
+      auto mobility=next->WithMobilityPolicy(policy.angle,policy.roles,setup,ceiling,baseline,std::move(edges));
+      auto ready=mobility->WithEntityGeometry(old->GeometryTolerance(),setup,ceiling,baseline+mobility->ResidentBytes());
+      const auto& after=ready->Mobility();
+      if (policy.bodies!=after.bodies) throw std::runtime_error("Physical body change");
+      if (!world.rank) {
+        std::cout << "POLICY old=" << policy.identity << " new=" << after.identity
+                  << " protected=" << policy.features.size() << "/" << after.features.size()
+                  << " corners=" << policy.corners.size() << "/" << after.corners.size()
+                  << " same_sheets=" << (policy.sheets==after.sheets) << std::endl;
+        for (const auto& e:policy.features) if (!after.features.count(e.first))
+          std::cout << "LOST " << e.first[0] << " " << e.first[1] << std::endl;
+        for (const auto& e:after.features) if (!policy.features.count(e.first))
+          std::cout << "ADDED " << e.first[0] << " " << e.first[1] << std::endl;
+      }
+      ref=ref->WithParameterState(std::move(ready));
+      state.original=base.reference=ref;
+    }
+    WriteReference("initial.native_ref",state,ceiling,OwnedStorageBytes(base.working));
     SU2NativeGeometry::AtlasBudget budget;
     budget.maximum_bytes=modeled;
     budget.caller_bytes=OwnedStorageBytes(base.working);

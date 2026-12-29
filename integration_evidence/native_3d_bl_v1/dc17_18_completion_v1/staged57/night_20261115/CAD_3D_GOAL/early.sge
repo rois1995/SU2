@@ -42,7 +42,7 @@ echo "Replay RC=$rc"
 tail -14 run.log
 nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256 -c ../goal_matched1/objects.sha256
 shopt -s nullglob
-nice -n19 sha256sum inputs.sha256 build.log run.log program.sha256 *.bin *.kib *.csv >results.sha256
+nice -n19 sha256sum inputs.sha256 build.log run.log program.sha256 *.bin *.native_ref *.kib *.csv >results.sha256
 date
 if ((rc)); then exit "$rc"; fi
 awk '{s+=$1} END{print "peak KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
