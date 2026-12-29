@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689973](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) took 119 s on 689941, including 101.74 s for 481 and 3.73, 4.10, 4.71 s for the shared native checks on one, two and four ranks. MPI launcher maxima alone do not measure summed peaks.
+
 [689971 and 689972](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/condition/README.md) took 131 and 177 s on the scheduler. Candidate build 51.55 s, reader 5.99 s. Cell replay including the paired row experiment and independent check took 15.54 s and 586,536 KiB on M6, 142.97 s and 3,462,772 KiB on HLPW5. Serial readers, no CFD or new geometry. Both jobs have nonzero statuses as documented.
 
 [689955](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/shape_fit/README.md), same executable on M6 and HLPW5. Six-rank reload through comparison 27.305 and 460.808 s, sums of process peaks 2,943,836 and 9,788,348 KiB. Of these times 26.383 and 451.861 s are spent through base load. HLPW5 uses the full per-rank restart association versus sharded association during the 162.274 s load of 689938. Separate Python checks 1.12 and 9.28 s. Scheduler 531 s. No growth or new certificate.

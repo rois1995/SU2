@@ -27,3 +27,9 @@ I [primi scarti di GQ](../../HLPW5_CAD8/checkpayload/prefix-check.log) e di [G3 
 | [MPI 4](../goal_regate1/g1-mpi4.json) | 228 | 0 | 10, 9, 9, 9 | 10505, 8838, 8041, 8144 → 10467, 8910, 8125, 8084 | 9,916 |
 
 I tempi non includono il confronto delle firme e la lettura XML. I codici dei processi di prova sono 24, 9 e 9. G1 confronta ogni esito e asserzione fallita. Il totale dei successi è informativo. Questi risultati precedono le modifiche in prova su curvatura, qualità e ricostruzione delle pile.
+
+## 689973, G4 e controlli obbligatori su codice condiviso
+
+[Esecuzione](../goal_regate1/shared.sge) sullo stesso pacchetto congelato di 689941 e 689954, [ricevuta](../goal_regate1/shared-account.log) di 119 s con codice 0. [481](../goal_regate1/merit481/run.log) supera 56 casi e 5.947 asserzioni in 101,74 s, picco seriale 223.992 KiB. [Impronta della scansione](../goal_regate1/cad3d_G4.o689973) esattamente quella prescritta, 53f4ad80…9ae2bdc.
+
+Controlli nativi con e senza BL sulle due dimensioni, 39 casi per processo. [1](../goal_regate1/shared-2d1.log), [2](../goal_regate1/shared-2d2.log) e [4](../goal_regate1/shared-2d4.log) processi, rispettivamente 3,73, 4,10 e 4,71 s su 600. Tutte le asserzioni passano su ogni processo. Il timer esterno MPI riporta un massimo, non la somma dei picchi. Nessuna attestazione sul limite di memoria del workflow da questa misura. Log interi in checkpoints/goal_regate1/2d{1,2,4} e [firme](../goal_regate1/shared-capture.sha256). Ripristinare queste tre cartelle accanto a merit481 per il controllo delle firme. Le esecuzioni precedono ef4e3f61ad.
