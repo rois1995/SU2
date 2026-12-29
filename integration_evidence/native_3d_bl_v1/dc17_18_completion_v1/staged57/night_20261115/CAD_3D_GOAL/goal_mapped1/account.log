@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag2.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      m6_mapped           
+jobnumber    689979              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Tue Dec 29 21:08:28 2026
+start_time   Tue Dec 29 21:11:07 2026
+end_time     Tue Dec 29 21:56:07 2026
+granted_pe   mpi                 
+slots        6                   
+failed       37  : qmaster enforced h_rt, h_cpu, or h_vmem limit
+exit_status  137                  (Killed)
+ru_wallclock 2700s
+ru_utime     0.198s
+ru_stime     0.427s
+ru_maxrss    10.691KB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    21550               
+ru_majflt    6                   
+ru_nswap     0                   
+ru_inblock   177882              
+ru_oublock   176                 
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     1689                
+ru_nivcsw    59                  
+cpu          16051.130s
+mem          22.582TBs
+io           966.570MB
+iow          0.000s
+maxvmem      15.631GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=8G,h_rt=2700,h_vmem=6G,hostname=node-a-ag2.local -pe mpi 6

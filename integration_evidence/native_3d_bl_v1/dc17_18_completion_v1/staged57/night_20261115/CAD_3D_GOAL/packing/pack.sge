@@ -1,0 +1,45 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_pack
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=17G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e plan && test ! -e m6 && test ! -e hlp || exit 2
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build3)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 /usr/bin/time -v timeout -k 10 150 python3 -Bu build.py >build.log 2>&1 || { tail -32 build.log;exit 1; }
+sha256sum plan plan.cpp >program.sha256
+status=0
+for label in example m6 hlp;do
+  mkdir "$label"
+  cd "$label"
+  date;uptime;free -h
+  rc=0
+  nice -n19 /usr/bin/time -v timeout -k 10 1000 python3 -Bu ../work.py "$label" >check.log 2>&1 || rc=$?
+  grep -E '^initial |^rotated |^packed |^removed |Elapsed|resident set size' check.log |cut -c1-166 || true
+  if [[ "$rc" != 0 ]];then
+    head -24 check.log
+    status=1
+    if [[ "$label" == example ]];then exit 2;fi
+  fi
+  shopt -s nullglob
+  nice -n19 sha256sum *.csv *.dat check.log >results.sha256
+  cd ..
+done
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256 -c program.sha256
+sha256sum */results.sha256 program.sha256 bases.sha256 pin.sha256 build.log >outputs.sha256
+date
+exit "$status"

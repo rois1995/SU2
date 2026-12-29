@@ -1,0 +1,119 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_build
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=01:00:00
+#$ -j y
+#$ -l h_vmem=6G
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+ulimit -v $((19073*1024))
+work=$PWD
+date; hostname; uptime; free -h
+if env |grep -q '^SU2_NATIVE_';then exit 2;fi
+sha256sum --quiet -c inputs.sha256
+if [[ ${1:-} == build ]];then
+test "$(hostname -s)" = nodevg-a-1
+test ! -e build && test ! -e src && test ! -e cadcheck || exit 2
+(cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$work"/../trim1/pins.sha256)
+(cd "$STUDY/src"; sha256sum --quiet -c "$work/base.sha256";test ! -e Common/src/adaptation/native_local/CNativeLocalCore3DCADWitness.inc)
+(cd changes;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 cp -a "$STUDY"/{src,build} .
+test ! -L build && test ! -L src && test ! -L src/Common && test ! -L src/UnitTests
+cd build
+getconf GNU_LIBC_VERSION
+grep -m1 'model name' /proc/cpuinfo
+g++ --version
+g++ -Q -O2 -march=native -mtune=native --help=target > "$work/isa.log"
+test "$(readlink -f /usr/lib64/libdl.so.2)" = /usr/lib64/libdl-2.17.so
+cp build.ninja candidate.ninja
+sha256sum build.ninja candidate.ninja /usr/lib64/libdl-2.17.so ../src/ninja > "$work/links.sha256"
+solver=SU2_CFD/src/libSU2core.a.p/solvers_CEulerSolver.cpp.o
+(cd "$STUDY/build";sha256sum "$solver" SU2_CFD/src/libSU2core.a.p/drivers_CSinglezoneDriver.cpp.o) >"$work/parent.sha256"
+sha256sum --quiet -c "$work/parent.sha256"
+nice -n19 ../src/ninja -n -d explain -j3 SU2_CFD/src/SU2_CFD > "$work/parent.log" 2>&1
+if grep -iq regenerat "$work/parent.log";then exit 4;fi
+(cd ..;cp -R changes/. src/)
+(cd ../src;sha256sum --quiet -c ../candidate.sha256)
+objects=(UnitTests/test_driver.p/test_driver.cpp.o)
+for suite in CADPatch3D LocalCore3DShift GeometryBackend3D LocalBL3D LocalCore3DSurface LocalCore3DOperators; do
+  objects+=("UnitTests/test_driver.p/Common_adaptation_CNative${suite}_tests.cpp.o")
+done
+nice -n19 ../src/ninja -n -j3 SU2_CFD/src/SU2_CFD "${objects[@]}" Common/src/libSU2AccurateSum.a > "$work/rebuild.log"
+if grep -iq regenerat "$work/rebuild.log"; then exit 4; fi
+/usr/bin/time -v nice -n 19 ../src/ninja -j3 SU2_CFD/src/SU2_CFD "${objects[@]}" Common/src/libSU2AccurateSum.a > "$work"/build.log 2>&1 || { tail -32 "$work"/build.log; exit 1; }
+nice -n 19 python3 - "$work"/cadcheck "${objects[@]}" <<'PY'
+import shlex,subprocess,sys
+cmd=shlex.split(subprocess.check_output(["../src/ninja","-t","commands","UnitTests/test_driver"],universal_newlines=True).splitlines()[-1])
+assert all(obj in cmd for obj in sys.argv[2:])
+subprocess.run([cmd[0],"-o",sys.argv[1]]+sys.argv[2:]+cmd[cmd.index('-Wl,--as-needed'):],check=True)
+PY
+(cd ../src; sha256sum --quiet -c "$work/candidate.sha256")
+sha256sum --quiet -c "$work/links.sha256" -c "$work/parent.sha256"
+cd "$work"
+fi
+export SU2_NATIVE_CAD_TEST_IGES="$(realpath ../../AileM6_with_thick_TE.igs)"
+export SU2_NATIVE_CAD_TEST_WALL_PAIR="$(realpath ../control2/m6free)"
+export SU2_NATIVE_CAD3B_TEST_STEP="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../control2; nice -n19 sha256sum --quiet -c ../../m6bounds/recovered.sha256)
+if [[ ${1:-} == build ]];then
+sha256sum build/SU2_CFD/src/SU2_CFD cadcheck "$SU2_NATIVE_CAD_TEST_IGES" "$SU2_NATIVE_CAD3B_TEST_STEP" build/Common/src/libSU2Common.a integrated.sge links.sha256 candidate.sha256 base.sha256 revision.txt inputs.sha256 >runtime.sha256
+sha256sum --quiet -c inputs.sha256 -c runtime.sha256
+exit 0
+fi
+test "${NSLOTS:-0}" -eq 4
+sha256sum --quiet -c runtime.sha256
+(cd src;sha256sum --quiet -c ../candidate.sha256)
+(cd build;sha256sum --quiet -c ../parent.sha256)
+mkdir tests
+cd tests
+test_group() {
+  local n=$1 filter=$2 log=$3
+  uptime; free -h
+  echo "BEGIN $log"
+  export RANK_LOG="$PWD/$log"
+  /usr/bin/time -v nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" -x RANK_LOG bash -c 'exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@"' check "$filter" --reporter compact --use-colour no > "$log" 2>&1 || { head -14 "$log"; return 1; }
+  awk -v n="$n" '{s+=$1} END{print "RSS KiB",s; if (NR!=n || s<=0 || s>19073*1024)exit 1}' "$log".*.kib
+  grep -Ei 'passed|all tests|failed' "$log" |tail -6
+}
+export SU2_NATIVE_CAD_TEST_MIXED="$SU2_NATIVE_CAD3B_TEST_STEP"
+test_group 1 "[NativeLocalQualityBorder],[NativeLocalSurf1],[ObliqueMetric]" planes.log
+test_group 1 '[CADMixedSeam],[NativeLocalSupport]' mixed.log
+test_group 1 '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' serial.log
+test_group 1 '[CADTrimOrientation]' orientation.log
+test_group 1 '[CADTrimCoverage],[CADCellLimit]' trim.log
+unset SU2_NATIVE_CAD_TEST_REVERSE
+test_group 1 '[CAD9Coverage]' serial-pair.log
+export SU2_NATIVE_CAD_TEST_REVERSE=1
+test_group 2 '[CAD9Coverage]' reverse-pair.log
+unset SU2_NATIVE_CAD_TEST_REVERSE
+test_group 1 'BL first height*' height.log
+test_group 1 'BL-6 Option 1*' bl-1.log
+for n in 2 4; do
+  test_group "$n" 'BL-6 Option 1*' "bl-$n.log"
+  test_group "$n" '[CAD9OwnerMPI]' "mpi-$n.log"
+  test_group "$n" '[NativeLocalFocusShift]' "focus-$n.log"
+done
+test_group 1 '[CADChainSplit]' chain.log
+test_group 2 '[CAD8C_MPI]' chain-mpi.log
+test_group 1 '[NativeGeometryBackend3D],[CAD7C],[CAD8C]~[CADChainSplit],[CAD8B],[CAD7E]' backend.log
+sha256sum *.log *.kib >checks.sha256
+test "$(grep -c '^Passed' mixed.log)" -ge 1
+cd ..
+sha256sum --quiet -c runtime.sha256
+(cd src;sha256sum --quiet -c ../candidate.sha256)
+sha256sum build.log rebuild.log runtime.sha256 tests/checks.sha256 >checks.sha256
+date

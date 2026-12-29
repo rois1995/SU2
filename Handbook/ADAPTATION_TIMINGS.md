@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689989](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build4/suite.csv) repeated the 18 groups on ag1 in 329 s. Backend tests took 150.69 s. Largest sum of process peaks in one group 767,980 KiB. Separately, the 49 Ninja steps on nodevg-a-1 took 206.56 s, excluding the build tree copy and focused test link. The maximum RSS of a compiler child was 1,786,712 KiB. Cumulative peak for the three build workers unavailable.
+
+[689979](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_mapped1/stages.log) on ag2 stopped at the 2,700 s SGE wall limit after 20, 500 and 362 CFD iterations. Native maxima 197.154 and 350.200 s. Minimum coverage 99.753 and 99.770%. Sums of native rank peaks 7,105.42 and 11,835.66 MiB. Mesh replacement 50.210 and 117.979 s including transfer 36.557 and 94.725 s. The last observed sum of peak RSS through mesh output was 15,983.67 MiB. Final rank peaks unavailable. The scheduler records virtual memory separately. No end-to-end pass.
+
 [689978](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) linked the incremental update in 62.17 s. Total job time with source copy and 18 test groups was 543 s. Backend tests took 163.38 s. The largest sum of process peaks in one group was 764,880 KiB.
 
 [689974 and 689976](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) used 689941. G3 took 551.23 s and saved_current took 89.43 s. The six-rank prefix took 446.13 s with 9,808,551,936 bytes summed over the sampled peaks. FP2-P3 first collapse used 76,652,506 units of work. G2 passes. GQ, G3 identity and saved_current fail.
