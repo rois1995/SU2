@@ -21,6 +21,35 @@ int main(int argc, char** argv) {
     }
     if (!supports.eof() || active.size() != 27) throw std::runtime_error("Missing active face");
     const int rank = SU2_MPI::GetRank();
+    if (!rank) {
+      std::ifstream links("links.txt");
+      std::ofstream out("links.csv");
+      out.exceptions(std::ios::badbit | std::ios::failbit);
+      out << std::setprecision(17) << "case,a,b,marker,original,reported,reason,replayed,nearest_face,nearest_ratio\n";
+      std::string name, marker, reason;
+      unsigned long long a, b;
+      double reported;
+      SU2Native3D::Point q;
+      int count;
+      while (links >> name) {
+        if (!(links >> a >> b >> marker >> id >> reported >> reason >> tol >> q.x >> q.y >> q.z >> count) ||
+            !(tol > 0) || count < 1 || count > 27 || !active.count(id)) throw std::runtime_error("Link input");
+        double d = std::numeric_limits<double>::infinity(), original = d;
+        int best = -1;
+        for (int i = 0; i < count; ++i) {
+          int face;
+          if (!(links >> face) || !active.count(face)) throw std::runtime_error("Link support");
+          const auto hit = model->ProjectOnSpecificFace(q, face, false, false);
+          if (!hit.valid || !hit.in_trim) continue;
+          if (face == id) original = hit.distance;
+          if (hit.distance < d) { d = hit.distance; best = face; }
+        }
+        out << name << ',' << a << ',' << b << ',' << marker << ',' << id << ',' << reported << ',' << reason
+            << ',' << original / tol << ',' << best << ',' << d / tol << '\n';
+      }
+      if (!links.eof()) throw std::runtime_error("Link read failure");
+      out.close();
+    }
     for (const std::string level : {"16", "4"}) {
       std::vector<std::array<SU2Native3D::Point,3>> tris;
       std::vector<double> tolerances;

@@ -31,11 +31,11 @@ done
 (cd ../goal_chord1; nice -n19 sha256sum --quiet -c results.sha256)
 (cd ../trim1; nice -n19 sha256sum --quiet -c runtime.sha256)
 (cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+(cd ../goal_build1; nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
 cp stages.inc trace.inc
-nice -n19 sha256sum *.sge *.inc *.py G/*.py HLPW5_CAD8/*.py "$step" ../{goal_pair2,goal_direct1,goal_trace1,goal_chord1}/results.sha256 ../trim1/{pins,runtime}.sha256 >inputs.sha256
+nice -n19 sha256sum *.sge *.inc *.py frames.cpp G/*.py HLPW5_CAD8/*.py "$step" ../{goal_pair2,goal_direct1,goal_trace1,goal_chord1}/results.sha256 ../{goal_pair2,goal_direct1}/ranks.sha256 ../trim1/{pins,runtime}.sha256 ../goal_build1/{runtime,candidate,checks}.sha256 >inputs.sha256
 nice -n19 python3 -Bu stages.py prepare >prepare.log 2>&1
 nice -n19 python3 -Bu chord_owners.py >ownership.log 2>&1
-nice -n19 /usr/bin/time -v python3 -Bu storage.py ../goal_pair2 ../goal_direct1 >storage.log 2>&1
 nice -n19 timeout -k 10 260 python3 -Bu build_trace.py >build.log 2>&1
 sha256sum trace >program.sha256
 rc=0
@@ -43,6 +43,14 @@ nice -n19 timeout -k 15 1200 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x 
 echo "Projection RC=$rc"
 if test "$rc" = 0; then
   nice -n19 python3 -Bu stages.py report >report.log 2>&1 || rc=$?
+fi
+if STUDY="$(realpath ../goal_build1)" nice -n19 timeout 180 python3 -Bu frames.py >compile_frames.log 2>&1; then
+  sha256sum early authority.cpp >frames.sha256
+  nice -n19 timeout -k 15 540 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./early >frames.log 2>&1 || rc=$?
+  nice -n19 sha256sum --quiet -c frames.sha256
+  nice -n19 /usr/bin/time -v python3 -Bu storage.py ../goal_pair2 ../goal_direct1 >storage.log 2>&1 || rc=$?
+else
+  rc=5
 fi
 for case in goal_pair2 goal_direct1; do
   mkdir "$case"
@@ -55,6 +63,6 @@ for case in goal_pair2 goal_direct1; do
 done
 nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
 shopt -s nullglob
-nice -n19 sha256sum inputs.sha256 program.sha256 *.log *.txt *.csv goal_*/*.log goal_*/*.csv >results.sha256
+nice -n19 sha256sum inputs.sha256 program.sha256 frames.sha25? *.log *.txt *.csv goal_*/*.log goal_*/*.csv >results.sha256
 date
 exit "$rc"

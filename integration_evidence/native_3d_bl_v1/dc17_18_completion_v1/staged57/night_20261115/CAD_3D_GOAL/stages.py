@@ -70,6 +70,28 @@ def prepare():
         assert set(cf)==set(support)
         data=np.column_stack([cf,tol[m],xyz.reshape(len(ids),9)])
         np.savetxt(f"stage-{level}.txt",data,fmt="%.17g")
+    # A rejected diagonal can outlive its assigned support. Only test edges still in the saved wall.
+    pattern=re.compile(r"^NATIVE3D_CAD_LINK rank=\d+ edge=(\d+),(\d+) support=(\d+) opposite=\d+,\d+ ratio=([\d.e+-]+) status=(\w+)",re.M)
+    with open("links.txt","x") as f:
+        for case in (staged,Path("../goal_direct1")):
+            requests=set()
+            for rank in range(6):
+                requests.update(pattern.findall((case/f"ranks/1/rank.{rank}/stdout").read_text()))
+            ids,xyz,marker=table(case/"prebl.csv")
+            edges={(int(a),int(b)) for a,b,*_ in requests}
+            found=set()
+            for i,j in [(0,1),(1,2),(2,0)]:
+                for k,edge in enumerate(zip(np.minimum(ids[:,i],ids[:,j]),np.maximum(ids[:,i],ids[:,j]))):
+                    if edge not in edges: continue
+                    found.add(edge)
+                    s=marker[k]
+                    faces=np.unique(cf[m==s])
+                    for a,b,support_id,ratio,reason in sorted(requests):
+                        if edge!=(int(a),int(b)) or int(support_id) not in faces: continue
+                        q=.5*(xyz[k,i]+xyz[k,j])
+                        print(case.name,a,b,markers[s],support_id,ratio,reason,tol[s],*q,len(faces),*faces,file=f)
+                    edges.remove(edge)
+            print(case.name,"sampled diagonal edges",len(edges)+len(found),"retained",len(found))
 
 
 def surface(ids,xyz,m):
@@ -143,6 +165,16 @@ if sys.argv[1:]==["prepare"]:
     prepare()
 else:
     assert sys.argv[1:]==["report"]
+    with open("links.csv") as f:
+        counts=Counter()
+        for row in csv.DictReader(f):
+            reported,original,nearest=map(float,(row["reported"],row["replayed"],row["nearest_ratio"]))
+            assert nearest<=original
+            same=np.isfinite(original) and abs(reported-original)<=1e-12*reported
+            if same and nearest<=1: assert row["nearest_face"]!=row["original"]
+            status="different or missing" if not same else ("within on another face" if nearest<=1 else "remains above")
+            counts[row["case"],status]+=1
+        print("Saved links",sorted(counts.items()))
     with open("error.csv","x") as f:
         writer=csv.writer(f,lineterminator="\n")
         writer.writerow("level marker triangles internal_over90 internal_max_deg fail16 fail4 fail1 area_in2 ratio50_bad ratio95_bad ratio_max max_exceeding_in vertex chord".split())
