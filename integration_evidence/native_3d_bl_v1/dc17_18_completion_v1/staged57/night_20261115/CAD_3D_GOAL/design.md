@@ -128,3 +128,20 @@ La prova indipendente dei domini STEP serve a scegliere la struttura per il cert
 [Variante privata](trim.patch) su copie dei due file con le [firme di step3](../HLPW5_CAD8/cad9/step3/input.sha256). La classificazione con numero di avvolgimento esclude catene di segmenti intere con il loro rettangolo. Le chiusure che superano la fascia mantengono incerto tutto il rettangolo tra gli estremi, anche quando il segmento rettilineo sarebbe esterno. I tratti di spline passano in sequenza. Per i bordi sul limite naturale del supporto il tratto estremo deve coprire anche la banda eccedente. Ammesso soltanto il polinomio estremo con pesi polari compresi tra −1/4 e 5/4, un fattore massimo 1,5 per passo sulle somme dei valori assoluti. Da verificare contro le valutazioni di OCCT. Una rappresentazione non sostenuta, oppure un disaccordo fuori dalla banda, esclude il supporto.
 
 [Prova](support.py) e [lanciatore](support.sge). Il [lettore STEP](support.inc) salva reti intere, intervalli, contorno e lacune. Confrontare anche il costo di una rappresentazione esplicita col limite di 1.048.576 triangoli. Contare le tessere con errore di approssimazione entro un quinto della tolleranza del proprio supporto, distinguendo interno e bordo. Nessuna chiamata alla CFD e nessuna modifica al campionamento, al controllo geometrico del solver o agli ingressi. I numeri di questa prova si riferiscono alla costruibilità della rappresentazione, senza verifica delle distanze con la mesh.
+
+### 689576, superati i 13 gruppi mirati
+
+[Contabilità](goal_build1/account2.log), [firme](goal_build1/runtime.sha256), [log SGE](goal_build1/cad3d_build.o689576), [riepilogo per rank](goal_build1/checked.log). Eseguiti su node-a-ag2 il 29 dicembre con lo STEP effettivo, i sorgenti di 751510fc30 e un nuovo eseguibile di prova. Il primo manifesto della prova fallita e le [firme dei risultati](goal_build1/checks.sha256) sono controllati prima dell'uso. Riprodurre il controllo dei 26 esiti di processo con [check_build.py](check_build.py) passando goal_build1.
+
+| Selezione | Rank | Esito |
+|---|---:|---|
+| CAD-5, CAD-6, CAD-7D, CAD-9, incluso il nuovo cilindro | 1 | 16 casi, 1.051 asserzioni |
+| CADTrimOrientation, CADChainSplit | 1 | 62 e 101 asserzioni |
+| Altezza e campioni | 1 | 12 asserzioni |
+| BL-6 con seconda estrusione | 1, 2, 4 | 70 sul primo rank, 66 sugli altri |
+| CAD9OwnerMPI | 2, 4 | 170, 62 e 26 sugli ultimi due rank a quattro |
+| NativeLocalFocusShift | 2, 4 | 2 casi, 43.788 asserzioni per rank |
+| CAD8C_MPI | 2 | 10 asserzioni per rank |
+| Backend geometrico, CAD-7C, CAD-7E, CAD-8B e CAD-8C rimanenti | 1 | 34 casi, 2.512 asserzioni |
+
+SGE 1.705 s incluso il build seriale in 1.435,48 s con 1.795.952 KiB di picco osservato da time per il processo più grande. La somma maggiore dei picchi nei gruppi di prova è 986.192 KiB. I controlli mirati non coprono G1–G5, la validazione dei due casi o la ripartenza in produzione. Avviato il primo evento osservato 689583 a sei rank con M6 a 10°.
