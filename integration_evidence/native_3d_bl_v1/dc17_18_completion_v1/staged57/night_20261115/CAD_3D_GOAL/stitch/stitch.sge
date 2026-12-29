@@ -1,0 +1,55 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_stitch
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=28G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e rows.so && test ! -e m6 && test ! -e hlp || exit 2
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build3)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 /usr/bin/time -v timeout -k 10 180 python3 -Bu build.py >build.log 2>&1 || { tail -22 build.log;exit 1; }
+sha256sum rows.cpp rows.so >program.sha256
+mkdir goal_layers2
+ln -s ../../goal_layers2/source.csv goal_layers2/source.csv
+for label in m6 hlp; do
+  mkdir "$label"
+  cd "$label"
+  if [[ "$label" = m6 ]]; then
+    old=../../goal_disk1
+    base="$old/base"
+    unit=M
+    ln -s "$old"/{source.csv,final-faces.csv} .
+  else
+    old=../../goal_qualified1
+    base=../../goal_traceends2
+    unit=IN
+  fi
+  for f in "$old"/{run.log,explicit.bin,vertices-?.bin,interior-?.bin,outer.bin,columns.csv,triangles.csv,rows-?.csv,verify.py,check_collar.py,columns.py,volume.py,stars.py,row_metric.py};do
+    ln -s "$f" .
+  done
+  date;uptime;free -h
+  nice -n19 /usr/bin/time -v timeout -k 15 1600 python3 -Bu ../replay.py "$base" "$unit" >check.log 2>&1 || {
+    grep -B2 -A21 -E 'Traceback|error:|terminate called' check.log | tail -27
+    exit 3
+  }
+  grep -E '^TOTAL (cells|q|J|shape|length|any|new_bad)|^ADDED|^HEIGHT|^row agreement|Elapsed|Maximum resident' check.log |cut -c1-173
+  for f in wall-step.csv quality-step.csv layers-step.csv;do cmp "$f" "$old/$f";done
+  sha256sum *.bin effect.csv quality-step.csv layers-step.csv wall-step.csv check.log >results.sha256
+  cd ..
+done
+nice -n19 sha256sum --quiet -c program.sha256 -c pin.sha256 -c bases.sha256
+sha256sum */results.sha256 program.sha256 bases.sha256 pin.sha256 build.log >outputs.sha256
+date

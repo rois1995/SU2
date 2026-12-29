@@ -1,0 +1,135 @@
+base sum KiB 9800840 elapsed 162.274
+frame sum KiB 9925736 elapsed 1125.51
+growth sum KiB 10630676 elapsed 1330.46
+transition sum KiB 10633316 elapsed 1340.1
+saved sum KiB 10812068 elapsed 1343.05
+H8 sum KiB 10812068 elapsed 1851.27
+exterior before H8 cells q J shape long any 2652241 70745 60362 82115 653105 659369 extrema (value,id) (0.00017732355954714536, 4202703) (1.3779337619276893e-06, 2169046) (1334.2629832375983, 4202697)
+rank 0 interior 3323737 vertices 602385 bytes 154550384
+rank 1 interior 2571260 vertices 458042 bytes 118923680
+rank 2 interior 3065179 vertices 538360 bytes 141154528
+rank 3 interior 2617751 vertices 458481 bytes 120446512
+rank 4 interior 2762462 vertices 489391 bytes 127550064
+rank 5 interior 2192830 vertices 383223 bytes 100828400
+cells 17068353 explicit 535134 protected vertices 2936054 caps 5 columns without a row 0
+  analytic displacement maximum error 5e-324
+step front index range 32
+step max steps/planned/used 2862901 2862901 2851504 tapered before motion 0 shortened during motion 5117 terminal mixed faces 55400
+  thickness in and fraction [0.0013119281976203625, 1.3127200359962579, 3.9477933959391738, 4.0, 4.0] [0.036278281000765814, 0.9588245739299344, 1.0, 1.0, 1.0]
+  skin 253193 crease edges 3109 full steps missing 3547
+   strip 2281 area in2 227.7596972304935 altitude in min/p50/max [0.008599860426093835, 0.19719765672328302, 0.20251785149830046] long wall/displaced/interface 0 2280 2281 step difference p50/p95/max [0.16204614717678043, 0.8370510958368385, 7.391190111176066]
+   near 7695 area in2 1743.9743155246501 altitude in min/p50/max [0.003837520444645689, 0.24624616029110416, 1.8063522408360033] long wall/displaced/interface 28 3943 6268 step difference p50/p95/max [1.0004156412968064, 14.782365214704019, 325.6519699456748]
+   smooth 158673 area in2 1359793.664385274 altitude in min/p50/max [0.0035645398918959393, 2.053942591240433, 17.191408449907374] long wall/displaced/interface 118 15378 19629 step difference p50/p95/max [0.0, 3.639429440090322, 2044.3843846129903]
+first independent misses 4 blocked faces 5 forced columns 5
+PAIRED_CHECK trials=432 positive=1 boundary=1 volume=1
+INSERT k=2 triggered=19715 eligible=19657 subsets=0 passes=2 points=19615 panels=31390 cells=329580 old_bad=154305 new_bad=432
+PATCH 2 original 188340 replacements 329580 boundary 222100
+INSERT k=4 triggered=19713 eligible=19649 subsets=1 passes=2 points=19601 panels=31376 cells=329412 old_bad=158019 new_bad=456
+PATCH 4 original 188256 replacements 329412 boundary 222168
+INSERT k=6 triggered=19705 eligible=19641 subsets=0 passes=3 points=19598 panels=31378 cells=329416 old_bad=157974 new_bad=493
+PATCH 6 original 188268 replacements 329416 boundary 222340
+INSERT k=8 triggered=19733 eligible=19647 subsets=2 passes=4 points=19576 panels=31370 cells=329264 old_bad=157820 new_bad=581
+PATCH 8 original 188220 replacements 329264 boundary 222524
+INSERT k=10 triggered=19731 eligible=19613 subsets=1 passes=4 points=19564 panels=31370 cells=329216 old_bad=157636 new_bad=850
+PATCH 10 original 188220 replacements 329216 boundary 222716
+INSERT k=12 triggered=19873 eligible=19716 subsets=3 passes=4 points=19660 panels=31498 cells=330624 old_bad=158217 new_bad=959
+PATCH 12 original 188988 replacements 330624 boundary 223588
+INSERT k=14 triggered=20081 eligible=19870 subsets=1 passes=2 points=19793 panels=31674 cells=332564 old_bad=158760 new_bad=1403
+PATCH 14 original 190044 replacements 332564 boundary 225076
+INSERT k=16 triggered=20355 eligible=20119 subsets=0 passes=3 points=20003 panels=32007 cells=336068 old_bad=160082 new_bad=2595
+PATCH 16 original 192042 replacements 336068 boundary 226610
+INSERT k=18 triggered=20786 eligible=20511 subsets=0 passes=3 points=20422 panels=32312 cells=340184 old_bad=162223 new_bad=4100
+PATCH 18 original 193872 replacements 340184 boundary 226136
+INSERT k=20 triggered=21342 eligible=21108 subsets=8 passes=4 points=20658 panels=32154 cells=339864 old_bad=162459 new_bad=6748
+PATCH 20 original 192924 replacements 339864 boundary 224548
+INSERT k=22 triggered=21456 eligible=21197 subsets=6 passes=6 points=20020 panels=31529 cells=332312 old_bad=158926 new_bad=7926
+PATCH 22 original 189174 replacements 332312 boundary 221350
+INSERT k=24 triggered=22022 eligible=21729 subsets=10 passes=5 points=19303 panels=30617 cells=322148 old_bad=153288 new_bad=4875
+PATCH 24 original 183702 replacements 322148 boundary 217662
+INSERT k=26 triggered=22731 eligible=22437 subsets=0 passes=6 points=19811 panels=30798 cells=325628 old_bad=155087 new_bad=8139
+PATCH 26 original 184788 replacements 325628 boundary 216724
+INSERT k=28 triggered=23559 eligible=23324 subsets=0 passes=6 points=19414 panels=30140 cells=318776 old_bad=151649 new_bad=11367
+PATCH 28 original 180840 replacements 318776 boundary 212960
+INSERT k=30 triggered=24354 eligible=24073 subsets=8 passes=5 points=17880 panels=28433 cells=298984 old_bad=140964 new_bad=10177
+PATCH 30 original 170598 replacements 298984 boundary 203814
+INSERT k=32 triggered=18402 eligible=17658 subsets=17 passes=6 points=15720 panels=25381 cells=265928 old_bad=123166 new_bad=3807
+PATCH 32 original 152286 replacements 265928 boundary 183798
+INSERT k=34 triggered=14853 eligible=14391 subsets=11 passes=4 points=13424 panels=21760 cells=227776 old_bad=104655 new_bad=1737
+PATCH 34 original 130560 replacements 227776 boundary 157968
+INSERT k=36 triggered=12835 eligible=12305 subsets=23 passes=4 points=10356 panels=16815 cells=175944 old_bad=59719 new_bad=1290
+PATCH 36 original 100890 replacements 175944 boundary 120106
+  matched every oriented tetrahedron 17068353 including subdivisions 5
+step before interface cells q J shape long any 17068353 245711 221461 280252 2903760 3114656 extrema (value,id) (0.0009994581871203038, 8669829) (1.5737883050657812e-05, 8669829) (19.646091084150704, 20033849)
+step with interface cells q J shape long any 17068353 234646 210451 269321 2924768 3131817 extrema (value,id) (0.0004187619502084048, 6174285) (3.85031399599696e-06, 6174284) (661.109721414111, 6174284)
+  first failure id q J L 5149914 0.2939029319834916 0.10322832861956291 1.9371415785587252
+   strip low q J long any [29261, 24395, 114776, 114821] faces 2281
+   near low q J long any [12274, 10927, 218707, 225448] faces 7379
+   smooth low q J long any [193111, 175129, 2591285, 2791548] faces 58333
+  first row (1, 505962, 8161, 7431, 75477, 84462) last row (37, 6816, 156, 148, 1369, 1369)
+SU2 emitted, failing, axial, first failure and first axial 17068353 3131820 3910 [[5149914, 0, 1, 0, 1, 0]] [[5149916, 0, 1, 0, 1, 1]]
+row agreement 17068353 3131820
+HEIGHT min max 0.9554140127375819 1.0749970920750904
+ADDED points, shared between owners 334418 2575
+TOTAL old_cells 17068353
+TOTAL old_q 234646
+TOTAL old_J 210451
+TOTAL old_shape 269321
+TOTAL old_length 2924768
+TOTAL old_any 3131817
+TOTAL cells 19470029
+TOTAL q 234574
+TOTAL J 210371
+TOTAL shape 269214
+TOTAL length 357751
+TOTAL any 564803
+TOTAL retired 3192012
+TOTAL new 5593688
+TOTAL new_bad 67935
+TOTAL new_long 67930
+TOTAL original_axial 1066
+TOTAL original_level 80016
+TOTAL original_diagonal 2769682
+TOTAL original_bridge 74004
+TOTAL original_aux 0
+TOTAL original_interface 21008
+TOTAL original_past_end 116196
+TOTAL original_shortened 258881
+TOTAL original_reserve 2457166
+TOTAL original_wall_long 10318
+TOTAL original_parallel 233024
+TOTAL original_at_end 153585
+TOTAL kept_axial 1061
+TOTAL kept_level 62391
+TOTAL kept_diagonal 152365
+TOTAL kept_bridge 74004
+TOTAL kept_aux 0
+TOTAL kept_interface 16962
+TOTAL kept_past_end 116196
+TOTAL kept_shortened 69622
+TOTAL kept_reserve 45157
+TOTAL kept_wall_long 829
+TOTAL kept_parallel 47764
+TOTAL kept_at_end 118589
+	Command being timed: "timeout -k 15 1600 python3 -Bu ../replay.py ../../goal_traceends2 IN"
+	User time (seconds): 192.79
+	System time (seconds): 8.12
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:23.38
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3787856
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 14094
+	Minor (reclaiming a frame) page faults: 855477
+	Voluntary context switches: 19845
+	Involuntary context switches: 14699
+	Swaps: 0
+	File system inputs: 5383900
+	File system outputs: 774370
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
