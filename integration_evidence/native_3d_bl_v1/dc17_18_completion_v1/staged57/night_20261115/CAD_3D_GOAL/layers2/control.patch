@@ -1,0 +1,71 @@
+--- a/main.inc
++++ b/main.inc
+@@ -13,6 +13,7 @@
+   try {
+     World workers(MPI_COMM_WORLD);
+     if (argc!=4 || workers.size!=6) throw std::runtime_error("Need model, base directory and unit");
++    bl::study::interior.control=std::getenv("LAYER_EXPANDED")!=nullptr;
+     const double start=MPI_Wtime();
+     const std::string path=argv[2],units=argv[3];
+     if (units!="IN" && units!="M") throw std::runtime_error("Unexpected unit");
+--- a/indexed.inc
++++ b/indexed.inc
+@@ -14,13 +14,14 @@
+   std::vector<Vertex> nodes;
+   std::vector<Tet> cells;
+   std::unordered_map<Id,uint32_t> slot;
++  bool control=false;
+   Id last = 0;
+ 
+   bool Add(const OwnedCell& row,const BLExtrudedTet& et,Id base) {
+     if (row.cell.id<=last || row.cell.id!=et.cell.id || row.version || !row.sensor_present)
+       throw std::logic_error("Invalid protected row");
+     last=row.cell.id;
+-    if (et.layer_id<=1) return false;
++    if (control || et.layer_id<=1) return false;
+     for (unsigned j=0;j<4;j++)
+       if (row.physical[j].present || row.cell.v[j].id<=base) return false;
+ 
+--- a/layers.sge
++++ b/layers.sge
+@@ -32,20 +32,36 @@
+ sha256sum -c pin.sha256
+ sha256sum grow generated.cpp >program.sha256
+ date; uptime; free -h
++mkdir expanded
++export LAYER_EXPANDED=1
++rc=0
++nice -n19 timeout -k 15 3600 mpirun -x LAYER_EXPANDED -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
++  bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./grow "$@"' run "$cad" "$base" M >run.log 2>&1 || rc=$?
++echo "Growth RC=$rc"
++nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
++grep -E '^(LAYER_|NATIVE3D_BL_COLUMN_DIST)' run.log|tail -17
++test "$rc" -eq 0
++awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
++mv run.log peak-*.kib *.bin *.csv growth.txt expanded/
++mv expanded/outer.bin expanded/front-outer.bin
++mv expanded/explicit.bin expanded/front-protected.bin
++unset LAYER_EXPANDED
++date; uptime; free -h
+ rc=0
+ nice -n19 timeout -k 15 3600 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+   bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./grow "$@"' run "$cad" "$base" M >run.log 2>&1 || rc=$?
+ echo "Growth RC=$rc"
+ nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+ shopt -s nullglob
+-nice -n19 sha256sum build.log inputs.sha256 program.sha256 run.log *.bin *.csv peak-*.kib *.txt >results.sha256
++nice -n19 sha256sum build.log inputs.sha256 program.sha256 run.log *.bin *.csv peak-*.kib *.txt expanded/* >results.sha256
+ grep -E '^(LAYER_|NATIVE3D_BL_COLUMN_DIST)' run.log|tail -17
+ test "$rc" -eq 0
+ awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+-cmp "$base/front-outer.bin" outer.bin
+-for f in triangles.csv columns.csv source.csv growth.txt; do cmp "$base/$f" "$f"; done
++cmp expanded/front-outer.bin outer.bin
++for f in triangles.csv columns.csv source.csv growth.txt; do cmp "expanded/$f" "$f"; done
++for f in triangles.csv source.csv; do cmp "$base/$f" "$f"; done
+ date; uptime; free -h
+-nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu verify.py "$base" >verify.log 2>&1 || { head -20 verify.log; exit 2; }
++nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu verify.py expanded >verify.log 2>&1 || { head -20 verify.log; exit 2; }
+ sha256sum verify.log results.sha256 >checks.sha256
+ head -12 verify.log
+ date

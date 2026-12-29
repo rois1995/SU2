@@ -1,0 +1,74 @@
+Tue Dec 29 12:24:34 CET 2026
+node-a-ag1
+ 12:24:34 up 35 days, 40 min,  0 users,  load average: 74.32, 85.54, 82.66
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       697Gi       9.6Gi        14Gi       697Gi
+Swap:            0B          0B          0B
+run.cfg: OK
+generated.cpp: OK
+Tue Dec 29 12:25:02 CET 2026
+ 12:25:02 up 35 days, 41 min,  0 users,  load average: 73.74, 84.33, 82.34
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       697Gi       9.6Gi        13Gi       697Gi
+Swap:            0B          0B          0B
+Growth RC=0
+LAYER_COST stage=transition rank=3 peak_kib=504364 sum_kib=3272088 elapsed=35.9795
+LAYER_COST stage=transition rank=5 peak_kib=496888 sum_kib=3272088 elapsed=35.9795
+LAYER_COST stage=transition rank=4 peak_kib=544168 sum_kib=3272088 elapsed=35.9795
+LAYER_COST stage=transition rank=0 peak_kib=609932 sum_kib=3272088 elapsed=35.9795
+LAYER_H9 pass=1 n=20902 failed=0 min=0.91463414629427608 max=1.0799629421399093 layers=39 emitted=2048219
+LAYER_STORE rank=0 points=0 indexed=0 explicit=456825 outer=42676 last=2716707 owned_bytes=204657600
+LAYER_STORE rank=3 points=0 indexed=0 explicit=257770 outer=36210 last=2716705 owned_bytes=115480960
+LAYER_STORE rank=5 points=0 indexed=0 explicit=244717 outer=36799 last=2716719 owned_bytes=109633216
+LAYER_STORE rank=1 points=0 indexed=0 explicit=449762 outer=42182 last=2716726 owned_bytes=201493376
+LAYER_STORE rank=4 points=0 indexed=0 explicit=349060 outer=35626 last=2716518 owned_bytes=156378880
+LAYER_STORE rank=2 points=0 indexed=0 explicit=290085 outer=31163 last=2716184 owned_bytes=129958080
+LAYER_COST stage=saved rank=1 peak_kib=645268 sum_kib=3638848 elapsed=36.614
+LAYER_COST stage=saved rank=4 peak_kib=571336 sum_kib=3638848 elapsed=36.614
+LAYER_COST stage=saved rank=5 peak_kib=515812 sum_kib=3638848 elapsed=36.614
+LAYER_COST stage=saved rank=0 peak_kib=842164 sum_kib=3638848 elapsed=36.613977149999997
+LAYER_COST stage=saved rank=3 peak_kib=524344 sum_kib=3638848 elapsed=36.614
+LAYER_COST stage=saved rank=2 peak_kib=539924 sum_kib=3638848 elapsed=36.614
+RSS KiB 3638848
+Tue Dec 29 12:25:41 CET 2026
+ 12:25:41 up 35 days, 42 min,  0 users,  load average: 77.95, 84.11, 82.34
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       697Gi       9.6Gi        14Gi       697Gi
+Swap:            0B          0B          0B
+Growth RC=0
+LAYER_COST stage=transition rank=3 peak_kib=491140 sum_kib=2943852 elapsed=37.6708
+LAYER_COST stage=transition rank=1 peak_kib=490896 sum_kib=2943852 elapsed=37.6708
+LAYER_COST stage=transition rank=4 peak_kib=489444 sum_kib=2943852 elapsed=37.6708
+LAYER_COST stage=transition rank=0 peak_kib=489372 sum_kib=2943852 elapsed=37.6708
+LAYER_STORE rank=3 points=47257 indexed=246465 explicit=11305 outer=36210 last=2716705 owned_bytes=5064640
+LAYER_STORE rank=1 points=82388 indexed=435212 explicit=14550 outer=42182 last=2716726 owned_bytes=6518400
+LAYER_STORE rank=2 points=51931 indexed=281121 explicit=8964 outer=31163 last=2716184 owned_bytes=4015872
+LAYER_H9 pass=1 n=20902 failed=0 min=0.91463414629427608 max=1.0799629421399093 layers=39 emitted=2048219
+LAYER_STORE rank=0 points=82999 indexed=435380 explicit=21445 outer=42676 last=2716707 owned_bytes=9607360
+LAYER_STORE rank=5 points=45022 indexed=233812 explicit=10905 outer=36799 last=2716719 owned_bytes=4885440
+LAYER_STORE rank=4 points=63371 indexed=338131 explicit=10929 outer=35626 last=2716518 owned_bytes=4896192
+LAYER_COST stage=saved rank=5 peak_kib=490348 sum_kib=2943852 elapsed=37.7854
+LAYER_COST stage=saved rank=0 peak_kib=489372 sum_kib=2943852 elapsed=37.785351828000003
+LAYER_COST stage=saved rank=1 peak_kib=490896 sum_kib=2943852 elapsed=37.7854
+LAYER_COST stage=saved rank=2 peak_kib=492652 sum_kib=2943852 elapsed=37.7854
+LAYER_COST stage=saved rank=3 peak_kib=491140 sum_kib=2943852 elapsed=37.7854
+LAYER_COST stage=saved rank=4 peak_kib=489444 sum_kib=2943852 elapsed=37.7854
+RSS KiB 2943852
+Tue Dec 29 12:26:22 CET 2026
+ 12:26:22 up 35 days, 42 min,  0 users,  load average: 107.08, 91.00, 84.76
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       696Gi       9.6Gi        14Gi       696Gi
+Swap:            0B          0B          0B
+owner 0 interior 435380 vertices 82999 bytes 20572080
+owner 1 interior 435212 vertices 82388 bytes 20517824
+owner 2 interior 281121 vertices 51931 bytes 13150352
+owner 3 interior 246465 vertices 47257 bytes 11667440
+owner 4 interior 338131 vertices 63371 bytes 15889872
+owner 5 interior 233812 vertices 45022 bytes 11083744
+protected 2048219 vertices 355871 explicit 78098 bytes 101782160 baseline bytes 192327248
+base sum KiB 2943852 seconds 28.6972
+frame sum KiB 2943852 seconds 29.1061
+growth sum KiB 2943852 seconds 37.0828
+transition sum KiB 2943852 seconds 37.6708
+saved sum KiB 2943852 seconds 37.7854
+Tue Dec 29 12:26:25 CET 2026

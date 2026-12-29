@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[M6 689748](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_layers2/verify.log) took 112 s in SGE. The expanded and indexed replays took 36.614 and 37.785 s including 26.798 and 28.697 s through base loading. Summed peaks 3,638,848 and 2,943,852 KiB. Exact reconstruction of 2,048,219 protected cells on the common reader. No CFD allocation in either measurement.
+
+[M6 689743](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_rebuilt1/review.log) took 385 s in SGE, including 100.861 s maximum native time (605.084 s summed), after loading the saved wall. Sum of process peaks 5,604,577,280 bytes. H9 and CAD passed, quality failed.
+
 [M6 689741](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_layers1/run.log) reached H9 and wrote the standalone stack in 35.818 s with a summed peak of 2,933,192 KiB. Failed binary comparison against the full driver from 689653.
 
 [M6 689720](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_compact1/run.log) took 188 s in SGE, including 125.262 s for the single-owner wall replay. The 80 edits took 2.860 s. Initial and final IGES checks took 45.385 and 44.928 s. Peak RSS was 912,248 KiB. No layer growth ran in this check.
