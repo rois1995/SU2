@@ -1,0 +1,54 @@
+Tue Dec 29 18:18:33 CET 2026
+node-a-ag1
+ 18:18:33 up 35 days,  6:34,  0 users,  load average: 59.45, 60.60, 64.60
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        15Gi       619Gi
+Swap:            0B          0B          0B
+Serial tests RC=0
+Passed all 16 test cases with 1051 assertions.
+Tue Dec 29 18:21:03 CET 2026
+ 18:21:03 up 35 days,  6:37,  0 users,  load average: 60.02, 60.32, 63.89
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        15Gi       619Gi
+Swap:            0B          0B          0B
+JOINT_SURFACE stage=initial cells=224656 wall=20902 seam=valid fresh=0 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=45.061594479999997
+JOINT_LIMIT modeled=17179869184 job=19999490048 input=4450071000 limit=885635
+WALL_SEED panels=20902 first=1060 front=1042 urgent=1995
+WALL_OPTIMIZER evaluations=33306 saturation=0 stationary=90
+WALL_STEP fixed=472 eligible=1523 moved=1228 max=0.011446692965243007 reduction=1196.7317513422702 calls=94105 first=512 front=827 panels=20902
+WALL_OUTCOME code=0 trials=1228
+WALL_OUTCOME code=7 trials=258
+WALL_OUTCOME code=9 trials=126
+WALL_OUTCOME code=12 trials=54
+WALL_OUTCOME code=13 trials=24
+WALL_OUTCOME code=16 trials=115
+WALL_OUTCOME code=17 trials=1
+WALL_OUTCOME code=18 trials=616
+JOINT_EDITS patches=1228 extra_splits=0 seconds_repair=4.9636861870000075 elapsed=4.9636931770000103
+JOINT_SURFACE stage=final cells=224656 wall=20902 seam=valid fresh=4324 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=44.944654330000006
+WALL_CONTACT calls=1572795
+JOINT_STOP peak_KiB=915548 elapsed=131.27043104099999
+../goal_elastic2/first/prebl.bin vertices 42693 cells 224656 wall 20902 owners [42676, 42182, 31163, 36210, 35626, 36799] surface_state 3490648 sha256 decad00b9ee2ed84897f9b55825ad1ac0a794451ab654892b50bc06bb8f4e968
+../goal_elastic2/first/prebl.bin minimum_volume 2.5625093517112446e-13 exact_rechecks 0
+rebuilt.bin vertices 42693 cells 224656 wall 20902 owners [224656] surface_state 3490648 sha256 a5444af9d8a27eacd0b4b93e11caae0e728893e9e88a557916bae9de13bf565f
+rebuilt.bin minimum_volume 1.7226920144939603e-13 exact_rechecks 0
+base/prebl.bin vertices 42693 cells 224656 wall 20902 owners [42676, 42182, 31163, 36210, 35626, 36799] surface_state 3490648 sha256 a5444af9d8a27eacd0b4b93e11caae0e728893e9e88a557916bae9de13bf565f
+base/prebl.bin minimum_volume 1.7226920144939603e-13 exact_rechecks 0
+Rebound 1228 distance min/p50/max [1.79228105e-07 6.27510401e-04 1.14466930e-02]
+first 1060 512
+long 1042 827
+../goal_elastic2/first/prebl.bin cells q J shape long any 224656 331 268 410 0 410 extrema (value,id) (0.023104093174101326, 645346) (0.001282695764120037, 645346) (1.7999872765244411, 339248)
+rebuilt.bin cells q J shape long any 224656 173 157 224 0 224 extrema (value,id) (0.023104093174101326, 645346) (0.001282695764120037, 645346) (1.7999872765244411, 339248)
+Tue Dec 29 18:23:21 CET 2026
+Tue Dec 29 18:23:21 CET 2026
+ 18:23:21 up 35 days,  6:39,  0 users,  load average: 60.08, 60.26, 63.36
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        15Gi       619Gi
+Swap:            0B          0B          0B
+Growth RC=1 elapsed=177
+LAYER_ERROR Coupled growth BL layer 33 retry failed to isolate invalid volume cells.
+LAYER_ERROR Coupled growth BL layer 33 retry failed to isolate invalid volume cells.
+LAYER_ERROR Coupled growth BL layer 33 retry failed to isolate invalid volume cells.
+LAYER_ERROR Coupled growth BL layer 33 retry failed to isolate invalid volume cells.
+[node-a-ag1:1751427] 4 more processes have sent help message help-mpi-api.txt / mpi-abort
+[node-a-ag1:1751427] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages

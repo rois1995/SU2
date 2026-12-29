@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_count
+#$ -q aero-ags.q
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=5G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e run.log
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+date; hostname; uptime; free -h
+export TMPDIR="$PWD"
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH" LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+nice -n19 sha256sum --quiet -c inputs.sha256
+(cd ../goal_traceends2;sha256sum --quiet -c archive.sha256; grep -q '^PREBL_HAUSDORFF_CERT verdict=INCOMPLETE .* m2s_fail=0 s2m_fail=0 ' stages.log)
+(cd ../goal_traced1;sha256sum --quiet -c archive.sha256 -c results.sha256;grep -q '^forward 168649 failed 13 visits 133313181 clip 28027814 ' coverage.log)
+(cd ../goal_chord1; grep -E '  (trim|net)-[0-9]+.bin$' results.sha256|nice -n19 sha256sum --quiet -c -)
+mkdir src
+cp ../goal_traceends2/changes/Common/src/adaptation/CNativeCADCoverage3D.inc src/original.inc
+patch --batch -o src/patched.inc src/original.inc <local.patch
+cmp src/patched.inc candidate.inc
+python3 -B build.py
+sha256sum --quiet -c generated.sha256
+nice -n19 g++ -std=c++17 -O3 -Wall -Wextra -ffp-contract=off proof.cpp -o audit >build.log 2>&1 || { tail -19 build.log;exit 1; }
+sha256sum audit >program.sha256
+date; uptime; free -h
+rc=0
+nice -n19 /usr/bin/time -v timeout -k 10 650 ./audit ../goal_traceends2/prebl.csv ../goal_chord1 168649 prove >run.log 2>&1 || rc=$?
+echo "Proof RC=$rc"
+nice -n19 sha256sum --quiet -c inputs.sha256 -c generated.sha256 -c program.sha256
+sha256sum *.log inputs.sha256 generated.sha256 program.sha256 >results.sha256
+grep -E '^(Coarse|Local |Curve|Rejected|Missing|Both|Incomplete line|.*Assertion|.*Maximum resident)' run.log|tail -21
+date
+test "$rc" -eq 0 || exit "$rc"
+grep -q "^Local targets=96744 open=0 visits=133357064 " run.log
+grep -q '^Both directions proved ' run.log
+test "$(grep -c '^Check panel=.* complete=1 ' run.log)" -eq 13

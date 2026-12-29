@@ -65,6 +65,7 @@ code=code.replace(trigger,trigger+"""          if (bl_diag_on && !world.rank) {
 """)
 
 code=once(code,"    bl::BLFreeBase base;",Path("incidence.inc").read_text())
+code=once(code,"        size_t newly_stopped = 0;",Path("rejected.inc").read_text())
 from certificate import add_certificate
 code=add_certificate(code,new,section,once)
 code=once(code,"    const auto normal=bl::study::Normals(wall,frame,specs);",Path("plan.inc").read_text())
