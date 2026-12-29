@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[HLPW5 offline edits 689628](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 331 s in SGE, 266.093 s including 121.663 s for attachment and 39.394 s for the 18 cuts and final local scan, 8575784 KiB summed peaks. The final check still found 11 forward and 57 old reverse violations.
+
 [STEP coverage 689627](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md) completed both directions on the failed 689469 checkpoint in 136.395 s of computation and 140 s in SGE, 226412 KiB peak on one process. Reverse visits fell from 266487544 in 689598 to 55654663. Forward visits 135947794, trim work 26286243. The 485 unproved faces include every measured violation. These figures exclude solver sampling and CAD attachment.
 
 [HLPW5 integrated wall 689621](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 2,516 s in SGE on node-a-ag1 including compilation, 13 regression groups, CFD and the requested pre-BL stop. Load averages at solver launch were 79.62, 84.50 and 81.72. Native maximum 1,832.660 s, sum 10,995.939 s across ranks, CPU 10,940.397 s. The input snapshot at 15.438 s and the two ownership snapshots at 678.641 and 692.679 s use cumulative time. Nested chord maxima were 16.658 and 14.961 s. The certificate took 669.166 s, leaving about 1,163.5 s outside that call. Summed process peaks 17,592.914 MiB equal the job report. Geometry failed with 12 forward and 96 reverse violations. The stop precedes layer construction, full timer accounting and publication.
