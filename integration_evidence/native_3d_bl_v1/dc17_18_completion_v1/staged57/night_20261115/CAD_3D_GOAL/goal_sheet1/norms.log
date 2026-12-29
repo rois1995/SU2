@@ -1,0 +1,28 @@
+goal_sheet1/early
+5dd31f62a6cc0e22d8ffa715b2334d38a32fbd59326f22ec4cc69468c4cc246a  goal_sheet1/early
+  4d6e0a:	c5 e3 5f dd          	vmaxsd %xmm5,%xmm3,%xmm3
+  4d6e30:	c5 e3 5f dc          	vmaxsd %xmm4,%xmm3,%xmm3
+  4d6e40:	c5 fb 5e c3          	vdivsd %xmm3,%xmm0,%xmm0
+  4d6e44:	c5 f3 5e cb          	vdivsd %xmm3,%xmm1,%xmm1
+  4d6e48:	c5 fb 59 c0          	vmulsd %xmm0,%xmm0,%xmm0
+  4d6e4c:	c5 eb 5e d3          	vdivsd %xmm3,%xmm2,%xmm2
+  4d6e50:	c5 f3 59 c9          	vmulsd %xmm1,%xmm1,%xmm1
+  4d6e54:	c5 fb 58 c1          	vaddsd %xmm1,%xmm0,%xmm0
+  4d6e58:	c5 eb 59 d2          	vmulsd %xmm2,%xmm2,%xmm2
+  4d6e5c:	c5 fb 58 c2          	vaddsd %xmm2,%xmm0,%xmm0
+  4d6e66:	c5 fb 51 c0          	vsqrtsd %xmm0,%xmm0,%xmm0
+  4d6e6a:	c5 e3 59 c0          	vmulsd %xmm0,%xmm3,%xmm0
+  4d6e88:	c5 e3 59 c0          	vmulsd %xmm0,%xmm3,%xmm0
+goal_pair1/prefix_cfd
+08570421cd04190c449039a9b061b3659fec85078139344bf837f920e5104718  goal_pair1/prefix_cfd
+  560938:	c5 fb 5f f4          	vmaxsd %xmm4,%xmm0,%xmm6
+  56093c:	c5 fb 5f c5          	vmaxsd %xmm5,%xmm0,%xmm0
+  560968:	c5 db 5e e0          	vdivsd %xmm0,%xmm4,%xmm4
+  56096c:	c5 f3 59 cc          	vmulsd %xmm4,%xmm1,%xmm1
+  560970:	c5 e3 59 dc          	vmulsd %xmm4,%xmm3,%xmm3
+  560974:	c5 f3 59 c9          	vmulsd %xmm1,%xmm1,%xmm1
+  560978:	c5 eb 59 d4          	vmulsd %xmm4,%xmm2,%xmm2
+  56097c:	c4 e2 f1 99 db       	vfmadd132sd %xmm3,%xmm1,%xmm3
+  560981:	c4 e2 e1 99 d2       	vfmadd132sd %xmm2,%xmm3,%xmm2
+  560986:	c5 eb 51 d2          	vsqrtsd %xmm2,%xmm2,%xmm2
+  56098a:	c5 fb 59 c2          	vmulsd %xmm2,%xmm0,%xmm0

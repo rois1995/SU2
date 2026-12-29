@@ -1,0 +1,7 @@
+goal_pair2 wall edges 213 placement and reason Counter({('0', ''): 208, ('3', 'CAD placement folds child triangle normal.'): 5})
+Traceback (most recent call last):
+  File "check_sheet.py", line 55, in <module>
+    checks(name)
+  File "check_sheet.py", line 30, in checks
+    assert r[key]==t[key],(pair(r),key,r[key],t[key])
+AssertionError: ((8254, 8255), 'chord', '0.029055983379193677', '0.029055983379193684')
