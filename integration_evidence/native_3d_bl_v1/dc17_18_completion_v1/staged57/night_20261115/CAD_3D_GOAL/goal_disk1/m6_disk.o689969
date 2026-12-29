@@ -1,0 +1,70 @@
+Tue Dec 29 20:19:07 CET 2026
+node-a-ag1
+ 20:19:07 up 35 days,  8:35,  0 users,  load average: 91.30, 92.84, 86.64
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       181Gi       557Gi       9.6Gi        15Gi       558Gi
+Swap:            0B          0B          0B
+Serial tests RC=0
+Passed all 16 test cases with 1051 assertions.
+Tue Dec 29 20:20:55 CET 2026
+ 20:20:55 up 35 days,  8:37,  0 users,  load average: 89.46, 91.70, 86.93
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       149Gi       590Gi       9.6Gi        15Gi       591Gi
+Swap:            0B          0B          0B
+JOINT_SURFACE stage=initial cells=224656 wall=20902 seam=valid fresh=0 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=45.263917514999996
+JOINT_LIMIT modeled=17179869184 job=19999490048 input=4450071000 limit=885635
+WALL_SEED panels=20902 first=490 front=1122 urgent=1568
+WALL_STEP fixed=353 eligible=1071 triangulated=1026 fills=258 removed=241 calls=159207 first=245 front=974 panels=20420
+JOINT_EDITS patches=241 extra_splits=0 seconds_repair=1.952642308999998 elapsed=1.9526554890000085
+JOINT_SURFACE stage=final cells=224104 wall=20420 seam=valid fresh=683 m2s=0 max_m=9.927517809302427e-05 s2m=0 max_s=9.8626866070069787e-05 missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 passed=1 seconds=44.294500939000002
+WALL_CONTACT calls=1542837
+JOINT_STOP peak_KiB=913856 elapsed=126.04418885
+../goal_balance1/base/prebl.bin vertices 42693 cells 224656 wall 20902 owners [42676, 42182, 31163, 36210, 35626, 36799] surface_state 3490648 sha256 22fac8a9f1575817430f070dab2e54920b5ec1d70701a8ecb8cb7a3359d355c0
+../goal_balance1/base/prebl.bin minimum_volume 2.1596133488524877e-13 exact_rechecks 0
+rebuilt.bin vertices 42452 cells 224104 wall 20420 owners [224104] surface_state 3457872 sha256 c6a64e586574c8de0f8f3b675341e30d11cb1b1fe2de0801520a446b2b1a73a5
+rebuilt.bin minimum_volume 2.1596133488524877e-13 exact_rechecks 0
+first 490 245
+long 1122 974
+../goal_balance1/base/prebl.bin cells q J shape long any 224656 167 149 206 0 206 extrema (value,id) (0.023104093174101326, 645346) (0.001282695764120037, 645346) (1.7999872765244411, 339248)
+rebuilt.bin cells q J shape long any 224104 119 113 153 0 153 extrema (value,id) (0.023104093174101326, 645346) (0.001282695764120037, 645346) (1.7999872765244411, 339248)
+base/prebl.bin vertices 42452 cells 224104 wall 20420 owners [42601, 41926, 31113, 36210, 35536, 36718] surface_state 3457872 sha256 c6a64e586574c8de0f8f3b675341e30d11cb1b1fe2de0801520a446b2b1a73a5
+base/prebl.bin minimum_volume 2.1596133488524877e-13 exact_rechecks 0
+Drops 241 unchanged 222728 replaced 1928 new 1376
+Tue Dec 29 20:23:07 CET 2026
+Tue Dec 29 20:23:07 CET 2026
+ 20:23:07 up 35 days,  8:39,  0 users,  load average: 79.93, 88.24, 86.34
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       597Gi       9.6Gi        15Gi       598Gi
+Swap:            0B          0B          0B
+Growth RC=0 elapsed=185
+LAYER_COST stage=H8 rank=3 peak_kib=490584 sum_kib=2936096 elapsed=49.3352
+LAYER_COST stage=H8 rank=2 peak_kib=490472 sum_kib=2936096 elapsed=49.3352
+LAYER_COST stage=H8 rank=5 peak_kib=490984 sum_kib=2936096 elapsed=49.3352
+LAYER_COST stage=H8 rank=4 peak_kib=486780 sum_kib=2936096 elapsed=49.3352
+LAYER_COST stage=H8 rank=1 peak_kib=490028 sum_kib=2936096 elapsed=49.3352
+LAYER_COST stage=H8 rank=0 peak_kib=487248 sum_kib=2936096 elapsed=49.335200962000002
+RSS KiB 2936096
+Tue Dec 29 20:24:01 CET 2026
+ 20:24:01 up 35 days,  8:40,  0 users,  load average: 77.37, 86.15, 85.73
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       597Gi       9.6Gi        15Gi       598Gi
+Swap:            0B          0B          0B
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224104 4283 3625 5054 52731 53596 extrema (value,id) (0.00854000314737706, 359133) (0.00033394908765705425, 359133) (16.808886148704843, 71393)
+oriented skin outer.bin 20420
+after.bin cells q J shape long any 249611 569 506 652 6591 6784 extrema (value,id) (0.013743743297748691, 1002149631) (0.0012219270633656693, 1002216942) (7.015160646303806, 1000002614)
+oriented skin after.bin 20420
+../goal_push3 h0_no_altitude sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+../goal_push3 h0 sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+. h0_no_altitude sweeps 7 range 1.5397036151510174e-06 1.0728481692192357e-05 different 0
+. h0 sweeps 7 range 1.5397036151510174e-06 1.0728481692192357e-05 different 0
+pred_fixed shorter/same/taller 99 9502 728 change 1094.5934633371749
+pred_sampled shorter/same/taller 199 9310 820 change 1091.7886460273005
+pred_actual shorter/same/taller 199 9310 820 change 1091.7886460273005
+h0_no_altitude shorter/same/taller 146 10021 162 change -2.5620778333909953e-05
+h0 shorter/same/taller 146 10021 162 change -2.5620778333909953e-05
+layers shorter/same/taller 57 9728 544 change 1071
+Tue Dec 29 20:24:25 CET 2026
