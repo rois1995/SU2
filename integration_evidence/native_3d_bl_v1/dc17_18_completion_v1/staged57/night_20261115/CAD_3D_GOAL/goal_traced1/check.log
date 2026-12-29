@@ -1,0 +1,42 @@
+PREFIX_SOLVER_RC=1
+exit_status  1                   
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+PREBL_RESOURCE point=certificate peak=18443730944 timeout=0
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp unit=IN cad_vertices=115 cad_faces=33 cad_edges=144 smooth_seams=64 physical_edges=80 facets_matched=77264/85104 curved=77155 flat=7949 cad_curve_edges=2788 max_dist=3.74274
+CAD4A_PREBL_LOADED path=../goal_fresh2/input.bin wall_faces=77264
+PREBL_HAUSDORFF_CERT verdict=INCOMPLETE m2s_max=0.048727655411807895 m2s_p99=0.033579213694473087 s2m_max=0.098189470320916045 s2m_p99=0.027656518705206842 s2m_sampled_max=0.048276721380242117 ref_deflection=0.049912748940673921 m2s_fail=0 s2m_fail=0 m2s_unproven=168134 s2m_unproven=5551162 faces_cov=27/27 depth_exh=6701434 seconds=834.72078103400008
+NATIVE3D_CAD_TARGETS panels=6 inverse=8 seconds=260.78746511000008
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=168649
+RSS bytes 18443730944 job 18443730944 ranks 6 native max 2767.3810859649998
+input.bin vertices 219472 cells 1224216 wall 77264 owners [195231, 202495, 189124, 206904, 215544, 214918] surface_state 9307064 sha256 a8614041d2f1deb5c925787fb75b501546fc2286a72c7df943df408dfd2ab615
+input.bin minimum_volume 0.00015072368021420396 exact_rechecks 0
+before_focus.bin vertices 479188 cells 2670244 wall 169299 owners [431149, 461723, 473094, 469814, 441553, 392911] surface_state 15870008 sha256 d5b683a71cda6af61682df11fd8cc7208ea4afce090849171c798f3fca53083b
+before_focus.bin minimum_volume 6.410103651137146e-08 exact_rechecks 0
+after_focus.bin vertices 479188 cells 2670244 wall 169299 owners [431359, 461723, 472919, 469814, 441524, 392905] surface_state 15870008 sha256 d5b683a71cda6af61682df11fd8cc7208ea4afce090849171c798f3fca53083b
+after_focus.bin minimum_volume 6.410103651137146e-08 exact_rechecks 0
+Only ownership may change at focus. Migrated 210
+prebl.bin vertices 475666 cells 2652241 wall 168649 owners [428255, 460008, 467796, 467577, 437541, 391064] surface_state 15825440 sha256 98b799af5f8bb03eca535a92e843ede17b93f23824dbf18fa983010f00dfd44c
+prebl.bin minimum_volume 6.410103651137146e-08 exact_rechecks 0
+	Command being timed: "python3 -Bu /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_traced1/check_prefix.py --prebl"
+	User time (seconds): 15.64
+	System time (seconds): 0.76
+	Percent of CPU this job got: 80%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:20.31
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 791644
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 18423
+	Minor (reclaiming a frame) page faults: 44851
+	Voluntary context switches: 20434
+	Involuntary context switches: 18492
+	Swaps: 0
+	File system inputs: 4332208
+	File system outputs: 2
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -1,0 +1,166 @@
+--- a/Common/src/adaptation/CNativeCADCoverage3D.inc
++++ b/Common/src/adaptation/CNativeCADCoverage3D.inc
+@@ -100,6 +100,11 @@
+     P d = hi - lo;
+     return int(std::max_element(d.begin(), d.end()) - d.begin());
+   }
++  bool overlaps(const Box& b) const {
++    for (int j = 0; j < 3; ++j)
++      if (hi[j] < b.lo[j] || b.hi[j] < lo[j]) return false;
++    return true;
++  }
+ };
+ 
+ struct Hit {
+@@ -171,6 +176,18 @@
+     search(x, r, nodes.size() - 1, hit, cost);
+     return hit;
+   }
++  bool overlaps(const Box& b, size_t index, size_t& work) const {
++    Check(++work <= MaxVisits / 8);
++    const auto& node = nodes[index];
++    if (!node.box.overlaps(b)) return false;
++    if (!node.end) return overlaps(b, node.left, work) || overlaps(b, node.right, work);
++    for (size_t i = node.begin; i < node.end; ++i) {
++      Box panel;
++      for (auto v : t[i].t) panel.add(v);
++      if (panel.overlaps(b)) return true;
++    }
++    return false;
++  }
+ };
+ 
+ struct Cover {
+@@ -566,6 +583,8 @@
+   size_t edge_work = 0;
+   size_t tiles = 0, splits = 0;
+   I radius = 0, goal = 0, extra = 0;
++  const BVH* pending = nullptr;
++  I reach = 0;
+   explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
+ 
+   void Proxy(const Net& n, I error, int kind) {
+@@ -584,11 +603,28 @@
+ 
+   void Tile(const Net& n, bool full, int depth = 0, bool store = true) {
+     Check(depth <= 54 && ++splits <= MaxVisits / 8);
++    if (pending) {
++      Box box;
++      for (const auto& row : n.c)
++        for (auto v : row) box.add(v);
++      for (int j = 0; j < 3; ++j) {
++        box.lo[j] -= reach + extra + Reserve;
++        box.hi[j] += reach + extra + Reserve;
++      }
++      if (!pending->overlaps(box, pending->nodes.size() - 1, splits)) return;
++    }
+     const int kind = full ? 1 : boundaries.back().classify(n.box);
+     if (kind < 0) return;
+     bool along;
+     const I error = n.error(false, along) + extra;
+-    if (error <= radius / 5) {
++    if (pending) {
++      // The inverse proof already succeeded. Reduce polynomial uncertainty alone,
++      // retaining the full bound and the original trim on every new target.
++      if (error <= extra + Reserve) {
++        Proxy(n, error, kind);
++        return;
++      }
++    } else if (error <= radius / 5) {
+       const auto pair = n.pair(error);
+       if (inverse.prove(pair[0], radius) && inverse.prove(pair[1], radius)) {
+         if (store && !gaps) Proxy(n, error, kind);
+@@ -619,6 +655,38 @@
+     Tile(a, kind == 1, depth + 1, store);
+     Tile(b, kind == 1, depth + 1, store);
+   }
++
++  template <class Wall, class Radius, class Load>
++  void Forward(size_t count, Wall wall, Radius tolerance, Load load) {
++    std::vector<size_t> open;
++    size_t work = 0;
++    {
++      const BVH proxy(std::move(inside));
++      Cover forward{proxy};
++      for (size_t i = 0; i < count; ++i)
++        if (!forward.prove(wall(i), tolerance(i))) open.push_back(i);
++      work = forward.visits;
++    }
++    if (open.empty()) return;
++
++    // A target adequate for CAD-to-wall may spend the entire margin on the way back.
++    // Release that tree and regenerate only the neighborhoods of unresolved sources.
++    clipped.clear();
++    boundaries.clear();
++    Targets region;
++    region.reserve(open.size());
++    for (auto i : open) {
++      region.push_back(wall(i));
++      reach = std::max(reach, tolerance(i));
++    }
++    const BVH selected(std::move(region));
++    pending = &selected;
++    load();
++    pending = nullptr;
++    const BVH proxy(std::move(inside));
++    Cover forward{proxy, work};
++    for (auto i : open) Check(forward.prove(wall(i), tolerance(i)));
++  }
+ };
+ 
+ #include "CNativeCADCoverageCharts3D.inc"
+@@ -659,23 +727,26 @@
+   Atlas atlas(grid, tree, goal);
+   WallGaps gaps{capacity, 0., {}};
+   if (samples) atlas.gaps = &gaps;
+-  for (size_t i = 0; i < faces.size(); ++i) {
+-    if (!active[i]) continue;
+-    const auto& face = faces[i];
+-    atlas.radius = face_tol(int(i));
+-    if (samples) gaps.tolerance = face_tolerances && face_tolerances->count(int(i))
+-                                      ? face_tolerances->at(int(i)) : global;
+-    atlas.boundaries.emplace_back();
+-    atlas.extra = 0;
+-    const auto before = atlas.inside.size();
+-    if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
+-      Spline(atlas, face, bs);
+-    else if (auto plane = Handle(Geom_Plane)::DownCast(face.surface))
+-      Plane(atlas, face, plane);
+-    else
+-      throw Incomplete{};
+-    if (!samples) Check(atlas.inside.size() > before);
+-  }
++  auto load = [&] {
++    for (size_t i = 0; i < faces.size(); ++i) {
++      if (!active[i]) continue;
++      const auto& face = faces[i];
++      atlas.radius = face_tol(int(i));
++      if (samples) gaps.tolerance = face_tolerances && face_tolerances->count(int(i))
++                                        ? face_tolerances->at(int(i)) : global;
++      atlas.boundaries.emplace_back();
++      atlas.extra = 0;
++      const auto before = atlas.inside.size();
++      if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
++        Spline(atlas, face, bs);
++      else if (auto plane = Handle(Geom_Plane)::DownCast(face.surface))
++        Plane(atlas, face, plane);
++      else
++        throw Incomplete{};
++      if (!samples && !atlas.pending) Check(atlas.inside.size() > before);
++    }
++  };
++  load();
+   if (samples) {
+     for (size_t i = 0; i < triangles.size() && !gaps.peaks.empty(); ++i) {
+       auto hit = gaps.peaks.find(wall(i).t);
+@@ -687,9 +758,7 @@
+     Check(gaps.peaks.empty());
+     return 0;
+   }
+-  const BVH proxy(std::move(atlas.inside));
+-  Cover forward{proxy};
+-  for (size_t i = 0; i < triangles.size(); ++i) Check(forward.prove(wall(i), tri_tol(i)));
++  atlas.Forward(triangles.size(), wall, tri_tol, load);
+   return atlas.tiles;
+ }
+ }  // namespace coverage

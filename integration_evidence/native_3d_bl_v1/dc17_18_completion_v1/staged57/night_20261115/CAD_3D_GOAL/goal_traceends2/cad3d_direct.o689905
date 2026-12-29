@@ -1,0 +1,27 @@
+Tue Dec 29 17:05:43 CET 2026
+node-a-ag1
+ 17:05:43 up 35 days,  5:22,  0 users,  load average: 79.57, 89.24, 78.99
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        44Gi       695Gi       9.6Gi        15Gi       696Gi
+Swap:            0B          0B          0B
+TESTS reused=689902 groups=17 ranks=31
+Tue Dec 29 17:08:08 CET 2026
+ 17:08:09 up 35 days,  5:24,  0 users,  load average: 86.10, 85.72, 79.00
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       696Gi       9.6Gi        15Gi       697Gi
+Swap:            0B          0B          0B
+PREFIX_SOLVER_RC=1
+Tue Dec 29 17:59:20 CET 2026
+WALL_REPAIR round=0 local=16 edges=5 witnesses=4 max=1.0183037410277946
+WALL_REPAIR round=2 local=35 edges=0 witnesses=4 max=0.6524491343250316
+WALL_OFFER round=0 a=225475 b=245203 frac=0.071206250120360748 before=1.0183037410277946 after=0.6492472793461076 reason=0
+WALL_REPAIR round=1 local=18 edges=0 witnesses=4 max=0.6634490701027197
+PREBL_RESOURCE point=7 peak=18443730944 timeout=0
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=168649
+PREBL_RESOURCE point=base peak=18443730944 timeout=0
+PREBL_HAUSDORFF_CERT verdict=INCOMPLETE m2s_max=0.048727655411807895 m2s_p99=0.033579213694473087 s2m_max=0.098189470320916045 s2m_p99=0.027656518705206842 s2m_sampled_max=0.048276721380242117 ref_deflection=0.049912748940673921 m2s_fail=0 s2m_fail=0 m2s_unproven=168134 s2m_unproven=5551162 faces_cov=27/27 depth_exh=6701434 seconds=834.72078103400008
+PREBL_RESOURCE point=certificate peak=18443730944 timeout=0
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
+PREBL_RESOURCE point=certificate peak=18443730944 timeout=0
+CAD reference promoted: file=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp unit=IN cad_vertices=115 cad_faces=33 cad_edges=144 smooth_seams=64 physical_edges=80 facets_matched=77264/85104 curved=77155 flat=7949 cad_curve_edges=2788 max_dist=3.74274

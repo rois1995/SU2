@@ -1,0 +1,9 @@
+In file included from proof.cpp:19:
+core.inc: In instantiation of ‘void {anonymous}::coverage::Atlas::Forward(size_t, Wall, Radius, Load) [with Wall = test()::<lambda(size_t)>; Radius = test()::<lambda(size_t)>; Load = test()::<lambda()>; size_t = long unsigned int]’:
+proof.cpp:102:8:   required from here
+core.inc:705:26: warning: narrowing conversion of ‘work’ from ‘size_t’ {aka ‘long unsigned int’} to ‘long int’ [-Wnarrowing]
+  705 |     Cover forward{proxy, work};
+      |                          ^~~~
+core.inc: In instantiation of ‘void {anonymous}::coverage::Atlas::Forward(size_t, Wall, Radius, Load) [with Wall = main(int, char**)::<lambda(size_t)>; Radius = main(int, char**)::<lambda(size_t)>; Load = main(int, char**)::<lambda()>; size_t = long unsigned int]’:
+proof.cpp:193:108:   required from here
+core.inc:705:26: warning: narrowing conversion of ‘work’ from ‘size_t’ {aka ‘long unsigned int’} to ‘long int’ [-Wnarrowing]

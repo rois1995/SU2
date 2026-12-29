@@ -1,0 +1,84 @@
+Tue Dec 29 18:03:48 CET 2026
+node-a-ag1
+ 18:03:48 up 35 days,  6:20,  0 users,  load average: 58.97, 62.62, 70.81
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        67Gi       673Gi       9.6Gi        15Gi       673Gi
+Swap:            0B          0B          0B
+../goal_traceends2/prebl.bin cells q J shape long any 2652241 2192 2176 2529 2251 3973 extrema (value,id) (0.001162740740792806, 1684730) (2.455189043375351e-05, 1684730) (8.019310521553637, 1313708)
+inverse total 865253 witnesses 0 proxies 0 boundary 0
+Survey RC=5
+Recheck RC=0
+new interior probes 0
+curve marker 0 samples 19 over 0 old maximum 2.0289402514232364 new p50 p95 max [0.00462534 0.02295096 0.022954  ] maximum relative 0.00021529230625720244
+curve marker 5 samples 5 over 0 old maximum 5.176254859291943 new p50 p95 max [0.06147107 0.08891137 0.09306461] maximum relative 0.0004901090892370001
+rim marker 0 samples 13 over 0 old maximum 1.1363190552204738 new p50 p95 max [0.00745502 0.02295197 0.022954  ] maximum relative 0.00021529230625720244
+loaded marker 0 samples 2 over 0 old maximum 1.3974610985825493 new p50 p95 max [0.00218429 0.00218933 0.00218989] maximum relative 0.00012514383042148836
+fresh marker 0 samples 5 over 0 old maximum 1.506648238095826 new p50 p95 max [0.00125033 0.00362757 0.00406443] maximum relative 0.00014943844990929808
+fresh marker 2 samples 4 over 0 old maximum 1.4564128481026168 new p50 p95 max [0.05905489 0.09780002 0.10200221] maximum relative 0.0035478525241272488
+fresh marker 4 samples 2 over 0 old maximum 2.063230229647719 new p50 p95 max [0.25699204 0.27130628 0.27289675] maximum relative 0.00714260651613202
+Endpoints RC=0
+goal_traceends2
+B-Rep vertices at the junction [(219492, [890.4371474 ,  44.56588704, 107.57101885], 63, 100, 0, [0., 0.])]
+original bridge intact False
+curve 69 anchors 5 new dim1 40 traversed 45 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 55.12285464106516 55.12285464106516 0.0 0.0
+curve 70 anchors 84 new dim1 111 traversed 195 uncovered [] repeated parameters 0
+length, covered, unsupported at start/end 996.2378703903582 994.5172538423042 1.7206165480540139 0.0
+continuous edges on both curves 240 traces on wall 4386
+69 all 257 over 0 normalized [0.03934748 0.28986874 0.33085165] fraction at max 0.1875 gap at ends [1.23537855e-04 3.22827650e-08] touch protected 257
+69 discontinuous 76 over 0 normalized [0.04558148 0.32431077 0.33085165] fraction at max 0.1875 gap at ends [0.00012354 0.01448708] touch protected 76
+70 all 4097 over 0 normalized [0.00697193 0.24547514 0.54144517] fraction at max 0.959228515625 gap at ends [0.00556466 0.00012479] touch protected 4088
+70 discontinuous 942 over 0 normalized [0.10243777 0.40669028 0.54144517] fraction at max 0.959228515625 gap at ends [0.00601952 0.00012479] touch protected 942
+71 all 257 over 0 normalized [0.15096187 0.68346628 0.97091975] fraction at max 0.8203125 gap at ends [3.96323942e-10 5.50228665e-03] touch protected 1
+	Command being timed: "timeout -k 10 450 python3 -Bu links.py ../goal_traceends2"
+	User time (seconds): 2.14
+	System time (seconds): 0.19
+	Percent of CPU this job got: 79%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.95
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 327364
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2525
+	Minor (reclaiming a frame) page faults: 21162
+	Voluntary context switches: 4321
+	Involuntary context switches: 2550
+	Swaps: 0
+	File system inputs: 624441
+	File system outputs: 1441
+Distinct directed refusals 3
+REFILL 222274 1385248 in=2 prepared=1 exact=0 out=0 x=2364.5305814852813,49.534555325895106,242.52833416957719
+WALL_OFFER round=1 a=222274 b=1385248 frac=0.48794848324869339 before=1.1685222616749593 after=0.87603930404206232 reason=10
+saved ring 3 cells [5149867 5149879 5149903] owners [0 0 0]
+No matching ring size
+REFILL 222274 1385248 in=2 prepared=1 exact=0 out=0 x=2364.5870732055973,49.533529452739586,242.54548882862255
+WALL_OFFER round=1 a=222274 b=1385248 frac=0.49411186844263488 before=1.1685222616749593 after=0.88373315571299293 reason=10
+saved ring 3 cells [5149867 5149879 5149903] owners [0 0 0]
+No matching ring size
+REFILL 222274 1385248 in=2 prepared=1 exact=0 out=0 x=2364.6410419956496,49.532574928917406,242.56187843121535
+WALL_OFFER round=1 a=222274 b=1385248 frac=0.5 before=1.1685222616749593 after=0.89075777507219189 reason=10
+saved ring 3 cells [5149867 5149879 5149903] owners [0 0 0]
+No matching ring size
+original ring [600, 601] 2 volume 67.54942096579956 ratio 0.21991182450075958 floor 0.004 admissible True
+original ring [5601, 5602] 2 volume 0.058601108887668445 ratio 0.07916677222922171 floor 0.004 admissible True
+original ring [5622, 5623] 1 volume 0.10779411097640419 ratio 0.033387138408555186 floor 0.004 admissible True
+original ring [5646, 5647] 1 volume 0.15711453943010625 ratio 0.017826759401524887 floor 0.004 admissible True
+original ring [5755, 5756] 1 volume 0.017429454533886574 ratio 0.0015737122050881777 floor 0.004 admissible False
+mixed 2560 kept old/new 2336 2373 restored 42 new cuts 5
+closer trim 42 kept old/new 0 42 restored 42 new cuts 0
+other 2518 kept old/new 2336 2331 restored 0 new cuts 5
+25790-25791 kept True
+../goal_fresh2 dimensions Counter({2: 47929, 1: 1252}) new vertices []
+../goal_traceends2 dimensions Counter({2: 48287, 1: 1081, 0: 4}) new vertices [63, 92, 96, 97]
+proposal (600, 601) offers [(1, 0, 219492)] kept False CAD 0 63 nearest 0.0 coincident [219492]
+proposal (5601, 5602) offers [(1, 0, 226434)] kept False CAD 1 113 nearest 0.0 coincident [226434]
+proposal (5622, 5623) offers [(1, 0, 219498)] kept False CAD 0 97 nearest 0.0 coincident [219498]
+proposal (5646, 5647) offers [(1, 0, 219532)] kept False CAD 0 96 nearest 0.0 coincident [219532]
+proposal (5755, 5756) offers [(1, 10, -1), (2, 10, -1)] kept True CAD 0 93 nearest None coincident []
+proposal (5779, 5780) offers [(1, 0, 219474)] kept False CAD 0 92 nearest 0.0 coincident [219474]
+proposal (8233, 9675) offers [] kept True CAD 1 137 nearest None coincident []
+proposal (25533, 42443) offers [(1, 0, 226032)] kept False CAD 1 139 nearest 0.0 coincident [226032]
+insertions at predicted foot 6 of 8
+Tue Dec 29 18:07:15 CET 2026
