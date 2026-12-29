@@ -83,6 +83,8 @@ code=once(code,"    // Advance front surface.\n",'''
     if (total_kib>19073*1024) throw std::runtime_error("Aggregate layer memory limit");
 ''')
 code="#include <sys/resource.h>\n"+code
+from row_metric import instrument as measure_rows
+code=measure_rows(code)
 Path("step.cpp").write_text(code)
 print(hashlib.sha256(code.encode()).hexdigest(),"step.cpp",flush=True)
 if len(sys.argv)>2: sys.exit()

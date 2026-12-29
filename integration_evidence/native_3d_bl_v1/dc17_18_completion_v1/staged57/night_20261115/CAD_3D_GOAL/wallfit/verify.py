@@ -133,5 +133,11 @@ if not m6:
     code=code.replace('thickness um','thickness in').replace('1e6*thick','thick')
 d=np.column_stack([info["d"+axis] for axis in "xyz"])
 s=info["miter"]
-exec(code)
+from row_metric import Census,verify
+census=Census()
+needle='        np.add.at(seen,faces,'
+assert code.count(needle)==1
+exec(code.replace(needle,'        census.add(actual,faces,k,bad)\n'+needle))
 row_check("step",info,tri,p,nodes,cells)
+
+verify(census)
