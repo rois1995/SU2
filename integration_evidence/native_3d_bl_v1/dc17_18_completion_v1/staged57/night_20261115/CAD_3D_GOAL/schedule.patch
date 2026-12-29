@@ -1,0 +1,110 @@
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -503,6 +503,8 @@
+   std::array<FacetBinding, 4> Bindings(Slot cell) const;
+   std::vector<EdgeUse> Edges() const;
+   bool ClosedRing(Edge edge, Slot seed) const;
++  bool CADChordWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                    RemoteSurface* remote, double factor);
+   void MarkWallNear();
+   void MarkBorderSurface(const BorderMeeting& meeting);
+   /*! QC1 2.5: why a surface flip may not create the edge c-d: FlipNewEdge::Border when both ends are rank-border
+@@ -714,8 +716,6 @@
+                                 const SurfaceEdgeSet& border, const SurfaceEdgeSet& neighbor_locked,
+                                 size_t ring_limit = SIZE_MAX, bool* truncated = nullptr) const;
+   void SurfaceLength(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats);
+-  void CADChordWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+-                    RemoteSurface* remote, double factor);
+   void SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                        const std::set<Slot>* restrict_verts = nullptr);
+   void SurfaceCollapseWork(SurfaceGeometry& geometry, PassStats& stats, RemoteSurface* remote = nullptr);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -1353,7 +1353,7 @@
+ 
+ // Refine coarse chords before metric splits can strand them between short children.
+ // A hint across a trim may overestimate sagitta. Confirm it on the incident face.
+-void Mesh::CADChordWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++bool Mesh::CADChordWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                         RemoteSurface* remote, double factor) {
+   const auto begin = ReportClock(stats.report);
+   std::map<SurfaceEdge, Candidate> marks;
+@@ -1411,6 +1411,7 @@
+          << " requested=" << queue.size() << " seconds=" << ReportClock(true) - begin;
+     std::cout << line.str() << std::endl;
+   }
++  return !queue.empty();
+ }
+ 
+ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -3100,7 +3100,11 @@
+     options.patch_repair = patch_enabled;
+     options.skip_legacy_patch_optimizer = CADRequested();
+     if (patch_enabled) options.patch_memo = &*patch_memo;
+-    for (unsigned pass = 1; pass <= last; ++pass) {
++    const bool staged = cad_wall == core::CADWallStage::Adapt ||
++                        (passes == 1 && cad_wall == core::CADWallStage::Close);
++    for (unsigned pass = staged ? 0 : 1; pass <= last; ++pass) {
++      const bool early = staged && pass <= 1;
++      bool requested = false;
+       const double begin = report ? workers.seconds() : 0;
+       // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
+       // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
+@@ -3132,7 +3136,7 @@
+       if (options.outward_collapses && workers.size > 1) {
+         const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
+         remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
+-                                                budget, caller, report, patch_enabled));
++                                                budget, caller, report, patch_enabled || early));
+         if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
+       }
+       const auto screen_bytes = remote ? remote->Bytes() : 0;
+@@ -3170,7 +3174,7 @@
+       core::FlipDecision flip_decision(workers, exchanges);
+       try {
+         const auto build_start = report ? workers.seconds() : 0.0;
+-        core::Mesh pass_mesh(working, workers.size > 1);
++        core::Mesh pass_mesh(working, workers.size > 1, early ? options : core::CoreOptions{});
+         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
+         pass_mesh.MarkBorderSurface(meeting);
+         if (report) {
+@@ -3247,8 +3251,15 @@
+             }
+             return result;
+           };
+-          counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
+-                                     remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
++          if (early)
++            requested = pass_mesh.CADChordWork(*surface, point_ids, cell_limit, counts, remote ? &*remote : nullptr,
++                                               pass == 0 ? 16.0 : 4.0);
++          if (pass == 0) {
++            pass_mesh.Check();
++          } else {
++            counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
++                                       remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
++          }
+           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
+             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
+           remote.reset();
+@@ -3323,6 +3334,19 @@
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+       }
+ 
++      if (pass == 0) {
++        meeting = core::BorderMeeting{};
++        if (passes > 1 && workers.maximum(requested ? 1 : 0)) {
++          const auto start = report ? workers.seconds() : 0.;
++          core::ShiftStats moves;
++          core::FocusCADPatches(workers, working, budget, *surface, moves, report);
++          stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
++          if (report)
++            std::cout << "NATIVE3D_CAD_COARSE_SHIFT rank=" << workers.rank << " sent=" << moves.sent
++                      << " received=" << moves.received << " seconds=" << workers.seconds() - start << std::endl;
++        }
++        continue;
++      }
+       if (passes > 1 && !options.patch_only) {
+         // Lower after odd passes, Higher after even ones; with two passes this is today's single pair.
+         const bool lower = pass % 2 == 1;
