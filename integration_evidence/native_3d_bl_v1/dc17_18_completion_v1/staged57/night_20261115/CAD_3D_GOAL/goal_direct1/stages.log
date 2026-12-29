@@ -1,0 +1,21 @@
+CAD4A_PREBL_LOADED path=../goal_authority1/prepared.bin wall_faces=77264
+PREFIX_CAPTURE file=input.bin ok=1 faces=77264 cells=1224216 peak=14015430656 elapsed=15.736392715000022
+PREBL_RESOURCE point=1 peak=14056861696 timeout=0
+PREBL_RESOURCE point=2 peak=16569253888 timeout=0
+PREBL_RESOURCE point=3 peak=17607208960 timeout=0
+PREBL_RESOURCE point=4 peak=17764257792 timeout=0
+PREBL_RESOURCE point=5 peak=17825689600 timeout=0
+PREBL_RESOURCE point=6 peak=17902632960 timeout=0
+PREFIX_CAPTURE file=before_focus.bin ok=1 faces=214258 cells=2743779 peak=17902632960 elapsed=781.38327622899999
+PREFIX_CAPTURE file=after_focus.bin ok=1 faces=214258 cells=2743779 peak=18234077184 elapsed=792.04755074399998
+PREBL_RESOURCE point=1 peak=18234077184 timeout=0
+PREBL_RESOURCE point=2 peak=18864078848 timeout=0
+PREBL_RESOURCE point=3 peak=18909548544 timeout=0
+PREBL_RESOURCE point=4 peak=19004985344 timeout=0
+PREBL_RESOURCE point=5 peak=19004985344 timeout=0
+PREBL_RESOURCE point=6 peak=19025317888 timeout=0
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=215136
+PREBL_RESOURCE point=base peak=19025317888 timeout=0
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=0.39308318135656051 m2s_p99=0.033484901716337487 s2m_max=0.66543390719056394 s2m_p99=0.027623938916233222 s2m_sampled_max=0.14869814846427865 ref_deflection=0.5167357587262853 m2s_fail=121 s2m_fail=517 m2s_unproven=214977 s2m_unproven=5566355 faces_cov=27/27 depth_exh=7018188 seconds=763.42403545300022
+PREBL_RESOURCE point=certificate peak=19025317888 timeout=0
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.

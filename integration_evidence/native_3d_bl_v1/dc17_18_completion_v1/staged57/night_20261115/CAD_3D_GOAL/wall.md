@@ -138,3 +138,31 @@ Il [certificatore](goal_pair2/stages.log) registra 279 superamenti diretti e 531
 R5, lettura dei risultati dalle 05:19 alle 05:22 CET. Il primo difetto per indice è sul triangolo 103 con i vertici 42, 4512256, 43. Il punto medio della corda 42–43 cade a 8,53 mm dalla fusoliera rispetto a 1,27 mm prescritti, al piano di simmetria. Lo spigolo di 27,35 in esiste dalla parete iniziale. Il campione al vertice ha errore massimo 1,82e-8 in in questo triangolo. Il taglio a 4 avrebbe una soglia di 0,20 in ma non c'è alcun tentativo su questa coppia nelle sei liste, mentre i tagli 42–181 e 43–181 passano. Le altre regioni critiche comprendono il triangolo 78.487 dell'estradosso con 0,12645122 in e 199.081 alla tip con 0,07417224 in, 7,42 volte la soglia. Nessuno dei 279 triangoli ha un vertice oltre la tolleranza e 276 hanno un punto medio oltre soglia. Il massimo è su un punto medio in 267 casi. Le corde che restano o si formano tra i punti giusti impediscono ancora l'accettazione. La sola precedenza delle corde gravi non risolve il problema. Nessuna inferenza aerodinamica da questi scarti.
 
 R3. L'arresto richiesto del solver restituisce codice 1, complete=0, nessuna sostituzione. L'uscita 1 dello script SGE è dovuta all'ultimo controllo su peak-*.kib. Solo un processo time aveva scritto la sua riga al momento di MPI_Abort. Sulle sei righe del solver risultano 18.862.080.000 byte, esattamente il totale indicato da ciascun processo, sotto i 19.073 MiB. La lettura corretta di paired.sge è stata verificata sui registri esistenti senza ripetere il solver. Il processo 0 contribuisce 5.586.718.720 byte. SGE 4.498 s, massimo native 4.177,503 s compresi 752,533 s di certificazione. La strumentazione della prova mette quasi tutto il tempo in other e non dimostra l'attribuzione richiesta sul solver finale.
+
+## 689606, controllo diretto sullo stesso volume
+
+**FALLITO per geometria prima del BL**. [Ingressi](goal_direct1/inputs.sha256), [programma](goal_direct1/program.sha256), [firme](goal_direct1/results.sha256), [contabilità](goal_direct1/account.log), [registri del solver](goal_direct1/receipt.log). Il controllo diretto del binario privato di 689599 disattiva solo i due passaggi anticipati e la migrazione interposta. Identici binario, oggetti CFD, configurazione, restart, superficie CFD, piano di simmetria, riferimento CAD, sei tabelle di h₀ e input.bin prima del remeshing. Stessi limiti, stop richiesto del solver, codice 1, complete=0, nessuna sostituzione. Questa volta la ricevuta SGE passa, codice 0.
+
+| Misura | Diretto 689606 | Progressivo 689601 |
+|---|---:|---:|
+| Prima del primo scambio fra i gruppi, s dal punto di misura | 781,383 | 2.060,498 |
+| Dopo lo scambio, s dal punto di misura | 792,048 | 2.085,231 |
+| Celle spostate fra i gruppi | 8.118 | 8.586 |
+| Celle fuori criterio locale alla fine del primo gruppo | 31.909 | 22.430 |
+| Celle fuori criterio locale dopo il secondo gruppo | 28.326 | 23.210 |
+| Tetraedri pre-BL | 2.732.219 | 2.701.363 |
+| Triangoli di parete | 215.136 | 201.396 |
+| Vertici di parete | 107.787 | 100.916 |
+| Triangoli oltre soglia verso il CAD | 121 | 279 |
+| Campioni oltre soglia in senso inverso | 517 | 531 |
+| Massimo campionato diretto, in | 0,393083 | 0,335787 |
+| Massimo campionato inverso, in | 0,148698 | 0,120687 |
+| Massimo inverso con deflessione, in | 0,665434 | 1,224356 |
+| Tempo certificazione, s | 763,424 | 752,533 |
+| Massimo native, s | 2.058,431 | 4.177,503 |
+| Tempo SGE, s | 2.360 | 4.498 |
+| Somma dei picchi, MiB | 18.143,96 | 17.988,28 |
+
+R5, dal log e dai dati firmati, 06:01 CET. Il primo superamento ha indice 103, corda 42–43 e distanza 0,33578673248974938 in in entrambi i casi. Nel diretto cambiano il vertice opposto e la triangolazione interna. Il triangolo 175.802, sul supporto 7, ha massimo diretto sulla corda 459–461, 7,86 volte la soglia. Il massimo relativo è alla tip, sul supporto 32. Triangolo 208.101, spigolo 8239–25527, 0,17944931 in, 17,94 volte la soglia. È anche la zona del massimo inverso, vicino all'altra faccia dello stesso spigolo, numero 12.425. Nel diretto sono 115 le facce con un punto medio oltre soglia, zero quelle con un vertice oltre. Le corde anticipate riducono i massimi sulle due zone, ma i superamenti sull'estradosso crescono da 32 a 151 e sull'intradosso da 6 a 44. Il calcolo a livelli nel suo insieme è quindi scartato. Restano di interesse la rimozione tempestiva delle corde effettive e la riconnessione delle cavità. Verificare la selezione delle facce, gli effetti sui due lati della giunzione e le pieghe sulla parete salvata, senza ulteriori variazioni dei moltiplicatori.
+
+[Spazio recuperato su CFDHub](goal_direct1/shared.log). Dopo la verifica di stato terminale, proprietario e SHA256 dei tre job, le copie identiche di file CFD, coefficienti, riferimento immutabile, volume iniziale e campioni puntano ai rispettivi originali, per 647.672.671 byte liberati. Mantenere i riferimenti di prebl1, goal_pair1, goal_pair2 e goal_authority1. La prenotazione locale aggiuntiva per il riepilogo delle fasi è stata annullata prima dell'avvio dello script. La stessa estrazione è inclusa in stages.sge.
