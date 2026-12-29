@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689991](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/packing/README.md) took 266 s on one slot. Planning and independent full-column checks took 24.76 s for M6 and 228.52 s for HLPW5. Process maxima reported by time were 385,788 and 2,418,204 KiB. Checks used the sealed wall and thickness data without another CFD pass. Both quality checks failed. The HLPW5 matrix and flow basis estimate fell from 25,134 to 22,220 MiB. It excludes geometry, halo copies and transfer.
+
 [689989](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build4/suite.csv) repeated the 18 groups on ag1 in 329 s. Backend tests took 150.69 s. Largest sum of process peaks in one group 767,980 KiB. Separately, the 49 Ninja steps on nodevg-a-1 took 206.56 s, excluding the build tree copy and focused test link. The maximum RSS of a compiler child was 1,786,712 KiB. Cumulative peak for the three build workers unavailable.
 
 [689979](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_mapped1/stages.log) on ag2 stopped at the 2,700 s SGE wall limit after 20, 500 and 362 CFD iterations. Native maxima 197.154 and 350.200 s. Minimum coverage 99.753 and 99.770%. Sums of native rank peaks 7,105.42 and 11,835.66 MiB. Mesh replacement 50.210 and 117.979 s including transfer 36.557 and 94.725 s. The last observed sum of peak RSS through mesh output was 15,983.67 MiB. Final rank peaks unavailable. The scheduler records virtual memory separately. No end-to-end pass.

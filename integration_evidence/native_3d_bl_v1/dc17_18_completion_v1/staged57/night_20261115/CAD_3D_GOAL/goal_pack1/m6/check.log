@@ -1,0 +1,81 @@
+boundary, traces, retained, fixed 236 723 659 6521
+first independent misses 1 blocked faces 2 forced columns 1
+tet bytes object, nodes, neighbours, pointer 96 32 32 8
+initial faces=20420 rows=351046 invalid=0 h9=1 bad=25557 shape=9858 long=17122 first=699 peak=30.3275 priced=20420
+rotated faces=20420 rows=351046 invalid=0 h9=1 bad=23092 shape=9172 long=15039 first=661 peak=30.3275 priced=27664
+choices=3808 swaps=514 drops=959
+packed faces=18502 rows=317747 invalid=0 h9=1 bad=18583 shape=5218 long=14236 first=428 peak=21.5703 priced=41364
+rotated faces=18502 rows=317747 invalid=0 h9=1 bad=18450 shape=5159 long=14151 first=425 peak=21.5703 priced=42936
+removed 959 vertices, 1918 faces, 33299 steps
+region 0 8110 7490
+region 1 76 60
+region 2 1419 1163
+region 3 7872 7296
+region 4 73 59
+region 5 1505 1191
+region 6 1351 1229
+region 7 14 14
+pre-H8 estimate at original base size, point and edge counts, matrix+ILU, FGMRES, combined MiB
+393498 2721271 2315.32 630.45 2945.78
+base and full-row tets without first-row caps 224104 2083043
+pre-H8 estimate at original base size, point and edge counts, matrix+ILU, FGMRES, combined MiB
+360199 2488256 2117.23 577.1 2694.33
+base and full-row tets without first-row caps 224104 1883327
+new links 2494 largest h0 ratio 1.1400000000000001
+first independent misses 1 blocked faces 2 forced columns 1
+initial first altitude ratio min/max, short, cap 0.914634146341463 1.1143739255774785 0 1
+first independent misses 1 blocked faces 2 forced columns 1
+packed first altitude ratio min/max, short, cap 0.9090948210888302 1.1143739255774785 0 1
+initial front index range 9
+initial max steps/planned/used 351046 351046 351046 tapered before motion 0 shortened during motion 0 terminal mixed faces 11759
+  thickness um and fraction [952.6483919539462, 3012.2617086433575, 10000.0, 10000.0, 10000.0] [0.9521227529499485, 0.9708422165402016, 1.0, 1.0, 1.0]
+  skin 30748 crease edges 424 full steps missing 0
+   near 1912 area mm2 2731.59662399189 altitude um min/p50/max [60.39138545278674, 319.1694714992879, 3617.5636842712106] long wall/displaced/interface 0 291 828 step difference p50/p95/max [2.581585993811788, 7.975741227079353, 18.489344949407094]
+   smooth 18508 area mm2 1556511.319978087 altitude um min/p50/max [24.783452049356182, 3385.527962974736, 38702.544537856396] long wall/displaced/interface 0 44 241 step difference p50/p95/max [0.11005024534988644, 3.494267052308874, 13.279638676752807]
+first independent misses 1 blocked faces 2 forced columns 1
+initial before interface cells q J shape long any 2083046 10243 8284 12007 13234 21936 extrema (value,id) (0.004058389092335988, 1781478) (0.0007080488177705307, 1714453) (5.0500439340372685, 1482192)
+initial with interface cells q J shape long any 2083046 8209 6436 9861 17122 25560 extrema (value,id) (0.015344278091319108, 1781478) (0.0016486668551570583, 53747) (8.232748289781645, 1578264)
+  first failure id q J L 825 0.1204464262988653 0.018164571149389096 1.1022429373080294
+   strip low q J long any [0, 0, 0, 0] faces 0
+   near low q J long any [3112, 2127, 7712, 10876] faces 1604
+   smooth low q J long any [5097, 4309, 9410, 14684] faces 2532
+  first row (1, 61263, 575, 423, 4, 702) last row (39, 175, 0, 0, 2, 2)
+initial nonpositive before and after (sum) 0
+packed front index range 9
+packed max steps/planned/used 317747 317747 317747 tapered before motion 0 shortened during motion 0 terminal mixed faces 10893
+  thickness um and fraction [952.6483919539462, 2989.8712463456677, 10000.0, 10000.0, 10000.0] [0.9521227529499485, 0.9707335163586194, 1.0, 1.0, 1.0]
+  skin 27871 crease edges 423 full steps missing 0
+   near 1753 area mm2 2806.9865405151086 altitude um min/p50/max [47.130126595823825, 319.3247224974016, 3108.2058907683722] long wall/displaced/interface 0 257 789 step difference p50/p95/max [2.3834283199096897, 7.782692032550329, 18.489344949407094]
+   smooth 16749 area mm2 1556417.241687734 altitude um min/p50/max [74.24399576106664, 4436.253280055792, 38702.544537856396] long wall/displaced/interface 0 40 215 step difference p50/p95/max [0.12126635112111137, 3.1703180789046392, 13.279638676752807]
+first independent misses 1 blocked faces 2 forced columns 1
+packed before interface cells q J shape long any 1883330 5435 4248 6750 10732 15244 extrema (value,id) (0.01620089113235698, 1741636) (0.0014851284318161927, 1743845) (5.040859396420984, 1427028)
+packed with interface cells q J shape long any 1883330 3968 2980 5167 14028 18335 extrema (value,id) (0.023562278888750225, 35411) (0.0023180047580542186, 104129) (8.286708169752616, 1430105)
+  first failure id q J L 1032 0.1851067115455637 0.03714867961485522 1.1755018167872493
+   strip low q J long any [0, 0, 0, 0] faces 0
+   near low q J long any [1763, 1054, 6568, 8312] faces 1419
+   smooth low q J long any [2205, 1926, 7460, 10023] faces 2084
+  first row (1, 55509, 337, 238, 4, 428) last row (39, 134, 0, 0, 0, 0)
+packed nonpositive before and after (sum) 0
+	Command being timed: "timeout -k 10 1000 python3 -Bu ../work.py m6"
+	User time (seconds): 23.89
+	System time (seconds): 0.39
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:24.76
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 385788
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 803
+	Minor (reclaiming a frame) page faults: 88782
+	Voluntary context switches: 3687
+	Involuntary context switches: 924
+	Swaps: 0
+	File system inputs: 191497
+	File system outputs: 29044
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
