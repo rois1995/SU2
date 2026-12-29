@@ -1,0 +1,33 @@
+PULL rank=4 round=0 pulled=441 long=362 out=3758 in=29 seconds=0.144588
+PULL rank=2 round=0 pulled=309 long=193 out=1355 in=1206 seconds=0.145822
+PULL rank=3 round=0 pulled=256 long=207 out=1216 in=818 seconds=0.143572
+PULL rank=5 round=0 pulled=375 long=240 out=3044 in=0 seconds=0.147851
+PULL rank=0 round=0 pulled=381 long=291 out=0 in=3312 seconds=0.145466
+PULL rank=1 round=0 pulled=597 long=441 out=658 in=4666 seconds=0.145123
+PULL rank=2 round=1 pulled=68 long=24 out=352 in=159 seconds=0.265232
+PULL rank=4 round=1 pulled=44 long=6 out=336 in=0 seconds=0.264862
+PULL rank=5 round=1 pulled=85 long=14 out=505 in=0 seconds=0.268412
+PULL rank=3 round=1 pulled=52 long=25 out=308 in=145 seconds=0.264219
+PULL rank=0 round=1 pulled=56 long=16 out=0 in=543 seconds=0.266629
+PULL rank=1 round=1 pulled=140 long=45 out=193 in=847 seconds=0.265667
+before cells=249611 shape=652 long=6591 any=6784
+SPLIT rank=4 tried=27 done=24 size=3 sign=0 other=0 physical=0 border=32 blocked=0 refused=2 limit=0
+SPLIT rank=5 tried=45 done=24 size=21 sign=0 other=0 physical=22 border=146 blocked=40 refused=17 limit=0
+SPLIT rank=2 tried=131 done=110 size=21 sign=0 other=0 physical=0 border=141 blocked=0 refused=20 limit=0
+H8 rank=4 cells=34389 limit=143144 splits=24 collapses=0 swaps=0 moves=6 time=0.10935
+H8 rank=5 cells=37637 limit=147872 splits=24 collapses=0 swaps=1 moves=2 time=0.112686
+H8 rank=2 cells=33718 limit=125452 splits=110 collapses=0 swaps=0 moves=6 time=0.114682
+SPLIT rank=3 tried=120 done=114 size=6 sign=0 other=0 physical=62 border=8 blocked=109 refused=2 limit=0
+H8 rank=3 cells=39500 limit=145840 splits=114 collapses=0 swaps=3 moves=12 time=0.137428
+SPLIT rank=0 tried=485 done=440 size=31 sign=14 other=0 physical=104 border=105 blocked=191 refused=12 limit=0
+H8 rank=0 cells=53303 limit=171404 splits=440 collapses=0 swaps=11 moves=112 time=0.231225
+SPLIT rank=1 tried=715 done=561 size=130 sign=24 other=0 physical=0 border=394 blocked=0 refused=89 limit=0
+H8 rank=1 cells=57536 limit=168704 splits=561 collapses=0 swaps=11 moves=81 time=0.267724
+WORK rank=3 modeled=95161576 elapsed=0.600798
+WORK rank=2 modeled=84255848 elapsed=0.603378
+WORK rank=4 modeled=92247248 elapsed=0.602193
+after cells=256083 shape=332 long=2929 any=3052
+WORK rank=0 modeled=113551688 elapsed=0.602515
+WORK rank=5 modeled=96418096 elapsed=0.605021
+WORK rank=1 modeled=119738640 elapsed=0.60104
+peak_KiB=1677448

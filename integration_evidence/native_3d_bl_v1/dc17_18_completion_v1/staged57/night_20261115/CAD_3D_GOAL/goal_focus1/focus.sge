@@ -1,0 +1,59 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_focus
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=00:35:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+
+test "$NSLOTS" -eq 6 && test ! -e focus && test ! -e local || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+export STUDY="$(realpath ../goal_build2)"
+verify() {
+  nice -n19 sha256sum --quiet -c pin.sha256
+  (cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+  (cd ../goal_disk1; nice -n19 sha256sum --quiet -c results.sha256 -c checks.sha256)
+}
+verify
+nice -n19 /usr/bin/time -v timeout -k 15 300 python3 -Bu build.py >build.log 2>&1 || { head -17 build.log;exit 1; }
+sha256sum --quiet -c expect.sha256
+nice -n19 /usr/bin/time -v timeout -k 15 180 python3 -Bu verify.py prepare >prepare.log 2>&1 || { tail -30 prepare.log;exit 2; }
+sha256sum pin.sha256 focus.cpp focus fixed.txt ids.txt limits.txt >program.sha256
+for mode in local moved;do
+  mkdir "$mode"
+  date; uptime; free -h
+  (
+    cd "$mode"
+    ln -s ../../goal_disk1/columns.csv .
+    ln -s ../../goal_disk1/triangles.csv .
+    ln -s ../fixed.txt ../ids.txt ../limits.txt .
+    unset SHIFT
+    shift_opt=()
+    if test "$mode" = moved; then export SHIFT=1;shift_opt=(-x SHIFT);fi
+    nice -n19 timeout -k 15 480 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS "${shift_opt[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ../focus ../../goal_disk1/after.bin after.bin' >run.log 2>&1 || { tail -25 run.log;exit 3; }
+    grep -E '^before |^after |^peak_KiB' run.log
+    awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+    grep -q '^before cells=249611 shape=652 long=6591 any=6784$' run.log
+  )
+  sha256sum --quiet -c program.sha256
+done
+nice -n19 sha256sum program.sha256 shifted.bin */after.bin */peak-*.kib */run.log >results.sha256
+nice -n19 /usr/bin/time -v timeout -k 15 360 python3 -Bu verify.py >audit.log 2>&1 || { tail -34 audit.log;exit 4; }
+head -21 audit.log
+verify
+nice -n19 sha256sum --quiet -c program.sha256 -c results.sha256
+sha256sum results.sha256 audit.log build.log prepare.log >checks.sha256
+date

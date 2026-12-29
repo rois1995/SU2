@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag1.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      m6_focus            
+jobnumber    689975              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Tue Dec 29 20:45:56 2026
+start_time   Tue Dec 29 20:48:22 2026
+end_time     Tue Dec 29 20:49:06 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  0                   
+ru_wallclock 44s
+ru_utime     18.979s
+ru_stime     8.888s
+ru_maxrss    429.230KB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    448133              
+ru_majflt    8200                
+ru_nswap     0                   
+ru_inblock   3302380             
+ru_oublock   201537              
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     140358              
+ru_nivcsw    10769               
+cpu          27.866s
+mem          2.962GBs
+io           1.614GB
+iow          0.000s
+maxvmem      1.200GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=2G,h_rt=2100,h_vmem=6G -pe mpi 6
