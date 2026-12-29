@@ -18,7 +18,14 @@ def prepare():
     text=driver.decode()
     lo=text.index("    const auto start=world.seconds();")
     hi=text.index('    audit("after");')
-    Path("band.cpp").write_text(text[:lo]+Path("band.inc").read_text()+text[hi:])
+    handler = """  } catch (const CElectedFailure& e) {
+    std::cerr << "Collective error from rank " << e.rank << " " << e.message << std::endl;
+    MPI_Abort(MPI_COMM_WORLD,1);
+"""
+    catch="  } catch (const std::exception& e)"
+    assert text[hi:].count(catch)==1
+    Path("band.cpp").write_text("#include <set>\n"+text[:lo]+Path("band.inc").read_text()+
+                                 text[hi:].replace(catch,handler+catch))
 
 
 def split(path):
@@ -53,6 +60,11 @@ def limits(saved):
     # Disjoint experimental IDs. No deleted pre-H8 point or donor ID can be reused.
     _,nodes,outer=sidecar(Path("outer.bin"))
     assert max(nodes["id"].max(),outer["id"].max()) < 2**40
+    source=Path("../../h8observer2" if saved else "../../goal_collar1/first")
+    front=np.sort(np.loadtxt(source/"front-wall.txt",dtype="u8"),axis=1)
+    assert len(np.unique(front,axis=0))==len(front)
+    boundary(outer,np.unique(front,axis=0))
+    np.savetxt("frozen.txt",front,fmt="%d")
     Path("ids.txt").write_text(str(2**40)+"\n"+str(2**40)+"\n")
 
 

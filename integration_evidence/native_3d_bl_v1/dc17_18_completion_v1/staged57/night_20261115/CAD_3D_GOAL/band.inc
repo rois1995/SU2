@@ -1,4 +1,33 @@
     const auto start=world.seconds();
+    // The opposite BL cells are absent. An exposed skin face has no partner in the MPI exchange.
+    std::set<std::array<Id,3>> frozen;
+    std::ifstream skin("frozen.txt");
+    std::array<Id,3> key;
+    while (skin>>key[0]>>key[1]>>key[2])
+      if (!frozen.insert(key).second) throw std::runtime_error("Duplicate frozen face");
+    if (!skin.eof() || frozen.empty()) throw std::runtime_error("Missing front");
+    const auto tag_skin=[&](bool add) {
+      uint64_t count=0;
+      for (auto& [id, row] : cells) {
+        for (unsigned f=0; f<4; ++f) {
+          auto& mark=row.physical[f];
+          for (unsigned i=0,k=0; i<4; ++i)
+            if (i!=f) key[k++]=row.cell.v[i].id;
+          std::sort(key.begin(),key.end());
+          if (!frozen.count(key)) {
+            if (mark.present && mark.facet==UINT64_MAX) throw std::runtime_error("Unexpected temporary binding");
+            continue;
+          }
+          if (mark.present==add || (!add && mark.facet!=UINT64_MAX))
+            throw std::runtime_error("Invalid front binding");
+          mark=add ? FacetBinding{true,UINT64_MAX} : FacetBinding{};
+          ++count;
+        }
+      }
+      if (world.reduce<uint64_t>(count,CPassiveComm::Op::SUM)!=frozen.size())
+        throw std::runtime_error("Incomplete frozen skin");
+    };
+    tag_skin(true);
     constexpr size_t ceiling=size_t(19073)<<20;
     bl::MemoryBudget budget{ceiling,0,sizeof(Owned::value_type)+4*sizeof(void*)};
     size_t limit=0;
@@ -37,3 +66,4 @@
                 << " swaps=" << stats.face_swaps << " moves=" << stats.moves
                 << " time=" << world.seconds()-start << std::endl;
     }
+    tag_skin(false);

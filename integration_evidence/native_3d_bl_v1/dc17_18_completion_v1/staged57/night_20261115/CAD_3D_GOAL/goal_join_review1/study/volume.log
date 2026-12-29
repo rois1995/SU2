@@ -1,0 +1,26 @@
+../goal_join1/prebl.bin cells q J shape long any 2651345 3731 3618 4089 2415 5663 extrema (value,id) (0.0032804355272692143, 4100232) (0.00011454423155794149, 4100232) (8.019310521553637, 1280306)
+wall_vertex cells q J shape long any 560117 3416 3337 3752 1323 4465 extrema (value,id) (0.0032804355272692143, 4100232) (0.00011454423155794149, 4100232) (8.019310521553637, 1280306)
+witness_vertex cells q J shape long any 256 9 19 19 0 19 extrema (value,id) (0.04708034969935571, 4361425) (0.00936918799834666, 4361425) (1.7780444387009846, 2284808)
+	Command being timed: "python3 -Bu -c from pathlib import Path; import sys; from volume import audit; base=Path(sys.argv[1]); loc=Path("study/locations.csv"); audit(base/"prebl.bin",base/"prebl.csv" if loc.exists() else None,loc) ../goal_join1"
+	User time (seconds): 9.57
+	System time (seconds): 0.59
+	Percent of CPU this job got: 96%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:10.50
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 537972
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2800
+	Minor (reclaiming a frame) page faults: 192206
+	Voluntary context switches: 4215
+	Involuntary context switches: 2643
+	Swaps: 0
+	File system inputs: 573124
+	File system outputs: 1
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

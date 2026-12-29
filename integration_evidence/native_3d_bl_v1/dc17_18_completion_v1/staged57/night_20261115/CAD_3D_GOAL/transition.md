@@ -189,3 +189,18 @@ Su 19.506 campioni si ricostruiscono 9.289 quote, 2.495 in posizioni nuove. Sett
 | Vecchia fascia, modello con il termine comune | 1.431.543 | 7.810 | 105.875 | 113.682 |
 
 Diagnosi R5 sui file salvati, dalle 07:42 CET. Prima violazione esterna sul rank 0 a contatto del fronte, cella 15122 con q 0,088917, J 0,053119, L 4,393672. Peggiori estremi esterni 0,003898, 0,0001003 e 21,3906. La previsione delle colonne riproduce per intero la connettività orientata e le coordinate, massimo errore analitico 2,22e-16 m, nessuna suddivisione interna H9. Nel modello delle [righe](goal_collar1/layers-built.csv) primo scarto alla cella 650163, L 1,8058589. Prima fila 1.013 difetti contro 4.139 in 689585. Delle celle interne fuori soglia 20.743 cadono lontano dalle pieghe. Il vincolo di una sola riga fra vicini non limita la differenza di quota a un passo. Il salto massimo normalizzato supera 2,94 nelle parti regolari. I triangoli con almeno un lato lungo passano da 10 alla parete a 36 sul fronte spostato e a 1.023 applicando il termine comune. L'errore si ripercuote sull'esterno e sulla parte terminale delle colonne. Scartata la limitazione per numero di riga.
+
+### R3, confine interno del volume esterno
+
+[689624](goal_band1/account.log), SGE 134 per entrambe le fasce. Le misure iniziali sono 6.150 e 20.212. Prima di ogni migrazione la pila di eccezione in [saved](goal_band1/saved/mpi.log) e [current](goal_band1/current/mpi.log) risale da Elect a MeetBorderPoints e FocusBorders. Mancano le celle BL dal lato opposto del fronte estratto. Le facce singole senza collegamento fisico vengono interpretate come bordi MPI e BorderReplies richiede un partner anche per punti del fronte appartenenti a un solo processo. La prova di 3623f67b72 non intercettava CElectedFailure. Nella nuova prova si verifica prima il contorno globale e si contrassegnano come vincolate le sole facce dell'interfaccia salvata, senza confonderle con le facce fisiche vere. Si rimuove il contrassegno temporaneo dopo il lavoro e si controllano facce, orientamenti, coordinate e campi. Un errore collettivo ora stampa il messaggio eletto.
+
+[689625](goal_band2/account.log), verifica R3 riuscita in 53 s, qualità **FALLITA**. Entrambe le partizioni conservano i risultati durante le due migrazioni e tutte le facce e le coordinate di contorno dopo i tentativi. I picchi sommati sono 1.610.068 e 1.939.452 KiB. La colonna interna del prospetto conta anelli completi locali al netto delle facce fisiche e di interfaccia. Le categorie sono disgiunte.
+
+| Fascia e passo | Celle fuori soglia | q o J | L | Spigoli lunghi sul fronte | Fisici | Su più rank | Interni |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Storica](goal_band2/saved/check.log) ingresso | 6.150 | 560 | 6.013 | 1.475 | 100 | 504 | 591 |
+| Storica dopo | 4.700 | 534 | 4.551 | 1.475 | 100 | 31 | 627 |
+| [689622](goal_band2/current/check.log) ingresso | 20.212 | 10.037 | 19.191 | 721 | 158 | 1.021 | 7.823 |
+| 689622 dopo | 19.505 | 14.375 | 10.590 | 721 | 158 | 178 | 2.990 |
+
+La cella 3858 della prima fascia resta a q 0,059847, J 0,006298, L 3,665533. Sulla seconda il primo difetto ordinato per ID passa dalla 1130 a L 1,82227 alla 13211 a q 0,080018, J 0,008093 e L 4,12685. Sulla fascia più recente i [contatori](goal_band2/current/run.log) danno 18.418 tagli su 42.997 tentativi, 16.345 rifiuti sui segmenti che uniscono il punto nuovo agli apici, 23 per positività e 8.211 di altro tipo. Aumentano le celle da 367.650 a 469.417 e peggiorano entrambi i minimi di forma. Senza costruire diversamente la transizione restano i 721 lati lunghi del fronte e i 158 della superficie fisica, anche in assenza di partizioni. La sola migrazione seguita da chiusura non risolve il problema.

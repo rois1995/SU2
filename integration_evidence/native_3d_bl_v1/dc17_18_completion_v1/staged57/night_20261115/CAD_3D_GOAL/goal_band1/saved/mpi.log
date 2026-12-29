@@ -1,0 +1,122 @@
+[node-a-ag1:1649961] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1649964] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1649965] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1649960] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1649963] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1649962] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+before cells=217613 shape=560 long=6013 any=6150
+terminate called after throwing an instance of 'CElectedFailure'
+terminate called after throwing an instance of 'CElectedFailure'
+terminate called after throwing an instance of 'CElectedFailure'
+terminate called after throwing an instance of 'CElectedFailure'
+terminate called after throwing an instance of 'CElectedFailure'
+terminate called after throwing an instance of 'CElectedFailure'
+[node-a-ag1:1649963] *** Process received signal ***
+[node-a-ag1:1649963] Signal: Aborted (6)
+[node-a-ag1:1649963] Signal code:  (-6)
+[node-a-ag1:1649961] *** Process received signal ***
+[node-a-ag1:1649961] Signal: Aborted (6)
+[node-a-ag1:1649961] Signal code:  (-6)
+[node-a-ag1:1649962] *** Process received signal ***
+[node-a-ag1:1649962] Signal: Aborted (6)
+[node-a-ag1:1649962] Signal code:  (-6)
+[node-a-ag1:1649965] *** Process received signal ***
+[node-a-ag1:1649965] Signal: Aborted (6)
+[node-a-ag1:1649965] Signal code:  (-6)
+[node-a-ag1:1649964] *** Process received signal ***
+[node-a-ag1:1649964] Signal: Aborted (6)
+[node-a-ag1:1649964] Signal code:  (-6)
+[node-a-ag1:1649960] *** Process received signal ***
+[node-a-ag1:1649960] Signal: Aborted (6)
+[node-a-ag1:1649960] Signal code:  (-6)
+[node-a-ag1:1649962] [ 0] [node-a-ag1:1649961] [ 0] [node-a-ag1:1649960] [ 0] /lib64/libpthread.so.0(+0x12990)[0x1477ab5a3990]
+[node-a-ag1:1649962] [ 1] [node-a-ag1:1649965] [ 0] /lib64/libpthread.so.0(+0x12990)[0x14ffe7316990]
+[node-a-ag1:1649960] [ 1] [node-a-ag1:1649963] [ 0] /lib64/libpthread.so.0(+0x12990)[0x154d8129a990]
+[node-a-ag1:1649961] [ 1] [node-a-ag1:1649964] [ 0] /lib64/libc.so.6(gsignal+0x10f)[0x14ffe6f7c5af]
+[node-a-ag1:1649960] [ 2] /lib64/libpthread.so.0(+0x12990)[0x14e4f7d44990]
+[node-a-ag1:1649965] [ 1] /lib64/libpthread.so.0(+0x12990)[0x14c677a28990]
+[node-a-ag1:1649963] [ 1] /lib64/libc.so.6(gsignal+0x10f)[0x1477ab2095af]
+[node-a-ag1:1649962] [ 2] /lib64/libc.so.6(abort+0x127)[0x1477ab1dcee5]
+[node-a-ag1:1649962] [ 3] /lib64/libc.so.6(gsignal+0x10f)[0x154d80f005af]
+[node-a-ag1:1649961] [ 2] /lib64/libc.so.6(abort+0x127)[0x154d80ed3ee5]
+/lib64/libpthread.so.0(+0x12990)[0x148ff15e2990]
+[node-a-ag1:1649964] [ 1] [node-a-ag1:1649961] [ 3] /lib64/libc.so.6(abort+0x127)[0x14ffe6f4fee5]
+[node-a-ag1:1649960] [ 3] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x14ffe7b5734c]
+/lib64/libc.so.6(gsignal+0x10f)[0x14e4f79aa5af]
+[node-a-ag1:1649965] [ 2] /lib64/libc.so.6(abort+0x127)[0x14e4f797dee5]
+[node-a-ag1:1649965] [ 3] /lib64/libc.so.6(gsignal+0x10f)[0x14c67768e5af]
+[node-a-ag1:1649963] [ 2] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x1477abde434c]
+[node-a-ag1:1649962] [ 4] /lib64/libc.so.6(gsignal+0x10f)[0x148ff12485af]
+[node-a-ag1:1649964] [ 2] /lib64/libc.so.6(abort+0x127)[0x148ff121bee5]
+[node-a-ag1:1649964] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x1477abdef656]
+[node-a-ag1:1649962] [ 5] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x1477abdef6c1]
+[node-a-ag1:1649962] [ 6] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x154d81adb34c]
+[node-a-ag1:1649961] [ 4] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x154d81ae6656]
+[node-a-ag1:1649961] [ 5] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x154d81ae66c1]
+[node-a-ag1:1649961] [ 6] [node-a-ag1:1649960] [ 4] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x14ffe7b62656]
+[node-a-ag1:1649960] [ 5] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x14ffe7b626c1]
+[node-a-ag1:1649960] [ 6] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x14e4f858534c]
+[node-a-ag1:1649965] [ 4] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x14e4f8590656]
+[node-a-ag1:1649965] [ 5] /lib64/libc.so.6(abort+0x127)[0x14c677661ee5]
+[node-a-ag1:1649963] [ 3] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x14c67826934c]
+[node-a-ag1:1649963] [ 4] [ 3] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0x9934c)[0x148ff1e2334c]
+[node-a-ag1:1649964] [ 4] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x148ff1e2e656]
+[node-a-ag1:1649964] [ 5] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x1477abdef954]
+[node-a-ag1:1649962] [ 7] ../band[0x421f01]
+[node-a-ag1:1649962] [ 8] ../band[0x5e27f1]
+[node-a-ag1:1649962] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649962] [10] ../band[0x491494]
+[node-a-ag1:1649962] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x154d81ae6954]
+[node-a-ag1:1649961] [ 7] ../band[0x421f01]
+[node-a-ag1:1649961] [ 8] ../band[0x5e27f1]
+[node-a-ag1:1649961] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649961] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x14ffe7b62954]
+[node-a-ag1:1649960] [ 7] ../band[0x421f01]
+[node-a-ag1:1649960] [ 8] ../band[0x5e27f1]
+[node-a-ag1:1649960] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649960] [10] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x14e4f85906c1]
+[node-a-ag1:1649965] [ 6] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x14e4f8590954]
+[node-a-ag1:1649965] [ 7] ../band[0x421f01]
+[node-a-ag1:1649965] [ 8] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4656)[0x14c678274656]
+[node-a-ag1:1649963] [ 5] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x14c6782746c1]
+[node-a-ag1:1649963] [ 6] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa46c1)[0x148ff1e2e6c1]
+[node-a-ag1:1649964] [ 6] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x148ff1e2e954]
+[node-a-ag1:1649964] [ 7] ../band[0x421f01]
+[node-a-ag1:1649964] [ 8] ../band[0x5e27f1]
+[node-a-ag1:1649964] [11] /lib64/libc.so.6(__libc_start_main+0xe5)[0x1477ab1f5865]
+[node-a-ag1:1649962] [12] ../band[0x49a11e]
+[node-a-ag1:1649962] *** End of error message ***
+[10] ../band[0x491494]
+[node-a-ag1:1649961] [11] /lib64/libc.so.6(__libc_start_main+0xe5)[0x154d80eec865]
+[node-a-ag1:1649961] [12] ../band[0x49a11e]
+[node-a-ag1:1649961] *** End of error message ***
+../band[0x491494]
+[node-a-ag1:1649960] [11] /lib64/libc.so.6(__libc_start_main+0xe5)[0x14ffe6f68865]
+[node-a-ag1:1649960] [12] ../band[0x49a11e]
+[node-a-ag1:1649960] *** End of error message ***
+../band[0x5e27f1]
+[node-a-ag1:1649965] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649965] [10] ../band[0x491494]
+[node-a-ag1:1649965] [11] /home/aero/share/bin/compiler/gcc-10.2.0/lib64/libstdc++.so.6(+0xa4954)[0x14c678274954]
+[node-a-ag1:1649963] [ 7] ../band[0x421f01]
+[node-a-ag1:1649963] [ 8] ../band[0x5e27f1]
+[node-a-ag1:1649963] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649963] [10] [ 9] ../band[0x5e3ff9]
+[node-a-ag1:1649964] [10] ../band[0x491494]
+[node-a-ag1:1649964] [11] /lib64/libc.so.6(__libc_start_main+0xe5)[0x14e4f7996865]
+[node-a-ag1:1649965] [12] ../band[0x49a11e]
+[node-a-ag1:1649965] *** End of error message ***
+/lib64/libc.so.6(__libc_start_main+0xe5)[0x148ff1234865]
+[node-a-ag1:1649964] [12] ../band[0x49a11e]
+[node-a-ag1:1649964] *** End of error message ***
+../band[0x491494]
+[node-a-ag1:1649963] [11] /lib64/libc.so.6(__libc_start_main+0xe5)[0x14c67767a865]
+[node-a-ag1:1649963] [12] ../band[0x49a11e]
+[node-a-ag1:1649963] *** End of error message ***
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun noticed that process rank 2 with PID 0 on node node-a-ag1 exited on signal 6 (Aborted).
+--------------------------------------------------------------------------
