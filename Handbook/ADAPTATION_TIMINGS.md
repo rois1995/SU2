@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[M6 689741](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_layers1/run.log) reached H9 and wrote the standalone stack in 35.818 s with a summed peak of 2,933,192 KiB. Failed binary comparison against the full driver from 689653.
+
+[M6 689720](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_compact1/run.log) took 188 s in SGE, including 125.262 s for the single-owner wall replay. The 80 edits took 2.860 s. Initial and final IGES checks took 45.385 and 44.928 s. Peak RSS was 912,248 KiB. No layer growth ran in this check.
+
 [M6 tangential replay](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/tangent/shear4/run.log) on one reserved local core took 39.08 s after compilation with a 1,201,212 KiB peak. Thirty sweeps reduced the objective but increased failed cells by 7,338 and distorted the columns. Rejected.
 
 [CRM-HL seam replay 689689](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/junction/README.md) took 717 s in SGE, including 646.684 s for the single-rank STEP comparison, reattachment and four surface inventories, with a peak of 2,732,396 KiB. No CFD. The [archived duplicates](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_surface2/offloaded.log) released 1,063,640,784 bytes on CFDHub. The two retained meshes have the original hashes.

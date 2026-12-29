@@ -1,0 +1,33 @@
+Tue Dec 29 12:10:34 CET 2026
+node-a-ag1
+ 12:10:34 up 35 days, 26 min,  0 users,  load average: 60.52, 71.43, 74.68
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        42Gi       699Gi       9.6Gi        13Gi       698Gi
+Swap:            0B          0B          0B
+run.cfg: OK
+generated.cpp: OK
+Tue Dec 29 12:10:56 CET 2026
+ 12:10:56 up 35 days, 27 min,  0 users,  load average: 60.37, 70.69, 74.36
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       698Gi       9.6Gi        13Gi       698Gi
+Swap:            0B          0B          0B
+Growth RC=0
+LAYER_COST stage=transition rank=1 peak_kib=490492 sum_kib=2933192 elapsed=35.7221
+LAYER_COST stage=transition rank=4 peak_kib=488564 sum_kib=2933192 elapsed=35.7221
+LAYER_COST stage=transition rank=5 peak_kib=489216 sum_kib=2933192 elapsed=35.7221
+LAYER_COST stage=transition rank=0 peak_kib=487780 sum_kib=2933192 elapsed=35.7221
+LAYER_H9 pass=1 n=20902 failed=0 min=0.91463414629427608 max=1.0799629421399093 layers=39 emitted=2048219
+LAYER_STORE rank=0 points=82999 indexed=435380 explicit=21445 outer=42676 last=2716707 owned_bytes=9607360
+LAYER_STORE rank=1 points=82388 indexed=435212 explicit=14550 outer=42182 last=2716726 owned_bytes=6518400
+LAYER_STORE rank=3 points=47257 indexed=246465 explicit=11305 outer=36210 last=2716705 owned_bytes=5064640
+LAYER_STORE rank=4 points=63371 indexed=338131 explicit=10929 outer=35626 last=2716518 owned_bytes=4896192
+LAYER_STORE rank=2 points=51931 indexed=281121 explicit=8964 outer=31163 last=2716184 owned_bytes=4015872
+LAYER_STORE rank=5 points=45022 indexed=233812 explicit=10905 outer=36799 last=2716719 owned_bytes=4885440
+LAYER_COST stage=saved rank=2 peak_kib=488148 sum_kib=2933192 elapsed=35.8183
+LAYER_COST stage=saved rank=4 peak_kib=488564 sum_kib=2933192 elapsed=35.8183
+LAYER_COST stage=saved rank=1 peak_kib=490492 sum_kib=2933192 elapsed=35.8183
+LAYER_COST stage=saved rank=0 peak_kib=487780 sum_kib=2933192 elapsed=35.818301970999997
+LAYER_COST stage=saved rank=3 peak_kib=488992 sum_kib=2933192 elapsed=35.8183
+LAYER_COST stage=saved rank=5 peak_kib=489216 sum_kib=2933192 elapsed=35.8183
+RSS KiB 2933192
+../goal_elastic2/first/front-outer.bin outer.bin differ: byte 89, line 1
