@@ -1,0 +1,19 @@
+Tue Dec 29 19:39:37 CET 2026
+node-a-ag1
+ 19:39:37 up 35 days,  7:56,  0 users,  load average: 79.70, 92.24, 83.52
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       695Gi       9.6Gi        16Gi       696Gi
+Swap:            0B          0B          0B
+d89fdfab5df6e0c859e452d668436f38fa715fb0663203a00ceffdb93c01e049 contact.cpp
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_push1/tmpkmw0uftw/CNativeLocalBL3D.cpp:[m[K In function ‘[01m[KSU2NativeLocal3D::BLMultiStitchResult SU2NativeLocal3D::ExtrudeAndStitchBLMultiLayer(SU2Native3D::World&, SU2Native3D::Owned&, const SU2NativeLocal3D::WallSurfaceMesh&, const SU2NativeLocal3D::BLWallFrame&, const std::vector<SU2NativeLocal3D::BLWallSpec>&, SU2Native3D::Id, SU2Native3D::Id, const SU2NativeLocal3D::BLMultiStitchOptions&)[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_push1/tmpkmw0uftw/CNativeLocalBL3D.cpp:2781:30:[m[K [01;31m[Kerror: [m[K‘[01m[Krejected[m[K’ was not declared in this scope
+ 2781 |       for (const size_t ci : [01;31m[Krejected[m[K) {
+      |                              [01;31m[K^~~~~~~~[m[K
+Traceback (most recent call last):
+  File "grow.py", line 35, in <module>
+    obj=compile_copy(name,code,Path(work))
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_push1/build_h8.py", line 36, in compile_copy
+    subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(unit.parent), "-iquote", str(src / "native_engine3d"),
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-ICommon/src/libSU2AccurateSum.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-fno-fast-math', '-fno-unsafe-math-optimizations', '-ffp-contract=off', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/Common/src/adaptation/native_local', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/Common/src/adaptation/native_engine3d', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_push1/tmpkmw0uftw/CNativeLocalBL3D.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_push1/tmpkmw0uftw/CNativeLocalBL3D.o']' returned non-zero exit status 1.

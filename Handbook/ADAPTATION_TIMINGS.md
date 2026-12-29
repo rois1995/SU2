@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689951 and 689952](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/contact_move/README.md), two M6 disk replays on six ranks. Times through growth and save 33.788 and 33.244 s, separate H8 with the frozen control 51.395 and 49.958 s. Sums of rank peaks 2,946,940 and 2,944,072 KiB. Scheduler 114 and 115 s. BeeGFS blocked before the first start. The counts after H8 still fail on both sides.
+
 [689949](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/recount/README.md) checked the original and factored C++ shape measures against 17,068,353 stored protected cells in 140.97 s at 3,183,604 KiB on one process. Regional joins ran separately in 2.98 s at 740,168 KiB. Scheduler 159 s. The replay used existing volume and geometry results throughout.
 
 [689941](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build2/suite.csv) compiled the 78c4e5aaae candidate in 333.09 s with three build workers, including the solver link. The build tool reported 1,833,332 KiB for the largest process. The scheduler measured 790 s including setup, frozen inputs and 17 test groups. The largest measured sum of test process peaks was 756,332 KiB for BL at four ranks. Backend tests ran for 154.51 s. These are isolated build and test measurements.

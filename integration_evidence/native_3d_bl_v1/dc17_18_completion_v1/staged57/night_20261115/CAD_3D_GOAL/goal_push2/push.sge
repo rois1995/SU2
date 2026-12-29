@@ -1,0 +1,68 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_push
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=01:30:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+
+test "$NSLOTS" -eq 6 && test ! -e grow && test ! -e run.log || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c pin.sha256
+case "${1:?need sealed case}" in
+  goal_wallfit1|goal_balance1) source_wall="../$1" ;;
+  *) exit 5 ;;
+esac
+(cd "$source_wall"
+  nice -n19 sha256sum --quiet -c proof.sha256 -c wall.sha256 -c archive.sha256
+  grep -E '  base/(initial.native_ref|source.csv)$' inputs.sha256 | sha256sum --quiet -c -
+  grep -q '^JOINT_SURFACE stage=final .* seam=valid .* m2s=0 .* s2m=0 .* missing=0 open_m=0 open_s=0 exceptions=0 faces=8 tiles=237662 ' wall.log)
+cad="$PWD/../orig10a/AileM6_with_thick_TE.igs"
+(cd ../orig10a;grep '  AileM6_with_thick_TE.igs$' inputs.sha256|sha256sum --quiet -c -)
+export STUDY="$(realpath ../goal_build1)"
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src; sha256sum --quiet -c ../candidate.sha256)
+cp "$source_wall"/{final-faces.csv,moves.csv} .
+cp ../goal_motion1/ids.txt .
+cmp "$source_wall"/base/source.csv ../goal_elastic2/first/source.csv
+cmp "$source_wall"/base/initial.native_ref ../goal_elastic2/first/initial.native_ref
+nice -n19 sha256sum *.inc *.py push.sge pin.sha256 moves.csv final-faces.csv ids.txt "$source_wall"/{wall.sha256,proof.sha256,base/initial.native_ref,base/source.csv,base/prebl.bin} ../goal_build1/{runtime,candidate}.sha256 "$cad" >inputs.sha256
+nice -n19 timeout -k 15 800 python3 -Bu grow.py >build.log 2>&1 || { tail -23 build.log;exit 1; }
+sha256sum --quiet -c generated.sha256
+sha256sum grow contact.cpp >program.sha256
+rc=0
+begin=$SECONDS
+export SU2_NATIVE_BL_LAYER_DIAG=1
+unset LAYER_EXPANDED
+date; uptime; free -h
+left=$((5400-SECONDS+begin))
+test "$left" -gt 0
+nice -n19 timeout -k 15 "$left" mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+  bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./grow "$@"' run "$cad" "$source_wall/base" M >run.log 2>&1 || rc=$?
+echo "Growth RC=$rc elapsed=$((SECONDS-begin))"
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256 -c pin.sha256
+nice -n19 sha256sum inputs.sha256 program.sha256 run.log *.bin *.csv peak-*.kib *.txt >results.sha256
+tail -6 run.log
+test "$rc" -eq 0
+test "$(grep -c "^CONTACT_CONTROL rank=.* release=1 conflict=1$" run.log)" -eq 6
+test $((SECONDS-begin)) -le 5400
+awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+date; uptime; free -h
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu verify.py "$source_wall/base" M >verify.log 2>&1 || { tail -30 verify.log; exit 3; }
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu compare.py >compare.log 2>&1 || { head -25 compare.log; exit 4; }
+sha256sum verify.log compare.log results.sha256 quality-step.csv layers-step.csv wall-step.csv >checks.sha256
+head -18 compare.log
+cmp previous.bin ../goal_motion1/previous.bin
+date

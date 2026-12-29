@@ -1,0 +1,58 @@
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224656 4803 4181 5660 53475 54446 extrema (value,id) (0.0087375293084742, 1000000500) (0.0003162926838293015, 1000000500) (15.815119241866212, 71393)
+oriented skin outer.bin 20902
+after.bin cells q J shape long any 254199 785 705 888 7110 7369 extrema (value,id) (0.013722892712573853, 1002178970) (0.0009081522449949454, 1000002063) (8.256480880521856, 1000005212)
+oriented skin after.bin 20902
+../goal_motion1 h0_no_altitude sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+../goal_motion1 h0 sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+. h0_no_altitude sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+. h0 sweeps 7 range 1.5397036151510174e-06 1.1531601361752203e-05 different 0
+pred_fixed shorter/same/taller 361 7758 2451 change 3950.558013541582
+pred_sampled shorter/same/taller 407 7670 2493 change 3967.1622811607763
+pred_actual shorter/same/taller 407 7670 2493 change 3967.1622811607763
+h0_no_altitude shorter/same/taller 278 10099 193 change -6.931054821191377e-05
+h0 shorter/same/taller 278 10099 193 change -6.931054821191377e-05
+layers shorter/same/taller 113 8016 2441 change 7309
+control versus measured ['after' '254199' '888' '7110' '7369'] control after H8 9675
+different nearest/limited/median/no_altitude/final 9342 [  0   4 360] 258 258
+different nearest/limited/median/no_altitude/final 1228 [457 466 473] 213 213
+fixed equality FAILED 258 17788 3.131624352900601e-06 2.930580366365242e-06
+stack (18372, 142678, 152219) 114 114
+increased/equal/decreased 2412 16330 2160
+total before/after 48335 43711
+../goal_balance1 H8 long 8790 shape_only 264 edges 3826
+front 1358 cells 2651 only 1853 max (12.222285462890744, (1000231904, 1000327393))
+physical 181 cells 329 only 82 max (5.451893706922171, (948, 1000313696))
+partition 940 cells 3390 only 2879 max (8.20733273790927, (107775, 1000238129))
+interior 1347 cells 3923 only 2516 max (8.504948730469112, (26234, 1000365647))
+. H8 long 7110 shape_only 259 edges 2787
+front 867 cells 1785 only 1358 max (6.979879382191798, (1000218459, 1000286307))
+physical 182 cells 330 only 83 max (5.453339898934549, (948, 1000316658))
+partition 871 cells 3159 only 2754 max (8.256480880521856, (107619, 1000214851))
+interior 867 cells 2875 only 1891 max (7.859730277302867, (107313, 1000253702))
+	Command being timed: "timeout -k 15 480 python3 -Bu compare.py"
+	User time (seconds): 9.63
+	System time (seconds): 0.37
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:10.57
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 206448
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2249
+	Minor (reclaiming a frame) page faults: 82707
+	Voluntary context switches: 4270
+	Involuntary context switches: 2258
+	Swaps: 0
+	File system inputs: 530476
+	File system outputs: 5
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -1,16 +1,16 @@
       // Keep every constraint reached during this displacement, including cells just made admissible.
-      std::vector<size_t> touched;
+      std::vector<size_t> touched, rejected;
       for (unsigned sweep=0;;++sweep) {
-        size_t local_bad=0;
+        rejected.clear();
         for (size_t ci=0;ci<vol_cells.size();++ci) {
           const auto& t=vol_cells[ci].pts;
           const auto point=[&](unsigned j) { return Add(cur_pos[t[j]],du[t[j]]); };
           if (!is_valid_pushed_tet(ci,point(0),point(1),point(2),point(3))) {
             touched.push_back(ci);
-            ++local_bad;
+            rejected.push_back(ci);
           }
         }
-        const auto bad=world.reduce<uint64_t>(local_bad,CPassiveComm::Op::SUM);
+        const auto bad=world.reduce<uint64_t>(rejected.size(),CPassiveComm::Op::SUM);
         if (bl_diag_on && !world.rank && (bad || sweep))
           std::cout << "MOTION layer=" << layer << " retry=" << retry << " sweep=" << sweep << " bad=" << bad << std::endl;
         if (!bad || sweep==12) break;
