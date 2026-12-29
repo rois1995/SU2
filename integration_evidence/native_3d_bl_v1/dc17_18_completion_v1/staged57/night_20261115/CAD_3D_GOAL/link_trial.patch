@@ -1,0 +1,188 @@
+--- a/build_direct.py	2026-12-29 09:49:33.387563463 +0100
++++ b/build_direct.py	2026-12-29 09:52:26.903447248 +0100
+@@ -47,7 +47,7 @@
+     s=once(s,"if (coarse) return cert;", "if (coarse) { ::values=glob_m2s; return cert; }")
+     driver=Path("direct.inc").read_text()
+     driver=once(driver,"namespace SU2NativeLocal3D {", prediction()+"namespace SU2NativeLocal3D {")
+-    driver=once(driver,'    announce("RESTORED");','    announce("RESTORED");\n    forecast::Measure(world,state,"goal_curve1",base);\n    announce("FRAME");')
++    driver=once(driver,'    announce("RESTORED");','    announce("RESTORED");\n    if (!pending) { forecast::Measure(world,state,"goal_curve1",base); announce("FRAME"); }')
+     return "#include <vector>\n#include <climits>\nstatic std::vector<double> values;\n"+s+"\n"+driver
+ 
+ 
+@@ -81,7 +81,7 @@
+ 
+ main=template[template.index("link=shlex.split("):]
+ main=once(main,'shutil.copytree(src/"native_local",local)','shutil.copytree(src,local.parent)')
+-main=block(main,'    subprocess.run(["patch"','    objs=[compile_unit(','''    for name in ("joined","continuous","targeted"):
++main=block(main,'    subprocess.run(["patch"','    objs=[compile_unit(','''    for name in ("joined","continuous","targeted","linked"):
+         subprocess.run(["patch","-p1","--fuzz=0","-i",str(root/(name+".patch"))],cwd=private,check=True)
+     trace_proof(local.parent/"CNativeCADCoverage3D.inc")
+     unit=local.parent/"replay.cpp"
+--- a/direct.inc	2026-12-29 09:49:33.387563463 +0100
++++ b/direct.inc	2026-12-29 09:51:41.396477689 +0100
+@@ -56,12 +56,12 @@
+     return v;
+   }
+ 
+-  static void Replay(World& world, BLFreeBase& base, StateSurfaceGeometry& geometry, MemoryBudget& budget,
++  static bool Replay(World& world, BLFreeBase& base, StateSurfaceGeometry& geometry, MemoryBudget& budget,
+                      const Model& cad,const std::set<int>& active,const std::map<int,double>& tolerances,
+                      const std::map<int,int>& spec) {
+     auto panels=Wall(world,base,geometry);
+     if (panels.size()!=base.wall_faces) throw std::runtime_error("Wall count");
+-    std::ifstream wall("../goal_curve1/prebl.csv");
++    std::ifstream wall("../goal_directed1/prebl.csv");
+     std::string line;
+     std::getline(wall,line);
+     std::set<SurfaceFaceKey> original;
+@@ -89,7 +89,7 @@
+     std::multimap<SurfaceFaceKey,Sample> assigned;
+     std::set<size_t> hit,forward;
+     for (const auto& name:{"witness","inverse"}) for (int r=0;r<world.size;++r) {
+-      std::ifstream in(std::string("../goal_curve1/")+name+"-"+std::to_string(r)+".csv");
++      std::ifstream in(std::string("../goal_directed1/")+name+"-"+std::to_string(r)+".csv");
+       while (std::getline(in,line)) {
+         std::replace(line.begin(),line.end(),',',' ');
+         std::istringstream row(line);
+@@ -178,7 +178,8 @@
+     focused<<"FOCUS rank="<<world.rank<<" hits="<<owned<<" samples="<<samples.size()
+            <<" sent="<<shift.sent<<" received="<<shift.received<<" cells="<<cells.size();
+     std::cout<<focused.str()<<std::endl;
+-    if (!owned) return;
++    if (!owned) return false;
++    bool pending = true;
+     std::optional<LocalContactIndex> index;
+     index.emplace(mesh,ContactFreshLimit,&stats.surface);
+     const auto suffix="-"+std::to_string(world.rank)+".csv";
+@@ -264,7 +265,11 @@
+       progress<<std::setprecision(17)<<"live rank="<<world.rank<<" step="<<round<<" wall="<<wall_count<<" local="<<rows.size()
+                <<" forward="<<nf<<" inverse="<<ni<<" max_f="<<mf<<" max_i="<<mi<<" time="<<MPI_Wtime()-start;
+       std::cout<<progress.str()<<std::endl;
+-      if (queue.empty() || round==40) break;
++      if (queue.empty()) {
++        pending=false;
++        break;
++      }
++      if (round==40) break;
+       // Include both parents, all four children and the unchanged local surroundings in the comparison.
+       std::vector<Offer> trial;
+       std::map<size_t,SurfaceRefusal> deferred;
+@@ -367,7 +372,9 @@
+         }
+       }
+       if (changed) continue;
+-      if (deferred.empty()) break;
++      // Keep the entire linked set of live witnesses, including triangles with tied maxima.
++      for (size_t i=0;i<rows.size();++i)
++        if (error[i]>1) deferred.emplace(i,SurfaceRefusal::None);
+       index.reset();
+       mesh.cad_defect_candidates_.clear();
+       mesh.cad_candidates_populated_=true;
+@@ -390,6 +397,7 @@
+     done.close();
+     mesh.Check();
+     mesh.WriteBack(cells,new_cells);
++    return pending;
+   }
+ 
+   static void Certify(World& world,const std::vector<Panel>& panels,const std::map<int,int>& spec,
+@@ -467,7 +475,7 @@
+     auto ref=SU2NativeCAD::AttachCADToExistingReference(state.original,state.facets,planes,argv[1],"IN",excluded);
+     World world(MPI_COMM_WORLD);
+     bl::BLFreeBase base;
+-    if (!bl::ReadBLFreeBase(world,"../goal_curve1/prebl.bin",ref,ceiling,base,reason)) throw std::runtime_error(reason);
++    if (!bl::ReadBLFreeBase(world,"../goal_directed1/result.bin",ref,ceiling,base,reason)) throw std::runtime_error(reason);
+     auto params=base.reference->Parameters();
+     const auto& att=*params->CADAttachment();
+     std::map<int,double> tolerances;
+@@ -508,17 +516,19 @@
+       std::cout<<msg.str()<<std::endl;
+       if (sum>19073*1024 || MPI_Wtime()-start>5400) throw std::runtime_error("Resource limit");
+     };
++    uint64_t pending=0;
+     announce("ATTACHED");
+     {
+       bl::StateSurfaceGeometry geometry(base.reference,std::move(budget));
+-      bl::SurfaceFixtureAccess::Replay(world,base,geometry,mem,*model,active,tolerances,spec);
++      pending=bl::SurfaceFixtureAccess::Replay(world,base,geometry,mem,*model,active,tolerances,spec);
++      pending=world.reduce<uint64_t>(pending,CPassiveComm::Op::SUM);
+       mem.caller_bytes=0;
+       const auto held=OwnedStorageBytes(base.working);
+       const auto checked=bl::VerifyPassContact(world,base.working,mem,held+geometry.ResidentBytes(),true);
+       geometry.Exchange(world,mem,held);
+       auto rebuilt=bl::BuildSurfaceState(world,base.working,geometry,mem,held,true,true);
+-      if (!rebuilt.state) throw std::runtime_error("No committed change to certify");
+-      base.reference=base.reference->WithParameterState(rebuilt.state);
++      if (!rebuilt.state && !pending) throw std::runtime_error("No committed change to certify");
++      if (rebuilt.state) base.reference=base.reference->WithParameterState(rebuilt.state);
+       base.wall_faces=bl::SurfaceFixtureAccess::Wall(world,base,geometry).size();
+       if (!world.rank) std::cout<<"MODIFIED splits="<<rebuilt.splits<<" verify="<<checked.verify_calls<<std::endl;
+     }
+@@ -539,7 +549,9 @@
+     bl::StateSurfaceGeometry restored(base.reference,std::move(review));
+     auto wall=bl::SurfaceFixtureAccess::Wall(world,base,restored);
+     if (wall.size()!=count) throw std::runtime_error("Stale panel count");
+-    bl::SurfaceFixtureAccess::Certify(world,wall,spec,*model,active,tolerances,table.Strict());
++    if (pending) {
++      if (!world.rank) std::cout<<"UNRESOLVED ranks="<<pending<<std::endl;
++    } else bl::SurfaceFixtureAccess::Certify(world,wall,spec,*model,active,tolerances,table.Strict());
+     active_marker_tolerance=nullptr;
+     announce("JOINT_STOP");
+   } catch (const CElectedFailure& e) {
+--- a/direct.sge	2026-12-29 09:49:33.387563463 +0100
++++ b/direct.sge	2026-12-29 09:51:41.396477689 +0100
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ #$ -S /bin/bash
+ #$ -cwd
+-#$ -N cad3d_directed
++#$ -N cad3d_linked
+ #$ -q aero-ags.q
+ #$ -pe mpi 6
+ #$ -l h_rt=01:55:00
+@@ -24,11 +24,12 @@
+ (cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+ (cd ../goal_arc1; nice -n19 sha256sum --quiet -c results.sha256)
+ (cd ../goal_curve1; nice -n19 sha256sum --quiet -c results.sha256 -c ranks.sha256)
++(cd ../goal_directed1; nice -n19 sha256sum --quiet -c inputs.sha256 -c results.sha256)
+ (cd ../goal_matched1; nice -n19 sha256sum --quiet -c objects.sha256)
+ export STUDY_MODEL_MIB=$(awk '$1=="ADAP_NATIVE_MEMORY_LIMIT=" {print $2}' ../goal_curve1/run.cfg)
+ test "$STUDY_MODEL_MIB" = 196608
+ test "$(awk '$1=="ADAP_NATIVE_JOB_MEMORY_LIMIT=" {print $2}' ../goal_curve1/run.cfg)" = 19073
+-nice -n19 sha256sum *.sge "$root/build/meson-info/intro-buildoptions.json" frames.cpp *.inc *.py *.patch ../goal_curve1/stages.log ../goal_curve1/{results.sha256,ranks.sha256,run.cfg} "$step" ../goal_build1/{runtime.sha256,candidate.sha256} ../goal_matched1/objects.sha256 >inputs.sha256
++nice -n19 sha256sum *.sge "$root/build/meson-info/intro-buildoptions.json" frames.cpp *.inc *.py *.patch ../goal_directed1/{results.sha256,run.log} ../goal_curve1/{results.sha256,ranks.sha256,run.cfg} "$step" ../goal_build1/{runtime.sha256,candidate.sha256} ../goal_matched1/objects.sha256 >inputs.sha256
+ rc=0
+ nice -n19 timeout -k 10 750 python3 -Bu build_direct.py >build.log 2>&1 || rc=$?
+ if ((rc)); then
+@@ -39,7 +40,7 @@
+ sha256sum early generated.cpp >program.sha256
+ date; uptime; free -h
+ read -r EXPECTED_FORWARD EXPECTED_INVERSE < <(awk '
+-  /^PREBL_HAUSDORFF_CERT / {
++  /^AUDIT rank=0 / {
+     n++
+     for(i=1;i<=NF;i++){
+       split($i,f,"=")
+@@ -47,7 +48,7 @@
+       if (f[1]=="s2m_fail") b=f[2]
+     }
+   }
+-  END{if(n==1 && a~/^[0-9]+$/ && b~/^[0-9]+$/)print a,b}' ../goal_curve1/stages.log)
++  END{if(n==1 && a~/^[0-9]+$/ && b~/^[0-9]+$/)print a,b}' ../goal_directed1/run.log)
+ export EXPECTED_FORWARD EXPECTED_INVERSE
+ echo "Witness inventory $EXPECTED_FORWARD $EXPECTED_INVERSE"
+ mpi_run=(mpirun -np 6 --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x STUDY_MODEL_MIB -x EXPECTED_FORWARD -x EXPECTED_INVERSE -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+@@ -61,8 +62,12 @@
+ if ((rc)); then exit "$rc"; fi
+ awk '{s+=$1} END{print "peak KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+ test "$(grep -c '^JOINT_STOP ' run.log)" -eq 6
+-test -s result.bin && test -s prebl.csv || exit 4
+ cmp result.bin roundtrip.bin
++if grep '^UNRESOLVED ' run.log; then
++  test ! -f prebl.csv
++  exit 0
++fi
++test -s prebl.csv
+ test -s plan-goal_curve1.csv
+ grep -F 'fixed_equals_constant=1' run.log
+ test "$(grep -c '^AUDIT ' run.log)" -eq 6
