@@ -1,0 +1,138 @@
+{
+  "G3": {
+    "passed": false,
+    "splits": 1762,
+    "reference": 1592,
+    "physical": {
+      "executed_successfully": true,
+      "runtime_pins_verified": true,
+      "exact_input_and_target": true,
+      "unchanged_stage_limits": true,
+      "at_least_300_splits": true,
+      "all_private_cells_positive_with_sensors": true,
+      "modeled_storage_within_12GiB": true,
+      "splits_336": true,
+      "no_upper_refinements": true
+    },
+    "job_peak_bytes": 3427979264,
+    "work": [
+      5113,
+      5113
+    ],
+    "first_difference": [
+      3,
+      {
+        "edge": [
+          204,
+          6965
+        ],
+        "point": [
+          64072062,
+          0.7454805914475245,
+          0.0029804400284386048,
+          0.008110514415447308
+        ]
+      },
+      {
+        "edge": [
+          204,
+          6965
+        ],
+        "point": [
+          64072062,
+          0.7454805914475245,
+          0.0029804400284386048,
+          0.00811051441544731
+        ]
+      }
+    ],
+    "first_offset_ulp": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "first_edge": [
+      108,
+      [
+        23740,
+        24289
+      ],
+      [
+        23991,
+        24113
+      ]
+    ],
+    "changed": {
+      "point": 1517,
+      "edge": 484
+    }
+  },
+  "saved_current": {
+    "passed": false,
+    "bad_hashes": [
+      "trajectory_working_owned.bin",
+      "trajectory_working_parameters.bin"
+    ],
+    "job_peak_bytes": 1356668928,
+    "lengths": [
+      1297,
+      1297
+    ],
+    "first_difference": 2,
+    "example": [
+      {
+        "stage": "saved_correction_edge",
+        "context": "active_rank4",
+        "slot": 1,
+        "side": "old",
+        "edge": [
+          14982,
+          14983
+        ],
+        "length": 3.3882049246493713,
+        "a": [
+          0.7199402688526335,
+          1.196299999999894,
+          -0.01444667662164486
+        ],
+        "b": [
+          0.7279472878201834,
+          1.196299999999894,
+          -0.01550524807922069
+        ]
+      },
+      {
+        "stage": "saved_correction_edge",
+        "context": "active_rank4",
+        "slot": 1,
+        "side": "old",
+        "edge": [
+          14982,
+          14983
+        ],
+        "length": 3.3882049246493393,
+        "a": [
+          0.7199402688526335,
+          1.196299999999894,
+          -0.01444667662164486
+        ],
+        "b": [
+          0.7279472878201834,
+          1.196299999999894,
+          -0.01550524807922069
+        ]
+      }
+    ],
+    "changed": {
+      "length": 498,
+      "b": 20,
+      "tensor": 743,
+      "point": 2,
+      "normal": 5,
+      "new_geometry_excess": 2,
+      "displacement": 3,
+      "geometry_work": 3
+    }
+  }
+}
