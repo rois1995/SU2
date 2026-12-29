@@ -98,7 +98,11 @@ def ring(label,ns,cs,cut=False):
     print("ring",label,len(r),"trial",count,"nonpositive",bad,"min_volume6",least)
 ring("original",old,bulk)
 ring("after_8241",old,bulk,True)
-ring("published",nodes,cells)
+if focus in actual:
+    ring("published",nodes,cells)
+else:
+    assert focus in audit and not np.any((cells["v"]==focus[0]).any(axis=1)&(cells["v"]==focus[1]).any(axis=1))
+    print("published removed focus",focus,"level",audit[focus][0])
 for e in [(8236,25529),(8237,25528),(8240,25525),(8238,25527)]:
     parent=np.flatnonzero(np.all([(faces==a).any(axis=1) for a in e],axis=0))
     assert len(parent)==2

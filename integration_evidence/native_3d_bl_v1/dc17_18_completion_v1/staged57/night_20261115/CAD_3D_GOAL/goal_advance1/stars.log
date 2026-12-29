@@ -1,0 +1,24 @@
+../goal_advance1/early.bin vertices 225317 cells 1239700 wall 88946 owners [282859, 196238, 190417, 189455, 182854, 197877] surface_state 10082760 sha256 075d364eceb4ab9e6cbd7e95c8a61cce46a7c811f628a9512992f4084223257a
+../goal_advance1/early.bin minimum_volume 5.158212363608972e-05 exact_rechecks 0
+Severe outcomes Counter({(16, ()): 405, (4, ()): 23, ((13,), (13,)): 1, ((10,), (10,)): 1})
+marker 0 initial 405 removed 405 remaining 0 max_left 0.0 moved_vs_witness 254 max_delta 0.00019413257245628937
+marker 1 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 2 initial 2 removed 2 remaining 0 max_left 0.0 moved_vs_witness 1 max_delta 3.0743215438837284e-07
+marker 3 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 4 initial 0 removed 0 remaining 0 max_left 0.0 moved_vs_witness 0 max_delta 0.0
+marker 5 initial 23 removed 21 remaining 2 max_left 17.944930792955677 moved_vs_witness 15 max_delta 1.351085230217239e-06
+Level 16 outcomes Counter({0: 641, 1: 67, 13: 1, 10: 1, 14: 1})
+  marker 0 scored 383 overestimate 2 max_ratio_gap 0.006421411730066495
+  marker 2 scored 2 overestimate 0 max_ratio_gap 1.042010921992187e-11
+  marker 5 scored 20 overestimate 0 max_ratio_gap 2.537348109399318e-10
+Level 4 outcomes Counter({0: 5204, 14: 100, 3: 64, 1: 29, 10: 2, 13: 1})
+  marker 0 scored 22 overestimate 0 max_ratio_gap 7.013056801952189e-12
+  marker 5 scored 1 overestimate 0 max_ratio_gap 1.6363799204555107e-11
+ring original 3 trial 6 nonpositive 0 min_volume6 0.13473603849195673
+ring after_8241 3 trial 6 nonpositive 0 min_volume6 0.0019783134613042593
+Traceback (most recent call last):
+  File "early_check.py", line 101, in <module>
+    ring("published",nodes,cells)
+  File "early_check.py", line 81, in ring
+    assert len(r)
+AssertionError

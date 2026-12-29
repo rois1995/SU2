@@ -52,12 +52,20 @@ void test() {
   size_t visits=0;
   Clip cut{&t, {{{0,0},{4*k,0},{4*k,4*k}}}, &visits};
   const BVH tree(Targets{{{a,b,c},0,&cut}});
-  Target temp;
-  assert(tree.find({k,k/4,0},k/8,temp) && !temp.clip);
-  assert(!tree.find({k/2,k/4,0},k/8,temp));
-  assert(!tree.find({5*k/2,k,0},k/8,temp));
-  assert(tree.find({3*k,2*k,k/8-1},k/8,temp) && !temp.clip);
-  assert(!tree.find({3*k,2*k,k/8+1},k/8,temp));
+  assert(tree.find({k,k/4,0},k/8).t);
+  assert(!tree.find({k/2,k/4,0},k/8).t);
+  assert(!tree.find({5*k/2,k,0},k/8).t);
+  assert(tree.find({3*k,2*k,k/8-1},k/8).t);
+  assert(!tree.find({3*k,2*k,k/8+1},k/8).t);
+  const Hull over_hole{{{3*k/2,k/4},{7*k/2,k/4},{7*k/2,3*k}}};
+  const Hull diagonal{{{3*k/2,7*k/5},{7*k/2,17*k/5},{7*k/2,16*k/5}}};
+  for (const auto& test : {over_hole,diagonal})
+    for (auto v:test) assert(t.classify({v.x,v.x,v.y,v.y})==1);
+  assert(!inside(cut,over_hole));
+  assert(inside(cut,diagonal));
+  Cover punched{tree};
+  assert(!punched.prove({{{{3*k/2,k/4,0},{7*k/2,k/4,0},{7*k/2,3*k,0}}},0}, k/16));
+  assert(punched.prove({{{{3*k/2,7*k/5,0},{7*k/2,17*k/5,0},{7*k/2,16*k/5,0}}},0}, k/16));
   const BVH flat(Targets{{{a,b,c},0}});
   Cover proof{flat};
   assert(proof.prove({{a,b,c},k-Reserve-1},k));

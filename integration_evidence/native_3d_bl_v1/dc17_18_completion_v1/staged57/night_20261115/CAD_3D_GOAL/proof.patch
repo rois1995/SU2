@@ -1,9 +1,11 @@
 --- a/core.inc
 +++ b/core.inc
-@@ -20,9 +20,11 @@
+@@ -20,9 +20,13 @@
  }
  using P = std::array<I, 3>;
  using Tri = std::array<P, 3>;
++struct UV { I x, y; };
++using Hull = std::array<UV, 3>;
 +struct Clip;
  struct Target {
    Tri t;
@@ -12,96 +14,113 @@
  };
  using Targets = std::vector<Target>;
  
-@@ -95,6 +97,8 @@
+@@ -55,7 +59,7 @@
+   return {y / (a + y + z), z / (a + y + z)};
+ }
+ 
+-bool witnesses(P x, const Target& target, I radius, double* score = nullptr) {
++bool witnesses(P x, const Target& target, I radius, double* score = nullptr, P* weights = nullptr) {
+   const I rem = radius - target.error;
+   if (rem < 0) return false;
+   const auto& t = target.t;
+@@ -72,6 +76,7 @@
+     d += Wide(e) * e;
+   }
+   if (d > Wide(limit) * limit) return false;
++  if (weights) *weights = {a,b,c};
+   if (score) *score = std::sqrt(double(d)) / W + target.error;
+   return true;
+ }
+@@ -95,6 +100,14 @@
    }
  };
  
-+bool interior(P x, const Target& t, I r, Target& out, double& cost);
++struct Hit {
++  const Target* t = nullptr;
++  UV q{};
++};
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost);
++bool inside(const Clip& cut, const Hull& h);
 +
  struct BVH {
    struct Node {
      Box box;
-@@ -128,13 +132,20 @@
+@@ -128,13 +141,14 @@
      Check(!t.empty() && t.size() <= MaxTargets);
      build(0, t.size());
    }
 -  void search(P x, I radius, size_t index, size_t& found, double& best2) const {
-+  void search(P x, I radius, size_t index, const Target*& found, Target& clipped, double& best2) const {
++  void search(P x, I radius, size_t index, Hit& found, double& best2) const {
      const auto& n = nodes[index];
      if (n.end) {
        for (size_t i = n.begin; i < n.end; ++i) {
          double cost;
-         if (witnesses(x, t[i], radius, &cost) && cost * cost <= best2) {
+-        if (witnesses(x, t[i], radius, &cost) && cost * cost <= best2) {
 -          found = i;
-+          if (t[i].clip) {
-+            Target child;
-+            if (!interior(x, t[i], radius, child, cost) || cost * cost > best2) continue;
-+            clipped = child;
-+            found = &clipped;
-+          } else {
-+            found = &t[i];
-+          }
++        UV q;
++        if (witness(x, t[i], radius, q, cost) && cost * cost <= best2) {
++          found = {&t[i], q};
            best2 = cost * cost;
          }
        }
-@@ -146,13 +157,13 @@
-       std::swap(d, e);
-       std::swap(a, b);
-     }
--    if (d <= best2) search(x, radius, a, found, best2);
--    if (e <= best2) search(x, radius, b, found, best2);
-+    if (d <= best2) search(x, radius, a, found, clipped, best2);
-+    if (e <= best2) search(x, radius, b, found, clipped, best2);
+@@ -149,8 +163,8 @@
+     if (d <= best2) search(x, radius, a, found, best2);
+     if (e <= best2) search(x, radius, b, found, best2);
    }
 -  size_t find(P x, I r) const {
 -    size_t hit = t.size();
-+  const Target* find(P x, I r, Target& clipped) const {
-+    const Target* hit = nullptr;
++  Hit find(P x, I r) const {
++    Hit hit;
      double cost = double(r) * r;
--    search(x, r, nodes.size() - 1, hit, cost);
-+    search(x, r, nodes.size() - 1, hit, clipped, cost);
+     search(x, r, nodes.size() - 1, hit, cost);
      return hit;
-   }
- };
-@@ -162,14 +173,14 @@
+@@ -162,17 +176,18 @@
    size_t visits = 0;
  
    // A single convex offset of a target triangle contains the full source triangle.
 -  bool cover(const Tri& t, std::array<size_t, 3> hit, I r, int depth = 0) {
-+  bool cover(const Tri& t, std::array<const Target*, 3> hit, I r, int depth = 0) {
++  bool cover(const Tri& t, std::array<Hit, 3> hit, I r, int depth = 0) {
      Check(++visits <= MaxVisits);
      for (auto index : hit)
 -      if (index == dst.t.size()) return false;
-+      if (!index) return false;
++      if (!index.t) return false;
      for (int i = 0; i < 3; ++i) {
-       if ((i && hit[i] == hit[0]) || (i == 2 && hit[2] == hit[1])) continue;
+-      if ((i && hit[i] == hit[0]) || (i == 2 && hit[2] == hit[1])) continue;
++      const auto* a = hit[i].t;
++      if ((i && a == hit[0].t) || (i == 2 && a == hit[1].t)) continue;
        const int j = (i + 1) % 3, k = (i + 2) % 3;
 -      const auto& a = dst.t[hit[i]];
-+      const auto& a = *hit[i];
-       if ((hit[i] == hit[j] || witnesses(t[j], a, r)) && (hit[i] == hit[k] || witnesses(t[k], a, r))) {
-         return true;
-       }
-@@ -182,7 +193,8 @@
+-      if ((hit[i] == hit[j] || witnesses(t[j], a, r)) && (hit[i] == hit[k] || witnesses(t[k], a, r))) {
+-        return true;
+-      }
++      Hull h{hit[0].q, hit[1].q, hit[2].q};
++      double cost;
++      if ((a == hit[j].t || witness(t[j], *a, r, h[j], cost)) &&
++          (a == hit[k].t || witness(t[k], *a, r, h[k], cost)) && (!a->clip || inside(*a->clip, h))) return true;
+     }
+     int i = 0;
+     for (int n = 1; n < 3; ++n)
+@@ -182,7 +197,7 @@
      if (depth >= 55 || p == t[i] || p == t[j]) {
        return false;
      }
 -    const size_t id = dst.find(p, r);
-+    Target child;
-+    const auto id = dst.find(p, r, child);
++    const auto id = dst.find(p, r);
      return cover({t[i], p, t[k]}, {hit[i], id, hit[k]}, r, depth + 1) &&
             cover({p, t[j], t[k]}, {id, hit[j], hit[k]}, r, depth + 1);
    }
-@@ -191,7 +203,8 @@
-     const I r = tol - Reserve - source.error;
-     if (r <= 0) return false;
-     const auto& t = source.t;
--    return cover(t, {dst.find(t[0], r), dst.find(t[1], r), dst.find(t[2], r)}, r);
-+    Target a,b,c;
-+    return cover(t, {dst.find(t[0], r, a), dst.find(t[1], r, b), dst.find(t[2], r, c)}, r);
+@@ -195,9 +210,6 @@
    }
  };
  
-@@ -276,6 +289,46 @@
+-struct UV {
+-  I x, y;
+-};
+ struct Param {
+   I u0, u1, v0, v1;
+ };
+@@ -276,6 +288,87 @@
    }
  };
  
@@ -111,44 +130,85 @@
 +  size_t* visits;
 +};
 +
-+// Keep the proxy's error bound throughout. Each bisection in space is paired
-+// with the same bisection in parameter space and charged to the rounding reserve.
-+bool inside(const Clip& cut, P x, const Target& t, I r, Target& out, double& cost, int depth) {
-+  const auto& u = cut.uv;
-+  Check(++*cut.visits <= MaxVisits / 8);
-+  const auto kind = cut.trim->classify({std::min({u[0].x, u[1].x, u[2].x}), std::max({u[0].x, u[1].x, u[2].x}),
-+                                        std::min({u[0].y, u[1].y, u[2].y}), std::max({u[0].y, u[1].y, u[2].y})});
-+  if (kind > 0) {
-+    out = t;
-+    return true;
-+  }
-+  if (kind < 0 || depth >= 54) return false;
-+  int i = 0;
-+  for (int j = 1; j < 3; ++j)
-+    if (sq(t.t[j] - t.t[(j + 1) % 3]) > sq(t.t[i] - t.t[(i + 1) % 3])) i = j;
-+  const int j = (i + 1) % 3;
-+  const auto a = t.t[i], b = t.t[j], p = mid(a, b);
-+  if (p == a || p == b || l1(b - a) <= r / 64) return false;
-+  const UV q{(u[i].x + u[j].x) / 2, (u[i].y + u[j].y) / 2};
-+  const bool first = sq(x - a) < sq(x - b);
-+  for (int h : {first ? j : i, first ? i : j}) {
-+    auto sub = cut;
-+    sub.uv[h] = q;
-+    Target child{t.t, t.error};
-+    child.t[h] = p;
-+    if (witnesses(x, child, r, &cost) && inside(sub, x, child, r, out, cost, depth + 1)) return true;
++bool apart(const Hull& h, UV a, UV b, I g) {
++  const auto margin = [g](UV p, UV q) -> Wide { return Wide(g) * (std::abs(p.x-q.x)+std::abs(p.y-q.y)); };
++  const auto x=side(a,b,h[0]), y=side(a,b,h[1]), z=side(a,b,h[2]);
++  if (std::min({x,y,z})>margin(a,b) || std::max({x,y,z}) < -margin(a,b)) return true;
++  for (int i=0;i<3;++i) {
++    const auto p=h[i], q=h[(i+1)%3];
++    const auto u=side(p,q,a), v=side(p,q,b), w=side(p,q,h[(i+2)%3]);
++    if (w<=0 && std::min(u,v)>margin(p,q)) return true;
++    if (w>=0 && std::max(u,v)<-margin(p,q)) return true;
 +  }
 +  return false;
 +}
 +
-+bool interior(P x, const Target& t, I r, Target& out, double& cost) {
-+  return inside(*t.clip, x, t, r, out, cost, 0);
++bool clear(const Trim& t, const Trim::Chain& c, const Hull& h, Param p, I g) {
++  const auto& b=c.box;
++  if (b.u1<p.u0 || b.u0>p.u1 || b.v1<p.v0 || b.v0>p.v1) return true;
++  if (c.right) return clear(t,t.chains[c.left],h,p,g) && clear(t,t.chains[c.right],h,p,g);
++  for (size_t i=c.i;i<c.j;++i)
++    if (!apart(h,t.at(i),t.at(i+1),g)) return false;
++  return true;
 +}
 +
++// Each witness has already passed winding. The whole convex hull is interior
++// if it is separated from every segment, gap and hole, including their bands.
++bool separated(const Trim& t, const Hull& h) {
++  if (t.ring.empty()) return true;
++  const auto& [a,b,c]=h;
++  const I g=t.band+128;
++  const Param p{std::min({a.x,b.x,c.x})-g,std::max({a.x,b.x,c.x})+g,
++                std::min({a.y,b.y,c.y})-g,std::max({a.y,b.y,c.y})+g};
++  for (const auto& gap : t.gaps)
++    if (gap.v0<=p.v1 && gap.v1>=p.v0 && gap.u0<=p.u1 && gap.u1>=p.u0) return false;
++  if (!clear(t,t.chains.back(),h,p,g)) return false;
++  for (const auto& hole : t.holes)
++    if (!separated(hole,h)) return false;
++  return true;
++}
++
++bool inside(const Clip& cut, const Hull& h) { return separated(*cut.trim,h); }
++
++bool locate(const Clip& cut, P x, const Target& t, I r, UV& q, double& cost, int depth) {
++  P w;
++  if (!witnesses(x,t,r,&cost,&w)) return false;
++  const auto& [a,b,c]=cut.uv;
++  q={(w[0]*a.x+w[1]*b.x+w[2]*c.x)/W,(w[0]*a.y+w[1]*b.y+w[2]*c.y)/W};
++  if (cut.trim->classify({q.x,q.x,q.y,q.y})==1) return true;
++  Check(++*cut.visits<=MaxVisits/8);
++  if (depth>=54 || cut.trim->classify({std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),
++                                     std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})})<0) return false;
++  int i=0;
++  for (int j=1;j<3;++j)
++    if (sq(t.t[j]-t.t[(j+1)%3])>sq(t.t[i]-t.t[(i+1)%3])) i=j;
++  const int j=(i+1)%3;
++  const P midpt=mid(t.t[i],t.t[j]);
++  if (midpt==t.t[i] || midpt==t.t[j] || l1(t.t[i]-t.t[j])<=r/64) return false;
++  const auto& u=cut.uv;
++  const UV half{(u[i].x+u[j].x)/2,(u[i].y+u[j].y)/2};
++  const bool first=w[i]>=w[j];
++  for (int k : {first ? j : i,first ? i : j}) {
++    Clip sub=cut;
++    sub.uv[k]=half;
++    Target child{t.t,t.error};
++    child.t[k]=midpt;
++    if (locate(sub,x,child,r,q,cost,depth+1)) return true;
++  }
++  return false;
++}
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost) {
++  if (!t.clip) {
++    q={};
++    return witnesses(x,t,r,&cost);
++  }
++  return locate(*t.clip,x,t,r,q,cost,0);
++}
  using Row = std::array<P, 6>;
  struct Net {
    Param box;
-@@ -359,93 +412,58 @@
+@@ -359,93 +452,58 @@
    I radius = 0, goal = 0, extra = 0;
    explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
  
