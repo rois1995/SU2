@@ -1,0 +1,52 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_band
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=5G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e band.cpp || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+export PYTHONPATH="$PWD"
+(cd ../goal_plan1; nice -n19 sha256sum --quiet -c target.sha256 -c plan.sha256)
+(cd ../h8observer2; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../goal_collar1/first; nice -n19 sha256sum --quiet -c outputs.sha256)
+(cd ../goal_build1; nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+sha256sum band.sge band.py band.inc plan_outer.cpp stars.py volume.py curve_probe.sh \
+  ../goal_plan1/{plan,target}.sha256 ../goal_collar1/first/outputs.sha256 ../h8observer2/outputs.sha256 \
+  ../goal_build1/{runtime,candidate,checks}.sha256 >inputs.sha256
+nice -n19 python3 -Bu band.py build
+sed 's/full_cert/band/g' curve_probe.sh | STUDY="$(realpath ../goal_build1)" nice -n19 timeout 240 bash -s -- band >build.log 2>&1
+sha256sum band band.cpp >program.sha256
+rc=0
+for mode in saved current; do
+  date; uptime; free -h
+  mkdir "$mode"
+  (
+    cd "$mode"
+    nice -n19 python3 -Bu ../band.py limits || exit $?
+    nice -n19 timeout -k 15 480 mpirun -np 6 --output-filename ranks -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc \
+      -x OMP_NUM_THREADS -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS ../band outer.bin final.bin >mpi.log 2>&1 || exit $?
+    cat ranks/1/rank.*/stdout >run.log
+    grep -E '^before|^after|^peak_KiB' run.log
+    nice -n19 /usr/bin/time -v timeout -k 10 260 python3 -Bu ../band.py check >check.log 2>&1 || exit $?
+  ) || rc=$?
+done
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 program.sha256 build.log {saved,current}/*.{log,txt,bin,csv} >results.sha256
+date
+exit "$rc"
