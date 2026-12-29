@@ -1,0 +1,42 @@
+../goal_layers2/outer.bin cells q J shape long any 224656 6914 6137 7925 56462 57127 extrema (value,id) (0.002329213804002154, 667081) (7.744122303161461e-05, 667081) (20.17391726551817, 387849)
+oriented skin ../goal_layers2/outer.bin 20902
+previous.bin cells q J shape long any 270202 2942 2726 3104 11125 11546 extrema (value,id) (0.005664117803198585, 2785121) (0.00020610642005875715, 2761342) (12.60430443032696, 2729907)
+oriented skin previous.bin 20902
+outer.bin cells q J shape long any 224656 8147 7321 9634 57770 58368 extrema (value,id) (0.005642901094599361, 640796) (0.00024173009585476773, 640796) (16.69847011569215, 534702)
+oriented skin outer.bin 20902
+after.bin cells q J shape long any 282724 1919 1778 2059 9948 10183 extrema (value,id) (0.006737926272481582, 1002122296) (0.00022004810788242205, 1002122296) (8.267662663125638, 1002027793)
+oriented skin after.bin 20902
+cap 356337 missing 0 fraction [0.95092922 0.97091732 1.         1.         1.        ]
+planned 343018 missing 4507 fraction [0.20311012 0.50683357 0.97593734 1.         1.        ]
+prior 351402 missing 1051 fraction [0.10715421 0.9523254  1.         1.         1.        ]
+actual 340094 missing 4904 fraction [0.10715421 0.46684716 0.96418169 1.         1.        ]
+affected 4507 max drop 9 actual loss 4183 gain 266
+first 1334 1334
+interior affected ('q', 17733, 15828) ('J', 15316, 13642) ('L', 19706, 14007) ('any', 39281, 33311)
+interior any plus exterior 48335 43494
+Ltop (252, 3.32279950417) (80, 3.397803156809626)
+Linterface (1781, 12.222285462890744) (1613, 7.898686360153266)
+jump (5284, 39.675564997989895) (7078, 35.966996214210276)
+	Command being timed: "timeout -k 15 480 python3 -Bu compare.py check"
+	User time (seconds): 4.77
+	System time (seconds): 0.34
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:05.40
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 216356
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1844
+	Minor (reclaiming a frame) page faults: 92685
+	Voluntary context switches: 3765
+	Involuntary context switches: 1858
+	Swaps: 0
+	File system inputs: 441247
+	File system outputs: 3
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
