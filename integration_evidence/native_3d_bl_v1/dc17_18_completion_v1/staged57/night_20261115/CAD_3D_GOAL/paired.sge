@@ -22,27 +22,24 @@ set -u -o noclobber
 date; hostname; uptime; free -h
 (cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
 (cd ../goal_matched1; nice -n19 sha256sum --quiet -c objects.sha256)
-(cd ../goal_early2; nice -n19 sha256sum --quiet -c results.sha256)
-(cd ../goal_advance1; nice -n19 sha256sum --quiet -c results.sha256; cmp control.bin ../prebl1/input.bin)
+(cd ../goal_authority1; nice -n19 sha256sum --quiet -c results.sha256; cmp control.bin ../prebl1/input.bin)
 grep -v '  prefix_cfd$' ../prebl1/inputs.sha256 > inputs.sha256
-nice -n19 sha256sum *.patch *.inc *.py paired.sge ../goal_advance1/prepared.bin ../goal_early2/initial.native_ref ../goal_build1/{runtime,candidate}.sha256 ../goal_matched1/objects.sha256 >>inputs.sha256
+nice -n19 sha256sum *.patch *.inc *.py paired.sge ../goal_authority1/prepared.bin ../goal_pair1/initial.native_ref ../goal_build1/{runtime,candidate}.sha256 ../goal_matched1/objects.sha256 >>inputs.sha256
 nice -n19 sha256sum --quiet -c inputs.sha256
+(cd ../goal_pair1; nice -n19 sha256sum --quiet -c program.sha256 -c inputs.sha256 -c results.sha256)
+ln -s ../goal_pair1/prefix_cfd .
+cp ../goal_pair1/{objects.sha256,program.sha256,build.log} .
+for f in *.py *.patch *.inc; do cmp "$f" ../goal_pair1/"$f"; done
 if test -n "${DIRECT_CONTROL:-}"; then
   test "$DIRECT_CONTROL" = 1
-  (cd ../goal_pair1; nice -n19 sha256sum --quiet -c program.sha256 -c inputs.sha256)
-  ln -s ../goal_pair1/prefix_cfd .
-  cp ../goal_pair1/{objects.sha256,program.sha256,build.log} .
   flag=(-x DIRECT_CONTROL)
 else
   unset DIRECT_CONTROL
   flag=()
-  nice -n19 timeout -k 10 480 python3 -Bu paired.py --prebl > build.log 2>&1 || {
-    tail -25 build.log; sha256sum inputs.sha256 build.log >results.sha256; exit 4; }
-  sha256sum prefix_cfd >program.sha256
 fi
 cmp objects.sha256 ../goal_matched1/objects.sha256
 date; uptime; free -h
-export SU2_NATIVE_PREBL_LOAD=../goal_advance1/prepared.bin SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
+export SU2_NATIVE_PREBL_LOAD=../goal_authority1/prepared.bin SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
 rc=0
 nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" --output-filename ranks \
    -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS "${flag[@]}" \
@@ -60,17 +57,17 @@ grep -F 'Stopped after pre-BL diagnostic dump' run.log
 grep -F 'PREBL_RESOURCE point=certificate' run.log
 grep -F 'PREBL_HAUSDORFF_CERT verdict=' run.log
 grep -F 'CAD4A_PREBL_SAVED ok=1' run.log
-grep -F 'CAD4A_PREBL_LOADED path=../goal_advance1/prepared.bin wall_faces=77264' run.log
+grep -F 'CAD4A_PREBL_LOADED path=../goal_authority1/prepared.bin wall_faces=77264' run.log
 test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 3
 ! grep -Eq '^Mesh replaced|^NATIVE3D_BL_COLUMN_DIST' run.log || exit 4
-cmp ../goal_advance1/prepared.bin input.bin
-cmp ../goal_early2/initial.native_ref initial.native_ref
+cmp ../goal_authority1/prepared.bin input.bin
+cmp ../goal_pair1/initial.native_ref initial.native_ref
 if test -n "${DIRECT_CONTROL:-}"; then
-  cmp input.bin ../goal_pair1/input.bin
-  cmp initial.native_ref ../goal_pair1/initial.native_ref
-  for f in height-*.csv; do cmp "$f" ../goal_pair1/"$f"; done
+  cmp input.bin ../goal_pair2/input.bin
+  cmp initial.native_ref ../goal_pair2/initial.native_ref
+  for f in height-*.csv; do cmp "$f" ../goal_pair2/"$f"; done
 else
-  test "$(grep -c 'NATIVE3D_CAD_CHORDS rank=' run.log)" -eq 12
+  test "$(grep -h '^NATIVE3D_CAD_CHORDS rank=' ranks/1/rank.*/stdout |wc -l)" -eq 12
 fi
 awk '/^[0-9]+$/ {n++; peak+=$1} END{print "Peak KiB sum",peak,"ranks",n; exit (n!=6 || peak>19073*1024)}' peak-*.kib
 date
