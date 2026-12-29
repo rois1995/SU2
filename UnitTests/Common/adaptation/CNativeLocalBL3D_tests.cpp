@@ -164,6 +164,45 @@ TEST_CASE("BL fits the same curvatures on rotated two-triangle symmetry fans", "
   }
 }
 
+TEST_CASE("Wall thickness and sampled first height propagate along the entire strip in either numbering",
+          "[NativeLocalBL3D][WallGradation]") {
+  WallSurfaceMesh wall;
+  AppendPlate(wall, 48, 1, 0., 48., 0., 1., 0., false, 0);
+  const std::vector<BLWallSpec> specs{{"PLATE", 1.e-5, 1.1, 16., 1.6, 60., 1.e-6, 100.}};
+  std::vector<WallH0Sample> local, equivalent;
+  for (const auto& p : wall.coords) {
+    wall.cad_has_diff.push_back(1);
+    wall.cad_normal.push_back({0., 0., 1.});
+    wall.cad_k1.push_back(p.x == 48. ? -5. : 0.);
+    wall.cad_k2.push_back(0.);
+    local.push_back({p, p.x >= 46. ? specs[0].h0 : .02});
+    equivalent.push_back({p, specs[0].h0});
+  }
+  const auto fixed = BuildBLWallFrame(wall, specs);
+  const auto sampled = BuildBLWallFrame(wall, specs, &equivalent);
+  CHECK(fixed.h0_loc == sampled.h0_loc);
+  CHECK(fixed.t_loc == sampled.t_loc);
+  const auto forward = BuildBLWallFrame(wall, specs, &local);
+  const auto n = wall.coords.size();
+  std::reverse(wall.vertex_ids.begin(), wall.vertex_ids.end());
+  std::reverse(wall.coords.begin(), wall.coords.end());
+  std::reverse(wall.cad_k1.begin(), wall.cad_k1.end());
+  for (auto& tri : wall.triangles)
+    for (auto& v : tri) v = uint32_t(n - 1 - v);
+  wall.BuildIndex();
+  const auto reverse = BuildBLWallFrame(wall, specs, &local);
+  for (size_t j = 0; j < n; ++j) {
+    const auto i = n - 1 - j;
+    const double x = wall.coords[j].x;
+    CAPTURE(x, i, j);
+    CHECK(forward.h0_loc[i] == reverse.h0_loc[j]);
+    CHECK(forward.t_loc[i] == reverse.t_loc[j]);
+    CHECK(forward.h0_loc[i] == Approx(1.e-5 * std::pow(1.14, std::max(0., 46. - x))).epsilon(1.e-12));
+    CHECK(forward.t_loc[i] == Approx(std::min(15., .1 + .4 * (48. - x))).epsilon(1.e-12));
+    CHECK(forward.t_loc[i] == fixed.t_loc[i]);
+  }
+}
+
 TEST_CASE("BL fits at mesh vertices use the same adjacent CAD normals after reindexing",
           "[NativeLocalBL3D][MixedCADFrame]") {
   constexpr double radius = .02;

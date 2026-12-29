@@ -581,6 +581,33 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     v_nbrs[v].erase(std::unique(v_nbrs[v].begin(), v_nbrs[v].end()), v_nbrs[v].end());
   }
 
+  // Both edge laws are monotone and never offer less than the source. Settle each vertex
+  // once, including minima that must travel against the numbering over a long strip.
+  auto propagate = [&](std::vector<double>& field, const auto& bound) {
+    using Entry = std::pair<double, uint32_t>;
+    const double highest = *std::max_element(field.begin(), field.end());
+    std::vector<Entry> seeds;
+    for (uint32_t v = 0; v < nv; ++v)
+      if (field[v] < highest) seeds.emplace_back(field[v], v);
+    if (seeds.empty()) return;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue(std::greater<Entry>{}, std::move(seeds));
+    std::vector<uint8_t> limited(nv, 0);
+    while (!queue.empty()) {
+      const auto [value, u] = queue.top();
+      queue.pop();
+      if (value != field[u]) continue;
+      for (uint32_t w : v_nbrs[u]) {
+        if (value >= field[w]) continue;
+        const double offer = bound(w, value, Norm(Sub(wall.coords[w], wall.coords[u])));
+        // Test activation against the original request, then retain the smallest offer regardless of arrival order.
+        if (offer >= field[w] || (!limited[w] && offer >= field[w] * (1.0 - 1e-6))) continue;
+        field[w] = offer;
+        limited[w] = 1;
+        queue.emplace(offer, w);
+      }
+    }
+  };
+
   // 1b. Optional variable first height h0_loc(v) from y+ / Spalding samples:
   //     spatial nearest-sample mapping -> clamp [h0_min, h0_max] -> 1-ring median -> conservative downward gradation
   //     across all solid wall edges (including marker junctions) so high-Cf peaks stay <= y+_target and prism heights
@@ -664,22 +691,10 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
         }
       }
     }
-    for (int iter = 0; iter < 32; ++iter) {
-      bool changed = false;
-      for (uint32_t u = 0; u < nv; ++u) {
-        for (uint32_t w : v_nbrs[u]) {
-          const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
-          // Edge ratio <= 1.14 guarantees 3 / (1 + 1.14 + 1.14) = 0.915 > 0.90 so every prism wall-base tet
-          // passes the +/-10% H9 first-height audit against its face mean target h0.
-          const double allowed = std::min(frame.h0_loc[u] + 0.05 * L, 1.14 * frame.h0_loc[u]);
-          if (allowed < frame.h0_loc[w] * (1.0 - 1e-6)) {
-            frame.h0_loc[w] = std::max(specs[frame.vertex_spec[w]].h0, allowed);
-            changed = true;
-          }
-        }
-      }
-      if (!changed) break;
-    }
+    // The 1.14 ratio keeps the minimum first height above 0.90 of its face mean.
+    propagate(frame.h0_loc, [&](uint32_t w, double h, double length) {
+      return std::max(specs[frame.vertex_spec[w]].h0, std::min(h + 0.05 * length, 1.14 * h));
+    });
   }
 
   // 2. Sharp crease detection (convex vs concave) + concave corner angle for Decision 5.
@@ -888,20 +903,9 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
 
   // 6. Monotone slope-limited smoothing of T_loc (never exceeds t_raw!).
   frame.t_loc = frame.t_raw;
-  for (int iter = 0; iter < 16; ++iter) {
-    bool changed = false;
-    for (uint32_t u = 0; u < nv; ++u) {
-      for (uint32_t w : v_nbrs[u]) {
-        const double L = Norm(Sub(wall.coords[w], wall.coords[u]));
-        const double allowed = frame.t_loc[u] + kThicknessSlopeLimit * L;
-        if (allowed < frame.t_loc[w] * (1.0 - 1e-6)) {
-          frame.t_loc[w] = std::max(frame.h0_loc[w], allowed);
-          changed = true;
-        }
-      }
-    }
-    if (!changed) break;
-  }
+  propagate(frame.t_loc, [&](uint32_t w, double thickness, double length) {
+    return std::max(frame.h0_loc[w], thickness + kThicknessSlopeLimit * length);
+  });
 
   // 7. Smooth growth directions slightly near concave creases, keeping bisectors pinned, and enforce any
   //    planar symmetry constraints (e.g. wing root on y=0 SYMMETRY stays strictly in the symmetry plane).
