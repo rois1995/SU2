@@ -1,0 +1,60 @@
+stage_candidate.sge: OK
+Tue Dec 29 10:30:41 CET 2026
+node-a-ag1
+ 10:30:41 up 34 days, 22:47,  0 users,  load average: 59.39, 62.17, 63.89
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       113Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+CNativeLocalBL3D.hpp: OK
+CNativeLocalCore3D.hpp: OK
+NativeRemeshRun.inc: OK
+CNativeLocalBL3D.cpp: OK
+CNativeLocalCore3DCADDisk.inc: OK
+CNativeLocalCore3DCADFill.inc: OK
+CNativeLocalCore3DCADPatch.inc: OK
+CNativeLocalCore3DPass.cpp: OK
+CNativeLocalCore3DPatch.cpp: OK
+CNativeCADPatch3D_tests.cpp: OK
+CNativeLocalBL3D_tests.cpp: OK
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+m6-iges.sge: OK
+run.cfg: OK
+inputs.sha256: OK
+run.log: OK
+flow_adap_00000.vtu: OK
+restart_flow_adap_00000.dat: OK
+surface_flow_adap_00000.vtu: OK
+prebl.bin: OK
+Tue Dec 29 10:32:05 CET 2026
+ 10:32:05 up 34 days, 22:48,  0 users,  load average: 59.80, 61.66, 63.56
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       113Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+run.cfg: OK
+M6 first RC=1
+Tue Dec 29 10:34:45 CET 2026
+HEIGHT_ENTRY variable=1 existing=0 faces=38800
+CAD4A_PREBL_LOADED path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_envelope1/first/prebl.bin wall_faces=20902
+CAD4A_PREBL_SAVED ok=1 path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_elastic2/first/prebl.bin wall_faces=20902
+CAD4A_FRAME_DIST nv=10570 cad_has_diff=9637 curv_lim=37 corner_lim=33 gap_lim=0 t_raw=[min=0.00011916548704663503,p1=0.001,p5=0.0015978368230662454,p50=0.01,p99=0.01,max=0.01] t_loc=[min=0.00011916548704663503,p1=0.001,p5=0.0013833641954840686,p50=0.01,p99=0.01,max=0.01] k1=[min=-0.031073896618579511,p50=3.6825227311965136e-09,max=3094.3020326161641] k2=[min=-555.89131217251759,p50=2.0573611149128992e-09,max=3115.642643106542] miter=[p50=1.0016667926116045,p99=1.3871841000167164,max=1.5537879410602611]
+NATIVE3D_BL_COLUMN_DIST nv=10570 layers_min/p10/p50/p90/max=12/22/36/38/39 T_ratio_min/p10/p50/p90/max=0.055233924089172826/0.71919851620685538/1/1/1 stop_valid=1553 stop_collision=2 stop_thickness=9015
+FRONT_GEOMETRY file=front-outer.bin peak=4793139200
+FRONT_GEOMETRY file=front-protected.bin peak=5154496512
+BL15C_C3_REAL glob_bl=355871 glob_outer=39876 Farfield=1702 Symmetry=1166 BLTrans=23861 NearField=7046 VolShock=3222 Wake=1963 RestVol=916
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[1.5397036151510174e-06, 1.1531601361752203e-05] wing_faces_before=38800 wing_faces_after=20902 wing_pts_after=10570 proj_alpha=1 proj_alpha_outer=1 proj_p1=0 proj_fb=0 proj_col=0 layers=39 bl_tets=2048219 exact_bl_pts=355871 max_T=0.011233567541501436 h8_splits=6468 h8_collapses=5350 h8_swaps=14 h8_moves=217 h9_passed=1 h9_faces=20902 h9_failed=0 h9_ratio=[0.91463412563182178, 1.0799629421399093] t_proj=0 t_pre_bl=0 t_extrude=7.9083621329999971 t_h8=10.861191871000003 t_param=44.258049865000004 seconds=67.463802708000003
+HEIGHT_STOP peak=5504884736 h9=1
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=9.927517809302427e-05 m2s_p99=6.8536751267179687e-05 s2m_sampled_max=9.8626866070069909e-05 s2m_sample_plus_deflection=0.00012771257618128407 s2m_p99=6.0350153971381268e-05 bidir_max=0.00012771257618128407 ref_deflection=2.9085710111214158e-05 tol=0.0001 m2s_tris=20902 m2s_fail=0 s2m_samples=2499051 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=237662 initial_open_mesh=20868 initial_open_cad=937341 initial_depth_exh=775051 faces_cov=8/8 occt_exc=0 depth_exh=0 failed_proj=0 seconds=32.164600593999992
+Native3D rejected event: Stopped at the recorded projection and CAD audit.; accepted CFD mesh/solution retained.
+flow_adap_00000.vtu: OK
+restart_flow_adap_00000.dat: OK
+surface_flow_adap_00000.vtu: OK
+RSS bytes 5657481216
+Tue Dec 29 10:34:47 CET 2026
+ 10:34:47 up 34 days, 22:51,  0 users,  load average: 64.28, 62.97, 63.76
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       113Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+Tue Dec 29 10:35:13 CET 2026

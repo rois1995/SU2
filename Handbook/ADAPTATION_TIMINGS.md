@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[M6 elastic displacement 689653](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/transition.md) took 280 s in SGE, including compilation and separate review. Maximum native time was 101.683 s after reload, 610.029 s summed. The 67.464 s BL phase includes 7.908 s extrusion, 10.861 s H8 and 44.258 s parameter work. The separate CAD check took 32.165 s. Six process peaks sum to 5,395.39 MiB. The saved wall bypassed preparation. H9 and CAD passed, quality failed. The independent column search took 11.86 s on one reserved local core.
+
 [CRM-HL trimmed rim 689651](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 1,154 s in SGE and 1,049.29 s per process, about 6,295.74 s summed. Assembly took 129.342 s from startup, reconstruction ended at 171.752 s, reload at 199.258 s and wall planning at 203.898 s. The nested CAD check took up to 844.756 s, including the incomplete continuous proof. Six RSS peaks sum to 11,250.41 MiB. No layer extrusion or CFD.
 
 [M6 full growth trial 689647](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/transition.md) stopped at layer 32. SGE took 266 s including build, maximum native time 81.196 s, summed time 487.140 s, sum of peaks 4,679.38 MiB. [Linked tip replay 689649](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) could not close the fixed rim. SGE took 256 s including build, rank maximum 182.479 s and summed peak 10,488,552 KiB. No further full certificate ran on the unchanged volume.
