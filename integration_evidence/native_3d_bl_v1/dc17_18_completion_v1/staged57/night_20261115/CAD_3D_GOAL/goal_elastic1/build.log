@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "build_collar.py", line 7, in <module>
+    exec(compile(script.decode().rsplit("observer.main()",1)[0],"observe_matched.py","exec"))
+  File "observe_matched.py", line 9, in <module>
+    legacy = Path(os.environ["CFD_BUILD"])
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/os.py", line 675, in __getitem__
+    raise KeyError(key) from None
+KeyError: 'CFD_BUILD'

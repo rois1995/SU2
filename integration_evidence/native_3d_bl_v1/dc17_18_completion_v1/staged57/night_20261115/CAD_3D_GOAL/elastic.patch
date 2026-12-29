@@ -28,8 +28,8 @@
      split = "BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)"
      assert body.count(split)==2
      body = body.replace(split,"study::Advance(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)")
---- a/run.sh	2026-12-29 10:09:00.891123952 +0100
-+++ b/run.sh	2026-12-29 10:11:51.074943312 +0100
+--- a/run.sh
++++ b/run.sh
 @@ -1,7 +1,7 @@
  #!/bin/bash
  #$ -S /bin/bash
@@ -39,7 +39,18 @@
  #$ -pe mpi 6
  #$ -q aero-ags.q
  #$ -l h_rt=02:10:00
-@@ -27,11 +27,12 @@
+@@ -19,6 +19,10 @@
+ export TMPDIR="$PWD/compile-tmp"
+ mkdir compile-tmp first
+ set -u -o noclobber
++export CFD_BUILD=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build
++echo '3b6d3df47f5f90cbaae7a08e69d893954c0b3054c559738000d23abef6b2a247  stage_candidate.sge' | sha256sum -c -
++(cd ../h8observer2; nice -n19 sha256sum --quiet -c outputs.sha256)
++(cd ../goal_heights1/field; nice -n19 sha256sum --quiet -c outputs.sha256)
+ date; hostname; uptime; free -h
+ (cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256
+  cd src
+@@ -27,11 +31,12 @@
  mkdir candidate
  while read -r hash path; do ln -s "../../goal_build1/src/$path" "candidate/${path##*/}"; done < candidate.sha256
  (cd candidate; awk '{n=split($2,a,"/");print $1 "  " a[n]}' ../candidate.sha256|sha256sum --check -)
@@ -53,7 +64,7 @@
    ../orig10a/inputs.sha256 ../trim1/runtime.sha256 ../trim1/pins.sha256 >inputs.sha256
  STUDY="$(realpath ../goal_build1)" nice -n19 timeout -k 10 900 python3 -Bu build_collar.py >build.log 2>&1
  sha256sum observe_cfd objects.sha256 >program.sha256
-@@ -42,9 +43,10 @@
+@@ -42,9 +47,10 @@
    for f in mesh.su2 AileM6_with_thick_TE.igs; do ln -s "../../orig10a/$f" "$f"; done
    cp ../../orig10a/run.cfg run.cfg
    sha256sum -c <(grep -E '  (mesh.su2|AileM6_with_thick_TE.igs|run.cfg)$' ../../orig10a/inputs.sha256)
@@ -65,7 +76,7 @@
      -x SU2_NATIVE_BL15C_DIAG -x SU2_NATIVE_BL_LAYER_DIAG \
      bash -c 'exec /usr/bin/time -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ../observe_cfd run.cfg' >run.log 2>&1 || rc=$?
    echo "M6 first RC=$rc"
-@@ -55,10 +57,16 @@
+@@ -55,10 +61,16 @@
    shopt -s nullglob
    nice -n19 sha256sum *.bin *.dat *.vtu *.native_ref *.csv *.log *.txt run.cfg peak-*.kib >outputs.sha256
    sha256sum -c <(grep -E '  .*_adap_00000\.' ../../orig10a/receipt.txt)

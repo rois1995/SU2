@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CRM-HL trimmed rim 689651](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 1,154 s in SGE and 1,049.29 s per process, about 6,295.74 s summed. Assembly took 129.342 s from startup, reconstruction ended at 171.752 s, reload at 199.258 s and wall planning at 203.898 s. The nested CAD check took up to 844.756 s, including the incomplete continuous proof. Six RSS peaks sum to 11,250.41 MiB. No layer extrusion or CFD.
+
 [M6 full growth trial 689647](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/transition.md) stopped at layer 32. SGE took 266 s including build, maximum native time 81.196 s, summed time 487.140 s, sum of peaks 4,679.38 MiB. [Linked tip replay 689649](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) could not close the fixed rim. SGE took 256 s including build, rank maximum 182.479 s and summed peak 10,488,552 KiB. No further full certificate ran on the unchanged volume.
 
 [CRM-HL six directed edits 689645](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 990 s in SGE. The six processes reported 902.98 s each, about 5,417.88 s summed. Cumulative elapsed times were 130.75 s to attach, 179.31 s to rebuild, 207.26 s to restore, 212.03 s through the three height forecasts. The STEP certificate took another 689.73–690.33 s per process, 4,141.37 s summed. The sum of peaks was 13,028,168 KiB. The separate one-process graph estimate took 5.62 s and 673,616 KiB. The tip failed with 5 triangles and 28 samples.
