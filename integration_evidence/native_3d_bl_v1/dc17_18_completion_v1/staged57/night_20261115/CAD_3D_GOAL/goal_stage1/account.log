@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag2.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      m6_prebl            
+jobnumber    689583              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Tue Dec 29 02:32:39 2026
+start_time   Tue Dec 29 02:35:18 2026
+end_time     Tue Dec 29 02:39:48 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  1                   
+ru_wallclock 270s
+ru_utime     45.231s
+ru_stime     5.563s
+ru_maxrss    754.586KB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    809940              
+ru_majflt    320                 
+ru_nswap     0                   
+ru_inblock   3944207             
+ru_oublock   85692               
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     304581              
+ru_nivcsw    868                 
+cpu          1157.850s
+mem          763.352GBs
+io           3.799GB
+iow          0.000s
+maxvmem      5.239GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=8G,h_rt=7800,h_vmem=6G -pe mpi 6

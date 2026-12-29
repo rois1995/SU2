@@ -1,0 +1,21 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N m6_matched
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=02:10:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+export CFD_BUILD=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/build
+echo '3b6d3df47f5f90cbaae7a08e69d893954c0b3054c559738000d23abef6b2a247  stage_candidate.sge' | sha256sum -c -
+sed -e 's/observe_candidate.py >build.log/observe_matched.py >build.log/' \
+    -e 's/sha256sum observe_cfd >program.sha256/sha256sum observe_cfd objects.sha256 >program.sha256/' \
+    -e 's/\.inc cad9\/check_h8.py stage_candidate.sge/.inc cad9\/check_h8.py stage_candidate.sge matched.sge run.sh/' \
+    -e '/^nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256/a nice -n19 sha256sum --quiet -c objects.sha256' \
+    -e '/^  cmp input.bin/a\  cmp source.csv ../../goal_coordinate3/first/source.csv' \
+    -e '/^  awk .*RSS KiB/c\  awk \x27/^NATIVE3D rank=/ {n++;for (i=1;i<=NF;i++) {split($i,a,"="); if(a[1]=="process_peak_rss") {s+=a[2]; k+=(a[2]>0)} if(a[1]=="job_peak_rss")p=a[2]}} END{print "RSS bytes",s; if (n!=6 || k!=6 || s!=p || s>19073*1048576)exit 1}\x27 ranks.log' stage_candidate.sge >run.sh
+bash -n run.sh
+exec bash run.sh

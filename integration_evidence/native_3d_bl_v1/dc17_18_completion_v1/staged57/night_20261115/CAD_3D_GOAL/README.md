@@ -2,7 +2,7 @@
 
 [Ordine](CAD_3D_GOAL_PROMPT.md) e [SHA256](order.sha256) del 28 dicembre 2026. Ramo `codex/native-3d-bl`, ingresso `a268cf21ca`, solver iniziale `6bd2a6e8b9`, candidata `751510fc30` in verifica. [Prove precedenti](../HLPW5_CAD8/STATUS.md). L'autorizzazione dell'utente sostituisce R2. Un solo core in locale e un solo lavoro pesante fra PC e CFDHub. Invariati 5.400 s per evento e 19.073 MiB per somma dei picchi. Sviluppo limitato al 3D, con le regressioni obbligatorie del codice condiviso.
 
-[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. La validazione integrata resta aperta.
+[Compilazione e 13 gruppi mirati](design.md) di 689576 superati, inclusi orientamento STEP, altezza locale, ripristino e scambio su 2 e 4 processi. [689583](transition.md) supera H9 e CAD su M6 a 10° dopo la ricompilazione completa, ma fallisce il confronto degli ingressi CFD. [689584](design.md) lascia aperti 5 supporti STEP su 27. La validazione integrata resta aperta.
 
 ## Stato di accettazione
 

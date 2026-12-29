@@ -121,13 +121,13 @@ def report(label,order):
             inverted += int(vol6(*(xyz[v] for v in sub))<=0)
     print(label,"new faces",nchild,"dot<=.05",folded,"mapped<=0",rejected,"faces affected",len(failed),
           "volume",nvol,"nonpositive",inverted)
+    return failed
 
 
 print("marked face samples",len(marked),"unique",len(feet),"two same-marker parents",len(active),
       "triangles",len(relevant),"tets",len(bulk))
 order = sorted(active,key=lambda e:(-np.linalg.norm(feet[e]-(xyz[e[0]]+xyz[e[1]])/2),e))
-report("decreasing displacement",order)
-report("increasing displacement",order[::-1])
+blocked = report("decreasing displacement",order) | report("increasing displacement",order[::-1])
 mapped = tangents(nets)
 for e in order:
     if e!=(8240,25525) and e!=(8241,25525):
@@ -145,3 +145,63 @@ for e in order:
                 opt.append((min(least,corner),least,corner))
             print(e,i,sid,stage,"cuts",cuts,"best minimum parent and mapped cosine",*max(opt)[1:])
 assert (8240,25525) in active and (8241,25525) in active
+
+# Compare a quadratic edge interpolating the trimmed midpoint, elevated to cubic,
+# only inside the failed panel. The CAD and the physical vertices stay fixed.
+from math import factorial
+
+
+def jacobian(net):
+    # Floating-point screen of the 15 projected Bernstein coefficients.
+    ij = [(3,0),(0,3),(0,0),(2,1),(1,2),(0,2),(0,1),(1,0),(2,0),(1,1)]
+    pole = dict(zip(ij,net))
+    slopes = {}
+    for i in range(3):
+        for j in range(3-i):
+            weight = 2/(factorial(i)*factorial(j)*factorial(2-i-j))
+            slopes[i,j] = (weight*(pole[i,j+1]-pole[i+1,j]), weight*(pole[i,j]-pole[i+1,j]))
+    base = np.cross(net[1]-net[0],net[2]-net[0])
+    result = np.zeros(15)
+    for (i,j),(u,_) in slopes.items():
+        for (k,l),(_,v) in slopes.items():
+            a,b = i+k,j+l
+            w = factorial(a)*factorial(b)*factorial(4-a-b)/24
+            result[5*a-a*(a-1)//2+b] += w*(np.cross(u,v)@base)
+    return 9*result.min()/(base@base)
+
+
+assert abs(jacobian(np.array([(3,0,0),(0,3,0),(0,0,0),(2,1,0),(1,2,0),(0,2,0),(0,1,0),
+                              (1,0,0),(2,0,0),(1,1,0)]))-1)<1e-14
+assert blocked=={8862}
+change = {e for i in blocked for e in active if set(e)<=set(surface[i])}
+touched = {i for e in change for i in incident[e]}
+old_nets = {ids[key(surface[i])]:nets[ids[key(surface[i])]] for i in touched}
+assert min(jacobian(net) for net in old_nets.values())>0
+for fid,net in old_nets.items():
+    patch = net.copy()
+    for k in range(3):
+        a,b = facets[fid][k],facets[fid][(k+1)%3]
+        e = key((a,b))
+        if e not in change:
+            continue
+        p,q = xyz[a],xyz[b]
+        offset = (feet[e]-(p+q)/2)*4/3
+        offset *= min(1.,.30*np.linalg.norm(q-p)/np.linalg.norm(offset))
+        patch[3+2*k] = (2*p+q)/3+offset
+        patch[4+2*k] = (2*q+p)/3+offset
+        def error(n):
+            return np.linalg.norm((p+q+3*(n[3+2*k]+n[4+2*k]))/8-feet[e])
+        print("edge",e,"facet",fid,"old and new midpoint deviations",error(net),error(patch))
+    patch[9] = 1.5*patch[3:9].mean(axis=0)-.5*patch[:3].mean(axis=0)
+    print("minimum normalized Bernstein coefficient",fid,jacobian(net),jacobian(patch))
+    nets[fid] = patch
+for e in change:
+    controls = []
+    for i in incident[e]:
+        fid = ids[key(surface[i])]
+        k, = [j for j in range(3) if key((facets[fid][j],facets[fid][(j+1)%3]))==e]
+        row = nets[fid][3+2*k:5+2*k]
+        controls.append(row if facets[fid][k]==e[0] else row[::-1])
+    assert np.array_equal(*controls)
+report("fitted decreasing",order)
+report("fitted increasing",order[::-1])

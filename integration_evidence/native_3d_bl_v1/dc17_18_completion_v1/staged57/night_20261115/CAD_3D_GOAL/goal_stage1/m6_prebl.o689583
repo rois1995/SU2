@@ -1,0 +1,53 @@
+Tue Dec 29 02:35:19 CET 2026
+node-a-ag2
+ 02:35:19 up 34 days, 15:06,  0 users,  load average: 73.58, 74.80, 72.75
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        21Gi       717Gi        10Gi        16Gi       719Gi
+Swap:            0B          0B          0B
+CNativeLocalBL3D.hpp: OK
+CNativeLocalCore3D.hpp: OK
+NativeRemeshRun.inc: OK
+CNativeLocalBL3D.cpp: OK
+CNativeLocalCore3DCADDisk.inc: OK
+CNativeLocalCore3DCADFill.inc: OK
+CNativeLocalCore3DCADPatch.inc: OK
+CNativeLocalCore3DPass.cpp: OK
+CNativeLocalCore3DPatch.cpp: OK
+CNativeCADPatch3D_tests.cpp: OK
+CNativeLocalBL3D_tests.cpp: OK
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+m6-iges.sge: OK
+run.cfg: OK
+inputs.sha256: OK
+run.log: OK
+flow_adap_00000.vtu: OK
+restart_flow_adap_00000.dat: OK
+surface_flow_adap_00000.vtu: OK
+prebl.bin: OK
+Tue Dec 29 02:36:37 CET 2026
+ 02:36:37 up 34 days, 15:08,  0 users,  load average: 70.62, 73.57, 72.48
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        21Gi       717Gi        10Gi        16Gi       719Gi
+Swap:            0B          0B          0B
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+run.cfg: OK
+M6 first RC=1
+Tue Dec 29 02:39:47 CET 2026
+HEIGHT_ENTRY variable=1 existing=0 faces=38800
+PREFIX_CAPTURE file=input.bin ok=1 faces=38800 cells=303359 peak=4445151232 elapsed=0.15395960400000064
+CAD4A_PREBL_SAVED ok=1 path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_stage1/first/prebl.bin wall_faces=16298
+CAD4A_FRAME_DIST nv=8266 cad_has_diff=7398 curv_lim=22 corner_lim=7 gap_lim=0 t_raw=[min=2.7830426572502815e-05,p1=0.0015878685250835952,p5=0.0033327550936903027,p50=0.01,p99=0.01,max=0.01] t_loc=[min=2.7830426572502815e-05,p1=0.0012166539655535924,p5=0.0025637636211768939,p50=0.01,p99=0.01,max=0.01] k1=[min=-0.029311473001826016,p50=0.006540447921083211,max=17965.948062537074] k2=[min=-17965.948121471232,p50=0.0042953798818005859,max=2392.1445414651507] miter=[p50=1.0015005440517588,p99=1.3938147281643243,max=1.9629275320246817]
+NATIVE3D_BL_COLUMN_DIST nv=8266 layers_min/p10/p50/p90/max=5/26/36/37/39 T_ratio_min/p10/p50/p90/max=0.07240410647968655/0.54685301368829953/0.99399028960318336/1/1 stop_valid=2863 stop_collision=1 stop_thickness=5402
+FRONT_GEOMETRY file=front-outer.bin peak=4907782144
+FRONT_GEOMETRY file=front-protected.bin peak=5177696256
+BL15C_C3_REAL glob_bl=287969 glob_outer=95583 Farfield=1762 Symmetry=1141 BLTrans=79835 NearField=6790 VolShock=3145 Wake=1971 RestVol=939
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[1.5397036151510177e-06, 8.7979725851525196e-06] wing_faces_before=38800 wing_faces_after=16298 wing_pts_after=8266 proj_alpha=1 proj_alpha_outer=1 proj_p1=0 proj_fb=0 proj_col=0 layers=39 bl_tets=1654124 exact_bl_pts=287376 max_T=0.01148782889087765 h8_splits=25761 h8_collapses=13046 h8_swaps=135 h8_moves=713 h9_passed=1 h9_faces=16298 h9_failed=0 h9_ratio=[0.91463412761185836, 1.0799269330771575] t_proj=0 t_pre_bl=64.154917785999999 t_extrude=7.653201265000007 t_h8=15.678203691000022 t_param=9.7152453329999844 seconds=98.081645809999998
+HEIGHT_STOP peak=5673914368 h9=1
+CAD3E_HAUSDORFF_CERT verdict=PASSED passed=1 m2s_max=9.3331535323466197e-05 m2s_p99=6.9089486948363673e-05 s2m_sampled_max=9.3240995610219981e-05 s2m_sample_plus_deflection=0.00011868629365083971 s2m_p99=6.2009018340127657e-05 bidir_max=0.00011868629365083971 ref_deflection=2.5445298040619736e-05 tol=0.0001 m2s_tris=16298 m2s_fail=0 s2m_samples=2238622 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 continuous_tiles=237637 initial_open_mesh=16297 initial_open_cad=883130 initial_depth_exh=715677 faces_cov=8/8 occt_exc=0 depth_exh=0 failed_proj=0 seconds=30.638016410000006
+Native3D rejected event: Stopped at the recorded projection and CAD audit.; accepted CFD mesh/solution retained.
+flow_adap_00000.vtu: FAILED
+restart_flow_adap_00000.dat: FAILED
+surface_flow_adap_00000.vtu: FAILED
+sha256sum: WARNING: 3 computed checksums did NOT match
