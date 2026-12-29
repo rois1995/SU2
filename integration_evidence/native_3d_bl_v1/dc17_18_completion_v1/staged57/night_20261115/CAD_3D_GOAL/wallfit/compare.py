@@ -87,3 +87,6 @@ assert old.keys()==new.keys() and old[example]==114 and sum(old.values())==39281
 print("stack",example,old[example],new[example])
 print("increased/equal/decreased",sum(new[k]>v for k,v in old.items()),sum(new[k]==v for k,v in old.items()),sum(new[k]<v for k,v in old.items()))
 print("total before/after",39281+9054,sum(new.values())+int(counts[-1,-1]))
+from interfaces import report_edges
+report_edges(Path("../goal_balance1"),[259136,1540,8790,9054])
+report_edges(Path("."),counts[-1,1:].astype(int))
