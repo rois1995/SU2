@@ -1,0 +1,404 @@
+--- a/core.inc
++++ b/core.inc
+@@ -20,9 +20,13 @@
+ }
+ using P = std::array<I, 3>;
+ using Tri = std::array<P, 3>;
++struct UV { I x, y; };
++using Hull = std::array<UV, 3>;
++struct Clip;
+ struct Target {
+   Tri t;
+   I error;
++  const Clip* clip = nullptr;
+ };
+ using Targets = std::vector<Target>;
+ 
+@@ -55,7 +59,7 @@
+   return {y / (a + y + z), z / (a + y + z)};
+ }
+ 
+-bool witnesses(P x, const Target& target, I radius, double* score = nullptr) {
++bool witnesses(P x, const Target& target, I radius, double* score = nullptr, P* weights = nullptr) {
+   const I rem = radius - target.error;
+   if (rem < 0) return false;
+   const auto& t = target.t;
+@@ -72,6 +76,7 @@
+     d += Wide(e) * e;
+   }
+   if (d > Wide(limit) * limit) return false;
++  if (weights) *weights = {a,b,c};
+   if (score) *score = std::sqrt(double(d)) / W + target.error;
+   return true;
+ }
+@@ -95,6 +100,14 @@
+   }
+ };
+ 
++struct Hit {
++  const Target* t = nullptr;
++  UV q{};
++};
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost, bool direct = false);
++bool inside(const Clip& cut, const Hull& h);
++
+ struct BVH {
+   struct Node {
+     Box box;
+@@ -128,13 +141,15 @@
+     Check(!t.empty() && t.size() <= MaxTargets);
+     build(0, t.size());
+   }
+-  void search(P x, I radius, size_t index, size_t& found, double& best2) const {
++  void search(P x, I radius, size_t index, Hit& found, double& best2) const {
+     const auto& n = nodes[index];
+     if (n.end) {
+       for (size_t i = n.begin; i < n.end; ++i) {
+         double cost;
+-        if (witnesses(x, t[i], radius, &cost) && cost * cost <= best2) {
+-          found = i;
++        UV q;
++        const I limit = t[i].clip && found.t ? std::min(radius, I(std::ceil(std::sqrt(best2)))) : radius;
++        if (witness(x, t[i], limit, q, cost) && cost * cost <= best2) {
++          found = {&t[i], q};
+           best2 = cost * cost;
+         }
+       }
+@@ -149,8 +164,8 @@
+     if (d <= best2) search(x, radius, a, found, best2);
+     if (e <= best2) search(x, radius, b, found, best2);
+   }
+-  size_t find(P x, I r) const {
+-    size_t hit = t.size();
++  Hit find(P x, I r) const {
++    Hit hit;
+     double cost = double(r) * r;
+     search(x, r, nodes.size() - 1, hit, cost);
+     return hit;
+@@ -161,17 +176,75 @@
+   const BVH& dst;
+   size_t visits = 0;
+ 
++  size_t pairs = 0;
++
++  // First point where the projected edge leaves the triangle. Only an integer witness proves a cut.
++  static double exit(const Tri& t, P p, P q) {
++    double f = 1.;
++    for (int i = 0; i < 3; ++i) {
++      const auto a = t[i], u = t[(i+1)%3] - a, v = t[(i+2)%3] - a;
++      const double uu = sq(u);
++      if (!(uu > 0)) continue;
++      const double s = dot(u,v) / uu;
++      const double x = dot(v,p-a) - s*dot(u,p-a), y = dot(v,q-a) - s*dot(u,q-a);
++      if (x >= 0 && y < 0) f = std::min(f, x / (x-y));
++    }
++    return f;
++  }
++
++  static P divide(P p, P q, const Target& a, const Target& b) {
++    double f = exit(a.t,p,q);
++    if (!(f > 0 && f < 1)) f = 1.-exit(b.t,q,p);
++    if (!(f > 0 && f < 1)) return mid(p,q);
++    const I w = std::llround(f*Q);
++    for (int k = 0; k < 3; ++k) p[k] += I((Wide(q[k]-p[k])*w)/Q);
++    return p;
++  }
++
++  bool pair(const Tri& t, const std::array<Hit,3>& hit, I r, int i) {
++    const int j = (i+1)%3, k = (i+2)%3;
++    const auto& a = *hit[i].t;
++    const auto& b = *hit[j].t;
++    Hull left{hit[i].q}, right{{{},hit[j].q,hit[k].q}};
++    UV other;
++    double cost;
++    if (hit[k].t != &b && !witness(t[k],b,r,right[2],cost,true)) return false;
++    auto edge = [&](int v, UV& l, UV& h, UV known) {
++      if (witness(t[v],a,r,l,cost,true)) {
++        h = known;
++        return true;
++      }
++      const P p = divide(t[i],t[v],a,b);
++      return witness(p,a,r,l,cost,true) && witness(p,b,r,h,cost,true);
++    };
++    if (!edge(j,left[1],right[0],right[1]) || !edge(k,left[2],other,right[2])) return false;
++    if (a.clip && !inside(*a.clip, left)) return false;
++    if (b.clip && (!inside(*b.clip,right) || !inside(*b.clip,{right[0],right[2],other}))) return false;
++    // Both convex pieces passed. Never recurse on the suggested cut.
++    Check((visits += 2) <= MaxVisits);
++    ++pairs;
++    return true;
++  }
++
+   // A single convex offset of a target triangle contains the full source triangle.
+-  bool cover(const Tri& t, std::array<size_t, 3> hit, I r, int depth = 0) {
++  bool cover(const Tri& t, std::array<Hit, 3> hit, I r, int depth = 0) {
+     Check(++visits <= MaxVisits);
+     for (auto index : hit)
+-      if (index == dst.t.size()) return false;
++      if (!index.t) return false;
+     for (int i = 0; i < 3; ++i) {
+-      if ((i && hit[i] == hit[0]) || (i == 2 && hit[2] == hit[1])) continue;
++      const auto* a = hit[i].t;
++      if ((i && a == hit[0].t) || (i == 2 && a == hit[1].t)) continue;
+       const int j = (i + 1) % 3, k = (i + 2) % 3;
+-      const auto& a = dst.t[hit[i]];
+-      if ((hit[i] == hit[j] || witnesses(t[j], a, r)) && (hit[i] == hit[k] || witnesses(t[k], a, r))) {
+-        return true;
++      Hull h{hit[0].q, hit[1].q, hit[2].q};
++      double cost;
++      if ((a == hit[j].t || witness(t[j], *a, r, h[j], cost)) &&
++          (a == hit[k].t || witness(t[k], *a, r, h[k], cost)) && (!a->clip || inside(*a->clip, h))) return true;
++    }
++    if (depth < 55) {
++      for (int i = 0; i < 3; ++i) {
++        const int j = (i+1)%3, k = (i+2)%3;
++        if (hit[i].t == hit[j].t || hit[i].t == hit[k].t) continue;
++        if (pair(t,hit,r,i)) return true;
+       }
+     }
+     int i = 0;
+@@ -182,7 +255,7 @@
+     if (depth >= 55 || p == t[i] || p == t[j]) {
+       return false;
+     }
+-    const size_t id = dst.find(p, r);
++    const auto id = dst.find(p, r);
+     return cover({t[i], p, t[k]}, {hit[i], id, hit[k]}, r, depth + 1) &&
+            cover({p, t[j], t[k]}, {id, hit[j], hit[k]}, r, depth + 1);
+   }
+@@ -195,9 +268,6 @@
+   }
+ };
+ 
+-struct UV {
+-  I x, y;
+-};
+ struct Param {
+   I u0, u1, v0, v1;
+ };
+@@ -276,6 +346,88 @@
+   }
+ };
+ 
++struct Clip {
++  const Trim* trim;
++  std::array<UV, 3> uv;
++  size_t* visits;
++};
++
++bool apart(const Hull& h, UV a, UV b, I g) {
++  const auto margin = [g](UV p, UV q) -> Wide { return Wide(g) * (std::abs(p.x-q.x)+std::abs(p.y-q.y)); };
++  const auto x=side(a,b,h[0]), y=side(a,b,h[1]), z=side(a,b,h[2]);
++  if (std::min({x,y,z})>margin(a,b) || std::max({x,y,z}) < -margin(a,b)) return true;
++  for (int i=0;i<3;++i) {
++    const auto p=h[i], q=h[(i+1)%3];
++    const auto u=side(p,q,a), v=side(p,q,b), w=side(p,q,h[(i+2)%3]);
++    if (w<=0 && std::min(u,v)>margin(p,q)) return true;
++    if (w>=0 && std::max(u,v)<-margin(p,q)) return true;
++  }
++  return false;
++}
++
++bool clear(const Trim& t, const Trim::Chain& c, const Hull& h, Param p, I g) {
++  const auto& b=c.box;
++  if (b.u1<p.u0 || b.u0>p.u1 || b.v1<p.v0 || b.v0>p.v1) return true;
++  if (c.right) return clear(t,t.chains[c.left],h,p,g) && clear(t,t.chains[c.right],h,p,g);
++  for (size_t i=c.i;i<c.j;++i)
++    if (!apart(h,t.at(i),t.at(i+1),g)) return false;
++  return true;
++}
++
++// Each witness has already passed winding. The whole convex hull is interior
++// if it is separated from every segment, gap and hole, including their bands.
++bool separated(const Trim& t, const Hull& h) {
++  if (t.ring.empty()) return true;
++  const auto& [a,b,c]=h;
++  const I g=t.band+128;
++  const Param p{std::min({a.x,b.x,c.x})-g,std::max({a.x,b.x,c.x})+g,
++                std::min({a.y,b.y,c.y})-g,std::max({a.y,b.y,c.y})+g};
++  for (const auto& gap : t.gaps)
++    if (gap.v0<=p.v1 && gap.v1>=p.v0 && gap.u0<=p.u1 && gap.u1>=p.u0) return false;
++  if (!clear(t,t.chains.back(),h,p,g)) return false;
++  for (const auto& hole : t.holes)
++    if (!separated(hole,h)) return false;
++  return true;
++}
++
++bool inside(const Clip& cut, const Hull& h) { return separated(*cut.trim,h); }
++
++bool locate(const Clip& cut, P x, const Target& t, I r, UV& q, double& cost, int depth) {
++  P w;
++  if (!witnesses(x,t,r,&cost,&w)) return false;
++  const auto& [a,b,c]=cut.uv;
++  q={(w[0]*a.x+w[1]*b.x+w[2]*c.x)/W,(w[0]*a.y+w[1]*b.y+w[2]*c.y)/W};
++  if (cut.trim->classify({q.x,q.x,q.y,q.y})==1) return true;
++  if (depth < 0) return false;
++  Check(++*cut.visits<=MaxVisits/8);
++  if (depth>=54 || cut.trim->classify({std::min({a.x,b.x,c.x}),std::max({a.x,b.x,c.x}),
++                                     std::min({a.y,b.y,c.y}),std::max({a.y,b.y,c.y})})<0) return false;
++  int i=0;
++  for (int j=1;j<3;++j)
++    if (sq(t.t[j]-t.t[(j+1)%3])>sq(t.t[i]-t.t[(i+1)%3])) i=j;
++  const int j=(i+1)%3;
++  const P midpt=mid(t.t[i],t.t[j]);
++  if (midpt==t.t[i] || midpt==t.t[j] || l1(t.t[i]-t.t[j])<=r/64) return false;
++  const auto& u=cut.uv;
++  const UV half{(u[i].x+u[j].x)/2,(u[i].y+u[j].y)/2};
++  const bool first=w[i]>=w[j];
++  for (int k : {first ? j : i,first ? i : j}) {
++    Clip sub=cut;
++    sub.uv[k]=half;
++    Target child{t.t,t.error};
++    child.t[k]=midpt;
++    if (locate(sub,x,child,r,q,cost,depth+1)) return true;
++  }
++  return false;
++}
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost, bool direct) {
++  if (!t.clip) {
++    q={};
++    return witnesses(x,t,r,&cost);
++  }
++  return locate(*t.clip,x,t,r,q,cost,direct ? -1 : 0);
++}
+ using Row = std::array<P, 6>;
+ struct Net {
+   Param box;
+@@ -359,93 +511,58 @@
+   I radius = 0, goal = 0, extra = 0;
+   explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
+ 
+-  void Tile(const Net& n, bool full, int depth = 0) {
++  std::deque<Trim> boundaries;
++  std::deque<Clip> clipped;
++  size_t failed = 0, uncertain = 0, edge_work = 0;
++
++  void Proxy(const Net& n, I error, int kind) {
++    auto pair = n.pair(error);
++    Check(inside.size() + 2 <= MaxTargets);
++    if (!kind) {
++      const auto [u, U, v, V] = n.box;
++      const UV a{u,v}, b{U,v}, c{U,V}, d{u,V};
++      clipped.push_back({&boundaries.back(), {a,b,c}, &edge_work});
++      pair[0].clip = &clipped.back();
++      clipped.push_back({&boundaries.back(), {a,c,d}, &edge_work});
++      pair[1].clip = &clipped.back();
++    }
++    inside.insert(inside.end(), pair.begin(), pair.end());
++  }
++
++  void Tile(const Net& n, bool full, int depth = 0, bool store = true) {
+     Check(depth <= 54 && ++splits <= MaxVisits / 8);
+     const int kind = full ? 1 : trim.classify(n.box);
+     if (kind < 0) return;
+-    bool alongU;
+-    const I error = n.error(!kind, alongU) + extra;
+-    bool split = error > goal / 5;
+-    if (!kind && !split) {
+-      Box bounds;
+-      for (const auto& row : n.c)
+-        for (auto x : row) bounds.add(x);
+-      split = l1(bounds.hi - bounds.lo) > goal / 25;
+-    }
+-    if (!split) {
++    bool along;
++    const I error = n.error(false, along) + extra;
++    if (error <= radius / 5) {
++      if (store) Proxy(n, error, kind);
++      store = false;
+       const auto pair = n.pair(error);
+       if (inverse.prove(pair[0], radius) && inverse.prove(pair[1], radius)) {
+-        if (kind) {
+-          Check(inside.size() + 2 <= MaxTargets);
+-          inside.insert(inside.end(), pair.begin(), pair.end());
+-        }
+         ++tiles;
+         return;
+       }
+-      Check(error > extra + goal / 2500 && depth < 48);
++      bool stop = error <= extra + goal / 2500;
++      if (!kind) {
++        Box bounds;
++        for (const auto& row : n.c) for (auto v : row) bounds.add(v);
++        stop = stop && l1(bounds.hi - bounds.lo) <= goal / 25;
++        n.error(true, along);
++      }
++      if (stop || depth >= 48) {
++        // Offline only. Keep the failed tile and continue to the other supports.
++        if (kind) ++failed;
++        else ++uncertain;
++        return;
++      }
+     }
+-    Net a, b;
+-    n.halve(alongU, a, b);
+-    Tile(a, kind == 1, depth + 1);
+-    Tile(b, kind == 1, depth + 1);
++    Net a,b;
++    n.halve(along, a, b);
++    Tile(a, kind == 1, depth + 1, store);
++    Tile(b, kind == 1, depth + 1, store);
+   }
+ };
+ 
+-#include "CNativeCADCoverageCharts3D.inc"
+-
+-// This is an independent sufficient condition. A resource limit or an unsupported chart
+-// leaves the original inconclusive verdict intact.
+-size_t Prove(const std::vector<FaceRecord>& faces, const std::vector<uint8_t>& active,
+-             const std::vector<std::array<Point, 3>>& triangles, const std::vector<double>& tolerances, double global,
+-             const std::map<int, double>* face_tolerances) {
+-  Check(!triangles.empty() && triangles.size() <= MaxTargets && std::isfinite(global) && global > 0);
+-  Check(tolerances.empty() || tolerances.size() == triangles.size());
+-  double extent = global;
+-  for (const auto& tri : triangles)
+-    for (const auto p : tri) extent = std::max({extent, std::abs(p.x), std::abs(p.y), std::abs(p.z)});
+-  const Grid grid(extent);
+-  auto tri_tol = [&](size_t i) { return grid.Radius(tolerances.empty() ? global : tolerances[i]); };
+-  auto face_tol = [&](int i) {
+-    if (face_tolerances) {
+-      const auto it = face_tolerances->find(i);
+-      if (it != face_tolerances->end()) return grid.Radius(it->second);
+-    }
+-    return grid.Radius(global);
+-  };
+-  auto wall = [&](size_t i) {
+-    const auto& t = triangles[i];
+-    return Target{{grid.Position(t[0]), grid.Position(t[1]), grid.Position(t[2])}, 0};
+-  };
+-  Targets mesh;
+-  mesh.reserve(triangles.size());
+-  I goal = Q;
+-  for (size_t i = 0; i < triangles.size(); ++i) {
+-    mesh.push_back(wall(i));
+-    goal = std::min(goal, tri_tol(i));
+-  }
+-  for (size_t i = 0; i < faces.size(); ++i)
+-    if (active[i]) goal = std::min(goal, face_tol(int(i)));
+-  const BVH tree(std::move(mesh));
+-  Atlas atlas(grid, tree, goal);
+-  for (size_t i = 0; i < faces.size(); ++i) {
+-    if (!active[i]) continue;
+-    const auto& face = faces[i];
+-    atlas.radius = face_tol(int(i));
+-    atlas.trim = {};
+-    atlas.extra = 0;
+-    const auto before = atlas.inside.size();
+-    if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
+-      Spline(atlas, face, bs);
+-    else if (auto plane = Handle(Geom_Plane)::DownCast(face.surface))
+-      Plane(atlas, face, plane);
+-    else
+-      throw Incomplete{};
+-    Check(atlas.inside.size() > before);
+-  }
+-  const BVH proxy(std::move(atlas.inside));
+-  Cover forward{proxy};
+-  for (size_t i = 0; i < triangles.size(); ++i) Check(forward.prove(wall(i), tri_tol(i)));
+-  return atlas.tiles;
+ }
+-}  // namespace coverage
+-}  // namespace
++}
