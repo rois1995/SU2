@@ -1,0 +1,65 @@
+recovered reference sites 5863
+frame source 19506 mapped differential 9405 CAD charts 3802
+tet bytes object, nodes, neighbours, pointer 96 32 32 8
+[32;1mTotal number of loaded entities 99.
+[0m
+control points=10329 triangles=20420 equivalent=1 gap=0 corner=17 curvature=0
+control different xyz h0 T miter 0 0 60 0
+boundary, traces, retained, fixed 236 723 659 658
+first independent misses 1 blocked faces 2 forced columns 1
+tet bytes object, nodes, neighbours, pointer 96 32 32 8
+[32;1mTotal number of loaded entities 99.
+[0m
+initial faces=20420 rows=351123 invalid=0 h9=1 bad=25448 shape=9847 long=17012 first=699 peak=30.3275 max_L=8.23275 denied=0 priced=20420
+rotated faces=20420 rows=351123 invalid=0 h9=1 bad=23921 shape=9413 long=15737 first=681 peak=30.3275 max_L=8.23275 denied=212 priced=27646
+choices=9671 swaps=255 drops=1636
+packed faces=17148 rows=292575 invalid=0 h9=1 bad=21611 shape=7625 long=15063 first=586 peak=30.3275 max_L=8.21684 denied=443 priced=59697
+relocated 172
+redistributed faces=17148 rows=292575 invalid=0 h9=1 bad=20847 shape=7529 long=14383 first=577 peak=30.3275 max_L=8.21684 denied=564 priced=59697
+rotated faces=17148 rows=292575 invalid=0 h9=1 bad=20748 shape=7516 long=14291 first=577 peak=30.3275 max_L=8.21684 denied=725 priced=60693
+current points=8693 triangles=17148 equivalent=1 gap=0 corner=0 curvature=0
+removed 1636 vertices, 3272 faces, 58548 steps
+region 0 8110 6824
+region 1 76 64
+region 2 1419 1143
+region 3 7872 6574
+region 4 73 59
+region 5 1505 1165
+region 6 1351 1305
+region 7 14 14
+current different xyz h0 T miter 172 3965 1018 8693
+first independent misses 0 blocked faces 0 forced columns 0
+initial pre-H8 estimate at original base size, point and edge counts, matrix+ILU, FGMRES, combined MiB
+393575 2721723 2315.71 630.58 2946.29
+base and full-row tets without first-row caps 224104 2083380
+initial all links 30748 largest h0 ratio 1.1400000000000001 over 1.14 0
+Traceback (most recent call last):
+  File "../work.py", line 191, in <module>
+    a,t,b,u,old,new=setup(previous/"base/prebl.bin" if kind=="m6" else home.parent/"goal_traceends2/prebl.bin",
+  File "../work.py", line 174, in setup
+    assert np.all(span.min(axis=1)+.4*L>=span.max(axis=1)*(1.-1.e-6))
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 10 1000 python3 -Bu ../work.py m6"
+	User time (seconds): 8.31
+	System time (seconds): 0.37
+	Percent of CPU this job got: 92%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:09.37
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 127368
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1443
+	Minor (reclaiming a frame) page faults: 91565
+	Voluntary context switches: 5771
+	Involuntary context switches: 1631
+	Swaps: 0
+	File system inputs: 355239
+	File system outputs: 39345
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
