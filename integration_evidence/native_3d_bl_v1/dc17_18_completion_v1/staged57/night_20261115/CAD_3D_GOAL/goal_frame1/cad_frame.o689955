@@ -1,0 +1,57 @@
+Tue Dec 29 19:57:52 CET 2026
+node-a-ag1
+ 19:57:52 up 35 days,  8:14,  0 users,  load average: 84.71, 90.70, 88.08
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       102Gi       636Gi       9.6Gi        16Gi       637Gi
+Swap:            0B          0B          0B
+Tue Dec 29 19:58:16 CET 2026
+ 19:58:16 up 35 days,  8:14,  0 users,  load average: 78.35, 88.72, 87.49
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       102Gi       636Gi       9.6Gi        16Gi       637Gi
+Swap:            0B          0B          0B
+m6 mpi=0 elapsed=29
+LAYER_COST stage=restored rank=5 peak_kib=489548 sum_kib=2943836 elapsed=26.5737
+WALL_FRAME fixed_equal=1 count=10570 changed=49 curvature caps 29 0
+LAYER_COST stage=compared rank=0 peak_kib=490796 sum_kib=2943836 elapsed=27.3047
+LAYER_COST stage=compared rank=2 peak_kib=492584 sum_kib=2943836 elapsed=27.3047
+LAYER_COST stage=compared rank=4 peak_kib=490308 sum_kib=2943836 elapsed=27.3047
+LAYER_COST stage=compared rank=3 peak_kib=490928 sum_kib=2943836 elapsed=27.3047
+LAYER_COST stage=compared rank=5 peak_kib=489548 sum_kib=2943836 elapsed=27.3047
+LAYER_COST stage=compared rank=1 peak_kib=489672 sum_kib=2943836 elapsed=27.3047
+RSS KiB 2943836
+wall, derivatives, crease, changed curvature, changed with CAD, cap growth, cap decrease 10570 9646 426 500 0 49 0
+k_min, t_min before and after -465.0578049352133 -45.59648887648564 0.001 0.001
+fixed-old rows, minimum, p10, median, maximum, sum 29.0 35.0 42.0 42.0 424428
+fixed-old jump maximum, displaced and interface >1.8, longest, panel, ids 7 245 1122 5.40322135965971 6571 13285 13286 1000001988
+fixed-new rows, minimum, p10, median, maximum, sum 29.0 35.0 42.0 42.0 424497
+fixed-new jump maximum, displaced and interface >1.8, longest, panel, ids 7 245 1119 5.40322135965971 6571 13285 13286 1000001988
+fixed more, fewer, recovered long, new long 37 0 3 0
+local-old rows, minimum, p10, median, maximum, sum 17.0 25.0 36.0 39.0 356337
+local-old jump maximum, displaced and interface >1.8, longest, panel, ids 9 244 1121 5.29194982797214 5460 8414 4429 4428
+local-new rows, minimum, p10, median, maximum, sum 17.0 25.0 36.0 39.0 356404
+Tue Dec 29 19:58:47 CET 2026
+ 19:58:47 up 35 days,  8:15,  0 users,  load average: 75.26, 86.97, 86.94
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       104Gi       634Gi       9.6Gi        16Gi       635Gi
+Swap:            0B          0B          0B
+hlp mpi=0 elapsed=464
+LAYER_COST stage=restored rank=0 peak_kib=1626652 sum_kib=9788348 elapsed=452.89217184799998
+WALL_FRAME fixed_equal=1 count=84545 changed=1725 curvature caps 154 83
+LAYER_COST stage=compared rank=0 peak_kib=1626652 sum_kib=9788348 elapsed=460.808300772
+LAYER_COST stage=compared rank=4 peak_kib=1629368 sum_kib=9788348 elapsed=460.808
+LAYER_COST stage=compared rank=5 peak_kib=1605816 sum_kib=9788348 elapsed=460.808
+LAYER_COST stage=compared rank=1 peak_kib=1640600 sum_kib=9788348 elapsed=460.808
+LAYER_COST stage=compared rank=2 peak_kib=1641188 sum_kib=9788348 elapsed=460.808
+LAYER_COST stage=compared rank=3 peak_kib=1644724 sum_kib=9788348 elapsed=460.808
+RSS KiB 9788348
+wall, derivatives, crease, changed curvature, changed with CAD, cap growth, cap decrease 84545 80663 3111 776 0 1574 151
+k_min, t_min before and after -486.66373482566996 -3.144286251628731 0.0015782672624527615 0.0015782672624527615
+fixed-old rows, minimum, p10, median, maximum, sum 2.0 35.0 41.0 41.0 3287142
+fixed-old jump maximum, displaced and interface >1.8, longest, panel, ids 35 22516 27877 1011.3512467113544 92806 226333 1396 6072
+fixed-new rows, minimum, p10, median, maximum, sum 3.0 35.0 41.0 41.0 3290885
+fixed-new jump maximum, displaced and interface >1.8, longest, panel, ids 16 22567 27206 31.109436895577595 5844 5641 279792 7223
+fixed more, fewer, recovered long, new long 1089 81 864 193
+local-old rows, minimum, p10, median, maximum, sum 1.0 31.0 35.0 37.0 2862901
+local-old jump maximum, displaced and interface >1.8, longest, panel, ids 32 22267 27564 651.8780806620421 92806 226333 1396 6072
+local-new rows, minimum, p10, median, maximum, sum 1.0 31.0 35.0 37.0 2866522
+Tue Dec 29 20:06:42 CET 2026

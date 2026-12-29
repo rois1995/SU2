@@ -1,0 +1,76 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_frame
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:45:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e frames && test ! -e run.log || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+export SU2_NATIVE_BL_LAYER_DIAG=1
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+ROOT=$STUDY
+export STUDY="$(realpath ../goal_build2)"
+nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256
+ cd src;sha256sum --quiet -c ../candidate.sha256)
+grep -q '^PREBL_HAUSDORFF_CERT verdict=PASSED .* m2s_fail=0 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 faces_cov=27/27 depth_exh=0 ' ../goal_qualified1/run.log
+nice -n19 /usr/bin/time -v timeout -k 15 600 python3 -Bu build.py >build.log 2>&1 || { head -24 build.log; exit 1; }
+sha256sum --quiet -c generated.sha256
+sha256sum frames frames.cpp >program.sha256
+status=0
+for d in m6 hlp;do
+  mkdir "$d"
+  cd "$d"
+  if [[ "$d" == m6 ]]; then
+    cad=../../orig10a/AileM6_with_thick_TE.igs
+    base=../../goal_balance1/base
+    old=../../goal_balance1
+    units=M
+  else
+    cad="$ROOT/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+    base=../../goal_traceends2
+    old=../../goal_qualified1
+    units=IN
+  fi
+  date;uptime;free -h
+  begin=$SECONDS
+  rc=0
+  nice -n19 timeout -k 15 1200 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+    bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ../frames "$@"' run "$cad" "$base" "$units" >run.log 2>&1 || rc=$?
+  echo "$d mpi=$rc elapsed=$((SECONDS-begin))"
+  tail -8 run.log
+  if [[ "$rc" == 0 ]];then
+    grep -q '^WALL_FRAME fixed_equal=1 count=' run.log
+    awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+    cmp source.csv "$old/source.csv"
+    cmp triangles.csv "$old/triangles.csv"
+    if [[ "$units" == IN ]];then
+      cmp reopened.csv "$base/prebl.csv"
+      cmp plan-goal_traceends2.csv "$old/plan-goal_traceends2.csv"
+    fi
+    nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu ../evaluate.py "$base" "$old" >check.log 2>&1 || rc=$?
+    head -10 check.log
+  fi
+  shopt -s nullglob
+  nice -n19 sha256sum *.log *.kib *.csv >results.sha256
+  echo "$rc" >status.log
+  if [[ "$rc" != 0 ]];then status=2;fi
+  cd ..
+done
+nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256 -c program.sha256
+sha256sum */status.log */results.sha256 build.log program.sha256 >report.sha256
+date
+exit "$status"

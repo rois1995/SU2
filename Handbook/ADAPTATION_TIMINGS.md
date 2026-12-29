@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689955](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/shape_fit/README.md), same executable on M6 and HLPW5. Six-rank reload through comparison 27.305 and 460.808 s, sums of process peaks 2,943,836 and 9,788,348 KiB. Of these times 26.383 and 451.861 s are spent through base load. HLPW5 uses the full per-rank restart association versus sharded association during the 162.274 s load of 689938. Separate Python checks 1.12 and 9.28 s. Scheduler 531 s. No growth or new certificate.
+
 [689951 and 689952](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/contact_move/README.md), two M6 disk replays on six ranks. Times through growth and save 33.788 and 33.244 s, separate H8 with the frozen control 51.395 and 49.958 s. Sums of rank peaks 2,946,940 and 2,944,072 KiB. Scheduler 114 and 115 s. BeeGFS blocked before the first start. The counts after H8 still fail on both sides.
 
 [689949](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/recount/README.md) checked the original and factored C++ shape measures against 17,068,353 stored protected cells in 140.97 s at 3,183,604 KiB on one process. Regional joins ran separately in 2.98 s at 740,168 KiB. Scheduler 159 s. The replay used existing volume and geometry results throughout.

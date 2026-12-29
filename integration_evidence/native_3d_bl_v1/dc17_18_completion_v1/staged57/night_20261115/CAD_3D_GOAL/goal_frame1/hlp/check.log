@@ -1,0 +1,47 @@
+wall, derivatives, crease, changed curvature, changed with CAD, cap growth, cap decrease 84545 80663 3111 776 0 1574 151
+k_min, t_min before and after -486.66373482566996 -3.144286251628731 0.0015782672624527615 0.0015782672624527615
+fixed-old rows, minimum, p10, median, maximum, sum 2.0 35.0 41.0 41.0 3287142
+fixed-old jump maximum, displaced and interface >1.8, longest, panel, ids 35 22516 27877 1011.3512467113544 92806 226333 1396 6072
+fixed-new rows, minimum, p10, median, maximum, sum 3.0 35.0 41.0 41.0 3290885
+fixed-new jump maximum, displaced and interface >1.8, longest, panel, ids 16 22567 27206 31.109436895577595 5844 5641 279792 7223
+fixed more, fewer, recovered long, new long 1089 81 864 193
+local-old rows, minimum, p10, median, maximum, sum 1.0 31.0 35.0 37.0 2862901
+local-old jump maximum, displaced and interface >1.8, longest, panel, ids 32 22267 27564 651.8780806620421 92806 226333 1396 6072
+local-new rows, minimum, p10, median, maximum, sum 1.0 31.0 35.0 37.0 2866522
+local-new jump maximum, displaced and interface >1.8, longest, panel, ids 14 22346 26926 22.278550612392813 5844 5641 279792 7223
+local more, fewer, recovered long, new long 1066 87 846 208
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 517 2561.999999983531 0.0 266.7999014728076 0 6.122392122009292e-05 3 -109.46814271985441 7.492035963396759e-06 0.0045675388983220065 3.3694469004156513 3 34
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 226333 1500.4875249572908 0.0 91.13213571517669 0 4.3200292536195344e-11 3 -107.86595822213279 1.0386059498998534e-05 0.004635382730947696 4.0 3 35
+  panel, ids, old/new length 4164 1395 226333 6072 651.5098251414929 1.4180759929220301
+  panel, ids, old/new length 92806 226333 1396 6072 651.8780806620421 1.5380673305489245
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 239553 1584.2319000348623 898.7000314163139 241.9552750731955 0 2.8818863919825645e-07 3 -486.66373482566996 4.240792716991848e-10 0.0017669507589139258 1.8898819164105678 1 30
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 271130 1318.625233560662 549.6578046999515 214.05986801638002 0 4.4467858552759315e-06 3 -88.43239475502094 -1.5655726715024798e-11 0.005654036638780626 3.6034663372066116 3 33
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 270056 1296.5598147836588 520.654177002919 211.81964287960253 0 3.2098088150752327e-06 3 -101.42481067745275 2.9629204645331697e-10 0.004929760249591006 3.503336011823097 3 33
+sample wall, point, diff, mixed, rank, k_min old/new, T old/new, rows old/new 272294 1314.0930959283146 543.700576025715 213.5998977697166 0 3.968439305812384e-06 3 -93.19043507126634 -2.96696278656583e-11 0.005365357502812715 3.5841420803746713 3 33
+  panel, ids, old/new length 101233 231092 8431 272294 189.5638808731875 1.867163679087311
+  panel, ids, old/new length 109991 236540 8430 272294 189.85666400427598 2.1418841529749733
+  panel, ids, old/new length 109993 236540 272294 8431 189.5638808731875 1.773415544188978
+  panel, ids, old/new length 146738 272294 8430 231092 189.85666400427598 2.0444209230574746
+	Command being timed: "timeout -k 15 480 python3 -Bu ../evaluate.py ../../goal_traceends2 ../../goal_qualified1"
+	User time (seconds): 6.71
+	System time (seconds): 0.66
+	Percent of CPU this job got: 79%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:09.28
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 559720
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 2394
+	Minor (reclaiming a frame) page faults: 249352
+	Voluntary context switches: 4444
+	Involuntary context switches: 2412
+	Swaps: 0
+	File system inputs: 666806
+	File system outputs: 6
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
