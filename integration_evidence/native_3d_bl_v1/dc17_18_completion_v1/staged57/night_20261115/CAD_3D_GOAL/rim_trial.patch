@@ -1,0 +1,22 @@
+--- a/build_direct.py	2026-12-29 10:07:26.500230577 +0100
++++ b/build_direct.py	2026-12-29 10:07:54.596198283 +0100
+@@ -81,7 +81,7 @@
+ 
+ main=template[template.index("link=shlex.split("):]
+ main=once(main,'shutil.copytree(src/"native_local",local)','shutil.copytree(src,local.parent)')
+-main=block(main,'    subprocess.run(["patch"','    objs=[compile_unit(','''    for name in ("joined","continuous","targeted","linked"):
++main=block(main,'    subprocess.run(["patch"','    objs=[compile_unit(','''    for name in ("joined","continuous","targeted","rim"):
+         subprocess.run(["patch","-p1","--fuzz=0","-i",str(root/(name+".patch"))],cwd=private,check=True)
+     trace_proof(local.parent/"CNativeCADCoverage3D.inc")
+     unit=local.parent/"replay.cpp"
+--- a/direct.sge	2026-12-29 10:07:26.500230577 +0100
++++ b/direct.sge	2026-12-29 10:07:54.597198281 +0100
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ #$ -S /bin/bash
+ #$ -cwd
+-#$ -N cad3d_linked
++#$ -N cad3d_rim
+ #$ -q aero-ags.q
+ #$ -pe mpi 6
+ #$ -l h_rt=01:55:00

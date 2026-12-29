@@ -1,0 +1,151 @@
+diff -ru a/Common/include/adaptation/CNativeLocalSurface3D.hpp b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp	2026-12-29 10:07:26.497230581 +0100
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp	2026-12-29 10:07:54.594198285 +0100
+@@ -156,6 +156,7 @@
+   int CADFaceForFacet(Id facet) const override;
+   std::vector<int> CADPatchFaces(Id facet) const override;
+   double CADWallDistance(Id facet, Point query, size_t* projections) const;
++  double CADRimDistance(int face, Point query, double limit) const;
+   double CADFaceNormalSign(int cad_face) const override;
+   bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
+                         Point* out_normal, bool& out_in_trim) const override;
+diff -ru a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc	2026-12-29 10:07:26.499230578 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc	2026-12-29 10:08:07.905183155 +0100
+@@ -88,8 +88,9 @@
+           } else if (!CADUnitNormal(a, b, c, normal)) {
+             continue;
+           }
++          const Ids panel{loop[i], loop[k], loop[j]};
+           const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, tol,
+-                                          supports.empty() ? nullptr : &supports, &normal);
++                                          supports.empty() ? nullptr : &supports, &normal, &panel);
+           if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
+             best[i][j] = {std::max(error, lower), k};
+         }
+@@ -160,7 +161,7 @@
+         bool trim = false;
+         const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
+                                        points[s[2]].node.p, trim, projections, tol,
+-                                       disk.supports.empty() ? nullptr : &disk.supports);
++                                       disk.supports.empty() ? nullptr : &disk.supports, nullptr, &face.v);
+         if (!trim || !std::isfinite(err) || (!isolated && err <= tol)) continue;
+         if (isolated && DiskKey(face.v) == *isolated && err > tol) witnessed = true;
+         if (!disk.Add(face)) return false;
+@@ -175,9 +176,16 @@
+     }
+   }
+   if (isolated && (!witnessed || disk.old.size() != 2)) return false;
++  if (report_) std::cout << "DISK_INPUT faces=" << disk.old.size() << " rim=" << disk.rim.size()
++                          << " charts=" << disk.supports.size() << std::endl;
+   if (!disk.Close()) return false;
+ 
+   const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);
++  if (report_) {
++    std::cout << "DISK_OUTPUT count=" << wall.size() << std::endl;
++    for (const auto& face : wall)
++      std::cout << "DISK_FACE " << face.v[0] << ',' << face.v[1] << ',' << face.v[2] << ' ' << face.facet << std::endl;
++  }
+   if (wall.empty()) return false;
+   // An incoming wall diagonal can already be an interior volume edge. A partial star pinches the new skin.
+   for (const auto& face : wall)
+@@ -203,7 +211,7 @@
+ template <class Accept>
+ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
+                                 const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
+-                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept) {
++                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept, bool report) {
+   const auto& cells = mesh.cells_;
+   const auto& points = mesh.points_;
+   if (core.empty()) return false;
+@@ -251,7 +259,16 @@
+ 
+     std::vector<Cell> fresh;
+     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) continue;
++    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) {
++      if (report && !inserted && !remove) {
++        std::cout << "UNFILLED cells=" << old.size() << " minimum=" << std::max(minimum, minimum_ratio) << std::endl;
++        for (const auto& cell : old)
++          std::cout << "TET " << cell.v[0].id << ',' << cell.v[1].id << ',' << cell.v[2].id << ',' << cell.v[3].id << std::endl;
++        for (const auto& f : shell)
++          std::cout << "SKIN " << f[0] << ',' << f[1] << ',' << f[2] << std::endl;
++      }
++      continue;
++    }
+ 
+     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+     std::set<SurfaceEdge> lost;
+@@ -293,7 +310,7 @@
+     if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
+     return false;
+   };
+-  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit);
++  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit, report_);
+ }
+ 
+ // Keep the four surface children and let the existing disk solver choose their volume apices.
+diff -ru a/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc b/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc	2026-12-29 10:07:26.498230580 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc	2026-12-29 10:07:54.596198283 +0100
+@@ -105,7 +105,7 @@
+ 
+ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
+                     size_t* occt_calls, double disk_tol, const std::vector<int>* charts = nullptr,
+-                    const Point* oriented = nullptr) {
++                    const Point* oriented = nullptr, const Ids* panel = nullptr) {
+   static constexpr double w[13][3] = {
+       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
+       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5},
+@@ -153,7 +153,22 @@
+         all_in_trim = false;
+         return std::numeric_limits<double>::infinity();
+       }
+-      if (i >= 3 && !in_trim) all_in_trim = false;
++      if (!in_trim && panel && i >= 3 && i < 6) {
++        const auto e = EdgeOf((*panel)[i - 3], (*panel)[(i - 2) % 3]);
++        // Only a distance witness on an unchanged, protected edge. No normal or new binding is inferred.
++        const auto* state = dynamic_cast<const StateSurfaceGeometry*>(&geometry);
++        if (state && (geometry.Feature(e) || geometry.FrozenSeamEdge(e))) {
++          pd = state->CADRimDistance(fid, q, disk_tol);
++          in_trim = std::isfinite(pd) && pd <= disk_tol;
++          if (occt_calls) std::cout << "TRIM_WITNESS edge=" << e[0] << ',' << e[1] << " face=" << fid
++                                    << " ratio=" << pd / disk_tol << " ok=" << in_trim << std::endl;
++        }
++      }
++      if (i >= 3 && !in_trim) {
++        if (panel && occt_calls) std::cout << "TRIM_MISS tri=" << (*panel)[0] << ',' << (*panel)[1] << ','
++                                           << (*panel)[2] << " sample=" << i << " face=" << fid << std::endl;
++        all_in_trim = false;
++      }
+     }
+     if (i >= 3 && i < 6) mid[i - 3] = pd;
+     mx = std::max(mx, pd);
+diff -ru a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp	2026-12-29 10:08:07.901183160 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp	2026-12-29 10:08:07.904183156 +0100
+@@ -233,7 +233,7 @@
+   template <class Accept>
+   static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
+                             const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
+-                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept);
++                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept, bool report = false);
+ 
+   void Run();
+   size_t RunCADPatches();
+diff -ru a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp	2026-12-29 10:07:26.496230582 +0100
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp	2026-12-29 10:07:54.595198284 +0100
+@@ -1396,6 +1396,12 @@
+   return foot.valid ? foot.distance : std::numeric_limits<double>::infinity();
+ }
+ 
++double StateSurfaceGeometry::CADRimDistance(int face, Point query, double limit) const {
++  if (!impl_->cad || !impl_->cad->attachment.model) return std::numeric_limits<double>::infinity();
++  impl_->CheckBudget();
++  return impl_->cad->attachment.model->TrimDistance(query, face, limit, &impl_->budget);
++}
++
+ std::vector<int> StateSurfaceGeometry::CADPatchFaces(Id facet) const {
+   if (!impl_->cad || impl_->cad->attachment.patch_pairs.empty()) return {};
+   const int fid = CADFaceForFacet(facet);

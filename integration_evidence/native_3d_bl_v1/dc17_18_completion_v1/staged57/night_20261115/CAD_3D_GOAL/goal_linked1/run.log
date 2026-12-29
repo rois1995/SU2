@@ -1,0 +1,61 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+ATTACHED rank=0 peak_KiB=1740860 sum_KiB=10396388 modeled=0 cells=456406 wall=168040 elapsed=144.855
+ATTACHED rank=1 peak_KiB=1732108 sum_KiB=10396388 modeled=0 cells=441192 wall=168040 elapsed=144.855
+ATTACHED rank=2 peak_KiB=1749040 sum_KiB=10396388 modeled=0 cells=474955 wall=168040 elapsed=144.855
+ATTACHED rank=3 peak_KiB=1739352 sum_KiB=10396388 modeled=0 cells=458788 wall=168040 elapsed=144.855
+ATTACHED rank=4 peak_KiB=1696052 sum_KiB=10396388 modeled=0 cells=363377 wall=168040 elapsed=144.855
+ATTACHED rank=5 peak_KiB=1738976 sum_KiB=10396388 modeled=0 cells=456645 wall=168040 elapsed=144.855
+FOCUS rank=0 hits=0 samples=0 sent=0 received=0 cells=456406
+FOCUS rank=1 hits=0 samples=0 sent=0 received=0 cells=441192
+FOCUS rank=2 hits=5 samples=28 sent=0 received=0 cells=474955
+FOCUS rank=3 hits=0 samples=0 sent=0 received=0 cells=458788
+FOCUS rank=4 hits=0 samples=0 sent=0 received=0 cells=363377
+FOCUS rank=5 hits=0 samples=0 sent=0 received=0 cells=456645
+live rank=2 step=0 wall=31824 local=34 forward=5 inverse=28 max_f=0.050467008739376866 max_i=0.04532834805500207 time=0.21744224599999029
+COMPONENT faces=5 points=7 support=32 valid=1
+TILE_COST 8241,298734,302976 2.60483 1
+TILE_ORIENTATION 298734,302976,230892 2.84373e-06 1
+TILE_COST 302976,230892,1638090 0.474957 1
+TILE_COST 230892,1638090,1638120 1.82804 1
+TILE_ORIENTATION 1638090,1638120,8242 -7.56424e-06 1
+TILE_COST 8241,302976,230892 4.09175 1
+TILE_COST 298734,302976,1638090 0.482132 1
+TILE_COST 302976,230892,1638120 1.82804 1
+TILE_COST 302976,1638090,1638120 0.718569 1
+TILE_COST 230892,1638120,8242 5.0467 1
+TILE_COST 8241,298734,1638090 2.01639 1
+TILE_COST 298734,302976,1638120 0.718569 1
+TILE_COST 298734,1638090,1638120 0.499206 1
+TILE_COST 302976,230892,8242 5.0467 1
+TILE_COST 302976,1638120,8242 3.06004 1
+TILE_COST 8241,298734,1638120 0.619266 1
+TILE_COST 298734,302976,8242 3.06004 1
+TILE_COST 298734,1638120,8242 0.58703 1
+TILE_COST 8241,298734,8242 0.619266 0
+TILE_COST 8241,302976,8242 3.06004 0
+TILE_COST 8241,230892,8242 5.0467 0
+TILE_COST 8241,1638120,8242 0.58703 0
+TILE count=0 max=0 loop=8241,298734,302976,230892,1638090,1638120,8242,
+NATIVE3D_CAD_PATCH rank=2 cands_in=5 groups=1 excl_surf=2 excl_border=0 excl_unres=0 attempted=0 accepted=0 flips=0 splits=0 max_in=0 max_out=0 memo_skips=0 no_free_skips=0 uv_hits=0 uv_misses=0 occt_projs=0 t_total=0.798202 t_groups=2.28e-06 t_stars=4.356e-05 t_uv=0 t_flips=0 t_splits=0 t_verify=0 t_publish=0 t_nochange=0
+NATIVE3D_CAD_MULTIAPEX rank=2 disk_attempts=2 disks=0 cands=4 attempted=4 accepted=0 max_in=0 max_out=0 excl_border=0 excl_unres=0 excl_feature=1 excl_diag_exists=0 memo_skips=0 occt_projs=275 t_total=0.0227893 ref_NoGainFlip=1 ref_SurfOrientFail=1 ref_TrimFail=2
+deferred=5 restored=0
+MODIFIED splits=0 verify=3085322
+REBUILT rank=4 peak_KiB=1696052 sum_KiB=10455336 modeled=206158414032 cells=363377 wall=168040 elapsed=156.221
+REBUILT rank=2 peak_KiB=1807988 sum_KiB=10455336 modeled=206158423920 cells=474955 wall=168040 elapsed=156.221
+REBUILT rank=1 peak_KiB=1732108 sum_KiB=10455336 modeled=206158428300 cells=441192 wall=168040 elapsed=156.221
+REBUILT rank=5 peak_KiB=1738976 sum_KiB=10455336 modeled=206158418840 cells=456645 wall=168040 elapsed=156.221
+REBUILT rank=3 peak_KiB=1739352 sum_KiB=10455336 modeled=206158423700 cells=458788 wall=168040 elapsed=156.221
+REBUILT rank=0 peak_KiB=1740860 sum_KiB=10455336 modeled=206158412948 cells=456406 wall=168040 elapsed=156.221
+RESTORED rank=3 peak_KiB=1740692 sum_KiB=10488552 modeled=206158423700 cells=458788 wall=168040 elapsed=182.005
+RESTORED rank=4 peak_KiB=1697188 sum_KiB=10488552 modeled=206158414032 cells=363377 wall=168040 elapsed=182.005
+RESTORED rank=2 peak_KiB=1814432 sum_KiB=10488552 modeled=206158423920 cells=474955 wall=168040 elapsed=182.005
+RESTORED rank=1 peak_KiB=1732948 sum_KiB=10488552 modeled=206158428300 cells=441192 wall=168040 elapsed=182.005
+RESTORED rank=5 peak_KiB=1740136 sum_KiB=10488552 modeled=206158418840 cells=456645 wall=168040 elapsed=182.005
+RESTORED rank=0 peak_KiB=1763156 sum_KiB=10488552 modeled=206158412948 cells=456406 wall=168040 elapsed=182.005
+UNRESOLVED ranks=1
+JOINT_STOP rank=0 peak_KiB=1763156 sum_KiB=10488552 modeled=206158412948 cells=456406 wall=168040 elapsed=182.479
+JOINT_STOP rank=5 peak_KiB=1740136 sum_KiB=10488552 modeled=206158418840 cells=456645 wall=168040 elapsed=182.479
+JOINT_STOP rank=3 peak_KiB=1740692 sum_KiB=10488552 modeled=206158423700 cells=458788 wall=168040 elapsed=182.479
+JOINT_STOP rank=4 peak_KiB=1697188 sum_KiB=10488552 modeled=206158414032 cells=363377 wall=168040 elapsed=182.479
+JOINT_STOP rank=2 peak_KiB=1814432 sum_KiB=10488552 modeled=206158423920 cells=474955 wall=168040 elapsed=182.479
+JOINT_STOP rank=1 peak_KiB=1732948 sum_KiB=10488552 modeled=206158428300 cells=441192 wall=168040 elapsed=182.479
