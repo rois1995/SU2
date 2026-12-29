@@ -1,0 +1,39 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_uv
+#$ -q aero-ags.q
+#$ -l h_rt=00:20:00
+#$ -l h_vmem=6G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test ! -e results.sha256 && test ! -e screen.log || exit 2
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export WP="$(realpath ../..)" CASE="$(realpath ../../..)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u
+date; hostname; uptime; free -h
+(cd ../step3 && sha256sum --quiet -c input.sha256)
+(cd ../trim1 && nice -n19 sha256sum --quiet -c runtime.sha256)
+(cd "$STUDY/build"; sha256sum --quiet -c "$OLDPWD/../trim1/pins.sha256")
+cp ../step3/{CNativeCADCoverage3D.inc,CNativeCADCoverageCharts3D.inc,observe_cover.cpp,screen_step.py,input.sha256} .
+sha256sum --quiet -c input.sha256
+patch -p1 --fuzz=0 -i trim.patch
+sha256sum *.inc *.cpp *.py *.patch *.sge ../step3/input.sha256 ../trim1/runtime.sha256 ../trim1/pins.sha256 >inputs.sha256
+rc=0
+/usr/bin/time -v nice -n19 timeout -k 10 900 python3 -Bu support.py >screen.log 2>&1 || rc=$?
+echo "Probe RC=$rc"
+tail -24 screen.log
+sha256sum --quiet -c inputs.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 screen.log *.bin >results.sha256
+nice -n19 sha256sum --quiet -c results.sha256
+date
+exit "$rc"
