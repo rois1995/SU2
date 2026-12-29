@@ -1,0 +1,40 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+SEAM_INPUT version=1 work=1224216 points=42554 tol=0.005 protected=3201
+SEAM_POLICY version=2 features=3298 corners=2868 traces=3298 budget=325751750
+SEAM_RECOVER extra=97 failures=1
+SEAM restored smooth=0 edges=1 angle=60 vertices=4443
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+SEAM_DISK negative=1 rebuilt=9306848 reference=9284008
+SEAM_FAIL Lost curve split
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 0 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+Command exited with non-zero status 1
+	Command being timed: "./early /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+	User time (seconds): 533.49
+	System time (seconds): 1.66
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 8:58.96
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2923152
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 673
+	Minor (reclaiming a frame) page faults: 591361
+	Voluntary context switches: 4092
+	Involuntary context switches: 1286
+	Swaps: 0
+	File system inputs: 1150981
+	File system outputs: 530724
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

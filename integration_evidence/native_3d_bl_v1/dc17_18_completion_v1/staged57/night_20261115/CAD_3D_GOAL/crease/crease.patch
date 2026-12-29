@@ -1,0 +1,424 @@
+--- a/Common/src/adaptation/CNativeCADReference3D.cpp
++++ b/Common/src/adaptation/CNativeCADReference3D.cpp
+@@ -366,7 +366,57 @@
+   std::vector<UVGridSample> uv_grid;
+ };
+ 
++/*! Collect sharp subintervals in B-Rep parameter order. Construction only, never a distance certificate. */
++template <class NormalDot>
++std::vector<std::pair<double,double>> CreaseSpans(const std::vector<double>& knots, double resolution, NormalDot dot) {
++  constexpr double cos15 = 0.9659258262890683;
++  std::vector<std::pair<double,double>> result;
++  auto append = [&](double lo, double hi) {
++    if (!result.empty() && result.back().second == lo) result.back().second = hi;
++    else result.emplace_back(lo,hi);
++  };
++  auto margin = [&](double t) {
++    const auto value=dot(t);
++    return std::isfinite(value) ? std::abs(value)-cos15 : -1.;
++  };
++  // Resolve a threshold crossing to the curve's own resolution. Stop away from it if
++  // the measured variation is smaller than the separation from the threshold.
++  size_t subdivisions = 0;
++  auto visit = [&](auto& recurse, double a, double b, double x, double z, unsigned depth) -> void {
++    const double m = a + .5*(b-a);
++    const double y = margin(m);
++    const double lo = std::min({x,y,z}), hi = std::max({x,y,z});
++    if (lo == hi || hi-lo < std::max(lo,-hi) || !(a < m && m < b) || b-a <= resolution || depth == 32) {
++      if (lo < 0.) append(a,b);
++      return;
++    }
++    // A noisy or nearly critical normal field must not cause unbounded work.
++    if (++subdivisions > 64*knots.size()) {
++      append(a,b);
++      return;
++    }
++    recurse(recurse,a,m,x,y,depth+1);
++    recurse(recurse,m,b,y,z,depth+1);
++  };
++  double left = margin(knots.front());
++  for (size_t i=1; i<knots.size(); ++i) {
++    const double right = margin(knots[i]);
++    visit(visit,knots[i-1],knots[i],left,right,0);
++    left=right;
++  }
++  return result;
++}
++
+ struct EdgeRecord {
++  std::vector<std::pair<double,double>> creases;
++  bool Sharp(double t) const {
++    // Open boundary curves have no second normal.
++    if (face0 < 0 || face1 < 0) return true;
++    const auto it = std::lower_bound(creases.begin(), creases.end(), t,
++                                     [](const auto& range, double p) { return range.second < p; });
++    return it != creases.end() && it->first <= t;
++  }
++
+   TopoDS_Edge edge;
+   Handle(Geom_Curve) curve;
+   AABB box;
+@@ -669,23 +719,60 @@
+         if (!inc.empty()) rec.face0 = inc[0];
+         if (inc.size() >= 2) rec.face1 = inc[1];
+         if (rec.face0 >= 0 && rec.face1 >= 0 && rec.face0 != rec.face1) {
+-          bool all_smooth = true;
+-          int valid_samples = 0;
+-          constexpr double kCos15Deg = 0.9659258262890683;
+-          for (double frac : {0.25, 0.5, 0.75}) {
+-            const gp_Pnt qp = curve->Value(first + frac * (last - first));
+-            Point n0{}, n1{};
+-            if (eval_face_normal(rec.face0, {qp.X(), qp.Y(), qp.Z()}, n0) &&
+-                eval_face_normal(rec.face1, {qp.X(), qp.Y(), qp.Z()}, n1)) {
+-              ++valid_samples;
+-              if (std::abs(Dot(n0, n1)) < kCos15Deg) all_smooth = false;
++          // Parameter knots from the spatial curve and both trims, including trimmed splines.
++          std::vector<double> knots{first,last};
++          for (double fraction : {.25,.5,.75}) knots.push_back(first+fraction*(last-first));
++          const auto extend = [&](const auto& spline) {
++            if (spline.IsNull()) return;
++            for (int j=1; j<=spline->NbKnots(); ++j) {
++              const auto t=spline->Knot(j);
++              if (first < t && t < last) knots.push_back(t);
+             }
++          };
++          auto c=curve;
++          if (auto trim=Handle(Geom_TrimmedCurve)::DownCast(c)) c=trim->BasisCurve();
++          extend(Handle(Geom_BSplineCurve)::DownCast(c));
++          double lower[2],upper[2];
++          Handle(Geom2d_Curve) uv[2];
++          const int owners[]={rec.face0,rec.face1};
++          for (int k=0; k<2; ++k) {
++            uv[k]=BRep_Tool::CurveOnSurface(edge,impl->faces[owners[k]].face,lower[k],upper[k]);
++            auto pc=uv[k];
++            if (auto trim=Handle(Geom2d_TrimmedCurve)::DownCast(pc)) pc=trim->BasisCurve();
++            extend(Handle(Geom2d_BSplineCurve)::DownCast(pc));
+           }
+-          rec.smooth_seam = (valid_samples > 0 && all_smooth);
++          std::sort(knots.begin(),knots.end());
++          knots.erase(std::unique(knots.begin(),knots.end()),knots.end());
++          const bool same=BRep_Tool::SameParameter(edge);
++          const auto value=[&](double t) {
++            const auto q=curve->Value(t);
++            Point n[2];
++            for (int k=0; k<2; ++k) {
++              const auto& face=impl->faces[owners[k]];
++              if (same && !uv[k].IsNull() && t>=lower[k] && t<=upper[k]) {
++                try {
++                  const auto pos=uv[k]->Value(t);
++                  BRepLProp_SLProps props(*face.adaptor,pos.X(),pos.Y(),1,1e-7);
++                  if (props.IsNormalDefined()) {
++                    auto normal=props.Normal();
++                    if (face.reversed) normal.Reverse();
++                    n[k]={normal.X(),normal.Y(),normal.Z()};
++                    continue;
++                  }
++                } catch (const Standard_Failure&) {}
++              }
++              if (!eval_face_normal(owners[k],{q.X(),q.Y(),q.Z()},n[k])) return std::numeric_limits<double>::quiet_NaN();
++            }
++            return Dot(n[0],n[1]);
++          };
++          const double resolution=BRepAdaptor_Curve(edge).Resolution(BRep_Tool::Tolerance(edge));
++
++          rec.creases = CreaseSpans(knots, resolution, value);
++          rec.smooth_seam = rec.creases.empty();
+           auto add_adj = [&](int a, int b, bool smooth) {
+             for (auto& kv : impl->face_adj[size_t(a)]) {
+               if (kv.first == b) {
+-                kv.second = kv.second || smooth;
++                kv.second = kv.second && smooth;
+                 return;
+               }
+             }
+@@ -1500,6 +1587,7 @@
+     Point cand_p{};
+     double cand_t = 0.0, cand_d = 0.0;
+     if (ProjectOnSpecificEdgeParam(query, eid, cand_p, cand_t, cand_d) &&
++        (!physical_only || impl_->edges[eid].Sharp(cand_t)) &&
+         (cand_d < best_d - 1e-12 || (std::abs(cand_d - best_d) <= 1e-12 && (best_id < 0 || eid < best_id)))) {
+       best_d = cand_d;
+       best_p = cand_p;
+@@ -1543,6 +1631,36 @@
+ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& hint, double max_dist,
+                                        const Point* ref_normal, bool allow_smooth_seam_cross) const {
+   ++impl_->prof.proj_local_calls;
++  auto local_neighbors = [&](int face) {
++    auto neighbors = SmoothAdjacentFaces(face);
++    for (int other : AdjacentFaces(face)) {
++      if (FacesSmoothAdjacent(face,other)) continue;
++      double best = std::numeric_limits<double>::infinity();
++      bool pass = false, mixed = false;
++      const auto edges = FaceIncidentEdges(face);
++      auto shared = [other](const EdgeRecord& e) { return e.face0 == other || e.face1 == other; };
++      for (int eid : edges) {
++        const auto& e = impl_->edges[eid];
++        if (shared(e) && (e.creases.size() != 1 || e.creases.front().first > e.first ||
++                          e.creases.front().second < e.last)) mixed = true;
++      }
++      if (!mixed) continue;
++      for (int eid : edges) {
++        const auto& e = impl_->edges[eid];
++        if (!shared(e)) continue;
++        Point q{};
++        double t, d;
++        if (!ProjectOnSpecificEdgeParam(query,eid,q,t,d)) continue;
++        if (d < best) {
++          best = d;
++          pass = !e.Sharp(t);
++        } else if (d == best && e.Sharp(t)) pass = false;
++      }
++      if (pass) neighbors.push_back(other);
++    }
++    std::sort(neighbors.begin(),neighbors.end());
++    return neighbors;
++  };
+   const bool need_n = (ref_normal != nullptr);
+   if (need_n) ++impl_->prof.ref_normal_bypass;
+   const bool do_t = impl_->prof_timing;
+@@ -1652,20 +1770,16 @@
+     if (allow_smooth_seam_cross) {
+       // L1: Smooth-adjacent faces (1-hop across G1 seams) and vertex-adjacent faces (corners like Yehudi break).
+       const auto t_l1 = now_tp();
+-      std::vector<int> ring1 = SmoothAdjacentFaces(fid);
++      const auto direct = local_neighbors(fid);
++      auto ring1 = direct;
+       for (int vf : VertexAdjacentFaces(fid)) {
+-        if (vf != fid && std::find(ring1.begin(), ring1.end(), vf) == ring1.end()) {
+-          // Allow vertex-adjacent face if it is smooth-adjacent to fid or shares a smooth-adjacent intermediate face.
+-          bool smooth_linked = FacesSmoothAdjacent(fid, vf);
+-          if (!smooth_linked) {
+-            for (int sf : SmoothAdjacentFaces(fid)) {
+-              if (FacesSmoothAdjacent(sf, vf)) {
+-                smooth_linked = true;
+-                break;
+-              }
+-            }
++        if (vf == fid || std::binary_search(direct.begin(),direct.end(),vf) || FacesAdjacent(fid,vf)) continue;
++        for (int sf : direct) {
++          const auto second = local_neighbors(sf);
++          if (std::binary_search(second.begin(),second.end(),vf)) {
++            ring1.push_back(vf);
++            break;
+           }
+-          if (smooth_linked) ring1.push_back(vf);
+         }
+       }
+       std::sort(ring1.begin(), ring1.end());
+@@ -1685,7 +1799,7 @@
+         visited.insert(fid);
+         std::vector<int> ring2;
+         for (int nb : ring1) {
+-          for (int nb2 : SmoothAdjacentFaces(nb)) {
++          for (int nb2 : local_neighbors(nb)) {
+             if (visited.insert(nb2).second) ring2.push_back(nb2);
+           }
+         }
+@@ -1713,7 +1827,7 @@
+     if (allow_smooth_seam_cross) {
+       std::vector<int> extra;
+       for (int cf : cands)
+-        for (int nb : SmoothAdjacentFaces(cf)) extra.push_back(nb);
++        for (int nb : local_neighbors(cf)) extra.push_back(nb);
+       cands.insert(cands.end(), extra.begin(), extra.end());
+     }
+     std::sort(cands.begin(), cands.end());
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -219,7 +219,7 @@
+   if(need==SIZE_MAX||need>ceiling)throw std::length_error("Atlas decoding exceeds storage admission.");
+   SU2NativeBoundary2D::RecordStream in(bytes);uint64_t schema,nr,nf,nc,nb,ns,nt,np;MobilityPolicy p;BoundaryCoverage c;
+   in(schema,p.version,p.identity,p.angle,nr,nf,nc,nb,ns,nt,np);
+-  if(schema!=1||p.version!=1||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
++  if(schema!=1||(p.version!=1&&p.version!=2)||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
+       transfer_memory::Add(nr,nf,nc,nb,ns,nt,np)>bytes.size()/8)
+     throw std::invalid_argument("Invalid atlas schema/policy/counts.");
+   auto budget=BoundaryAtlasBudget(bytes.size(),ceiling,need);
+@@ -317,7 +317,7 @@
+ 
+ void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
+                           const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
+-  if (!kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
++  if (policy.version != 1 || !kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
+   try {
+     PolicyMemoEntry entry{geometry.get(),
+                           policy.angle,
+@@ -374,7 +374,7 @@
+ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const MappedFacetReference>& geometry,
+                                                      const MobilityPolicy& policy, const AtlasBudget& budget,
+                                                      const MappedFacetReference* source = nullptr) {
+-  if (!kPolicyEnvironmentComplete) return std::nullopt;
++  if (policy.version != 1 || !kPolicyEnvironmentComplete) return std::nullopt;
+   auto& memo = MobilityPolicyMemo();
+   std::lock_guard<std::mutex> lock(memo.mutex);
+   memo.PruneExpired();
+@@ -969,10 +969,46 @@
+ }
+ }  // namespace
+ 
++namespace {
++/* Use the original reference endpoints even after the active boundary has changed or been renumbered. */
++MappedFacetReference::FeatureTest CADCreaseTest(const BoundaryParameterState& state) {
++  const auto* cad = state.CADAttachment().get();
++  if (!cad || !cad->model) throw std::invalid_argument("CAD mobility requires a loaded model.");
++  return [cad, &state](const Edge& edge, const std::vector<Id>& faces) {
++    if (faces.size() != 2) return false;
++    const auto& owners = cad->facet_to_cad_face;
++    const auto left = owners.find(faces[0]), right = owners.find(faces[1]);
++    if (left == owners.end() || right == owners.end() || left->second < 0 || right->second < 0 ||
++        left->second == right->second || !cad->model->FacesAdjacent(left->second,right->second) ||
++        cad->model->FacesSmoothAdjacent(left->second,right->second)) return false;
++    const auto& geometry = state.Geometry();
++    const auto& a = geometry.Reference().Get(faces[0]);
++    const auto& b = geometry.Reference().Get(faces[1]);
++    if (a.marker != b.marker) return false;
++    auto vertex = [&](Id id) -> BoundaryPoint {
++      for (const auto& node : a.v)
++        if (node.id == id) return {node, geometry.Vertex(id)};
++      throw std::logic_error("Missing endpoint of original edge.");
++    };
++    const auto segment = state.ResolveCADCurveInterval(vertex(edge[0]),vertex(edge[1]),faces[0],faces[1]);
++    return segment && segment->is_cad && !cad->model->EdgeIsSmoothSeam(int(segment->edge));
++  };
++}
++}  // namespace
++
+ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachment(
+     std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment) const {
+   auto next = std::make_shared<BoundaryParameterState>(*this);
+   next->cad_attachment = std::move(attachment);
++  if (mobility.version == 2) {
++    MobilityPolicy expected;
++    std::string reason;
++    auto budget = BoundaryAtlasBudget(BoundaryAtlasBytes({},mobility), geometry->MobilityPolicyStorageBytes(), 0);
++    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason, nullptr,
++                                       CADCreaseTest(*next)) ||
++        EncodeBoundaryAtlas({},expected) != EncodeBoundaryAtlas({},mobility))
++      throw std::invalid_argument("Stored surface curves differ from CAD mobility. " + reason);
++  }
+   // Disk decoding can check the topology before OCCT is loaded. Finish the geometric checks before publication.
+   bool direct = false;
+   for (const auto& row : records) {
+@@ -1041,7 +1077,17 @@
+       MobilityPolicy expected;
+       const auto env = CurrentPolicyEnvironment();
+       const size_t before = budget.work;
+-      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason);
++      MappedFacetReference::FeatureTest crease;
++      if (mobility.version == 2) {
++        if (defer_cad && !cad_attachment) {
++          // Recompute sheets, chains and corners here. WithCADAttachment verifies the additional edges on the B-Rep.
++          crease = [&](const Edge& e, const std::vector<Id>&) { return mobility.features.count(e) != 0; };
++        } else {
++          crease = CADCreaseTest(*this);
++        }
++      }
++      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason,
++                                                       nullptr, crease);
+       if (built && !budget.within_time) RecordMobilityPolicy(geometry, expected, env, budget.work - before);
+       mismatch = !built || EncodeBoundaryAtlas({}, expected) != EncodeBoundaryAtlas({}, mobility);
+     }
+@@ -1287,10 +1333,25 @@
+   AtlasStorage storage(&budget,live,ceiling);auto next=std::make_shared<BoundaryParameterState>(*this);
+   next->geometry_tolerance=tolerance;next->certificate_revision=0;next->geometry_certificates.clear();
+   BoundaryCoverage fresh;std::string reason;
++  if (!EntityGeometry() && cad_attachment && cad_attachment->model) {
++    // At this point the actual tolerance is available. Reuse the plane/cubic decisions made by the ranks.
++    MobilityEdgeDecisions base;
++    const size_t count = geometry->MobilityEdgeCount();
++    const auto bytes = transfer_memory::Add(live,transfer_memory::Mul(count,2));
++    if (bytes == SIZE_MAX || bytes > ceiling) throw std::length_error("CAD mobility decisions exceed storage.");
++    AtlasStorage scratch(&budget,bytes,ceiling);
++    base.protect.reserve(count);
++    base.units.resize(count,1);
++    for (size_t e=0; e<count; ++e) base.protect.push_back(mobility.features.count(geometry->OriginalEdge(e)) != 0);
++    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, next->mobility, budget, reason,
++                                       &base, CADCreaseTest(*next))) throw std::invalid_argument(reason);
++    for (Id corner : next->mobility.corners)
++      if (!supports.count(Support{0,corner,0,0})) throw std::invalid_argument("Missing original CAD corner.");
++  }
+   if(EntityGeometry())fresh=coverage;
+   else for(const auto& row:edge_incident) {
+     EdgeTrace trace;if(!ResolveTrace(row.first,row.second,trace,budget,reason))throw std::invalid_argument(reason);
+-    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
++    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,next->mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
+     if(chain)fresh.traces.emplace(row.first,std::move(trace));
+   }
+   next->coverage=std::move(fresh);next->facet_faces.clear();
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -2225,6 +2225,11 @@
+ bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
+                                                AtlasBudget& budget, std::string& reason,
+                                                const MobilityEdgeDecisions* decided) const {
++  return BuildMobilityPolicy(angle, roles, result, budget, reason, decided, {});
++}
++bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
++                                               AtlasBudget& budget, std::string& reason,
++                                               const MobilityEdgeDecisions* decided, const FeatureTest& crease) const {
+   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
+   try {
+     AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
+@@ -2248,6 +2253,10 @@
+         op.Work();
+         protect = ProtectedEdge(*this, edges[e], incident, cosine, [&] { op.Work(); });
+       }
++      if (!protect && crease && crease(edges[e], incident)) {
++        policy.version = 2;
++        protect = true;
++      }
+       if(protect) {
+         policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
+       } else {
+@@ -2307,7 +2316,7 @@
+ }
+ unsigned MappedFacetReference::MobilityDimension(const SurfaceBinding& binding,const MobilityPolicy& policy)const {
+   CheckBinding(binding);if(!policy.identity)return binding.dimension;
+-  if(policy.version!=1)throw std::invalid_argument("Unsupported geometry mobility policy.");
++  if((policy.version!=1 && policy.version!=2))throw std::invalid_argument("Unsupported geometry mobility policy.");
+   if(binding.dimension==2)return 2;
+   if(binding.dimension==1) {
+     if (!policy.features.count(edges.at(binding.feature))) return 2;
+--- a/Common/include/adaptation/CNativeAffineReference.hpp
++++ b/Common/include/adaptation/CNativeAffineReference.hpp
+@@ -115,7 +115,7 @@
+  * Unresolved whole-edge normal comparisons are protected, never classified from samples. */
+ struct MobilityPolicy {
+   double angle=0;
+-  uint64_t version=1,identity=0;
++  uint64_t version=1,identity=0;  // Version 2 also preserves aligned, non-smooth B-Rep curves.
+   std::map<int,int> roles;
+   std::map<SU2Native3D::Edge,Id> features; // Protected edge -> canonical curve chain.
+   std::set<Id> corners;
+@@ -351,6 +351,9 @@
+   /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
+   bool BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy&, AtlasBudget&,
+                            std::string& reason, const MobilityEdgeDecisions* decided = nullptr) const;
++  using FeatureTest = std::function<bool(const SU2Native3D::Edge&, const std::vector<Id>&)>;
++  bool BuildMobilityPolicy(double angle, const std::map<int,int>& roles, MobilityPolicy&, AtlasBudget&,
++                           std::string& reason, const MobilityEdgeDecisions* decided, const FeatureTest& crease) const;
+   /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
+   MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
+   size_t MobilityEdgeCount() const { return edges.size(); }
+--- a/Common/src/adaptation/CNativeCanonicalTrace3D.cpp
++++ b/Common/src/adaptation/CNativeCanonicalTrace3D.cpp
+@@ -237,7 +237,7 @@
+   Work work;
+   try {
+     Ops op(budget,[&]{return Add(Bytes(work),Bytes(result));});
+-    if(!policy.identity||policy.version!=1||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
++    if(!policy.identity||(policy.version!=1 && policy.version!=2)||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
+     SurfaceBinding a=first,b=last;Support(geometry,policy,sheet,a,work.first_support,op);Support(geometry,policy,sheet,b,work.last_support,op);
+     work.body=geometry.Body(work.first_support.front());
+     for(const auto* support:{&work.first_support,&work.last_support})for(Id facet:*support)if(!Allowed(geometry,policy,sheet,work.body,facet))throw std::invalid_argument("Canonical trace associations belong to different bodies/sheets.");
+--- a/Common/src/adaptation/CNativeGeometryBackend3D.cpp
++++ b/Common/src/adaptation/CNativeGeometryBackend3D.cpp
+@@ -32,7 +32,7 @@
+ NativeMappedGeometryBackend3D::NativeMappedGeometryBackend3D(
+     std::shared_ptr<const MappedFacetReference> model,const MobilityPolicy& physical_policy)
+     :authority(std::move(model)),policy(physical_policy) {
+-  if(!authority||policy.version!=1)throw std::invalid_argument("Invalid native geometry backend authority/policy.");
++  if(!authority||(policy.version!=1 && policy.version!=2))throw std::invalid_argument("Invalid native geometry backend authority/policy.");
+ }
+ GeometryBackendIdentity NativeMappedGeometryBackend3D::Identity()const {
+   return {GeometryBackendKind::NativeMapped,authority->Version(),1,authority.get()};
