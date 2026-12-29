@@ -1,0 +1,46 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_coupled
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:28:00
+#$ -l h_vmem=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 4 && test ! -e build.log || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build3)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt OMPI_MCA_btl=self,vader,tcp
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+nice -n19 /usr/bin/time -v timeout -k 15 790 python3 -Bu build.py >build.log 2>&1 || { tail -38 build.log;exit 1; }
+sha256sum check compile-tmp/*.o >program.sha256
+status=0
+for n in 1 2 4;do
+  date; uptime; free -h
+  export run="bl$n"
+  filter='[ColumnOrder],[BLTransition],[BLMemory],[LayerAbort]'
+  if [[ "$n" = 1 ]]; then filter='[NativeLocalBL3D]~[.],[BLMemory],[LayerAbort]'; fi
+  export filter
+  nice -n19 timeout -k 10 238 mpirun -np "$n" --bind-to none --mca btl self,vader,tcp \
+    -x PATH -x LD_LIBRARY_PATH -x OMP_NUM_THREADS -x OMPI_MCA_osc -x run -x filter \
+    bash -c 'exec /usr/bin/time -f "peak %M seconds %e status %x" ./check "$filter" --reporter compact --use-colour no >"$run.$OMPI_COMM_WORLD_RANK.log" 2>&1' >"$run.log" 2>&1 || status=1
+  grep -Ei 'passed|fail|error|peak [0-9]' "$run".*.log|cut -c1-185|tail -11 || status=1
+  for ((i=0;i<n;++i));do
+    grep -qi 'passed' "$run.$i.log" || status=1
+    grep -q '^peak .* status 0$' "$run.$i.log" || status=1
+  done
+  sha256sum "$run".*.log "$run".log >"$run.sha256"
+done
+nice -n19 sha256sum --quiet -c program.sha256 -c pin.sha256 -c bases.sha256
+sha256sum bl?.sha256 program.sha256 bases.sha256 pin.sha256 build.log >outputs.sha256
+date
+exit "$status"

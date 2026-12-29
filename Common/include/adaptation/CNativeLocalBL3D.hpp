@@ -264,8 +264,7 @@ BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfac
 /*! Options for coupled multi-layer BL extrusion and volume stitching. */
 struct BLMultiStitchOptions {
   unsigned max_layers = 64;
-  unsigned smoothing_iters = 10;   ///< Damped Jacobi harmonic push-back sweeps per layer.
-  double smoothing_omega = 0.5;    ///< Jacobi relaxation factor in (0, 1].
+  unsigned smoothing_iters = 30;  ///< Iterations of the constrained elastic solve per layer.
   double min_outer_tet_ratio = 1e-3;  ///< Min Euclidean hmin/lmax floor for pushed-back outer tets.
   /// Volume boundary vertices that must stay fixed (e.g. FARFIELD).
   std::unordered_set<Id> fixed_boundary_ids;
@@ -273,10 +272,11 @@ struct BLMultiStitchOptions {
   std::unordered_map<Id, std::array<double, 3>> slip_plane_normals;
   /// Optional FacetBinding to assign to extruded BL side faces whose 3 vertices all lie on a slip/symmetry plane.
   SU2Native3D::FacetBinding slip_plane_binding{};
+  double first_height_tolerance = 0.10;  ///< Relative tolerance used by the subsequent H9 audit.
   bool retain_tets = true;  ///< Keep the explicit global extrusion as well as the stitched local volume.
 };
 
-/*! Result of coupled multi-layer BL extrusion + harmonic volume push-back + 1-to-1 stitching. */
+/*! Result of coupled multi-layer BL extrusion + elastic volume displacement + 1-to-1 stitching. */
 struct BLMultiStitchResult {
   bool valid = false;
   std::string reason;
@@ -286,13 +286,18 @@ struct BLMultiStitchResult {
 };
 
 /*! Coupled H6 + volume stitching: advances the BL layer-by-layer (up to max_layers), smoothly pushing the
- *  distributed volume mesh with harmonic Jacobi smoothing (slip on symmetry planes, fixed on farfield),
+ *  distributed volume mesh with constrained elastic motion (slip on symmetry planes, fixed on farfield),
  *  reactively pinching out any wall vertex whose adjacent volume tet would invert, and stitching the full
  *  multi-layer BL stack 1-to-1 into working with H7 protection marks. Collective on world. */
 BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
                                                  const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
                                                  Id top_point_id_base, Id cell_id_base,
                                                  const BLMultiStitchOptions& options = {});
+
+/*! H8: apply the graded normal constraint on both sides of the stitched surface. Collective on world. */
+void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                       const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion, unsigned max_layers,
+                       Owned& outer, Owned& layers);
 
 /*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
  *  When `frame` is provided with non-empty `h0_loc`, checks against each face's mean local target h0. Collective on world. */

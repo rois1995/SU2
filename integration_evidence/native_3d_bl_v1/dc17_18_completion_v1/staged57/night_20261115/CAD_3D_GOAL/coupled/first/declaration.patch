@@ -1,0 +1,12 @@
+--- initial/NativeRemeshRun.inc
++++ fixed/NativeRemeshRun.inc
+@@ -2222,8 +2222,8 @@
+       p_base = workers.reduce<uint64_t>(p_base, CPassiveComm::Op::MAX);
+       c_base = workers.reduce<uint64_t>(c_base, CPassiveComm::Op::MAX);
+ 
+-      mopts.retain_tets = false;
+       bl::BLMultiStitchOptions mopts;
++      mopts.retain_tets = false;
+       mopts.max_layers = max_layers;
+       mopts.first_height_tolerance = h_tol;
+       mopts.min_outer_tet_ratio = min_tet_ratio;

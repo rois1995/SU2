@@ -6,7 +6,11 @@
  */
 #include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../include/adaptation/CNativeCADReference3D.hpp"
+#include "../../../include/adaptation/CNativeLocalCore3D.hpp"
+#include "Eigen/Cholesky"
 #include <algorithm>
+#include <set>
+#include <tuple>
 #include <cerrno>
 #include <cstddef>
 #include <cmath>
@@ -1765,6 +1769,16 @@ BLStitchResult StitchBLIntoVolume(World& world, Owned& working, const WallSurfac
   return out;
 }
 
+#include "CNativeLocalBLMotion.inc"
+
+namespace {
+double ColumnStep(double step, double remaining) {
+  if (remaining <= 1.e-15 || remaining < .25 * step) return 0.;
+  return std::min(step, remaining);
+}
+}  // namespace
+
+
 BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
                                                  const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
                                                  Id top_point_id_base, Id cell_id_base,
@@ -1798,7 +1812,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   std::vector<uint8_t> has_slip;
   std::vector<Vec3> slip_n;
 
-  // Compact cell table referencing local point indices for ultra-fast Jacobi sweeps & positivity checks.
+  // The motion solve and the positivity checks share the local cell indices.
   struct VolCellRef {
     Id cid;
     std::array<uint32_t, 4> pts;
@@ -1846,7 +1860,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     }
   }
 
-  // 2. Identify shared MPI border vertices once so Jacobi smoothing is bit-identical across all ranks!
+  // 2. Assemble shared displacement and diagonal contributions on the MPI border.
   std::vector<uint32_t> border_local_idx;
   std::vector<uint32_t> border_global_slot;
   size_t n_global_border = 0;
@@ -1897,7 +1911,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 #endif
   }
 
-  // 3. Replicated H6 front state (identical on all ranks) + layer-by-layer harmonic volume push-back.
+  // 3. Each rank advances the same wall front and extends that displacement through its volume.
   WallSurfaceMesh front = wall;
   std::vector<double> height_so_far(nv, 0.0);
   std::vector<double> next_step(nv, 0.0);
@@ -1911,6 +1925,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   for (uint32_t ti = 0; ti < nt; ++ti) {
     for (int k = 0; k < 3; ++k) v_tris[wall.triangles[ti][k]].push_back(ti);
   }
+  const auto order = FirstAdvanceOrder(wall, frame, v_tris, next_step, options.first_height_tolerance);
   std::vector<std::vector<uint32_t>> v_neighbors(nv);
   for (uint32_t ti = 0; ti < nt; ++ti) {
     const auto& t = wall.triangles[ti];
@@ -2008,62 +2023,26 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   std::vector<double> border_out(n_global_border * 4, 0.0);
   std::vector<uint8_t> vol_displaced(n_local, 0);
 
-  auto run_jacobi_smoothing = [&](const std::vector<Vec3>& wall_dx, unsigned iters) {
-    std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
-    for (size_t i = 0; i < n_local; ++i) {
-      if (local_to_wall[i] != UINT32_MAX) du[i] = wall_dx[local_to_wall[i]];
-    }
-    const double omega = std::clamp(options.smoothing_omega, 0.1, 1.0);
-    for (unsigned it = 0; it < iters; ++it) {
-      std::fill(acc_sum.begin(), acc_sum.end(), Vec3{0.0, 0.0, 0.0});
-      std::fill(acc_cnt.begin(), acc_cnt.end(), 0.0);
-      for (const auto& vc : vol_cells) {
-        const Vec3 s = Add(Add(du[vc.pts[0]], du[vc.pts[1]]), Add(du[vc.pts[2]], du[vc.pts[3]]));
-        for (int k = 0; k < 4; ++k) {
-          const uint32_t pi = vc.pts[k];
-          acc_sum[pi][0] += s[0] - du[pi][0];
-          acc_sum[pi][1] += s[1] - du[pi][1];
-          acc_sum[pi][2] += s[2] - du[pi][2];
-          acc_cnt[pi] += 3.0;
-        }
+  auto sync_motion = [&]() {
+    if (world.size > 1 && n_global_border > 0) {
+  #ifdef HAVE_MPI
+      std::fill(border_buf.begin(), border_buf.end(), 0.0);
+      for (size_t b = 0; b < border_local_idx.size(); ++b) {
+        const uint32_t li = border_local_idx[b];
+        const size_t off = size_t(border_global_slot[b]) * 4;
+        border_buf[off + 0] = acc_sum[li][0];
+        border_buf[off + 1] = acc_sum[li][1];
+        border_buf[off + 2] = acc_sum[li][2];
+        border_buf[off + 3] = acc_cnt[li];
       }
-      if (world.size > 1 && n_global_border > 0) {
-#ifdef HAVE_MPI
-        std::fill(border_buf.begin(), border_buf.end(), 0.0);
-        for (size_t b = 0; b < border_local_idx.size(); ++b) {
-          const uint32_t li = border_local_idx[b];
-          const size_t off = size_t(border_global_slot[b]) * 4;
-          border_buf[off + 0] = acc_sum[li][0];
-          border_buf[off + 1] = acc_sum[li][1];
-          border_buf[off + 2] = acc_sum[li][2];
-          border_buf[off + 3] = acc_cnt[li];
-        }
-        MPI_Allreduce(border_buf.data(), border_out.data(), int(border_buf.size()), MPI_DOUBLE, MPI_SUM, world.comm);
-        for (size_t b = 0; b < border_local_idx.size(); ++b) {
-          const uint32_t li = border_local_idx[b];
-          const size_t off = size_t(border_global_slot[b]) * 4;
-          acc_sum[li] = {border_out[off + 0], border_out[off + 1], border_out[off + 2]};
-          acc_cnt[li] = border_out[off + 3];
-        }
-#endif
+      MPI_Allreduce(border_buf.data(), border_out.data(), int(border_buf.size()), MPI_DOUBLE, MPI_SUM, world.comm);
+      for (size_t b = 0; b < border_local_idx.size(); ++b) {
+        const uint32_t li = border_local_idx[b];
+        const size_t off = size_t(border_global_slot[b]) * 4;
+        acc_sum[li] = {border_out[off + 0], border_out[off + 1], border_out[off + 2]};
+        acc_cnt[li] = border_out[off + 3];
       }
-      for (size_t i = 0; i < n_local; ++i) {
-        if (local_to_wall[i] != UINT32_MAX) {
-          du[i] = wall_dx[local_to_wall[i]];
-        } else if (is_fixed[i]) {
-          du[i] = {0.0, 0.0, 0.0};
-        } else if (acc_cnt[i] > 0.0) {
-          const Vec3 avg = Scale(acc_sum[i], 1.0 / acc_cnt[i]);
-          Vec3 nxt{du[i][0] * (1.0 - omega) + avg[0] * omega,
-                   du[i][1] * (1.0 - omega) + avg[1] * omega,
-                   du[i][2] * (1.0 - omega) + avg[2] * omega};
-          if (has_slip[i]) {
-            const double dn = Dot(nxt, slip_n[i]);
-            nxt = Sub(nxt, Scale(slip_n[i], dn));
-          }
-          du[i] = nxt;
-        }
-      }
+  #endif
     }
   };
 
@@ -2086,6 +2065,123 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   std::vector<double> cad2_l1_init_step(nv, 0.0);
   std::vector<Point> cad2_l1_cand_top(nv);
   std::vector<std::string> cad2_l1_stop_detail(nv);
+
+  // Linear elasticity on the current tetrahedra. Equal energy per unit strain per element
+  // makes a displacement across a thin altitude expensive before the element inverts.
+  using Matrix = std::array<Vec3, 3>;
+  std::vector<Matrix> gradients(vol_cells.size());
+  std::vector<Vec3> residual(n_local), direction(n_local);
+  std::vector<double> diagonal(n_local), local_weight(n_local);
+  const auto strain = [](const Matrix& g, const std::array<uint32_t, 4>& t, const std::vector<Vec3>& field) {
+    Matrix f{};
+    for (unsigned j = 0; j < 3; ++j) {
+      const auto dx = Sub(field[t[j + 1]], field[t[0]]);
+      for (unsigned r = 0; r < 3; ++r) f[r] = Add(f[r], Scale(g[j], dx[r]));
+    }
+    const double trace = f[0][0] + f[1][1] + f[2][2];
+    Matrix stress{};
+    double work = trace * trace;
+    for (unsigned r = 0; r < 3; ++r) {
+      for (unsigned c = 0; c < 3; ++c) {
+        const double s = f[r][c] + f[c][r];
+        work += .5 * s * s;
+        stress[r][c] = s + (r == c ? trace : 0.);
+      }
+    }
+    return std::make_pair(stress, work);
+  };
+  const auto global_sum = [&](double value) {
+    return world.size == 1 ? value : CPassiveComm::Allreduce(value, CPassiveComm::Op::SUM, world.comm);
+  };
+  const auto tangent = [&](size_t i, Vec3 v) -> Vec3 {
+    if (local_to_wall[i] != UINT32_MAX || is_fixed[i]) return {};
+    return has_slip[i] ? Sub(v, Scale(slip_n[i], Dot(slip_n[i], v))) : v;
+  };
+  const auto stiffness = [&](const std::vector<Vec3>& field) {
+    std::fill(acc_sum.begin(), acc_sum.end(), Vec3{});
+    double energy = 0.;
+    for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+      const auto& t = vol_cells[ci].pts;
+      const auto& g = gradients[ci];
+      const auto [stress, work] = strain(g, t, field);
+      energy += work;
+      for (unsigned j = 0; j < 3; ++j) {
+        const Vec3 force{Dot(stress[0], g[j]), Dot(stress[1], g[j]), Dot(stress[2], g[j])};
+        acc_sum[t[j + 1]] = Add(acc_sum[t[j + 1]], force);
+        acc_sum[t[0]] = Sub(acc_sum[t[0]], force);
+      }
+    }
+    sync_motion();
+    return global_sum(energy);
+  };
+
+  unsigned assembled_layer = 0;
+  const auto extend_front = [&](const std::vector<Vec3>& dx, unsigned limit, unsigned layer) {
+    if (assembled_layer != layer) {
+      assembled_layer = layer;
+      std::fill(local_weight.begin(), local_weight.end(), 0.);
+      for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+        const auto& t = vol_cells[ci].pts;
+        const Point p = cur_pos[t[0]];
+        const Vec3 a = Sub(cur_pos[t[1]], p), b = Sub(cur_pos[t[2]], p), c = Sub(cur_pos[t[3]], p);
+        auto& g = gradients[ci];
+        g = {Cross(b, c), Cross(c, a), Cross(a, b)};
+        const double det = Dot(a, g[0]);
+        if (!(det > 0.)) throw std::runtime_error("Unrepresentable positive motion element");
+        Vec3 sum{};
+        for (unsigned j = 0; j < 3; ++j) {
+          g[j] = Scale(g[j], 1. / det);
+          sum = Add(sum, g[j]);
+          local_weight[t[j + 1]] += Dot(g[j], g[j]);
+        }
+        local_weight[t[0]] += Dot(sum, sum);
+      }
+    }
+    for (size_t i = 0; i < n_local; ++i) du[i] = local_to_wall[i] == UINT32_MAX ? Vec3{} : dx[local_to_wall[i]];
+    acc_cnt = local_weight;
+    stiffness(du);
+    diagonal = acc_cnt;
+    std::fill(acc_cnt.begin(), acc_cnt.end(), 0.);
+    // At a shared vertex each rank contributes its own fraction of the assembled diagonal.
+    const auto product = [&]() {
+      double value = 0.;
+      for (size_t i = 0; i < n_local; ++i) {
+        const auto z = Scale(residual[i], 1. / diagonal[i]);
+        value += local_weight[i] * Dot(z, z);
+      }
+      return global_sum(value);
+    };
+    for (size_t i = 0; i < n_local; ++i) {
+      if (!(diagonal[i] > 0.)) throw std::logic_error("Empty elastic diagonal");
+      residual[i] = tangent(i, Scale(acc_sum[i], -1.));
+      direction[i] = Scale(residual[i], 1. / diagonal[i]);
+    }
+    double rho = product();
+    unsigned it = 0;
+    for (; it < limit && rho > 0.; ++it) {
+      const double denom = stiffness(direction);
+      if (!(denom > 0.) || !std::isfinite(denom)) throw std::runtime_error("Invalid elastic energy");
+      const double alpha = rho / denom;
+      for (size_t i = 0; i < n_local; ++i) {
+        du[i] = Add(du[i], Scale(direction[i], alpha));
+        residual[i] = tangent(i, Sub(residual[i], Scale(acc_sum[i], alpha)));
+      }
+      const double next = product();
+      for (size_t i = 0; i < n_local; ++i)
+        direction[i] = Add(Scale(residual[i], 1. / diagonal[i]), Scale(direction[i], next / rho));
+      rho = next;
+    }
+    if (!std::isfinite(rho)) throw std::runtime_error("Invalid elastic residual");
+    for (size_t i = 0; i < n_local; ++i) {
+      if (local_to_wall[i] != UINT32_MAX) {
+        if (dx[local_to_wall[i]] != du[i]) throw std::logic_error("Moving wall constraint");
+      } else if (is_fixed[i]) {
+        if (du[i] != Vec3{}) throw std::logic_error("Fixed constraint");
+      } else {
+        du[i] = tangent(i, du[i]);
+      }
+    }
+  };
 
   for (unsigned layer = 1; layer <= options.max_layers; ++layer) {
     auto is_valid_pushed_tet = [&](size_t ci, Point p0, Point p1, Point p2, Point p3) -> bool {
@@ -2114,13 +2210,13 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       cand_top[v] = front.coords[v];
       if (!step_active[v]) continue;
       const double rem = frame.t_loc[v] - height_so_far[v];
-      if (rem <= 1e-15 || rem < 0.25 * next_step[v]) {
+      const double h = ColumnStep(next_step[v], rem);
+      if (!h) {
         step_active[v] = 0;
         active[v] = 0;
         ++res.stopped_by_thickness;
         continue;
       }
-      const double h = std::min(next_step[v], rem);
       actual_step[v] = h;
       const double raw_miter = (v < frame.miter_scale.size()) ? frame.miter_scale[v] : 1.0;
       const double miter = (layer == 1) ? raw_miter : std::min(raw_miter, 2.85);
@@ -2197,7 +2293,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                                        {new_ids[t[2]], cand_top[t[2]]}}};
         std::array<std::array<Node, 4>, 3> layer_tets;
         int cnt = 0;
-        if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
+        if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
           for (int k = 0; k < 3; ++k) {
             if (step_active[t[k]]) {
               if (cad2_on && layer == 1 && cad2_l1_stop_reason[t[k]] == 0) {
@@ -2217,53 +2313,53 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
       if (any_stopped) continue;
 
-      // (b) Smooth harmonic push-back of the distributed volume mesh + local interior damping + positivity check!
-      run_jacobi_smoothing(wall_dx, std::max<unsigned>(options.smoothing_iters, 30));
-
-      // Local interior damping: if an interior (non-wall) volume tet inverted due to Jacobi overshoot,
-      // damp du on its non-wall vertices (rank-consistent via border min-scale sync) before stopping any wall vertex!
-      std::vector<double> pt_scale(n_local, 1.0);
-      std::vector<double> border_scale_in(n_global_border, 1.0);
-      std::vector<double> border_scale_out(n_global_border, 1.0);
-      for (int damp_it = 0; damp_it < 12; ++damp_it) {
-        bool any_int_bad = false;
-        std::fill(pt_scale.begin(), pt_scale.end(), 1.0);
+      extend_front(wall_dx, std::max<unsigned>(options.smoothing_iters, 30), layer);
+      // Keep every constraint reached during this displacement, including cells just made admissible.
+      std::vector<size_t> touched, rejected;
+      for (unsigned sweep = 0;; ++sweep) {
+        rejected.clear();
         for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
-          const auto& vc = vol_cells[ci];
-          const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
-          const Point p1 = Add(cur_pos[vc.pts[1]], du[vc.pts[1]]);
-          const Point p2 = Add(cur_pos[vc.pts[2]], du[vc.pts[2]]);
-          const Point p3 = Add(cur_pos[vc.pts[3]], du[vc.pts[3]]);
-          if (!is_valid_pushed_tet(ci, p0, p1, p2, p3)) {
-            for (int k = 0; k < 4; ++k) {
-              const uint32_t pi = vc.pts[k];
-              if (local_to_wall[pi] == UINT32_MAX && !is_fixed[pi] && Norm(du[pi]) > 0.0) {
-                pt_scale[pi] = (damp_it >= 6) ? 0.0 : 0.5;
-                any_int_bad = true;
-              }
-            }
+          const auto& t = vol_cells[ci].pts;
+          const auto point = [&](unsigned j) { return Add(cur_pos[t[j]], du[t[j]]); };
+          if (!is_valid_pushed_tet(ci, point(0), point(1), point(2), point(3))) {
+            touched.push_back(ci);
+            rejected.push_back(ci);
           }
         }
-        uint64_t global_int_bad = any_int_bad ? 1 : 0;
-        if (world.size > 1) {
-          global_int_bad = CPassiveComm::Allreduce(global_int_bad, CPassiveComm::Op::MAX, world.comm);
-        }
-        if (global_int_bad == 0) break;
-        if (world.size > 1 && n_global_border > 0) {
-#ifdef HAVE_MPI
-          std::fill(border_scale_in.begin(), border_scale_in.end(), 1.0);
-          for (size_t b = 0; b < border_local_idx.size(); ++b) {
-            border_scale_in[border_global_slot[b]] = pt_scale[border_local_idx[b]];
+        const auto bad = world.reduce<uint64_t>(rejected.size(), CPassiveComm::Op::SUM);
+        if (!bad || sweep == 12) break;
+
+        std::sort(touched.begin(), touched.end());
+        touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+        std::vector<clearance::Plane> local;
+        for (const auto ci : touched) {
+          const auto& v = vol_cells[ci];
+          std::array<Point, 4> p;
+          for (unsigned j = 0; j < 4; ++j) p[j] = Add(cur_pos[v.pts[j]], du[v.pts[j]]);
+          const auto c = OuterClearance(p, layer == 1 ? 0. : min_vol_ratio[ci]);
+          clearance::Plane row{v.cid, {}, {}, c.roundoff - c.value};
+          double squared = 0.;
+          for (unsigned j = 0; j < 4; ++j) {
+            const auto i = v.pts[j];
+            row.id[j] = local_pids[i];
+            row.gradient[j] = Scale(tangent(i, c.gradient[j]), 1. / std::sqrt(diagonal[i]));
+            squared += Dot(row.gradient[j], row.gradient[j]);
           }
-          MPI_Allreduce(border_scale_in.data(), border_scale_out.data(), int(n_global_border), MPI_DOUBLE, MPI_MIN,
-                        world.comm);
-          for (size_t b = 0; b < border_local_idx.size(); ++b) {
-            pt_scale[border_local_idx[b]] = border_scale_out[border_global_slot[b]];
-          }
-#endif
+          if (!(squared > 0.)) continue;
+          const double inv = 1. / std::sqrt(squared);
+          for (auto& g : row.gradient) g = Scale(g, inv);
+          row.bound *= inv;
+          local.push_back(row);
         }
-        for (size_t i = 0; i < n_local; ++i) {
-          if (pt_scale[i] < 1.0) du[i] = Scale(du[i], pt_scale[i]);
+        auto rows = world.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, world.comm) : std::move(local);
+        const auto correction = clearance::Solve(rows);
+        if (correction.empty()) break;
+        for (const auto& [id, z] : correction) {
+          const auto pos = pid_to_local.find(id);
+          if (pos == pid_to_local.end()) continue;
+          const auto i = pos->second;
+          if (local_to_wall[i] != UINT32_MAX || is_fixed[i]) throw std::logic_error("Moving a constrained point");
+          du[i] = Add(du[i], Scale(tangent(i, z), 1. / std::sqrt(diagonal[i])));
         }
       }
 
@@ -2273,7 +2369,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       size_t bad_ratio_local = 0;
       size_t bad_nowall_local = 0;
       std::vector<std::string> bad_samples;
-      for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
+      for (const auto ci : rejected) {
         const auto& vc = vol_cells[ci];
         const Point p0 = Add(cur_pos[vc.pts[0]], du[vc.pts[0]]);
         const Point p1 = Add(cur_pos[vc.pts[1]], du[vc.pts[1]]);
@@ -2488,7 +2584,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                                      {new_ids[t[2]], cand_top[t[2]]}}};
       std::array<std::array<Node, 4>, 3> layer_tets;
       int cnt = 0;
-      if (!BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)) {
+      if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
         result.reason = "Unexpected non-positive BL tet after coupled reactive filter.";
         return result;
       }
@@ -2852,6 +2948,146 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   result.stitch = std::move(st);
   result.valid = true;
   return result;
+}
+
+namespace {
+// Impose the dual normal spacing without changing any tangent-plane quadratic form.
+void ConstrainNormal(Tensor& t, const Vec3& n, double h) {
+  // For M=LL^T the squared dual length is |L^-1 n|^2.
+  const double a = std::sqrt(t.xx), b = t.xy / a, c = t.xz / a;
+  const double d = std::sqrt(t.yy - b * b), e = (t.yz - b * c) / d;
+  const double f = std::sqrt(t.zz - c * c - e * e);
+  const double u = n[0] / a, v = (n[1] - b * u) / d, w = (n[2] - c * u - e * v) / f;
+  const double dual = u * u + v * v + w * w;
+  if (!(dual > 0) || !std::isfinite(dual)) throw std::runtime_error("Invalid sensor in BL transition.");
+  const double gain = std::max(0., 1. / (h * h) - 1. / dual);
+  t.xx += gain * n[0] * n[0];
+  t.xy += gain * n[0] * n[1];
+  t.xz += gain * n[0] * n[2];
+  t.yy += gain * n[1] * n[1];
+  t.yz += gain * n[1] * n[2];
+  t.zz += gain * n[2] * n[2];
+}
+}  // namespace
+
+void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                       const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion, unsigned max_layers,
+                       Owned& outer, Owned& layers) {
+  const auto& skin = extrusion.outer_skin;
+  const auto nv = wall.coords.size();
+  if (!nv) return;
+  const double slope = std::max(1.4, specs.at(0).hgrad) - 1.;
+  const double hmin = std::max(1.e-6, specs.front().hmin), hmax = std::max(hmin, specs.front().hmax);
+  std::vector<Point> predicted = wall.coords;
+  std::vector<double> height(nv);
+  std::vector<Vec3> normal(nv);
+  // Determine the frame from the prescribed offsets, independently of any validity stops during motion.
+  for (size_t i = 0; i < nv; ++i) {
+    const auto& spec = specs.at(frame.vertex_spec.at(i));
+    const double first = frame.h0_loc.size() == nv ? frame.h0_loc[i] : spec.h0;
+    const auto count = std::max<unsigned>(1, extrusion.vertex_layers.at(i));
+    const double last = first * std::pow(spec.growth, double(count - 1));
+    height[i] = std::clamp(std::max(2. * last, 5.e-4), hmin, hmax);
+    double depth = 0., step = first;
+    for (unsigned k = 0; k < max_layers; ++k) {
+      const auto delta = ColumnStep(step, frame.t_loc[i] - depth);
+      if (!delta) break;
+      depth += delta;
+      step *= spec.growth;
+    }
+    const double initial = std::min(depth, first);
+    const double miter = i < frame.miter_scale.size() ? frame.miter_scale[i] : 1.;
+    const double offset = initial * miter + (depth - initial) * std::min(miter, 2.85);
+    predicted[i] = Add(wall.coords[i], Scale(frame.growth_dir[i], offset));
+  }
+  for (const auto& t : wall.triangles) {
+    const auto a = predicted[t[0]];
+    const auto area = Cross(Sub(predicted[t[1]], a), Sub(predicted[t[2]], a));
+    for (auto v : t) normal[v] = Add(normal[v], area);
+  }
+  for (auto& n : normal) {
+    if (!(Norm(n) > 0.)) throw std::runtime_error("Undefined BL transition normal.");
+    n = Normalize(n);
+  }
+
+  using Label = std::pair<double, Id>;
+  struct Site {
+    Point p;
+    Label label;
+    std::vector<Id> adjacent;
+    bool changed = false;
+  };
+  struct Update {
+    Id vertex, source;
+    double h;
+  };
+  std::unordered_map<Id, Site> sites;
+  std::unordered_map<Id, size_t> column;
+  sites.reserve(outer.size() / 4 + nv);
+  std::priority_queue<std::pair<Label, Id>, std::vector<std::pair<Label, Id>>, std::greater<>> queue;
+  for (size_t i = 0; i < nv; ++i) {
+    const Id id = skin.vertex_ids.at(i);
+    if (!column.emplace(id, i).second) throw std::runtime_error("Duplicate BL transition seed.");
+    sites.emplace(id, Site{skin.coords.at(i), {height[i], id}, {}});
+    if (height[i] < hmax) queue.emplace(Label{height[i], id}, id);
+  }
+  for (const auto& entry : outer) {
+    const auto& nodes = entry.second.cell.v;
+    for (auto& v : nodes) {
+      auto& links = sites.try_emplace(v.id, Site{v.p, {hmax, 0}, {}}).first->second.adjacent;
+      for (auto& w : nodes)
+        if (w.id != v.id) links.push_back(w.id);
+    }
+  }
+  for (auto& entry : sites) {
+    auto& links = entry.second.adjacent;
+    std::sort(links.begin(), links.end());
+    links.erase(std::unique(links.begin(), links.end()), links.end());
+  }
+  // Alternate a complete local shortest-path solve with the exchange of newly improved labels.
+  // Compare source IDs as well as sizes so both copies use the same normal even for an exact tie.
+  const auto relax = [&](Id id, Site& site, Label offered, bool local) {
+    if (offered >= site.label) return;
+    site.label = offered;
+    site.changed = local;
+    queue.emplace(offered, id);
+  };
+  for (;;) {
+    while (!queue.empty()) {
+      const auto [label, id] = queue.top();
+      queue.pop();
+      const auto& from = sites.at(id);
+      if (from.label != label) continue;
+      for (auto dst : from.adjacent) {
+        auto& to = sites.at(dst);
+        const auto d = Sub(from.p, to.p);
+        relax(dst, to, {label.first + slope * std::hypot(d[0], d[1], d[2]), label.second}, true);
+      }
+    }
+    if (world.size == 1) break;
+    std::vector<Update> updates;
+    for (auto& [id, site] : sites)
+      if (site.changed) {
+        updates.push_back({id, site.label.second, site.label.first});
+        site.changed = false;
+      }
+    for (const auto& u : CPassiveComm::Allgatherv(updates, nullptr, world.comm)) {
+      auto found = sites.find(u.vertex);
+      if (found != sites.end()) relax(u.vertex, found->second, {u.h, u.source}, false);
+    }
+    if (!world.reduce<unsigned>(!queue.empty(), CPassiveComm::Op::MAX)) break;
+  }
+  for (auto* cells : {&outer, &layers}) {
+    for (auto& entry : *cells) {
+      auto& row = entry.second;
+      for (unsigned k = 0; k < 4; ++k) {
+        const auto it = sites.find(row.cell.v[k].id);
+        if (it == sites.end()) continue;
+        const auto [h, source] = it->second.label;
+        if (h < hmax * .99) ConstrainNormal(row.sensor[k], normal[column.at(source)], h);
+      }
+    }
+  }
 }
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,

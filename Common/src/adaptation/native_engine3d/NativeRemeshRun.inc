@@ -2024,7 +2024,8 @@ struct RemeshRun {
     size_t bl_tets_built = 0;
     size_t exact_bl_pts = 0;
     double max_T_built = 0.0;
-    std::unordered_map<Id, double> outer_skin_h;
+    bl::BLExtrusionResult extrusion;
+    constexpr unsigned max_layers = 48;
     const auto altitudes = samples ? bl::WallVertexAltitudes(workers, working, wall) : std::vector<double>{};
     const auto frame = bl::BuildBLWallFrame(wall, specs, samples, samples ? &altitudes : nullptr);
     if (const char* bl_diag_env = std::getenv("SU2_NATIVE_BL_LAYER_DIAG");
@@ -2223,7 +2224,8 @@ struct RemeshRun {
 
       bl::BLMultiStitchOptions mopts;
       mopts.retain_tets = false;
-      mopts.max_layers = 48;
+      mopts.max_layers = max_layers;
+      mopts.first_height_tolerance = h_tol;
       mopts.min_outer_tet_ratio = min_tet_ratio;
       mopts.fixed_boundary_ids = std::move(fixed_bdy);
       mopts.slip_plane_normals = global_sym_n;
@@ -2231,13 +2233,13 @@ struct RemeshRun {
         mopts.slip_plane_binding.present = true;
         mopts.slip_plane_binding.facet = Id(sym_facet_global);
       }
-      const auto ms = bl::ExtrudeAndStitchBLMultiLayer(workers, working, wall, frame, specs,
+      auto ms = bl::ExtrudeAndStitchBLMultiLayer(workers, working, wall, frame, specs,
                                                        p_base + 10, c_base + 10, mopts);
       if (!ms.valid || ms.stitch.non_positive_volume_cells > 0) {
         trial.detail = "Mode S BL extrusion/stitch failed: " + ms.reason;
         return false;
       }
-      protection = ms.stitch.protection;
+      protection = std::move(ms.stitch.protection);
       layers_built = ms.extrusion.layers_built;
       bl_tets_built = ms.generated_tets;
       exact_bl_pts = 0;
@@ -2247,12 +2249,8 @@ struct RemeshRun {
         max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
         exact_bl_pts += 1u + nlay;
-        const auto& sp = specs[frame.vertex_spec[v]];
-        const double h0_v = (v < frame.h0_loc.size()) ? frame.h0_loc[v] : sp.h0;
-        const double h_last = h0_v * std::pow(sp.growth, double(nlay > 0 ? nlay - 1 : 0));
-        const double h_skin = std::max(2.0 * h_last, 5.0e-4);
-        outer_skin_h.emplace(ms.extrusion.outer_skin.vertex_ids[v], h_skin);
       }
+      extrusion = std::move(ms.extrusion);
     }
     const double t_extrude = workers.seconds() - t_ext0;
     cad2_dump_stage("POST_EXTRUDE_STITCH");
@@ -2284,87 +2282,8 @@ struct RemeshRun {
     max_c = workers.reduce<uint64_t>(max_c, CPassiveComm::Op::MAX);
     bl::IdSequence pids(max_p, workers.rank, workers.size), cids(max_c, workers.rank, workers.size);
     size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
-    {
-      // Smooth outer-skin transition metric (BL-5b): propagate last BL layer height h_last outward through outer_cells
-      // with ADAP_HGRAD so H8 refines a clean geometric transition from outer_skin into the farfield (no TE jump!).
-      if (!outer_skin_h.empty()) {
-        const double hgrad = std::max(1.4, SU2_TYPE::GetValue(config.GetAdap_Hgrad()));
-        const double hmin = std::max(1e-6, SU2_TYPE::GetValue(config.GetAdap_Hmin()));
-        const double hmax = std::max(hmin, SU2_TYPE::GetValue(config.GetAdap_Hmax()));
-        std::unordered_map<Id, double> h_node;
-        h_node.reserve(outer_cells.size());
-        for (const auto& [cid, row] : outer_cells) {
-          for (unsigned k = 0; k < 4; ++k) {
-            const Id pid = row.cell.v[k].id;
-            const auto oit = outer_skin_h.find(pid);
-            if (oit != outer_skin_h.end()) h_node[pid] = std::clamp(oit->second, hmin, hmax);
-            else h_node.emplace(pid, hmax);
-          }
-        }
-        const double slope = hgrad - 1.0;
-        for (int sweep = 0; sweep < 8; ++sweep) {
-          for (const auto& [cid, row] : outer_cells) {
-            const auto& v = row.cell.v;
-            for (unsigned i = 0; i < 4; ++i) {
-              const double hi = h_node.at(v[i].id);
-              for (unsigned j = i + 1; j < 4; ++j) {
-                const double L = std::hypot(v[j].p.x - v[i].p.x, v[j].p.y - v[i].p.y, v[j].p.z - v[i].p.z);
-                double& hj = h_node.at(v[j].id);
-                if (hi + slope * L < hj) hj = hi + slope * L;
-                if (hj + slope * L < hi) h_node.at(v[i].id) = hj + slope * L;
-              }
-            }
-          }
-          // Sync h_node across MPI ranks so every shared border vertex gets the bit-identical minimum size!
-          if (workers.size > 1) {
-#ifdef HAVE_MPI
-            struct HNodePair { uint64_t id; double h; };
-            std::vector<HNodePair> loc_h;
-            loc_h.reserve(h_node.size());
-            for (const auto& [pid, hv] : h_node) if (hv < hmax * 0.999) loc_h.push_back({uint64_t(pid), hv});
-            int loc_bytes = int(loc_h.size() * sizeof(HNodePair));
-            std::vector<int> counts(workers.size, 0), displs(workers.size, 0);
-            MPI_Allgather(&loc_bytes, 1, MPI_INT, counts.data(), 1, MPI_INT, workers.comm);
-            int tot_bytes = 0;
-            for (int r = 0; r < workers.size; ++r) { displs[r] = tot_bytes; tot_bytes += counts[r]; }
-            std::vector<HNodePair> all_h(size_t(tot_bytes) / sizeof(HNodePair));
-            MPI_Allgatherv(loc_h.data(), loc_bytes, MPI_BYTE, all_h.data(), counts.data(), displs.data(),
-                           MPI_BYTE, workers.comm);
-            for (const auto& hp : all_h) {
-              auto it = h_node.find(Id(hp.id));
-              if (it != h_node.end() && hp.h < it->second) it->second = hp.h;
-            }
-#endif
-          }
-        }
-        auto apply_h_node = [&](Owned& target_cells) {
-          for (auto& [cid, row] : target_cells) {
-            for (unsigned k = 0; k < 4; ++k) {
-              const auto hit = h_node.find(row.cell.v[k].id);
-              if (hit == h_node.end()) continue;
-              const double h = hit->second;
-              if (h >= hmax * 0.99) continue;
-              const double lreq = 1.0 / (h * h);
-              auto& t = row.sensor[k];
-              su2double m[3][3] = {{t.xx, t.xy, t.xz}, {t.xy, t.yy, t.yz}, {t.xz, t.yz, t.zz}};
-              su2double vec[3][3], val[3], work[3];
-              CBlasStructure::EigenDecomposition(m, vec, val, 3, work);
-              double lam[3]{std::max(SU2_TYPE::GetValue(val[0]), lreq),
-                            std::max(SU2_TYPE::GetValue(val[1]), lreq),
-                            std::max(SU2_TYPE::GetValue(val[2]), lreq)};
-              double r[3][3]{};
-              for (int i = 0; i < 3; ++i)
-                for (int j = 0; j < 3; ++j)
-                  for (int e = 0; e < 3; ++e)
-                    r[i][j] += SU2_TYPE::GetValue(vec[i][e]) * lam[e] * SU2_TYPE::GetValue(vec[j][e]);
-              t = {r[0][0], r[0][1], r[0][2], r[1][1], r[1][2], r[2][2]};
-            }
-          }
-        };
-        apply_h_node(outer_cells);
-        apply_h_node(working);
-      }
-    }
+    bl::ApplyBLTransition(workers, wall, frame, specs, extrusion, max_layers, outer_cells, working);
+    extrusion = {};
     if (!outer_cells.empty()) {
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
       bl::CoreOptions h8_opts;

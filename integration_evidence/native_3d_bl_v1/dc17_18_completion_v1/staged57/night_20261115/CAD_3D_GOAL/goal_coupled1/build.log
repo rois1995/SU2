@@ -1,0 +1,40 @@
+Common/src/adaptation/native_local/CNativeLocalBL3D.cpp
+UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp
+Common/src/adaptation/CNativeRemesher3D.cpp
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coupled1/candidate/Common/src/adaptation/CNativeRemesher3D.cpp:391[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coupled1/candidate/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc:[m[K In member function ‘[01m[Kbool {anonymous}::RemeshRun::RunLocalBL({anonymous}::WorkerMesh&, {anonymous}::WorkerTrial&, {anonymous}::ReferencePreparation&)[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coupled1/candidate/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc:2225:7:[m[K [01;31m[Kerror: [m[K‘[01m[Kmopts[m[K’ was not declared in this scope
+ 2225 |       [01;31m[Kmopts[m[K.retain_tets = false;
+      |       [01;31m[K^~~~~[m[K
+Traceback (most recent call last):
+  File "build.py", line 39, in <module>
+    engine=compile_file(target+"/CNativeRemesher3D.cpp")
+  File "build.py", line 29, in compile_file
+    subprocess.run(flags[:flags.index('-MD')]+['-iquote',str(base.parent),'-c',str(target),'-o',obj],cwd=build,check=True)
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-ICommon/src/libSU2Common.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build3/src/Common/src/adaptation', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coupled1/candidate/Common/src/adaptation/CNativeRemesher3D.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_coupled1/compile-tmp/CNativeRemesher3D.o']' returned non-zero exit status 1.
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 790 python3 -Bu build.py"
+	User time (seconds): 28.45
+	System time (seconds): 1.73
+	Percent of CPU this job got: 77%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:38.92
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 888148
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 62
+	Minor (reclaiming a frame) page faults: 517319
+	Voluntary context switches: 37651
+	Involuntary context switches: 187
+	Swaps: 0
+	File system inputs: 43912
+	File system outputs: 3764
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

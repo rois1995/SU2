@@ -1869,3 +1869,73 @@ TEST_CASE("BL growth distinguishes layer 2 retry exhaustion from a thickness sto
     }
   }
 }
+
+TEST_CASE("BL first advance selects a conforming apex using the requested tolerance",
+          "[NativeLocalBL3D][ColumnOrder]") {
+  World world;
+  Owned volume;
+  WallSurfaceMesh wall;
+  Id point = 0, cell = 0;
+  MakeUnitCubeWithBottomWall(world, 3, volume, wall, point, cell);
+  const std::vector<BLWallSpec> specs{{"WALL", .001, 1.2, .017, 1.3, 60., 1.e-6, 100.}};
+  auto frame = BuildBLWallFrame(wall, specs);
+  // The maximum-ID corner would claim both triangles at .9 / ((2 + .9) / 3) < .95.
+  frame.h0_loc.back() *= .9;
+  BLMultiStitchOptions options;
+  options.max_layers = 3;
+  options.first_height_tolerance = .05;
+  const auto result = ExtrudeAndStitchBLMultiLayer(world, volume, wall, frame, specs, point + 10, cell + 10, options);
+  REQUIRE(result.valid);
+  const auto audit = VerifyBLFirstHeights(world, volume, wall, specs, result.stitch.protection,
+                                          options.first_height_tolerance, &frame);
+  CHECK(audit.passed);
+  CHECK(audit.max_ratio == Approx(3. / 2.9));
+  CHECK(audit.min_ratio == Approx(1.));
+  std::string reason;
+  CHECK(SU2Native3D::Directory(world).Build(volume, reason));
+}
+
+TEST_CASE("BL transition preserves the tangent and follows the prescribed steps across ranks",
+          "[NativeLocalBL3D][BLTransition]") {
+  World world;
+  Owned base;
+  WallSurfaceMesh wall;
+  Id point = 0, cell = 0;
+  MakeUnitCubeWithBottomWall(world, 12, base, wall, point, cell);
+  BLExtrusionResult extrusion;
+  extrusion.outer_skin = wall;
+  extrusion.vertex_layers.assign(wall.coords.size(), 2);
+  for (auto& x : wall.coords) x.z = -.022;
+  const std::vector<BLWallSpec> specs{{"WALL", .01, 1.2, .022, 1.4, 60., 1.e-6, 100.}};
+  auto frame = BuildBLWallFrame(wall, specs);
+  const Tensor sensor{4., 0., 1., 9., 0., 5.};
+  for (auto& entry : base) entry.second.sensor.fill(sensor);
+  for (const bool sampled : {true, false}) {
+    if (!sampled) frame.h0_loc.clear();
+    auto outer = base;
+    Owned inner;
+    auto& below = inner[cell + 1];
+    below.cell.id = cell + 1;
+    const auto face = wall.triangles.front();
+    for (unsigned i = 0; i < 3; ++i) {
+      auto v = face[i];
+      below.cell.v[i] = {wall.vertex_ids[v], extrusion.outer_skin.coords[v]};
+    }
+    below.cell.v[3] = {point + 1, {0., 0., -.012}};
+    below.sensor.fill(sensor);
+    below.sensor_present = true;
+    ApplyBLTransition(world, wall, frame, specs, extrusion, 2, outer, inner);
+    // M_zz - M_xz^2 / M_xx is the inverse squared dual spacing for this shear.
+    double error = 0.;
+    const auto check = [&](const Tensor& t, double z) {
+      const auto h = 2. * .012 + .4 * z;
+      error = std::max({error, std::abs(t.xx - 4.), std::abs(t.xy), std::abs(t.xz - 1.), std::abs(t.yy - 9.),
+                        std::abs(t.yz), std::abs((t.zz - .25) * h * h - 1.)});
+    };
+    for (const auto& entry : outer)
+      for (unsigned j = 0; j < 4; ++j) check(entry.second.sensor[j], entry.second.cell.v[j].p.z);
+    for (unsigned j = 0; j < 3; ++j) check(below.sensor[j], 0.);
+    CHECK(error < 1.e-12);
+    CHECK(below.sensor[3].zz == sensor.zz);
+  }
+}
