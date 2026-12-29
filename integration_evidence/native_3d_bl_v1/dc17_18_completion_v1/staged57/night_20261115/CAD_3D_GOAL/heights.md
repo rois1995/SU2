@@ -101,3 +101,14 @@ Il certificato IGES supera i due versi sulle otto facce e 2.479.362 campioni inv
 | Diretto, locale | 1 / 35 / 39 | 3.549.425 | 21.275.300 | 23.971,75 | 30.463,22 |
 
 La quota locale riduce di 496.338 e 533.964 i vertici previsti. Anche così, se si raggiunge la distribuzione pianificata e si conserva il grafo esterno, le sole matrici superano il limite di 19.073 MiB. Il conto a priori mantiene separata la capacità dei vettori di Krylov dal picco di memoria residente da misurare. Conservare la legge, lavorare sulla densità e sulla forma della parete e sul costo della rappresentazione prima di tentare un ciclo completo. Restano da verificare la costruzione effettiva, la ripresa CFD e il secondo evento.
+
+### HLPW5 su 689645 dopo i tagli, in pollici
+
+[Stima di archi e blocchi](goal_directed1/storage.log), [impronte](goal_directed1/forecast.sha256) e [sei nuovi vertici](goal_directed1/added.csv) estratti dal piano per differenza degli ID rispetto alla parete di 689640. La rilettura conserva i piani a quota fissa e campioni costanti equivalenti. Con 41.594 campioni variabili il campo effettivo ha minimo 0,00050162, mediana 0,00119799 e massimo 0,00394496. I limiti locali, la mediana del primo anello e la gradazione possono abbassare il minimo rispetto ai campioni. Nessuna coppia eccede il controllo del rapporto 1,14. Tutti i nuovi punti hanno derivate CAD e quota fra 0,00119415 e 0,00130512. Per 80.222 degli 84.241 vertici si usano le derivate CAD.
+
+| Campo | Righe min / mediana / max | Vertici aggiunti | Tetraedri delle colonne | Matrici con ILU, MiB | Con vettori FGMRES, MiB |
+|---|---:|---:|---:|---:|---:|
+| Costante | 1 / 41 / 41 | 3.275.413 | 19.605.649 | 22.207,95 | 28.217,02 |
+| Locale | 1 / 35 / 37 | 2.853.401 | 17.082.287 | 19.701,46 | 25.034,40 |
+
+Il piano locale toglie 422.012 vertici rispetto a quello costante. Rispetto al diretto 689609 si risparmiano altri 696.024 vertici di strato. Le sole matrici stimate superano ancora il limite del job di 628,46 MiB prima di dati di geometria, comunicazione e altre strutture del solver. La stima presuppone che si raggiunga tutto lo spessore previsto e che il grafo esterno resti quello del pre-BL. Servono ancora l'estrusione, il controllo H9, l'adattamento esterno e la misura del picco del solver.
