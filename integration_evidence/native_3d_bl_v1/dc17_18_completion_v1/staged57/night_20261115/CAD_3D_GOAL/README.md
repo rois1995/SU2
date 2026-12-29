@@ -1,6 +1,6 @@
 # Remeshing CAD 3D di SU2
 
-[Ordine](CAD_3D_GOAL_PROMPT.md) e [SHA256](order.sha256) del 28 dicembre 2026. Ramo `codex/native-3d-bl`, ingresso `a268cf21ca`, solver iniziale `6bd2a6e8b9`, [candidata CAD](qualified_steps/candidate.sha256) su `18afcb0cd6` in verifica. [Prove precedenti](../HLPW5_CAD8/STATUS.md). L'autorizzazione dell'utente sostituisce R2. Un solo core in locale e un solo lavoro pesante fra PC e CFDHub. Invariati 5.400 s per evento e 19.073 MiB per somma dei picchi. Sviluppo limitato al 3D, con le regressioni obbligatorie del codice condiviso.
+[Ordine](CAD_3D_GOAL_PROMPT.md) e [SHA256](order.sha256) del 28 dicembre 2026. Ramo `codex/native-3d-bl`, ingresso `a268cf21ca`, solver iniziale `6bd2a6e8b9`, [candidata CAD](qualified_steps/candidate.sha256) `78c4e5aaae` con [17 gruppi superati](goal_build2/suite.csv) in 689941. [Prove precedenti](../HLPW5_CAD8/STATUS.md). L'autorizzazione dell'utente sostituisce R2. Un solo core in locale e un solo lavoro pesante fra PC e CFDHub. Invariati 5.400 s per evento e 19.073 MiB per somma dei picchi. Sviluppo limitato al 3D, con le regressioni obbligatorie del codice condiviso.
 
 [Dati fino a b19c88aeca](previous.md), [tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md), [prove condivise](regression/README.md). Le cifre prima e dopo sono confronti fra fasi specifiche. Nessuno dei due cicli completi è accettato sulla candidata.
 
