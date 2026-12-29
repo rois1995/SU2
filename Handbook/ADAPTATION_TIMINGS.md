@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689977](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/pivot/README.md) built and tested exact planar swaps in 85 s, with a maximum per-suite sum of rank peaks of 770,836 KiB. The unchanged four-rank BL suite passed all 16 cases per rank.
+
 [689973](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) took 119 s on 689941, including 101.74 s for 481 and 3.73, 4.10, 4.71 s for the shared native checks on one, two and four ranks. MPI launcher maxima alone do not measure summed peaks.
 
 [689971 and 689972](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/condition/README.md) took 131 and 177 s on the scheduler. Candidate build 51.55 s, reader 5.99 s. Cell replay including the paired row experiment and independent check took 15.54 s and 586,536 KiB on M6, 142.97 s and 3,462,772 KiB on HLPW5. Serial readers, no CFD or new geometry. Both jobs have nonzero statuses as documented.

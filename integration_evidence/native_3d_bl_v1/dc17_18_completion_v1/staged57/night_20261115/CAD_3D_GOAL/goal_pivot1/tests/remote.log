@@ -1,0 +1,35 @@
+SURF1A_FIXTURE mpi case=0 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=1 exchange_sent=2 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=6.8501e-05 refusals=-
+SURF1A_FIXTURE mpi case=0 rank=1 probe_before=1 probe_after=0 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=1 exchange_sent=0 exchange_rows=2 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=7.81e-06 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=6.01e-06 refusals=feature:1
+SURF1A_FIXTURE mpi case=1 rank=1 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=0 refused=1 unresolved_before=2 unresolved_after=2 long_before=1 long_after=1 cells_before=2 cells_after=2 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0 orientation_fans=0 seconds=5.22e-06 refusals=feature:1
+SURF1A_FIXTURE mpi case=2 rank=0 probe_before=1 probe_after=1 sweeps=1 tried=1 flipped=1 refused=0 unresolved_before=2 unresolved_after=0 long_before=1 long_after=0 cells_before=2 cells_after=2 exchange=2 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0.02 wedge=0.01 drift_max=0.01 orientation_fans=0 seconds=2.764e-05 refusals=-
+SURF1A_FIXTURE mpi case=2 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=0 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+SURF1A_FIXTURE mpi case=3 rank=1 probe_before=1 probe_after=1 sweeps=0 tried=0 flipped=0 refused=0 unresolved_before=0 unresolved_after=0 long_before=0 long_after=0 cells_before=0 cells_after=0 exchange=0 exchange_sent=0 exchange_rows=0 exchange_contacts=0 bound=0 wedge=0 drift_max=0 orientation_fans=0 seconds=0 refusals=-
+Passed 1 test case with 74 assertions.
+Passed 1 test case with 114 assertions.
+
+
+	Command being timed: "nice -n 19 timeout -k 10 300 mpirun --bind-to none --mca btl self,vader,tcp -np 2 -x RANK_LOG bash -c exec /usr/bin/time -q -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@" check [NativeLocalSurf1MPI] --reporter compact --use-colour no"
+	User time (seconds): 0.37
+	System time (seconds): 0.72
+	Percent of CPU this job got: 53%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.06
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 177220
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1088
+	Minor (reclaiming a frame) page faults: 18614
+	Voluntary context switches: 11326
+	Involuntary context switches: 1758
+	Swaps: 0
+	File system inputs: 131400
+	File system outputs: 17577
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

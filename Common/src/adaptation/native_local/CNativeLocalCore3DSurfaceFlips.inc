@@ -12,7 +12,7 @@
  *        polygon joined to a and to b. A flip adds no point. It is accepted only when every test holds:
  *        - the ring of e has at most SurfaceFlipRingLimit cells (its fan fits the patch replacement bound); the ring
  *          gather stops at that limit, before any rim is built;
- *        - e is no feature or frozen seam edge, its ring is local and its ends are no rank-border points;
+ *        - e is no feature or frozen seam edge, its ring is local and its ends are local (quality swaps also admit one shared end on an exact planar quad);
  *        - progress: L(c-d) < L(e), so the multiset of long surface edge lengths falls (termination);
  *        - c-d and the fan diagonals do not exist yet; every kept physical face of the ring keeps its orientation
  *          (the fan cell lies on the same side of it); Prepare with the new physical faces and exact positive signs;
@@ -567,7 +567,9 @@ SurfaceFlipRefusal SurfaceFlipSweep::CheckShell(Edge edge, Slot seed, Shell& she
   if (shell.ring.cells.empty()) return SurfaceFlipRefusal::Seed;
   if (shell.ring.oversize) return SurfaceFlipRefusal::Oversize;
   if (shell.ring.border) return SurfaceFlipRefusal::Border;
-  if (mesh_.points_[edge[0]].border || mesh_.points_[edge[1]].border) return SurfaceFlipRefusal::EndBorder;
+  const bool shared = mesh_.points_[edge[0]].border || mesh_.points_[edge[1]].border;
+  if (shared && (!quality_mode_ || (mesh_.points_[edge[0]].border && mesh_.points_[edge[1]].border)))
+    return SurfaceFlipRefusal::EndBorder;
   shell.parents = mesh_.SurfaceParents(edge, shell.ring);
   if (shell.parents.size() != 2) return SurfaceFlipRefusal::Ineligible;
   const auto key = Ids(mesh_.points_, edge);
@@ -578,6 +580,21 @@ SurfaceFlipRefusal SurfaceFlipSweep::CheckShell(Edge edge, Slot seed, Shell& she
   shell.d = ThirdPoint(shell.faces[1], edge);
   if (shell.c == NoSlot || shell.d == NoSlot || shell.c == shell.d) return SurfaceFlipRefusal::Degenerate;
   if (quality_mode_) {
+    if (shared) {
+      // The unshared endpoint owns a complete star. Prove that the two diagonals cross in one plane
+      // so replacing the triangles cannot change the domain next to the frozen partition faces.
+      const auto& parent = shell.parents[0];
+      const auto apex = mesh_.cells_[parent.cell].vertices[parent.face];
+      const auto point = [&](Slot v) { return mesh_.points_[v].node.p; };
+      const auto separates = [&](Slot i, Slot j, Slot u, Slot v) {
+        const auto first = SU2Native3D::Orientation(point(i), point(j), point(u), point(apex));
+        const auto last = SU2Native3D::Orientation(point(i), point(j), point(v), point(apex));
+        return (first < 0 && last > 0) || (first > 0 && last < 0);
+      };
+      if (SU2Native3D::Orientation(point(edge[0]), point(edge[1]), point(shell.c), point(shell.d)) != 0 ||
+          !separates(edge[0], edge[1], shell.c, shell.d) || !separates(shell.c, shell.d, edge[0], edge[1]))
+        return SurfaceFlipRefusal::EndBorder;
+    }
     if (!SurfaceQuadQualityImproves(mesh_.points_, shell.faces[0], shell.faces[1], edge, shell.c, shell.d))
       return SurfaceFlipRefusal::Progress;
     // Aspect-ratio-invariant normal-fidelity guard for surface swaps on curved geometry:
@@ -857,7 +874,7 @@ std::vector<Candidate> SurfaceFlipSweep::QualityCandidates(const EdgeSet& refuse
     for (const auto edge : FaceEdges(f)) {
       const auto ids = Ids(mesh_.points_, edge);
       if (refused.count(ids) || created.count(ids)) continue;
-      if (mesh_.points_[edge[0]].border || mesh_.points_[edge[1]].border) continue;
+      if (mesh_.points_[edge[0]].border && mesh_.points_[edge[1]].border) continue;
       if (geometry_.Feature(ids) || geometry_.FrozenSeamEdge(ids)) continue;
       auto& info = map[ids];
       if (info.count == 0) {
