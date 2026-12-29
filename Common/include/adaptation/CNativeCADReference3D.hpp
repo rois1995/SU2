@@ -58,6 +58,20 @@ struct CADProjection {
   bool has_curvature = false;
 };
 
+double PointToTriangleDistSq(Point p, Point a, Point b, Point c);
+
+// Construction uses ordered panel errors and rank-local inverse misses. Only the full certificate can pass a wall.
+struct CADWallSamples {
+  struct Gap {
+    size_t triangle;
+    Point point;
+    double tolerance;
+  };
+  std::vector<double> forward;
+  std::vector<Gap> inverse;
+  bool truncated = false;
+};
+
 struct CADHausdorffCertificate {
   enum class Verdict : uint8_t { Passed = 0, Violated = 1, Incomplete = 2 };
   struct WorstSample {
@@ -206,12 +220,16 @@ class CADModel3D {
   bool FacesAdjacent(int f0, int f1) const;
   /*! True when CAD faces f0 and f1 share a G1-smooth internal seam (dihedral < 15 deg). */
   bool FacesSmoothAdjacent(int f0, int f1) const;
+  /*! Conservative broad phase for a nearer projection on an adjacent support. */
+  bool FaceInRange(Point query, int face_id, double distance) const;
   /*! True when CAD faces f0 and f1 share a B-Rep TopoDS_Vertex (corner adjacency, or f0 == f1). */
   bool FacesShareVertex(int f0, int f1) const;
   /*! List of CAD face indices adjacent to face_id via a B-Rep edge. */
   std::vector<int> AdjacentFaces(int face_id) const;
   /*! List of CAD face indices smooth-adjacent to face_id across a G1-smooth internal seam. */
   std::vector<int> SmoothAdjacentFaces(int face_id) const;
+  /*! Include a mixed junction only when its nearest shared curve is regular at the query. */
+  std::vector<int> SmoothAdjacentFaces(int face_id, Point query) const;
   /*! List of CAD face indices sharing a B-Rep TopoDS_Vertex with face_id. */
   std::vector<int> VertexAdjacentFaces(int face_id) const;
 
@@ -266,6 +284,14 @@ class CADModel3D {
   bool ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,
                                double& dist) const;
 
+  /*! With zero inverse capacity, evaluate only the proposed panels on this rank. */
+  CADWallSamples SampleWall(const std::vector<std::array<Point, 3>>& triangles, const std::vector<double>& tolerances,
+                            double global_tol, const std::map<int, double>& faces, size_t max_gaps = 0
+#ifdef HAVE_MPI
+                            , MPI_Comm comm = MPI_COMM_SELF
+#endif
+                            ) const;
+
   /*! A nonempty active face set restricts both directions, including trim edges. Unproven coverage
    *  cannot pass. All collectives use the supplied communicator. */
   CADHausdorffCertificate CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
@@ -290,6 +316,14 @@ class CADModel3D {
   CADChainCacheStats ChainCacheStats() const;
 
  private:
+  CADHausdorffCertificate MeasureWall(CADWallSamples* samples, size_t max_gaps,
+                                       const std::vector<std::array<Point, 3>>& triangles,
+                                       const std::vector<double>& tolerances, double global_tol, double deflection,
+                                       const std::set<int>* active_faces, const std::map<int, double>* face_tolerances
+#ifdef HAVE_MPI
+                                       , MPI_Comm comm
+#endif
+                                       ) const;
   CADProjection ProjectToSelectedFace(Point query, int hint_face, const Point* ref_normal, double max_dist,
                                       bool require_in_trim, const std::vector<uint8_t>& selected) const;
   int ProjectToSelectedEdge(Point query, double max_dist, Point& projected, double& t, double& dist,

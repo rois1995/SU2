@@ -207,10 +207,11 @@ class CADCavityFill {
 
  public:
   bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
-             const SurfaceEdge* remove = nullptr) {
+             const SurfaceEdge* remove = nullptr, const Node* inserted = nullptr) {
     std::map<Id, SU2Native3D::Node> nodes;
     for (const auto& cell : old)
       for (const auto& v : cell.v) nodes.emplace(v.id, v);
+    if (inserted && !nodes.emplace(inserted->id, *inserted).second) return false;
     const unsigned n = nodes.size();
     if (n < 4 || n > MaxNodes || shell.empty() || shell.size() > 4 * MaxCells) return false;
     for (const auto& entry : nodes) vertices_.push_back(entry.second);

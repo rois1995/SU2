@@ -1,0 +1,75 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_step
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=01:20:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e grow && test ! -e run.log || exit 3
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+export SU2_NATIVE_BL_LAYER_DIAG=1
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+base=../goal_traceends2
+cad="$STUDY/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+test -z "${SU2_NATIVE_BL_SURFACE_AR:-}" && test -z "${LAYER_EXPANDED:-}"
+nice -n19 sha256sum --quiet -c pin.sha256
+(cd "$base"; nice -n19 sha256sum --quiet -c archive.sha256 -c results.sha256 -c sources.sha256 -c ranks.sha256
+ cd changes; nice -n19 sha256sum --quiet -c ../candidate.sha256)
+(cd ../goal_build1; nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+(cd ../goal_steps1; nice -n19 sha256sum --quiet -c archive.sha256 -c program.sha256 -c results.sha256 -c checks.sha256
+ test "$(grep -c '^TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2$' run.log)" -eq 6)
+(cd ../goal_enclose1; nice -n19 sha256sum --quiet -c archive.sha256 -c results.sha256 -c program.sha256
+ grep -q '^Both directions proved ' run.log)
+cmp candidate.inc ../goal_enclose1/candidate.inc
+grep -q '^PREBL_HAUSDORFF_CERT verdict=INCOMPLETE .* m2s_fail=0 s2m_fail=0 ' "$base"/stages.log
+(cd "$base"
+ test "$(grep -h '^TRACE_SUPPORT parents=8 children=16 changed=2 rejected=0$' ranks/1/rank.*/stdout |wc -l)" -eq 6
+ test "$(grep -h '^RIM_DISTANCE checks=4' ranks/1/rank.*/stdout |wc -l)" -eq 6
+ cmp input.bin ../goal_fresh2/input.bin
+ cmp initial.native_ref ../goal_fresh2/initial.native_ref
+ test "$(grep -c '^CREASEREF .*reject=1' run.log)" -eq 1
+ test "$(ls height-*.csv|wc -l)" -eq 6
+ for f in height-*.csv; do cmp "$f" ../goal_pair2/"$f"; done)
+nice -n19 sha256sum *.inc *.py step.sge pin.sha256 "$base"/{results.sha256,candidate.sha256,initial.native_ref,run.cfg,prebl.bin,prebl.csv,height-*.csv,run.log} "$cad" ../goal_build1/{runtime,candidate}.sha256 >inputs.sha256
+STUDY="$(realpath ../goal_build1)" nice -n19 timeout -k 15 800 python3 -Bu build.py "$base" >build.log 2>&1 || { tail -18 build.log; exit 1; }
+sha256sum --quiet -c generated.sha256
+sha256sum grow step.cpp >program.sha256
+date; uptime; free -h
+unset LAYER_EXPANDED PLAN_ONLY
+rc=0
+nice -n19 timeout -k 15 3600 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+  bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./grow "$@"' run "$cad" "$base" IN >run.log 2>&1 || rc=$?
+echo "Growth RC=$rc"
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+shopt -s nullglob
+nice -n19 sha256sum build.log inputs.sha256 program.sha256 run.log *.bin *.csv peak-*.kib *.txt >results.sha256
+grep -E '^(WALL_PROOF|PREBL_HAUSDORFF_CERT|LAYER_|NATIVE3D_BL_COLUMN_DIST)' run.log|tail -17 || true
+test "$(grep -c '^ASSOCIATION rank=.* trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c' run.log)" -eq 6
+test "$rc" -eq 0
+test "$(grep -c '^TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2$' run.log)" -eq 6
+awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+date; uptime; free -h
+STUDY="$(realpath ../goal_build1)" nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu storage.py "$base" >storage.log 2>&1 || { tail -18 storage.log;exit 3; }
+cmp reopened.csv "$base"/prebl.csv
+for file in plan-goal_traceends2.csv source.csv triangles.csv; do cmp "$file" ../goal_steps1/"$file"; done
+grep -q '^PREBL_HAUSDORFF_CERT verdict=PASSED .* m2s_fail=0 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 faces_cov=27/27 depth_exh=0 ' run.log
+grep -q '^WALL_PROOF tiles=865253 initial=168134/5551162 exhausted=6701434 exceptions=0 unresolved=0 ' run.log
+status=0
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu verify.py "$base" IN >verify.log 2>&1 || { tail -25 verify.log; status=2; }
+nice -n19 /usr/bin/time -v timeout -k 15 480 python3 -Bu compare.py >compare.log 2>&1 || { tail -25 compare.log; status=4; }
+test "$status" -eq 0 || exit "$status"
+sha256sum verify.log storage.log compare.log results.sha256 quality-step.csv layers-step.csv wall-step.csv >checks.sha256
+head -14 verify.log
+date

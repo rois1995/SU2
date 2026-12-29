@@ -19,6 +19,7 @@
  */
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
 #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
+#include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
 #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
 #include "../../../include/adaptation/CNativeOptimize3D.hpp"
@@ -226,9 +227,14 @@ size_t Checked(size_t bytes) {
 class PatchRepair {
  public:
   PatchRepair(Mesh& mesh, SurfaceGeometry& geometry, IdSequence& ids, size_t cell_limit, PassStats& stats,
-              RemoteSurface* remote)
+              RemoteSurface* remote, const CADWallTargets* targets = nullptr)
       : mesh_(mesh), geometry_(geometry), ids_(ids), cell_limit_(cell_limit), stats_(stats), counts_(stats.patch),
-        remote_(remote), report_(stats.report) {}
+        remote_(remote), targets_(targets), report_(stats.report) {}
+
+  template <class Accept>
+  static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
+                            const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
+                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept);
 
   void Run();
   size_t RunCADPatches();
@@ -404,7 +410,7 @@ class PatchRepair {
   bool FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
                    size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.);
   bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
-                      size_t& max_in, size_t& max_out, const Ids* isolated = nullptr);
+                      size_t& max_in, size_t& max_out, size_t& attempts, const Ids* isolated = nullptr);
   PatchRefusal Interface(Attempt& patch) const;
   void StageCells(Attempt& patch, Transaction& transaction);
   PatchRefusal Screen(Attempt& patch);
@@ -424,6 +430,7 @@ class PatchRepair {
   PassStats& stats_;
   PatchCounters& counts_;
   RemoteSurface* remote_;
+  const CADWallTargets* targets_;
   bool report_;
   std::optional<LocalContactIndex> index_;
   std::optional<ContactContext> contact_;

@@ -1,0 +1,44 @@
+ 689938 0.50762 cad_step   arausa       r     12/29/2026 18:25:38 aero-ags.q@node-a-ag1.local        6        
+H8 rank=2 cells=551434 limit=1872184 splits=91034 collapses=76347 swaps=582 moves=5646 time=103.473
+H8 rank=5 cells=559058 limit=1565256 splits=155266 collapses=126667 swaps=11037 moves=117375 time=372.449
+Tue Dec 29 19:10:29 CET 2026
+PID 1751974 - process
+TID 1751974:
+#0  0x0000000000b2fc97 void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned int*, std::vector<unsigned int, std::allocator<unsigned int> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<SU2NativeLocal3D::Mesh::MovePoint(unsigned int, SU2NativeLocal3D::IdSequence&, unsigned int, SU2NativeLocal3D::PassStats&, bool*)::{lambda(unsigned int, unsigned int)#1}> >(__gnu_cxx::__normal_iterator<unsigned int*, std::vector<unsigned int, std::allocator<unsigned int> > >, __gnu_cxx::__ops::_Iter_comp_iter<SU2NativeLocal3D::Mesh::MovePoint(unsigned int, SU2NativeLocal3D::IdSequence&, unsigned int, SU2NativeLocal3D::PassStats&, bool*)::{lambda(unsigned int, unsigned int)#1}>, long, __gnu_cxx::__ops::_Iter_comp_iter<SU2NativeLocal3D::Mesh::MovePoint(unsigned int, SU2NativeLocal3D::IdSequence&, unsigned int, SU2NativeLocal3D::PassStats&, bool*)::{lambda(unsigned int, unsigned int)#1}>)
+#1  0x0000000000b37c27 SU2NativeLocal3D::Mesh::MovePoint(unsigned int, SU2NativeLocal3D::IdSequence&, unsigned int, SU2NativeLocal3D::PassStats&, bool*)
+#2  0x000000000074a7e8 SU2NativeLocal3D::Mesh::QualitySweep(SU2NativeLocal3D::IdSequence&, unsigned long, SU2NativeLocal3D::PassStats&)
+#3  0x000000000074c0fe SU2NativeLocal3D::Mesh::QualityWork(SU2NativeLocal3D::IdSequence&, unsigned long, SU2NativeLocal3D::PassStats&)
+#4  0x000000000075343e SU2NativeLocal3D::Mesh::RunPass(SU2NativeLocal3D::IdSequence&, unsigned long, SU2NativeLocal3D::PassStats, SU2NativeLocal3D::CoreOptions, SU2NativeLocal3D::SurfaceGeometry*, SU2NativeLocal3D::RemoteSurface*, SU2NativeLocal3D::FlipExchange const*)
+#5  0x00000000007548a4 SU2NativeLocal3D::Mesh::RunPass(SU2NativeLocal3D::IdSequence&, unsigned long, bool, SU2NativeLocal3D::CoreOptions, SU2NativeLocal3D::SurfaceGeometry*, SU2NativeLocal3D::RemoteSurface*)
+#6  0x00000000004a01ca main
+#7  0x000014861115c865 __libc_start_main
+#8  0x00000000004a8cae _start
+TID 1751984:
+#0  0x00001486112549b1 __poll
+PID 1751975 - process
+TID 1751975:
+#0  0x000015117a89b3cf uct_rc_mlx5_iface_progress_cyclic
+#1  0x000015117b75b90a ucp_worker_progress
+#2  0x00001511965ae7bc opal_progress
+#3  0x000015119bb65965 ompi_request_default_wait
+#4  0x000015119bbbd6ea ompi_coll_base_sendrecv_actual
+#5  0x000015119bbbec68 ompi_coll_base_allreduce_intra_recursivedoubling
+#6  0x000015119bbc02fc ompi_coll_base_allreduce_intra_ring
+#7  0x0000151178a9851b ompi_coll_tuned_allreduce_intra_dec_fixed
+#8  0x000015119bb79fe1 PMPI_Allreduce
+#9  0x000000000050f632 unsigned long SU2NativeBoundary2D::World::Reduce<unsigned long>(unsigned long, CPassiveComm::Op)
+TID 1751982:
+PID 1751970 - process
+TID 1751970:
+#0  0x0000155534647230 uct_rc_mlx5_iface_progress_cyclic
+#1  0x000015553550790a ucp_worker_progress
+#2  0x000015553599c778 mca_pml_ucx_recv
+#3  0x00001555517e6fdf ompi_coll_base_allreduce_intra_recursivedoubling
+#4  0x00001555517e82fc ompi_coll_base_allreduce_intra_ring
+#5  0x000015552e6d051b ompi_coll_tuned_allreduce_intra_dec_fixed
+#6  0x00001555517a1fe1 PMPI_Allreduce
+#7  0x000000000050f632 unsigned long SU2NativeBoundary2D::World::Reduce<unsigned long>(unsigned long, CPassiveComm::Op)
+#8  0x00000000004c47ea main::{lambda(char const*)#9}::operator()(char const*) const
+#9  0x00000000004a0328 main
+TID 1751981:
+Tue Dec 29 19:10:29 CET 2026

@@ -2855,16 +2855,28 @@ struct RemeshRun {
     return true;
   }
 
-  // Check all walls on the final worker mesh, including coordinates changed by BL refresh.
-  bool CertifyCADSurface(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation) {
+  struct CADWallInput {
+    std::vector<std::array<Point, 3>> triangles;
+    std::vector<double> tolerances;
+    std::map<int,double> faces;
+    std::set<int> active;
+    double global_tol = 0;
+  };
+  struct CADPanelKey {
+    SU2NativeLocal3D::SurfaceFaceKey ids;
+    int owner;
+  };
+
+  CADWallInput CollectCADWall(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation,
+                              std::vector<CADPanelKey>* keys = nullptr) {
     auto& workers = trial.workers;
     const auto& state = preparation.pending->state;
     const auto* params = state.original ? state.original->Parameters() : nullptr;
     const auto cad_att = params ? params->CADAttachment() : nullptr;
-    if (!CADRequested() && !cad_att) return true;
-    const double t_cert0 = workers.seconds();
-    const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
+    CADWallInput input;
+    input.global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
                                                       : SU2_TYPE::GetValue(config.GetAdap_Hausd());
+    const auto global_tol = input.global_tol;
     auto tolerance = [&](int marker) {
       return active_marker_tolerance ? active_marker_tolerance->Marker(marker) : global_tol;
     };
@@ -2873,8 +2885,8 @@ struct RemeshRun {
       int marker;
     };
     std::vector<PublishedTriRec> local;
-    std::set<int> active_cad_faces, expected_markers, mapped_markers;
-    std::map<int, double> face_tols;
+    std::vector<CADPanelKey> local_keys;
+    std::set<int> expected_markers, mapped_markers;
     CLocalFailure failure;
     try {
       if (!cad_att || !cad_att->model) throw std::runtime_error("CAD Hausdorff INCOMPLETE (missing CAD model).");
@@ -2888,9 +2900,9 @@ struct RemeshRun {
         if (size_t(face) >= cad_att->model->NumFaces())
           throw std::runtime_error("CAD Hausdorff INCOMPLETE (unknown STEP face).");
         mapped_markers.insert(mk);
-        active_cad_faces.insert(face);
+        input.active.insert(face);
         const double tol = tolerance(mk);
-        const auto inserted = face_tols.emplace(face, tol);
+        const auto inserted = input.faces.emplace(face, tol);
         if (!inserted.second) inserted.first->second = std::min(inserted.first->second, tol);
       }
       if (expected_markers.empty() || mapped_markers != expected_markers)
@@ -2905,6 +2917,11 @@ struct RemeshRun {
           if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
           unsigned a = kFidx[f][0], b = kFidx[f][1], c = kFidx[f][2];
           if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
+          if (keys) {
+            // Use the construction orientation, as in OrientedFace and the saved BL base.
+            std::swap(b,c);
+            local_keys.push_back({{v[a].id, v[b].id, v[c].id}, workers.rank});
+          }
           local.push_back({{v[a].p, v[b].p, v[c].p}, mk});
         }
       }
@@ -2913,10 +2930,14 @@ struct RemeshRun {
     }
     if (const auto elected = workers.elect(failure); elected.any) throw elected;
 
-    std::vector<std::array<Point, 3>> wall_tris;
-    std::vector<double> tri_tols;
+    auto& wall_tris = input.triangles;
+    auto& tri_tols = input.tolerances;
     try {
       const auto all = workers.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, workers.comm) : std::move(local);
+      if (keys) {
+        *keys = workers.size > 1 ? CPassiveComm::Allgatherv(local_keys, nullptr, workers.comm) : std::move(local_keys);
+        if (keys->size() != all.size()) throw std::runtime_error("Mismatched CAD panel keys.");
+      }
       wall_tris.reserve(all.size());
       tri_tols.reserve(all.size());
       for (const auto& rec : all) {
@@ -2931,8 +2952,75 @@ struct RemeshRun {
     }
     if (const auto elected = workers.elect(failure); elected.any) throw elected;
 
+    return input;
+  }
+
+  // Move all three vertex stars together before evaluating candidates. Face indices expire at the first edit.
+  SU2NativeLocal3D::CADWallTargets LocateCADDefects(WorkerMesh& mesh, WorkerTrial& trial,
+                                                  const ReferencePreparation& preparation,
+                                                  SU2NativeLocal3D::MemoryBudget& budget) {
+    namespace core = SU2NativeLocal3D;
+    auto& workers = trial.workers;
+    const auto start = control.timings ? workers.seconds() : 0.;
+    const auto& attachment = preparation.pending->state.original->Parameters()->CADAttachment();
+    core::CADWallTargets targets;
+    targets.model = attachment->model.get();
+    std::vector<core::SurfaceEdge> links;
+    {
+      std::vector<CADPanelKey> keys;
+      auto input = CollectCADWall(mesh,trial,preparation,&keys);
+      const auto samples = targets.model->SampleWall(input.triangles,input.tolerances,input.global_tol,input.faces,
+                                                     core::CADChordRequests
+#ifdef HAVE_MPI
+                                                     ,workers.comm
+#endif
+                                                     );
+      if (workers.maximum(int(samples.truncated || samples.forward.size()!=keys.size()))) return {};
+      const auto total = workers.reduce<uint64_t>(samples.inverse.size(), CPassiveComm::Op::SUM);
+      if (total > core::CADChordRequests) return {};
+      const auto gaps = workers.size > 1 ? CPassiveComm::Allgatherv(samples.inverse, nullptr, workers.comm)
+                                         : samples.inverse;
+      const auto panel = [&](size_t i) -> std::vector<core::CADWallTargets::Sample>& {
+        auto key = keys.at(i).ids;
+        std::sort(key.begin(),key.end());
+        auto entry = targets.panels.try_emplace(key);
+        if (entry.second && keys[i].owner == workers.rank) {
+          links.push_back({key[0],key[1]});
+          links.push_back({key[0],key[2]});
+        }
+        return entry.first->second;
+      };
+      for (size_t i=0; i<keys.size(); ++i)
+        if (samples.forward[i]>input.tolerances[i]) {
+          panel(i);
+          if (targets.panels.size()>core::CADChordRequests/2) return {};
+        }
+      for (const auto& g : gaps) panel(g.triangle).push_back({g.point,g.tolerance});
+      if (targets.panels.size()>core::CADChordRequests/2) return {};
+      targets.faces=std::move(input.faces);
+      if (control.timings && !workers.rank)
+        std::cout << "NATIVE3D_CAD_TARGETS panels=" << targets.panels.size() << " inverse=" << gaps.size()
+                  << " seconds=" << workers.seconds()-start << std::endl;
+    }
+    if (!targets.panels.empty() && workers.size>1) {
+      core::ShiftStats moves;
+      core::FocusCADChords(workers,mesh.working,budget,links,moves,control.timings);
+    }
+    return targets;
+  }
+
+  // Check all walls on the final worker mesh, including coordinates changed by BL refresh.
+  bool CertifyCADSurface(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation) {
+    auto& workers = trial.workers;
+    const auto& state = preparation.pending->state;
+    const auto* params = state.original ? state.original->Parameters() : nullptr;
+    const auto cad_att = params ? params->CADAttachment() : nullptr;
+    if (!CADRequested() && !cad_att) return true;
+    const double t_cert0 = workers.seconds();
+    const auto input = CollectCADWall(mesh,trial,preparation);
+    const auto global_tol = input.global_tol;
     const auto& cad = *cad_att->model;
-    const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0, &active_cad_faces, &face_tols
+    const auto cert = cad.CertifyHausdorff(input.triangles, input.tolerances, global_tol, 0.0, &input.active, &input.faces
 #ifdef HAVE_MPI
                                            , workers.comm
 #endif
@@ -3100,7 +3188,25 @@ struct RemeshRun {
     options.patch_repair = patch_enabled;
     options.skip_legacy_patch_optimizer = CADRequested();
     if (patch_enabled) options.patch_memo = &*patch_memo;
-    for (unsigned pass = 1; pass <= last; ++pass) {
+    const bool staged = cad_wall == core::CADWallStage::Adapt ||
+                        (passes == 1 && cad_wall == core::CADWallStage::Close);
+    const bool resolve = cad_wall == core::CADWallStage::Close;
+    for (unsigned pass = staged ? 0 : 1; pass <= last + unsigned(resolve); ++pass) {
+      const bool directed = pass > last;
+      const bool early = staged && pass <= 1;
+      core::CADWallTargets targets;
+      if (directed) {
+        budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
+        targets = LocateCADDefects(mesh, trial, preparation, budget);
+        if (targets.panels.empty()) break;
+      }
+      MemoCharge chord_charge{kernel.caller_bytes};
+      std::vector<core::SurfaceEdge> chord_border;
+      if (directed)
+        chord_charge.Add(transfer_memory::Add(transfer_memory::Mul(core::CADChordRequests, sizeof(core::CADWallTargets::Sample) * 2),
+                                             transfer_memory::Mul(targets.panels.size(), 128),
+                                             transfer_memory::Mul(targets.faces.size(), 64)));
+      if (early) chord_charge.Add(transfer_memory::Mul(core::CADChordRequests, sizeof(core::SurfaceEdge)));
       const double begin = report ? workers.seconds() : 0;
       // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
       // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
@@ -3132,7 +3238,7 @@ struct RemeshRun {
       if (options.outward_collapses && workers.size > 1) {
         const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
         remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
-                                                budget, caller, report, patch_enabled));
+                                                budget, caller, report, patch_enabled || early || directed));
         if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
       }
       const auto screen_bytes = remote ? remote->Bytes() : 0;
@@ -3170,7 +3276,7 @@ struct RemeshRun {
       core::FlipDecision flip_decision(workers, exchanges);
       try {
         const auto build_start = report ? workers.seconds() : 0.0;
-        core::Mesh pass_mesh(working, workers.size > 1);
+        core::Mesh pass_mesh(working, workers.size > 1, (early || directed) ? options : core::CoreOptions{});
         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
         pass_mesh.MarkBorderSurface(meeting);
         if (report) {
@@ -3247,8 +3353,18 @@ struct RemeshRun {
             }
             return result;
           };
-          counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
-                                     remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
+          if (early) {
+            chord_border.reserve(core::CADChordRequests);
+            pass_mesh.CADChordWork(*surface, point_ids, cell_limit, counts, remote ? &*remote : nullptr, chord_border);
+          }
+          if (directed)
+            pass_mesh.RepairCADWall(targets,*surface,point_ids,cell_limit,counts,remote ? &*remote : nullptr);
+          if (pass == 0 || directed) {
+            pass_mesh.Check();
+          } else {
+            counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
+                                       remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
+          }
           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
           remote.reset();
@@ -3323,6 +3439,20 @@ struct RemeshRun {
         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
       }
 
+      if (pass == 0) {
+        meeting = core::BorderMeeting{};
+        if (passes > 1 && workers.maximum(chord_border.empty() ? 0 : 1)) {
+          const auto start = report ? workers.seconds() : 0.;
+          core::ShiftStats moves;
+          core::FocusCADChords(workers, working, budget, chord_border, moves, report);
+          stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+          if (report)
+            std::cout << "NATIVE3D_CAD_COARSE_SHIFT rank=" << workers.rank << " sent=" << moves.sent
+                      << " received=" << moves.received << " seconds=" << workers.seconds() - start << std::endl;
+        }
+        continue;
+      }
+      if (directed) break;
       if (passes > 1 && !options.patch_only) {
         // Lower after odd passes, Higher after even ones; with two passes this is today's single pair.
         const bool lower = pass % 2 == 1;

@@ -115,7 +115,7 @@ struct MappedSurfaceAudit {
  * Unresolved whole-edge normal comparisons are protected, never classified from samples. */
 struct MobilityPolicy {
   double angle=0;
-  uint64_t version=1,identity=0;
+  uint64_t version=1,identity=0;  // Version 2 also preserves aligned, non-smooth B-Rep curves.
   std::map<int,int> roles;
   std::map<SU2Native3D::Edge,Id> features; // Protected edge -> canonical curve chain.
   std::set<Id> corners;
@@ -351,6 +351,9 @@ class MappedFacetReference {
   /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
   bool BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy&, AtlasBudget&,
                            std::string& reason, const MobilityEdgeDecisions* decided = nullptr) const;
+  using FeatureTest = std::function<bool(const SU2Native3D::Edge&, const std::vector<Id>&)>;
+  bool BuildMobilityPolicy(double angle, const std::map<int,int>& roles, MobilityPolicy&, AtlasBudget&,
+                           std::string& reason, const MobilityEdgeDecisions* decided, const FeatureTest& crease) const;
   /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
   MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
   size_t MobilityEdgeCount() const { return edges.size(); }

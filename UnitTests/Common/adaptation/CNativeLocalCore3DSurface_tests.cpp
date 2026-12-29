@@ -1030,6 +1030,28 @@ TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint I
 }
 #endif
 
+TEST_CASE("Persistent feature indices are local to their geometry", "[NativeLocalSupport]") {
+  using namespace SU2NativeGeometry;
+  const auto key = [](SurfaceBinding binding) {
+    return BoundaryParameterState::BindingKey({{}, binding});
+  };
+  for (unsigned dim = 0; dim <= 2; ++dim) {
+    const double u = dim ? .25 : 0., v = dim == 2 ? .5 : 0.;
+    const auto atlas = key({17, 7, dim, u, v});
+    const auto cad = key({17, kCADBindingVersion, dim, u, v});
+    CHECK(atlas == key({17, 8, dim, u, v}));
+    CHECK(atlas != cad);
+    CHECK(cad != key({18, kCADBindingVersion, dim, u, v}));
+    if (dim == 2) {
+      const auto plane = key({17, kAffinePlaneBindingVersion, dim, u, v});
+      CHECK(plane != atlas);
+      CHECK(plane != cad);
+    }
+  }
+  CHECK(key({17, kCADBindingVersion, 0, 0., 0.}) == key({17, kCADBindingVersion, 0, .1, .2}));
+  CHECK(key({17, kCADBindingVersion, 1, .5, 0.}) != key({17, kCADBindingVersion, 1, .6, 0.}));
+}
+
 TEST_CASE("Surface overlays deliver true child traces to the post-shift owner", "[.][NativeLocalCoreSurfaceExchange]") {
   World world;
   REQUIRE((world.size == 2 || world.size == 4));

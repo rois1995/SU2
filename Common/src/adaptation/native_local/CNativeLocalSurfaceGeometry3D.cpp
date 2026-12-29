@@ -312,11 +312,6 @@ SurfaceFaceKey FaceOrder(SurfaceFaceKey face) {
   return face;
 }
 
-BoundaryState::Support BindingKey(const BoundaryPoint& point) {
-  const auto& b = point.binding;
-  return {b.dimension, b.feature, b.u, b.v};
-}
-
 bool SamePosition(Point a, Point b) {
   const auto left = Values(a), right = Values(b);
   return std::memcmp(left.data(), right.data(), sizeof(double) * 3) == 0;
@@ -528,11 +523,11 @@ struct StateSurfaceGeometry::Impl {
   }
 
   bool Duplicate(const BoundaryPoint& point) const {
-    return supports.count(BindingKey(point)) || coordinates.count(Values(point.node.p));
+    return supports.count(BoundaryState::BindingKey(point)) || coordinates.count(Values(point.node.p));
   }
 
   void AddKeys(const BoundaryPoint& point) {
-    supports.insert(BindingKey(point));
+    supports.insert(BoundaryState::BindingKey(point));
     coordinates.insert(Values(point.node.p));
   }
 
@@ -543,7 +538,8 @@ struct StateSurfaceGeometry::Impl {
     static_assert(alignof(std::unique_ptr<CADState>) == alignof(std::unique_ptr<PatchState>),
                   "Native local surface CAD pointer alignment mismatch.");
     const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
-    const size_t cad_bytes = cad ? sizeof(CADState) : 0;
+    const size_t cad_bytes = cad ? Add(sizeof(CADState), MapBytes(cad->owners),
+                                       transfer_memory::Bytes(cad->face_normal_sign)) : 0;
     return Add(sizeof(*this) - sizeof(patch) - sizeof(cad), patch_bytes, cad_bytes, walker.ResidentBytes(),
                MapBytes(created), MapBytes(removed), MapBytes(erased), MapBytes(supports), MapBytes(coordinates),
                SU2Native3D::BoundaryCoverageBytes(overlay), transfer_memory::Bytes(pending_points),
@@ -652,6 +648,8 @@ struct StateSurfaceGeometry::Impl {
       if (SU2NativeGeometry::IsCADBinding(middle.binding)) {
         accepted = SU2NativeGeometry::SplitCADFeatureTrace(state.Geometry(), state.Mobility(), trace, edge, id,
                                                            middle.node.p, traces, budget, reason);
+        if (accepted)
+          for (auto& child : traces) state.BindCADTraceEnds(child.first, child.second, points, budget);
       } else {
         accepted = SU2NativeGeometry::RebuildFeatureTraces(old, faces, points, *original, traces, budget, reason);
       }
@@ -714,9 +712,54 @@ struct StateSurfaceGeometry::Impl {
     return {};
   }
 
+  // A persistent UV is a seed. Across a smooth seam it can converge to a distant local minimum.
+  SU2NativeCAD::CADProjection SheetFoot(Id facet, Point query, double limit, const Point* oriented,
+                                       size_t* projections = nullptr) const {
+    const auto& model = *cad->attachment.model;
+    const int primary = cad->attachment.facet_to_cad_face.at(facet);
+    SU2NativeCAD::CADProjection best;
+    const auto consider = [&](int face) {
+      if (projections) ++*projections;
+      const auto p = model.ProjectOnSpecificFace(query, face, false, oriented != nullptr);
+      if (!p.valid || !p.in_trim || !(p.distance <= limit) || (best.valid && p.distance >= best.distance)) return;
+      if (oriented) {
+        const double dot = oriented->x * p.normal.x + oriented->y * p.normal.y + oriented->z * p.normal.z;
+        if (!(cad->face_normal_sign.at(face) * dot > 0.05)) return;
+      }
+      best = p;
+    };
+    consider(primary);
+    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), facet, state.GeometryTolerance());
+    if ((!best.valid || best.distance > SurfaceDistanceFactor * tol) && !cad->owners.empty()) {
+      const auto owner = state.Entity(facet);
+      for (int face : model.SmoothAdjacentFaces(primary, query)) {
+        const double radius = best.valid ? best.distance : limit;
+        if (face != primary && cad->owners.count({face, owner}) && model.FaceInRange(query, face, radius))
+          consider(face);
+      }
+    }
+    return best;
+  }
+
+  double SampleBound(Id facet, Point q, double tol, double max_d, double best, size_t* projections = nullptr) {
+    const double limit = SurfaceDistanceFactor * tol;
+    if (best <= limit) return best;
+    CheckBudget();
+    if (Add(budget.caller_bytes, 2 * sizeof(SU2NativeCAD::CADProjection)) > budget.maximum_bytes)
+      throw std::length_error("CAD sample storage exhausted.");
+    const auto foot = SheetFoot(facet, q, std::min(max_d, best), nullptr, projections);
+    if (foot.valid) best = foot.distance;
+    if (best <= limit) return best;
+    // A distant surface foot can hide a nearer trim. Its point bounds distance only, never a normal or binding.
+    const int primary = cad->attachment.facet_to_cad_face.at(facet);
+    const auto rim = cad->attachment.model->TrimDistance(q, primary, std::min({max_d, tol, best}), &budget);
+    return std::min(best, rim);
+  }
+
   SurfaceSamples CADSamples(const SurfaceFace& face) {
     SurfaceSamples samples;
     const auto tri = Corners(face);
+    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
     std::array<SU2NativeCAD::CADEntityAssociation, 3> hints;
     for (unsigned k = 0; k < 3; ++k) hints[k] = CADHintForPoint(tri[k], face.facet);
     const Point e1{tri[1].node.p.x - tri[0].node.p.x, tri[1].node.p.y - tri[0].node.p.y,
@@ -795,43 +838,19 @@ struct StateSurfaceGeometry::Impl {
       SU2NativeCAD::CADProjection pr;
       std::string reason;
       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
-      bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
-      if (!ok && cad->attachment.model) {
-        CheckBudget();
-        if (seed.Valid() && Add(budget.caller_bytes, sizeof(pr)) > budget.maximum_bytes)
-          throw std::length_error("CAD sample storage exhausted.");
-        // CAD-5D: separate vertex binding (dim 0/1) from interior face sample support (incident CAD face),
-        // strictly enforcing trimming and smooth-seam adjacency without altering any vertex association.
-        const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
-        if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
-          const auto pr_face = cad->attachment.model->ProjectOnSpecificFace(q, fit->second, false, false);
-          if (pr_face.valid && pr_face.in_trim && pr_face.distance <= max_d) {
-            pr = pr_face;
-            ok = true;
-          } else {
-            // A nearby trim point bounds distance only. It cannot provide a surface normal or a new binding.
-            const double tol =
-                SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
-            const double d = cad->attachment.model->TrimDistance(q, fit->second, std::min(max_d, tol), &budget);
-            if (std::isfinite(d)) {
-              samples.distances[i] = d;
-              continue;
-            }
-          }
-        }
-      }
-      if (ok) {
-        samples.distances[i] = pr.distance;
-      } else {
-        samples.distances[i] = std::numeric_limits<double>::infinity();
-        ++samples.unconverged;
-      }
+      const bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
+      const double hint = ok ? pr.distance : std::numeric_limits<double>::infinity();
+      samples.distances[i] = SampleBound(face.facet, q, tol, max_d, hint);
+      if (!std::isfinite(samples.distances[i])) ++samples.unconverged;
     }
     return samples;
   }
 
-  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id) {
-    const auto query = Midpoint(ends[0].p, ends[1].p);
+  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id,
+                                     double fraction = 0.5) {
+    const auto a = ends[0].p, b = ends[1].p;
+    const auto mix = [fraction](double x, double y) { return x + fraction * (y - x); };
+    const Point query = fraction == 0.5 ? Midpoint(a, b) : Point{mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z)};
     const auto refused = [](SurfaceRefusal reason, SurfaceWalk walk, std::string message = {}) {
       auto result = Refused(reason, std::move(message));
       result.walk = walk;
@@ -845,8 +864,8 @@ struct StateSurfaceGeometry::Impl {
         // Midpoint (u0+u1)/2, (v0+v1)/2 used strictly as initial guess to NextValueOfUV + FClass2d.
         seed.dim = 2;
         seed.entity_id = h0.entity_id;
-        seed.u = 0.5 * (h0.u + h1.u);
-        seed.v = 0.5 * (h0.v + h1.v);
+        seed.u = fraction == 0.5 ? 0.5 * (h0.u + h1.u) : mix(h0.u, h1.u);
+        seed.v = fraction == 0.5 ? 0.5 * (h0.v + h1.v) : mix(h0.v, h1.v);
         seed.in_trim = true;
       } else if (h0.dim == 2 && h0.Valid()) {
         seed = h0;
@@ -876,6 +895,10 @@ struct StateSurfaceGeometry::Impl {
       std::string reason;
       if (!cad->backend.ProjectFromCADHint(query, seed, max_d, ref_n, pr, budget, reason))
         return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, reason);
+      if (ref_n) {
+        const auto candidate = SheetFoot(parents[0].facet, query, pr.distance, ref_n);
+        if (candidate.valid && candidate.distance < pr.distance) pr = candidate;
+      }
       // Guard against folding any of the 4 child triangles relative to its parent triangle normal.
       auto tri_normal = [](Point p0, Point p1, Point p2, Point& n_out) -> bool {
         const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
@@ -988,7 +1011,7 @@ struct StateSurfaceGeometry::Impl {
   void Undo(const SurfaceTrialStep& step) noexcept {
     const auto found = created.find(step.id);
     if (found != created.end()) {
-      if (step.support_inserted) supports.erase(BindingKey(found->second));
+      if (step.support_inserted) supports.erase(BoundaryState::BindingKey(found->second));
       if (step.coordinate_inserted) coordinates.erase(Values(found->second.node.p));
       created.erase(found);
     }
@@ -1011,12 +1034,16 @@ struct StateSurfaceGeometry::Impl {
     const SU2NativeCAD::CADReferenceAttachment& attachment;
     // CAD-5D: per-CAD-face fluid-side orientation sign (+1 or -1; 0 = ambiguous -> refuse).
     std::vector<double> face_normal_sign;
+    std::set<std::pair<int, BoundaryState::EntityKey>> owners;
     explicit CADState(const SU2Native3D::BoundaryParameterState& s)
         : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {
       if (!attachment.model) return;
       const auto& model = *attachment.model;
       const size_t nf = model.NumFaces();
       face_normal_sign.assign(nf, 0.0);
+      if (s.Mobility().identity)
+        for (const auto& [facet, face] : attachment.facet_to_cad_face)
+          if (face >= 0 && !s.Geometry().Reference().Affine().count(facet)) owners.emplace(face, s.Entity(facet));
       std::vector<int> pos_votes(nf, 0), neg_votes(nf, 0), seen(nf, 0);
       for (const auto& entry : s.Surface()) {
         const auto& sf = entry.second;
@@ -1201,6 +1228,20 @@ SurfacePlacement StateSurfaceGeometry::Place(const std::array<Node, 2>& ends,
   return placement;
 }
 
+SurfacePlacement StateSurfaceGeometry::PlaceOnChord(const std::array<Node, 2>& ends,
+                                                      const std::array<SurfaceFace, 2>& parents, Id id, double fraction) {
+  if (fraction == 0.5) return Place(ends, parents, id);
+  const auto edge = EdgeKey(ends[0].id, ends[1].id);
+  if (!(fraction > 0. && fraction < 1.) || Feature(edge) || FrozenSeamEdge(edge) || impl_->Trace(edge) ||
+      !impl_->IsCADFacet(parents[0].facet) || !impl_->IsCADFacet(parents[1].facet) ||
+      impl_->state.Entity(parents[0].facet) != impl_->state.Entity(parents[1].facet))
+    return Refused(SurfaceRefusal::Protected);
+  Scope timing(Operation::GeometryBound);
+  impl_->BeginQuery();
+  const QueryPeak query_peak(impl_->budget);
+  return impl_->CADPlaceOnSheet(ends, parents, id, fraction);
+}
+
 bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
   const auto& state = impl_->state;
   if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
@@ -1234,7 +1275,7 @@ void StateSurfaceGeometry::Accept(SurfacePlacement&& placement) {
     // A patch point has no parent edge (ZR1 2.6 step 10), so its undo needs no trace state.
     if (placement.parent) throw std::logic_error("Native local surface trial cannot accept a feature split.");
     step.id = id;
-    step.support_inserted = !geometry.supports.count(BindingKey(placement.point));
+    step.support_inserted = !geometry.supports.count(BoundaryState::BindingKey(placement.point));
     step.coordinate_inserted = !geometry.coordinates.count(Values(placement.point.node.p));
     step.pending_points = geometry.pending_points.size();
     step.pending_traces = geometry.pending_traces.size();
@@ -1284,7 +1325,7 @@ void StateSurfaceGeometry::Remove(Id id) {
   const auto pending = std::find(g.pending_points.begin(), g.pending_points.end(), id);
   if (pending != g.pending_points.end()) {
     const auto& point = g.created.at(id);
-    g.supports.erase(BindingKey(point));
+    g.supports.erase(BoundaryState::BindingKey(point));
     g.coordinates.erase(Values(point.node.p));
     g.pending_points.erase(pending);
   } else {
@@ -1340,6 +1381,18 @@ int StateSurfaceGeometry::CADFaceForFacet(Id facet) const {
   const auto it = impl_->cad->attachment.facet_to_cad_face.find(facet);
   return (it != impl_->cad->attachment.facet_to_cad_face.end()) ? it->second : -1;
 }
+double StateSurfaceGeometry::CADWallDistance(Id facet, Point query, size_t* projections) const {
+  if (!impl_->IsCADFacet(facet)) return std::numeric_limits<double>::infinity();
+  const auto inf = std::numeric_limits<double>::infinity();
+  return impl_->SampleBound(facet, query, Tolerance(facet), inf, inf, projections);
+}
+
+double StateSurfaceGeometry::CADRimDistance(int face, Point query, double limit) const {
+  if (!impl_->cad || !impl_->cad->attachment.model) return std::numeric_limits<double>::infinity();
+  impl_->CheckBudget();
+  return impl_->cad->attachment.model->TrimDistance(query, face, limit, &impl_->budget);
+}
+
 std::vector<int> StateSurfaceGeometry::CADPatchFaces(Id facet) const {
   if (!impl_->cad || impl_->cad->attachment.patch_pairs.empty()) return {};
   const int fid = CADFaceForFacet(facet);
@@ -1523,7 +1576,7 @@ void StateSurfaceGeometry::Exchange(World& world, MemoryBudget& budget, size_t c
         throw std::invalid_argument("Invalid native local surface point source.");
       if (row.source == static_cast<uint64_t>(world.rank)) {
         const auto& previous = g.created.at(id);
-        if (!SamePosition(previous.node.p, row.point.node.p) || BindingKey(previous) != BindingKey(row.point) ||
+        if (!SamePosition(previous.node.p, row.point.node.p) || BoundaryState::BindingKey(previous) != BoundaryState::BindingKey(row.point) ||
             previous.binding.version != row.point.binding.version)
           throw std::invalid_argument("Native local surface point changed on its round trip.");
       } else {

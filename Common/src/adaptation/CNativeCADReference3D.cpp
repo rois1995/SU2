@@ -145,6 +145,24 @@ CADCurveSplit ProjectCurveSplit(const SU2Native3D::BoundaryParameterState& state
   const double lo = std::min(interval.first, interval.last);
   const double hi = std::max(interval.first, interval.last);
   const double margin = std::max(1e-12, 1e-9 * (hi - lo));
+  // Recover the common B-Rep vertex before subdividing either side of a trim change.
+  if (!affine) {
+    for (size_t k = 1; k < chain.size(); ++k) {
+      if (!(lo + margin < double(k) && double(k) < hi - margin)) continue;
+      const auto& before = chain[k - 1];
+      const auto& after = chain[k];
+      const auto previous = model.EdgeFaces(before.edge_id), next = model.EdgeFaces(after.edge_id);
+      if (previous == next || (previous.first == next.second && previous.second == next.first)) continue;
+      const auto left = model.EdgeVertices(before.edge_id), right = model.EdgeVertices(after.edge_id);
+      const int corner = before.dir > 0 ? left.second : left.first;
+      Point p{};
+      if (corner >= 0 && corner == (after.dir > 0 ? right.first : right.second) && model.EvaluateVertex(corner, p)) {
+        const SU2NativeGeometry::SurfaceBinding binding{Id(corner), SU2NativeGeometry::kCADBindingVersion, 0, 0., 0.};
+        split.point = SU2Native3D::BoundaryPoint{{query.id, p}, binding};
+      }
+      return split;
+    }
+  }
   auto project = [&](int edge, double first, double last, size_t k) {
     Point p{};
     double t = 0.0, distance = 0.0;
@@ -201,6 +219,70 @@ std::array<uint64_t, 10> CanonicalFacetKey(int marker, Point p0, Point p1, Point
           pts[2][0], pts[2][1], pts[2][2]};
 }
 
+double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
+  const Point ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
+  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) return NormSq(ap);
+  const Point bp = Sub(p, b);
+  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) return NormSq(bp);
+  const double vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+    const double v = d1 / (d1 - d3);
+    return NormSq(Sub(p, Add(a, Scale(ab, v))));
+  }
+  const Point cp = Sub(p, c);
+  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) return NormSq(cp);
+  const double vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+    const double w = d2 / (d2 - d6);
+    return NormSq(Sub(p, Add(a, Scale(ac, w))));
+  }
+  const double va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    return NormSq(Sub(p, Add(b, Scale(Sub(c, b), w))));
+  }
+  const double denom = 1.0 / (va + vb + vc);
+  const double v = vb * denom, w = vc * denom;
+  return NormSq(Sub(p, Add(a, Add(Scale(ab, v), Scale(ac, w)))));
+}
+
+CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
+                                                     const std::vector<double>& tri_tolerances, double global_tol,
+                                                     double ref_deflection,
+                                                     const std::set<int>* active_cad_faces,
+                                                     const std::map<int, double>* face_tolerances
+#ifdef HAVE_MPI
+                                                     , MPI_Comm comm
+#endif
+                                                     ) const {
+  return MeasureWall(nullptr, 0, mesh_tris, tri_tolerances, global_tol, ref_deflection, active_cad_faces, face_tolerances
+#ifdef HAVE_MPI
+                     , comm
+#endif
+                     );
+}
+
+CADWallSamples CADModel3D::SampleWall(const std::vector<std::array<Point, 3>>& triangles,
+                                      const std::vector<double>& tolerances, double global_tol,
+                                      const std::map<int,double>& faces, size_t max_gaps
+#ifdef HAVE_MPI
+                                      , MPI_Comm comm
+#endif
+                                      ) const {
+  CADWallSamples samples;
+  std::set<int> active;
+  for (const auto& face : faces) active.insert(face.first);
+  MeasureWall(&samples, max_gaps, triangles, tolerances, global_tol, 0., &active, &faces
+#ifdef HAVE_MPI
+              , comm
+#endif
+              );
+  return samples;
+}
+
 #ifndef HAVE_OCCT
 
 struct CADModel3D::Impl {
@@ -226,7 +308,9 @@ bool CADModel3D::FacesAdjacent(int f0, int f1) const { return f0 >= 0 && f0 == f
 bool CADModel3D::FacesSmoothAdjacent(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
 bool CADModel3D::FacesShareVertex(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
 std::vector<int> CADModel3D::AdjacentFaces(int) const { return {}; }
+bool CADModel3D::FaceInRange(Point, int, double) const { return false; }
 std::vector<int> CADModel3D::SmoothAdjacentFaces(int) const { return {}; }
+std::vector<int> CADModel3D::SmoothAdjacentFaces(int, Point) const { return {}; }
 std::vector<int> CADModel3D::VertexAdjacentFaces(int) const { return {}; }
 bool CADModel3D::EdgeIsSmoothSeam(int) const { return false; }
 std::pair<int, int> CADModel3D::EdgeFaces(int) const { return {-1, -1}; }
@@ -263,7 +347,7 @@ double CADModel3D::TrimDistance(Point, int, double, SU2NativeGeometry::AtlasBudg
 }
 bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
 bool CADModel3D::ProjectOnEdgeInInterval(Point, int, double, double, Point&, double&, double&) const { return false; }
-CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>&,
+CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples*, size_t, const std::vector<std::array<Point, 3>>&,
                                                      const std::vector<double>&, double, double,
                                                      const std::set<int>*, const std::map<int, double>*
 #ifdef HAVE_MPI
@@ -367,7 +451,57 @@ struct FaceRecord {
   std::vector<UVGridSample> uv_grid;
 };
 
+/*! Collect sharp subintervals in B-Rep parameter order. Construction only, never a distance certificate. */
+template <class NormalDot>
+std::vector<std::pair<double,double>> CreaseSpans(const std::vector<double>& knots, double resolution, NormalDot dot) {
+  constexpr double cos15 = 0.9659258262890683;
+  std::vector<std::pair<double,double>> result;
+  auto append = [&](double lo, double hi) {
+    if (!result.empty() && result.back().second == lo) result.back().second = hi;
+    else result.emplace_back(lo,hi);
+  };
+  auto margin = [&](double t) {
+    const auto value=dot(t);
+    return std::isfinite(value) ? std::abs(value)-cos15 : -1.;
+  };
+  // Resolve a threshold crossing to the curve's own resolution. Stop away from it if
+  // the measured variation is smaller than the separation from the threshold.
+  size_t subdivisions = 0;
+  auto visit = [&](auto& recurse, double a, double b, double x, double z, unsigned depth) -> void {
+    const double m = a + .5*(b-a);
+    const double y = margin(m);
+    const double lo = std::min({x,y,z}), hi = std::max({x,y,z});
+    if (lo == hi || hi-lo < std::max(lo,-hi) || !(a < m && m < b) || b-a <= resolution || depth == 32) {
+      if (lo < 0.) append(a,b);
+      return;
+    }
+    // A noisy or nearly critical normal field must not cause unbounded work.
+    if (++subdivisions > 64*knots.size()) {
+      append(a,b);
+      return;
+    }
+    recurse(recurse,a,m,x,y,depth+1);
+    recurse(recurse,m,b,y,z,depth+1);
+  };
+  double left = margin(knots.front());
+  for (size_t i=1; i<knots.size(); ++i) {
+    const double right = margin(knots[i]);
+    visit(visit,knots[i-1],knots[i],left,right,0);
+    left=right;
+  }
+  return result;
+}
+
 struct EdgeRecord {
+  std::vector<std::pair<double,double>> creases;
+  bool Sharp(double t) const {
+    // Open boundary curves have no second normal.
+    if (face0 < 0 || face1 < 0) return true;
+    const auto it = std::lower_bound(creases.begin(), creases.end(), t,
+                                     [](const auto& range, double p) { return range.second < p; });
+    return it != creases.end() && it->first <= t;
+  }
+
   TopoDS_Edge edge;
   Handle(Geom_Curve) curve;
   AABB box;
@@ -408,7 +542,13 @@ struct CADModel3D::Impl {
   std::vector<VertexRecord> vertices;
   std::vector<FaceRecord> faces;
   std::vector<EdgeRecord> edges;
-  std::vector<std::vector<std::pair<int, bool>>> face_adj;
+  struct FaceLink {
+    int face;
+    bool smooth = true;
+    bool regular_part = false;
+    std::vector<int> shared;
+  };
+  std::vector<std::vector<FaceLink>> face_adj;
   std::vector<std::vector<int>> face_vertex_adj;
   mutable std::vector<ProjCacheEntry> proj_cache;
   mutable uint64_t cache_hits = 0;
@@ -670,30 +810,70 @@ std::shared_ptr<const CADModel3D> CADModel3D::Load(const std::string& filename, 
         if (!inc.empty()) rec.face0 = inc[0];
         if (inc.size() >= 2) rec.face1 = inc[1];
         if (rec.face0 >= 0 && rec.face1 >= 0 && rec.face0 != rec.face1) {
-          bool all_smooth = true;
-          int valid_samples = 0;
-          constexpr double kCos15Deg = 0.9659258262890683;
-          for (double frac : {0.25, 0.5, 0.75}) {
-            const gp_Pnt qp = curve->Value(first + frac * (last - first));
-            Point n0{}, n1{};
-            if (eval_face_normal(rec.face0, {qp.X(), qp.Y(), qp.Z()}, n0) &&
-                eval_face_normal(rec.face1, {qp.X(), qp.Y(), qp.Z()}, n1)) {
-              ++valid_samples;
-              if (std::abs(Dot(n0, n1)) < kCos15Deg) all_smooth = false;
+          // Parameter knots from the spatial curve and both trims, including trimmed splines.
+          std::vector<double> knots{first,last};
+          for (double fraction : {.25,.5,.75}) knots.push_back(first+fraction*(last-first));
+          const auto extend = [&](const auto& spline) {
+            if (spline.IsNull()) return;
+            for (int j=1; j<=spline->NbKnots(); ++j) {
+              const auto t=spline->Knot(j);
+              if (first < t && t < last) knots.push_back(t);
             }
-          }
-          rec.smooth_seam = (valid_samples > 0 && all_smooth);
-          auto add_adj = [&](int a, int b, bool smooth) {
-            for (auto& kv : impl->face_adj[size_t(a)]) {
-              if (kv.first == b) {
-                kv.second = kv.second || smooth;
-                return;
-              }
-            }
-            impl->face_adj[size_t(a)].emplace_back(b, smooth);
           };
-          add_adj(rec.face0, rec.face1, rec.smooth_seam);
-          add_adj(rec.face1, rec.face0, rec.smooth_seam);
+          auto c=curve;
+          if (auto trim=Handle(Geom_TrimmedCurve)::DownCast(c)) c=trim->BasisCurve();
+          extend(Handle(Geom_BSplineCurve)::DownCast(c));
+          double lower[2],upper[2];
+          Handle(Geom2d_Curve) uv[2];
+          const int owners[]={rec.face0,rec.face1};
+          for (int k=0; k<2; ++k) {
+            uv[k]=BRep_Tool::CurveOnSurface(edge,impl->faces[owners[k]].face,lower[k],upper[k]);
+            auto pc=uv[k];
+            if (auto trim=Handle(Geom2d_TrimmedCurve)::DownCast(pc)) pc=trim->BasisCurve();
+            extend(Handle(Geom2d_BSplineCurve)::DownCast(pc));
+          }
+          std::sort(knots.begin(),knots.end());
+          knots.erase(std::unique(knots.begin(),knots.end()),knots.end());
+          const bool same=BRep_Tool::SameParameter(edge);
+          const auto value=[&](double t) {
+            const auto q=curve->Value(t);
+            Point n[2];
+            for (int k=0; k<2; ++k) {
+              const auto& face=impl->faces[owners[k]];
+              if (same && !uv[k].IsNull() && t>=lower[k] && t<=upper[k]) {
+                try {
+                  const auto pos=uv[k]->Value(t);
+                  BRepLProp_SLProps props(*face.adaptor,pos.X(),pos.Y(),1,1e-7);
+                  if (props.IsNormalDefined()) {
+                    auto normal=props.Normal();
+                    if (face.reversed) normal.Reverse();
+                    n[k]={normal.X(),normal.Y(),normal.Z()};
+                    continue;
+                  }
+                } catch (const Standard_Failure&) {}
+              }
+              if (!eval_face_normal(owners[k],{q.X(),q.Y(),q.Z()},n[k])) return std::numeric_limits<double>::quiet_NaN();
+            }
+            return Dot(n[0],n[1]);
+          };
+          const double resolution=BRepAdaptor_Curve(edge).Resolution(BRep_Tool::Tolerance(edge));
+
+          rec.creases = CreaseSpans(knots, resolution, value);
+          rec.smooth_seam = rec.creases.empty();
+          const auto connect = [&](int a, int b) {
+            auto& links = impl->face_adj[a];
+            auto link = std::find_if(links.begin(), links.end(), [b](const auto& item) { return item.face == b; });
+            if (link == links.end()) {
+              links.push_back({b, true, false, {}});
+              link = links.end() - 1;
+            }
+            link->shared.push_back(int(impl->edges.size()));
+            link->smooth &= rec.smooth_seam;
+            link->regular_part |= rec.creases.size() != 1 || rec.creases.front().first > first ||
+                                  rec.creases.front().second < last;
+          };
+          connect(rec.face0, rec.face1);
+          connect(rec.face1, rec.face0);
         }
       }
       if (rec.smooth_seam) ++impl->smooth_seams;
@@ -735,7 +915,7 @@ bool CADModel3D::FacesAdjacent(int f0, int f1) const {
   if (f0 < 0 || f1 < 0 || size_t(f0) >= impl_->face_adj.size() || size_t(f1) >= impl_->face_adj.size()) return false;
   if (f0 == f1) return true;
   for (const auto& kv : impl_->face_adj[size_t(f0)])
-    if (kv.first == f1) return true;
+    if (kv.face == f1) return true;
   return false;
 }
 
@@ -743,7 +923,7 @@ bool CADModel3D::FacesSmoothAdjacent(int f0, int f1) const {
   if (f0 < 0 || f1 < 0 || size_t(f0) >= impl_->face_adj.size() || size_t(f1) >= impl_->face_adj.size()) return false;
   if (f0 == f1) return true;
   for (const auto& kv : impl_->face_adj[size_t(f0)])
-    if (kv.first == f1) return kv.second;
+    if (kv.face == f1) return kv.smooth;
   return false;
 }
 
@@ -759,18 +939,54 @@ std::vector<int> CADModel3D::AdjacentFaces(int face_id) const {
   std::vector<int> out;
   if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
   out.reserve(impl_->face_adj[size_t(face_id)].size());
-  for (const auto& kv : impl_->face_adj[size_t(face_id)]) out.push_back(kv.first);
+  for (const auto& kv : impl_->face_adj[size_t(face_id)]) out.push_back(kv.face);
   std::sort(out.begin(), out.end());
   return out;
+}
+
+bool CADModel3D::FaceInRange(Point query, int face_id, double distance) const {
+  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return false;
+  const auto& box = impl_->faces[size_t(face_id)].box;
+  // Same allowance as the smooth-neighbor walk in ProjectLocal.
+  const double radius = distance + 1e-12;
+  return !box.valid || !(box.MinDistSq(query) > radius * radius * 1.0001 + 1e-18);
 }
 
 std::vector<int> CADModel3D::SmoothAdjacentFaces(int face_id) const {
   std::vector<int> out;
   if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
   for (const auto& kv : impl_->face_adj[size_t(face_id)])
-    if (kv.second) out.push_back(kv.first);
+    if (kv.smooth) out.push_back(kv.face);
   std::sort(out.begin(), out.end());
   return out;
+}
+
+std::vector<int> CADModel3D::SmoothAdjacentFaces(int face_id, Point query) const {
+  auto neighbors = SmoothAdjacentFaces(face_id);
+  if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return neighbors;
+  for (const auto& link : impl_->face_adj[face_id]) {
+    if (link.smooth || !link.regular_part) continue;
+    double best = std::numeric_limits<double>::infinity();
+    bool pass = false;
+    for (int id : link.shared) {
+      Point p{};
+      double t, distance;
+      if (!ProjectOnSpecificEdgeParam(query, id, p, t, distance)) {
+        pass = false;
+        break;
+      }
+      const bool sharp = impl_->edges[id].Sharp(t);
+      if (distance < best) {
+        best = distance;
+        pass = !sharp;
+      } else if (distance == best && sharp) {
+        pass = false;
+      }
+    }
+    if (pass) neighbors.push_back(link.face);
+  }
+  std::sort(neighbors.begin(), neighbors.end());
+  return neighbors;
 }
 
 std::vector<int> CADModel3D::VertexAdjacentFaces(int face_id) const {
@@ -1501,6 +1717,7 @@ int CADModel3D::ProjectToSelectedEdge(Point query, double max_dist, Point& proje
     Point cand_p{};
     double cand_t = 0.0, cand_d = 0.0;
     if (ProjectOnSpecificEdgeParam(query, eid, cand_p, cand_t, cand_d) &&
+        (!physical_only || impl_->edges[eid].Sharp(cand_t)) &&
         (cand_d < best_d - 1e-12 || (std::abs(cand_d - best_d) <= 1e-12 && (best_id < 0 || eid < best_id)))) {
       best_d = cand_d;
       best_p = cand_p;
@@ -1653,20 +1870,16 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     if (allow_smooth_seam_cross) {
       // L1: Smooth-adjacent faces (1-hop across G1 seams) and vertex-adjacent faces (corners like Yehudi break).
       const auto t_l1 = now_tp();
-      std::vector<int> ring1 = SmoothAdjacentFaces(fid);
+      const auto direct = SmoothAdjacentFaces(fid, query);
+      auto ring1 = direct;
       for (int vf : VertexAdjacentFaces(fid)) {
-        if (vf != fid && std::find(ring1.begin(), ring1.end(), vf) == ring1.end()) {
-          // Allow vertex-adjacent face if it is smooth-adjacent to fid or shares a smooth-adjacent intermediate face.
-          bool smooth_linked = FacesSmoothAdjacent(fid, vf);
-          if (!smooth_linked) {
-            for (int sf : SmoothAdjacentFaces(fid)) {
-              if (FacesSmoothAdjacent(sf, vf)) {
-                smooth_linked = true;
-                break;
-              }
-            }
+        if (vf == fid || std::binary_search(direct.begin(),direct.end(),vf) || FacesAdjacent(fid,vf)) continue;
+        for (int sf : direct) {
+          const auto second = SmoothAdjacentFaces(sf, query);
+          if (std::binary_search(second.begin(),second.end(),vf)) {
+            ring1.push_back(vf);
+            break;
           }
-          if (smooth_linked) ring1.push_back(vf);
         }
       }
       std::sort(ring1.begin(), ring1.end());
@@ -1686,8 +1899,8 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
         visited.insert(fid);
         std::vector<int> ring2;
         for (int nb : ring1) {
-          for (int nb2 : SmoothAdjacentFaces(nb)) {
-            if (visited.insert(nb2).second) ring2.push_back(nb2);
+          for (int nb2 : SmoothAdjacentFaces(nb, query)) {
+            if (!FacesAdjacent(fid, nb2) && visited.insert(nb2).second) ring2.push_back(nb2);
           }
         }
         std::sort(ring2.begin(), ring2.end());
@@ -1714,7 +1927,7 @@ CADProjection CADModel3D::ProjectLocal(Point query, const CADEntityAssociation& 
     if (allow_smooth_seam_cross) {
       std::vector<int> extra;
       for (int cf : cands)
-        for (int nb : SmoothAdjacentFaces(cf)) extra.push_back(nb);
+        for (int nb : SmoothAdjacentFaces(cf, query)) extra.push_back(nb);
       cands.insert(cands.end(), extra.begin(), extra.end());
     }
     std::sort(cands.begin(), cands.end());
@@ -2499,6 +2712,97 @@ std::shared_ptr<const PlanarReference> PromoteCADReference(
       }
     }
   }
+
+  // If the midpoint of the cubic is closer to its chord than to its trimmed CAD foot,
+  // use the measured sag on both sides of the interior edge, still subject to the PN bounds.
+  const auto normal = [](Point a, Point b, Point c) { return Cross(Sub(b, a), Sub(c, a)); };
+  const auto follows = [](Point n, Point m) { return Dot(n, m) > 0.05 * Norm(n) * Norm(m); };
+  const auto attached_to = [&](Id id, int edge) {
+    const auto it = vertex_associations.find(id);
+    if (it == vertex_associations.end() || !it->second.Valid()) return false;
+    const auto& a = it->second;
+    if (a.dim == 1) return a.entity_id == edge;
+    if (a.dim != 0) return false;
+    const auto ends = cad->EdgeVertices(edge);
+    return ends.first == a.entity_id || ends.second == a.entity_id;
+  };
+  const auto interior = [&](const EdgeInfo& e) {
+    if (e.inc_facets.size() != 2) return -1;
+    const auto a = e.inc_facets[0], b = e.inc_facets[1];
+    const int cf = facet_cad_face.at(a);
+    if (cf < 0 || cf != facet_cad_face.at(b) || fitted_ref->Affine().count(a) || fitted_ref->Affine().count(b) ||
+        fitted_ref->Get(a).marker != fitted_ref->Get(b).marker) return -1;
+    for (int id : cad->FaceIncidentEdges(cf))
+      if (attached_to(e.id0, id) && attached_to(e.id1, id)) return -1;
+    return cf;
+  };
+  const auto on_sheet = [&](const EdgeInfo& edge, int cf, Id fid, Point foot) {
+    const auto& f = fitted_ref->Get(fid);
+    unsigned k = 0;
+    while (k < 3 && (f.v[k].id == edge.id0 || f.v[k].id == edge.id1)) ++k;
+    if (k == 3) return false;
+    const Point a = f.v[(k+1)%3].p, b = f.v[(k+2)%3].p, c = f.v[k].p;
+    const auto project = [&](Point l, Point r) {
+      return cad->ProjectOnSpecificFace(Scale(Add(Add(l,r),c),1./3.),cf,false,true);
+    };
+    const auto origin = normal(a,b,c);
+    if (!follows(origin,normal(a,foot,c)) || !follows(origin,normal(foot,b,c))) return false;
+    const auto parent = project(a,b), l = project(a,foot), r = project(foot,b);
+    for (const auto* p : {&parent,&l,&r})
+      if (!p->valid || !p->in_trim || !(Norm(p->normal)>.5)) return false;
+    const double sign = Dot(normal(a,b,c),parent.normal);
+    if (sign==0.) return false;
+    const auto signed_normal = [&](Point n) { return sign<0. ? Scale(n,-1.) : n; };
+    return follows(normal(a,foot,c),signed_normal(l.normal)) &&
+           follows(normal(foot,b,c),signed_normal(r.normal));
+  };
+  std::fill(loc_edge_buf.begin(),loc_edge_buf.end(),0.);
+  std::fill(loc_edge_flags.begin(),loc_edge_flags.end(),0);
+  for (size_t ei = size_t(mpi_rank); ei < ne; ei += size_t(mpi_size)) {
+    const auto& e = *edge_list[ei];
+    const int cf = interior(e);
+    if (cf < 0) continue;
+    const auto center = Lerp(e.p0,e.p1,.5);
+    const auto pr = cad->ProjectOnSpecificFace(center,cf,false,false);
+    const auto L = Norm(Sub(e.p1,e.p0));
+    if (!pr.valid || !pr.in_trim || !(pr.distance>declared_error && pr.distance<=.5*L)) continue;
+    const auto offset = Scale(Sub(pr.point,center),std::min(4./3.,.30*L/pr.distance));
+    const auto previous = Scale(Add(Add(e.p0,e.p1),Scale(Add(e.ctrl[0],e.ctrl[1]),3.)),.125);
+    const double before = Norm(Sub(pr.point,previous)), after = Norm(Sub(pr.point,Add(center,Scale(offset,.75))));
+    if (!(before>Norm(Sub(previous,center)) && after<before)) continue;
+    const bool ok = on_sheet(e,cf,e.inc_facets[0],pr.point) && on_sheet(e,cf,e.inc_facets[1],pr.point);
+    if (!ok) continue;
+    loc_edge_buf[6*ei] = offset.x;
+    loc_edge_buf[6*ei+1] = offset.y;
+    loc_edge_buf[6*ei+2] = offset.z;
+    loc_edge_flags[ei] = 1;
+  }
+#ifdef HAVE_MPI
+  if (mpi_size > 1) {
+    MPI_Allreduce(MPI_IN_PLACE,loc_edge_buf.data(),int(ne*6),MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE,loc_edge_flags.data(),int(ne),MPI_INT,MPI_SUM,MPI_COMM_WORLD);
+  }
+#endif
+  std::map<Id,size_t> index;
+  for (size_t fi = 0; fi < nf; ++fi) index.emplace(facets[fi].id,fi);
+  for (size_t ei = 0; ei < ne; ++ei) {
+    if (!loc_edge_flags[ei]) continue;
+    auto& e = *edge_list[ei];
+    const auto old = e.ctrl;
+    const Point offset{loc_edge_buf[6*ei],loc_edge_buf[6*ei+1],loc_edge_buf[6*ei+2]};
+    e.ctrl = {Add(Lerp(e.p0,e.p1,1./3.),offset),Add(Lerp(e.p0,e.p1,2./3.),offset)};
+    const Id a = e.inc_facets[0], b = e.inc_facets[1];
+    const auto left = build_facet_net(index.at(a),false), right = build_facet_net(index.at(b),false);
+    if (SU2NativeGeometry::MappedFacetReference::ValidCubicNet(left) &&
+        SU2NativeGeometry::MappedFacetReference::ValidCubicNet(right)) {
+      curves.at(a)=left;
+      curves.at(b)=right;
+      e.curved=true;
+    } else {
+      e.ctrl = old;
+    }
+  }
+
   if (mpi_rank == 0 && std::getenv("SU2_NATIVE_CAD2_DIAG")) {
     size_t n_cross = 0, n_curved_e = 0, n_straight_e = 0;
     for (size_t ei = 0; ei < ne; ++ei) {
@@ -2602,6 +2906,7 @@ std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int cf0, 
   const auto t_b0 = Clock::now();
   uint64_t eval_cost = 0;
   std::vector<int> shared_edges;
+  std::set<std::array<int, 3>> junctions;
   auto plane_dist = [&](const Point& p) {
     return (p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y + (p.z - plane_p.z) * plane_n.z;
   };
@@ -2625,6 +2930,41 @@ std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int cf0, 
     const auto e1s = FaceIncidentEdges(cf1);
     for (int eid : e0s) {
       if (std::find(e1s.begin(), e1s.end(), eid) != e1s.end()) shared_edges.push_back(eid);
+    }
+
+    // Follow a physical crease across a smooth trim on one side. The three
+    // incident curves must form a single unambiguous three-face junction.
+    std::set<int> seen(shared_edges.begin(), shared_edges.end());
+    for (size_t j = 0; j < shared_edges.size(); ++j) {
+      const auto& edge = impl_->edges[shared_edges[j]];
+      if (edge.smooth_seam) continue;
+      for (int v : {edge.vertex0, edge.vertex1}) {
+        if (v < 0 || !edge.Sharp(v == edge.vertex0 ? edge.first : edge.last)) continue;
+        const auto& incident = impl_->vertices[v].incident_edges;
+        if (incident.size() != 3) continue;
+        int other = -1, seam = -1;
+        for (int id : incident) {
+          if (id == shared_edges[j]) continue;
+          if (EdgeIsSmoothSeam(id)) seam = id;
+          else other = id;
+        }
+        if (other < 0 || seam < 0) continue;
+        const auto& next = impl_->edges[other];
+        if (!next.Sharp(v == next.vertex0 ? next.first : next.last)) continue;
+        const auto [f, g] = EdgeFaces(seam);
+        if (!FacesSmoothAdjacent(f, g)) continue;
+        const auto opposite = [&](const EdgeRecord& e) {
+          if (e.face0 == f || e.face0 == g) return e.face1;
+          if (e.face1 == f || e.face1 == g) return e.face0;
+          return -1;
+        };
+        const int common = opposite(edge);
+        if (common < 0 || common == f || common == g || common != opposite(next)) continue;
+        if ((edge.face0 == f || edge.face1 == f) == (next.face0 == f || next.face1 == f)) continue;
+        const int id = shared_edges[j];
+        junctions.insert({v, std::min(id, other), std::max(id, other)});
+        if (seen.insert(other).second) shared_edges.push_back(other);
+      }
     }
   }
   std::sort(shared_edges.begin(), shared_edges.end());
@@ -2654,10 +2994,16 @@ std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int cf0, 
         for (int v : {va, vb}) {
           if (v < 0) continue;
           for (int nb : v_to_edges[v]) {
-            if (!visited.count(nb)) {
-              visited.insert(nb);
-              q.push_back(nb);
+            if (visited.count(nb)) continue;
+            if (!has_affine) {
+              // Sharing an endpoint alone does not authorise a change of support.
+              const auto [a, b] = EdgeFaces(cur);
+              const auto [c, d] = EdgeFaces(nb);
+              if (std::minmax(a, b) != std::minmax(c, d) &&
+                  !junctions.count({v, std::min(cur, nb), std::max(cur, nb)})) continue;
             }
+            visited.insert(nb);
+            q.push_back(nb);
           }
         }
       }
@@ -2750,36 +3096,6 @@ std::vector<std::vector<CADCurveChainSegment>> CADModel3D::CurveChains(int cf0, 
 }
 
 namespace {
-double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
-  const Point ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
-  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
-  if (d1 <= 0.0 && d2 <= 0.0) return NormSq(ap);
-  const Point bp = Sub(p, b);
-  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
-  if (d3 >= 0.0 && d4 <= d3) return NormSq(bp);
-  const double vc = d1 * d4 - d3 * d2;
-  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
-    const double v = d1 / (d1 - d3);
-    return NormSq(Sub(p, Add(a, Scale(ab, v))));
-  }
-  const Point cp = Sub(p, c);
-  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
-  if (d6 >= 0.0 && d5 <= d6) return NormSq(cp);
-  const double vb = d5 * d2 - d1 * d6;
-  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
-    const double w = d2 / (d2 - d6);
-    return NormSq(Sub(p, Add(a, Scale(ac, w))));
-  }
-  const double va = d3 * d6 - d5 * d4;
-  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
-    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-    return NormSq(Sub(p, Add(b, Scale(Sub(c, b), w))));
-  }
-  const double denom = 1.0 / (va + vb + vc);
-  const double v = vb * denom, w = vc * denom;
-  return NormSq(Sub(p, Add(a, Add(Scale(ab, v), Scale(ac, w)))));
-}
-
 // Convexity of the underlying plane alone says nothing about holes or concave trims.
 bool ConvexPlanarTrim(const FaceRecord& face) {
   if (face.adaptor->GetType() != GeomAbs_Plane) return false;
@@ -2835,7 +3151,8 @@ bool CellInBall(const FaceRecord& face, double u, double v, double du, double dv
 #include "CNativeCADCoverage3D.inc"
 #endif
 
-CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
+CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t max_gaps,
+                                                     const std::vector<std::array<Point, 3>>& mesh_tris,
                                                      const std::vector<double>& tri_tolerances, double global_tol,
                                                      double ref_deflection,
                                                      const std::set<int>* active_cad_faces,
@@ -3054,7 +3371,26 @@ CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::arra
   cert.mesh_exceeding_tol = size_t(glob_m_exceed);
   cert.unproven_mesh_triangles = size_t(glob_unproven_m);
   cert.failed_projections = size_t(glob_failed_proj);
-  if (!glob_m2s.empty()) {
+  if (samples) {
+    samples->forward = std::move(glob_m2s);
+    if (max_gaps) {
+#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
+      for (size_t i=0; i<selected.size(); ++i)
+        if (int(i%mpi_size)!=mpi_rank) selected[i]=0;
+      try {
+        coverage::Prove(impl_->faces, selected, mesh_tris, tri_tolerances, global_tol, face_tolerances,
+                        samples, max_gaps);
+      } catch (const coverage::Incomplete&) {
+        samples->truncated = true;
+      } catch (const Standard_Failure&) {
+        samples->truncated = true;
+      }
+#else
+      samples->truncated = true;
+#endif
+    }
+    return cert;
+  } else if (!glob_m2s.empty()) {
     std::vector<size_t> order(nt);
     std::iota(order.begin(), order.end(), 0);
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return glob_m2s[a] < glob_m2s[b]; });

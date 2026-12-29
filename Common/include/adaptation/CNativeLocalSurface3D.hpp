@@ -13,6 +13,8 @@
 #include <optional>
 #include <stdexcept>
 
+namespace SU2NativeCAD { class CADModel3D; }
+
 namespace SU2NativeLocal3D {
 using SU2Native3D::BoundaryPoint;
 using SU2Native3D::BoundaryPoints;
@@ -20,6 +22,16 @@ using SU2Native3D::SurfaceFace;
 using SurfaceEdge = SU2Native3D::Edge;
 using SurfaceFaceKey = SU2Native3D::Face;
 constexpr double SurfaceDistanceFactor = 0.7;
+
+struct CADWallTargets {
+  struct Sample {
+    Point p;
+    double tol;
+  };
+  const SU2NativeCAD::CADModel3D* model = nullptr;
+  std::map<int, double> faces;
+  std::map<SurfaceFaceKey, std::vector<Sample>> panels;
+};
 
 struct SurfaceSamples {
   std::array<double, 4> distances{};
@@ -137,6 +149,7 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   SurfaceSamples Samples(const SurfaceFace&) override;
   std::optional<double> Chord(const std::array<Node, 2>&) override;
   SurfacePlacement Place(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id) override;
+  SurfacePlacement PlaceOnChord(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id, double);
   bool OnEntity(const SurfaceFace&, const BoundaryPoint&) override;
   void Accept(SurfacePlacement&&) override;
   unsigned Dimension(Id) const override;
@@ -154,6 +167,8 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   bool HasCAD() const override;
   int CADFaceForFacet(Id facet) const override;
   std::vector<int> CADPatchFaces(Id facet) const override;
+  double CADWallDistance(Id facet, Point query, size_t* projections) const;
+  double CADRimDistance(int face, Point query, double limit) const;
   double CADFaceNormalSign(int cad_face) const override;
   bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
                         Point* out_normal, bool& out_in_trim) const override;
@@ -180,6 +195,10 @@ class StateSurfaceGeometry final : public SurfaceGeometry {
   class PatchScope;
   std::unique_ptr<Impl> impl_;
 };
+
+/*! Gather the endpoint stars of obstructed chords without collecting the entire coarse wall. */
+bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
+                    ShiftStats& stats, bool report);
 
 /*! Gather the stars of bad wall diagonals on a common worker. All ranks return the same decision. */
 bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,

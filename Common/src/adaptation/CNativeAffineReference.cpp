@@ -2225,6 +2225,11 @@ size_t MappedFacetReference::MobilityPolicyStorageBytes() const {
 bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
                                                AtlasBudget& budget, std::string& reason,
                                                const MobilityEdgeDecisions* decided) const {
+  return BuildMobilityPolicy(angle, roles, result, budget, reason, decided, {});
+}
+bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
+                                               AtlasBudget& budget, std::string& reason,
+                                               const MobilityEdgeDecisions* decided, const FeatureTest& crease) const {
   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
   try {
     AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
@@ -2247,6 +2252,10 @@ bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int,
       else {
         op.Work();
         protect = ProtectedEdge(*this, edges[e], incident, cosine, [&] { op.Work(); });
+      }
+      if (!protect && crease && crease(edges[e], incident)) {
+        policy.version = 2;
+        protect = true;
       }
       if(protect) {
         policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
@@ -2307,7 +2316,7 @@ bool MappedFacetReference::ChargeMobilityPolicy(size_t work, AtlasBudget& budget
 }
 unsigned MappedFacetReference::MobilityDimension(const SurfaceBinding& binding,const MobilityPolicy& policy)const {
   CheckBinding(binding);if(!policy.identity)return binding.dimension;
-  if(policy.version!=1)throw std::invalid_argument("Unsupported geometry mobility policy.");
+  if((policy.version!=1 && policy.version!=2))throw std::invalid_argument("Unsupported geometry mobility policy.");
   if(binding.dimension==2)return 2;
   if(binding.dimension==1) {
     if (!policy.features.count(edges.at(binding.feature))) return 2;

@@ -1974,6 +1974,58 @@ TEST_CASE("P1.1: ProjectLocal L1 cache respects max_dist and UV seed in both que
   CHECK(diff_uv.distance <= eps + 1e-5);
 }
 
+TEST_CASE("A mixed B-Rep junction retains both sharp intervals and its regular arc",
+          "[NativeCADBackend3D][CADMixedSeam]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD_TEST_MIXED");
+  if (!step || !*step) {
+    WARN("Set SU2_NATIVE_CAD_TEST_MIXED to the CRM-HL wing-body STEP.");
+    return;
+  }
+  const auto model = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(model);
+  std::vector<int> shared;
+  for (int e : model->FaceIncidentEdges(6)) {
+    const auto faces = model->EdgeFaces(e);
+    if (faces.first == 17 || faces.second == 17) shared.push_back(e);
+  }
+  REQUIRE(shared.size() == 1);
+  const int e = shared.front();
+  REQUIRE(model->FacesAdjacent(6,17));
+  REQUIRE_FALSE(model->FacesSmoothAdjacent(6,17));
+  REQUIRE_FALSE(model->FacesSmoothAdjacent(17,6));
+  REQUIRE_FALSE(model->EdgeIsSmoothSeam(e));
+  // The other side of the crease changes from face 17 to 16 across a regular trim.
+  for (int other : {16, 17}) {
+    const auto chains = model->CurveChains(6, other, false, {}, {}, 0.);
+    const auto joint = std::find_if(chains.begin(), chains.end(), [e](const auto& chain) {
+      return chain.size() == 2 && chain[0].edge_id == 69 && chain[1].edge_id == e;
+    });
+    REQUIRE(joint != chains.end());
+    const auto& left = joint->front();
+    const auto& right = joint->back();
+    const auto l = model->EdgeVertices(left.edge_id);
+    const auto r = model->EdgeVertices(right.edge_id);
+    REQUIRE((left.dir > 0 ? l.second : l.first) == (right.dir > 0 ? r.first : r.second));
+  }
+  REQUIRE(model->FacesSmoothAdjacent(16, 17));
+  REQUIRE(model->EdgeIsSmoothSeam(71));
+  const auto [lo, hi] = model->EdgeParamBounds(e);
+  for (double fraction : {.025, .08, .125, .22, .25, .50, .75, .93, .97, .99}) {
+    CAPTURE(fraction);
+    Point p{}, tangent{}, projected{};
+    REQUIRE(model->EvaluateEdge(e, lo + fraction * (hi-lo), p, tangent));
+    double t = 0., distance = 0.;
+    REQUIRE(model->ProjectToAnyEdgeParam(p, .005, projected, t, distance, false) == e);
+    const bool sharp = (fraction >= .08 && fraction <= .22) || fraction >= .97;
+    REQUIRE((model->ProjectToAnyEdgeParam(p, .005, projected, t, distance, true) == e) == sharp);
+    for (int from : {6,17}) {
+      const auto near = model->SmoothAdjacentFaces(from, p);
+      CHECK(std::is_sorted(near.begin(), near.end()));
+      CHECK(std::binary_search(near.begin(), near.end(), from == 6 ? 17 : 6) == !sharp);
+    }
+  }
+}
+
 TEST_CASE("The radius selects the same two STEP faces in either cache order", "[NativeCADBackend3D][P1][CADRadius]") {
   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
   if (!step || !*step) {
@@ -2454,6 +2506,20 @@ TEST_CASE("Continuous CAD coverage distinguishes the independently bounded M6 wa
     REQUIRE((input >> std::ws).eof());
     if (std::getenv("SU2_NATIVE_CAD_TEST_REVERSE")) std::reverse(wall.begin(), wall.end());
     const auto result = model->CertifyHausdorff(wall, {}, 1.e-4);
+    const auto samples = model->SampleWall(wall, {}, 1.e-4, {}, wall.size());
+    REQUIRE(samples.forward.size() == wall.size());
+    CHECK(*std::max_element(samples.forward.begin(), samples.forward.end()) == result.mesh_to_cad_max);
+    CHECK_FALSE(samples.truncated);
+    CHECK(samples.inverse.empty() == complete);
+    for (const auto& gap : samples.inverse) {
+      const auto& t = wall.at(gap.triangle);
+      CHECK(gap.tolerance == 1.e-4);
+      CHECK(std::sqrt(SU2NativeCAD::PointToTriangleDistSq(gap.point, t[0], t[1], t[2])) > gap.tolerance);
+    }
+    const auto local = model->SampleWall({wall.front()}, {}, 1.e-4, {});
+    REQUIRE(local.forward.size() == 1);
+    CHECK(local.forward.front() == samples.forward.front());
+    CHECK(local.inverse.empty());
     INFO("open mesh " << result.unproven_mesh_triangles << " open CAD " << result.unproven_cad_cells);
     CHECK(result.covered_cad_faces == 8);
     CHECK(result.failed_projections == 0);

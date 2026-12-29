@@ -32,7 +32,7 @@ Id Sheet(const MappedFacetReference& geometry,const MobilityPolicy& policy,Id fa
 NativeMappedGeometryBackend3D::NativeMappedGeometryBackend3D(
     std::shared_ptr<const MappedFacetReference> model,const MobilityPolicy& physical_policy)
     :authority(std::move(model)),policy(physical_policy) {
-  if(!authority||policy.version!=1)throw std::invalid_argument("Invalid native geometry backend authority/policy.");
+  if(!authority||(policy.version!=1 && policy.version!=2))throw std::invalid_argument("Invalid native geometry backend authority/policy.");
 }
 GeometryBackendIdentity NativeMappedGeometryBackend3D::Identity()const {
   return {GeometryBackendKind::NativeMapped,authority->Version(),1,authority.get()};

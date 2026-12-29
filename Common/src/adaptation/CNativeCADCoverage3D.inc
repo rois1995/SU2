@@ -100,6 +100,11 @@ struct Box {
     P d = hi - lo;
     return int(std::max_element(d.begin(), d.end()) - d.begin());
   }
+  bool overlaps(const Box& b) const {
+    for (int j = 0; j < 3; ++j)
+      if (hi[j] < b.lo[j] || b.hi[j] < lo[j]) return false;
+    return true;
+  }
 };
 
 struct Hit {
@@ -170,6 +175,18 @@ struct BVH {
     double cost = double(r) * r;
     search(x, r, nodes.size() - 1, hit, cost);
     return hit;
+  }
+  bool overlaps(const Box& b, size_t index, size_t& work) const {
+    Check(++work <= MaxVisits / 8);
+    const auto& node = nodes[index];
+    if (!node.box.overlaps(b)) return false;
+    if (!node.end) return overlaps(b, node.left, work) || overlaps(b, node.right, work);
+    for (size_t i = node.begin; i < node.end; ++i) {
+      Box panel;
+      for (auto v : t[i].t) panel.add(v);
+      if (panel.overlaps(b)) return true;
+    }
+    return false;
   }
 };
 
@@ -514,9 +531,51 @@ struct Grid {
   }
 };
 
+// Only construction requests probes. Keep one interior point per nearest wall panel.
+struct WallGaps {
+  struct Sample {
+    P p;
+    double tolerance, ratio;
+  };
+  size_t capacity;
+  double tolerance = 0;
+  std::map<Tri,Sample> peaks;
+
+  void observe(const BVH& wall, const Net& n, const Trim* trim, I radius, I extra) {
+    Net left,right;
+    n.halve(true,left,right);
+    for (const Net* side : {&left,&right}) {
+      Net bottom,top;
+      side->halve(false,bottom,top);
+      for (int i : {0,5}) {
+        if (side == &right && i==0) continue;
+        for (int j=0;j<3;++j) {
+          const auto& part = j==2 ? top : bottom;
+          const auto& box = part.box;
+          if (trim) {
+            const I u=i ? box.u1 : box.u0, v=j ? box.v1 : box.v0;
+            if (trim->classify({u,u,v,v}) != 1) continue;
+          }
+          const auto p=part.c[i][j ? 5 : 0];
+          Hit hit;
+          double best=double(Q)*Q;
+          wall.search(p,Q,wall.nodes.size()-1,hit,best);
+          Check(hit.t);
+          const double distance=std::sqrt(best);
+          if (distance <= radius + extra + Reserve) continue;
+          auto& worst=peaks[hit.t->t];
+          Check(peaks.size()<=capacity);
+          if (distance>radius*worst.ratio) worst={p,tolerance,distance/radius};
+        }
+      }
+    }
+  }
+};
+
 struct Atlas {
   const Grid& grid;
   Cover inverse;
+  WallGaps* gaps = nullptr;
   Targets inside;
   // Proxies refer to the clip and its face boundary until the forward proof finishes.
   std::deque<Trim> boundaries;
@@ -524,6 +583,8 @@ struct Atlas {
   size_t edge_work = 0;
   size_t tiles = 0, splits = 0;
   I radius = 0, goal = 0, extra = 0;
+  const BVH* pending = nullptr;
+  I reach = 0;
   explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
 
   void Proxy(const Net& n, I error, int kind) {
@@ -540,17 +601,33 @@ struct Atlas {
     inside.insert(inside.end(), pair.begin(), pair.end());
   }
 
-  void Tile(const Net& n, bool full, int depth = 0) {
+  void Tile(const Net& n, bool full, int depth = 0, bool store = true) {
     Check(depth <= 54 && ++splits <= MaxVisits / 8);
+    if (pending) {
+      Box box;
+      for (const auto& row : n.c)
+        for (auto v : row) box.add(v);
+      for (int j = 0; j < 3; ++j) {
+        box.lo[j] -= reach + extra + Reserve;
+        box.hi[j] += reach + extra + Reserve;
+      }
+      if (!pending->overlaps(box, pending->nodes.size() - 1, splits)) return;
+    }
     const int kind = full ? 1 : boundaries.back().classify(n.box);
     if (kind < 0) return;
     bool along;
     const I error = n.error(false, along) + extra;
-    if (error <= radius / 5) {
+    if (pending) {
+      // The inverse proof already succeeded. Reduce polynomial uncertainty alone,
+      // retaining the full bound and the original trim on every new target.
+      if (error <= extra + Reserve) {
+        Proxy(n, error, kind);
+        return;
+      }
+    } else if (error <= radius / 5) {
       const auto pair = n.pair(error);
       if (inverse.prove(pair[0], radius) && inverse.prove(pair[1], radius)) {
-        // Retain the same certified leaf for the return direction, including its trim.
-        Proxy(n, error, kind);
+        if (store && !gaps) Proxy(n, error, kind);
         ++tiles;
         return;
       }
@@ -562,12 +639,53 @@ struct Atlas {
         stop = stop && l1(bounds.hi - bounds.lo) <= goal / 25;
         n.error(true, along);
       }
+      if (gaps && (stop || depth >= 48)) {
+        gaps->observe(inverse.dst, n, kind ? nullptr : &boundaries.back(), radius, extra);
+        return;
+      }
       Check(!stop && depth < 48);
+      // A trim can force deep subdivision on an affine chart. Keep its clipped parent, charged at its own error.
+      if (store && !gaps && !kind && error <= Reserve && boundaries.back().holes.empty()) {
+        Proxy(n, error, kind);
+        store = false;
+      }
     }
     Net a, b;
     n.halve(along, a, b);
-    Tile(a, kind == 1, depth + 1);
-    Tile(b, kind == 1, depth + 1);
+    Tile(a, kind == 1, depth + 1, store);
+    Tile(b, kind == 1, depth + 1, store);
+  }
+
+  template <class Wall, class Radius, class Load>
+  void Forward(size_t count, Wall wall, Radius tolerance, Load load) {
+    std::vector<size_t> open;
+    size_t work = 0;
+    {
+      const BVH proxy(std::move(inside));
+      Cover forward{proxy};
+      for (size_t i = 0; i < count; ++i)
+        if (!forward.prove(wall(i), tolerance(i))) open.push_back(i);
+      work = forward.visits;
+    }
+    if (open.empty()) return;
+
+    // A target adequate for CAD-to-wall may spend the entire margin on the way back.
+    // Release that tree and regenerate only the neighborhoods of unresolved sources.
+    clipped.clear();
+    boundaries.clear();
+    Targets region;
+    region.reserve(open.size());
+    for (auto i : open) {
+      region.push_back(wall(i));
+      reach = std::max(reach, tolerance(i));
+    }
+    const BVH selected(std::move(region));
+    pending = &selected;
+    load();
+    pending = nullptr;
+    const BVH proxy(std::move(inside));
+    Cover forward{proxy, work};
+    for (auto i : open) Check(forward.prove(wall(i), tolerance(i)));
   }
 };
 
@@ -577,7 +695,7 @@ struct Atlas {
 // leaves the original inconclusive verdict intact.
 size_t Prove(const std::vector<FaceRecord>& faces, const std::vector<uint8_t>& active,
              const std::vector<std::array<Point, 3>>& triangles, const std::vector<double>& tolerances, double global,
-             const std::map<int, double>* face_tolerances) {
+             const std::map<int, double>* face_tolerances, CADWallSamples* samples = nullptr, size_t capacity = 0) {
   Check(!triangles.empty() && triangles.size() <= MaxTargets && std::isfinite(global) && global > 0);
   Check(tolerances.empty() || tolerances.size() == triangles.size());
   double extent = global;
@@ -607,24 +725,40 @@ size_t Prove(const std::vector<FaceRecord>& faces, const std::vector<uint8_t>& a
     if (active[i]) goal = std::min(goal, face_tol(int(i)));
   const BVH tree(std::move(mesh));
   Atlas atlas(grid, tree, goal);
-  for (size_t i = 0; i < faces.size(); ++i) {
-    if (!active[i]) continue;
-    const auto& face = faces[i];
-    atlas.radius = face_tol(int(i));
-    atlas.boundaries.emplace_back();
-    atlas.extra = 0;
-    const auto before = atlas.inside.size();
-    if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
-      Spline(atlas, face, bs);
-    else if (auto plane = Handle(Geom_Plane)::DownCast(face.surface))
-      Plane(atlas, face, plane);
-    else
-      throw Incomplete{};
-    Check(atlas.inside.size() > before);
+  WallGaps gaps{capacity, 0., {}};
+  if (samples) atlas.gaps = &gaps;
+  auto load = [&] {
+    for (size_t i = 0; i < faces.size(); ++i) {
+      if (!active[i]) continue;
+      const auto& face = faces[i];
+      atlas.radius = face_tol(int(i));
+      if (samples) gaps.tolerance = face_tolerances && face_tolerances->count(int(i))
+                                        ? face_tolerances->at(int(i)) : global;
+      atlas.boundaries.emplace_back();
+      atlas.extra = 0;
+      const auto before = atlas.inside.size();
+      if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
+        Spline(atlas, face, bs);
+      else if (auto plane = Handle(Geom_Plane)::DownCast(face.surface))
+        Plane(atlas, face, plane);
+      else
+        throw Incomplete{};
+      if (!samples && !atlas.pending) Check(atlas.inside.size() > before);
+    }
+  };
+  load();
+  if (samples) {
+    for (size_t i = 0; i < triangles.size() && !gaps.peaks.empty(); ++i) {
+      auto hit = gaps.peaks.find(wall(i).t);
+      if (hit == gaps.peaks.end()) continue;
+      const auto& p = hit->second.p;
+      samples->inverse.push_back({i, {p[0]/grid.scale,p[1]/grid.scale,p[2]/grid.scale},hit->second.tolerance});
+      gaps.peaks.erase(hit);
+    }
+    Check(gaps.peaks.empty());
+    return 0;
   }
-  const BVH proxy(std::move(atlas.inside));
-  Cover forward{proxy};
-  for (size_t i = 0; i < triangles.size(); ++i) Check(forward.prove(wall(i), tri_tol(i)));
+  atlas.Forward(triangles.size(), wall, tri_tol, load);
   return atlas.tiles;
 }
 }  // namespace coverage

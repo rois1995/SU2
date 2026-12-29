@@ -237,7 +237,7 @@ bool CanonicalSurfaceTrace(const MappedFacetReference& geometry,const MobilityPo
   Work work;
   try {
     Ops op(budget,[&]{return Add(Bytes(work),Bytes(result));});
-    if(!policy.identity||policy.version!=1||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
+    if(!policy.identity||(policy.version!=1 && policy.version!=2)||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
     SurfaceBinding a=first,b=last;Support(geometry,policy,sheet,a,work.first_support,op);Support(geometry,policy,sheet,b,work.last_support,op);
     work.body=geometry.Body(work.first_support.front());
     for(const auto* support:{&work.first_support,&work.last_support})for(Id facet:*support)if(!Allowed(geometry,policy,sheet,work.body,facet))throw std::invalid_argument("Canonical trace associations belong to different bodies/sheets.");

@@ -127,6 +127,12 @@ class BoundaryParameterState {
   using Coordinate=std::array<double,3>;
   using Entries=std::map<Id,Entry>;
   using Support=std::tuple<unsigned,Id,double,double>;
+  static Support BindingKey(const BoundaryPoint& point) {
+    const auto& b = point.binding;
+    // The atlas, B-Rep and plane charts each number their own features of dimensions 0 through 2.
+    const unsigned origin = SU2NativeGeometry::IsCADBinding(b) ? 1u : SU2NativeGeometry::IsAffinePlaneBinding(b) ? 2u : 0u;
+    return {3 * origin + b.dimension, b.feature, b.dimension ? b.u : 0., b.dimension == 2 ? b.v : 0.};
+  }
   using FacetFaceIndex=std::set<std::pair<Id,Face>>;
   using FacetFaceRange=std::pair<FacetFaceIndex::const_iterator,FacetFaceIndex::const_iterator>;
   struct Publication {
@@ -221,6 +227,8 @@ class BoundaryParameterState {
   void CheckNewSeamCoordinates(Node staged, const Publication&) const;
   void CheckFrozenSeam(const BoundaryPoints& points, const std::vector<SurfaceFace>& faces,
                        const BoundaryPoints* split_overlay = nullptr) const;
+  void BindCADTraceEnds(Edge edge, SU2NativeGeometry::EdgeTrace& trace, const BoundaryPoints& points,
+                        SU2NativeGeometry::AtlasBudget& budget) const;
   void CheckSeamSplit(Edge edge, const std::array<SurfaceFace, 2>& parents,
                       const std::array<SurfaceFace, 4>& children, const BoundaryPoints& points,
                       Id inserted) const;

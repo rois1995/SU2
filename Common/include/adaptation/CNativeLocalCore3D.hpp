@@ -65,6 +65,7 @@ constexpr size_t CapEvaluations = 160;
 constexpr size_t PatchSeedCells = 64;
 constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
 constexpr size_t PatchAttemptsPerPass = 80;
+constexpr size_t CADChordRequests = PatchAttemptsPerPass * 16;
 constexpr size_t PatchClosureAttempts = 400;  // QC1 2.3a: the closure pass only
 // QC1 2.5 (surface rungs): steps of a surface-vertex move toward the centroid of its surface neighbours, and the fan
 // triangulations tried for one surface edge flip.
@@ -82,6 +83,7 @@ constexpr size_t PatchTraceBytes = size_t(64) << 10;
 Face OrientedFace(Vertices vertices, unsigned face);
 class SurfaceGeometry;
 class StateSurfaceGeometry;
+struct CADWallTargets;
 class RemoteSurface;
 class LocalContactIndex;
 struct ContactContext;
@@ -503,6 +505,10 @@ class Mesh {
   std::array<FacetBinding, 4> Bindings(Slot cell) const;
   std::vector<EdgeUse> Edges() const;
   bool ClosedRing(Edge edge, Slot seed) const;
+  void RepairCADWall(const CADWallTargets& targets, StateSurfaceGeometry& geometry, IdSequence& point_ids,
+                     size_t cell_limit, PassStats& stats, RemoteSurface* remote);
+  void CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                    RemoteSurface* remote, std::vector<SU2Native3D::Edge>& border);
   void MarkWallNear();
   void MarkBorderSurface(const BorderMeeting& meeting);
   /*! QC1 2.5: why a surface flip may not create the edge c-d: FlipNewEdge::Border when both ends are rank-border
@@ -523,7 +529,8 @@ class Mesh {
   Refusal Split(Edge edge, Slot seed, IdSequence& point_ids, uint32_t stamp, size_t cell_limit, PassStats& stats);
   SurfaceRefusal SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
                               uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
-                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0);
+                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0,
+                              ContactContext* contact = nullptr, double fraction = 0.5);
   SurfaceCollapseRefusal CollapseSurface(
       Edge edge, Slot seed, SurfaceGeometry& geometry, uint32_t stamp, SurfaceCounters& counters, bool report,
       const std::function<void(const SU2Native3D::SurfaceFace&)>& sink = {}, ContactContext* contact = nullptr);
@@ -651,7 +658,7 @@ class Mesh {
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
   size_t CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
-                      RemoteSurface* remote);
+                      RemoteSurface* remote, const CADWallTargets* targets = nullptr);
   // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true
   // when a fresh cell meets another fresh cell or a kept local cell (`index`, when the step built one) or a remote
   // physical-face owner (`remote`, when gathered). The pass-end verifier stays the contact gate.
@@ -660,6 +667,8 @@ class Mesh {
   bool FreshCellsTouch(const std::vector<Vertices>& fresh, const std::vector<Slot>& replaced, LocalContactIndex* index,
                        RemoteSurface* remote, SurfaceCounters& counters, bool report,
                        size_t* exchange_contacts = nullptr) const;
+  Plan CADSplitPlan(const Ring& ring, const std::vector<ReplacedFace>& replaced, SurfaceGeometry& geometry,
+                    size_t cell_limit) const;
   Plan CollapsePlan(Slot remove, Slot keep) const;
   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
   static double SmallestAltitude(Point a, Point b, Point c);

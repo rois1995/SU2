@@ -42,7 +42,95 @@ struct CADGroup {
   Id parent;
   int lower, upper;
 };
+
+bool ShiftCADGroups(World& world, Owned& owned, MemoryBudget& budget, size_t base, std::vector<CADStarLink> links,
+                    ShiftStats& stats, bool report) {
+  using namespace transfer_memory;
+  BorderMeeting chosen;
+  {
+    const auto all = ShareCADSelection(world, budget, base, links);
+    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
+                   "CAD star labels exceed storage admission.");
+    LocalStep(world, [&] {
+      std::map<Id, CADGroup> groups;
+      auto root = [&](Id id) {
+        while (id != groups.at(id).parent) {
+          auto& parent = groups.at(id).parent;
+          parent = groups.at(parent).parent;
+          id = parent;
+        }
+        return id;
+      };
+      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
+      for (const auto& e : all) {
+        const Id a = root(e.anchor), b = root(e.point);
+        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
+      }
+      for (const auto& e : all) {
+        auto& component = groups.at(root(e.point));
+        component.lower = std::min(component.lower, e.lower);
+        component.upper = std::max(component.upper, e.upper);
+      }
+      chosen.points.reserve(groups.size());
+      for (const auto& point : groups) {
+        const auto& component = groups.at(root(point.first));
+        if (component.upper > component.lower)
+          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
+      }
+    });
+  }
+  if (chosen.points.empty()) return false;
+  std::vector<CADStarLink>().swap(links);
+  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
+  return true;
+}
 }  // namespace
+
+bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
+                    ShiftStats& stats, bool report) {
+  if (world.size == 1) return false;
+  using namespace transfer_memory;
+  const FocusAllocationGuard guard;
+  const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), Bytes(border));
+  constexpr size_t limit = 4 * SU2Native3D::MaximumCavityCells * PatchAttemptsPerPass;
+  std::vector<CADStarLink> links;
+  {
+    budget.Require(world, Add(base, Mul(border.size(), sizeof(CADStarLink))), "CAD chord requests exceed admission.");
+    std::vector<CADStarLink> local;
+    LocalStep(world, [&] {
+      local.reserve(border.size());
+      for (const auto& e : border) local.push_back({e[0], e[1], world.rank, world.rank});
+    });
+    const auto requests = ShareCADSelection(world, budget, base, local);
+    if (requests.empty()) return false;
+    budget.Require(world, Add(base, Bytes(local), Bytes(requests), Mul(requests.size(), 128),
+                              Mul(limit, sizeof(CADStarLink))), "CAD chord endpoints exceed admission.");
+    bool full = false;
+    LocalStep(world, [&] {
+      links.reserve(limit);
+      std::set<Id> points;
+      for (const auto& e : requests) {
+        points.insert(e.anchor);
+        points.insert(e.point);
+      }
+      // A cell touching several requested endpoints must have a single destination.
+      for (const auto& entry : owned) {
+        Id anchor = UINT64_MAX;
+        for (const auto& v : entry.second.cell.v) {
+          if (!points.count(v.id)) continue;
+          if (links.size() == limit) {
+            full = true;
+            return;
+          }
+          if (anchor == UINT64_MAX) anchor = v.id;
+          links.push_back({anchor, v.id, world.rank, world.rank});
+        }
+      }
+    });
+    if (world.sum(int(full))) return false;
+  }
+  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
+}
 
 bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
                      bool report) {
@@ -183,41 +271,5 @@ bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGe
     // Retain the ordinary shifts when a rank could publish only part of its incidence.
     if (world.sum(int(full))) return false;
   }
-  BorderMeeting chosen;
-  {
-    const auto all = ShareCADSelection(world, budget, base, links);
-    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
-                   "CAD star labels exceed storage admission.");
-    LocalStep(world, [&] {
-      std::map<Id, CADGroup> groups;
-      auto root = [&](Id id) {
-        while (id != groups.at(id).parent) {
-          auto& parent = groups.at(id).parent;
-          parent = groups.at(parent).parent;
-          id = parent;
-        }
-        return id;
-      };
-      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
-      for (const auto& e : all) {
-        const Id a = root(e.anchor), b = root(e.point);
-        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
-      }
-      for (const auto& e : all) {
-        auto& component = groups.at(root(e.point));
-        component.lower = std::min(component.lower, e.lower);
-        component.upper = std::max(component.upper, e.upper);
-      }
-      chosen.points.reserve(groups.size());
-      for (const auto& point : groups) {
-        const auto& component = groups.at(root(point.first));
-        if (component.upper > component.lower)
-          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
-      }
-    });
-  }
-  if (chosen.points.empty()) return false;
-  std::vector<CADStarLink>().swap(links);
-  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
-  return true;
+  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
 }

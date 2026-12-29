@@ -562,7 +562,8 @@ void Mesh::WriteSurfaceNear(Edge edge, Slot slot, const SurfaceGeometry& geometr
 
 SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
                                   uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
-                                  bool report, std::string* near_row, double metric_floor) {
+                                  bool report, std::string* near_row, double metric_floor,
+                                  ContactContext* contact, double fraction) {
   const auto refuse = [&](SurfaceRefusal code) {
     if (report) ++(stats.*RefusalCount(code));
     return code;
@@ -618,7 +619,10 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   // P0.1: Decision inputs must never depend on diagnostic logging flags.
   const double tol_local = std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet));
   const double place_start = ReportClock(report);
-  auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
+  auto* state = dynamic_cast<StateSurfaceGeometry*>(&geometry);
+  if (!state && fraction != 0.5) return refuse(SurfaceRefusal::Ineligible);
+  auto placement = fraction == 0.5 ? geometry.Place(ends, old_faces, point_ids.Peek())
+                                   : state->PlaceOnChord(ends, old_faces, point_ids.Peek(), fraction);
   if (report) {
     stats.seconds_place += ReportClock(report) - place_start;
     switch (placement.walk) {
@@ -802,7 +806,14 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
     }
   }
 
-  PointRow middle{point.node, Mean(a.tensor, b.tensor)};
+  auto metric = Mean(a.tensor, b.tensor);
+  if (fraction != 0.5) {
+    const auto mix = [fraction](double x, double y) { return (1. - fraction) * x + fraction * y; };
+    const auto& l = a.tensor;
+    const auto& r = b.tensor;
+    metric = {mix(l.xx,r.xx), mix(l.xy,r.xy), mix(l.xz,r.xz), mix(l.yy,r.yy), mix(l.yz,r.yz), mix(l.zz,r.zz)};
+  }
+  PointRow middle{point.node, metric};
   middle.surface = true;
   if (metric_floor > 0) {
     // Rule 2 bounds physical altitude. Bound every proposed edge with the hand-over census metric.
@@ -1018,6 +1029,13 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
         }
       }
     }
+    if (contact && is_cad && (prep_valid_fail || exact_pos_fail)) {
+      auto alternate = CADSplitPlan(ring, replaced, geometry, cell_limit);
+      if (alternate.Accepted()) {
+        plan = std::move(alternate);
+        prep_valid_fail = exact_pos_fail = false;
+      }
+    }
     if (prep_valid_fail || exact_pos_fail) {
       if (rdiag.enabled) {
         if (prep_valid_fail) ++rdiag.valid_prepare;
@@ -1046,6 +1064,14 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
       restore();
       return refuse(SurfaceRefusal::Topology);
     }
+    if (contact) {
+      std::vector<Vertices> children;
+      for (const auto& child : plan.fresh) children.push_back(child.vertices);
+      if (FreshCellsTouch(children, plan.old, &contact->index, contact->remote, stats, report)) {
+        restore();
+        return refuse(SurfaceRefusal::Near);
+      }
+    }
     const auto entity_start = ReportClock(report);
     for (auto face : old_faces)
       for (const auto& end : ends) {
@@ -1068,7 +1094,8 @@ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometr
   RememberWorkPoints(plan);
   if (!append) free_points_.pop_back();
   point_ids.Take();
-  Commit(plan, stamp);
+  const auto made = Commit(plan, stamp);
+  if (contact) contact->index.Committed(made, stats, report);
   geometry.Accept(std::move(placement));
   frozen_.push_back({slot, middle.node, middle.tensor});
   if (report && near_row) WriteSurfaceNear(edge, slot, geometry, old_faces, feature, *near_row);
@@ -1332,6 +1359,73 @@ Mesh::DistanceChoice Mesh::ChooseDistanceEdge(PhysicalFace face, const SurfaceGe
   const auto path = FollowDistancePath(edge, face, geometry, refused, border, errors, 2 * limit, face_count, false, stats);
   if (path.locked) return {edge, false, SurfaceRemaining::NeighborLocked, path.steps};
   return {path.edge, false, std::nullopt, path.steps};
+}
+
+#include "CNativeLocalCore3DCADWitness.inc"
+
+// Refine coarse chords before metric splits can strand them between short children.
+void Mesh::CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                        RemoteSurface* remote, std::vector<SurfaceEdge>& border) {
+  const auto begin = ReportClock(stats.report);
+  std::map<SurfaceEdge, Candidate> marks;
+  for (const auto parent : PhysicalFaces()) {
+    const auto face = SurfaceFaceAt(parent);
+    if (geometry.CADFaceForFacet(face.facet) < 0) continue;
+    const auto samples = geometry.Samples(face);
+    const double limit = geometry.Tolerance(face.facet);
+    const auto v = OrientedFace(cells_[parent.cell].vertices, parent.face);
+    for (unsigned k = 0; k < 3; ++k) {
+      const auto edge = ById({v[k], v[(k + 1) % 3]});
+      const auto ids = Ids(points_, edge);
+      const auto& a = points_[edge[0]].node;
+      const auto& b = points_[edge[1]].node;
+      double distance;
+      if (geometry.Feature(ids)) {
+        // A seam can have a valid B-Rep curve interval even when the surface foot lies outside the trim.
+        distance = geometry.Chord({a, b}).value_or(0.);
+      } else {
+        if (!(samples.distances[k + 1] > limit)) continue;
+        const Point mid{(a.p.x + b.p.x) * .5, (a.p.y + b.p.y) * .5, (a.p.z + b.p.z) * .5};
+        distance = geometry.CADWallDistance(face.facet, mid, nullptr);
+      }
+      if (!(distance > limit && std::isfinite(distance)) ||
+          Distance(a.p, b.p) < 2 * geometry.Limit() || DistanceMetricTooShort(edge, stats)) continue;
+      const Candidate candidate{{edge, parent.cell}, ids, -distance / limit};
+      const auto [it, added] = marks.emplace(ids, candidate);
+      if (!added && candidate < it->second) it->second = candidate;
+    }
+  }
+  std::vector<Candidate> queue;
+  queue.reserve(marks.size());
+  for (const auto& entry : marks) queue.push_back(entry.second);
+  std::sort(queue.begin(), queue.end());
+  if (!queue.empty()) {
+    LocalContactIndex index(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
+    ContactContext contact{index, remote};
+    for (const auto& candidate : queue) {
+      auto [edge, seed] = candidate.use;
+      const auto incident = [&](Slot sc) {
+        const auto& row = cells_[sc];
+        return row.live && Has(row.vertices, edge[0]) && Has(row.vertices, edge[1]);
+      };
+      if (!incident(seed)) {
+        const auto star = Star(edge[0]);
+        const auto found = std::find_if(star.begin(), star.end(), incident);
+        if (found == star.end()) continue;
+        seed = *found;
+      }
+      const auto result = SplitSurface(edge, seed, geometry, point_ids, ++sweep_, cell_limit, stats.surface, false,
+                                       stats.report, nullptr, HandoverMetricEdge, &contact);
+      if (result == SurfaceRefusal::None) stats.Increment(stats.surface.splits_distance);
+      if (result == SurfaceRefusal::Border && border.size() < CADChordRequests) border.push_back(candidate.ids);
+    }
+  }
+  if (stats.report) {
+    std::ostringstream line;
+    line << "NATIVE3D_CAD_CHORDS rank=" << SU2_MPI::GetRank() << " border=" << border.size()
+         << " requested=" << queue.size() << " seconds=" << ReportClock(true) - begin;
+    std::cout << line.str() << std::endl;
+  }
 }
 
 void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,

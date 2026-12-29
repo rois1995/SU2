@@ -36,7 +36,6 @@ using State=BoundaryParameterState;
 State::Coordinate PointKey(Point p){auto f=[](double v){return std::abs(v)<1e-300?0.0:v;};return {f(p.x),f(p.y),f(p.z)};}
 Face FaceKey(Face f){std::sort(f.begin(),f.end());return f;}
 Face FaceOrder(Face f){const auto first=std::min_element(f.begin(),f.end());std::rotate(f.begin(),first,f.end());return f;}
-State::Support BindingKey(const BoundaryPoint& p){const auto& b=p.binding;return {b.dimension,b.feature,b.u,b.v};}
 bool EqualDouble(double a,double b){uint64_t x,y;std::memcpy(&x,&a,8);std::memcpy(&y,&b,8);return x==y;}
 bool Equal(const BoundaryPoint& a,const BoundaryPoint& b) {
   return a.node.id==b.node.id && EqualDouble(a.node.p.x,b.node.p.x)&&EqualDouble(a.node.p.y,b.node.p.y)&&EqualDouble(a.node.p.z,b.node.p.z)&&
@@ -219,7 +218,7 @@ void DecodeBoundaryAtlas(const std::vector<char>& bytes,BoundaryCoverage& covera
   if(need==SIZE_MAX||need>ceiling)throw std::length_error("Atlas decoding exceeds storage admission.");
   SU2NativeBoundary2D::RecordStream in(bytes);uint64_t schema,nr,nf,nc,nb,ns,nt,np;MobilityPolicy p;BoundaryCoverage c;
   in(schema,p.version,p.identity,p.angle,nr,nf,nc,nb,ns,nt,np);
-  if(schema!=1||p.version!=1||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
+  if(schema!=1||(p.version!=1&&p.version!=2)||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
       transfer_memory::Add(nr,nf,nc,nb,ns,nt,np)>bytes.size()/8)
     throw std::invalid_argument("Invalid atlas schema/policy/counts.");
   auto budget=BoundaryAtlasBudget(bytes.size(),ceiling,need);
@@ -317,7 +316,7 @@ PolicyMemo& MobilityPolicyMemo() {
 
 void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
                           const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
-  if (!kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
+  if (policy.version != 1 || !kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
   try {
     PolicyMemoEntry entry{geometry.get(),
                           policy.angle,
@@ -374,7 +373,7 @@ FindPolicySource(PolicyMemo& memo, const MappedFacetReference& geometry, const M
 std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const MappedFacetReference>& geometry,
                                                      const MobilityPolicy& policy, const AtlasBudget& budget,
                                                      const MappedFacetReference* source = nullptr) {
-  if (!kPolicyEnvironmentComplete) return std::nullopt;
+  if (policy.version != 1 || !kPolicyEnvironmentComplete) return std::nullopt;
   auto& memo = MobilityPolicyMemo();
   std::lock_guard<std::mutex> lock(memo.mutex);
   memo.PruneExpired();
@@ -969,10 +968,56 @@ bool CADFeatureEndpointValid(const std::shared_ptr<const SU2NativeGeometry::Mapp
 }
 }  // namespace
 
+namespace {
+/* Use the original reference endpoints even after the active boundary has changed or been renumbered. */
+MappedFacetReference::FeatureTest CADCreaseTest(const BoundaryParameterState& state) {
+  const auto* cad = state.CADAttachment().get();
+  if (!cad || !cad->model) throw std::invalid_argument("CAD mobility requires a loaded model.");
+  return [cad, &state](const Edge& edge, const std::vector<Id>& faces) {
+    if (faces.size() != 2) return false;
+    const auto& owners = cad->facet_to_cad_face;
+    const auto left = owners.find(faces[0]), right = owners.find(faces[1]);
+    if (left == owners.end() || right == owners.end() || left->second < 0 || right->second < 0 ||
+        left->second == right->second || !cad->model->FacesAdjacent(left->second,right->second) ||
+        cad->model->FacesSmoothAdjacent(left->second,right->second)) return false;
+    const auto& geometry = state.Geometry();
+    const auto& a = geometry.Reference().Get(faces[0]);
+    const auto& b = geometry.Reference().Get(faces[1]);
+    if (a.marker != b.marker) return false;
+    auto vertex = [&](Id id) -> BoundaryPoint {
+      for (const auto& node : a.v)
+        if (node.id == id) return {node, geometry.Vertex(id)};
+      throw std::logic_error("Missing endpoint of original edge.");
+    };
+    std::vector<SU2NativeCAD::CADCurveChainSegment> chain;
+    const auto interval = state.ResolveCADCurveInterval(vertex(edge[0]), vertex(edge[1]), faces[0], faces[1],
+                                                       nullptr, nullptr, nullptr, &chain);
+    if (!interval || !interval->is_cad) return false;
+    if (chain.empty()) return !cad->model->EdgeIsSmoothSeam(int(interval->edge));
+    // The interval key names the first segment, which need not intersect this mesh edge.
+    const auto range = std::minmax(interval->first, interval->last);
+    for (size_t j = 0; j < chain.size(); ++j)
+      if (range.first < double(j + 1) && double(j) < range.second && !cad->model->EdgeIsSmoothSeam(chain[j].edge_id))
+        return true;
+    return false;
+  };
+}
+
+}  // namespace
+
 std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachment(
     std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment) const {
   auto next = std::make_shared<BoundaryParameterState>(*this);
   next->cad_attachment = std::move(attachment);
+  if (mobility.version == 2) {
+    MobilityPolicy expected;
+    std::string reason;
+    auto budget = BoundaryAtlasBudget(BoundaryAtlasBytes({},mobility), geometry->MobilityPolicyStorageBytes(), 0);
+    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason, nullptr,
+                                       CADCreaseTest(*next)) ||
+        EncodeBoundaryAtlas({},expected) != EncodeBoundaryAtlas({},mobility))
+      throw std::invalid_argument("Stored surface curves differ from CAD mobility. " + reason);
+  }
   // Disk decoding can check the topology before OCCT is loaded. Finish the geometric checks before publication.
   bool direct = false;
   for (const auto& row : records) {
@@ -1041,7 +1086,17 @@ BoundaryParameterState::BoundaryParameterState(std::shared_ptr<const SU2NativeGe
       MobilityPolicy expected;
       const auto env = CurrentPolicyEnvironment();
       const size_t before = budget.work;
-      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason);
+      MappedFacetReference::FeatureTest crease;
+      if (mobility.version == 2) {
+        if (defer_cad && !cad_attachment) {
+          // Recompute sheets, chains and corners here. WithCADAttachment verifies the additional edges on the B-Rep.
+          crease = [&](const Edge& e, const std::vector<Id>&) { return mobility.features.count(e) != 0; };
+        } else {
+          crease = CADCreaseTest(*this);
+        }
+      }
+      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason,
+                                                       nullptr, crease);
       if (built && !budget.within_time) RecordMobilityPolicy(geometry, expected, env, budget.work - before);
       mismatch = !built || EncodeBoundaryAtlas({}, expected) != EncodeBoundaryAtlas({}, mobility);
     }
@@ -1227,6 +1282,52 @@ bool BoundaryParameterState::ContainsEntityFace(Id facet,const std::array<Bounda
   }
   return true;
 }
+void BoundaryParameterState::BindCADTraceEnds(Edge edge, EdgeTrace& trace, const BoundaryPoints& points,
+                                              AtlasBudget& budget) const {
+  if (trace.pieces.empty()) throw std::invalid_argument("Missing child CAD trace.");
+  for (unsigned end = 0; end < 2; ++end) {
+    auto& piece = end ? trace.pieces.back() : trace.pieces.front();
+    if (end && trace.pieces.size() == 1) break;
+    const auto incident = [&](Id facet) {
+      for (unsigned i = 0; i < 2; ++i) {
+        if (trace.pieces.size() > 1 && end != i) continue;
+        const auto& point = points.at(edge[i]);
+        if (IsCADBinding(point.binding) &&
+            !CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, facet, point))
+          return false;
+      }
+      return true;
+    };
+    if (incident(piece.facet)) continue;
+
+    // The canonical atlas chart can lose incidence when a CAD curve changes one of its two sides.
+    AtlasStorage storage(&budget, transfer_memory::Add(budget.caller_bytes, transfer_memory::Mul(3, TraceBytes(trace))),
+                         budget.maximum_bytes);
+    std::vector<uint64_t> a, b;
+    std::string reason;
+    if (!geometry->ReferencePointKey(piece.facet, piece.first, a, budget, reason) ||
+        !geometry->ReferencePointKey(piece.facet, piece.last, b, budget, reason))
+      throw std::invalid_argument(reason);
+    if (a.at(0) > 1 || b.at(0) > 1) throw std::invalid_argument("CAD trace leaves its original edge.");
+    const auto& key = a[0] == 1 ? a : b;
+    Edge original = key[0] == 1 ? Edge{key.at(1), key.at(2)} : Edge{a.at(1), b.at(1)};
+    std::sort(original.begin(), original.end());
+    const Id inherited = piece.facet;
+    geometry->ForFacets(geometry->EdgePoint(original, .5), [&](Id facet) {
+      if (facet == inherited || !incident(facet)) return;
+      ExactBary first, last;
+      if (!geometry->ReferenceParameters(facet, a, first, budget, reason) ||
+          !geometry->ReferenceParameters(facet, b, last, budget, reason))
+        throw std::invalid_argument("Cannot express child CAD trace on its incident chart. " + reason);
+      if (piece.facet != inherited) throw std::invalid_argument("Ambiguous CAD trace incidence.");
+      piece.facet = facet;
+      piece.first = std::move(first);
+      piece.last = std::move(last);
+    });
+    if (piece.facet == inherited) throw std::invalid_argument("No incident chart for child CAD trace.");
+  }
+}
+
 void BoundaryParameterState::ValidateCADTraceEndpoints() const {
   for (const auto& row : coverage.traces) {
     for (unsigned end = 0; end < 2; ++end) {
@@ -1234,7 +1335,11 @@ void BoundaryParameterState::ValidateCADTraceEndpoints() const {
       if (!SU2NativeGeometry::IsCADBinding(point.binding)) continue;
       const auto& piece = end ? row.second.pieces.back() : row.second.pieces.front();
       if (!CADFeatureEndpointValid(geometry, cad_attachment, geometry_tolerance, piece.facet, point))
-        throw std::invalid_argument("Entity feature trace CAD endpoint fails curve/incidence validation.");
+        throw std::invalid_argument("Entity feature trace CAD endpoint fails curve/incidence validation. Edge " +
+                                    std::to_string(row.first[0]) + "-" + std::to_string(row.first[1]) +
+                                    " endpoint " + std::to_string(end) + " facet " + std::to_string(piece.facet) +
+                                    " dimension " + std::to_string(point.binding.dimension) + " entity " +
+                                    std::to_string(point.binding.feature));
     }
   }
 }
@@ -1287,10 +1392,26 @@ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithEntityGeomet
   AtlasStorage storage(&budget,live,ceiling);auto next=std::make_shared<BoundaryParameterState>(*this);
   next->geometry_tolerance=tolerance;next->certificate_revision=0;next->geometry_certificates.clear();
   BoundaryCoverage fresh;std::string reason;
+  if (!EntityGeometry() && cad_attachment && cad_attachment->model) {
+    // At this point the actual tolerance is available. Reuse the plane/cubic decisions made by the ranks.
+    MobilityEdgeDecisions base;
+    const size_t count = geometry->MobilityEdgeCount();
+    const auto bytes = transfer_memory::Add(live,transfer_memory::Mul(count,2));
+    if (bytes == SIZE_MAX || bytes > ceiling) throw std::length_error("CAD mobility decisions exceed storage.");
+    AtlasStorage scratch(&budget,bytes,ceiling);
+    base.protect.reserve(count);
+    base.units.resize(count,1);
+    for (size_t e=0; e<count; ++e) base.protect.push_back(mobility.features.count(geometry->OriginalEdge(e)) != 0);
+    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, next->mobility, budget, reason,
+                                       &base, CADCreaseTest(*next))) throw std::invalid_argument(reason);
+    for (Id corner : next->mobility.corners)
+      if (!supports.count(Support{0,corner,0,0})) throw std::invalid_argument("Missing original CAD corner.");
+  }
   if(EntityGeometry())fresh=coverage;
   else for(const auto& row:edge_incident) {
-    EdgeTrace trace;if(!ResolveTrace(row.first,row.second,trace,budget,reason))throw std::invalid_argument(reason);
-    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
+    EdgeTrace trace;
+    if (!ResolveTrace(row.first, row.second, trace, budget, reason)) throw std::invalid_argument(reason);
+    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,next->mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
     if(chain)fresh.traces.emplace(row.first,std::move(trace));
   }
   next->coverage=std::move(fresh);next->facet_faces.clear();
@@ -1880,6 +2001,27 @@ std::optional<SU2NativeGeometry::SeamInterval> BoundaryParameterState::ResolveCA
     const auto chains = model.CurveChains(cf0, cf1, has_affine, plane_p, plane_n, chain_plane_tol);
     for (const auto& chain : chains) {
       auto locate_on_chain = [&](const BoundaryPoint& bp) -> std::optional<double> {
+        // Projecting an atlas vertex onto the curve can move it across a trim it already represents.
+        int vertex = -1;
+        if (bp.binding.dimension == 0) {
+          if (SU2NativeGeometry::IsCADBinding(bp.binding)) {
+            vertex = int(bp.binding.feature);
+          } else {
+            const auto& original = cad_attachment->ref_vertex_associations;
+            const auto it = original.find(bp.binding.feature);
+            if (it != original.end() && it->second.Valid() && it->second.in_trim && it->second.dim == 0 &&
+                it->second.distance <= local_tol)
+              vertex = it->second.entity_id;
+          }
+        }
+        if (vertex >= 0) {
+          for (size_t k = 0; k < chain.size(); ++k) {
+            const auto ends = model.EdgeVertices(chain[k].edge_id);
+            if ((chain[k].dir > 0 ? ends.first : ends.second) == vertex) return double(k);
+            if ((chain[k].dir > 0 ? ends.second : ends.first) == vertex) return double(k + 1);
+          }
+          return std::nullopt;
+        }
         if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 1) {
           const int eid = int(bp.binding.feature);
           for (size_t k = 0; k < chain.size(); ++k) {
@@ -2116,11 +2258,16 @@ void VerifySeamSubdivision(std::vector<SeamSegment>& before, std::vector<SeamSeg
 void CheckNewSeamPoint(const State& state, const BoundaryPoint& point) {
   if (SU2NativeGeometry::IsCADBinding(point.binding)) {
     const auto& cad_att = state.CADAttachment();
-    if (point.binding.dimension != 1 || !cad_att || !cad_att->model) RejectFrozenSeam();
+    const auto& b = point.binding;
+    if (!cad_att || !cad_att->model || b.feature > std::numeric_limits<int>::max()) RejectFrozenSeam();
     Point eval{}, tan{};
-    if (!cad_att->model->EvaluateEdge(int(point.binding.feature), point.binding.u, eval, tan) ||
-        !SameSeamPosition(eval, point.node.p))
+    // A trim change can only subdivide the oriented seam at its common B-Rep vertex.
+    if (b.dimension == 0) {
+      if (b.u != 0. || b.v != 0. || !cad_att->model->EvaluateVertex(int(b.feature), eval)) RejectFrozenSeam();
+    } else if (b.dimension != 1 || !cad_att->model->EvaluateEdge(int(b.feature), b.u, eval, tan)) {
       RejectFrozenSeam();
+    }
+    if (!SameSeamPosition(eval, point.node.p)) RejectFrozenSeam();
     return;
   }
   if (point.binding.dimension != 1 || !SameSeamPosition(state.Geometry().Realize(point.binding), point.node.p))
@@ -2388,7 +2535,8 @@ BoundaryParameterState::Publication BoundaryParameterState::Prepare(const std::v
         throw std::invalid_argument("New boundary coordinates/support collide with accepted geometry.");
     }
     if(mobility.identity)for(Id id:staged.removed){const auto& old=records.at(id).point;
-      if(old.binding.dimension==0&&mobility.corners.count(old.binding.feature)&&!staged.supports.count(BindingKey(old)))
+      if (old.binding.dimension == 0 && (IsCADBinding(old.binding) || mobility.corners.count(old.binding.feature)) &&
+          !staged.supports.count(BindingKey(old)))
         throw std::invalid_argument("Atlas publication removes a genuine physical corner/branch.");}
     for(const auto& change:faces)if(!change.insert) {
       const auto key=FaceKey(change.nodes);const auto old=surface.find(key);
@@ -3202,6 +3350,10 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
           seam = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
         }
         if (!seam || !curve) RejectFrozenSeam();
+      } else if (curve && state.Mobility().version == 2 && incident.size() == 2) {
+        cad_split = SU2NativeCAD::ProjectCurveSplit(state, find(key[0]), find(key[1]), *incident.begin(),
+                                                    *incident.rbegin(), point);
+        seam = cad_split.interval;
       }
     }
     if(curve) {

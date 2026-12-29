@@ -1,0 +1,60 @@
+Tue Dec 29 18:28:08 CET 2026
+node-a-ag1
+ 18:28:11 up 35 days,  6:44,  0 users,  load average: 59.47, 60.09, 62.50
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        15Gi       619Gi
+Swap:            0B          0B          0B
+Tue Dec 29 18:41:40 CET 2026
+ 18:41:40 up 35 days,  6:58,  0 users,  load average: 60.15, 59.98, 60.96
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        14Gi       619Gi
+Swap:            0B          0B          0B
+Growth RC=0
+LAYER_H9 pass=1 n=168649 failed=0 min=0.9146341462475458 max=1.0799963168752535 layers=37 emitted=17068353
+LAYER_STORE rank=0 points=602385 indexed=3323737 explicit=112665 outer=428255 last=22218266 owned_bytes=50473920
+LAYER_STORE rank=5 points=383223 indexed=2192830 explicit=66681 outer=391064 last=22217995 owned_bytes=29873088
+LAYER_STORE rank=1 points=458042 indexed=2571260 explicit=79957 outer=460008 last=22218039 owned_bytes=35820736
+LAYER_STORE rank=4 points=489391 indexed=2762462 explicit=90764 outer=437541 last=22218215 owned_bytes=40662272
+LAYER_COST stage=saved rank=3 peak_kib=1784704 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=5 peak_kib=1672844 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=1 peak_kib=1772088 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=2 peak_kib=1826184 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=0 peak_kib=1989984 sum_kib=10812068 elapsed=1343.0450299690001
+LAYER_COST stage=saved rank=4 peak_kib=1766264 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=H8 rank=5 peak_kib=1672844 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=1 peak_kib=1772088 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=2 peak_kib=1826184 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=3 peak_kib=1784704 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=4 peak_kib=1766264 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=0 peak_kib=1989984 sum_kib=10812068 elapsed=1851.2742015829999
+RSS KiB 10812068
+Tue Dec 29 19:12:48 CET 2026
+ 19:12:48 up 35 days,  7:29,  0 users,  load average: 63.85, 64.78, 64.48
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        14Gi       619Gi
+Swap:            0B          0B          0B
+AssertionError: C++ and independent row measures differ
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 480 python3 -Bu verify.py ../goal_traceends2 IN"
+	User time (seconds): 109.62
+	System time (seconds): 6.51
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:57.95
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3172316
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 13716
+	Minor (reclaiming a frame) page faults: 591126
+	Voluntary context switches: 16147
+	Involuntary context switches: 14060
+	Swaps: 0
+	File system inputs: 4604812
+	File system outputs: 59461
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

@@ -66,7 +66,18 @@ double CADTetRatio(Point a, Point b, Point c, Point d) {
 }
 
 // CAD-6D: 4-point quick defect screen. Projection failure returns +inf (indeterminate, never silently 0).
-double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, size_t* occt_calls) {
+double CADScreenDistance(const SurfaceGeometry& geometry, Id facet, Point q, size_t* projections) {
+  if (const auto* active = dynamic_cast<const StateSurfaceGeometry*>(&geometry))
+    return active->CADWallDistance(facet, q, projections);
+  Point foot{};
+  double u, v, d;
+  bool inside;
+  if (projections) ++*projections;
+  return geometry.CADProjectOnFace(q, geometry.CADFaceForFacet(facet), foot, u, v, d, nullptr, inside) && inside
+             ? d : std::numeric_limits<double>::infinity();
+}
+
+double CADTriQuickDefect(const SurfaceGeometry& geometry, Id facet, Point p0, Point p1, Point p2, size_t* occt_calls) {
   static constexpr double w[4][3] = {
       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5}, {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0},
   };
@@ -75,14 +86,7 @@ double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Poi
     const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
                   w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
                   w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
-    Point proj{};
-    double pu = 0.0, pv = 0.0, pd = 0.0;
-    bool in_trim = false;
-    if (occt_calls) ++(*occt_calls);
-    if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
-      return std::numeric_limits<double>::infinity();
-    }
-    mx = std::max(mx, pd);
+    mx = std::max(mx, CADScreenDistance(geometry, facet, q, occt_calls));
   }
   return mx;
 }
@@ -101,7 +105,7 @@ std::optional<Point> CADInteriorProbe(Point p0, Point p1, Point p2, const std::a
 
 double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
                     size_t* occt_calls, double disk_tol, const std::vector<int>* charts = nullptr,
-                    const Point* oriented = nullptr) {
+                    const Point* oriented = nullptr, const Ids* panel = nullptr) {
   static constexpr double w[13][3] = {
       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5},
@@ -148,6 +152,15 @@ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1
       if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
         all_in_trim = false;
         return std::numeric_limits<double>::infinity();
+      }
+      if (!in_trim && panel && i >= 3 && i < 6) {
+        const auto e = EdgeOf((*panel)[i - 3], (*panel)[(i - 2) % 3]);
+        // Only a distance witness on an unchanged, protected edge. No normal or new binding is inferred.
+        const auto* state = dynamic_cast<const StateSurfaceGeometry*>(&geometry);
+        if (state && (geometry.Feature(e) || geometry.FrozenSeamEdge(e))) {
+          pd = state->CADRimDistance(fid, q, disk_tol);
+          in_trim = std::isfinite(pd) && pd <= disk_tol;
+        }
       }
       if (i >= 3 && !in_trim) all_in_trim = false;
     }
@@ -286,7 +299,7 @@ size_t PatchRepair::RunCADPatches() {
         const double tol_k = geometry_.Tolerance(sf_k.facet);
         if (!(tol_k > 0.0)) continue;
         const auto fslots_k = OrientedFace(row.vertices, k);
-        const double err_k = CADTriQuickDefect(geometry_, fid_k, mesh_.points_[fslots_k[0]].node.p,
+        const double err_k = CADTriQuickDefect(geometry_, sf_k.facet, mesh_.points_[fslots_k[0]].node.p,
                                                mesh_.points_[fslots_k[1]].node.p, mesh_.points_[fslots_k[2]].node.p,
                                                report_ ? &occt_projs : nullptr);
         if (!std::isfinite(err_k) || err_k > tol_k) cell_has_defect = true;
@@ -317,7 +330,7 @@ size_t PatchRepair::RunCADPatches() {
       const Point p0 = mesh_.points_[fslots[0]].node.p;
       const Point p1 = mesh_.points_[fslots[1]].node.p;
       const Point p2 = mesh_.points_[fslots[2]].node.p;
-      const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
+      const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
       const double rt = std::isfinite(err) ? (err / tol) : 1e6;
       if (!(rt > 1.0)) continue;
       const GroupKey gk{fid, apex_pt.node.id};
@@ -415,7 +428,7 @@ size_t PatchRepair::RunCADPatches() {
           const Point p0 = mesh_.points_[fslots[0]].node.p;
           const Point p1 = mesh_.points_[fslots[1]].node.p;
           const Point p2 = mesh_.points_[fslots[2]].node.p;
-          const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
+          const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
           const double rt = std::isfinite(err) ? (err / tol) : 1e6;
           if (rt > 1.0) cell_rt[sc] = rt;
         }
@@ -1174,11 +1187,8 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
       const Point& pu = mesh_.points_[ec.u_slot].node.p;
       const Point& pv = mesh_.points_[ec.v_slot].node.p;
       const Point mid{0.5 * (pu.x + pv.x), 0.5 * (pu.y + pv.y), 0.5 * (pu.z + pv.z)};
-      Point pm{};
-      double u_d = 0.0, v_d = 0.0, d = 0.0;
-      bool in_trim = false;
-      if (proj_cnt) ++(*proj_cnt);
-      if (!geometry_.CADProjectOnFace(mid, ec.fid, pm, u_d, v_d, d, nullptr, in_trim) || !in_trim) continue;
+      const double d = CADScreenDistance(geometry_, ec.facet, mid, proj_cnt);
+      if (!std::isfinite(d)) continue;
       ec.err = d;
       if (!(d > ec.tol)) continue;
       ec.ratio = d / ec.tol;
@@ -1452,7 +1462,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
         if (disk_attempts == PatchAttemptsPerPass) break;
         if (visited.count(ec.key)) continue;
         ++disk_attempts;
-        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
+        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out, disk_attempts)) ++disks;
       }
       // An isolated peak can leave all three midpoints in tolerance. Try its neighbours one at a time.
       for (Slot sc : seed_cells) {
@@ -1489,7 +1499,7 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
             if (disk_attempts == PatchAttemptsPerPass) break;
             ++disk_attempts;
             std::set<SurfaceEdge> pair;
-            if (RecoverCADDisk(s[i], s[(i + 1) % 3], face.facet, tol, pair, proj_cnt, max_in, max_out, &isolated)) {
+            if (RecoverCADDisk(s[i], s[(i + 1) % 3], face.facet, tol, pair, proj_cnt, max_in, max_out, disk_attempts, &isolated)) {
               ++disks;
               break;
             }
@@ -1518,11 +1528,11 @@ size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standal
 }
 
 size_t Mesh::CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
-                          RemoteSurface* remote) {
+                          RemoteSurface* remote, const CADWallTargets* targets) {
   if (!geometry.HasCAD()) return 0;
   const AllocationGuard guard;
   try {
-    return PatchRepair(*this, geometry, point_ids, cell_limit, stats, remote).RunCADPatches();
+    return PatchRepair(*this, geometry, point_ids, cell_limit, stats, remote, targets).RunCADPatches();
   } catch (const std::bad_alloc&) {
     PatchAllocationFailure();
   }
