@@ -1,0 +1,44 @@
+Tue Dec 29 22:13:52 CET 2026
+ 22:13:52 up 35 days, 10:30,  0 users,  load average: 58.48, 59.15, 59.30
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       701Gi       9.6Gi        15Gi       702Gi
+Swap:            0B          0B          0B
+mesh.su2: OK
+mesh.su2.native_ref: OK
+run.cfg: OK
+m6.sge: OK
+freeze.sh: OK
+source.txt: OK
+case.sha256: OK
+prepare.sha256: OK
+historical.sha256: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build4/runtime.sha256: OK
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build4/build/SU2_CFD/src/SU2_CFD: OK
+M6_RC=0
+RSS KiB 15893600
+Tue Dec 29 22:36:35 CET 2026
+cycle 0 CFD iterations 20
+cycle 1 CFD iterations 500
+cycle 2 CFD iterations 500
+sum of rank peaks at logged stage boundaries MiB 15521.09375
+event 1 native seconds 128.509349331 native sum of peaks MiB 7109.65234375 coverage 0.9987713016973768
+BL fresh max layers 39 H9 faces 14329
+base 38745 nodes 211068 cells
+boundary 9585 faces 19166 mapped version 18 feature traces 699
+restart_flow_adap_00001.dat 337183 min density 0.5562488023217994 min internal energy density 118293.81518338445
+event 1 nodes 337183 cells 1932774 min volume 4.228967455786107e-16 xyz error 0.0
+event 2 native seconds 210.95794553400003 native sum of peaks MiB 11933.03515625 coverage 0.9987910731913244
+BL memory max layers 39 H9 faces 22433
+base 118988 nodes 678502 cells
+boundary 14992 faces 29980 mapped version 18 feature traces 771
+restart_flow_adap_00002.dat 500225 min density 0.4345108599058964 min internal energy density 90485.05376532872
+event 2 nodes 500225 cells 2893065 min volume 8.998515564457836e-16 xyz error 0.0
+adapted_mesh_adap_00001.su2: FAILED
+adapted_mesh_adap_00002.su2: FAILED
+adapted_mesh_adap_00001.su2.native_ref: FAILED
+adapted_mesh_adap_00002.su2.native_ref: FAILED
+adapted_mesh_adap_00001.su2.native_bl_base: OK
+adapted_mesh_adap_00002.su2.native_bl_base: FAILED
+restart_flow_adap_00001.dat: FAILED
+restart_flow_adap_00002.dat: FAILED
+Tue Dec 29 22:36:59 CET 2026
