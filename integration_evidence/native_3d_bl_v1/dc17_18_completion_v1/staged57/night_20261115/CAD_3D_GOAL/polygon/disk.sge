@@ -1,0 +1,65 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_disk
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=00:54:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=2G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e early && test ! -e run.log || exit 3
+export STUDY="$(realpath ../goal_build1)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+step="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+(cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+export CFD_BUILD="$root/build" STUDY_MODEL_MIB=196608 EXPECTED_FORWARD=5 EXPECTED_INVERSE=32
+nice -n19 sha256sum --quiet -c inputs.sha256
+(cd changes; nice -n19 sha256sum --quiet -c ../changes.sha256)
+echo "13a5ea75499026b9f4799451cd498c6e16a86368a01ffd3204077a9cf782afd9  $step"|sha256sum --quiet -c -
+rc=0
+nice -n19 timeout -k 10 900 python3 -Bu build.py --disk > build.log 2>&1 || rc=$?
+if ((rc)); then
+  tail -19 build.log
+  sha256sum build.log inputs.sha256 >results.sha256
+  exit "$rc"
+fi
+nice -n19 sha256sum early >program.sha256
+date; uptime; free -h
+mpi_run=(mpirun -np 6 --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x STUDY_MODEL_MIB -x EXPECTED_FORWARD -x EXPECTED_INVERSE -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+nice -n19 timeout -k 15 1900 "${mpi_run[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./early "$1"' replay "$step" >run.log 2>&1 || rc=$?
+tail -14 run.log
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+(cd changes; sha256sum --quiet -c ../changes.sha256)
+shopt -s nullglob
+chains=0
+if [[ -f endpoint-0.csv ]]; then
+  nice -n19 python3 -Bu endpoints.py >endpoints.log 2>&1 || chains=$?
+  head -10 endpoints.log
+fi
+if [[ -f chain-0.csv ]]; then
+  nice -n19 python3 -Bu chains.py >chains.log 2>&1 || chains=$?
+  head -5 chains.log
+fi
+if ((rc==0)); then
+  awk '{s+=$1} END{print "peak KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+  test "$(grep -c '^JOINT_STOP ' run.log)" -eq 6
+  cmp result.bin roundtrip.bin
+  nice -n19 python3 -Bu -c 'from pathlib import Path; from check_prefix import verify; from volume import audit; f=Path("result.bin"); verify(f); audit(f)' >volume.log
+  bash review.sh
+  nice -n19 python3 -Bu compare.py >compare.log 2>&1 || rc=$?
+  tail -14 compare.log
+fi
+nice -n19 sha256sum inputs.sha256 program.sha256 *.log *.bin *.kib *.csv >results.sha256
+date
+if ((rc==0)); then exit "$chains"; fi
+exit "$rc"

@@ -1,0 +1,220 @@
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -658,7 +658,7 @@
+   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+                  RemoteSurface* remote);
+   size_t CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+-                      RemoteSurface* remote);
++                      RemoteSurface* remote, const CADWallTargets* targets = nullptr);
+   // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true
+   // when a fresh cell meets another fresh cell or a kept local cell (`index`, when the step built one) or a remote
+   // physical-face owner (`remote`, when gathered). The pass-end verifier stays the contact gate.
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
+@@ -123,7 +123,7 @@
+ }  // namespace
+ 
+ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited,
+-                                 size_t* projections, size_t& max_in, size_t& max_out, const Ids* isolated) {
++                                 size_t* projections, size_t& max_in, size_t& max_out, size_t& attempts, const Ids* isolated) {
+   const auto& points = mesh_.points_;
+   const auto& cells = mesh_.cells_;
+   if (u >= points.size() || v >= points.size() || points[u].removed || points[v].removed) return false;
+@@ -138,6 +138,7 @@
+   std::vector<std::pair<Slot, Slot>> pending{{u, v}};
+   std::set<Ids> checked;
+   std::map<Id, Point> coordinates;
++  std::map<Ids, std::pair<SurfaceFace, Face>> neighbors;
+   while (!pending.empty()) {
+     const auto [a, b] = pending.back();
+     pending.pop_back();
+@@ -162,7 +163,11 @@
+         const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
+                                        points[s[2]].node.p, trim, projections, tol,
+                                        disk.supports.empty() ? nullptr : &disk.supports, nullptr, &face.v);
+-        if (!trim || !std::isfinite(err) || (!isolated && err <= tol)) continue;
++        if (!trim || !std::isfinite(err)) continue;
++        if (!isolated && err <= tol) {
++          if (targets_ && support == fid) neighbors.emplace(DiskKey(face.v), std::make_pair(face, s));
++          continue;
++        }
+         if (isolated && DiskKey(face.v) == *isolated && err > tol) witnessed = true;
+         if (!disk.Add(face)) return false;
+         for (unsigned j = 0; j < 3; ++j) {
+@@ -176,29 +181,69 @@
+     }
+   }
+   if (isolated && (!witnessed || disk.old.size() != 2)) return false;
+-  if (!disk.Close()) return false;
+-
+-  const auto wall = disk.Triangulate(geometry_, fid, tol, coordinates, projections);
+-  if (wall.empty()) return false;
+-  // An incoming wall diagonal can already be an interior volume edge. A partial star pinches the new skin.
+-  for (const auto& face : wall)
+-    for (unsigned i = 0; i < 3; ++i) {
+-      const auto e = EdgeOf(face.v[i], face.v[(i + 1) % 3]);
+-      if (!disk.rim.count(e)) disk.diagonals.insert(e);
+-    }
+-
+-  std::set<Slot> core;
+-  for (const auto& e : disk.diagonals) {
+-    if (protected_edge(e)) return false;
+-    const Slot opposite = disk.slots.at(e[1]);
+-    for (Slot sc : mesh_.Star(disk.slots.at(e[0]))) {
+-      const auto& row = cells[sc];
+-      if (!row.live || std::find(row.vertices.begin(), row.vertices.end(), opposite) == row.vertices.end()) continue;
+-      core.insert(sc);
+-      if (core.size() > SU2Native3D::MaximumCavityCells) return false;
+-    }
+-  }
+-  return FillCADWall(core, disk.old, wall, max_in, max_out);
++  const auto solve = [&](CADWallDisk& candidate) {
++    if (!candidate.Close()) return false;
++
++    const auto wall = candidate.Triangulate(geometry_, fid, tol, coordinates, projections);
++    if (wall.empty()) return false;
++    if (targets_) {
++      for (const auto& [key, samples] : targets_->panels) {
++        for (const auto& sample : samples) {
++          const auto covered = [&](const Ids& v) {
++            return SU2NativeCAD::PointToTriangleDistSq(sample.p, coordinates.at(v[0]), coordinates.at(v[1]),
++                                                       coordinates.at(v[2])) <= sample.tol * sample.tol;
++          };
++          if (std::any_of(wall.begin(), wall.end(), [&](const SurfaceFace& f) { return covered(f.v); })) continue;
++          if (candidate.old.count(key) ||
++              std::any_of(candidate.old.begin(), candidate.old.end(), [&](const auto& f) { return covered(f.first); }))
++            return false;
++        }
++      }
++    }
++    // An incoming wall diagonal can already be an interior volume edge. A partial star pinches the new skin.
++    for (const auto& face : wall)
++      for (unsigned i = 0; i < 3; ++i) {
++        const auto e = EdgeOf(face.v[i], face.v[(i + 1) % 3]);
++        if (!candidate.rim.count(e)) candidate.diagonals.insert(e);
++      }
++
++    std::set<Slot> core;
++    for (const auto& e : candidate.diagonals) {
++      if (protected_edge(e)) return false;
++      const Slot opposite = candidate.slots.at(e[1]);
++      for (Slot sc : mesh_.Star(candidate.slots.at(e[0]))) {
++        const auto& row = cells[sc];
++        if (!row.live || std::find(row.vertices.begin(), row.vertices.end(), opposite) == row.vertices.end()) continue;
++        core.insert(sc);
++        if (core.size() > SU2Native3D::MaximumCavityCells) return false;
++      }
++    }
++    return FillCADWall(core, candidate.old, wall, max_in, max_out);
++  };
++
++  if (neighbors.empty()) return solve(disk);
++  auto original = disk;
++  if (solve(original)) return true;
++  // A fixed rim can prescribe a sliver for every available apex. Release one unconstrained side of the disk.
++  const auto* state = dynamic_cast<const StateSurfaceGeometry*>(&geometry_);
++  if (!state) return false;
++  const auto& reference = state->State().Geometry().Reference();
++  for (const auto& entry : neighbors) {
++    if (attempts == PatchAttemptsPerPass) break;
++    const auto& [face, vertices] = entry.second;
++    if (reference.Get(face.facet).marker != reference.Get(facet).marker) continue;
++    if (std::any_of(vertices.begin(), vertices.end(), [&](Slot p) { return points[p].border; })) continue;
++    auto expanded = disk;
++    if (!expanded.Add(face)) continue;
++    for (Slot slot : vertices) {
++      const auto& node = points[slot].node;
++      expanded.slots.emplace(node.id, slot);
++      coordinates.emplace(node.id, node.p);
++    }
++    ++attempts;
++    if (solve(expanded)) return true;
++  }
++  return false;
+ }
+ 
+ template <class Accept>
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
+@@ -1462,7 +1462,7 @@
+         if (disk_attempts == PatchAttemptsPerPass) break;
+         if (visited.count(ec.key)) continue;
+         ++disk_attempts;
+-        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out)) ++disks;
++        if (RecoverCADDisk(ec.u_slot, ec.v_slot, ec.facet, ec.tol, visited, proj_cnt, max_in, max_out, disk_attempts)) ++disks;
+       }
+       // An isolated peak can leave all three midpoints in tolerance. Try its neighbours one at a time.
+       for (Slot sc : seed_cells) {
+@@ -1499,7 +1499,7 @@
+             if (disk_attempts == PatchAttemptsPerPass) break;
+             ++disk_attempts;
+             std::set<SurfaceEdge> pair;
+-            if (RecoverCADDisk(s[i], s[(i + 1) % 3], face.facet, tol, pair, proj_cnt, max_in, max_out, &isolated)) {
++            if (RecoverCADDisk(s[i], s[(i + 1) % 3], face.facet, tol, pair, proj_cnt, max_in, max_out, disk_attempts, &isolated)) {
+               ++disks;
+               break;
+             }
+@@ -1528,11 +1528,11 @@
+ }
+ 
+ size_t Mesh::CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+-                          RemoteSurface* remote) {
++                          RemoteSurface* remote, const CADWallTargets* targets) {
+   if (!geometry.HasCAD()) return 0;
+   const AllocationGuard guard;
+   try {
+-    return PatchRepair(*this, geometry, point_ids, cell_limit, stats, remote).RunCADPatches();
++    return PatchRepair(*this, geometry, point_ids, cell_limit, stats, remote, targets).RunCADPatches();
+   } catch (const std::bad_alloc&) {
+     PatchAllocationFailure();
+   }
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADWitness.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADWitness.inc
+@@ -198,7 +198,7 @@
+                                         error[i] * row.tol, row.tol, area, SurfaceRefusal::None});
+     }
+ 
+-    if (!CADPatchWork(geometry, ids, cell_limit, stats, remote)) return;
++    if (!CADPatchWork(geometry, ids, cell_limit, stats, remote, &targets)) return;
+     index.emplace(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
+   }
+ }
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -19,6 +19,7 @@
+  */
+ #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
+ #include "../../../include/adaptation/CNativeLocalSurface3D.hpp"
++#include "../../../include/adaptation/CNativeCADReference3D.hpp"
+ #include "../../../include/adaptation/CNativeLocalContact3D.hpp"
+ #include "../../../include/adaptation/CNativeGeometryCertificates3D.hpp"
+ #include "../../../include/adaptation/CNativeOptimize3D.hpp"
+@@ -226,9 +227,9 @@
+ class PatchRepair {
+  public:
+   PatchRepair(Mesh& mesh, SurfaceGeometry& geometry, IdSequence& ids, size_t cell_limit, PassStats& stats,
+-              RemoteSurface* remote)
++              RemoteSurface* remote, const CADWallTargets* targets = nullptr)
+       : mesh_(mesh), geometry_(geometry), ids_(ids), cell_limit_(cell_limit), stats_(stats), counts_(stats.patch),
+-        remote_(remote), report_(stats.report) {}
++        remote_(remote), targets_(targets), report_(stats.report) {}
+ 
+   template <class Accept>
+   static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
+@@ -409,7 +410,7 @@
+   bool FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
+                    size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.);
+   bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
+-                      size_t& max_in, size_t& max_out, const Ids* isolated = nullptr);
++                      size_t& max_in, size_t& max_out, size_t& attempts, const Ids* isolated = nullptr);
+   PatchRefusal Interface(Attempt& patch) const;
+   void StageCells(Attempt& patch, Transaction& transaction);
+   PatchRefusal Screen(Attempt& patch);
+@@ -429,6 +430,7 @@
+   PassStats& stats_;
+   PatchCounters& counts_;
+   RemoteSurface* remote_;
++  const CADWallTargets* targets_;
+   bool report_;
+   std::optional<LocalContactIndex> index_;
+   std::optional<ContactContext> contact_;

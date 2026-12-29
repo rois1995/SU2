@@ -1,0 +1,45 @@
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -1978,8 +1978,20 @@
+     const auto chains = model.CurveChains(cf0, cf1, has_affine, plane_p, plane_n, chain_plane_tol);
+     for (const auto& chain : chains) {
+       auto locate_on_chain = [&](const BoundaryPoint& bp) -> std::optional<double> {
+-        if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 0) {
+-          const int vertex = int(bp.binding.feature);
++        // Projecting an atlas vertex onto the curve can move it across a trim it already represents.
++        int vertex = -1;
++        if (bp.binding.dimension == 0) {
++          if (SU2NativeGeometry::IsCADBinding(bp.binding)) {
++            vertex = int(bp.binding.feature);
++          } else {
++            const auto& original = cad_attachment->ref_vertex_associations;
++            const auto it = original.find(bp.binding.feature);
++            if (it != original.end() && it->second.Valid() && it->second.in_trim && it->second.dim == 0 &&
++                it->second.distance <= local_tol)
++              vertex = it->second.entity_id;
++          }
++        }
++        if (vertex >= 0) {
+           for (size_t k = 0; k < chain.size(); ++k) {
+             const auto ends = model.EdgeVertices(chain[k].edge_id);
+             if ((chain[k].dir > 0 ? ends.first : ends.second) == vertex) return double(k);
+@@ -2223,11 +2235,16 @@
+ void CheckNewSeamPoint(const State& state, const BoundaryPoint& point) {
+   if (SU2NativeGeometry::IsCADBinding(point.binding)) {
+     const auto& cad_att = state.CADAttachment();
+-    if (point.binding.dimension != 1 || !cad_att || !cad_att->model) RejectFrozenSeam();
++    const auto& b = point.binding;
++    if (!cad_att || !cad_att->model || b.feature > std::numeric_limits<int>::max()) RejectFrozenSeam();
+     Point eval{}, tan{};
+-    if (!cad_att->model->EvaluateEdge(int(point.binding.feature), point.binding.u, eval, tan) ||
+-        !SameSeamPosition(eval, point.node.p))
++    // A trim change can only subdivide the oriented seam at its common B-Rep vertex.
++    if (b.dimension == 0) {
++      if (b.u != 0. || b.v != 0. || !cad_att->model->EvaluateVertex(int(b.feature), eval)) RejectFrozenSeam();
++    } else if (b.dimension != 1 || !cad_att->model->EvaluateEdge(int(b.feature), b.u, eval, tan)) {
+       RejectFrozenSeam();
++    }
++    if (!SameSeamPosition(eval, point.node.p)) RejectFrozenSeam();
+     return;
+   }
+   if (point.binding.dimension != 1 || !SameSeamPosition(state.Geometry().Realize(point.binding), point.node.p))
