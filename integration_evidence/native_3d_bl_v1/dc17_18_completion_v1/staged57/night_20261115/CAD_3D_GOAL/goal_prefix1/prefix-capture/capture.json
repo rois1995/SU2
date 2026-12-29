@@ -1,0 +1,37 @@
+{
+  "command": [
+    "mpirun",
+    "-x",
+    "SU2_NATIVE_GEOMETRY_WORK_TRACE",
+    "--bind-to",
+    "none",
+    "-n",
+    "6",
+    "--timestamp-output",
+    "--output-filename",
+    "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_prefix1/rank_output",
+    "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build2/build/SU2_CFD/src/SU2_CFD",
+    "run.cfg"
+  ],
+  "reason": "GQ_prefix_captured",
+  "exit_code": 1,
+  "windows": {
+    "3": 3,
+    "4": 3,
+    "5": 3,
+    "1": 3,
+    "0": 3,
+    "2": 3
+  },
+  "seconds": 446.1341279949993,
+  "rank_hwm_bytes": {
+    "1771954": 1618907136,
+    "1771955": 1591541760,
+    "1771956": 1656401920,
+    "1771957": 1612582912,
+    "1771958": 1680646144,
+    "1771959": 1648472064
+  },
+  "sampled_job_hwm_bytes": 9808551936,
+  "still_running": {}
+}

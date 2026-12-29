@@ -1,0 +1,35 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_G1
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:28:00
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export SITE=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build2)"
+test -s "$STUDY/runtime.sha256" || exit 4
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$SITE/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+if [[ ${1:-} == build ]]; then
+  uptime
+  free -h
+  nice -n 19 "$py/bin/python3.13" -B g1_check.py build
+  exit
+fi
+status=0
+for cohort in "$@"; do
+  date
+  uptime
+  free -h
+  nice -n 19 "$py/bin/python3.13" -B g1_check.py "$cohort" || status=1
+done
+exit "$status"

@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[689978](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) linked the incremental update in 62.17 s. Total job time with source copy and 18 test groups was 543 s. Backend tests took 163.38 s. The largest sum of process peaks in one group was 764,880 KiB.
+
+[689974 and 689976](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) used 689941. G3 took 551.23 s and saved_current took 89.43 s. The six-rank prefix took 446.13 s with 9,808,551,936 bytes summed over the sampled peaks. These timings do not establish historic identity.
+
 [689977](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/pivot/README.md) built and tested exact planar swaps in 85 s, with a maximum per-suite sum of rank peaks of 770,836 KiB. The unchanged four-rank BL suite passed all 16 cases per rank.
 
 [689973](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/regression/README.md) took 119 s on 689941, including 101.74 s for 481 and 3.73, 4.10, 4.71 s for the shared native checks on one, two and four ranks. MPI launcher maxima alone do not measure summed peaks.
