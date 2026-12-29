@@ -14,7 +14,7 @@ static V sub(V a,V b) { return {a[0]-b[0],a[1]-b[1],a[2]-b[2]}; }
 static V mul(V a,double t) { return {a[0]*t,a[1]*t,a[2]*t}; }
 static V cross(V a,V b) { return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}; }
 static double dot(V a,V b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
-static V apply(const M& m,V x) {
+static V metric_product(const M& m,V x) {
   return {m[0]*x[0]+m[1]*x[1]+m[2]*x[2],m[1]*x[0]+m[3]*x[1]+m[4]*x[2],m[2]*x[0]+m[4]*x[1]+m[5]*x[2]};
 }
 static double volume(const M& m) {
@@ -49,7 +49,7 @@ static bool score(const V* points,const Tet& t,const M* field,int vertex,Loss& l
   double total=0, product[4]={1.,1.,1.,1.};
   V dt{},dp[4]{};
   for (int i=0;i<3;i++) for (int j=i+1;j<4;j++) {
-    const V x=sub(points[t[i]],points[t[j]]),mx=apply(m,x);
+    const V x=sub(points[t[i]],points[t[j]]),mx=metric_product(m,x);
     const double r=dot(x,mx);
     total+=r;
     product[i]*=r;
@@ -59,7 +59,7 @@ static bool score(const V* points,const Tet& t,const M* field,int vertex,Loss& l
     dt=sub(dt,du);
     dp[i]=sub(dp[i],mul(du,1/r));
     dp[j]=sub(dp[j],mul(du,1/r));
-    const auto u=apply(field[i],x),w=apply(field[j],x);
+    const auto u=metric_product(field[i],x),w=metric_product(field[j],x);
     const double s=std::sqrt(dot(x,u)),h=std::sqrt(dot(x,w)),f=s*s+s*h+h*h;
     const double length=(2./3.)*f/(s+h);
     if (length>1.8) {
@@ -108,12 +108,26 @@ extern "C" int improve(int nv,int nc,V* x,const Tet* cells,const M* field,const 
       if (!now.sum) continue;
       attempted++;
       for (int j=0;j<6;j++) now.curvature[j]+=scale[j]*std::sqrt(now.sum)/(4*star[v].size());
-      auto move=solve(now.curvature,now.gradient);
       const auto n=normal[v];
-      if (dot(n,n)>0) {
-        const auto z=solve(now.curvature,n);
-        move=sub(move,mul(z,dot(n,move)/dot(n,z)));
+      const auto direction=[&](const M& matrix) {
+        auto move=solve(matrix,now.gradient);
+        if (dot(n,n)>0) {
+          const auto z=solve(matrix,n);
+          move=sub(move,mul(z,dot(n,move)/dot(n,z)));
+        }
+        return move;
+      };
+      // Vanishing residuals remove the metric damping. Keep the normal equations positive at working precision.
+      static bool captured=false;
+      if (!captured && !std::isfinite(dot(now.gradient,direction(now.curvature)))) {
+        std::printf("singular %d %d loss %.17g normal %.17g matrix",pass,v,now.sum,dot(n,n));
+        for (auto entry:now.curvature) std::printf(" %.17g",entry);
+        std::puts("");
+        captured=true;
       }
+      const double scale_max=std::max({now.curvature[0],now.curvature[3],now.curvature[5]});
+      for (int k:{0,3,5}) now.curvature[k]+=std::sqrt(std::numeric_limits<double>::epsilon())*scale_max;
+      const auto move=direction(now.curvature);
       const double descent=dot(now.gradient,move);
       if (!std::isfinite(descent)) return 3;
       if (!(descent>0)) continue;

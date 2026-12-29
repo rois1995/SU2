@@ -1,0 +1,4 @@
+C++17 g++ 13, 2026-12-29 12:03 CET, private test af8bc14c32, exit 1
+tangent.cpp:52:54:   required from here
+/usr/include/c++/13/tuple:2302:27: error: no matching function for call to ‘__invoke(std::array<double, 6>&, const double&, const double&, const double&)’
+The unqualified call selected std::apply through argument dependent lookup for std::array.

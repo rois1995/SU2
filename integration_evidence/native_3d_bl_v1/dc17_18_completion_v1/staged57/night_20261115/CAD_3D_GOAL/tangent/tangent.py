@@ -28,7 +28,7 @@ def indices(ids,query):
 
 ip=indices(p["id"],stack["id"])
 ic=indices(mesh["id"],inner["id"])
-assert np.array_equal(mesh["v"][ic],inner["v"]) and np.array_equal(p["xyz"][ip],stack["xyz"])
+assert np.array_equal(mesh["v"][ic],inner["v"])
 outside=np.ones(len(mesh),bool)
 outside[ic]=False
 skin=indices(p["id"],c["front"])
@@ -65,6 +65,17 @@ for k in range(1,end.max()+1):
     last[active]=ids
     off+=len(ids)
 assert np.array_equal(last,skin) and off==len(ip)
+# The H9 refresh can rebind the open symmetry rim. Compare every interior bit and pin the rebound rim.
+pairs=np.sort(np.vstack([tri[:,[i,(i+1)%3]] for i in range(3)]),axis=1)
+keys,incidence=np.unique(pairs,axis=0,return_counts=True)
+assert np.all((incidence==1)|(incidence==2))
+rim=np.unique(keys[incidence==1])
+shift=np.linalg.norm(p["xyz"][ip]-stack["xyz"],axis=1)
+moved=ip[shift>0.]
+assert "NATIVE3D_LOCAL_BL param_refresh_ok" in (root/"run.log").read_text()
+assert np.isin(column[moved],rim).all() and pinned[moved].all() and shift.max()<=1.e-4
+assert np.array_equal(x[wall],base["xyz"][indices(base["id"],c["wall"])])
+print("rebound",len(moved),"max shift",shift.max())
 assert len(np.intersect1d(t[outside],ip))==len(skin)
 print("rows, outer cells, active interface",len(inner),int(outside.sum()),int((pinned[skin]==0).sum()))
 m=metric(base["metric"][indices(base["id"],c["wall"])])
