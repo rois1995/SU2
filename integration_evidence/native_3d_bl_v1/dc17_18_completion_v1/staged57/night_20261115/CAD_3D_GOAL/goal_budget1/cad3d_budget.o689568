@@ -1,0 +1,59 @@
+Tue Dec 29 01:28:34 CET 2026
+node-a-ag2
+ 01:28:34 up 34 days, 14:00,  0 users,  load average: 64.39, 70.73, 86.19
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        19Gi       719Gi         9Gi        16Gi       721Gi
+Swap:            0B          0B          0B
+NativeRemeshRun.inc: OK
+CNativeLocalBL3D.cpp: OK
+CNativeLocalBL3D.hpp: OK
+CNativeLocalBL3D_tests.cpp: OK
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+m6-iges.sge: OK
+run.cfg: OK
+inputs.sha256: OK
+run.log: OK
+flow_adap_00000.vtu: OK
+restart_flow_adap_00000.dat: OK
+surface_flow_adap_00000.vtu: OK
+prebl.bin: OK
+Tue Dec 29 01:30:01 CET 2026
+ 01:30:01 up 34 days, 14:01,  0 users,  load average: 67.96, 69.95, 84.45
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        23Gi       715Gi         9Gi        16Gi       717Gi
+Swap:            0B          0B          0B
+mesh.su2: OK
+AileM6_with_thick_TE.igs: OK
+run.cfg: OK
+M6 first RC=1
+Tue Dec 29 01:35:33 CET 2026
+HEIGHT_ENTRY variable=1 existing=0 faces=38800
+PREFIX_CAPTURE file=raw.bin ok=1 faces=38800 cells=303359 peak=4453068800 elapsed=0.82361441000000468
+PREFIX_CAPTURE file=control.bin ok=1 faces=38800 cells=303359 peak=4453068800 elapsed=1.4433433420000057
+BL15B_SOLVE target=500000 c_min=187133.86257087265 floor_exceeded=0 alpha=0.28611654280514592 c_surf_post=12519.11484125839 c_bl_post=400690.10255522677 c_outer_10=70836.425387268333 c_outer_14=99170.99554217566 pred_tot=499861.09809740243 iters=13 t_bisect=13.848341646000009
+BL15C_C2 target=500000 alpha=0.28611654280514592 c_bl_const=499298.05470788619 c_bl_varh0=400690.10255522677 avg_rows_const=41.564050926254282 avg_rows_varh0=35.35742421734831
+BL15C_C3_PRED target=500000 Farfield=1437.313511548331 Symmetry=204.60817203387708 BLTrans=47913.779660635722 NearField=25608.641138184073 VolShock=9815.8734620199011 Wake=8877.6716446414212 RestVol=5313.1079531119376
+PREFIX_CAPTURE file=input.bin ok=1 faces=38800 cells=303359 peak=4453068800 elapsed=18.796982164000006
+CAD4A_PREBL_SAVED ok=1 path=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_budget1/first/prebl.bin wall_faces=35237
+CAD4A_FRAME_DIST nv=17737 cad_has_diff=16495 curv_lim=32 corner_lim=57 gap_lim=0 t_raw=[min=4.8577346260194751e-05,p1=0.001,p5=0.001,p50=0.01,p99=0.01,max=0.01] t_loc=[min=4.8577346260194751e-05,p1=0.001,p5=0.001,p50=0.01,p99=0.01,max=0.01] k1=[min=-0.032949681327920644,p50=2.1657430709920433e-10,max=10292.863584448072] k2=[min=-10292.863618400455,p50=1.9598392006492382e-10,max=3096.0941316338631] miter=[p50=1.0005906094248738,p99=1.3911895977577751,max=1.7739413914020996]
+NATIVE3D_BL_COLUMN_DIST nv=17737 layers_min/p10/p50/p90/max=6/18/34/37/39 T_ratio_min/p10/p50/p90/max=0.067420702449193362/0.84210147495738308/1/1/1 stop_valid=2061 stop_collision=2 stop_thickness=15674
+FRONT_GEOMETRY file=front-outer.bin peak=6478061568
+FRONT_GEOMETRY file=front-protected.bin peak=6976233472
+BL15C_C3_REAL glob_bl=544756 glob_outer=119180 Farfield=2758 Symmetry=2405 BLTrans=67431 NearField=23987 VolShock=9897 Wake=8367 RestVol=4335
+NATIVE3D_LOCAL_BL stage=0 already_bl=0 strip_reextrude=0 base_source=fresh h0_range=[1.4267174361529205e-06, 1.4977777806367429e-05] wing_faces_before=38800 wing_faces_after=35237 wing_pts_after=17737 proj_alpha=0.28611654280514592 proj_alpha_outer=0.28611654280514592 proj_p1=61330 proj_fb=0 proj_col=19346 layers=39 bl_tets=3139076 exact_bl_pts=543163 max_T=0.011587230815505173 h8_splits=16134 h8_collapses=13404 h8_swaps=24 h8_moves=217 h9_passed=1 h9_faces=35237 h9_failed=0 h9_ratio=[0.91463414630705797, 1.0799943676452874] t_proj=17.128481450000002 t_pre_bl=144.36727774600001 t_extrude=24.617274147999979 t_h8=52.771116909 t_param=10.415689880000002 seconds=253.97260401299999
+HEIGHT_STOP peak=7392751616 h9=1
+CAD3E_HAUSDORFF_CERT verdict=VIOLATED passed=0 m2s_max=0.00019547190012769128 m2s_p99=6.6357530431657163e-05 s2m_sampled_max=0.00011358292158925726 s2m_sample_plus_deflection=0.00014300004325097239 s2m_p99=5.7393813255478962e-05 bidir_max=0.00019547190012769128 ref_deflection=2.9417121661715122e-05 tol=0.0001 m2s_tris=35237 m2s_fail=4 s2m_samples=2861661 s2m_fail=15 m2s_unproven=35219 s2m_unproven=995413 continuous_tiles=0 initial_open_mesh=35219 initial_open_cad=995413 initial_depth_exh=985861 faces_cov=8/8 occt_exc=0 depth_exh=985861 failed_proj=0 seconds=12.396105841999997
+Native3D rejected event: CAD Hausdorff certification VIOLATED (m2s_fail=4, s2m_fail=15, m2s_unproven=35219, s2m_unproven=995413, bidir_max=0.000195, faces_cov=8/8).; accepted CFD mesh/solution retained.
+flow_adap_00000.vtu: OK
+restart_flow_adap_00000.dat: OK
+surface_flow_adap_00000.vtu: OK
+input.bin: OK
+initial.native_ref: OK
+source.csv: OK
+Tue Dec 29 01:35:37 CET 2026
+ 01:35:37 up 34 days, 14:07,  0 users,  load average: 75.79, 74.00, 81.87
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        23Gi       714Gi        10Gi        16Gi       717Gi
+Swap:            0B          0B          0B
+Tue Dec 29 01:37:26 CET 2026
