@@ -1,0 +1,49 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_donor
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_rt=00:28:00
+#$ -l h_vmem=6G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e baseline && test ! -e candidate || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+export OMPI_MCA_orte_tmpdir_base="$PWD/compile-tmp"
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+for folder in ../goal_build3 ../goal_life1; do
+  (cd "$folder";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+done
+if env |grep -q '^SU2_NATIVE_';then exit 2;fi
+for label in baseline candidate;do
+  mkdir "$label"
+  cp run.cfg "$label"
+  (cd "$label";ln -s ../../prefix1/{HLPW5_TC1_Adapt.su2,symmetry_ref.txt} .; nice -n19 sha256sum --quiet -c ../case.sha256)
+  date;uptime;free -h
+  nice -n19 /usr/bin/time -v timeout -k 10 260 python3 -Bu capture.py "$label" >"$label/build.log" 2>&1 || { head -25 "$label/build.log"; exit 1; }
+  cd "$label"
+  nice -n19 sha256sum driver CSinglezoneDriver.cpp >program.sha256
+  rc=0
+  nice -n19 timeout -k 10 450 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS \
+    -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./driver run.cfg' >run.log 2>&1 || rc=$?
+  test "$rc" = 0 || { tail -14 run.log;exit "$rc"; }
+  awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>19073*1024)exit 1}' peak-*.kib
+  grep 'Exit Success (SU2_CFD)' run.log
+  nice -n19 sha256sum --quiet -c program.sha256 -c ../case.sha256
+  nice -n19 sha256sum history.csv peak-*.kib donor-*.txt state-*.bin height-*.bin run.log build.log program.sha256 >results.sha256
+  cd ..
+done
+nice -n19 python3 -Bu compare.py |tee compare.log
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+nice -n19 sha256sum pin.sha256 bases.sha256 */results.sha256 compare.log >outputs.sha256
+date
