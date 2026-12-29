@@ -1,0 +1,42 @@
+Tue Dec 29 08:14:49 CET 2026
+node-a-ag1
+ 08:14:49 up 34 days, 20:31,  0 users,  load average: 59.36, 59.77, 61.55
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+Tue Dec 29 08:14:55 CET 2026
+ 08:14:55 up 34 days, 20:31,  0 users,  load average: 59.31, 59.74, 61.52
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+driver rc 7
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2460: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2462: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2463: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2466: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2467: failed: result.unproven_cad_cells == 0 for: 860479 (0xd213f) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2468: failed: result.depth_exhausted_cells == 0 for: 694948 (0xa9aa4) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:947: failed
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:19
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:19
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:619
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADReference3D.cpp:3449
+CNativeGeometryBackend3D_tests.cpp:?
+??:?
+??:?
+??:?
+??:?
+??:?
+??:?
+??:0
+??:?
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:19
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:19
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADCoverage3D.inc:619
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/Common/src/adaptation/CNativeCADReference3D.cpp:3449
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_inspect1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:946
+??:?
+??:?
+??:?
+??:?
+Tue Dec 29 08:15:29 CET 2026

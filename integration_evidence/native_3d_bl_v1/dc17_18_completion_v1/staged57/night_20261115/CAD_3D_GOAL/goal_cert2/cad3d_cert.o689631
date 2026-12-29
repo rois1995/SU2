@@ -1,0 +1,84 @@
+Tue Dec 29 08:08:04 CET 2026
+node-a-ag1
+ 08:08:04 up 34 days, 20:24,  0 users,  load average: 59.37, 60.07, 62.54
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+Tue Dec 29 08:08:44 CET 2026
+ 08:08:44 up 34 days, 20:25,  0 users,  load average: 59.52, 60.02, 62.42
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+BEGIN trim.log
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert2/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:947: failed: complete.within_tolerance for: false
+Failed 1 test case, failed 1 assertion.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[26440,1],0]
+  Exit code:    1
+--------------------------------------------------------------------------
+Tue Dec 29 08:08:48 CET 2026
+ 08:08:48 up 34 days, 20:25,  0 users,  load average: 59.52, 60.02, 62.42
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+BEGIN step.log
+RSS KiB 987656
+Passed all 5 test cases with 852 assertions.
+Tue Dec 29 08:10:37 CET 2026
+ 08:10:37 up 34 days, 20:27,  0 users,  load average: 59.97, 60.04, 62.16
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+BEGIN step-mpi.log
+RSS KiB 350020
+Passed 1 test case with 10 assertions.
+Passed 1 test case with 10 assertions.
+Tue Dec 29 08:10:39 CET 2026
+ 08:10:39 up 34 days, 20:27,  0 users,  load average: 59.89, 60.02, 62.14
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+BEGIN serial.log
+[32;1mTotal number of loaded entities 99.
+[0m
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2460: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2462: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2463: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2466: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2467: failed: result.unproven_cad_cells == 0 for: 860479 (0xd213f) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2468: failed: result.depth_exhausted_cells == 0 for: 694948 (0xa9aa4) == 0 with 1 message: 'open mesh 15832 open CAD 860479'
+Failed 1 test case, failed 6 assertions.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+Tue Dec 29 08:11:13 CET 2026
+ 08:11:13 up 34 days, 20:27,  0 users,  load average: 59.94, 60.02, 62.07
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       112Gi       628Gi       9.6Gi        13Gi       628Gi
+Swap:            0B          0B          0B
+BEGIN reverse.log
+[32;1mTotal number of loaded entities 99.
+[0m
+[32;1mTotal number of loaded entities 99.
+[0m
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2460: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2462: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2463: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2466: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2467: failed: result.unproven_cad_cells == 0 for: 860485 (0xd2145) == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2468: failed: result.depth_exhausted_cells == 0 for: 694945 (0xa9aa1) == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2460: failed: result.within_tolerance == complete for: false == true with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2462: failed: result.verdict == Certificate::Verdict::Passed for: 2 == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2463: failed: result.continuous_tiles > 0 for: 0 > 0 with 1 message: 'open mesh 15832 open CAD 860485'
+../src/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2466: failed: result.unproven_mesh_triangles == 0 for: 15832 (0x3dd8) == 0 with 1 message: 'open mesh 15832 open CAD 860485'
+Tue Dec 29 08:11:38 CET 2026

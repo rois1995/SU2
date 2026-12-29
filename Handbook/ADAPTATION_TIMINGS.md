@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CAD coverage integration 689631](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md), SGE 215 s including 40.38 s to compile. STEP 109.01 s and 1.44 s on two ranks passed. Trim 3.66 s and M6 34.47 s serial, 23.99 s reverse on two ranks failed. Respective summed peaks 197416, 489620 and 695272 KiB. No time comparison on the incomplete proofs.
+
 [HLPW5 offline edits 689628](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 331 s in SGE, 266.093 s including 121.663 s for attachment and 39.394 s for the 18 cuts and final local scan, 8575784 KiB summed peaks. The final check still found 11 forward and 57 old reverse violations.
 
 [STEP coverage 689627](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md) completed both directions on the failed 689469 checkpoint in 136.395 s of computation and 140 s in SGE, 226412 KiB peak on one process. Reverse visits fell from 266487544 in 689598 to 55654663. Forward visits 135947794, trim work 26286243. The 485 unproved faces include every measured violation. These figures exclude solver sampling and CAD attachment.

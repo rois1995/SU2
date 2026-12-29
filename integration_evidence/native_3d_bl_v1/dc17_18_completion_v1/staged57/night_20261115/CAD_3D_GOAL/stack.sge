@@ -1,0 +1,57 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_read
+
+#$ -q aero-ags.q
+#$ -l h_rt=00:13:00
+#$ -l h_vmem=10G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 1 && test ! -e results.sha256 && test ! -e build.log || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build1)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+work=$PWD
+(cd "$STUDY"; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256 -c "$work/base.sha256")
+(cd changes; sha256sum --quiet -c ../candidate.sha256)
+cmp candidate.sha256 ../goal_cert2/candidate.sha256
+export SU2_NATIVE_CAD_TEST_IGES="$(realpath ../../AileM6_with_thick_TE.igs)" SU2_NATIVE_CAD_TEST_WALL_PAIR="$(realpath ../control2/m6free)"
+(cd ../control2; nice -n19 sha256sum --quiet -c ../../m6bounds/recovered.sha256)
+(cd ../goal_inspect1; nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256)
+cmp candidate.sha256 ../goal_inspect1/candidate.sha256
+sha256sum stack.sge throw_stack.cpp base.sha256 candidate.sha256 ../goal_inspect1/{inputs,program}.sha256 ../goal_build1/{runtime,candidate}.sha256 >inputs.sha256
+trap 'sha256sum inputs.sha256 *.log >results.sha256' EXIT
+nice -n19 python3 -Bu - >build.log 2>&1 <<'PY'
+from pathlib import Path
+import os,subprocess,shlex
+build=Path(os.environ['STUDY'])/'build'
+root=Path.cwd()
+objects=["UnitTests/test_driver.p/test_driver.cpp.o","UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o"]
+objects+=sorted(str(p) for p in (root.parent/"goal_inspect1").glob("*.cpp.o"))
+assert len(objects)==4
+subprocess.run(["sha256sum",*objects],cwd=build,check=True)
+driver=shlex.split(subprocess.check_output(
+    ["../src/ninja","-f","candidate.ninja","-t","commands","UnitTests/test_driver"],
+    cwd=build,universal_newlines=True).splitlines()[-1])
+subprocess.run([driver[0],"-no-pie","-Wl,--wrap=__cxa_throw",str(root/"throw_stack.cpp"),"-o",str(root/"cadcheck"),
+                *objects,*driver[driver.index("-Wl,--as-needed"):]],cwd=build,check=True)
+PY
+sha256sum cadcheck >program.sha256
+date; uptime; free -h
+rc=0
+/usr/bin/time -v nice -n19 timeout -k 10 205 mpirun --bind-to none --mca btl self,vader,tcp -np 1 ./cadcheck '[CADTrimCoverage],[CAD9Coverage]' --reporter compact --use-colour no >where.log 2>&1 || rc=$?
+echo "driver rc $rc"
+grep 'failed:' where.log|cut -c1-204|head -10
+awk '/^FRAME/{print $2}' where.log | nice -n19 addr2line -ie cadcheck >lines.log
+head -22 lines.log
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+test "$(grep -c 'CNativeCADCoverage' lines.log)" -ge 2
+date

@@ -1,0 +1,49 @@
+a07195d8ac5ac0d96b81e42aa2408997015065c82b85485b8528bd5f31494036  UnitTests/test_driver.p/test_driver.cpp.o
+01d397dccbce6ed068ebf523a610af8f85e58f139be5679ae9898bf2d337a854  UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o
+compile /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/Common/src/adaptation/CNativeCADReference3D.cpp
+compile /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:[m[K In function ‘[01m[Kvoid C_A_T_C_H_T_E_S_T_30()[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:937:85:[m[K [01;31m[Kerror: [m[Kpassing ‘[01m[Kconst BRepBuilderAPI_MakePolygon[m[K’ as ‘[01m[Kthis[m[K’ argument discards qualifiers [[01;31m[K-fpermissive[m[K]
+  937 |   BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), outer.Wire([01;31m[K)[m[K);
+      |                                                                                     [01;31m[K^[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:17[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade/BRepBuilderAPI_MakePolygon.hxx:169:38:[m[K [01;36m[Knote: [m[K  in call to ‘[01m[Kconst TopoDS_Wire& BRepBuilderAPI_MakePolygon::Wire()[m[K’
+  169 |   Standard_EXPORT const TopoDS_Wire& [01;36m[KWire[m[K();
+      |                                      [01;36m[K^~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:938:23:[m[K [01;31m[Kerror: [m[Kpassing ‘[01m[Kconst BRepBuilderAPI_MakePolygon[m[K’ as ‘[01m[Kthis[m[K’ argument discards qualifiers [[01;31m[K-fpermissive[m[K]
+  938 |   face.Add(inner.Wire([01;31m[K)[m[K);
+      |                       [01;31m[K^[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp:17[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade/BRepBuilderAPI_MakePolygon.hxx:169:38:[m[K [01;36m[Knote: [m[K  in call to ‘[01m[Kconst TopoDS_Wire& BRepBuilderAPI_MakePolygon::Wire()[m[K’
+  169 |   Standard_EXPORT const TopoDS_Wire& [01;36m[KWire[m[K();
+      |                                      [01;36m[K^~~~[m[K
+Traceback (most recent call last):
+  File "certify.py", line 22, in <module>
+    subprocess.run(flags[:flags.index("-MD")] + ["-iquote", str(original.parent), "-c", str(path), "-o", obj],
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-IUnitTests/test_driver.p', '-IUnitTests', '-I../src/UnitTests', '-ISU2_CFD/src', '-I../src/SU2_CFD/src', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I../src/externals/catch2', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-fPIC', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-iquote', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build1/src/UnitTests/Common/adaptation', '-c', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/changes/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_cert1/CNativeLocalCore3DSurface_tests.cpp.o']' returned non-zero exit status 1.
+Command exited with non-zero status 1
+	Command being timed: "nice -n19 timeout -k 10 900 python3 -Bu certify.py"
+	User time (seconds): 14.70
+	System time (seconds): 1.22
+	Percent of CPU this job got: 56%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:28.02
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 767392
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 46
+	Minor (reclaiming a frame) page faults: 321810
+	Voluntary context switches: 38208
+	Involuntary context switches: 129
+	Swaps: 0
+	File system inputs: 35543
+	File system outputs: 1421
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

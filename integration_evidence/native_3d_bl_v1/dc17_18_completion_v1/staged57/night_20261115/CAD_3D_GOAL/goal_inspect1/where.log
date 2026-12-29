@@ -1,0 +1,36 @@
+--------------------------------------------------------------------------
+mpirun was unable to find the specified executable file, and therefore
+did not launch the job.  This error was first reported for process
+rank 0; it may have occurred for other processes as well.
+
+NOTE: A common cause for this error is misspelling a mpirun command
+      line parameter option (remember that mpirun interprets the first
+      unrecognized command line token as the executable).
+
+Node:       node-a-ag1
+Executable: gdb
+--------------------------------------------------------------------------
+Command exited with non-zero status 134
+	Command being timed: "nice -n19 timeout -k 10 170 mpirun --bind-to none --mca btl self,vader,tcp -np 1 gdb -nx -batch -x trim.gdb --args ./cadcheck [CADTrimCoverage] --reporter compact --use-colour no"
+	User time (seconds): 0.01
+	System time (seconds): 0.11
+	Percent of CPU this job got: 27%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.49
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 9868
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 139
+	Minor (reclaiming a frame) page faults: 1557
+	Voluntary context switches: 1688
+	Involuntary context switches: 334
+	Swaps: 0
+	File system inputs: 10320
+	File system outputs: 1129
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 134

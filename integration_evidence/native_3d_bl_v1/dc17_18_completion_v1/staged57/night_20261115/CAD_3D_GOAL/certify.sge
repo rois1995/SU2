@@ -1,0 +1,54 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_cert
+#$ -pe mpi 2
+#$ -q aero-ags.q
+#$ -l h_rt=00:47:00
+#$ -l h_vmem=10G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 2 && test ! -e results.sha256 && test ! -e build.log || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build1)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+export SU2_NATIVE_CAD3B_TEST_STEP="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+export SU2_NATIVE_CAD_TEST_IGES="$(realpath ../../AileM6_with_thick_TE.igs)"
+export SU2_NATIVE_CAD_TEST_WALL_PAIR="$(realpath ../control2/m6free)"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+work=$PWD
+(cd "$STUDY"; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256 -c "$work/base.sha256")
+(cd ../control2; nice -n19 sha256sum --quiet -c ../../m6bounds/recovered.sha256)
+(cd changes; sha256sum --quiet -c ../candidate.sha256)
+sha256sum certify.sge certify.py base.sha256 candidate.sha256 changes/Common/src/adaptation/* changes/UnitTests/Common/adaptation/* ../goal_build1/{runtime,candidate}.sha256 "$SU2_NATIVE_CAD3B_TEST_STEP" "$SU2_NATIVE_CAD_TEST_IGES" "$SU2_NATIVE_CAD_TEST_WALL_PAIR"/{,witness/}changed.dat >inputs.sha256
+shopt -s nullglob
+trap 'sha256sum inputs.sha256 *.log *.kib >results.sha256' EXIT
+/usr/bin/time -v nice -n19 timeout -k 10 900 python3 -Bu certify.py >build.log 2>&1 || { tail -18 build.log; exit 1; }
+sha256sum cadcheck *.o >program.sha256
+check() {
+  local n=$1 filter=$2 log=$3
+  date; uptime; free -h
+  export RANK_LOG="$PWD/$log"
+  echo "BEGIN $log"
+  /usr/bin/time -v nice -n 19 timeout -k 10 720 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" -x RANK_LOG bash -c 'exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ./cadcheck "$@"' check "$filter" --reporter compact --use-colour no > "$log" 2>&1 || { head -14 "$log"; return 1; }
+  awk -v n="$n" '{s+=$1} END{print "RSS KiB",s; if (NR!=n || s<=0 || s>19073*1024)exit 1}' "$log".*.kib || return 1
+  test "$(grep -c 'Passed' "$log")" -eq "$n" || return 1
+  grep 'Passed' "$log"
+}
+failed=0
+check 1 '[CADTrimCoverage],[CADCellLimit]' trim.log || failed=1
+check 1 '[CADTrimOrientation],[CADChainSplit],[CAD8B],[CAD8C]~[CADChainSplit],[CAD7E]' step.log || failed=1
+check 2 '[CAD8C_MPI]' step-mpi.log || failed=1
+unset SU2_NATIVE_CAD_TEST_REVERSE
+check 1 '[CAD9Coverage]' serial.log || failed=1
+export SU2_NATIVE_CAD_TEST_REVERSE=1
+check 2 '[CAD9Coverage]' reverse.log || failed=1
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+date
+exit "$failed"

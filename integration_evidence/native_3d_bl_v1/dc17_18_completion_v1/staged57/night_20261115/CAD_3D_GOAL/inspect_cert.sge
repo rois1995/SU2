@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad3d_read
+
+#$ -q aero-ags.q
+#$ -l h_rt=00:13:00
+#$ -l h_vmem=10G
+#$ -l h_fsize=8G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 1 && test ! -e results.sha256 && test ! -e build.log || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build1)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+work=$PWD
+(cd "$STUDY"; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256 -c "$work/base.sha256")
+(cd changes; sha256sum --quiet -c ../candidate.sha256)
+cmp candidate.sha256 ../goal_cert2/candidate.sha256
+cmp certify.py ../goal_cert2/certify.py
+export SU2_NATIVE_CAD_TEST_IGES="$(realpath ../../AileM6_with_thick_TE.igs)" SU2_NATIVE_CAD_TEST_WALL_PAIR="$(realpath ../control2/m6free)"
+(cd ../control2; nice -n19 sha256sum --quiet -c ../../m6bounds/recovered.sha256)
+sha256sum inspect_cert.sge trim.gdb m6.gdb certify.py base.sha256 candidate.sha256 changes/Common/src/adaptation/* changes/UnitTests/Common/adaptation/* ../goal_build1/{runtime,candidate}.sha256 >inputs.sha256
+trap 'sha256sum inputs.sha256 *.log >results.sha256' EXIT
+sed 's/"-iquote"/"-gdwarf-4", "-O2", "-iquote"/' certify.py >inspect.py
+/usr/bin/time -v nice -n19 timeout -k 10 450 python3 -Bu inspect.py >build.log 2>&1 || { tail -18 build.log; exit 1; }
+sha256sum cadcheck *.o inspect.py >program.sha256
+date; uptime; free -h
+/usr/bin/time -v nice -n19 timeout -k 10 170 mpirun --bind-to none --mca btl self,vader,tcp -np 1 gdb -nx -batch -x trim.gdb --args ./cadcheck '[CADTrimCoverage]' --reporter compact --use-colour no >where.log 2>&1 || tail -8 where.log
+grep -E 'coverage::|within_tolerance|failed:|Passed' where.log |cut -c1-160|tail -12 || true
+date; uptime; free -h
+/usr/bin/time -v nice -n19 timeout -k 10 205 mpirun --bind-to none --mca btl self,vader,tcp -np 1 gdb -nx -batch -x m6.gdb --args ./cadcheck '[CAD9Coverage]' --reporter compact --use-colour no >m6.log 2>&1 || tail -8 m6.log
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+date
