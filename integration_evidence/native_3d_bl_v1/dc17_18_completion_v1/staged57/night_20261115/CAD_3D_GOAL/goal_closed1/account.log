@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag1.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      cad3d_direct        
+jobnumber    689886              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Tue Dec 29 15:46:13 2026
+start_time   Tue Dec 29 15:48:42 2026
+end_time     Tue Dec 29 15:53:07 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  1                   
+ru_wallclock 265s
+ru_utime     166.343s
+ru_stime     14.212s
+ru_maxrss    1.130MB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    3340448             
+ru_majflt    91                  
+ru_nswap     0                   
+ru_inblock   6478805             
+ru_oublock   74278               
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     366153              
+ru_nivcsw    1036                
+cpu          180.554s
+mem          82.383GBs
+io           5.808GB
+iow          0.000s
+maxvmem      1.177GB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=8G,h_rt=7560,h_vmem=6G -pe mpi 6
