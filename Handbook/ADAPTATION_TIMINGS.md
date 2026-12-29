@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CRM-HL 689657](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_surface2/receipt.log) took 3,088 s including the build and controls. The native maximum was 2,215.229 s, sum 13,291.321 s across six ranks, summed CPU 13,209.655 s and sum of peak RSS 17,546.883 MiB. The 240.475 s interior survey and 813.119 s final proof are included. Before and after the ownership exchange the elapsed times were 694.902 and 704.834 s. The private stop followed a failed geometry check with four inverse samples beyond tolerance. No BL or transfer ran.
+
 [CRM-HL construction probes](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/survey1/run.log) used one reserved local core and the 144,098 saved CAD domains. The 689651 wall took 19.34 s and 45,044 KiB. The 689640 wall took 28.49 s and 45,048 KiB. This isolates inverse witness extraction. Neither figure includes the direct proof, OCCT conversion or the solver.
 
 [M6 elastic displacement 689653](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/transition.md) took 280 s in SGE, including compilation and separate review. Maximum native time was 101.683 s after reload, 610.029 s summed. The 67.464 s BL phase includes 7.908 s extrusion, 10.861 s H8 and 44.258 s parameter work. The separate CAD check took 32.165 s. Six process peaks sum to 5,395.39 MiB. The saved wall bypassed preparation. H9 and CAD passed, quality failed. The independent column search took 11.86 s on one reserved local core.

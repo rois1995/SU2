@@ -1,0 +1,25 @@
+Passed both 2 test cases with 124 assertions.
+
+	Command being timed: "nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np 1 -x RANK_LOG bash -c exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@" check [CADTrimCoverage],[CADCellLimit] --reporter compact --use-colour no"
+	User time (seconds): 0.21
+	System time (seconds): 0.41
+	Percent of CPU this job got: 12%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:05.23
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 195660
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 844
+	Minor (reclaiming a frame) page faults: 11912
+	Voluntary context switches: 7198
+	Involuntary context switches: 1399
+	Swaps: 0
+	File system inputs: 125385
+	File system outputs: 17548
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
