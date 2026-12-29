@@ -1,0 +1,38 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=1 host_quota_bytes=4294967296 rank_quota_bytes=4294967296
+[32;1mTotal number of loaded entities 99.
+[0m
+JOINT_SURFACE stage=initial cells=607381 wall=35237 seam=valid fresh=0 m2s=4 max_m=0.00019547190012769128 s2m=15 max_s=0.00011358292158925727 missing=0 open_m=35219 open_s=995417 exceptions=0 faces=8 tiles=0 passed=0 seconds=29.283002584000009
+JOINT_LIMIT modeled=17179869184 job=19999490048 input=11993466916 limit=876678
+Replay exception Native local surface overlay exceeds its working-storage ceiling.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 0 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+Command exited with non-zero status 1
+	Command being timed: "../joint /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_m6skin1/../orig10a/AileM6_with_thick_TE.igs ../../goal_budget1/first"
+	User time (seconds): 66.65
+	System time (seconds): 0.86
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:08.43
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1159336
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 669
+	Minor (reclaiming a frame) page faults: 171158
+	Voluntary context switches: 3550
+	Involuntary context switches: 1088
+	Swaps: 0
+	File system inputs: 314847
+	File system outputs: 15062
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
