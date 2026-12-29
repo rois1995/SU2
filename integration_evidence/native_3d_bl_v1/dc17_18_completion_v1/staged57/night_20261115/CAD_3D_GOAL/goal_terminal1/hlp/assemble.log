@@ -1,0 +1,80 @@
+base sum KiB 9800840 elapsed 162.274
+frame sum KiB 9925736 elapsed 1125.51
+growth sum KiB 10630676 elapsed 1330.46
+transition sum KiB 10633316 elapsed 1340.1
+saved sum KiB 10812068 elapsed 1343.05
+H8 sum KiB 10812068 elapsed 1851.27
+exterior before H8 cells q J shape long any 2652241 70745 60362 82115 653105 659369 extrema (value,id) (0.00017732355954714536, 4202703) (1.3779337619276893e-06, 2169046) (1334.2629832375983, 4202697)
+rank 0 interior 3323737 vertices 602385 bytes 154550384
+rank 1 interior 2571260 vertices 458042 bytes 118923680
+rank 2 interior 3065179 vertices 538360 bytes 141154528
+rank 3 interior 2617751 vertices 458481 bytes 120446512
+rank 4 interior 2762462 vertices 489391 bytes 127550064
+rank 5 interior 2192830 vertices 383223 bytes 100828400
+cells 17068353 explicit 535134 protected vertices 2936054 caps 5 columns without a row 0
+  analytic displacement maximum error 5e-324
+step front index range 32
+step max steps/planned/used 2862901 2862901 2851504 tapered before motion 0 shortened during motion 5117 terminal mixed faces 55400
+  thickness in and fraction [0.0013119281976203625, 1.3127200359962579, 3.9477933959391738, 4.0, 4.0] [0.036278281000765814, 0.9588245739299344, 1.0, 1.0, 1.0]
+  skin 253193 crease edges 3109 full steps missing 3547
+   strip 2281 area in2 227.7596972304935 altitude in min/p50/max [0.008599860426093835, 0.19719765672328302, 0.20251785149830046] long wall/displaced/interface 0 2280 2281 step difference p50/p95/max [0.16204614717678043, 0.8370510958368385, 7.391190111176066]
+   near 7695 area in2 1743.9743155246501 altitude in min/p50/max [0.003837520444645689, 0.24624616029110416, 1.8063522408360033] long wall/displaced/interface 28 3943 6268 step difference p50/p95/max [1.0004156412968064, 14.782365214704019, 325.6519699456748]
+   smooth 158673 area in2 1359793.664385274 altitude in min/p50/max [0.0035645398918959393, 2.053942591240433, 17.191408449907374] long wall/displaced/interface 118 15378 19629 step difference p50/p95/max [0.0, 3.639429440090322, 2044.3843846129903]
+first independent misses 4 blocked faces 5 forced columns 5
+PATCH 2 original 188340 replacements 329580 boundary 222100
+PATCH 4 original 188256 replacements 329412 boundary 222168
+PATCH 6 original 188268 replacements 329416 boundary 222340
+PATCH 8 original 188220 replacements 329264 boundary 222524
+PATCH 10 original 188220 replacements 329216 boundary 222716
+PATCH 12 original 188988 replacements 330624 boundary 223588
+PATCH 14 original 190044 replacements 332564 boundary 225076
+PATCH 16 original 192042 replacements 336068 boundary 226610
+PATCH 18 original 193872 replacements 340184 boundary 226136
+PATCH 20 original 192924 replacements 339864 boundary 224548
+PATCH 22 original 189174 replacements 332312 boundary 221350
+PATCH 24 original 183702 replacements 322148 boundary 217662
+PATCH 26 original 184788 replacements 325628 boundary 216724
+PATCH 28 original 180840 replacements 318776 boundary 212960
+PATCH 30 original 170598 replacements 298984 boundary 203814
+PATCH 32 original 152286 replacements 265928 boundary 183798
+PATCH 34 original 130560 replacements 227776 boundary 157968
+PATCH 36 original 100890 replacements 175944 boundary 120106
+  matched every oriented tetrahedron 17068353 including subdivisions 5
+step before interface cells q J shape long any 17068353 245711 221461 280252 2903760 3114656 extrema (value,id) (0.0009994581871203038, 8669829) (1.5737883050657812e-05, 8669829) (19.646091084150704, 20033849)
+step with interface cells q J shape long any 17068353 234646 210451 269321 2924768 3131817 extrema (value,id) (0.0004187619502084048, 6174285) (3.85031399599696e-06, 6174284) (661.109721414111, 6174284)
+  first failure id q J L 5149914 0.2939029319834916 0.10322832861956291 1.9371415785587252
+   strip low q J long any [29261, 24395, 114776, 114821] faces 2281
+   near low q J long any [12274, 10927, 218707, 225448] faces 7379
+   smooth low q J long any [193111, 175129, 2591285, 2791548] faces 58333
+  first row (1, 505962, 8161, 7431, 75477, 84462) last row (37, 6816, 156, 148, 1369, 1369)
+Traceback (most recent call last):
+  File "../band.py", line 148, in <module>
+    if __name__=='__main__': assemble()
+  File "../band.py", line 147, in assemble
+    exec(compile(src,"verify.py","exec"),globals())
+  File "verify.py", line 158, in <module>
+NameError: name 'z' is not defined
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 1700 python3 -Bu ../band.py ../../goal_traceends2 IN"
+	User time (seconds): 153.15
+	System time (seconds): 7.71
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:42.93
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3315992
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 14089
+	Minor (reclaiming a frame) page faults: 756200
+	Voluntary context switches: 18579
+	Involuntary context switches: 14571
+	Swaps: 0
+	File system inputs: 5006610
+	File system outputs: 559214
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
