@@ -1,0 +1,25 @@
+Tue Dec 29 13:46:34 CET 2026
+node-a-ag1
+ 13:46:34 up 35 days,  2:02,  0 users,  load average: 59.29, 60.79, 63.87
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        14Gi       619Gi
+Swap:            0B          0B          0B
+ 13:50:59 up 35 days,  2:07,  0 users,  load average: 60.05, 60.34, 62.91
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       618Gi       9.6Gi        14Gi       619Gi
+Swap:            0B          0B          0B
+BEGIN mixed.log
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_fresh1/tmprgkm_6mr/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp:2003: failed: joint != chains.end() for: {?} != {?}
+Failed 1 test case, failed 1 assertion.
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[31803,1],0]
+  Exit code:    1
+--------------------------------------------------------------------------

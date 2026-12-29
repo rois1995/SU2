@@ -1,0 +1,3295 @@
+--- a/Common/include/adaptation/CNativeAffineReference.hpp
++++ b/Common/include/adaptation/CNativeAffineReference.hpp
+@@ -115,7 +115,7 @@
+  * Unresolved whole-edge normal comparisons are protected, never classified from samples. */
+ struct MobilityPolicy {
+   double angle=0;
+-  uint64_t version=1,identity=0;
++  uint64_t version=1,identity=0;  // Version 2 also preserves aligned, non-smooth B-Rep curves.
+   std::map<int,int> roles;
+   std::map<SU2Native3D::Edge,Id> features; // Protected edge -> canonical curve chain.
+   std::set<Id> corners;
+@@ -351,6 +351,9 @@
+   /*! With decided (PREP1), the edge decisions come from the gathered blocks; the result is the same. */
+   bool BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy&, AtlasBudget&,
+                            std::string& reason, const MobilityEdgeDecisions* decided = nullptr) const;
++  using FeatureTest = std::function<bool(const SU2Native3D::Edge&, const std::vector<Id>&)>;
++  bool BuildMobilityPolicy(double angle, const std::map<int,int>& roles, MobilityPolicy&, AtlasBudget&,
++                           std::string& reason, const MobilityEdgeDecisions* decided, const FeatureTest& crease) const;
+   /*! PREP1: the protect decisions of edges [first, last) at this angle, without budget charges (pure). */
+   MobilityEdgeDecisions DecideMobilityEdges(double angle, size_t first, size_t last) const;
+   size_t MobilityEdgeCount() const { return edges.size(); }
+--- a/Common/include/adaptation/CNativeCADReference3D.hpp
++++ b/Common/include/adaptation/CNativeCADReference3D.hpp
+@@ -56,6 +56,20 @@
+   bool valid = false;
+   bool in_trim = false;
+   bool has_curvature = false;
++};
++
++double PointToTriangleDistSq(Point p, Point a, Point b, Point c);
++
++// Construction uses ordered panel errors and rank-local inverse misses. Only the full certificate can pass a wall.
++struct CADWallSamples {
++  struct Gap {
++    size_t triangle;
++    Point point;
++    double tolerance;
++  };
++  std::vector<double> forward;
++  std::vector<Gap> inverse;
++  bool truncated = false;
+ };
+ 
+ struct CADHausdorffCertificate {
+@@ -206,12 +220,16 @@
+   bool FacesAdjacent(int f0, int f1) const;
+   /*! True when CAD faces f0 and f1 share a G1-smooth internal seam (dihedral < 15 deg). */
+   bool FacesSmoothAdjacent(int f0, int f1) const;
++  /*! Conservative broad phase for a nearer projection on an adjacent support. */
++  bool FaceInRange(Point query, int face_id, double distance) const;
+   /*! True when CAD faces f0 and f1 share a B-Rep TopoDS_Vertex (corner adjacency, or f0 == f1). */
+   bool FacesShareVertex(int f0, int f1) const;
+   /*! List of CAD face indices adjacent to face_id via a B-Rep edge. */
+   std::vector<int> AdjacentFaces(int face_id) const;
+   /*! List of CAD face indices smooth-adjacent to face_id across a G1-smooth internal seam. */
+   std::vector<int> SmoothAdjacentFaces(int face_id) const;
++  /*! Include a mixed junction only when its nearest shared curve is regular at the query. */
++  std::vector<int> SmoothAdjacentFaces(int face_id, Point query) const;
+   /*! List of CAD face indices sharing a B-Rep TopoDS_Vertex with face_id. */
+   std::vector<int> VertexAdjacentFaces(int face_id) const;
+ 
+@@ -265,6 +283,14 @@
+   /*! CAD-7C: Project query onto a specific CAD B-Rep edge constrained to open parameter interval (t0, t1). */
+   bool ProjectOnEdgeInInterval(Point query, int edge_id, double t0, double t1, Point& projected, double& t,
+                                double& dist) const;
++
++  /*! With zero inverse capacity, evaluate only the proposed panels on this rank. */
++  CADWallSamples SampleWall(const std::vector<std::array<Point, 3>>& triangles, const std::vector<double>& tolerances,
++                            double global_tol, const std::map<int, double>& faces, size_t max_gaps = 0
++#ifdef HAVE_MPI
++                            , MPI_Comm comm = MPI_COMM_SELF
++#endif
++                            ) const;
+ 
+   /*! A nonempty active face set restricts both directions, including trim edges. Unproven coverage
+    *  cannot pass. All collectives use the supplied communicator. */
+@@ -290,6 +316,14 @@
+   CADChainCacheStats ChainCacheStats() const;
+ 
+  private:
++  CADHausdorffCertificate MeasureWall(CADWallSamples* samples, size_t max_gaps,
++                                       const std::vector<std::array<Point, 3>>& triangles,
++                                       const std::vector<double>& tolerances, double global_tol, double deflection,
++                                       const std::set<int>* active_faces, const std::map<int, double>* face_tolerances
++#ifdef HAVE_MPI
++                                       , MPI_Comm comm
++#endif
++                                       ) const;
+   CADProjection ProjectToSelectedFace(Point query, int hint_face, const Point* ref_normal, double max_dist,
+                                       bool require_in_trim, const std::vector<uint8_t>& selected) const;
+   int ProjectToSelectedEdge(Point query, double max_dist, Point& projected, double& t, double& dist,
+--- a/Common/include/adaptation/CNativeLocalCore3D.hpp
++++ b/Common/include/adaptation/CNativeLocalCore3D.hpp
+@@ -65,6 +65,7 @@
+ constexpr size_t PatchSeedCells = 64;
+ constexpr size_t PatchMaximumCells = SU2Native3D::MaximumReplacementCells;
+ constexpr size_t PatchAttemptsPerPass = 80;
++constexpr size_t CADChordRequests = PatchAttemptsPerPass * 16;
+ constexpr size_t PatchClosureAttempts = 400;  // QC1 2.3a: the closure pass only
+ // QC1 2.5 (surface rungs): steps of a surface-vertex move toward the centroid of its surface neighbours, and the fan
+ // triangulations tried for one surface edge flip.
+@@ -82,6 +83,7 @@
+ Face OrientedFace(Vertices vertices, unsigned face);
+ class SurfaceGeometry;
+ class StateSurfaceGeometry;
++struct CADWallTargets;
+ class RemoteSurface;
+ class LocalContactIndex;
+ struct ContactContext;
+@@ -503,6 +505,10 @@
+   std::array<FacetBinding, 4> Bindings(Slot cell) const;
+   std::vector<EdgeUse> Edges() const;
+   bool ClosedRing(Edge edge, Slot seed) const;
++  void RepairCADWall(const CADWallTargets& targets, StateSurfaceGeometry& geometry, IdSequence& point_ids,
++                     size_t cell_limit, PassStats& stats, RemoteSurface* remote);
++  void CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                    RemoteSurface* remote, std::vector<SU2Native3D::Edge>& border);
+   void MarkWallNear();
+   void MarkBorderSurface(const BorderMeeting& meeting);
+   /*! QC1 2.5: why a surface flip may not create the edge c-d: FlipNewEdge::Border when both ends are rank-border
+@@ -523,7 +529,8 @@
+   Refusal Split(Edge edge, Slot seed, IdSequence& point_ids, uint32_t stamp, size_t cell_limit, PassStats& stats);
+   SurfaceRefusal SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                               uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+-                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0);
++                              bool report = true, std::string* near_row = nullptr, double metric_floor = 0,
++                              ContactContext* contact = nullptr, double fraction = 0.5);
+   SurfaceCollapseRefusal CollapseSurface(
+       Edge edge, Slot seed, SurfaceGeometry& geometry, uint32_t stamp, SurfaceCounters& counters, bool report,
+       const std::function<void(const SU2Native3D::SurfaceFace&)>& sink = {}, ContactContext* contact = nullptr);
+@@ -660,6 +667,8 @@
+   bool FreshCellsTouch(const std::vector<Vertices>& fresh, const std::vector<Slot>& replaced, LocalContactIndex* index,
+                        RemoteSurface* remote, SurfaceCounters& counters, bool report,
+                        size_t* exchange_contacts = nullptr) const;
++  Plan CADSplitPlan(const Ring& ring, const std::vector<ReplacedFace>& replaced, SurfaceGeometry& geometry,
++                    size_t cell_limit) const;
+   Plan CollapsePlan(Slot remove, Slot keep) const;
+   void MeasureCollapse(Plan& plan, Slot keep, const std::vector<Slot>& incident, double longest_child = 0.) const;
+   static double SmallestAltitude(Point a, Point b, Point c);
+--- a/Common/include/adaptation/CNativeLocalSurface3D.hpp
++++ b/Common/include/adaptation/CNativeLocalSurface3D.hpp
+@@ -13,6 +13,8 @@
+ #include <optional>
+ #include <stdexcept>
+ 
++namespace SU2NativeCAD { class CADModel3D; }
++
+ namespace SU2NativeLocal3D {
+ using SU2Native3D::BoundaryPoint;
+ using SU2Native3D::BoundaryPoints;
+@@ -20,6 +22,16 @@
+ using SurfaceEdge = SU2Native3D::Edge;
+ using SurfaceFaceKey = SU2Native3D::Face;
+ constexpr double SurfaceDistanceFactor = 0.7;
++
++struct CADWallTargets {
++  struct Sample {
++    Point p;
++    double tol;
++  };
++  const SU2NativeCAD::CADModel3D* model = nullptr;
++  std::map<int, double> faces;
++  std::map<SurfaceFaceKey, std::vector<Sample>> panels;
++};
+ 
+ struct SurfaceSamples {
+   std::array<double, 4> distances{};
+@@ -137,6 +149,7 @@
+   SurfaceSamples Samples(const SurfaceFace&) override;
+   std::optional<double> Chord(const std::array<Node, 2>&) override;
+   SurfacePlacement Place(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id) override;
++  SurfacePlacement PlaceOnChord(const std::array<Node, 2>&, const std::array<SurfaceFace, 2>&, Id, double);
+   bool OnEntity(const SurfaceFace&, const BoundaryPoint&) override;
+   void Accept(SurfacePlacement&&) override;
+   unsigned Dimension(Id) const override;
+@@ -154,6 +167,8 @@
+   bool HasCAD() const override;
+   int CADFaceForFacet(Id facet) const override;
+   std::vector<int> CADPatchFaces(Id facet) const override;
++  double CADWallDistance(Id facet, Point query, size_t* projections) const;
++  double CADRimDistance(int face, Point query, double limit) const;
+   double CADFaceNormalSign(int cad_face) const override;
+   bool CADProjectOnFace(Point query, int cad_face, Point& out_p, double& out_u, double& out_v, double& out_dist,
+                         Point* out_normal, bool& out_in_trim) const override;
+@@ -181,6 +196,10 @@
+   std::unique_ptr<Impl> impl_;
+ };
+ 
++/*! Gather the endpoint stars of obstructed chords without collecting the entire coarse wall. */
++bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
++                    ShiftStats& stats, bool report);
++
+ /*! Gather the stars of bad wall diagonals on a common worker. All ranks return the same decision. */
+ bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
+                      bool report);
+--- a/Common/src/adaptation/CNativeAffineReference.cpp
++++ b/Common/src/adaptation/CNativeAffineReference.cpp
+@@ -2225,6 +2225,11 @@
+ bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
+                                                AtlasBudget& budget, std::string& reason,
+                                                const MobilityEdgeDecisions* decided) const {
++  return BuildMobilityPolicy(angle, roles, result, budget, reason, decided, {});
++}
++bool MappedFacetReference::BuildMobilityPolicy(double angle, const std::map<int, int>& roles, MobilityPolicy& result,
++                                               AtlasBudget& budget, std::string& reason,
++                                               const MobilityEdgeDecisions* decided, const FeatureTest& crease) const {
+   SU2NativeTiming3D::Scope timer(SU2NativeTiming3D::Operation::MobilityPolicy);
+   try {
+     AtlasOps op{budget,__func__};op.Storage(MobilityPolicyStorageBytes());
+@@ -2247,6 +2252,10 @@
+       else {
+         op.Work();
+         protect = ProtectedEdge(*this, edges[e], incident, cosine, [&] { op.Work(); });
++      }
++      if (!protect && crease && crease(edges[e], incident)) {
++        policy.version = 2;
++        protect = true;
+       }
+       if(protect) {
+         policy.features.emplace(edges[e],Id(e));for(Id v:edges[e])feature_vertices[v].push_back(e);
+@@ -2307,7 +2316,7 @@
+ }
+ unsigned MappedFacetReference::MobilityDimension(const SurfaceBinding& binding,const MobilityPolicy& policy)const {
+   CheckBinding(binding);if(!policy.identity)return binding.dimension;
+-  if(policy.version!=1)throw std::invalid_argument("Unsupported geometry mobility policy.");
++  if((policy.version!=1 && policy.version!=2))throw std::invalid_argument("Unsupported geometry mobility policy.");
+   if(binding.dimension==2)return 2;
+   if(binding.dimension==1) {
+     if (!policy.features.count(edges.at(binding.feature))) return 2;
+--- a/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
++++ b/Common/src/adaptation/CNativeBoundaryParameters3D.cpp
+@@ -219,7 +219,7 @@
+   if(need==SIZE_MAX||need>ceiling)throw std::length_error("Atlas decoding exceeds storage admission.");
+   SU2NativeBoundary2D::RecordStream in(bytes);uint64_t schema,nr,nf,nc,nb,ns,nt,np;MobilityPolicy p;BoundaryCoverage c;
+   in(schema,p.version,p.identity,p.angle,nr,nf,nc,nb,ns,nt,np);
+-  if(schema!=1||p.version!=1||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
++  if(schema!=1||(p.version!=1&&p.version!=2)||!std::isfinite(p.angle)||p.angle<0||p.angle>180||
+       transfer_memory::Add(nr,nf,nc,nb,ns,nt,np)>bytes.size()/8)
+     throw std::invalid_argument("Invalid atlas schema/policy/counts.");
+   auto budget=BoundaryAtlasBudget(bytes.size(),ceiling,need);
+@@ -317,7 +317,7 @@
+ 
+ void RecordMobilityPolicy(const std::shared_ptr<const MappedFacetReference>& geometry,
+                           const MobilityPolicy& policy, PolicyEnvironment env, size_t work) {
+-  if (!kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
++  if (policy.version != 1 || !kPolicyEnvironmentComplete || geometry.use_count() == 0) return;
+   try {
+     PolicyMemoEntry entry{geometry.get(),
+                           policy.angle,
+@@ -374,7 +374,7 @@
+ std::optional<PolicyReplay> FindMobilityPolicyReplay(const std::shared_ptr<const MappedFacetReference>& geometry,
+                                                      const MobilityPolicy& policy, const AtlasBudget& budget,
+                                                      const MappedFacetReference* source = nullptr) {
+-  if (!kPolicyEnvironmentComplete) return std::nullopt;
++  if (policy.version != 1 || !kPolicyEnvironmentComplete) return std::nullopt;
+   auto& memo = MobilityPolicyMemo();
+   std::lock_guard<std::mutex> lock(memo.mutex);
+   memo.PruneExpired();
+@@ -969,10 +969,81 @@
+ }
+ }  // namespace
+ 
++namespace {
++/* Use the original reference endpoints even after the active boundary has changed or been renumbered. */
++MappedFacetReference::FeatureTest CADCreaseTest(const BoundaryParameterState& state) {
++  const auto* cad = state.CADAttachment().get();
++  if (!cad || !cad->model) throw std::invalid_argument("CAD mobility requires a loaded model.");
++  return [cad, &state](const Edge& edge, const std::vector<Id>& faces) {
++    if (faces.size() != 2) return false;
++    const auto& owners = cad->facet_to_cad_face;
++    const auto left = owners.find(faces[0]), right = owners.find(faces[1]);
++    if (left == owners.end() || right == owners.end() || left->second < 0 || right->second < 0 ||
++        left->second == right->second || !cad->model->FacesAdjacent(left->second,right->second) ||
++        cad->model->FacesSmoothAdjacent(left->second,right->second)) return false;
++    const auto& geometry = state.Geometry();
++    const auto& a = geometry.Reference().Get(faces[0]);
++    const auto& b = geometry.Reference().Get(faces[1]);
++    if (a.marker != b.marker) return false;
++    auto vertex = [&](Id id) -> BoundaryPoint {
++      for (const auto& node : a.v)
++        if (node.id == id) return {node, geometry.Vertex(id)};
++      throw std::logic_error("Missing endpoint of original edge.");
++    };
++    std::vector<SU2NativeCAD::CADCurveChainSegment> chain;
++    const auto interval = state.ResolveCADCurveInterval(vertex(edge[0]), vertex(edge[1]), faces[0], faces[1],
++                                                       nullptr, nullptr, nullptr, &chain);
++    if (!interval || !interval->is_cad) return false;
++    if (chain.empty()) return !cad->model->EdgeIsSmoothSeam(int(interval->edge));
++    // The interval key names the first segment, which need not intersect this mesh edge.
++    const auto range = std::minmax(interval->first, interval->last);
++    for (size_t j = 0; j < chain.size(); ++j)
++      if (range.first < double(j + 1) && double(j) < range.second && !cad->model->EdgeIsSmoothSeam(chain[j].edge_id))
++        return true;
++    return false;
++  };
++}
++
++// A trace crossing a trim belongs on the side incident to every segment.
++const SurfaceFace& TraceSupport(const BoundaryParameterState& state, Edge edge, const SurfaceFace& first) {
++  const auto& cad = *state.CADAttachment();
++  const auto faces = state.IncidentFaces(edge);
++  if (!faces[0] || !faces[1]) return first;
++  const auto* second = faces[0]->facet == first.facet ? faces[1] : faces[0];
++  const auto a = cad.facet_to_cad_face.find(first.facet), b = cad.facet_to_cad_face.find(second->facet);
++  if (a == cad.facet_to_cad_face.end() || b == cad.facet_to_cad_face.end() || a->second < 0 || b->second < 0 ||
++      !cad.model->FacesAdjacent(a->second, b->second) || cad.model->FacesSmoothAdjacent(a->second, b->second))
++    return first;
++  std::vector<SU2NativeCAD::CADCurveChainSegment> chain;
++  const auto range = state.ResolveCADCurveInterval(*state.Find(edge[0]), *state.Find(edge[1]), first.facet,
++                                                 second->facet, nullptr, nullptr, nullptr, &chain);
++  if (!range) return first;
++  const auto [lo, hi] = std::minmax(range->first, range->last);
++  bool left = true, right = true;
++  for (size_t j = 0; j < chain.size(); ++j) {
++    if (lo >= double(j + 1) || double(j) >= hi) continue;
++    const auto [f, g] = cad.model->EdgeFaces(chain[j].edge_id);
++    left &= f == a->second || g == a->second;
++    right &= f == b->second || g == b->second;
++  }
++  if (!left && !right) throw std::invalid_argument("No common support for original CAD trace.");
++  return left ? first : *second;
++}
++}  // namespace
++
+ std::shared_ptr<BoundaryParameterState> BoundaryParameterState::WithCADAttachment(
+     std::shared_ptr<const SU2NativeCAD::CADReferenceAttachment> attachment) const {
+   auto next = std::make_shared<BoundaryParameterState>(*this);
+   next->cad_attachment = std::move(attachment);
++  if (mobility.version == 2) {
++    MobilityPolicy expected;
++    std::string reason;
++    auto budget = BoundaryAtlasBudget(BoundaryAtlasBytes({},mobility), geometry->MobilityPolicyStorageBytes(), 0);
++    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason, nullptr,
++                                       CADCreaseTest(*next)) ||
++        EncodeBoundaryAtlas({},expected) != EncodeBoundaryAtlas({},mobility))
++      throw std::invalid_argument("Stored surface curves differ from CAD mobility. " + reason);
++  }
+   // Disk decoding can check the topology before OCCT is loaded. Finish the geometric checks before publication.
+   bool direct = false;
+   for (const auto& row : records) {
+@@ -1041,7 +1112,17 @@
+       MobilityPolicy expected;
+       const auto env = CurrentPolicyEnvironment();
+       const size_t before = budget.work;
+-      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason);
++      MappedFacetReference::FeatureTest crease;
++      if (mobility.version == 2) {
++        if (defer_cad && !cad_attachment) {
++          // Recompute sheets, chains and corners here. WithCADAttachment verifies the additional edges on the B-Rep.
++          crease = [&](const Edge& e, const std::vector<Id>&) { return mobility.features.count(e) != 0; };
++        } else {
++          crease = CADCreaseTest(*this);
++        }
++      }
++      const bool built = geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, expected, budget, reason,
++                                                       nullptr, crease);
+       if (built && !budget.within_time) RecordMobilityPolicy(geometry, expected, env, budget.work - before);
+       mismatch = !built || EncodeBoundaryAtlas({}, expected) != EncodeBoundaryAtlas({}, mobility);
+     }
+@@ -1287,10 +1368,28 @@
+   AtlasStorage storage(&budget,live,ceiling);auto next=std::make_shared<BoundaryParameterState>(*this);
+   next->geometry_tolerance=tolerance;next->certificate_revision=0;next->geometry_certificates.clear();
+   BoundaryCoverage fresh;std::string reason;
++  if (!EntityGeometry() && cad_attachment && cad_attachment->model) {
++    // At this point the actual tolerance is available. Reuse the plane/cubic decisions made by the ranks.
++    MobilityEdgeDecisions base;
++    const size_t count = geometry->MobilityEdgeCount();
++    const auto bytes = transfer_memory::Add(live,transfer_memory::Mul(count,2));
++    if (bytes == SIZE_MAX || bytes > ceiling) throw std::length_error("CAD mobility decisions exceed storage.");
++    AtlasStorage scratch(&budget,bytes,ceiling);
++    base.protect.reserve(count);
++    base.units.resize(count,1);
++    for (size_t e=0; e<count; ++e) base.protect.push_back(mobility.features.count(geometry->OriginalEdge(e)) != 0);
++    if (!geometry->BuildMobilityPolicy(mobility.angle, mobility.roles, next->mobility, budget, reason,
++                                       &base, CADCreaseTest(*next))) throw std::invalid_argument(reason);
++    for (Id corner : next->mobility.corners)
++      if (!supports.count(Support{0,corner,0,0})) throw std::invalid_argument("Missing original CAD corner.");
++  }
+   if(EntityGeometry())fresh=coverage;
+   else for(const auto& row:edge_incident) {
+-    EdgeTrace trace;if(!ResolveTrace(row.first,row.second,trace,budget,reason))throw std::invalid_argument(reason);
+-    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
++    const auto& support = next->mobility.version == 2 && next->mobility.features.count(row.first)
++                              ? TraceSupport(*next, row.first, row.second) : row.second;
++    EdgeTrace trace;
++    if (!ResolveTrace(row.first, support, trace, budget, reason)) throw std::invalid_argument(reason);
++    std::optional<Id> chain;if(!NormalizeFeatureTrace(*geometry,next->mobility,trace,chain,budget,reason))throw std::invalid_argument(reason);
+     if(chain)fresh.traces.emplace(row.first,std::move(trace));
+   }
+   next->coverage=std::move(fresh);next->facet_faces.clear();
+@@ -1880,6 +1979,15 @@
+     const auto chains = model.CurveChains(cf0, cf1, has_affine, plane_p, plane_n, chain_plane_tol);
+     for (const auto& chain : chains) {
+       auto locate_on_chain = [&](const BoundaryPoint& bp) -> std::optional<double> {
++        if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 0) {
++          const int vertex = int(bp.binding.feature);
++          for (size_t k = 0; k < chain.size(); ++k) {
++            const auto ends = model.EdgeVertices(chain[k].edge_id);
++            if ((chain[k].dir > 0 ? ends.first : ends.second) == vertex) return double(k);
++            if ((chain[k].dir > 0 ? ends.second : ends.first) == vertex) return double(k + 1);
++          }
++          return std::nullopt;
++        }
+         if (SU2NativeGeometry::IsCADBinding(bp.binding) && bp.binding.dimension == 1) {
+           const int eid = int(bp.binding.feature);
+           for (size_t k = 0; k < chain.size(); ++k) {
+@@ -3202,6 +3310,10 @@
+           seam = state.Geometry().FrozenSeamInterval(bp0.binding, bp1.binding, state.Mobility());
+         }
+         if (!seam || !curve) RejectFrozenSeam();
++      } else if (curve && state.Mobility().version == 2 && incident.size() == 2) {
++        cad_split = SU2NativeCAD::ProjectCurveSplit(state, find(key[0]), find(key[1]), *incident.begin(),
++                                                    *incident.rbegin(), point);
++        seam = cad_split.interval;
+       }
+     }
+     if(curve) {
+--- a/Common/src/adaptation/CNativeCADCoverage3D.inc
++++ b/Common/src/adaptation/CNativeCADCoverage3D.inc
+@@ -20,9 +20,15 @@
+ }
+ using P = std::array<I, 3>;
+ using Tri = std::array<P, 3>;
++struct UV {
++  I x, y;
++};
++using Hull = std::array<UV, 3>;
++struct Clip;
+ struct Target {
+   Tri t;
+   I error;
++  const Clip* clip = nullptr;
+ };
+ using Targets = std::vector<Target>;
+ 
+@@ -55,7 +61,7 @@
+   return {y / (a + y + z), z / (a + y + z)};
+ }
+ 
+-bool witnesses(P x, const Target& target, I radius, double* score = nullptr) {
++bool witnesses(P x, const Target& target, I radius, double* score = nullptr, P* weights = nullptr) {
+   const I rem = radius - target.error;
+   if (rem < 0) return false;
+   const auto& t = target.t;
+@@ -72,6 +78,7 @@
+     d += Wide(e) * e;
+   }
+   if (d > Wide(limit) * limit) return false;
++  if (weights) *weights = {a, b, c};
+   if (score) *score = std::sqrt(double(d)) / W + target.error;
+   return true;
+ }
+@@ -94,6 +101,14 @@
+     return int(std::max_element(d.begin(), d.end()) - d.begin());
+   }
+ };
++
++struct Hit {
++  const Target* t = nullptr;
++  UV q{};
++};
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost, bool direct = false);
++bool inside(const Clip& cut, const Hull& h);
+ 
+ struct BVH {
+   struct Node {
+@@ -128,13 +143,14 @@
+     Check(!t.empty() && t.size() <= MaxTargets);
+     build(0, t.size());
+   }
+-  void search(P x, I radius, size_t index, size_t& found, double& best2) const {
++  void search(P x, I radius, size_t index, Hit& found, double& best2) const {
+     const auto& n = nodes[index];
+     if (n.end) {
+       for (size_t i = n.begin; i < n.end; ++i) {
+         double cost;
+-        if (witnesses(x, t[i], radius, &cost) && cost * cost <= best2) {
+-          found = i;
++        UV q;
++        if (witness(x, t[i], radius, q, cost) && cost * cost <= best2) {
++          found = {&t[i], q};
+           best2 = cost * cost;
+         }
+       }
+@@ -149,8 +165,8 @@
+     if (d <= best2) search(x, radius, a, found, best2);
+     if (e <= best2) search(x, radius, b, found, best2);
+   }
+-  size_t find(P x, I r) const {
+-    size_t hit = t.size();
++  Hit find(P x, I r) const {
++    Hit hit;
+     double cost = double(r) * r;
+     search(x, r, nodes.size() - 1, hit, cost);
+     return hit;
+@@ -161,17 +177,84 @@
+   const BVH& dst;
+   size_t visits = 0;
+ 
+-  // A single convex offset of a target triangle contains the full source triangle.
+-  bool cover(const Tri& t, std::array<size_t, 3> hit, I r, int depth = 0) {
++  // First point where the projected edge leaves the triangle. Only an integer witness proves a cut.
++  static double exitFraction(const Tri& t, P p, P q) {
++    double f = 1.;
++    for (int i = 0; i < 3; ++i) {
++      const auto a = t[i], u = t[(i + 1) % 3] - a, v = t[(i + 2) % 3] - a;
++      const double uu = sq(u);
++      if (!(uu > 0)) continue;
++      const double s = dot(u, v) / uu;
++      const double x = dot(v, p - a) - s * dot(u, p - a), y = dot(v, q - a) - s * dot(u, q - a);
++      if (x >= 0 && y < 0) f = std::min(f, x / (x - y));
++    }
++    return f;
++  }
++
++  static P divide(P p, P q, const Target& a, const Target& b) {
++    double f = exitFraction(a.t, p, q);
++    if (!(f > 0 && f < 1)) f = 1. - exitFraction(b.t, q, p);
++    if (!(f > 0 && f < 1)) return mid(p, q);
++    const I w = std::llround(f * Q);
++    for (int k = 0; k < 3; ++k) p[k] += I((Wide(q[k] - p[k]) * w) / Q);
++    return p;
++  }
++
++  // Cut both edges from vertex i. Cover the corner by target a and the remaining
++  // quadrilateral by b. A trim can cross a diagonal even if all vertices are in.
++  bool pair(const Tri& t, const std::array<Hit, 3>& hit, I r, int i) {
++    const int j = (i + 1) % 3, k = (i + 2) % 3;
++    const auto& a = *hit[i].t;
++    const auto& b = *hit[j].t;
++    Hull left{hit[i].q}, right{{{}, hit[j].q, hit[k].q}};
++    UV other;
++    double cost;
++    if (hit[k].t != &b && !witness(t[k], b, r, right[2], cost, true)) return false;
++    auto edge = [&](int v, UV& l, UV& h, UV known) {
++      if (witness(t[v], a, r, l, cost, true)) {
++        h = known;
++        return true;
++      }
++      const P p = divide(t[i], t[v], a, b);
++      return witness(p, a, r, l, cost, true) && witness(p, b, r, h, cost, true);
++    };
++    if (!edge(j, left[1], right[0], right[1]) || !edge(k, left[2], other, right[2])) return false;
++    if (a.clip && !inside(*a.clip, left)) return false;
++    if (b.clip && (!inside(*b.clip, right) || !inside(*b.clip, {right[0], right[2], other}))) return false;
++    // Both convex pieces passed. Never recurse on the suggested cut.
++    Check((visits += 2) <= MaxVisits);
++    return true;
++  }
++
++  // Try one convex offset, then a pair, before bisecting the longest edge.
++  bool cover(const Tri& t, std::array<Hit, 3> hit, I r, int depth = 0) {
+     Check(++visits <= MaxVisits);
+     for (auto index : hit)
+-      if (index == dst.t.size()) return false;
++      if (!index.t) return false;
+     for (int i = 0; i < 3; ++i) {
+-      if ((i && hit[i] == hit[0]) || (i == 2 && hit[2] == hit[1])) continue;
++      const auto* a = hit[i].t;
++      if ((i && a == hit[0].t) || (i == 2 && a == hit[1].t)) continue;
+       const int j = (i + 1) % 3, k = (i + 2) % 3;
+-      const auto& a = dst.t[hit[i]];
+-      if ((hit[i] == hit[j] || witnesses(t[j], a, r)) && (hit[i] == hit[k] || witnesses(t[k], a, r))) {
++      Hull h{hit[0].q, hit[1].q, hit[2].q};
++      double cost;
++      if ((a == hit[j].t || witness(t[j], *a, r, h[j], cost)) && (a == hit[k].t || witness(t[k], *a, r, h[k], cost)) &&
++          (!a->clip || inside(*a->clip, h)))
+         return true;
++    }
++    // A single interior witness covers the triangle if its remaining radius covers both other vertices.
++    for (int i = 0; i < 3; ++i) {
++      const auto& a = *hit[i].t;
++      if (!a.clip) continue;
++      const I span = std::max(l1(t[i] - t[(i + 1) % 3]), l1(t[i] - t[(i + 2) % 3]));
++      UV uv;
++      double cost;
++      if (span < r && witness(t[i], a, r - span, uv, cost)) return true;
++    }
++    if (depth < 55) {
++      for (int i = 0; i < 3; ++i) {
++        const int j = (i + 1) % 3, k = (i + 2) % 3;
++        if (hit[i].t == hit[j].t || hit[i].t == hit[k].t) continue;
++        if (pair(t, hit, r, i)) return true;
+       }
+     }
+     int i = 0;
+@@ -182,7 +265,7 @@
+     if (depth >= 55 || p == t[i] || p == t[j]) {
+       return false;
+     }
+-    const size_t id = dst.find(p, r);
++    const auto id = dst.find(p, r);
+     return cover({t[i], p, t[k]}, {hit[i], id, hit[k]}, r, depth + 1) &&
+            cover({p, t[j], t[k]}, {id, hit[j], hit[k]}, r, depth + 1);
+   }
+@@ -195,9 +278,6 @@
+   }
+ };
+ 
+-struct UV {
+-  I x, y;
+-};
+ struct Param {
+   I u0, u1, v0, v1;
+ };
+@@ -206,28 +286,159 @@
+ struct Trim {
+   std::vector<UV> ring;
+   I band = 0;
+-  // 0 is an uncertain tile. It participates as a CAD source, never as a CAD target.
++  std::vector<Param> gaps;
++  std::vector<Trim> holes;
++  struct Chain {
++    Param box;
++    size_t i, j, left = 0, right = 0;
++  };
++  std::vector<Chain> chains;
++
++  UV at(size_t i) const { return i ? ring[i - 1] : ring.back(); }
++
++  // Each chain includes both endpoints. A ray crossing a complete chain to the
++  // right only needs the signed difference of their heights relative to it.
++  size_t index(size_t i, size_t j) {
++    Chain c{{at(i).x, at(i).x, at(i).y, at(i).y}, i, j};
++    for (size_t k = i + 1; k <= j; ++k) {
++      const auto p = at(k);
++      c.box.u0 = std::min(c.box.u0, p.x);
++      c.box.u1 = std::max(c.box.u1, p.x);
++      c.box.v0 = std::min(c.box.v0, p.y);
++      c.box.v1 = std::max(c.box.v1, p.y);
++    }
++    if (j - i > 8) {
++      c.left = index(i, (i + j) / 2);
++      c.right = index((i + j) / 2, j);
++    }
++    chains.push_back(c);
++    return chains.size() - 1;
++  }
++
++  bool crosses(const Chain& c, const Param& box, int& winding) const {
++    const auto [u, U, v, V] = box;
++    if (c.box.v1 < v || c.box.v0 > V || c.box.u1 < u) return false;
++    if (c.box.u0 > U) {
++      winding += int(at(c.j).y > v) - int(at(c.i).y > v);
++      return false;
++    }
++    if (c.right) return crosses(chains[c.left], box, winding) || crosses(chains[c.right], box, winding);
++    UV a = at(c.i);
++    for (size_t k = c.i + 1; k <= c.j; ++k) {
++      const auto b = at(k);
++      if (std::min(a.y, b.y) <= V && std::max(a.y, b.y) >= v && std::max(a.x, b.x) >= u) {
++        const auto d = side(a, b, {u, v});
++        if (std::min(a.x, b.x) <= U) {
++          const auto e = side(a, b, {U, v}), f = side(a, b, {U, V}), h = side(a, b, {u, V});
++          if (std::min({d, e, f, h}) <= 0 && std::max({d, e, f, h}) >= 0) return true;
++        }
++        if (a.y <= v && b.y > v && d > 0) ++winding;
++        if (a.y > v && b.y <= v && d < 0) --winding;
++      }
++      a = b;
++    }
++    return false;
++  }
++  // Zero requires covering the entire tile as a source and clipping witnesses as a target.
+   int classify(const Param& t) const {
+     if (ring.empty()) return 1;
+     const I g = band + 128;
+     const I u = t.u0 - g, U = t.u1 + g, v = t.v0 - g, V = t.v1 + g;
+     int winding = 0;
+-    UV a = ring.back();
+-    for (UV b : ring) {
+-      if (std::min(a.y, b.y) <= V && std::max(a.y, b.y) >= v && std::max(a.x, b.x) >= u) {
+-        const auto d = side(a, b, {u, v});
+-        if (std::min(a.x, b.x) <= U) {
+-          const auto e = side(a, b, {U, v}), f = side(a, b, {U, V}), h = side(a, b, {u, V});
+-          if (std::min({d, e, f, h}) <= 0 && std::max({d, e, f, h}) >= 0) return 0;
+-        }
+-        if (a.y <= v && b.y > v && d > 0) ++winding;
+-        if (a.y > v && b.y <= v && d < 0) --winding;
+-      }
+-      a = b;
++    for (const auto& b : gaps)
++      if (b.v0 <= V && b.v1 >= v && b.u0 <= U && b.u1 >= u) return 0;
++    if (crosses(chains.back(), {u, U, v, V}, winding)) return 0;
++    for (const auto& hole : holes) {
++      const auto kind = hole.classify(t);
++      if (kind >= 0) return -kind;
+     }
+     return winding ? 1 : -1;
+   }
+ };
++
++struct Clip {
++  const Trim* trim;
++  Hull uv;
++  size_t* visits;
++};
++
++bool apart(const Hull& h, UV a, UV b, I g) {
++  const auto margin = [g](UV p, UV q) -> Wide { return Wide(g) * (std::abs(p.x - q.x) + std::abs(p.y - q.y)); };
++  const auto x = side(a, b, h[0]), y = side(a, b, h[1]), z = side(a, b, h[2]);
++  if (std::min({x, y, z}) > margin(a, b) || std::max({x, y, z}) < -margin(a, b)) return true;
++  for (int i = 0; i < 3; ++i) {
++    const auto p = h[i], q = h[(i + 1) % 3];
++    const auto u = side(p, q, a), v = side(p, q, b), w = side(p, q, h[(i + 2) % 3]);
++    if (w <= 0 && std::min(u, v) > margin(p, q)) return true;
++    if (w >= 0 && std::max(u, v) < -margin(p, q)) return true;
++  }
++  return false;
++}
++
++bool clear(const Trim& t, const Trim::Chain& c, const Hull& h, Param p, I g) {
++  const auto& b = c.box;
++  if (b.u1 < p.u0 || b.u0 > p.u1 || b.v1 < p.v0 || b.v0 > p.v1) return true;
++  if (c.right) return clear(t, t.chains[c.left], h, p, g) && clear(t, t.chains[c.right], h, p, g);
++  for (size_t i = c.i; i < c.j; ++i)
++    if (!apart(h, t.at(i), t.at(i + 1), g)) return false;
++  return true;
++}
++
++// Each witness has already passed winding. The whole convex hull is interior
++// if it is separated from every segment, gap and hole, including their bands.
++bool separated(const Trim& t, const Hull& h) {
++  if (t.ring.empty()) return true;
++  const auto& [a, b, c] = h;
++  const I g = t.band + 128;
++  const Param p{std::min({a.x, b.x, c.x}) - g, std::max({a.x, b.x, c.x}) + g, std::min({a.y, b.y, c.y}) - g,
++                std::max({a.y, b.y, c.y}) + g};
++  for (const auto& gap : t.gaps)
++    if (gap.v0 <= p.v1 && gap.v1 >= p.v0 && gap.u0 <= p.u1 && gap.u1 >= p.u0) return false;
++  if (!clear(t, t.chains.back(), h, p, g)) return false;
++  for (const auto& hole : t.holes)
++    if (!separated(hole, h)) return false;
++  return true;
++}
++
++bool inside(const Clip& cut, const Hull& h) { return separated(*cut.trim, h); }
++
++bool locate(const Clip& cut, P x, const Target& t, I r, UV& q, double& cost, int depth) {
++  P w;
++  if (!witnesses(x, t, r, &cost, &w)) return false;
++  const auto& [a, b, c] = cut.uv;
++  q = {(w[0] * a.x + w[1] * b.x + w[2] * c.x) / W, (w[0] * a.y + w[1] * b.y + w[2] * c.y) / W};
++  if (cut.trim->classify({q.x, q.x, q.y, q.y}) == 1) return true;
++  if (depth < 0) return false;
++  Check(++*cut.visits <= MaxVisits / 8);
++  if (depth >= 54 || cut.trim->classify({std::min({a.x, b.x, c.x}), std::max({a.x, b.x, c.x}),
++                                         std::min({a.y, b.y, c.y}), std::max({a.y, b.y, c.y})}) < 0)
++    return false;
++  int i = 0;
++  for (int j = 1; j < 3; ++j)
++    if (sq(t.t[j] - t.t[(j + 1) % 3]) > sq(t.t[i] - t.t[(i + 1) % 3])) i = j;
++  const int j = (i + 1) % 3;
++  const P midpt = mid(t.t[i], t.t[j]);
++  if (midpt == t.t[i] || midpt == t.t[j] || l1(t.t[i] - t.t[j]) <= r / 64) return false;
++  const auto& u = cut.uv;
++  const UV half{(u[i].x + u[j].x) / 2, (u[i].y + u[j].y) / 2};
++  const bool first = w[i] >= w[j];
++  for (int k : {first ? j : i, first ? i : j}) {
++    Clip sub = cut;
++    sub.uv[k] = half;
++    Target child{t.t, t.error};
++    child.t[k] = midpt;
++    if (locate(sub, x, child, r, q, cost, depth + 1)) return true;
++  }
++  return false;
++}
++
++bool witness(P x, const Target& t, I r, UV& q, double& cost, bool direct) {
++  if (!t.clip) {
++    q = {};
++    return witnesses(x, t, r, &cost);
++  }
++  return locate(*t.clip, x, t, r, q, cost, direct ? -1 : 0);
++}
+ 
+ using Row = std::array<P, 6>;
+ struct Net {
+@@ -303,44 +514,110 @@
+   }
+ };
+ 
++// Only construction requests probes. Keep one interior point per nearest wall panel.
++struct WallGaps {
++  struct Sample {
++    P p;
++    double tolerance, ratio;
++  };
++  size_t capacity;
++  double tolerance = 0;
++  std::map<Tri,Sample> peaks;
++
++  void observe(const BVH& wall, const Net& n, const Trim* trim, I radius, I extra) {
++    Net left,right;
++    n.halve(true,left,right);
++    for (const Net* side : {&left,&right}) {
++      Net bottom,top;
++      side->halve(false,bottom,top);
++      for (int i : {0,5}) {
++        if (side == &right && i==0) continue;
++        for (int j=0;j<3;++j) {
++          const auto& part = j==2 ? top : bottom;
++          const auto& box = part.box;
++          if (trim) {
++            const I u=i ? box.u1 : box.u0, v=j ? box.v1 : box.v0;
++            if (trim->classify({u,u,v,v}) != 1) continue;
++          }
++          const auto p=part.c[i][j ? 5 : 0];
++          Hit hit;
++          double best=double(Q)*Q;
++          wall.search(p,Q,wall.nodes.size()-1,hit,best);
++          Check(hit.t);
++          const double distance=std::sqrt(best);
++          if (distance <= radius + extra + Reserve) continue;
++          auto& worst=peaks[hit.t->t];
++          Check(peaks.size()<=capacity);
++          if (distance>radius*worst.ratio) worst={p,tolerance,distance/radius};
++        }
++      }
++    }
++  }
++};
++
+ struct Atlas {
+   const Grid& grid;
+   Cover inverse;
++  WallGaps* gaps = nullptr;
+   Targets inside;
+-  Trim trim;
++  // Proxies refer to the clip and its face boundary until the forward proof finishes.
++  std::deque<Trim> boundaries;
++  std::deque<Clip> clipped;
++  size_t edge_work = 0;
+   size_t tiles = 0, splits = 0;
+   I radius = 0, goal = 0, extra = 0;
+   explicit Atlas(const Grid& grid, const BVH& mesh, I goal) : grid(grid), inverse{mesh}, goal(goal) {}
+ 
+-  void Tile(const Net& n, bool full, int depth = 0) {
++  void Proxy(const Net& n, I error, int kind) {
++    auto pair = n.pair(error);
++    Check(inside.size() + 2 <= MaxTargets);
++    if (!kind) {
++      const auto [u, U, v, V] = n.box;
++      const UV a{u, v}, b{U, v}, c{U, V}, d{u, V};
++      clipped.push_back({&boundaries.back(), {a, b, c}, &edge_work});
++      pair[0].clip = &clipped.back();
++      clipped.push_back({&boundaries.back(), {a, c, d}, &edge_work});
++      pair[1].clip = &clipped.back();
++    }
++    inside.insert(inside.end(), pair.begin(), pair.end());
++  }
++
++  void Tile(const Net& n, bool full, int depth = 0, bool store = true) {
+     Check(depth <= 54 && ++splits <= MaxVisits / 8);
+-    const int kind = full ? 1 : trim.classify(n.box);
++    const int kind = full ? 1 : boundaries.back().classify(n.box);
+     if (kind < 0) return;
+-    bool alongU;
+-    const I error = n.error(!kind, alongU) + extra;
+-    bool split = error > goal / 5;
+-    if (!kind && !split) {
+-      Box bounds;
+-      for (const auto& row : n.c)
+-        for (auto x : row) bounds.add(x);
+-      split = l1(bounds.hi - bounds.lo) > goal / 25;
+-    }
+-    if (!split) {
++    bool along;
++    const I error = n.error(false, along) + extra;
++    if (error <= radius / 5) {
+       const auto pair = n.pair(error);
+       if (inverse.prove(pair[0], radius) && inverse.prove(pair[1], radius)) {
+-        if (kind) {
+-          Check(inside.size() + 2 <= MaxTargets);
+-          inside.insert(inside.end(), pair.begin(), pair.end());
+-        }
++        if (store && !gaps) Proxy(n, error, kind);
+         ++tiles;
+         return;
+       }
+-      Check(error > extra + goal / 2500 && depth < 48);
++      bool stop = error <= extra + goal / 2500;
++      if (!kind) {
++        Box bounds;
++        for (const auto& row : n.c)
++          for (auto v : row) bounds.add(v);
++        stop = stop && l1(bounds.hi - bounds.lo) <= goal / 25;
++        n.error(true, along);
++      }
++      if (gaps && (stop || depth >= 48)) {
++        gaps->observe(inverse.dst, n, kind ? nullptr : &boundaries.back(), radius, extra);
++        return;
++      }
++      Check(!stop && depth < 48);
++      // A trim can force deep subdivision on an affine chart. Keep its clipped parent, charged at its own error.
++      if (store && !gaps && !kind && error <= Reserve && boundaries.back().holes.empty()) {
++        Proxy(n, error, kind);
++        store = false;
++      }
+     }
+     Net a, b;
+-    n.halve(alongU, a, b);
+-    Tile(a, kind == 1, depth + 1);
+-    Tile(b, kind == 1, depth + 1);
++    n.halve(along, a, b);
++    Tile(a, kind == 1, depth + 1, store);
++    Tile(b, kind == 1, depth + 1, store);
+   }
+ };
+ 
+@@ -350,7 +627,7 @@
+ // leaves the original inconclusive verdict intact.
+ size_t Prove(const std::vector<FaceRecord>& faces, const std::vector<uint8_t>& active,
+              const std::vector<std::array<Point, 3>>& triangles, const std::vector<double>& tolerances, double global,
+-             const std::map<int, double>* face_tolerances) {
++             const std::map<int, double>* face_tolerances, CADWallSamples* samples = nullptr, size_t capacity = 0) {
+   Check(!triangles.empty() && triangles.size() <= MaxTargets && std::isfinite(global) && global > 0);
+   Check(tolerances.empty() || tolerances.size() == triangles.size());
+   double extent = global;
+@@ -380,11 +657,15 @@
+     if (active[i]) goal = std::min(goal, face_tol(int(i)));
+   const BVH tree(std::move(mesh));
+   Atlas atlas(grid, tree, goal);
++  WallGaps gaps{capacity, 0., {}};
++  if (samples) atlas.gaps = &gaps;
+   for (size_t i = 0; i < faces.size(); ++i) {
+     if (!active[i]) continue;
+     const auto& face = faces[i];
+     atlas.radius = face_tol(int(i));
+-    atlas.trim.ring.clear();
++    if (samples) gaps.tolerance = face_tolerances && face_tolerances->count(int(i))
++                                      ? face_tolerances->at(int(i)) : global;
++    atlas.boundaries.emplace_back();
+     atlas.extra = 0;
+     const auto before = atlas.inside.size();
+     if (auto bs = Handle(Geom_BSplineSurface)::DownCast(face.surface))
+@@ -393,7 +674,18 @@
+       Plane(atlas, face, plane);
+     else
+       throw Incomplete{};
+-    Check(atlas.inside.size() > before);
++    if (!samples) Check(atlas.inside.size() > before);
++  }
++  if (samples) {
++    for (size_t i = 0; i < triangles.size() && !gaps.peaks.empty(); ++i) {
++      auto hit = gaps.peaks.find(wall(i).t);
++      if (hit == gaps.peaks.end()) continue;
++      const auto& p = hit->second.p;
++      samples->inverse.push_back({i, {p[0]/grid.scale,p[1]/grid.scale,p[2]/grid.scale},hit->second.tolerance});
++      gaps.peaks.erase(hit);
++    }
++    Check(gaps.peaks.empty());
++    return 0;
+   }
+   const BVH proxy(std::move(atlas.inside));
+   Cover forward{proxy};
+--- a/Common/src/adaptation/CNativeCADCoverageCharts3D.inc
++++ b/Common/src/adaptation/CNativeCADCoverageCharts3D.inc
+@@ -38,8 +38,13 @@
+         const double t = step <= j ? hi : lo;
+         for (int i = degree; i >= step; --i) {
+           const double a = knots[span - degree + i], b = knots[span + i + 1 - step];
+-          Check(a <= t && t <= b && std::isnormal(b - a));
+-          work[i] = Mix(work[i - 1], work[i], (t - a) / (b - a));
++          Check(std::isnormal(b - a));
++          const double fraction = (t - a) / (b - a);
++          // Extend only an end polynomial. Limit the growth in the absolute
++          // sum of polar weights to (3/2)^5 on each of the two axes.
++          if (t < a) Check(knots[span] == knots.front() && fraction >= -0.25);
++          if (t > b) Check(knots[span + 1] == knots.back() && fraction <= 1.25);
++          work[i] = Mix(work[i - 1], work[i], fraction);
+         }
+       }
+       result[j] = work[degree];
+@@ -56,15 +61,30 @@
+ Point XY(const gp_Pnt2d& p) { return {p.X(), p.Y(), 0}; }
+ I Gap(UV a, UV b) { return std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)); }
+ 
+-// Flatten the parameter curves with a hull bound. The expanded boxes in Trim::classify
+-// also cover the rounding at input, recursive halving and nominal wire closure.
++// The segment plus a box of radius band/5 is convex. A control point only
++// needs a witness on that segment, even when the curve has nonuniform speed.
++bool InChordBand(const Row& c, I band) {
++  const P d = c[5] - c[0];
++  const int k = std::abs(d[0]) > std::abs(d[1]) ? 0 : 1;
++  const I width = std::abs(d[k]);
++  for (int j = 1; j < 5; ++j) {
++    const P p = c[j] - c[0];
++    if (!width) {
++      if (5 * std::max(std::abs(p[0]), std::abs(p[1])) > band) return false;
++      continue;
++    }
++    const I t = std::clamp<I>(d[k] < 0 ? -p[k] : p[k], 0, width);
++    for (int axis = 0; axis < 2; ++axis) {
++      const Wide e = 5 * (Wide(p[axis]) * width - Wide(d[axis]) * t);
++      if (e > Wide(band) * width || -e > Wide(band) * width) return false;
++    }
++  }
++  return true;
++}
++
+ void Flatten(const Row& c, Trim& trim, int depth = 0) {
+   Check(depth <= 48 && trim.ring.size() < 65536);
+-  I error = 0;
+-  for (int j = 1; j < 5; ++j)
+-    for (int axis = 0; axis < 2; ++axis)
+-      error = std::max(error, std::abs(5 * c[j][axis] - (5 - j) * c[0][axis] - j * c[5][axis]));
+-  if (error <= trim.band) {
++  if (InChordBand(c, trim.band)) {
+     trim.ring.push_back({c[0][0], c[0][1]});
+     return;
+   }
+@@ -78,19 +98,16 @@
+   Flatten(right, trim, depth + 1);
+ }
+ 
+-I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
+-  auto f = face.face;
+-  f.Orientation(TopAbs_FORWARD);
+-  TopExp_Explorer wires(f, TopAbs_WIRE);
+-  Check(wires.More());
+-  const auto wire = TopoDS::Wire(wires.Current());
+-  wires.Next();
+-  // A hole or an incomplete traversal cannot be interpreted as filled material.
+-  Check(!wires.More() && wire.IsSame(BRepTools::OuterWire(f)));
++I OutlineWire(const TopoDS_Face& f, const TopoDS_Wire& wire, const Grid& uv, Trim& trim) {
+   int edges = 0;
+   for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) ++edges;
+   bool straight = true;
+   I gap = 0;
++  const auto join = [&](UV a, UV b) {
++    gap = std::max(gap, Gap(a, b));
++    if (Gap(a, b) > trim.band)
++      trim.gaps.push_back({std::min(a.x, b.x), std::max(a.x, b.x), std::min(a.y, b.y), std::max(a.y, b.y)});
++  };
+   for (BRepTools_WireExplorer e(wire, f); e.More(); e.Next()) {
+     Check(--edges >= 0);
+     const auto& edge = e.Current();
+@@ -110,10 +127,10 @@
+       auto bs = Handle(Geom2d_BSplineCurve)::DownCast(curve);
+       Check(!bs.IsNull() && !bs->IsPeriodic() && !bs->IsRational());
+       const Axis axis(bs->Degree(), bs->KnotSequence());
+-      Check(lo >= axis.knots.front() && hi <= axis.knots.back());
++      Check(lo < axis.knots.back() && hi > axis.knots.front());
+       axis.Spans([&](int i, double a, double b) {
+-        a = std::max(a, lo);
+-        b = std::min(b, hi);
++        a = a == axis.knots.front() ? lo : std::max(a, lo);
++        b = b == axis.knots.back() ? hi : std::min(b, hi);
+         if (!(a < b)) return;
+         const auto controls = axis.Bezier(i, a, b, [&](int k) {
+           const auto p = XY(bs->Pole(k));
+@@ -131,14 +148,43 @@
+     Check(trim.ring.size() >= begin + 2 && trim.ring.size() <= 65536);
+     Check(edge.Orientation() == TopAbs_REVERSED || edge.Orientation() == TopAbs_FORWARD);
+     if (edge.Orientation() == TopAbs_REVERSED) std::reverse(trim.ring.begin() + begin, trim.ring.end());
+-    if (begin) gap = std::max(gap, Gap(trim.ring[begin - 1], trim.ring[begin]));
++    if (begin) join(trim.ring[begin - 1], trim.ring[begin]);
+   }
+   Check(edges == 0 && trim.ring.size() >= 6);
+-  gap = std::max(gap, Gap(trim.ring.front(), trim.ring.back()));
+-  Check(gap <= trim.band);
++  join(trim.ring.front(), trim.ring.back());
++  trim.index(0, trim.ring.size());
++  if (!trim.gaps.empty()) return 0;
+   // Collinear subdivisions of a straight trim add no curve deflection.
+   if (straight) trim.band = gap + 4;
+   return straight && trim.ring.size() == 8 ? trim.band : 0;
++}
++
++I Outline(const FaceRecord& face, const Grid& uv, Trim& trim) {
++  auto f = face.face;
++  f.Orientation(TopAbs_FORWARD);
++  const auto outer = BRepTools::OuterWire(f);
++  Check(!outer.IsNull());
++  const I band = trim.band;
++  I quad = 0;
++  size_t points = 0;
++  int found = 0;
++  for (TopExp_Explorer wires(f, TopAbs_WIRE); wires.More(); wires.Next()) {
++    const auto& wire = TopoDS::Wire(wires.Current());
++    if (wire.IsSame(outer)) {
++      Check(!found);
++      ++found;
++      quad = OutlineWire(f, wire, uv, trim);
++      points += trim.ring.size();
++    } else {
++      auto& hole = trim.holes.emplace_back();
++      hole.band = band;
++      OutlineWire(f, wire, uv, hole);
++      points += hole.ring.size();
++    }
++    Check(points <= 65536);
++  }
++  Check(found == 1);
++  return trim.holes.empty() ? quad : 0;
+ }
+ 
+ // Bound the Lipschitz constant from UV grid units to spatial grid units in the L1 norm.
+@@ -161,55 +207,67 @@
+                               std::abs(v.knots.back())}));
+   const Param box{uv.Coord(u.knots.front()), uv.Coord(u.knots.back()), uv.Coord(v.knots.front()),
+                   uv.Coord(v.knots.back())};
+-  std::vector<Net> nets;
++  auto visit = [&](Param bounds, auto apply) {
++    u.Spans([&](int i, double a, double b) {
++      if (a == u.knots.front() && bounds.u0 < box.u0) a = bounds.u0 / uv.scale;
++      if (b == u.knots.back() && bounds.u1 > box.u1) b = bounds.u1 / uv.scale;
++      v.Spans([&](int j, double c, double d) {
++        if (c == v.knots.front() && bounds.v0 < box.v0) c = bounds.v0 / uv.scale;
++        if (d == v.knots.back() && bounds.v1 > box.v1) d = bounds.v1 / uv.scale;
++        Net net;
++        net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
++        std::array<Controls, 6> rows{};
++        for (int k = 0; k <= u.degree; ++k) {
++          rows[k] = v.Bezier(j, c, d, [&](int n) {
++            const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
++            atlas.grid.Position(p);
++            return p;
++          });
++        }
++        for (int l = 0; l <= 5; ++l) {
++          const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
++          for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
++        }
++        apply(net);
++      });
++    });
++  };
+   double slope = 0;
+-  u.Spans([&](int i, double a, double b) {
+-    v.Spans([&](int j, double c, double d) {
+-      Check(nets.size() < 32768);
+-      Net net;
+-      net.box = {uv.Coord(a), uv.Coord(b), uv.Coord(c), uv.Coord(d)};
+-      std::array<Controls, 6> rows{};
+-      for (int k = 0; k <= u.degree; ++k) {
+-        rows[k] = v.Bezier(j, c, d, [&](int n) {
+-          const Point p = XYZ(s->Pole(i - u.degree + k + 1, n));
+-          atlas.grid.Position(p);
+-          return p;
+-        });
+-      }
+-      for (int l = 0; l <= 5; ++l) {
+-        const auto col = u.Bezier(i, a, b, [&](int n) { return rows[n - (i - u.degree + 1)][l]; });
+-        for (int k = 0; k <= 5; ++k) net.c[k][l] = atlas.grid.Position(col[k]);
+-      }
+-      slope = std::max(slope, Slope(net));
+-      nets.push_back(net);
+-    });
+-  });
+-  Check(!nets.empty() && slope > 0);
+-  auto& trim = atlas.trim;
++  visit(box, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
++  Check(slope > 0);
++  auto& trim = atlas.boundaries.back();
+   trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (256 * slope)));
+   Outline(face, uv, trim);
+   const I pad = trim.band + 256;
+   const Param inner{box.u0 + 2 * pad, box.u1 - 2 * pad, box.v0 + 2 * pad, box.v1 - 2 * pad};
+-  const bool full = inner.u0 < inner.u1 && inner.v0 < inner.v1 && trim.classify(inner) == 1;
++  Param bounds = box;
++  for (auto p : trim.ring) {
++    bounds.u0 = std::min(bounds.u0, p.x - pad);
++    bounds.u1 = std::max(bounds.u1, p.x + pad);
++    bounds.v0 = std::min(bounds.v0, p.y - pad);
++    bounds.v1 = std::max(bounds.v1, p.y + pad);
++  }
++  const bool full = trim.holes.empty() && trim.gaps.empty() && inner.u0 < inner.u1 && inner.v0 < inner.v1 &&
++                    trim.classify(inner) == 1 && bounds.u0 >= box.u0 - 2 * pad && bounds.u1 <= box.u1 + 2 * pad &&
++                    bounds.v0 >= box.v0 - 2 * pad && bounds.v1 <= box.v1 + 2 * pad;
+   if (full) {
+-    // Every point of the full rectangle can move to the proved inner box by at most 2*pad per axis.
+-    const double charge = 6 * pad * slope;
++    // Include both the extrapolated end strips and the inset of the inner rectangle.
++    visit(bounds, [&](const Net& n) { slope = std::max(slope, Slope(n)); });
++    const double charge = 9 * pad * slope;
+     Check(charge < atlas.goal / 8);
+     atlas.extra = I(std::ceil(charge));
+-  } else {
+-    for (auto p : trim.ring)
+-      Check(p.x >= box.u0 + pad && p.x <= box.u1 - pad && p.y >= box.v0 + pad && p.y <= box.v1 - pad);
+-  }
+-  for (const auto& net : nets) atlas.Tile(net, full);
++  }
++  visit(bounds, [&](const Net& n) { atlas.Tile(n, full); });
+ }
+ 
+ void Plane(Atlas& atlas, const FaceRecord& face, const Handle(Geom_Plane) & plane) {
+   const Grid uv(2 * std::max({std::abs(face.umin), std::abs(face.umax), std::abs(face.vmin), std::abs(face.vmax)}));
+   const double scale = atlas.grid.scale / uv.scale;
+   Check(std::isnormal(scale) && scale < atlas.goal / 65536.);
+-  atlas.trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (512 * scale)));
+-  const auto quad = Outline(face, uv, atlas.trim);
+-  const auto& ring = atlas.trim.ring;
++  auto& trim = atlas.boundaries.back();
++  trim.band = 512 + I(std::min(double(Q / 64), atlas.goal / (512 * scale)));
++  const auto quad = Outline(face, uv, trim);
++  const auto& ring = trim.ring;
+   Net net;
+   std::array<UV, 4> corners;
+   if (quad) {
+@@ -233,7 +291,7 @@
+       b.v0 = std::min(b.v0, p.y);
+       b.v1 = std::max(b.v1, p.y);
+     }
+-    const auto pad = atlas.trim.band + 128;
++    const auto pad = trim.band + 128;
+     b.u0 -= pad;
+     b.v0 -= pad;
+     b.u1 += pad;
+--- a/Common/src/adaptation/CNativeCADReference3D.cpp
++++ b/Common/src/adaptation/CNativeCADReference3D.cpp
+@@ -14,6 +14,7 @@
+ #include <mutex>
+ #include <cstdlib>
+ #include <cstring>
++#include <deque>
+ #include <fstream>
+ #include <iostream>
+ #include <limits>
+@@ -144,6 +145,24 @@
+   const double lo = std::min(interval.first, interval.last);
+   const double hi = std::max(interval.first, interval.last);
+   const double margin = std::max(1e-12, 1e-9 * (hi - lo));
++  // Recover the common B-Rep vertex before subdividing either side of a trim change.
++  if (!affine) {
++    for (size_t k = 1; k < chain.size(); ++k) {
++      if (!(lo + margin < double(k) && double(k) < hi - margin)) continue;
++      const auto& before = chain[k - 1];
++      const auto& after = chain[k];
++      const auto previous = model.EdgeFaces(before.edge_id), next = model.EdgeFaces(after.edge_id);
++      if (previous == next || (previous.first == next.second && previous.second == next.first)) continue;
++      const auto left = model.EdgeVertices(before.edge_id), right = model.EdgeVertices(after.edge_id);
++      const int corner = before.dir > 0 ? left.second : left.first;
++      Point p{};
++      if (corner >= 0 && corner == (after.dir > 0 ? right.first : right.second) && model.EvaluateVertex(corner, p)) {
++        const SU2NativeGeometry::SurfaceBinding binding{Id(corner), SU2NativeGeometry::kCADBindingVersion, 0, 0., 0.};
++        split.point = SU2Native3D::BoundaryPoint{{query.id, p}, binding};
++      }
++      return split;
++    }
++  }
+   auto project = [&](int edge, double first, double last, size_t k) {
+     Point p{};
+     double t = 0.0, distance = 0.0;
+@@ -200,6 +219,70 @@
+           pts[2][0], pts[2][1], pts[2][2]};
+ }
+ 
++double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
++  const Point ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
++  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
++  if (d1 <= 0.0 && d2 <= 0.0) return NormSq(ap);
++  const Point bp = Sub(p, b);
++  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
++  if (d3 >= 0.0 && d4 <= d3) return NormSq(bp);
++  const double vc = d1 * d4 - d3 * d2;
++  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
++    const double v = d1 / (d1 - d3);
++    return NormSq(Sub(p, Add(a, Scale(ab, v))));
++  }
++  const Point cp = Sub(p, c);
++  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
++  if (d6 >= 0.0 && d5 <= d6) return NormSq(cp);
++  const double vb = d5 * d2 - d1 * d6;
++  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
++    const double w = d2 / (d2 - d6);
++    return NormSq(Sub(p, Add(a, Scale(ac, w))));
++  }
++  const double va = d3 * d6 - d5 * d4;
++  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
++    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
++    return NormSq(Sub(p, Add(b, Scale(Sub(c, b), w))));
++  }
++  const double denom = 1.0 / (va + vb + vc);
++  const double v = vb * denom, w = vc * denom;
++  return NormSq(Sub(p, Add(a, Add(Scale(ab, v), Scale(ac, w)))));
++}
++
++CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
++                                                     const std::vector<double>& tri_tolerances, double global_tol,
++                                                     double ref_deflection,
++                                                     const std::set<int>* active_cad_faces,
++                                                     const std::map<int, double>* face_tolerances
++#ifdef HAVE_MPI
++                                                     , MPI_Comm comm
++#endif
++                                                     ) const {
++  return MeasureWall(nullptr, 0, mesh_tris, tri_tolerances, global_tol, ref_deflection, active_cad_faces, face_tolerances
++#ifdef HAVE_MPI
++                     , comm
++#endif
++                     );
++}
++
++CADWallSamples CADModel3D::SampleWall(const std::vector<std::array<Point, 3>>& triangles,
++                                      const std::vector<double>& tolerances, double global_tol,
++                                      const std::map<int,double>& faces, size_t max_gaps
++#ifdef HAVE_MPI
++                                      , MPI_Comm comm
++#endif
++                                      ) const {
++  CADWallSamples samples;
++  std::set<int> active;
++  for (const auto& face : faces) active.insert(face.first);
++  MeasureWall(&samples, max_gaps, triangles, tolerances, global_tol, 0., &active, &faces
++#ifdef HAVE_MPI
++              , comm
++#endif
++              );
++  return samples;
++}
++
+ #ifndef HAVE_OCCT
+ 
+ struct CADModel3D::Impl {
+@@ -225,7 +308,9 @@
+ bool CADModel3D::FacesSmoothAdjacent(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
+ bool CADModel3D::FacesShareVertex(int f0, int f1) const { return f0 >= 0 && f0 == f1; }
+ std::vector<int> CADModel3D::AdjacentFaces(int) const { return {}; }
++bool CADModel3D::FaceInRange(Point, int, double) const { return false; }
+ std::vector<int> CADModel3D::SmoothAdjacentFaces(int) const { return {}; }
++std::vector<int> CADModel3D::SmoothAdjacentFaces(int, Point) const { return {}; }
+ std::vector<int> CADModel3D::VertexAdjacentFaces(int) const { return {}; }
+ bool CADModel3D::EdgeIsSmoothSeam(int) const { return false; }
+ std::pair<int, int> CADModel3D::EdgeFaces(int) const { return {-1, -1}; }
+@@ -262,7 +347,7 @@
+ }
+ bool CADModel3D::ProjectOnSpecificEdgeParam(Point, int, Point&, double&, double&) const { return false; }
+ bool CADModel3D::ProjectOnEdgeInInterval(Point, int, double, double, Point&, double&, double&) const { return false; }
+-CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>&,
++CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples*, size_t, const std::vector<std::array<Point, 3>>&,
+                                                      const std::vector<double>&, double, double,
+                                                      const std::set<int>*, const std::map<int, double>*
+ #ifdef HAVE_MPI
+@@ -366,7 +451,57 @@
+   std::vector<UVGridSample> uv_grid;
+ };
+ 
++/*! Collect sharp subintervals in B-Rep parameter order. Construction only, never a distance certificate. */
++template <class NormalDot>
++std::vector<std::pair<double,double>> CreaseSpans(const std::vector<double>& knots, double resolution, NormalDot dot) {
++  constexpr double cos15 = 0.9659258262890683;
++  std::vector<std::pair<double,double>> result;
++  auto append = [&](double lo, double hi) {
++    if (!result.empty() && result.back().second == lo) result.back().second = hi;
++    else result.emplace_back(lo,hi);
++  };
++  auto margin = [&](double t) {
++    const auto value=dot(t);
++    return std::isfinite(value) ? std::abs(value)-cos15 : -1.;
++  };
++  // Resolve a threshold crossing to the curve's own resolution. Stop away from it if
++  // the measured variation is smaller than the separation from the threshold.
++  size_t subdivisions = 0;
++  auto visit = [&](auto& recurse, double a, double b, double x, double z, unsigned depth) -> void {
++    const double m = a + .5*(b-a);
++    const double y = margin(m);
++    const double lo = std::min({x,y,z}), hi = std::max({x,y,z});
++    if (lo == hi || hi-lo < std::max(lo,-hi) || !(a < m && m < b) || b-a <= resolution || depth == 32) {
++      if (lo < 0.) append(a,b);
++      return;
++    }
++    // A noisy or nearly critical normal field must not cause unbounded work.
++    if (++subdivisions > 64*knots.size()) {
++      append(a,b);
++      return;
++    }
++    recurse(recurse,a,m,x,y,depth+1);
++    recurse(recurse,m,b,y,z,depth+1);
++  };
++  double left = margin(knots.front());
++  for (size_t i=1; i<knots.size(); ++i) {
++    const double right = margin(knots[i]);
++    visit(visit,knots[i-1],knots[i],left,right,0);
++    left=right;
++  }
++  return result;
++}
++
+ struct EdgeRecord {
++  std::vector<std::pair<double,double>> creases;
++  bool Sharp(double t) const {
++    // Open boundary curves have no second normal.
++    if (face0 < 0 || face1 < 0) return true;
++    const auto it = std::lower_bound(creases.begin(), creases.end(), t,
++                                     [](const auto& range, double p) { return range.second < p; });
++    return it != creases.end() && it->first <= t;
++  }
++
+   TopoDS_Edge edge;
+   Handle(Geom_Curve) curve;
+   AABB box;
+@@ -407,7 +542,13 @@
+   std::vector<VertexRecord> vertices;
+   std::vector<FaceRecord> faces;
+   std::vector<EdgeRecord> edges;
+-  std::vector<std::vector<std::pair<int, bool>>> face_adj;
++  struct FaceLink {
++    int face;
++    bool smooth = true;
++    bool regular_part = false;
++    std::vector<int> shared;
++  };
++  std::vector<std::vector<FaceLink>> face_adj;
+   std::vector<std::vector<int>> face_vertex_adj;
+   mutable std::vector<ProjCacheEntry> proj_cache;
+   mutable uint64_t cache_hits = 0;
+@@ -669,30 +810,70 @@
+         if (!inc.empty()) rec.face0 = inc[0];
+         if (inc.size() >= 2) rec.face1 = inc[1];
+         if (rec.face0 >= 0 && rec.face1 >= 0 && rec.face0 != rec.face1) {
+-          bool all_smooth = true;
+-          int valid_samples = 0;
+-          constexpr double kCos15Deg = 0.9659258262890683;
+-          for (double frac : {0.25, 0.5, 0.75}) {
+-            const gp_Pnt qp = curve->Value(first + frac * (last - first));
+-            Point n0{}, n1{};
+-            if (eval_face_normal(rec.face0, {qp.X(), qp.Y(), qp.Z()}, n0) &&
+-                eval_face_normal(rec.face1, {qp.X(), qp.Y(), qp.Z()}, n1)) {
+-              ++valid_samples;
+-              if (std::abs(Dot(n0, n1)) < kCos15Deg) all_smooth = false;
++          // Parameter knots from the spatial curve and both trims, including trimmed splines.
++          std::vector<double> knots{first,last};
++          for (double fraction : {.25,.5,.75}) knots.push_back(first+fraction*(last-first));
++          const auto extend = [&](const auto& spline) {
++            if (spline.IsNull()) return;
++            for (int j=1; j<=spline->NbKnots(); ++j) {
++              const auto t=spline->Knot(j);
++              if (first < t && t < last) knots.push_back(t);
+             }
++          };
++          auto c=curve;
++          if (auto trim=Handle(Geom_TrimmedCurve)::DownCast(c)) c=trim->BasisCurve();
++          extend(Handle(Geom_BSplineCurve)::DownCast(c));
++          double lower[2],upper[2];
++          Handle(Geom2d_Curve) uv[2];
++          const int owners[]={rec.face0,rec.face1};
++          for (int k=0; k<2; ++k) {
++            uv[k]=BRep_Tool::CurveOnSurface(edge,impl->faces[owners[k]].face,lower[k],upper[k]);
++            auto pc=uv[k];
++            if (auto trim=Handle(Geom2d_TrimmedCurve)::DownCast(pc)) pc=trim->BasisCurve();
++            extend(Handle(Geom2d_BSplineCurve)::DownCast(pc));
+           }
+-          rec.smooth_seam = (valid_samples > 0 && all_smooth);
+-          auto add_adj = [&](int a, int b, bool smooth) {
+-            for (auto& kv : impl->face_adj[size_t(a)]) {
+-              if (kv.first == b) {
+-                kv.second = kv.second || smooth;
+-                return;
++          std::sort(knots.begin(),knots.end());
++          knots.erase(std::unique(knots.begin(),knots.end()),knots.end());
++          const bool same=BRep_Tool::SameParameter(edge);
++          const auto value=[&](double t) {
++            const auto q=curve->Value(t);
++            Point n[2];
++            for (int k=0; k<2; ++k) {
++              const auto& face=impl->faces[owners[k]];
++              if (same && !uv[k].IsNull() && t>=lower[k] && t<=upper[k]) {
++                try {
++                  const auto pos=uv[k]->Value(t);
++                  BRepLProp_SLProps props(*face.adaptor,pos.X(),pos.Y(),1,1e-7);
++                  if (props.IsNormalDefined()) {
++                    auto normal=props.Normal();
++                    if (face.reversed) normal.Reverse();
++                    n[k]={normal.X(),normal.Y(),normal.Z()};
++                    continue;
++                  }
++                } catch (const Standard_Failure&) {}
+               }
++              if (!eval_face_normal(owners[k],{q.X(),q.Y(),q.Z()},n[k])) return std::numeric_limits<double>::quiet_NaN();
+             }
+-            impl->face_adj[size_t(a)].emplace_back(b, smooth);
++            return Dot(n[0],n[1]);
+           };
+-          add_adj(rec.face0, rec.face1, rec.smooth_seam);
+-          add_adj(rec.face1, rec.face0, rec.smooth_seam);
++          const double resolution=BRepAdaptor_Curve(edge).Resolution(BRep_Tool::Tolerance(edge));
++
++          rec.creases = CreaseSpans(knots, resolution, value);
++          rec.smooth_seam = rec.creases.empty();
++          const auto connect = [&](int a, int b) {
++            auto& links = impl->face_adj[a];
++            auto link = std::find_if(links.begin(), links.end(), [b](const auto& item) { return item.face == b; });
++            if (link == links.end()) {
++              links.push_back({b, true, false, {}});
++              link = links.end() - 1;
++            }
++            link->shared.push_back(int(impl->edges.size()));
++            link->smooth &= rec.smooth_seam;
++            link->regular_part |= rec.creases.size() != 1 || rec.creases.front().first > first ||
++                                  rec.creases.front().second < last;
++          };
++          connect(rec.face0, rec.face1);
++          connect(rec.face1, rec.face0);
+         }
+       }
+       if (rec.smooth_seam) ++impl->smooth_seams;
+@@ -734,7 +915,7 @@
+   if (f0 < 0 || f1 < 0 || size_t(f0) >= impl_->face_adj.size() || size_t(f1) >= impl_->face_adj.size()) return false;
+   if (f0 == f1) return true;
+   for (const auto& kv : impl_->face_adj[size_t(f0)])
+-    if (kv.first == f1) return true;
++    if (kv.face == f1) return true;
+   return false;
+ }
+ 
+@@ -742,7 +923,7 @@
+   if (f0 < 0 || f1 < 0 || size_t(f0) >= impl_->face_adj.size() || size_t(f1) >= impl_->face_adj.size()) return false;
+   if (f0 == f1) return true;
+   for (const auto& kv : impl_->face_adj[size_t(f0)])
+-    if (kv.first == f1) return kv.second;
++    if (kv.face == f1) return kv.smooth;
+   return false;
+ }
+ 
+@@ -758,18 +939,54 @@
+   std::vector<int> out;
+   if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
+   out.reserve(impl_->face_adj[size_t(face_id)].size());
+-  for (const auto& kv : impl_->face_adj[size_t(face_id)]) out.push_back(kv.first);
++  for (const auto& kv : impl_->face_adj[size_t(face_id)]) out.push_back(kv.face);
+   std::sort(out.begin(), out.end());
+   return out;
++}
++
++bool CADModel3D::FaceInRange(Point query, int face_id, double distance) const {
++  if (face_id < 0 || size_t(face_id) >= impl_->faces.size()) return false;
++  const auto& box = impl_->faces[size_t(face_id)].box;
++  // Same allowance as the smooth-neighbor walk in ProjectLocal.
++  const double radius = distance + 1e-12;
++  return !box.valid || !(box.MinDistSq(query) > radius * radius * 1.0001 + 1e-18);
+ }
+ 
+ std::vector<int> CADModel3D::SmoothAdjacentFaces(int face_id) const {
+   std::vector<int> out;
+   if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return out;
+   for (const auto& kv : impl_->face_adj[size_t(face_id)])
+-    if (kv.second) out.push_back(kv.first);
++    if (kv.smooth) out.push_back(kv.face);
+   std::sort(out.begin(), out.end());
+   return out;
++}
++
++std::vector<int> CADModel3D::SmoothAdjacentFaces(int face_id, Point query) const {
++  auto neighbors = SmoothAdjacentFaces(face_id);
++  if (face_id < 0 || size_t(face_id) >= impl_->face_adj.size()) return neighbors;
++  for (const auto& link : impl_->face_adj[face_id]) {
++    if (link.smooth || !link.regular_part) continue;
++    double best = std::numeric_limits<double>::infinity();
++    bool pass = false;
++    for (int id : link.shared) {
++      Point p{};
++      double t, distance;
++      if (!ProjectOnSpecificEdgeParam(query, id, p, t, distance)) {
++        pass = false;
++        break;
++      }
++      const bool sharp = impl_->edges[id].Sharp(t);
++      if (distance < best) {
++        best = distance;
++        pass = !sharp;
++      } else if (distance == best && sharp) {
++        pass = false;
++      }
++    }
++    if (pass) neighbors.push_back(link.face);
++  }
++  std::sort(neighbors.begin(), neighbors.end());
++  return neighbors;
+ }
+ 
+ std::vector<int> CADModel3D::VertexAdjacentFaces(int face_id) const {
+@@ -1500,6 +1717,7 @@
+     Point cand_p{};
+     double cand_t = 0.0, cand_d = 0.0;
+     if (ProjectOnSpecificEdgeParam(query, eid, cand_p, cand_t, cand_d) &&
++        (!physical_only || impl_->edges[eid].Sharp(cand_t)) &&
+         (cand_d < best_d - 1e-12 || (std::abs(cand_d - best_d) <= 1e-12 && (best_id < 0 || eid < best_id)))) {
+       best_d = cand_d;
+       best_p = cand_p;
+@@ -1652,20 +1870,16 @@
+     if (allow_smooth_seam_cross) {
+       // L1: Smooth-adjacent faces (1-hop across G1 seams) and vertex-adjacent faces (corners like Yehudi break).
+       const auto t_l1 = now_tp();
+-      std::vector<int> ring1 = SmoothAdjacentFaces(fid);
++      const auto direct = SmoothAdjacentFaces(fid, query);
++      auto ring1 = direct;
+       for (int vf : VertexAdjacentFaces(fid)) {
+-        if (vf != fid && std::find(ring1.begin(), ring1.end(), vf) == ring1.end()) {
+-          // Allow vertex-adjacent face if it is smooth-adjacent to fid or shares a smooth-adjacent intermediate face.
+-          bool smooth_linked = FacesSmoothAdjacent(fid, vf);
+-          if (!smooth_linked) {
+-            for (int sf : SmoothAdjacentFaces(fid)) {
+-              if (FacesSmoothAdjacent(sf, vf)) {
+-                smooth_linked = true;
+-                break;
+-              }
+-            }
++        if (vf == fid || std::binary_search(direct.begin(),direct.end(),vf) || FacesAdjacent(fid,vf)) continue;
++        for (int sf : direct) {
++          const auto second = SmoothAdjacentFaces(sf, query);
++          if (std::binary_search(second.begin(),second.end(),vf)) {
++            ring1.push_back(vf);
++            break;
+           }
+-          if (smooth_linked) ring1.push_back(vf);
+         }
+       }
+       std::sort(ring1.begin(), ring1.end());
+@@ -1685,8 +1899,8 @@
+         visited.insert(fid);
+         std::vector<int> ring2;
+         for (int nb : ring1) {
+-          for (int nb2 : SmoothAdjacentFaces(nb)) {
+-            if (visited.insert(nb2).second) ring2.push_back(nb2);
++          for (int nb2 : SmoothAdjacentFaces(nb, query)) {
++            if (!FacesAdjacent(fid, nb2) && visited.insert(nb2).second) ring2.push_back(nb2);
+           }
+         }
+         std::sort(ring2.begin(), ring2.end());
+@@ -1713,7 +1927,7 @@
+     if (allow_smooth_seam_cross) {
+       std::vector<int> extra;
+       for (int cf : cands)
+-        for (int nb : SmoothAdjacentFaces(cf)) extra.push_back(nb);
++        for (int nb : SmoothAdjacentFaces(cf, query)) extra.push_back(nb);
+       cands.insert(cands.end(), extra.begin(), extra.end());
+     }
+     std::sort(cands.begin(), cands.end());
+@@ -2498,6 +2712,97 @@
+       }
+     }
+   }
++
++  // If the midpoint of the cubic is closer to its chord than to its trimmed CAD foot,
++  // use the measured sag on both sides of the interior edge, still subject to the PN bounds.
++  const auto normal = [](Point a, Point b, Point c) { return Cross(Sub(b, a), Sub(c, a)); };
++  const auto follows = [](Point n, Point m) { return Dot(n, m) > 0.05 * Norm(n) * Norm(m); };
++  const auto attached_to = [&](Id id, int edge) {
++    const auto it = vertex_associations.find(id);
++    if (it == vertex_associations.end() || !it->second.Valid()) return false;
++    const auto& a = it->second;
++    if (a.dim == 1) return a.entity_id == edge;
++    if (a.dim != 0) return false;
++    const auto ends = cad->EdgeVertices(edge);
++    return ends.first == a.entity_id || ends.second == a.entity_id;
++  };
++  const auto interior = [&](const EdgeInfo& e) {
++    if (e.inc_facets.size() != 2) return -1;
++    const auto a = e.inc_facets[0], b = e.inc_facets[1];
++    const int cf = facet_cad_face.at(a);
++    if (cf < 0 || cf != facet_cad_face.at(b) || fitted_ref->Affine().count(a) || fitted_ref->Affine().count(b) ||
++        fitted_ref->Get(a).marker != fitted_ref->Get(b).marker) return -1;
++    for (int id : cad->FaceIncidentEdges(cf))
++      if (attached_to(e.id0, id) && attached_to(e.id1, id)) return -1;
++    return cf;
++  };
++  const auto on_sheet = [&](const EdgeInfo& edge, int cf, Id fid, Point foot) {
++    const auto& f = fitted_ref->Get(fid);
++    unsigned k = 0;
++    while (k < 3 && (f.v[k].id == edge.id0 || f.v[k].id == edge.id1)) ++k;
++    if (k == 3) return false;
++    const Point a = f.v[(k+1)%3].p, b = f.v[(k+2)%3].p, c = f.v[k].p;
++    const auto project = [&](Point l, Point r) {
++      return cad->ProjectOnSpecificFace(Scale(Add(Add(l,r),c),1./3.),cf,false,true);
++    };
++    const auto origin = normal(a,b,c);
++    if (!follows(origin,normal(a,foot,c)) || !follows(origin,normal(foot,b,c))) return false;
++    const auto parent = project(a,b), l = project(a,foot), r = project(foot,b);
++    for (const auto* p : {&parent,&l,&r})
++      if (!p->valid || !p->in_trim || !(Norm(p->normal)>.5)) return false;
++    const double sign = Dot(normal(a,b,c),parent.normal);
++    if (sign==0.) return false;
++    const auto signed_normal = [&](Point n) { return sign<0. ? Scale(n,-1.) : n; };
++    return follows(normal(a,foot,c),signed_normal(l.normal)) &&
++           follows(normal(foot,b,c),signed_normal(r.normal));
++  };
++  std::fill(loc_edge_buf.begin(),loc_edge_buf.end(),0.);
++  std::fill(loc_edge_flags.begin(),loc_edge_flags.end(),0);
++  for (size_t ei = size_t(mpi_rank); ei < ne; ei += size_t(mpi_size)) {
++    const auto& e = *edge_list[ei];
++    const int cf = interior(e);
++    if (cf < 0) continue;
++    const auto center = Lerp(e.p0,e.p1,.5);
++    const auto pr = cad->ProjectOnSpecificFace(center,cf,false,false);
++    const auto L = Norm(Sub(e.p1,e.p0));
++    if (!pr.valid || !pr.in_trim || !(pr.distance>declared_error && pr.distance<=.5*L)) continue;
++    const auto offset = Scale(Sub(pr.point,center),std::min(4./3.,.30*L/pr.distance));
++    const auto previous = Scale(Add(Add(e.p0,e.p1),Scale(Add(e.ctrl[0],e.ctrl[1]),3.)),.125);
++    const double before = Norm(Sub(pr.point,previous)), after = Norm(Sub(pr.point,Add(center,Scale(offset,.75))));
++    if (!(before>Norm(Sub(previous,center)) && after<before)) continue;
++    const bool ok = on_sheet(e,cf,e.inc_facets[0],pr.point) && on_sheet(e,cf,e.inc_facets[1],pr.point);
++    if (!ok) continue;
++    loc_edge_buf[6*ei] = offset.x;
++    loc_edge_buf[6*ei+1] = offset.y;
++    loc_edge_buf[6*ei+2] = offset.z;
++    loc_edge_flags[ei] = 1;
++  }
++#ifdef HAVE_MPI
++  if (mpi_size > 1) {
++    MPI_Allreduce(MPI_IN_PLACE,loc_edge_buf.data(),int(ne*6),MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD);
++    MPI_Allreduce(MPI_IN_PLACE,loc_edge_flags.data(),int(ne),MPI_INT,MPI_SUM,MPI_COMM_WORLD);
++  }
++#endif
++  std::map<Id,size_t> index;
++  for (size_t fi = 0; fi < nf; ++fi) index.emplace(facets[fi].id,fi);
++  for (size_t ei = 0; ei < ne; ++ei) {
++    if (!loc_edge_flags[ei]) continue;
++    auto& e = *edge_list[ei];
++    const auto old = e.ctrl;
++    const Point offset{loc_edge_buf[6*ei],loc_edge_buf[6*ei+1],loc_edge_buf[6*ei+2]};
++    e.ctrl = {Add(Lerp(e.p0,e.p1,1./3.),offset),Add(Lerp(e.p0,e.p1,2./3.),offset)};
++    const Id a = e.inc_facets[0], b = e.inc_facets[1];
++    const auto left = build_facet_net(index.at(a),false), right = build_facet_net(index.at(b),false);
++    if (SU2NativeGeometry::MappedFacetReference::ValidCubicNet(left) &&
++        SU2NativeGeometry::MappedFacetReference::ValidCubicNet(right)) {
++      curves.at(a)=left;
++      curves.at(b)=right;
++      e.curved=true;
++    } else {
++      e.ctrl = old;
++    }
++  }
++
+   if (mpi_rank == 0 && std::getenv("SU2_NATIVE_CAD2_DIAG")) {
+     size_t n_cross = 0, n_curved_e = 0, n_straight_e = 0;
+     for (size_t ei = 0; ei < ne; ++ei) {
+@@ -2601,6 +2906,7 @@
+   const auto t_b0 = Clock::now();
+   uint64_t eval_cost = 0;
+   std::vector<int> shared_edges;
++  std::set<std::array<int, 3>> junctions;
+   auto plane_dist = [&](const Point& p) {
+     return (p.x - plane_p.x) * plane_n.x + (p.y - plane_p.y) * plane_n.y + (p.z - plane_p.z) * plane_n.z;
+   };
+@@ -2625,6 +2931,41 @@
+     for (int eid : e0s) {
+       if (std::find(e1s.begin(), e1s.end(), eid) != e1s.end()) shared_edges.push_back(eid);
+     }
++
++    // Follow a physical crease across a smooth trim on one side. The three
++    // incident curves must form a single unambiguous three-face junction.
++    std::set<int> seen(shared_edges.begin(), shared_edges.end());
++    for (size_t j = 0; j < shared_edges.size(); ++j) {
++      const auto& edge = impl_->edges[shared_edges[j]];
++      if (edge.smooth_seam) continue;
++      for (int v : {edge.vertex0, edge.vertex1}) {
++        if (v < 0 || !edge.Sharp(v == edge.vertex0 ? edge.first : edge.last)) continue;
++        const auto& incident = impl_->vertices[v].incident_edges;
++        if (incident.size() != 3) continue;
++        int other = -1, seam = -1;
++        for (int id : incident) {
++          if (id == shared_edges[j]) continue;
++          if (EdgeIsSmoothSeam(id)) seam = id;
++          else other = id;
++        }
++        if (other < 0 || seam < 0) continue;
++        const auto& next = impl_->edges[other];
++        if (!next.Sharp(v == next.vertex0 ? next.first : next.last)) continue;
++        const auto [f, g] = EdgeFaces(seam);
++        if (!FacesSmoothAdjacent(f, g)) continue;
++        const auto opposite = [&](const EdgeRecord& e) {
++          if (e.face0 == f || e.face0 == g) return e.face1;
++          if (e.face1 == f || e.face1 == g) return e.face0;
++          return -1;
++        };
++        const int common = opposite(edge);
++        if (common < 0 || common == f || common == g || common != opposite(next)) continue;
++        if ((edge.face0 == f || edge.face1 == f) == (next.face0 == f || next.face1 == f)) continue;
++        const int id = shared_edges[j];
++        junctions.insert({v, std::min(id, other), std::max(id, other)});
++        if (seen.insert(other).second) shared_edges.push_back(other);
++      }
++    }
+   }
+   std::sort(shared_edges.begin(), shared_edges.end());
+   shared_edges.erase(std::unique(shared_edges.begin(), shared_edges.end()), shared_edges.end());
+@@ -2653,10 +2994,16 @@
+         for (int v : {va, vb}) {
+           if (v < 0) continue;
+           for (int nb : v_to_edges[v]) {
+-            if (!visited.count(nb)) {
+-              visited.insert(nb);
+-              q.push_back(nb);
++            if (visited.count(nb)) continue;
++            if (!has_affine) {
++              // Sharing an endpoint alone does not authorise a change of support.
++              const auto [a, b] = EdgeFaces(cur);
++              const auto [c, d] = EdgeFaces(nb);
++              if (std::minmax(a, b) != std::minmax(c, d) &&
++                  !junctions.count({v, std::min(cur, nb), std::max(cur, nb)})) continue;
+             }
++            visited.insert(nb);
++            q.push_back(nb);
+           }
+         }
+       }
+@@ -2749,36 +3096,6 @@
+ }
+ 
+ namespace {
+-double PointToTriangleDistSq(Point p, Point a, Point b, Point c) {
+-  const Point ab = Sub(b, a), ac = Sub(c, a), ap = Sub(p, a);
+-  const double d1 = Dot(ab, ap), d2 = Dot(ac, ap);
+-  if (d1 <= 0.0 && d2 <= 0.0) return NormSq(ap);
+-  const Point bp = Sub(p, b);
+-  const double d3 = Dot(ab, bp), d4 = Dot(ac, bp);
+-  if (d3 >= 0.0 && d4 <= d3) return NormSq(bp);
+-  const double vc = d1 * d4 - d3 * d2;
+-  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+-    const double v = d1 / (d1 - d3);
+-    return NormSq(Sub(p, Add(a, Scale(ab, v))));
+-  }
+-  const Point cp = Sub(p, c);
+-  const double d5 = Dot(ab, cp), d6 = Dot(ac, cp);
+-  if (d6 >= 0.0 && d5 <= d6) return NormSq(cp);
+-  const double vb = d5 * d2 - d1 * d6;
+-  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+-    const double w = d2 / (d2 - d6);
+-    return NormSq(Sub(p, Add(a, Scale(ac, w))));
+-  }
+-  const double va = d3 * d6 - d5 * d4;
+-  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) {
+-    const double w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+-    return NormSq(Sub(p, Add(b, Scale(Sub(c, b), w))));
+-  }
+-  const double denom = 1.0 / (va + vb + vc);
+-  const double v = vb * denom, w = vc * denom;
+-  return NormSq(Sub(p, Add(a, Add(Scale(ab, v), Scale(ac, w)))));
+-}
+-
+ // Convexity of the underlying plane alone says nothing about holes or concave trims.
+ bool ConvexPlanarTrim(const FaceRecord& face) {
+   if (face.adaptor->GetType() != GeomAbs_Plane) return false;
+@@ -2834,7 +3151,8 @@
+ #include "CNativeCADCoverage3D.inc"
+ #endif
+ 
+-CADHausdorffCertificate CADModel3D::CertifyHausdorff(const std::vector<std::array<Point, 3>>& mesh_tris,
++CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t max_gaps,
++                                                     const std::vector<std::array<Point, 3>>& mesh_tris,
+                                                      const std::vector<double>& tri_tolerances, double global_tol,
+                                                      double ref_deflection,
+                                                      const std::set<int>* active_cad_faces,
+@@ -3053,7 +3371,26 @@
+   cert.mesh_exceeding_tol = size_t(glob_m_exceed);
+   cert.unproven_mesh_triangles = size_t(glob_unproven_m);
+   cert.failed_projections = size_t(glob_failed_proj);
+-  if (!glob_m2s.empty()) {
++  if (samples) {
++    samples->forward = std::move(glob_m2s);
++    if (max_gaps) {
++#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
++      for (size_t i=0; i<selected.size(); ++i)
++        if (int(i%mpi_size)!=mpi_rank) selected[i]=0;
++      try {
++        coverage::Prove(impl_->faces, selected, mesh_tris, tri_tolerances, global_tol, face_tolerances,
++                        samples, max_gaps);
++      } catch (const coverage::Incomplete&) {
++        samples->truncated = true;
++      } catch (const Standard_Failure&) {
++        samples->truncated = true;
++      }
++#else
++      samples->truncated = true;
++#endif
++    }
++    return cert;
++  } else if (!glob_m2s.empty()) {
+     std::vector<size_t> order(nt);
+     std::iota(order.begin(), order.end(), 0);
+     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return glob_m2s[a] < glob_m2s[b]; });
+@@ -3236,7 +3573,10 @@
+         for (double t : {lo, .5 * (lo + hi), hi}) {
+           const gp_Pnt2d uv = curve->Value(t);
+           const auto st = rec.fclass->Perform(uv);
+-          if (st != TopAbs_IN && st != TopAbs_ON) {
++          if (st == TopAbs_OUT) {
++            // A p-curve on the trimming edge can round outside. Measure it and require continuous coverage.
++            ++loc_unproven_s;
++          } else if (st != TopAbs_IN && st != TopAbs_ON) {
+             ++loc_occt_exc;
+             continue;
+           }
+--- a/Common/src/adaptation/CNativeCanonicalTrace3D.cpp
++++ b/Common/src/adaptation/CNativeCanonicalTrace3D.cpp
+@@ -237,7 +237,7 @@
+   Work work;
+   try {
+     Ops op(budget,[&]{return Add(Bytes(work),Bytes(result));});
+-    if(!policy.identity||policy.version!=1||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
++    if(!policy.identity||(policy.version!=1 && policy.version!=2)||sheet==UINT64_MAX)throw std::invalid_argument("Canonical surface trace requires an immutable body/sheet policy.");
+     SurfaceBinding a=first,b=last;Support(geometry,policy,sheet,a,work.first_support,op);Support(geometry,policy,sheet,b,work.last_support,op);
+     work.body=geometry.Body(work.first_support.front());
+     for(const auto* support:{&work.first_support,&work.last_support})for(Id facet:*support)if(!Allowed(geometry,policy,sheet,work.body,facet))throw std::invalid_argument("Canonical trace associations belong to different bodies/sheets.");
+--- a/Common/src/adaptation/CNativeGeometryBackend3D.cpp
++++ b/Common/src/adaptation/CNativeGeometryBackend3D.cpp
+@@ -32,7 +32,7 @@
+ NativeMappedGeometryBackend3D::NativeMappedGeometryBackend3D(
+     std::shared_ptr<const MappedFacetReference> model,const MobilityPolicy& physical_policy)
+     :authority(std::move(model)),policy(physical_policy) {
+-  if(!authority||policy.version!=1)throw std::invalid_argument("Invalid native geometry backend authority/policy.");
++  if(!authority||(policy.version!=1 && policy.version!=2))throw std::invalid_argument("Invalid native geometry backend authority/policy.");
+ }
+ GeometryBackendIdentity NativeMappedGeometryBackend3D::Identity()const {
+   return {GeometryBackendKind::NativeMapped,authority->Version(),1,authority.get()};
+--- a/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
++++ b/Common/src/adaptation/native_engine3d/NativeRemeshRun.inc
+@@ -2855,16 +2855,28 @@
+     return true;
+   }
+ 
+-  // Check all walls on the final worker mesh, including coordinates changed by BL refresh.
+-  bool CertifyCADSurface(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation) {
++  struct CADWallInput {
++    std::vector<std::array<Point, 3>> triangles;
++    std::vector<double> tolerances;
++    std::map<int,double> faces;
++    std::set<int> active;
++    double global_tol = 0;
++  };
++  struct CADPanelKey {
++    SU2NativeLocal3D::SurfaceFaceKey ids;
++    int owner;
++  };
++
++  CADWallInput CollectCADWall(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation,
++                              std::vector<CADPanelKey>* keys = nullptr) {
+     auto& workers = trial.workers;
+     const auto& state = preparation.pending->state;
+     const auto* params = state.original ? state.original->Parameters() : nullptr;
+     const auto cad_att = params ? params->CADAttachment() : nullptr;
+-    if (!CADRequested() && !cad_att) return true;
+-    const double t_cert0 = workers.seconds();
+-    const double global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
++    CADWallInput input;
++    input.global_tol = active_marker_tolerance ? active_marker_tolerance->Strict()
+                                                       : SU2_TYPE::GetValue(config.GetAdap_Hausd());
++    const auto global_tol = input.global_tol;
+     auto tolerance = [&](int marker) {
+       return active_marker_tolerance ? active_marker_tolerance->Marker(marker) : global_tol;
+     };
+@@ -2873,8 +2885,8 @@
+       int marker;
+     };
+     std::vector<PublishedTriRec> local;
+-    std::set<int> active_cad_faces, expected_markers, mapped_markers;
+-    std::map<int, double> face_tols;
++    std::vector<CADPanelKey> local_keys;
++    std::set<int> expected_markers, mapped_markers;
+     CLocalFailure failure;
+     try {
+       if (!cad_att || !cad_att->model) throw std::runtime_error("CAD Hausdorff INCOMPLETE (missing CAD model).");
+@@ -2888,9 +2900,9 @@
+         if (size_t(face) >= cad_att->model->NumFaces())
+           throw std::runtime_error("CAD Hausdorff INCOMPLETE (unknown STEP face).");
+         mapped_markers.insert(mk);
+-        active_cad_faces.insert(face);
++        input.active.insert(face);
+         const double tol = tolerance(mk);
+-        const auto inserted = face_tols.emplace(face, tol);
++        const auto inserted = input.faces.emplace(face, tol);
+         if (!inserted.second) inserted.first->second = std::min(inserted.first->second, tol);
+       }
+       if (expected_markers.empty() || mapped_markers != expected_markers)
+@@ -2905,6 +2917,11 @@
+           if (cad_att->planar_markers.count(mk) || cad_att->excluded_markers.count(mk)) continue;
+           unsigned a = kFidx[f][0], b = kFidx[f][1], c = kFidx[f][2];
+           if (!(SU2Native3D::Orientation(v[a].p, v[b].p, v[c].p, v[f].p) < 0)) std::swap(b, c);
++          if (keys) {
++            // Use the construction orientation, as in OrientedFace and the saved BL base.
++            std::swap(b,c);
++            local_keys.push_back({{v[a].id, v[b].id, v[c].id}, workers.rank});
++          }
+           local.push_back({{v[a].p, v[b].p, v[c].p}, mk});
+         }
+       }
+@@ -2913,10 +2930,14 @@
+     }
+     if (const auto elected = workers.elect(failure); elected.any) throw elected;
+ 
+-    std::vector<std::array<Point, 3>> wall_tris;
+-    std::vector<double> tri_tols;
++    auto& wall_tris = input.triangles;
++    auto& tri_tols = input.tolerances;
+     try {
+       const auto all = workers.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, workers.comm) : std::move(local);
++      if (keys) {
++        *keys = workers.size > 1 ? CPassiveComm::Allgatherv(local_keys, nullptr, workers.comm) : std::move(local_keys);
++        if (keys->size() != all.size()) throw std::runtime_error("Mismatched CAD panel keys.");
++      }
+       wall_tris.reserve(all.size());
+       tri_tols.reserve(all.size());
+       for (const auto& rec : all) {
+@@ -2931,8 +2952,75 @@
+     }
+     if (const auto elected = workers.elect(failure); elected.any) throw elected;
+ 
++    return input;
++  }
++
++  // Move all three vertex stars together before evaluating candidates. Face indices expire at the first edit.
++  SU2NativeLocal3D::CADWallTargets LocateCADDefects(WorkerMesh& mesh, WorkerTrial& trial,
++                                                  const ReferencePreparation& preparation,
++                                                  SU2NativeLocal3D::MemoryBudget& budget) {
++    namespace core = SU2NativeLocal3D;
++    auto& workers = trial.workers;
++    const auto start = control.timings ? workers.seconds() : 0.;
++    const auto& attachment = preparation.pending->state.original->Parameters()->CADAttachment();
++    core::CADWallTargets targets;
++    targets.model = attachment->model.get();
++    std::vector<core::SurfaceEdge> links;
++    {
++      std::vector<CADPanelKey> keys;
++      auto input = CollectCADWall(mesh,trial,preparation,&keys);
++      const auto samples = targets.model->SampleWall(input.triangles,input.tolerances,input.global_tol,input.faces,
++                                                     core::CADChordRequests
++#ifdef HAVE_MPI
++                                                     ,workers.comm
++#endif
++                                                     );
++      if (workers.maximum(int(samples.truncated || samples.forward.size()!=keys.size()))) return {};
++      const auto total = workers.reduce<uint64_t>(samples.inverse.size(), CPassiveComm::Op::SUM);
++      if (total > core::CADChordRequests) return {};
++      const auto gaps = workers.size > 1 ? CPassiveComm::Allgatherv(samples.inverse, nullptr, workers.comm)
++                                         : samples.inverse;
++      const auto panel = [&](size_t i) -> std::vector<core::CADWallTargets::Sample>& {
++        auto key = keys.at(i).ids;
++        std::sort(key.begin(),key.end());
++        auto entry = targets.panels.try_emplace(key);
++        if (entry.second && keys[i].owner == workers.rank) {
++          links.push_back({key[0],key[1]});
++          links.push_back({key[0],key[2]});
++        }
++        return entry.first->second;
++      };
++      for (size_t i=0; i<keys.size(); ++i)
++        if (samples.forward[i]>input.tolerances[i]) {
++          panel(i);
++          if (targets.panels.size()>core::CADChordRequests/2) return {};
++        }
++      for (const auto& g : gaps) panel(g.triangle).push_back({g.point,g.tolerance});
++      if (targets.panels.size()>core::CADChordRequests/2) return {};
++      targets.faces=std::move(input.faces);
++      if (control.timings && !workers.rank)
++        std::cout << "NATIVE3D_CAD_TARGETS panels=" << targets.panels.size() << " inverse=" << gaps.size()
++                  << " seconds=" << workers.seconds()-start << std::endl;
++    }
++    if (!targets.panels.empty() && workers.size>1) {
++      core::ShiftStats moves;
++      core::FocusCADChords(workers,mesh.working,budget,links,moves,control.timings);
++    }
++    return targets;
++  }
++
++  // Check all walls on the final worker mesh, including coordinates changed by BL refresh.
++  bool CertifyCADSurface(const WorkerMesh& mesh, WorkerTrial& trial, const ReferencePreparation& preparation) {
++    auto& workers = trial.workers;
++    const auto& state = preparation.pending->state;
++    const auto* params = state.original ? state.original->Parameters() : nullptr;
++    const auto cad_att = params ? params->CADAttachment() : nullptr;
++    if (!CADRequested() && !cad_att) return true;
++    const double t_cert0 = workers.seconds();
++    const auto input = CollectCADWall(mesh,trial,preparation);
++    const auto global_tol = input.global_tol;
+     const auto& cad = *cad_att->model;
+-    const auto cert = cad.CertifyHausdorff(wall_tris, tri_tols, global_tol, 0.0, &active_cad_faces, &face_tols
++    const auto cert = cad.CertifyHausdorff(input.triangles, input.tolerances, global_tol, 0.0, &input.active, &input.faces
+ #ifdef HAVE_MPI
+                                            , workers.comm
+ #endif
+@@ -3100,7 +3188,25 @@
+     options.patch_repair = patch_enabled;
+     options.skip_legacy_patch_optimizer = CADRequested();
+     if (patch_enabled) options.patch_memo = &*patch_memo;
+-    for (unsigned pass = 1; pass <= last; ++pass) {
++    const bool staged = cad_wall == core::CADWallStage::Adapt ||
++                        (passes == 1 && cad_wall == core::CADWallStage::Close);
++    const bool resolve = cad_wall == core::CADWallStage::Close;
++    for (unsigned pass = staged ? 0 : 1; pass <= last + unsigned(resolve); ++pass) {
++      const bool directed = pass > last;
++      const bool early = staged && pass <= 1;
++      core::CADWallTargets targets;
++      if (directed) {
++        budget.caller_bytes = transfer_memory::Add(kernel.caller_bytes, surface->ResidentBytes());
++        targets = LocateCADDefects(mesh, trial, preparation, budget);
++        if (targets.panels.empty()) break;
++      }
++      MemoCharge chord_charge{kernel.caller_bytes};
++      std::vector<core::SurfaceEdge> chord_border;
++      if (directed)
++        chord_charge.Add(transfer_memory::Add(transfer_memory::Mul(core::CADChordRequests, sizeof(core::CADWallTargets::Sample) * 2),
++                                             transfer_memory::Mul(targets.panels.size(), 128),
++                                             transfer_memory::Mul(targets.faces.size(), 64)));
++      if (early) chord_charge.Add(transfer_memory::Mul(core::CADChordRequests, sizeof(core::SurfaceEdge)));
+       const double begin = report ? workers.seconds() : 0;
+       // Pass 1 skips the patches (the border moves after it); the passes after the last standard shift run only the
+       // patches, and the closure pass (QC1) adds the quality sweep and the closure rules.
+@@ -3132,7 +3238,7 @@
+       if (options.outward_collapses && workers.size > 1) {
+         const auto caller = transfer_memory::Add(held, OwnedStorageBytes(working), surface->ResidentBytes());
+         remote.emplace(core::GatherRemoteSurface(workers, working, core::SurfaceContactMargin(surface->Tolerance()),
+-                                                budget, caller, report, patch_enabled));
++                                                budget, caller, report, patch_enabled || early || directed));
+         if (report) print_contact([&](auto& out) { core::PrintRemoteSurfaceFields(out, *remote); });
+       }
+       const auto screen_bytes = remote ? remote->Bytes() : 0;
+@@ -3170,7 +3276,7 @@
+       core::FlipDecision flip_decision(workers, exchanges);
+       try {
+         const auto build_start = report ? workers.seconds() : 0.0;
+-        core::Mesh pass_mesh(working, workers.size > 1);
++        core::Mesh pass_mesh(working, workers.size > 1, (early || directed) ? options : core::CoreOptions{});
+         const auto build_seconds = report ? workers.seconds() - build_start : 0.0;
+         pass_mesh.MarkBorderSurface(meeting);
+         if (report) {
+@@ -3247,8 +3353,18 @@
+             }
+             return result;
+           };
+-          counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
+-                                     remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
++          if (early) {
++            chord_border.reserve(core::CADChordRequests);
++            pass_mesh.CADChordWork(*surface, point_ids, cell_limit, counts, remote ? &*remote : nullptr, chord_border);
++          }
++          if (directed)
++            pass_mesh.RepairCADWall(targets,*surface,point_ids,cell_limit,counts,remote ? &*remote : nullptr);
++          if (pass == 0 || directed) {
++            pass_mesh.Check();
++          } else {
++            counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
++                                       remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
++          }
+           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
+             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);
+           remote.reset();
+@@ -3323,6 +3439,20 @@
+         stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
+       }
+ 
++      if (pass == 0) {
++        meeting = core::BorderMeeting{};
++        if (passes > 1 && workers.maximum(chord_border.empty() ? 0 : 1)) {
++          const auto start = report ? workers.seconds() : 0.;
++          core::ShiftStats moves;
++          core::FocusCADChords(workers, working, budget, chord_border, moves, report);
++          stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, budget.maximum_bytes);
++          if (report)
++            std::cout << "NATIVE3D_CAD_COARSE_SHIFT rank=" << workers.rank << " sent=" << moves.sent
++                      << " received=" << moves.received << " seconds=" << workers.seconds() - start << std::endl;
++        }
++        continue;
++      }
++      if (directed) break;
+       if (passes > 1 && !options.patch_only) {
+         // Lower after odd passes, Higher after even ones; with two passes this is today's single pair.
+         const bool lower = pass % 2 == 1;
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADDisk.inc
+@@ -88,8 +88,9 @@
+           } else if (!CADUnitNormal(a, b, c, normal)) {
+             continue;
+           }
++          const Ids panel{loop[i], loop[k], loop[j]};
+           const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, tol,
+-                                          supports.empty() ? nullptr : &supports, &normal);
++                                          supports.empty() ? nullptr : &supports, &normal, &panel);
+           if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
+             best[i][j] = {std::max(error, lower), k};
+         }
+@@ -160,7 +161,7 @@
+         bool trim = false;
+         const double err = CADTriDefect(geometry_, fid, points[s[0]].node.p, points[s[1]].node.p,
+                                        points[s[2]].node.p, trim, projections, tol,
+-                                       disk.supports.empty() ? nullptr : &disk.supports);
++                                       disk.supports.empty() ? nullptr : &disk.supports, nullptr, &face.v);
+         if (!trim || !std::isfinite(err) || (!isolated && err <= tol)) continue;
+         if (isolated && DiskKey(face.v) == *isolated && err > tol) witnessed = true;
+         if (!disk.Add(face)) return false;
+@@ -200,11 +201,12 @@
+   return FillCADWall(core, disk.old, wall, max_in, max_out);
+ }
+ 
+-bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
+-                              const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
+-                              const SurfaceEdge* remove, double minimum_ratio) {
+-  const auto& cells = mesh_.cells_;
+-  const auto& points = mesh_.points_;
++template <class Accept>
++bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
++                                const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
++                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept) {
++  const auto& cells = mesh.cells_;
++  const auto& points = mesh.points_;
+   if (core.empty()) return false;
+   const auto local = [&](Slot sc) {
+     const auto& row = cells[sc];
+@@ -229,7 +231,7 @@
+     std::vector<Cell> old;
+     std::vector<SurfaceFace> surface = wall;
+     std::vector<Ids> shell;
+-    double minimum = mesh_.options_.min_euclidean_tet_ratio;
++    double minimum = mesh.options_.min_euclidean_tet_ratio;
+     for (Slot sc : region) {
+       const auto& row = cells[sc];
+       Cell cell;
+@@ -237,11 +239,11 @@
+       for (unsigned k = 0; k < 4; ++k) {
+         cell.v[k] = points[row.vertices[k]].node;
+         if (row.neighbors[k] == Physical) {
+-          const auto face = mesh_.SurfaceFaceAt({sc, k});
++          const auto face = mesh.SurfaceFaceAt({sc, k});
+           if (!replaced.count(DiskKey(face.v))) surface.push_back(face);
+         }
+       }
+-      minimum = std::min(minimum, mesh_.EuclideanTetRatio(row.vertices));
++      minimum = std::min(minimum, mesh.EuclideanTetRatio(row.vertices));
+       old.push_back(cell);
+     }
+     for (const auto& face : SU2Native3D::Incidence(old).Boundary())
+@@ -250,7 +252,7 @@
+ 
+     std::vector<Cell> fresh;
+     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
+-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove)) continue;
++    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) continue;
+ 
+     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
+     std::set<SurfaceEdge> lost;
+@@ -266,13 +268,22 @@
+         for (unsigned j = i + 1; j < 4; ++j)
+           lost.erase(EdgeOf(cell.v[i].id, cell.v[j].id));
+     if (std::any_of(lost.begin(), lost.end(), [&](const SurfaceEdge& e) {
+-          return geometry_.Feature(e) || geometry_.FrozenSeamEdge(e) || geometry_.FindTrace(e);
++          return geometry.Feature(e) || geometry.FrozenSeamEdge(e) || geometry.FindTrace(e);
+         })) continue;
+     for (size_t i = 0; i < fresh.size(); ++i) {
+       fresh[i].id = old.size() + i;
+       for (size_t j = 0; j < i; ++j)
+         if (!SU2Native3D::ConformingDisjoint(fresh[i], fresh[j])) return false;
+     }
++    if (accept(region, std::move(fresh), std::move(surface))) return true;
++  }
++  return false;
++}
++
++bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
++                              const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
++                              const SurfaceEdge* remove, double minimum_ratio) {
++  const auto commit = [&](const std::vector<Slot>& region, std::vector<Cell> fresh, std::vector<SurfaceFace> surface) {
+     const size_t nnew = fresh.size();
+     const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface));
+     if (refusal == PatchRefusal::None) {
+@@ -281,6 +292,49 @@
+       return true;
+     }
+     if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
+-  }
+-  return false;
+-}
++    return false;
++  };
++  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit);
++}
++
++// Keep the four surface children and let the existing disk solver choose their volume apices.
++// The point and both trace changes remain provisional until SplitSurface has checked the whole plan.
++Mesh::Plan Mesh::CADSplitPlan(const Ring& ring, const std::vector<ReplacedFace>& edits, SurfaceGeometry& geometry,
++                              size_t cell_limit) const {
++  if (edits.size() != 2 || ring.cells.size() > SU2Native3D::MaximumCavityCells) return {};
++  const auto& e = edits.front();
++  const auto remove = EdgeOf(points_[e.a].node.id, points_[e.b].node.id);
++  if (geometry.Feature(remove) || geometry.FrozenSeamEdge(remove) || geometry.FindTrace(remove)) return {};
++  const Node& point = points_[e.m].node;
++  std::map<Ids, Id> replaced;
++  std::vector<SurfaceFace> wall;
++  for (const auto& edit : edits) {
++    const auto face = SurfaceFaceAt({edit.cell, edit.face});
++    replaced.emplace(DiskKey(face.v), face.facet);
++    for (Id end : remove) {
++      auto child = face;
++      std::replace(child.v.begin(), child.v.end(), end, point.id);
++      wall.push_back(child);
++    }
++  }
++  const std::set<Slot> core(ring.cells.begin(), ring.cells.end());
++  double minimum = options_.min_euclidean_tet_ratio;
++  for (auto sc : core) minimum = std::min(minimum, EuclideanTetRatio(cells_[sc].vertices));
++  Plan plan;
++  const auto try_fill = [&](const std::vector<Slot>& region, const std::vector<Cell>& cells,
++                            const std::vector<SurfaceFace>&) {
++    if (!Fits(region.size(), cells.size(), cell_limit)) return false;
++    std::map<Id, Slot> slots{{point.id, e.m}};
++    for (Slot sc : region)
++      for (Slot v : cells_[sc].vertices) slots.emplace(points_[v].node.id, v);
++    std::vector<Vertices> fresh(cells.size());
++    for (size_t i = 0; i < cells.size(); ++i)
++      for (unsigned k = 0; k < 4; ++k) fresh[i][k] = slots.at(cells[i].v[k].id);
++    auto candidate = Prepare(region, fresh, edits);
++    if (!candidate.Accepted() || !ExactlyPositive(candidate)) return false;
++    plan = std::move(candidate);
++    return true;
++  };
++  PatchRepair::FillCADRegion(*this, geometry, core, replaced, wall, &remove, minimum, &point, try_fill);
++  return plan;
++}
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADFill.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADFill.inc
+@@ -207,10 +207,11 @@
+ 
+  public:
+   bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
+-             const SurfaceEdge* remove = nullptr) {
++             const SurfaceEdge* remove = nullptr, const Node* inserted = nullptr) {
+     std::map<Id, SU2Native3D::Node> nodes;
+     for (const auto& cell : old)
+       for (const auto& v : cell.v) nodes.emplace(v.id, v);
++    if (inserted && !nodes.emplace(inserted->id, *inserted).second) return false;
+     const unsigned n = nodes.size();
+     if (n < 4 || n > MaxNodes || shell.empty() || shell.size() > 4 * MaxCells) return false;
+     for (const auto& entry : nodes) vertices_.push_back(entry.second);
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADPatch.inc
+@@ -66,7 +66,18 @@
+ }
+ 
+ // CAD-6D: 4-point quick defect screen. Projection failure returns +inf (indeterminate, never silently 0).
+-double CADTriQuickDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, size_t* occt_calls) {
++double CADScreenDistance(const SurfaceGeometry& geometry, Id facet, Point q, size_t* projections) {
++  if (const auto* active = dynamic_cast<const StateSurfaceGeometry*>(&geometry))
++    return active->CADWallDistance(facet, q, projections);
++  Point foot{};
++  double u, v, d;
++  bool inside;
++  if (projections) ++*projections;
++  return geometry.CADProjectOnFace(q, geometry.CADFaceForFacet(facet), foot, u, v, d, nullptr, inside) && inside
++             ? d : std::numeric_limits<double>::infinity();
++}
++
++double CADTriQuickDefect(const SurfaceGeometry& geometry, Id facet, Point p0, Point p1, Point p2, size_t* occt_calls) {
+   static constexpr double w[4][3] = {
+       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5}, {1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0},
+   };
+@@ -75,14 +86,7 @@
+     const Point q{w[i][0] * p0.x + w[i][1] * p1.x + w[i][2] * p2.x,
+                   w[i][0] * p0.y + w[i][1] * p1.y + w[i][2] * p2.y,
+                   w[i][0] * p0.z + w[i][1] * p1.z + w[i][2] * p2.z};
+-    Point proj{};
+-    double pu = 0.0, pv = 0.0, pd = 0.0;
+-    bool in_trim = false;
+-    if (occt_calls) ++(*occt_calls);
+-    if (!geometry.CADProjectOnFace(q, fid, proj, pu, pv, pd, nullptr, in_trim)) {
+-      return std::numeric_limits<double>::infinity();
+-    }
+-    mx = std::max(mx, pd);
++    mx = std::max(mx, CADScreenDistance(geometry, facet, q, occt_calls));
+   }
+   return mx;
+ }
+@@ -101,7 +105,7 @@
+ 
+ double CADTriDefect(const SurfaceGeometry& geometry, int fid, Point p0, Point p1, Point p2, bool& all_in_trim,
+                     size_t* occt_calls, double disk_tol, const std::vector<int>* charts = nullptr,
+-                    const Point* oriented = nullptr) {
++                    const Point* oriented = nullptr, const Ids* panel = nullptr) {
+   static constexpr double w[13][3] = {
+       {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0},
+       {0.5, 0.5, 0.0}, {0.0, 0.5, 0.5}, {0.5, 0.0, 0.5},
+@@ -149,6 +153,15 @@
+         all_in_trim = false;
+         return std::numeric_limits<double>::infinity();
+       }
++      if (!in_trim && panel && i >= 3 && i < 6) {
++        const auto e = EdgeOf((*panel)[i - 3], (*panel)[(i - 2) % 3]);
++        // Only a distance witness on an unchanged, protected edge. No normal or new binding is inferred.
++        const auto* state = dynamic_cast<const StateSurfaceGeometry*>(&geometry);
++        if (state && (geometry.Feature(e) || geometry.FrozenSeamEdge(e))) {
++          pd = state->CADRimDistance(fid, q, disk_tol);
++          in_trim = std::isfinite(pd) && pd <= disk_tol;
++        }
++      }
+       if (i >= 3 && !in_trim) all_in_trim = false;
+     }
+     if (i >= 3 && i < 6) mid[i - 3] = pd;
+@@ -286,7 +299,7 @@
+         const double tol_k = geometry_.Tolerance(sf_k.facet);
+         if (!(tol_k > 0.0)) continue;
+         const auto fslots_k = OrientedFace(row.vertices, k);
+-        const double err_k = CADTriQuickDefect(geometry_, fid_k, mesh_.points_[fslots_k[0]].node.p,
++        const double err_k = CADTriQuickDefect(geometry_, sf_k.facet, mesh_.points_[fslots_k[0]].node.p,
+                                                mesh_.points_[fslots_k[1]].node.p, mesh_.points_[fslots_k[2]].node.p,
+                                                report_ ? &occt_projs : nullptr);
+         if (!std::isfinite(err_k) || err_k > tol_k) cell_has_defect = true;
+@@ -317,7 +330,7 @@
+       const Point p0 = mesh_.points_[fslots[0]].node.p;
+       const Point p1 = mesh_.points_[fslots[1]].node.p;
+       const Point p2 = mesh_.points_[fslots[2]].node.p;
+-      const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
++      const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
+       const double rt = std::isfinite(err) ? (err / tol) : 1e6;
+       if (!(rt > 1.0)) continue;
+       const GroupKey gk{fid, apex_pt.node.id};
+@@ -415,7 +428,7 @@
+           const Point p0 = mesh_.points_[fslots[0]].node.p;
+           const Point p1 = mesh_.points_[fslots[1]].node.p;
+           const Point p2 = mesh_.points_[fslots[2]].node.p;
+-          const double err = CADTriQuickDefect(geometry_, fid, p0, p1, p2, report_ ? &occt_projs : nullptr);
++          const double err = CADTriQuickDefect(geometry_, sf.facet, p0, p1, p2, report_ ? &occt_projs : nullptr);
+           const double rt = std::isfinite(err) ? (err / tol) : 1e6;
+           if (rt > 1.0) cell_rt[sc] = rt;
+         }
+@@ -1174,11 +1187,8 @@
+       const Point& pu = mesh_.points_[ec.u_slot].node.p;
+       const Point& pv = mesh_.points_[ec.v_slot].node.p;
+       const Point mid{0.5 * (pu.x + pv.x), 0.5 * (pu.y + pv.y), 0.5 * (pu.z + pv.z)};
+-      Point pm{};
+-      double u_d = 0.0, v_d = 0.0, d = 0.0;
+-      bool in_trim = false;
+-      if (proj_cnt) ++(*proj_cnt);
+-      if (!geometry_.CADProjectOnFace(mid, ec.fid, pm, u_d, v_d, d, nullptr, in_trim) || !in_trim) continue;
++      const double d = CADScreenDistance(geometry_, ec.facet, mid, proj_cnt);
++      if (!std::isfinite(d)) continue;
+       ec.err = d;
+       if (!(d > ec.tol)) continue;
+       ec.ratio = d / ec.tol;
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DCADShift.inc
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADShift.inc
+@@ -42,7 +42,95 @@
+   Id parent;
+   int lower, upper;
+ };
++
++bool ShiftCADGroups(World& world, Owned& owned, MemoryBudget& budget, size_t base, std::vector<CADStarLink> links,
++                    ShiftStats& stats, bool report) {
++  using namespace transfer_memory;
++  BorderMeeting chosen;
++  {
++    const auto all = ShareCADSelection(world, budget, base, links);
++    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
++                   "CAD star labels exceed storage admission.");
++    LocalStep(world, [&] {
++      std::map<Id, CADGroup> groups;
++      auto root = [&](Id id) {
++        while (id != groups.at(id).parent) {
++          auto& parent = groups.at(id).parent;
++          parent = groups.at(parent).parent;
++          id = parent;
++        }
++        return id;
++      };
++      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
++      for (const auto& e : all) {
++        const Id a = root(e.anchor), b = root(e.point);
++        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
++      }
++      for (const auto& e : all) {
++        auto& component = groups.at(root(e.point));
++        component.lower = std::min(component.lower, e.lower);
++        component.upper = std::max(component.upper, e.upper);
++      }
++      chosen.points.reserve(groups.size());
++      for (const auto& point : groups) {
++        const auto& component = groups.at(root(point.first));
++        if (component.upper > component.lower)
++          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
++      }
++    });
++  }
++  if (chosen.points.empty()) return false;
++  std::vector<CADStarLink>().swap(links);
++  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
++  return true;
++}
+ }  // namespace
++
++bool FocusCADChords(World& world, Owned& owned, MemoryBudget& budget, const std::vector<SurfaceEdge>& border,
++                    ShiftStats& stats, bool report) {
++  if (world.size == 1) return false;
++  using namespace transfer_memory;
++  const FocusAllocationGuard guard;
++  const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), Bytes(border));
++  constexpr size_t limit = 4 * SU2Native3D::MaximumCavityCells * PatchAttemptsPerPass;
++  std::vector<CADStarLink> links;
++  {
++    budget.Require(world, Add(base, Mul(border.size(), sizeof(CADStarLink))), "CAD chord requests exceed admission.");
++    std::vector<CADStarLink> local;
++    LocalStep(world, [&] {
++      local.reserve(border.size());
++      for (const auto& e : border) local.push_back({e[0], e[1], world.rank, world.rank});
++    });
++    const auto requests = ShareCADSelection(world, budget, base, local);
++    if (requests.empty()) return false;
++    budget.Require(world, Add(base, Bytes(local), Bytes(requests), Mul(requests.size(), 128),
++                              Mul(limit, sizeof(CADStarLink))), "CAD chord endpoints exceed admission.");
++    bool full = false;
++    LocalStep(world, [&] {
++      links.reserve(limit);
++      std::set<Id> points;
++      for (const auto& e : requests) {
++        points.insert(e.anchor);
++        points.insert(e.point);
++      }
++      // A cell touching several requested endpoints must have a single destination.
++      for (const auto& entry : owned) {
++        Id anchor = UINT64_MAX;
++        for (const auto& v : entry.second.cell.v) {
++          if (!points.count(v.id)) continue;
++          if (links.size() == limit) {
++            full = true;
++            return;
++          }
++          if (anchor == UINT64_MAX) anchor = v.id;
++          links.push_back({anchor, v.id, world.rank, world.rank});
++        }
++      }
++    });
++    if (world.sum(int(full))) return false;
++  }
++  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
++}
+ 
+ bool FocusCADPatches(World& world, Owned& owned, MemoryBudget& budget, SurfaceGeometry& geometry, ShiftStats& stats,
+                      bool report) {
+@@ -183,41 +271,5 @@
+     // Retain the ordinary shifts when a rank could publish only part of its incidence.
+     if (world.sum(int(full))) return false;
+   }
+-  BorderMeeting chosen;
+-  {
+-    const auto all = ShareCADSelection(world, budget, base, links);
+-    budget.Require(world, Add(base, Bytes(links), Bytes(all), Mul(all.size(), 128)),
+-                   "CAD star labels exceed storage admission.");
+-    LocalStep(world, [&] {
+-      std::map<Id, CADGroup> groups;
+-      auto root = [&](Id id) {
+-        while (id != groups.at(id).parent) {
+-          auto& parent = groups.at(id).parent;
+-          parent = groups.at(parent).parent;
+-          id = parent;
+-        }
+-        return id;
+-      };
+-      for (const auto& e : all) groups.emplace(e.point, CADGroup{e.point, world.size, -1});
+-      for (const auto& e : all) {
+-        const Id a = root(e.anchor), b = root(e.point);
+-        if (a != b) groups.at(std::max(a, b)).parent = std::min(a, b);
+-      }
+-      for (const auto& e : all) {
+-        auto& component = groups.at(root(e.point));
+-        component.lower = std::min(component.lower, e.lower);
+-        component.upper = std::max(component.upper, e.upper);
+-      }
+-      chosen.points.reserve(groups.size());
+-      for (const auto& point : groups) {
+-        const auto& component = groups.at(root(point.first));
+-        if (component.upper > component.lower)
+-          chosen.points.push_back({point.first, component.lower, component.upper, false, false});
+-      }
+-    });
+-  }
+-  if (chosen.points.empty()) return false;
+-  std::vector<CADStarLink>().swap(links);
+-  stats = ShiftBorders(world, owned, chosen, Direction::Lower, budget, nullptr, report);
+-  return true;
+-}
++  return ShiftCADGroups(world, owned, budget, base, std::move(links), stats, report);
++}
+--- /dev/null
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DCADWitness.inc
+@@ -0,0 +1,204 @@
++/*!
++ * \file CNativeLocalCore3DCADWitness.inc
++ * \brief Close residual CAD gaps on the current wall and its incident tetrahedra.
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++void Mesh::RepairCADWall(const CADWallTargets& targets, StateSurfaceGeometry& geometry, IdSequence& ids,
++                         size_t cell_limit, PassStats& stats, RemoteSurface* remote) {
++  using Tri = std::array<Point, 3>;
++  using Sample = CADWallTargets::Sample;
++  std::vector<Sample> samples;
++  std::set<Id> region;
++  for (const auto parent : PhysicalFaces()) {
++    const auto key = Sorted(SurfaceFaceAt(parent).v);
++    auto it = targets.panels.find(key);
++    if (it == targets.panels.end()) continue;
++    region.insert(key.begin(), key.end());
++    samples.insert(samples.end(), it->second.begin(), it->second.end());
++  }
++  if (region.empty()) return;
++  std::optional<LocalContactIndex> index;
++  index.emplace(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
++  struct Row {
++    SurfaceFace face;
++    Face v;
++    Slot cell;
++    unsigned side;
++    double tol;
++  };
++  struct Offer {
++    SurfaceEdge key;
++    Edge e;
++    size_t a, b, first;
++    double before, after, fraction;
++    Point position;
++  };
++  const auto ratio = [](const Sample& s, const Tri& p) {
++    return std::sqrt(SU2NativeCAD::PointToTriangleDistSq(s.p, p[0], p[1], p[2])) / s.tol;
++  };
++
++  // Rebuild incidence after each committed split. The nearest panel of a gap may have changed.
++  for (unsigned round = 0; round < SurfaceDistanceLimit; ++round) {
++    std::vector<Row> rows;
++    std::vector<Tri> tris;
++    std::vector<double> limits;
++    std::map<SurfaceEdge, std::vector<size_t>> adjacent;
++    auto edge = [](Id a, Id b) { return SurfaceEdge{std::min(a, b), std::max(a, b)}; };
++    for (const auto parent : PhysicalFaces()) {
++      const auto f = SurfaceFaceAt(parent);
++      if (geometry.CADFaceForFacet(f.facet) < 0) continue;
++      auto key = f.v;
++      std::sort(key.begin(), key.end());
++      if (std::none_of(key.begin(), key.end(), [&](Id p) { return region.count(p); })) continue;
++      const auto v = OrientedFace(cells_[parent.cell].vertices, parent.face);
++      for (unsigned j = 0; j < 3; ++j) adjacent[edge(f.v[j], f.v[(j + 1) % 3])].push_back(rows.size());
++      rows.push_back({f, v, parent.cell, parent.face, geometry.Tolerance(f.facet)});
++      limits.push_back(rows.back().tol);
++      tris.push_back({points_[v[0]].node.p, points_[v[1]].node.p, points_[v[2]].node.p});
++    }
++
++    if (rows.empty()) return;
++    const auto scan = [&] {
++      auto result = targets.model->SampleWall(tris, limits, geometry.Tolerance(), targets.faces);
++      if (result.forward.size() != tris.size()) throw std::runtime_error("Incomplete CAD wall samples.");
++      return std::move(result.forward);
++    };
++    auto error = scan();
++    std::vector<double> rev(rows.size());
++    std::vector<Point> peak(rows.size());
++    for (const auto& s : samples) {
++      size_t closest = 0;
++      double best = std::numeric_limits<double>::infinity();
++      for (size_t i = 0; i < rows.size(); ++i) {
++        const double d = ratio(s, tris[i]);
++        if (d < best) {
++          closest = i;
++          best = d;
++        }
++      }
++      if (best > rev[closest]) {
++        rev[closest] = best;
++        peak[closest] = s.p;
++      }
++    }
++    std::set<SurfaceEdge> queue;
++    for (size_t i = 0; i < rows.size(); ++i) {
++      const auto key = rows[i].face.v;
++      error[i] = std::max(error[i] / rows[i].tol, rev[i]);
++      if (error[i] > 1)
++        for (int j = 0; j < 3; ++j) queue.insert(edge(key[j], key[(j + 1) % 3]));
++    }
++    if (queue.empty()) return;
++    // Include both parents, all four children and the unchanged local surroundings in the comparison.
++    std::vector<Offer> trial;
++    for (const auto key : queue) {
++      const auto& group = adjacent.at(key);
++      if (group.size() != 2) continue;
++      const size_t a = group[0], b = group[1];
++      Edge e{};
++      const auto& row = rows[a];
++      for (int j = 0; j < 2; ++j)
++        e[j] = row.v[std::find(row.face.v.begin(), row.face.v.end(), key[j]) - row.face.v.begin()];
++      const auto p = points_[e[0]].node, q = points_[e[1]].node;
++      const double before = std::max(error[a], error[b]);
++      if (std::hypot(p.p.x - q.p.x, p.p.y - q.p.y, p.p.z - q.p.z) < 2 * geometry.Limit() ||
++          DistanceMetricTooShort(e, stats)) {
++        continue;
++      }
++      const auto ring = EdgeRing(e, row.cell);
++      const auto parents = SurfaceParents(e, ring);
++      if (ring.border || parents.size() != 2) {
++        continue;
++      }
++      const std::array<SurfaceFace, 2> pair{SurfaceFaceAt(parents[0]), SurfaceFaceAt(parents[1])};
++      if (ById(e) != e || std::set<SurfaceFaceKey>{Sorted(pair[0].v), Sorted(pair[1].v)} !=
++                              std::set<SurfaceFaceKey>{Sorted(row.face.v), Sorted(rows[b].face.v)})
++        throw std::runtime_error("Mismatched surface parents");
++      std::set<double> positions{.5};
++      if (!geometry.Feature(key) && !geometry.FrozenSeamEdge(key) && !geometry.FindTrace(key)) {
++        const Point d{q.p.x - p.p.x, q.p.y - p.p.y, q.p.z - p.p.z};
++        for (auto i : group)
++          if (rev[i] > 1) {
++            const Point z = peak[i];
++            const double t =
++                ((z.x - p.p.x) * d.x + (z.y - p.p.y) * d.y + (z.z - p.p.z) * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z);
++            if (t > 0 && t < 1) positions.insert(t);
++          }
++      }
++      for (double t : positions) {
++        const auto proposal = geometry.PlaceOnChord({p, q}, pair, ids.Peek(), t);
++        if (!proposal.Accepted()) {
++          continue;
++        }
++        trial.push_back({key, e, a, b, tris.size(), before, 0., t, proposal.point.node.p});
++        for (auto i : group)
++          for (auto id : key) {
++            Tri child = tris[i];
++            const auto& v = rows[i].face.v;
++            child[std::find(v.begin(), v.end(), id) - v.begin()] = proposal.point.node.p;
++            tris.push_back(child);
++            limits.push_back(rows[i].tol);
++          }
++      }
++    }
++    const auto predicted = trial.empty() ? std::vector<double>{} : scan();
++    for (auto& offer : trial) {
++      for (size_t j = offer.first; j < offer.first + 4; ++j)
++        offer.after = std::max(offer.after, predicted[j] / limits[j]);
++      for (const auto& s : samples) {
++        const double old = std::min(ratio(s, tris[offer.a]), ratio(s, tris[offer.b]));
++        double best = std::numeric_limits<double>::infinity();
++        for (size_t i = 0; i < rows.size(); ++i)
++          if (i != offer.a && i != offer.b) best = std::min(best, ratio(s, tris[i]));
++        if (best < old) continue;
++        for (size_t j = offer.first; j < offer.first + 4; ++j) best = std::min(best, ratio(s, tris[j]));
++        offer.after = std::max(offer.after, best);
++      }
++    }
++    std::sort(trial.begin(), trial.end(), [](const auto& x, const auto& y) {
++      return std::make_tuple(-x.before, x.after, x.key, std::abs(x.fraction - .5), x.fraction) <
++             std::make_tuple(-y.before, y.after, y.key, std::abs(y.fraction - .5), y.fraction);
++    });
++    bool changed = false;
++
++    for (const auto& offer : trial) {
++      if (!(offer.after < offer.before - 1e-4)) continue;
++      ContactContext contact{*index, remote};
++      const auto next = ids.Peek();
++      const auto n = points_.size();
++      const auto result = SplitSurface(offer.e, rows[offer.a].cell, geometry, ids, ++sweep_, cell_limit, stats.surface,
++                                       false, stats.report, nullptr, HandoverMetricEdge, &contact, offer.fraction);
++      if (result == SurfaceRefusal::None) {
++        const auto& node = points_.back().node;
++        if (points_.size() != n + 1 || node.id != next || node.p.x != offer.position.x ||
++            node.p.y != offer.position.y || node.p.z != offer.position.z)
++          throw std::runtime_error("Committed split differs from its evaluated point");
++        for (auto i : {offer.a, offer.b}) region.insert(rows[i].face.v.begin(), rows[i].face.v.end());
++        stats.Increment(stats.surface.splits_distance);
++        region.insert(next);
++        changed = true;
++        break;
++      }
++    }
++    if (changed) continue;
++
++    // Equal maxima may require one disk retriangulation across several obstructed chords.
++    index.reset();
++    cad_defect_candidates_.clear();
++    cad_candidates_populated_ = true;
++    cad_modified_verts_.clear();
++    for (size_t i = 0; i < rows.size(); ++i) {
++      if (!(error[i] > 1)) continue;
++      const auto& row = rows[i];
++      const auto& p = tris[i];
++      const Point a{p[1].x - p[0].x, p[1].y - p[0].y, p[1].z - p[0].z};
++      const Point b{p[2].x - p[0].x, p[2].y - p[0].y, p[2].z - p[0].z};
++      const double area = .5 * std::hypot(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
++      cad_defect_candidates_.push_back({row.cell, row.side, geometry.CADFaceForFacet(row.face.facet),
++                                        error[i] * row.tol, row.tol, area, SurfaceRefusal::None});
++    }
++
++    if (!CADPatchWork(geometry, ids, cell_limit, stats, remote)) return;
++    index.emplace(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
++  }
++}
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DPatch.cpp
+@@ -229,6 +229,11 @@
+               RemoteSurface* remote)
+       : mesh_(mesh), geometry_(geometry), ids_(ids), cell_limit_(cell_limit), stats_(stats), counts_(stats.patch),
+         remote_(remote), report_(stats.report) {}
++
++  template <class Accept>
++  static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
++                            const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
++                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept);
+ 
+   void Run();
+   size_t RunCADPatches();
+--- a/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalCore3DSurface.cpp
+@@ -562,7 +562,8 @@
+ 
+ SurfaceRefusal Mesh::SplitSurface(Edge edge, Slot seed, SurfaceGeometry& geometry, IdSequence& point_ids,
+                                   uint32_t stamp, size_t cell_limit, SurfaceCounters& stats, bool progress_test,
+-                                  bool report, std::string* near_row, double metric_floor) {
++                                  bool report, std::string* near_row, double metric_floor,
++                                  ContactContext* contact, double fraction) {
+   const auto refuse = [&](SurfaceRefusal code) {
+     if (report) ++(stats.*RefusalCount(code));
+     return code;
+@@ -618,7 +619,10 @@
+   // P0.1: Decision inputs must never depend on diagnostic logging flags.
+   const double tol_local = std::min(geometry.Tolerance(old_faces[0].facet), geometry.Tolerance(old_faces[1].facet));
+   const double place_start = ReportClock(report);
+-  auto placement = geometry.Place(ends, old_faces, point_ids.Peek());
++  auto* state = dynamic_cast<StateSurfaceGeometry*>(&geometry);
++  if (!state && fraction != 0.5) return refuse(SurfaceRefusal::Ineligible);
++  auto placement = fraction == 0.5 ? geometry.Place(ends, old_faces, point_ids.Peek())
++                                   : state->PlaceOnChord(ends, old_faces, point_ids.Peek(), fraction);
+   if (report) {
+     stats.seconds_place += ReportClock(report) - place_start;
+     switch (placement.walk) {
+@@ -802,7 +806,14 @@
+     }
+   }
+ 
+-  PointRow middle{point.node, Mean(a.tensor, b.tensor)};
++  auto metric = Mean(a.tensor, b.tensor);
++  if (fraction != 0.5) {
++    const auto mix = [fraction](double x, double y) { return (1. - fraction) * x + fraction * y; };
++    const auto& l = a.tensor;
++    const auto& r = b.tensor;
++    metric = {mix(l.xx,r.xx), mix(l.xy,r.xy), mix(l.xz,r.xz), mix(l.yy,r.yy), mix(l.yz,r.yz), mix(l.zz,r.zz)};
++  }
++  PointRow middle{point.node, metric};
+   middle.surface = true;
+   if (metric_floor > 0) {
+     // Rule 2 bounds physical altitude. Bound every proposed edge with the hand-over census metric.
+@@ -1018,6 +1029,13 @@
+         }
+       }
+     }
++    if (contact && is_cad && (prep_valid_fail || exact_pos_fail)) {
++      auto alternate = CADSplitPlan(ring, replaced, geometry, cell_limit);
++      if (alternate.Accepted()) {
++        plan = std::move(alternate);
++        prep_valid_fail = exact_pos_fail = false;
++      }
++    }
+     if (prep_valid_fail || exact_pos_fail) {
+       if (rdiag.enabled) {
+         if (prep_valid_fail) ++rdiag.valid_prepare;
+@@ -1046,6 +1064,14 @@
+       restore();
+       return refuse(SurfaceRefusal::Topology);
+     }
++    if (contact) {
++      std::vector<Vertices> children;
++      for (const auto& child : plan.fresh) children.push_back(child.vertices);
++      if (FreshCellsTouch(children, plan.old, &contact->index, contact->remote, stats, report)) {
++        restore();
++        return refuse(SurfaceRefusal::Near);
++      }
++    }
+     const auto entity_start = ReportClock(report);
+     for (auto face : old_faces)
+       for (const auto& end : ends) {
+@@ -1068,7 +1094,8 @@
+   RememberWorkPoints(plan);
+   if (!append) free_points_.pop_back();
+   point_ids.Take();
+-  Commit(plan, stamp);
++  const auto made = Commit(plan, stamp);
++  if (contact) contact->index.Committed(made, stats, report);
+   geometry.Accept(std::move(placement));
+   frozen_.push_back({slot, middle.node, middle.tensor});
+   if (report && near_row) WriteSurfaceNear(edge, slot, geometry, old_faces, feature, *near_row);
+@@ -1332,6 +1359,73 @@
+   const auto path = FollowDistancePath(edge, face, geometry, refused, border, errors, 2 * limit, face_count, false, stats);
+   if (path.locked) return {edge, false, SurfaceRemaining::NeighborLocked, path.steps};
+   return {path.edge, false, std::nullopt, path.steps};
++}
++
++#include "CNativeLocalCore3DCADWitness.inc"
++
++// Refine coarse chords before metric splits can strand them between short children.
++void Mesh::CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
++                        RemoteSurface* remote, std::vector<SurfaceEdge>& border) {
++  const auto begin = ReportClock(stats.report);
++  std::map<SurfaceEdge, Candidate> marks;
++  for (const auto parent : PhysicalFaces()) {
++    const auto face = SurfaceFaceAt(parent);
++    if (geometry.CADFaceForFacet(face.facet) < 0) continue;
++    const auto samples = geometry.Samples(face);
++    const double limit = geometry.Tolerance(face.facet);
++    const auto v = OrientedFace(cells_[parent.cell].vertices, parent.face);
++    for (unsigned k = 0; k < 3; ++k) {
++      const auto edge = ById({v[k], v[(k + 1) % 3]});
++      const auto ids = Ids(points_, edge);
++      const auto& a = points_[edge[0]].node;
++      const auto& b = points_[edge[1]].node;
++      double distance;
++      if (geometry.Feature(ids)) {
++        // A seam can have a valid B-Rep curve interval even when the surface foot lies outside the trim.
++        distance = geometry.Chord({a, b}).value_or(0.);
++      } else {
++        if (!(samples.distances[k + 1] > limit)) continue;
++        const Point mid{(a.p.x + b.p.x) * .5, (a.p.y + b.p.y) * .5, (a.p.z + b.p.z) * .5};
++        distance = geometry.CADWallDistance(face.facet, mid, nullptr);
++      }
++      if (!(distance > limit && std::isfinite(distance)) ||
++          Distance(a.p, b.p) < 2 * geometry.Limit() || DistanceMetricTooShort(edge, stats)) continue;
++      const Candidate candidate{{edge, parent.cell}, ids, -distance / limit};
++      const auto [it, added] = marks.emplace(ids, candidate);
++      if (!added && candidate < it->second) it->second = candidate;
++    }
++  }
++  std::vector<Candidate> queue;
++  queue.reserve(marks.size());
++  for (const auto& entry : marks) queue.push_back(entry.second);
++  std::sort(queue.begin(), queue.end());
++  if (!queue.empty()) {
++    LocalContactIndex index(*this, ContactFreshLimit, stats.report ? &stats.surface : nullptr);
++    ContactContext contact{index, remote};
++    for (const auto& candidate : queue) {
++      auto [edge, seed] = candidate.use;
++      const auto incident = [&](Slot sc) {
++        const auto& row = cells_[sc];
++        return row.live && Has(row.vertices, edge[0]) && Has(row.vertices, edge[1]);
++      };
++      if (!incident(seed)) {
++        const auto star = Star(edge[0]);
++        const auto found = std::find_if(star.begin(), star.end(), incident);
++        if (found == star.end()) continue;
++        seed = *found;
++      }
++      const auto result = SplitSurface(edge, seed, geometry, point_ids, ++sweep_, cell_limit, stats.surface, false,
++                                       stats.report, nullptr, HandoverMetricEdge, &contact);
++      if (result == SurfaceRefusal::None) stats.Increment(stats.surface.splits_distance);
++      if (result == SurfaceRefusal::Border && border.size() < CADChordRequests) border.push_back(candidate.ids);
++    }
++  }
++  if (stats.report) {
++    std::ostringstream line;
++    line << "NATIVE3D_CAD_CHORDS rank=" << SU2_MPI::GetRank() << " border=" << border.size()
++         << " requested=" << queue.size() << " seconds=" << ReportClock(true) - begin;
++    std::cout << line.str() << std::endl;
++  }
+ }
+ 
+ void Mesh::SurfaceDistance(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
+--- a/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
++++ b/Common/src/adaptation/native_local/CNativeLocalSurfaceGeometry3D.cpp
+@@ -543,7 +543,8 @@
+     static_assert(alignof(std::unique_ptr<CADState>) == alignof(std::unique_ptr<PatchState>),
+                   "Native local surface CAD pointer alignment mismatch.");
+     const size_t patch_bytes = patch ? Add(sizeof(PatchState), transfer_memory::Bytes(patch->journal)) : 0;
+-    const size_t cad_bytes = cad ? sizeof(CADState) : 0;
++    const size_t cad_bytes = cad ? Add(sizeof(CADState), MapBytes(cad->owners),
++                                       transfer_memory::Bytes(cad->face_normal_sign)) : 0;
+     return Add(sizeof(*this) - sizeof(patch) - sizeof(cad), patch_bytes, cad_bytes, walker.ResidentBytes(),
+                MapBytes(created), MapBytes(removed), MapBytes(erased), MapBytes(supports), MapBytes(coordinates),
+                SU2Native3D::BoundaryCoverageBytes(overlay), transfer_memory::Bytes(pending_points),
+@@ -714,9 +715,39 @@
+     return {};
+   }
+ 
++  // A persistent UV is a seed. Across a smooth seam it can converge to a distant local minimum.
++  SU2NativeCAD::CADProjection SheetFoot(Id facet, Point query, double limit, const Point* oriented,
++                                       size_t* projections = nullptr) const {
++    const auto& model = *cad->attachment.model;
++    const int primary = cad->attachment.facet_to_cad_face.at(facet);
++    SU2NativeCAD::CADProjection best;
++    const auto consider = [&](int face) {
++      if (projections) ++*projections;
++      const auto p = model.ProjectOnSpecificFace(query, face, false, oriented != nullptr);
++      if (!p.valid || !p.in_trim || !(p.distance <= limit) || (best.valid && p.distance >= best.distance)) return;
++      if (oriented) {
++        const double dot = oriented->x * p.normal.x + oriented->y * p.normal.y + oriented->z * p.normal.z;
++        if (!(cad->face_normal_sign.at(face) * dot > 0.05)) return;
++      }
++      best = p;
++    };
++    consider(primary);
++    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), facet, state.GeometryTolerance());
++    if ((!best.valid || best.distance > SurfaceDistanceFactor * tol) && !cad->owners.empty()) {
++      const auto owner = state.Entity(facet);
++      for (int face : model.SmoothAdjacentFaces(primary, query)) {
++        const double radius = best.valid ? best.distance : limit;
++        if (face != primary && cad->owners.count({face, owner}) && model.FaceInRange(query, face, radius))
++          consider(face);
++      }
++    }
++    return best;
++  }
++
+   SurfaceSamples CADSamples(const SurfaceFace& face) {
+     SurfaceSamples samples;
+     const auto tri = Corners(face);
++    const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
+     std::array<SU2NativeCAD::CADEntityAssociation, 3> hints;
+     for (unsigned k = 0; k < 3; ++k) hints[k] = CADHintForPoint(tri[k], face.facet);
+     const Point e1{tri[1].node.p.x - tri[0].node.p.x, tri[1].node.p.y - tri[0].node.p.y,
+@@ -796,27 +827,21 @@
+       std::string reason;
+       const Point* sample_ref_n = (seed.dim == 2) ? nullptr : ref_n;
+       bool ok = seed.Valid() && cad->backend.ProjectFromCADHint(q, seed, max_d, sample_ref_n, pr, budget, reason);
+-      if (!ok && cad->attachment.model) {
++      if (!ok || pr.distance > SurfaceDistanceFactor * tol) {
+         CheckBudget();
+-        if (seed.Valid() && Add(budget.caller_bytes, sizeof(pr)) > budget.maximum_bytes)
++        if (Add(budget.caller_bytes, 2 * sizeof(pr)) > budget.maximum_bytes)
+           throw std::length_error("CAD sample storage exhausted.");
+-        // CAD-5D: separate vertex binding (dim 0/1) from interior face sample support (incident CAD face),
+-        // strictly enforcing trimming and smooth-seam adjacency without altering any vertex association.
+-        const auto fit = cad->attachment.facet_to_cad_face.find(face.facet);
+-        if (fit != cad->attachment.facet_to_cad_face.end() && fit->second >= 0) {
+-          const auto pr_face = cad->attachment.model->ProjectOnSpecificFace(q, fit->second, false, false);
+-          if (pr_face.valid && pr_face.in_trim && pr_face.distance <= max_d) {
+-            pr = pr_face;
+-            ok = true;
+-          } else {
+-            // A nearby trim point bounds distance only. It cannot provide a surface normal or a new binding.
+-            const double tol =
+-                SU2Native3D::FaceTolerance(state.Geometry().Reference(), face.facet, state.GeometryTolerance());
+-            const double d = cad->attachment.model->TrimDistance(q, fit->second, std::min(max_d, tol), &budget);
+-            if (std::isfinite(d)) {
+-              samples.distances[i] = d;
+-              continue;
+-            }
++        const auto candidate = SheetFoot(face.facet, q, ok ? pr.distance : max_d, nullptr);
++        if (candidate.valid) {
++          pr = candidate;
++          ok = true;
++        } else if (!ok) {
++          // A trim point bounds distance only. It cannot provide a surface normal or a new binding.
++          const int fid = cad->attachment.facet_to_cad_face.at(face.facet);
++          const double d = cad->attachment.model->TrimDistance(q, fid, std::min(max_d, tol), &budget);
++          if (std::isfinite(d)) {
++            samples.distances[i] = d;
++            continue;
+           }
+         }
+       }
+@@ -830,8 +855,11 @@
+     return samples;
+   }
+ 
+-  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id) {
+-    const auto query = Midpoint(ends[0].p, ends[1].p);
++  SurfacePlacement CADPlaceOnSheet(const std::array<Node, 2>& ends, const std::array<SurfaceFace, 2>& parents, Id id,
++                                     double fraction = 0.5) {
++    const auto a = ends[0].p, b = ends[1].p;
++    const auto mix = [fraction](double x, double y) { return x + fraction * (y - x); };
++    const Point query = fraction == 0.5 ? Midpoint(a, b) : Point{mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z)};
+     const auto refused = [](SurfaceRefusal reason, SurfaceWalk walk, std::string message = {}) {
+       auto result = Refused(reason, std::move(message));
+       result.walk = walk;
+@@ -845,8 +873,8 @@
+         // Midpoint (u0+u1)/2, (v0+v1)/2 used strictly as initial guess to NextValueOfUV + FClass2d.
+         seed.dim = 2;
+         seed.entity_id = h0.entity_id;
+-        seed.u = 0.5 * (h0.u + h1.u);
+-        seed.v = 0.5 * (h0.v + h1.v);
++        seed.u = fraction == 0.5 ? 0.5 * (h0.u + h1.u) : mix(h0.u, h1.u);
++        seed.v = fraction == 0.5 ? 0.5 * (h0.v + h1.v) : mix(h0.v, h1.v);
+         seed.in_trim = true;
+       } else if (h0.dim == 2 && h0.Valid()) {
+         seed = h0;
+@@ -876,6 +904,10 @@
+       std::string reason;
+       if (!cad->backend.ProjectFromCADHint(query, seed, max_d, ref_n, pr, budget, reason))
+         return refused(SurfaceRefusal::Walk, SurfaceWalk::Far, reason);
++      if (ref_n) {
++        const auto candidate = SheetFoot(parents[0].facet, query, pr.distance, ref_n);
++        if (candidate.valid && candidate.distance < pr.distance) pr = candidate;
++      }
+       // Guard against folding any of the 4 child triangles relative to its parent triangle normal.
+       auto tri_normal = [](Point p0, Point p1, Point p2, Point& n_out) -> bool {
+         const Point a{p1.x - p0.x, p1.y - p0.y, p1.z - p0.z};
+@@ -1011,12 +1043,16 @@
+     const SU2NativeCAD::CADReferenceAttachment& attachment;
+     // CAD-5D: per-CAD-face fluid-side orientation sign (+1 or -1; 0 = ambiguous -> refuse).
+     std::vector<double> face_normal_sign;
++    std::set<std::pair<int, BoundaryState::EntityKey>> owners;
+     explicit CADState(const SU2Native3D::BoundaryParameterState& s)
+         : backend(s.CADAttachment(), s.Authority(), s.Mobility()), attachment(*s.CADAttachment()) {
+       if (!attachment.model) return;
+       const auto& model = *attachment.model;
+       const size_t nf = model.NumFaces();
+       face_normal_sign.assign(nf, 0.0);
++      if (s.Mobility().identity)
++        for (const auto& [facet, face] : attachment.facet_to_cad_face)
++          if (face >= 0 && !s.Geometry().Reference().Affine().count(facet)) owners.emplace(face, s.Entity(facet));
+       std::vector<int> pos_votes(nf, 0), neg_votes(nf, 0), seen(nf, 0);
+       for (const auto& entry : s.Surface()) {
+         const auto& sf = entry.second;
+@@ -1201,6 +1237,20 @@
+   return placement;
+ }
+ 
++SurfacePlacement StateSurfaceGeometry::PlaceOnChord(const std::array<Node, 2>& ends,
++                                                      const std::array<SurfaceFace, 2>& parents, Id id, double fraction) {
++  if (fraction == 0.5) return Place(ends, parents, id);
++  const auto edge = EdgeKey(ends[0].id, ends[1].id);
++  if (!(fraction > 0. && fraction < 1.) || Feature(edge) || FrozenSeamEdge(edge) || impl_->Trace(edge) ||
++      !impl_->IsCADFacet(parents[0].facet) || !impl_->IsCADFacet(parents[1].facet) ||
++      impl_->state.Entity(parents[0].facet) != impl_->state.Entity(parents[1].facet))
++    return Refused(SurfaceRefusal::Protected);
++  Scope timing(Operation::GeometryBound);
++  impl_->BeginQuery();
++  const QueryPeak query_peak(impl_->budget);
++  return impl_->CADPlaceOnSheet(ends, parents, id, fraction);
++}
++
+ bool StateSurfaceGeometry::FrozenSeamPoint(Id id) const {
+   const auto& state = impl_->state;
+   if (!SU2NativeGeometry::MixedRoleClasses(state.Mobility())) return false;
+@@ -1340,6 +1390,18 @@
+   const auto it = impl_->cad->attachment.facet_to_cad_face.find(facet);
+   return (it != impl_->cad->attachment.facet_to_cad_face.end()) ? it->second : -1;
+ }
++double StateSurfaceGeometry::CADWallDistance(Id facet, Point query, size_t* projections) const {
++  if (!impl_->IsCADFacet(facet)) return std::numeric_limits<double>::infinity();
++  const auto foot = impl_->SheetFoot(facet, query, std::numeric_limits<double>::infinity(), nullptr, projections);
++  return foot.valid ? foot.distance : std::numeric_limits<double>::infinity();
++}
++
++double StateSurfaceGeometry::CADRimDistance(int face, Point query, double limit) const {
++  if (!impl_->cad || !impl_->cad->attachment.model) return std::numeric_limits<double>::infinity();
++  impl_->CheckBudget();
++  return impl_->cad->attachment.model->TrimDistance(query, face, limit, &impl_->budget);
++}
++
+ std::vector<int> StateSurfaceGeometry::CADPatchFaces(Id facet) const {
+   if (!impl_->cad || impl_->cad->attachment.patch_pairs.empty()) return {};
+   const int fid = CADFaceForFacet(facet);
+--- a/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeGeometryBackend3D_tests.cpp
+@@ -1974,6 +1974,58 @@
+   CHECK(diff_uv.distance <= eps + 1e-5);
+ }
+ 
++TEST_CASE("A mixed B-Rep junction retains both sharp intervals and its regular arc",
++          "[NativeCADBackend3D][CADMixedSeam]") {
++  const char* step = std::getenv("SU2_NATIVE_CAD_TEST_MIXED");
++  if (!step || !*step) {
++    WARN("Set SU2_NATIVE_CAD_TEST_MIXED to the CRM-HL wing-body STEP.");
++    return;
++  }
++  const auto model = SU2NativeCAD::CADModel3D::Load(step, "IN");
++  REQUIRE(model);
++  std::vector<int> shared;
++  for (int e : model->FaceIncidentEdges(6)) {
++    const auto faces = model->EdgeFaces(e);
++    if (faces.first == 17 || faces.second == 17) shared.push_back(e);
++  }
++  REQUIRE(shared.size() == 1);
++  const int e = shared.front();
++  REQUIRE(model->FacesAdjacent(6,17));
++  REQUIRE_FALSE(model->FacesSmoothAdjacent(6,17));
++  REQUIRE_FALSE(model->FacesSmoothAdjacent(17,6));
++  REQUIRE_FALSE(model->EdgeIsSmoothSeam(e));
++  // The other side of the crease changes from face 17 to 16 across a regular trim.
++  for (int other : {16, 17}) {
++    const auto chains = model->CurveChains(6, other, false, {}, {}, 0.);
++    const auto joint = std::find_if(chains.begin(), chains.end(), [e](const auto& chain) {
++      return chain.size() == 2 && chain[0].edge_id == 69 && chain[1].edge_id == e;
++    });
++    REQUIRE(joint != chains.end());
++    const auto& left = joint->front();
++    const auto& right = joint->back();
++    const auto l = model->EdgeVertices(left.edge_id);
++    const auto r = model->EdgeVertices(right.edge_id);
++    REQUIRE((left.dir > 0 ? l.second : l.first) == (right.dir > 0 ? r.first : r.second));
++  }
++  REQUIRE(model->FacesSmoothAdjacent(16, 17));
++  REQUIRE(model->EdgeIsSmoothSeam(71));
++  const auto [lo, hi] = model->EdgeParamBounds(e);
++  for (double fraction : {.025, .08, .125, .22, .25, .50, .75, .93, .97, .99}) {
++    CAPTURE(fraction);
++    Point p{}, tangent{}, projected{};
++    REQUIRE(model->EvaluateEdge(e, lo + fraction * (hi-lo), p, tangent));
++    double t = 0., distance = 0.;
++    REQUIRE(model->ProjectToAnyEdgeParam(p, .005, projected, t, distance, false) == e);
++    const bool sharp = (fraction >= .08 && fraction <= .22) || fraction >= .97;
++    REQUIRE((model->ProjectToAnyEdgeParam(p, .005, projected, t, distance, true) == e) == sharp);
++    for (int from : {6,17}) {
++      const auto near = model->SmoothAdjacentFaces(from, p);
++      CHECK(std::is_sorted(near.begin(), near.end()));
++      CHECK(std::binary_search(near.begin(), near.end(), from == 6 ? 17 : 6) == !sharp);
++    }
++  }
++}
++
+ TEST_CASE("The radius selects the same two STEP faces in either cache order", "[NativeCADBackend3D][P1][CADRadius]") {
+   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
+   if (!step || !*step) {
+@@ -2454,6 +2506,20 @@
+     REQUIRE((input >> std::ws).eof());
+     if (std::getenv("SU2_NATIVE_CAD_TEST_REVERSE")) std::reverse(wall.begin(), wall.end());
+     const auto result = model->CertifyHausdorff(wall, {}, 1.e-4);
++    const auto samples = model->SampleWall(wall, {}, 1.e-4, {}, wall.size());
++    REQUIRE(samples.forward.size() == wall.size());
++    CHECK(*std::max_element(samples.forward.begin(), samples.forward.end()) == result.mesh_to_cad_max);
++    CHECK_FALSE(samples.truncated);
++    CHECK(samples.inverse.empty() == complete);
++    for (const auto& gap : samples.inverse) {
++      const auto& t = wall.at(gap.triangle);
++      CHECK(gap.tolerance == 1.e-4);
++      CHECK(std::sqrt(SU2NativeCAD::PointToTriangleDistSq(gap.point, t[0], t[1], t[2])) > gap.tolerance);
++    }
++    const auto local = model->SampleWall({wall.front()}, {}, 1.e-4, {});
++    REQUIRE(local.forward.size() == 1);
++    CHECK(local.forward.front() == samples.forward.front());
++    CHECK(local.inverse.empty());
+     INFO("open mesh " << result.unproven_mesh_triangles << " open CAD " << result.unproven_cad_cells);
+     CHECK(result.covered_cad_faces == 8);
+     CHECK(result.failed_projections == 0);
+--- a/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
++++ b/UnitTests/Common/adaptation/CNativeLocalCore3DSurface_tests.cpp
+@@ -14,9 +14,12 @@
+ #if defined(HAVE_OCCT) && !defined(_WIN32)
+ #include "../../../Common/include/adaptation/CNativeCADReference3D.hpp"
+ #include <BRepBuilderAPI_MakeFace.hxx>
++#include <BRepBuilderAPI_MakePolygon.hxx>
+ #include <BRepTools.hxx>
+ #include <gp_Cylinder.hxx>
++#include <gp_Pln.hxx>
+ #include <TopoDS_Face.hxx>
++#include <TopoDS_Wire.hxx>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <unistd.h>
+@@ -907,10 +910,7 @@
+ }  // namespace
+ 
+ #if defined(HAVE_OCCT) && !defined(_WIN32)
+-TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint ID", "[CADCellLimit]") {
+-  // The convex wall is x^2 + z^2 = 1. Its diagonal has a chord midpoint at z=.8 and splits at z=1.
+-  const gp_Cylinder cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 0)), 1.);
+-  const auto face = BRepBuilderAPI_MakeFace(cylinder, 4., 5.5, -1., 1.).Face();
++static auto LoadTestFace(const TopoDS_Face& face) {
+   char path[] = "/tmp/su2-cad-limit-XXXXXX.brep";
+   const int fd = mkstemps(path, 5);
+   REQUIRE(fd >= 0);
+@@ -920,9 +920,52 @@
+   } cleanup{path};
+   REQUIRE(close(fd) == 0);
+   REQUIRE(BRepTools::Write(face, path));
++  auto model = SU2NativeCAD::CADModel3D::Load(path, "MM");
++  REQUIRE(model->NumFaces() == 1);
++  return model;
++}
++
++#if defined(__SIZEOF_INT128__) && !defined(__FAST_MATH__)
++TEST_CASE("Continuous CAD coverage detects a hole between all wall samples", "[CADTrimCoverage]") {
++  using P = SU2NativeCAD::Point;
++  using Wall = std::vector<std::array<P, 3>>;
++  const std::array<P, 4> box{{{0, 0, 0}, {4, 0, 0}, {4, 4, 0}, {0, 4, 0}}};
++  const std::array<P, 4> hole{{{.47, 1.73, 0}, {.69, 1.73, 0}, {.69, 1.95, 0}, {.47, 1.95, 0}}};
++  const auto point = [](P p) { return gp_Pnt(p.x, p.y, p.z); };
++  BRepBuilderAPI_MakePolygon outer(point(box[0]), point(box[1]), point(box[2]), point(box[3]), true);
++  BRepBuilderAPI_MakePolygon inner(point(hole[0]), point(hole[3]), point(hole[2]), point(hole[1]), true);
++  BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), outer.Wire());
++  face.Add(inner.Wire());
++  const auto cad = LoadTestFace(face.Face());
++  Wall ring;
++  for (int i = 0; i < 4; ++i) {
++    const int j = (i + 1) % 4;
++    ring.push_back({box[i], box[j], hole[j]});
++    ring.push_back({box[i], hole[j], hole[i]});
++  }
++  const auto complete = cad->CertifyHausdorff(ring, {}, .02);
++  REQUIRE(complete.within_tolerance);
++  CHECK(complete.continuous_tiles > 0);
++
++  const Wall filled{{box[0], box[1], box[2]}, {box[0], box[2], box[3]}};
++  const auto bridge = cad->CertifyHausdorff(filled, {}, .02);
++  CHECK(bridge.mesh_exceeding_tol == 0);
++  CHECK(bridge.cad_exceeding_tol == 0);
++  CHECK(bridge.unproven_mesh_triangles > 0);
++  CHECK(bridge.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Incomplete);
++
++  ring.erase(ring.begin());
++  const auto missing = cad->CertifyHausdorff(ring, {}, .02);
++  CHECK(missing.cad_exceeding_tol > 0);
++  CHECK(missing.verdict == SU2NativeCAD::CADHausdorffCertificate::Verdict::Violated);
++}
++#endif
++
++TEST_CASE("CAD split charges the expanded cavity before consuming the midpoint ID", "[CADCellLimit]") {
++  // The convex wall is x^2 + z^2 = 1. Its diagonal has a chord midpoint at z=.8 and splits at z=1.
++  const gp_Cylinder cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 0)), 1.);
+   auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+-  cad->model = SU2NativeCAD::CADModel3D::Load(path, "MM");
+-  REQUIRE(cad->model->NumFaces() == 1);
++  cad->model = LoadTestFace(BRepBuilderAPI_MakeFace(cylinder, 4., 5.5, -1., 1.).Face());
+ 
+   auto box = Box();
+   std::vector<Point> p(8);
