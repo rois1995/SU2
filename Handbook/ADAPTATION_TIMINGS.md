@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[CRM-HL directed splits 689639](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 296 s in SGE, 228.486 s including geometry attachment. The last census started at 14.832 s within the repair. Sum of peaks 8,574,004 KiB. Six cuts left 8 forward and 59 inverse failures in the local test on 689621.
+
 [CRM-HL reference 689638](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md) took 249 s in SGE, 220.273 s in the program, including at most 145.172 s through CAD promotion. Summed peaks 9,726,292 KiB. Of 3,043 candidate edges, 3,036 changed and all 85,104 nets passed positive Jacobian checks. The experiment ends after rereading the initial volume. Seven inferred edges need a STEP incidence check.
 
 [CRM-HL replay 689635](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 367 s in SGE, 286.154 s in the program, including 147.952 s to attach the geometry and 24.194 s for local edits and witness checks. Summed peaks 8,578,164 KiB. The repair left 8 forward and 63 inverse samples over tolerance.

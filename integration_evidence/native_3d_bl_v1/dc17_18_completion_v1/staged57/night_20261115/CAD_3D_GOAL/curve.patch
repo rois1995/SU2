@@ -1,0 +1,60 @@
+--- a/joined.py
++++ b/joined.py
+@@ -42,6 +42,8 @@
+     units=private/"Common/src/adaptation"
+     shutil.copytree(src,units)
+     subprocess.run(["patch","-p1","--fuzz=0","-i",str(root/"joined.patch")],cwd=private,check=True)
++    subprocess.run(["patch","-p1","--fuzz=0","-i",str(root/"continuous.patch")],cwd=private,check=True)
++    subprocess.run(["sha256sum","CNativeCADCoverage3D.inc","CNativeCADCoverageCharts3D.inc"],cwd=units,check=True)
+     header="native_engine3d/NativeRemeshRun.inc"
+     surface_cpp="native_local/CNativeLocalCore3DSurface.cpp"
+     patch_cpp="native_local/CNativeLocalCore3DPatch.cpp"
+--- a/joined.sge
++++ b/joined.sge
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ #$ -S /bin/bash
+ #$ -cwd
+-#$ -N cad3d_join
++#$ -N cad3d_curve
+ #$ -pe mpi 6
+ #$ -q aero-ags.q
+ #$ -l h_rt=02:06:00
+@@ -22,9 +22,9 @@
+ date; hostname; uptime; free -h
+ (cd ../goal_build1; sha256sum --quiet -c runtime.sha256 -c checks.sha256; cd src; sha256sum --quiet -c ../candidate.sha256)
+ (cd ../goal_matched1; nice -n19 sha256sum --quiet -c objects.sha256)
+-(cd ../goal_authority1; nice -n19 sha256sum --quiet -c results.sha256; cmp control.bin ../prebl1/input.bin)
++(cd ../goal_arc1; nice -n19 sha256sum --quiet -c results.sha256; cmp control.bin ../prebl1/input.bin)
+ grep -v '  prefix_cfd$' ../prebl1/inputs.sha256 > inputs.sha256
+-nice -n19 sha256sum *.patch *.inc *.py joined.sge ../goal_authority1/prepared.bin ../goal_pair1/initial.native_ref ../goal_build1/{runtime,candidate}.sha256 ../goal_matched1/objects.sha256 >>inputs.sha256
++nice -n19 sha256sum *.patch *.inc *.py joined.sge ../goal_arc1/prepared.bin ../goal_arc1/initial.native_ref ../goal_build1/{runtime,candidate}.sha256 ../goal_matched1/objects.sha256 >>inputs.sha256
+ nice -n19 sha256sum --quiet -c inputs.sha256
+ (cd ../goal_pair2; nice -n19 sha256sum --quiet -c results.sha256)
+ rc=0
+@@ -66,7 +66,7 @@
+ )
+ sha256sum --quiet -c program.sha256
+ date; uptime; free -h
+-export SU2_NATIVE_PREBL_LOAD=../goal_authority1/prepared.bin SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
++export SU2_NATIVE_PREBL_LOAD=../goal_arc1/prepared.bin SU2_NATIVE_PREBL_SAVE=prebl.bin SU2_NATIVE_SAVE_PREBL_DIAG=prebl.csv SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1
+ rc=0
+ nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" --output-filename ranks \
+    -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS \
+@@ -84,12 +84,12 @@
+ grep -F 'PREBL_RESOURCE point=certificate' run.log
+ grep -F 'PREBL_HAUSDORFF_CERT verdict=' run.log
+ grep -F 'CAD4A_PREBL_SAVED ok=1' run.log
+-grep -F 'CAD4A_PREBL_LOADED path=../goal_authority1/prepared.bin wall_faces=77264' run.log
++grep -F 'CAD4A_PREBL_LOADED path=../goal_arc1/prepared.bin wall_faces=77264' run.log
+ test "$(grep -c '^PREFIX_CAPTURE .* ok=1 ' run.log)" -eq 3
+ ! grep -Eq '^Mesh replaced|^NATIVE3D_BL_COLUMN_DIST' run.log || exit 4
+-cmp ../goal_authority1/prepared.bin input.bin
+-cmp ../goal_pair1/initial.native_ref initial.native_ref
+-for f in input.bin initial.native_ref height-*.csv; do cmp "$f" ../goal_pair2/"$f"; done
++cmp ../goal_arc1/prepared.bin input.bin
++cmp ../goal_arc1/initial.native_ref initial.native_ref
++for f in height-*.csv; do cmp "$f" ../goal_pair2/"$f"; done
+ test "$(grep -h '^NATIVE3D_CAD_CHORDS rank=' ranks/1/rank.*/stdout |wc -l)" -eq 12
+ # MPI_Abort may terminate /usr/bin/time before it can record the intentional stop.
+ awk '/^NATIVE3D rank=/ {
