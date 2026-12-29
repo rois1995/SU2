@@ -699,6 +699,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
 
   // 2. Sharp crease detection (convex vs concave) + concave corner angle for Decision 5.
   std::vector<double> concave_tan_half(nv, 1e9);
+  std::vector<std::pair<double, Id>> tightest(nv, {1.0, std::numeric_limits<Id>::max()});
   for (const auto& [ek, ef] : edge_map) {
     if (ef.f1 == UINT32_MAX) continue;
     const uint32_t u = uint32_t(ek >> 32), v = uint32_t(ek & 0xffffffffULL);
@@ -719,12 +720,15 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     const double fluid_angle = kPi - std::acos(cos_turn);  // fluid-side angle theta in (0, pi)
     const double th = std::tan(0.5 * std::max(0.05, fluid_angle));
     for (uint32_t vv : {u, v}) {
-      if (kind >= frame.crease_kind[vv]) {
+      // At a junction use one pair for the tangent and bisector. Smaller cosine means a tighter turn.
+      const auto other = vv == u ? v : u;
+      const auto turn = std::make_pair(cos_turn, wall.vertex_ids.size() == nv ? wall.vertex_ids[other] : Id(other));
+      if (kind > frame.crease_kind[vv] || (kind == frame.crease_kind[vv] && turn < tightest[vv])) {
+        tightest[vv] = turn;
         frame.crease_kind[vv] = kind;
         frame.crease_dir[vv] = edir;
+        frame.growth_dir[vv] = bisector;
       }
-      // Equal-angle bisector on BOTH convex and concave creases so miter*Dot(dir, n_f) == 1.0 on both sides!
-      frame.growth_dir[vv] = bisector;
       if (concave) {
         concave_tan_half[vv] = std::min(concave_tan_half[vv], th);
       }
@@ -845,14 +849,14 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     }
   }
 
-  // 5. Facing-wall gap limit (Decision 5): spatial grid search for non-adjacent facing triangles within 2*T.
+  // 5. Facing-wall gap limit (Decision 5): search every facing triangle whose clearance can lower T.
   double max_T = 0.0;
   for (const auto& sp : specs) max_T = std::max(max_T, sp.thickness);
   WallSpatialGrid grid;
   grid.Build(wall, std::max(max_T, 1e-4));
   std::vector<uint8_t> adj_mark(nv, 0);
   for (uint32_t v = 0; v < nv; ++v) {
-    const double search_r = 2.0 * frame.t_raw[v];
+    const double search_r = 2.0 * frame.t_raw[v] / kGapThicknessFactor;
     if (search_r <= 0.0) continue;
     adj_mark[v] = 1;
     for (uint32_t w : v_nbrs[v]) adj_mark[w] = 1;
@@ -907,8 +911,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     return std::max(frame.h0_loc[w], thickness + kThicknessSlopeLimit * length);
   });
 
-  // 7. Smooth growth directions slightly near concave creases, keeping bisectors pinned, and enforce any
-  //    planar symmetry constraints (e.g. wing root on y=0 SYMMETRY stays strictly in the symmetry plane).
+  // 7. Smooth each neighbourhood independently of remote creases. Keep concave bisectors and symmetry planes.
   auto project_plane = [&](size_t v, Vec3 d) -> Vec3 {
     if (wall.plane_normal.size() != nv) return d;
     const Vec3 pn = wall.plane_normal[v];
@@ -917,18 +920,16 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     return (Norm(proj) > 1e-12) ? Normalize(proj) : d;
   };
   for (uint32_t v = 0; v < nv; ++v) frame.growth_dir[v] = project_plane(v, frame.growth_dir[v]);
-  if (frame.concave_crease_vertices > 0) {
-    for (int iter = 0; iter < 4; ++iter) {
-      auto next_dir = frame.growth_dir;
-      for (uint32_t v = 0; v < nv; ++v) {
-        if (frame.crease_kind[v] == 2) continue;
-        Vec3 sum = Scale(frame.growth_dir[v], 2.0);
-        for (uint32_t w : v_nbrs[v]) sum = Add(sum, frame.growth_dir[w]);
-        const Vec3 cand = project_plane(v, Normalize(sum));
-        if (Dot(cand, frame.normal[v]) > 0.25) next_dir[v] = cand;
-      }
-      frame.growth_dir.swap(next_dir);
+  for (int iter = 0; iter < 4; ++iter) {
+    auto next_dir = frame.growth_dir;
+    for (uint32_t v = 0; v < nv; ++v) {
+      if (frame.crease_kind[v] == 2) continue;
+      Vec3 sum = Scale(frame.growth_dir[v], 2.0);
+      for (uint32_t w : v_nbrs[v]) sum = Add(sum, frame.growth_dir[w]);
+      const Vec3 cand = project_plane(v, Normalize(sum));
+      if (Dot(cand, frame.normal[v]) > 0.25) next_dir[v] = cand;
     }
+    frame.growth_dir.swap(next_dir);
   }
 
   // 8. Subgradient minimax cone-center refinement + exact crease miter scale so every incident face satisfies H9 [0.90, 1.10].

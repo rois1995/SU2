@@ -9,3 +9,20 @@ Prova privata della stessa operazione locale per ogni componente. Conservare il 
 ## Provenienza della prova privata
 
 Ripartire dai file del controllo [gradation](../gradation/pin.sha256). Copiare i sorgenti di b0f274dc45 nella cartella di compilazione con i nomi old.cpp e original_test.cpp. Applicare [la differenza](direction.patch) alle copie di CNativeLocalBL3D.cpp e CNativeLocalBL3D_tests.cpp e sostituire i file omonimi con i generatori di questa cartella. cases.inc è il blocco di test aggiunto dalla differenza. Le firme della prova comprendono anche i due sorgenti precedenti. Il primo eseguibile di prova usa la compilazione di old.cpp in una sottocartella distinta. Verificare che plan.dat, frame.dat, le scelte sulla parete e le coordinate coincidano con 690000, insieme a h₀, sensori e classificazione delle creste.
+
+## 690017, 30 dicembre, 00:07 CET
+
+[SGE 0](../goal_direction1/account.log), 406 s. [Controllo precedente](../goal_direction1/before.log) fallisce 148 asserzioni di località e [variante](../goal_direction1/after.log) supera 18 test e 9339 asserzioni. M6 29,20 s e picco 331496 KiB. HLPW5 314,05 s e 2360512 KiB. Le durate su un processo includono la ricostruzione delle metriche e i controlli. La prima verifica di firma locale dopo l'applicazione confrontava erroneamente i file con change.sha256 che indica i sorgenti di **partenza**. Le [firme nuove](candidate.sha256) coincidono esattamente con CNativeLocalBL3D.cpp e CNativeLocalBL3D_tests.cpp nel [pin della prova](../goal_direction1/pin.sha256). Le [firme precedenti](base.sha256) corrispondono a old.cpp e original_test.cpp. Mancano ancora la build integrata e le verifiche di ciclo. Nessuna approvazione delle mesh.
+
+| Parete reale, prima del moto di volume | Non positivi prima e dopo | Fuori specifica prima e dopo | Pile migliorate e peggiorate |
+|---|---:|---:|---:|
+| [M6 iniziale](../goal_direction1/m6/check.log) | 0 e 0 | 25451 e 25436 | 12 e 2 |
+| M6 ridistribuita, respinta | 70 e 4 | 26303 e 23030 | 1289 e 559 |
+| [HLPW5 iniziale](../goal_direction1/hlp/check.log) | 433 e 433 | 3146871 e 3146734 | 110 e 45 |
+| HLPW5 ridistribuita, respinta | 438 e 436 | 2052558 e 2052461 | 137 e 72 |
+
+Il piano conserva coordinate, h₀, sensori e classificazione degli spigoli di 690000. Confermate le due leggi di gradazione e l'uguaglianza del campo fisso con campioni equivalenti. Il numero di celle e l'ordinamento dei tagli H9 possono cambiare. Il conteggio di non positività stampato prima e dopo l'aggiunta del vincolo metrico esterno è duplicato per le stesse coordinate. In tabella si usano le righe delle liste di inversioni, una per cella.
+
+Su M6, T è identico su entrambe le triangolazioni. La [sola pila ancora invertita](../goal_direction1/m6/inversions-packed.csv), pannello 622 con i vertici 4432, 1000000344 e 1000001156, riguarda gli strati da 19 a 22. Il valore massimo di L sulla proposta respinta sale da 8,706 a 8,943. L'effetto osservato lontano dalle modifiche è eliminato nella prova del cilindro. La stabilità globale del campo non basta per avanzare sempre senza inversioni.
+
+Su HLPW5 le limitazioni di distanza interessano 7961 siti della base iniziale rispetto ai precedenti 7897. T scende su 67 colonne, sale su 28. Il massimo calo è 0,636943 in. Sul piano iniziale il massimo di L sale da 23,204 a 23,209. L'aumento della distanza cercata serve a coprire lo stesso criterio fisico di vicinanza su tutte le griglie. L'arresto per validità del volume rimane necessario. Le [433 celle previste](../goal_direction1/hlp/inversions-initial.csv) non sono celle accettate dal costruttore. Nella variante ridistribuita aumentano rispettivamente di 16 e 9 i conteggi sotto q e J. Nessuna delle due ridistribuzioni entra nel solver.
