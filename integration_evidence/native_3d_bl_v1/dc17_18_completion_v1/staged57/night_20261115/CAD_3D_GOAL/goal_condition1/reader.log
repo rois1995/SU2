@@ -1,0 +1,41 @@
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:[m[K In function ‘[01m[Kint score(int, int, int, int, const double (*)[15], const int (*)[3], const int*, const int (*)[4], const double (*)[4][3], const double (*)[4][6], const double (*)[3], double (*)[6])[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:541:43:[m[K [01;31m[Kerror: [m[K‘[01m[KFactoredShape[m[K’ was not declared in this scope
+  541 |     const auto a=NodalShape(tet,field), b=[01;31m[KFactoredShape[m[K(tet,field);
+      |                                           [01;31m[K^~~~~~~~~~~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:541:11:[m[K [01;31m[Kerror: [m[Kinconsistent deduction for ‘[01m[Kauto[m[K’: ‘[01m[Kconst SU2Native3D::MetricMeasures[m[K’ and then ‘[01m[K<type error>[m[K’
+  541 |     const [01;31m[Kauto[m[K a=NodalShape(tet,field), b=FactoredShape(tet,field);
+      |           [01;31m[K^~~~[m[K
+Traceback (most recent call last):
+  File "check.py", line 74, in <module>
+    build_reader()
+  File "check.py", line 67, in build_reader
+    env["build"]()
+  File "../goal_recount1/driver.py", line 35, in build
+    def setup():
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-ICommon/src/libSU2AccurateSum.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-fno-fast-math', '-fno-unsafe-math-optimizations', '-ffp-contract=off', '-fPIC', '-shared', '-I/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build2/src/Common/include/adaptation', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.so', '-Wl,--as-needed', '-Wl,--no-undefined', '-Wl,-O1', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-Wl,-rpath,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib', '-Wl,-rpath-link,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib', '-Wl,--start-group', 'SU2_CFD/src/libSU2core.a', 'externals/metis/libmetis.a', 'externals/parmetis/libparmetis.a', 'Common/src/libSU2Common.a', 'Common/src/libSU2AccurateSum.a', 'SU2_CFD/src/libSU2BLMetric.a', '-pthread', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib64', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKDESTEP.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKDEIGES.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKXSBase.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKShHealing.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKTopAlgo.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKGeomAlgo.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKBRep.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKGeomBase.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKG3d.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKG2d.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKMath.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKernel.so', '-ldl', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,--end-group']' returned non-zero exit status 1.
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 300 python3 -Bu check.py reader"
+	User time (seconds): 0.55
+	System time (seconds): 0.27
+	Percent of CPU this job got: 40%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.04
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 128324
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 90
+	Minor (reclaiming a frame) page faults: 38543
+	Voluntary context switches: 8969
+	Involuntary context switches: 129
+	Swaps: 0
+	File system inputs: 20826
+	File system outputs: 58
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

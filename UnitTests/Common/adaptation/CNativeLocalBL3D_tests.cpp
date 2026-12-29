@@ -135,6 +135,35 @@ TEST_CASE("BL-1 H0 validation and analytic BL row counts match BL1-P0", "[Native
   CHECK(AnalyticBLRows(2.0e-6, 1.2, 0.01) == Approx(37.89).margin(0.05));
 }
 
+TEST_CASE("BL fits the same curvatures on rotated two-triangle symmetry fans", "[NativeLocalBL3D][MixedCADFrame]") {
+  const std::vector<BLWallSpec> specs{{"WALL", 1e-4, 1.2, .15, 1.3, 60., 1e-6, 100.}};
+  for (const double angle : {0., 1.e-7, .3, 1.1}) {
+    CAPTURE(angle);
+    const double c = std::cos(angle), s = std::sin(angle);
+    WallSurfaceMesh wall;
+    wall.vertex_ids = {1, 2, 3, 4};
+    wall.triangles = {{0, 1, 2}, {0, 2, 3}};
+    wall.tri_spec = {0, 0};
+    wall.plane_normal.resize(4);
+    wall.plane_normal[0] = {-s, c, 0.};
+    wall.cad_has_diff = {0, 1, 1, 1};
+    wall.cad_k1.assign(4, 2.);
+    wall.cad_k2.assign(4, -4.);
+    // The projected normal differences equal diag(2, -4) times the unrotated edge.
+    for (const Point p : std::array<Point, 4>{{{}, {.025, 0., 0.}, {1.e-8, .025, 0.}, {-.025, 0., 0.}}}) {
+      wall.coords.push_back({c * p.x - s * p.y, s * p.x + c * p.y, 0.});
+      const double u = 2 * p.x, v = -4 * p.y;
+      wall.cad_normal.push_back({c * u - s * v, s * u + c * v, std::sqrt(1. - u * u - v * v)});
+    }
+    wall.BuildIndex();
+    const auto frame = BuildBLWallFrame(wall, specs);
+    CHECK(frame.k1[0] == Approx(2.).epsilon(1e-12));
+    CHECK(frame.k2[0] == Approx(-4.).epsilon(1e-12));
+    CHECK(frame.t_raw[0] == Approx(.125).epsilon(1e-12));
+    CHECK(frame.t_loc[0] == Approx(.125).epsilon(1e-12));
+  }
+}
+
 TEST_CASE("BL fits at mesh vertices use the same adjacent CAD normals after reindexing",
           "[NativeLocalBL3D][MixedCADFrame]") {
   constexpr double radius = .02;

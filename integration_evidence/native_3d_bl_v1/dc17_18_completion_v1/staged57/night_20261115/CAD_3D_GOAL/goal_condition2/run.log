@@ -1,0 +1,1621 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+ASSOCIATION rank=4 seconds=68.8271 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+ASSOCIATION rank=5 seconds=67.522 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+ASSOCIATION rank=0 seconds=67.5637 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+ASSOCIATION rank=2 seconds=66.3575 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+ASSOCIATION rank=1 seconds=66.2454 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+ASSOCIATION rank=3 seconds=67.6029 trim=93 topo=2 vertices=38764 facets=c92de09711c7ae92 points=7cbf7d419bb9069c
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+TRACE_REOPEN valid=4 bad_interval=4 incident=2 bad_chart=2
+LAYER_COST stage=base rank=1 peak_kib=1641208 sum_kib=9800840 elapsed=162.274
+LAYER_COST stage=base rank=4 peak_kib=1630380 sum_kib=9800840 elapsed=162.274
+LAYER_COST stage=base rank=2 peak_kib=1646020 sum_kib=9800840 elapsed=162.274
+LAYER_COST stage=base rank=3 peak_kib=1644216 sum_kib=9800840 elapsed=162.274
+LAYER_COST stage=base rank=0 peak_kib=1627680 sum_kib=9800840 elapsed=162.274
+LAYER_COST stage=base rank=5 peak_kib=1611336 sum_kib=9800840 elapsed=162.274
+PREBL_SURFACE_SAVED path=reopened.csv tris=168649 pts=84545
+LAYER_COST stage=restored rank=5 peak_kib=1611336 sum_kib=9800840 elapsed=163.61
+LAYER_COST stage=restored rank=1 peak_kib=1641208 sum_kib=9800840 elapsed=163.61
+LAYER_COST stage=restored rank=4 peak_kib=1630380 sum_kib=9800840 elapsed=163.61
+LAYER_COST stage=restored rank=2 peak_kib=1646020 sum_kib=9800840 elapsed=163.61
+LAYER_COST stage=restored rank=3 peak_kib=1644216 sum_kib=9800840 elapsed=163.61
+LAYER_COST stage=restored rank=0 peak_kib=1627680 sum_kib=9800840 elapsed=163.61006487099999
+PREBL_HAUSDORFF_CERT verdict=PASSED m2s_max=0.048727655411807895 m2s_p99=0.033579213694473087 s2m_max=0.098189470320916045 s2m_p99=0.027656518705206842 m2s_fail=0 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 faces_cov=27/27 depth_exh=0 seconds=956.71869310300008
+WALL_PROOF tiles=865253 initial=168134/5551162 exhausted=6701434 exceptions=0 unresolved=0 sample_max=0.048276721380242117 deflection=0.049912748940673921
+LAYER_COST stage=certified rank=0 peak_kib=1752576 sum_kib=9925736 elapsed=1120.3435710839999
+LAYER_COST stage=certified rank=1 peak_kib=1641208 sum_kib=9925736 elapsed=1120.34
+LAYER_COST stage=certified rank=4 peak_kib=1630380 sum_kib=9925736 elapsed=1120.34
+LAYER_COST stage=certified rank=2 peak_kib=1646020 sum_kib=9925736 elapsed=1120.34
+LAYER_COST stage=certified rank=3 peak_kib=1644216 sum_kib=9925736 elapsed=1120.34
+LAYER_COST stage=certified rank=5 peak_kib=1611336 sum_kib=9925736 elapsed=1120.34
+LAYER_COST stage=frame rank=2 peak_kib=1646020 sum_kib=9925736 elapsed=1125.51
+LAYER_COST stage=frame rank=3 peak_kib=1644216 sum_kib=9925736 elapsed=1125.51
+LAYER_COST stage=frame rank=0 peak_kib=1752576 sum_kib=9925736 elapsed=1125.510691064
+LAYER_WALL fixed_equal=1 count=168649 columns=84545 samples=41594
+LAYER_COST stage=frame rank=1 peak_kib=1641208 sum_kib=9925736 elapsed=1125.51
+LAYER_COST stage=frame rank=4 peak_kib=1630380 sum_kib=9925736 elapsed=1125.51
+LAYER_COST stage=frame rank=5 peak_kib=1611336 sum_kib=9925736 elapsed=1125.51
+CAD4A_LAYER_START layer=1 active_in=84545 stop_thick=0 stop_col=0 active_post_col=84545 max_step=0.0047262290814693731
+ELASTIC layer=1 retry=0 steps=30 initial=40.995162127800661 residual2=0.0033406379184273451 start2=33.830764594095761
+LAYER_PEAK step=1 sum_kib=9925736
+CAD4A_LAYER_START layer=2 active_in=84545 stop_thick=4 stop_col=0 active_post_col=84541 max_step=0.0056714748977632467
+ELASTIC layer=2 retry=0 steps=30 initial=74.80404863084776 residual2=0.0048437906939419045 start2=49.229854412852291
+MOTION layer=2 retry=0 sweep=0 bad=1
+CAD4A_RETRY layer=2 retry=0 bad_vol=1 bad_pos=1 bad_ratio=0 bad_nowall=0 newly_stopped=2
+CAD4A_BAD_TET rank=0 layer=2 retry=0 cid=4065366 pos=0 r=0.0104633 pre_r=0.0231958 min_r=0.004 fw=1 du_max=0.00286238 xyz=(1259.65,118.765,173.282)
+ELASTIC layer=2 retry=1 steps=30 initial=68.811485404662548 residual2=0.0048446175424771741 start2=49.101063129475378
+LAYER_PEAK step=2 sum_kib=9925736
+CAD4A_LAYER_START layer=3 active_in=84539 stop_thick=8 stop_col=0 active_post_col=84531 max_step=0.0068057698773158967
+ELASTIC layer=3 retry=0 steps=30 initial=335.61401382350709 residual2=0.0072214415865576231 start2=71.839735797623362
+MOTION layer=3 retry=0 sweep=0 bad=8
+CAD4A_RETRY layer=3 retry=0 bad_vol=8 bad_pos=6 bad_ratio=2 bad_nowall=0 newly_stopped=10
+CAD4A_BAD_TET rank=0 layer=3 retry=0 cid=3785766 pos=0 r=0.0318983 pre_r=0.0249895 min_r=0.004 fw=1 du_max=0.00289889 xyz=(1258.83,118.77,173.39)
+CAD4A_BAD_TET rank=0 layer=3 retry=0 cid=4063956 pos=1 r=0.00217393 pre_r=0.0770508 min_r=0.004 fw=1 du_max=0.00373399 xyz=(1259.57,118.768,173.297)
+CAD4A_BAD_TET rank=0 layer=3 retry=0 cid=4064112 pos=0 r=0.0300209 pre_r=0.0270996 min_r=0.004 fw=1 du_max=0.00289889 xyz=(1258.82,118.768,173.391)
+ELASTIC layer=3 retry=1 steps=30 initial=116.3137864864385 residual2=0.0072398945473294788 start2=71.062219165447772
+LAYER_PEAK step=3 sum_kib=9925736
+CAD4A_LAYER_START layer=4 active_in=84521 stop_thick=42 stop_col=0 active_post_col=84479 max_step=0.0081669238527790761
+ELASTIC layer=4 retry=0 steps=30 initial=1067.3022259709137 residual2=0.010702490131356159 start2=96.624403541497472
+MOTION layer=4 retry=0 sweep=0 bad=23
+CAD4A_BAD_TET rank=2 layer=4 retry=0 cid=1888526 pos=0 r=0.0111746 pre_r=0.0779958 min_r=0.004 fw=1 du_max=0.00364512 xyz=(1047.17,120.086,192.759)
+CAD4A_BAD_TET rank=2 layer=4 retry=0 cid=1890068 pos=0 r=0.0210649 pre_r=0.036213 min_r=0.004 fw=1 du_max=0.00364512 xyz=(1047.18,120.085,192.759)
+CAD4A_BAD_TET rank=2 layer=4 retry=0 cid=4163150 pos=0 r=0.00674717 pre_r=0.111114 min_r=0.004 fw=1 du_max=0.00347438 xyz=(1047.86,120.083,192.778)
+CAD4A_RETRY layer=4 retry=0 bad_vol=23 bad_pos=23 bad_ratio=0 bad_nowall=0 newly_stopped=41
+CAD4A_BAD_TET rank=0 layer=4 retry=0 cid=1912716 pos=0 r=0.0912546 pre_r=0.00748197 min_r=0.004 fw=1 du_max=0.00396563 xyz=(1258.84,118.771,173.39)
+CAD4A_BAD_TET rank=0 layer=4 retry=0 cid=1912752 pos=0 r=0.0207462 pre_r=0.0149623 min_r=0.004 fw=1 du_max=0.00396561 xyz=(1258.9,118.775,173.384)
+CAD4A_BAD_TET rank=0 layer=4 retry=0 cid=1912764 pos=0 r=0.0290865 pre_r=0.0353319 min_r=0.004 fw=1 du_max=0.00396561 xyz=(1258.87,118.771,173.387)
+ELASTIC layer=4 retry=1 steps=30 initial=290.77339365457669 residual2=0.010654075192435766 start2=93.853279894133095
+MOTION layer=4 retry=1 sweep=0 bad=3
+CAD4A_RETRY layer=4 retry=1 bad_vol=3 bad_pos=2 bad_ratio=1 bad_nowall=0 newly_stopped=5
+ELASTIC layer=4 retry=2 steps=30 initial=277.19891885314922 residual2=0.01061488470648192 start2=96.360258616882334
+LAYER_PEAK step=4 sum_kib=9925736
+CAD4A_LAYER_START layer=5 active_in=84433 stop_thick=70 stop_col=0 active_post_col=84363 max_step=0.0098003086233348913
+ELASTIC layer=5 retry=0 steps=30 initial=1195.4611816014431 residual2=0.013731226608291423 start2=119.39018754242439
+MOTION layer=5 retry=0 sweep=0 bad=40
+MOTION layer=5 retry=0 sweep=1 bad=40
+MOTION layer=5 retry=0 sweep=2 bad=39
+CAD4A_RETRY layer=5 retry=0 bad_vol=39 bad_pos=35 bad_ratio=4 bad_nowall=0 newly_stopped=52
+CAD4A_BAD_TET rank=0 layer=5 retry=0 cid=1897014 pos=0 r=0.00259633 pre_r=0.0234788 min_r=0.004 fw=1 du_max=0.00615713 xyz=(1257.95,118.781,173.513)
+CAD4A_BAD_TET rank=0 layer=5 retry=0 cid=1912266 pos=0 r=0.0567643 pre_r=0.0102898 min_r=0.004 fw=1 du_max=0.00662069 xyz=(1257.97,118.781,173.511)
+CAD4A_BAD_TET rank=2 layer=5 retry=0 cid=1885382 pos=0 r=0.00733386 pre_r=0.0308027 min_r=0.004 fw=1 du_max=0.00461564 xyz=(1048.28,120.086,192.793)
+CAD4A_BAD_TET rank=2 layer=5 retry=0 cid=1886126 pos=0 r=0.00824566 pre_r=0.0314795 min_r=0.004 fw=1 du_max=0.00478034 xyz=(1048.77,120.085,192.805)
+CAD4A_BAD_TET rank=2 layer=5 retry=0 cid=1886546 pos=1 r=0.00368054 pre_r=0.0357621 min_r=0.004 fw=1 du_max=0.00478034 xyz=(1048.79,120.086,192.811)
+CAD4A_BAD_TET rank=0 layer=5 retry=0 cid=1912392 pos=0 r=0.0380575 pre_r=0.0141442 min_r=0.004 fw=1 du_max=0.00701134 xyz=(1258.06,118.785,173.5)
+ELASTIC layer=5 retry=1 steps=30 initial=383.73514277082973 residual2=0.013641619356055628 start2=118.82083905817653
+MOTION layer=5 retry=1 sweep=0 bad=9
+MOTION layer=5 retry=1 sweep=1 bad=9
+MOTION layer=5 retry=1 sweep=2 bad=8
+CAD4A_RETRY layer=5 retry=1 bad_vol=8 bad_pos=7 bad_ratio=1 bad_nowall=0 newly_stopped=14
+ELASTIC layer=5 retry=2 steps=30 initial=333.00565566194092 residual2=0.013623566238559582 start2=118.02649349222689
+MOTION layer=5 retry=2 sweep=0 bad=3
+MOTION layer=5 retry=2 sweep=1 bad=3
+MOTION layer=5 retry=2 sweep=2 bad=2
+CAD4A_RETRY layer=5 retry=2 bad_vol=2 bad_pos=2 bad_ratio=0 bad_nowall=0 newly_stopped=1
+ELASTIC layer=5 retry=3 steps=30 initial=324.29589913033203 residual2=0.013623566238559582 start2=118.02649349222689
+MOTION layer=5 retry=3 sweep=0 bad=1
+MOTION layer=5 retry=3 sweep=1 bad=1
+MOTION layer=5 retry=3 sweep=2 bad=0
+LAYER_PEAK step=5 sum_kib=9925736
+CAD4A_LAYER_START layer=6 active_in=84296 stop_thick=56 stop_col=0 active_post_col=84240 max_step=0.01176037034800187
+ELASTIC layer=6 retry=0 steps=30 initial=883.27749417696805 residual2=0.020431550958515544 start2=88.707041334017632
+MOTION layer=6 retry=0 sweep=0 bad=26
+CAD4A_BAD_TET rank=2 layer=6 retry=0 cid=1884200 pos=0 r=5.25081e-05 pre_r=0.0711193 min_r=0.004 fw=1 du_max=0.00190389 xyz=(1048.22,120.085,192.789)
+CAD4A_BAD_TET rank=2 layer=6 retry=0 cid=1884422 pos=0 r=0.0223924 pre_r=0.0484247 min_r=0.004 fw=1 du_max=0.00343579 xyz=(1048.21,120.086,192.792)
+CAD4A_BAD_TET rank=2 layer=6 retry=0 cid=1884992 pos=0 r=0.00800709 pre_r=0.055326 min_r=0.004 fw=1 du_max=0.00578491 xyz=(1048.85,120.088,192.809)
+CAD4A_RETRY layer=6 retry=0 bad_vol=26 bad_pos=25 bad_ratio=1 bad_nowall=0 newly_stopped=29
+CAD4A_BAD_TET rank=0 layer=6 retry=0 cid=1906554 pos=0 r=0.0136041 pre_r=0.00639218 min_r=0.004 fw=1 du_max=0.00738425 xyz=(1257.86,118.792,173.528)
+CAD4A_BAD_TET rank=0 layer=6 retry=0 cid=1912950 pos=1 r=0.00118 pre_r=0.0243917 min_r=0.004 fw=1 du_max=0.00648128 xyz=(1257.89,118.79,173.521)
+CAD4A_BAD_TET rank=0 layer=6 retry=0 cid=3785970 pos=0 r=0.0121263 pre_r=0.0679723 min_r=0.004 fw=1 du_max=0.00490199 xyz=(1258.22,118.788,173.485)
+ELASTIC layer=6 retry=1 steps=30 initial=229.69089818454478 residual2=0.020431550958515544 start2=88.707041334017632
+MOTION layer=6 retry=1 sweep=0 bad=1
+CAD4A_RETRY layer=6 retry=1 bad_vol=1 bad_pos=1 bad_ratio=0 bad_nowall=0 newly_stopped=1
+ELASTIC layer=6 retry=2 steps=30 initial=223.67102372396755 residual2=0.020431550958515544 start2=88.707041334017632
+LAYER_PEAK step=6 sum_kib=9925736
+CAD4A_LAYER_START layer=7 active_in=84210 stop_thick=37 stop_col=0 active_post_col=84173 max_step=0.014112444417602243
+ELASTIC layer=7 retry=0 steps=30 initial=552.64109989939755 residual2=0.026504805956869316 start2=96.7611283235928
+MOTION layer=7 retry=0 sweep=0 bad=17
+CAD4A_RETRY layer=7 retry=0 bad_vol=17 bad_pos=16 bad_ratio=1 bad_nowall=0 newly_stopped=21
+CAD4A_BAD_TET rank=0 layer=7 retry=0 cid=1912530 pos=0 r=0.0757257 pre_r=0.0165367 min_r=0.004 fw=1 du_max=0.00965825 xyz=(1258.16,118.793,173.498)
+CAD4A_BAD_TET rank=2 layer=7 retry=0 cid=1883714 pos=1 r=0.000752983 pre_r=0.0227115 min_r=0.004 fw=1 du_max=0.00466313 xyz=(1047.76,120.089,192.782)
+CAD4A_BAD_TET rank=2 layer=7 retry=0 cid=1884404 pos=0 r=0.00174414 pre_r=0.124542 min_r=0.004 fw=1 du_max=0.00583232 xyz=(1048.4,120.092,192.801)
+CAD4A_BAD_TET rank=2 layer=7 retry=0 cid=1885058 pos=0 r=0.0121337 pre_r=0.0489292 min_r=0.004 fw=1 du_max=0.00448579 xyz=(1048.19,120.089,192.791)
+CAD4A_BAD_TET rank=0 layer=7 retry=0 cid=1912626 pos=0 r=0.0384336 pre_r=0.0389509 min_r=0.004 fw=1 du_max=0.00965825 xyz=(1258.14,118.786,173.5)
+CAD4A_BAD_TET rank=0 layer=7 retry=0 cid=3785508 pos=0 r=0.00375443 pre_r=0.0232992 min_r=0.004 fw=1 du_max=0.00597699 xyz=(1259.22,118.781,173.354)
+ELASTIC layer=7 retry=1 steps=30 initial=160.77387354528946 residual2=0.026643672043102765 start2=90.827335986528169
+MOTION layer=7 retry=1 sweep=0 bad=2
+CAD4A_RETRY layer=7 retry=1 bad_vol=2 bad_pos=1 bad_ratio=1 bad_nowall=0 newly_stopped=2
+ELASTIC layer=7 retry=2 steps=30 initial=149.63927812361888 residual2=0.026643672043102765 start2=90.827335986528169
+LAYER_PEAK step=7 sum_kib=9925736
+CAD4A_LAYER_START layer=8 active_in=84150 stop_thick=29 stop_col=0 active_post_col=84121 max_step=0.016934933301122689
+ELASTIC layer=8 retry=0 steps=30 initial=330.69553790883026 residual2=0.038641845966454792 start2=121.77632822094598
+MOTION layer=8 retry=0 sweep=0 bad=5
+CAD4A_RETRY layer=8 retry=0 bad_vol=5 bad_pos=3 bad_ratio=2 bad_nowall=0 newly_stopped=7
+CAD4A_BAD_TET rank=0 layer=8 retry=0 cid=1912218 pos=0 r=0.0220493 pre_r=0.133711 min_r=0.004 fw=1 du_max=0.0081765 xyz=(1259.14,118.785,173.37)
+CAD4A_BAD_TET rank=0 layer=8 retry=0 cid=4064622 pos=1 r=0.00291957 pre_r=0.136456 min_r=0.004 fw=1 du_max=0.00937497 xyz=(1258.65,118.789,173.442)
+CAD4A_BAD_TET rank=2 layer=8 retry=0 cid=1885190 pos=0 r=0.0388282 pre_r=0.0253226 min_r=0.004 fw=1 du_max=0.0084922 xyz=(1046.31,120.105,192.747)
+CAD4A_BAD_TET rank=0 layer=8 retry=0 cid=4742058 pos=0 r=0.00102299 pre_r=0.0413923 min_r=0.004 fw=1 du_max=0.00937481 xyz=(1258.62,118.793,173.444)
+ELASTIC layer=8 retry=1 steps=30 initial=293.50862810142615 residual2=0.038641845966454792 start2=121.77632822094598
+MOTION layer=8 retry=1 sweep=0 bad=1
+CAD4A_RETRY layer=8 retry=1 bad_vol=1 bad_pos=1 bad_ratio=0 bad_nowall=0 newly_stopped=1
+ELASTIC layer=8 retry=2 steps=30 initial=288.15224792312398 residual2=0.038641845966454792 start2=121.77632822094598
+LAYER_PEAK step=8 sum_kib=9925736
+CAD4A_LAYER_START layer=9 active_in=84113 stop_thick=23 stop_col=0 active_post_col=84090 max_step=0.020321919961347228
+ELASTIC layer=9 retry=0 steps=30 initial=298.40815768428519 residual2=0.054294687196758465 start2=171.42823532266925
+MOTION layer=9 retry=0 sweep=0 bad=19
+MOTION layer=9 retry=0 sweep=1 bad=19
+MOTION layer=9 retry=0 sweep=2 bad=19
+MOTION layer=9 retry=0 sweep=3 bad=20
+MOTION layer=9 retry=0 sweep=4 bad=22
+MOTION layer=9 retry=0 sweep=5 bad=22
+MOTION layer=9 retry=0 sweep=6 bad=22
+MOTION layer=9 retry=0 sweep=7 bad=22
+MOTION layer=9 retry=0 sweep=8 bad=22
+MOTION layer=9 retry=0 sweep=9 bad=22
+MOTION layer=9 retry=0 sweep=10 bad=22
+MOTION layer=9 retry=0 sweep=11 bad=22
+MOTION layer=9 retry=0 sweep=12 bad=22
+CAD4A_RETRY layer=9 retry=0 bad_vol=22 bad_pos=10 bad_ratio=12 bad_nowall=1 newly_stopped=35
+CAD4A_BAD_TET rank=0 layer=9 retry=0 cid=1867554 pos=1 r=0.000777705 pre_r=0.0145644 min_r=0.004 fw=1 du_max=0.0148395 xyz=(1275.83,118.781,171.265)
+CAD4A_BAD_TET rank=2 layer=9 retry=0 cid=1848692 pos=1 r=0.00101247 pre_r=0.0251127 min_r=0.004 fw=1 du_max=0.716791 xyz=(1202.2,119.075,180.394)
+CAD4A_BAD_TET rank=2 layer=9 retry=0 cid=1855400 pos=1 r=0.0017301 pre_r=0.016989 min_r=0.004 fw=1 du_max=0.0178294 xyz=(1173.49,119.292,183.747)
+CAD4A_BAD_TET rank=2 layer=9 retry=0 cid=1855442 pos=0 r=0.000801918 pre_r=0.00952641 min_r=0.004 fw=1 du_max=0.0116658 xyz=(1182.92,119.222,182.666)
+CAD4A_BAD_TET rank=0 layer=9 retry=0 cid=1867596 pos=1 r=0.00202834 pre_r=0.016108 min_r=0.004 fw=1 du_max=0.0150429 xyz=(1293.19,118.73,168.918)
+CAD4A_BAD_TET rank=0 layer=9 retry=0 cid=1867602 pos=1 r=0.000811556 pre_r=0.0152375 min_r=0.004 fw=1 du_max=0.0150429 xyz=(1292.92,118.759,168.955)
+ELASTIC layer=9 retry=1 steps=30 initial=228.06577734235083 residual2=0.053701238465828485 start2=172.32380194278846
+LAYER_PEAK step=9 sum_kib=9925736
+CAD4A_LAYER_START layer=10 active_in=84055 stop_thick=63 stop_col=0 active_post_col=83992 max_step=0.024386303953616673
+ELASTIC layer=10 retry=0 steps=30 initial=371.36125960312086 residual2=0.074593901640350402 start2=229.42344680936179
+MOTION layer=10 retry=0 sweep=0 bad=5
+CAD4A_RETRY layer=10 retry=0 bad_vol=5 bad_pos=3 bad_ratio=2 bad_nowall=0 newly_stopped=12
+CAD4A_BAD_TET rank=0 layer=10 retry=0 cid=1867776 pos=0 r=0.00367272 pre_r=0.00703481 min_r=0.004 fw=1 du_max=0.0113025 xyz=(1284.48,118.765,170.116)
+CAD4A_BAD_TET rank=2 layer=10 retry=0 cid=1855526 pos=0 r=0.0106321 pre_r=0.00563141 min_r=0.004 fw=1 du_max=0.0205033 xyz=(1220.88,119.007,178.187)
+CAD4A_BAD_TET rank=2 layer=10 retry=0 cid=3135680 pos=1 r=0.0032259 pre_r=0.00416169 min_r=0.00387742 fw=1 du_max=0.00477077 xyz=(1887.26,1156.3,270.777)
+CAD4A_BAD_TET rank=0 layer=10 retry=0 cid=4060272 pos=0 r=0.00604727 pre_r=0.011784 min_r=0.004 fw=1 du_max=0.020176 xyz=(1230.3,118.954,177.05)
+CAD4A_BAD_TET rank=0 layer=10 retry=0 cid=4060278 pos=1 r=0.00160376 pre_r=0.00815427 min_r=0.004 fw=1 du_max=0.020176 xyz=(1230.89,118.953,176.957)
+ELASTIC layer=10 retry=1 steps=30 initial=326.85479993178473 residual2=0.074615147092249992 start2=229.53383493319765
+LAYER_PEAK step=10 sum_kib=9925736
+CAD4A_LAYER_START layer=11 active_in=83980 stop_thick=53 stop_col=0 active_post_col=83927 max_step=0.029263564744340009
+WALL_BLOCK layer=11 retry=0 tri=5793 5622/1 307452/1 306690/0
+WALL_BLOCK layer=11 retry=0 tri=78601 219498/0 1528746/1 1528770/1
+WALL_RETRY layer=11 retry=0 stopped_total=237
+ELASTIC layer=11 retry=1 steps=30 initial=487.98362290134384 residual2=0.10607223737462379 start2=324.82076346475674
+MOTION layer=11 retry=1 sweep=0 bad=7
+CAD4A_RETRY layer=11 retry=1 bad_vol=7 bad_pos=5 bad_ratio=2 bad_nowall=0 newly_stopped=12
+ELASTIC layer=11 retry=2 steps=30 initial=459.59791321885677 residual2=0.10587652641992637 start2=322.75773927968658
+LAYER_PEAK step=11 sum_kib=9925736
+CAD4A_LAYER_START layer=12 active_in=83911 stop_thick=37 stop_col=0 active_post_col=83874 max_step=0.032353756224052149
+ELASTIC layer=12 retry=0 steps=30 initial=1214.5754041317568 residual2=0.14904135405706398 start2=466.02989200756048
+MOTION layer=12 retry=0 sweep=0 bad=59
+MOTION layer=12 retry=0 sweep=1 bad=59
+MOTION layer=12 retry=0 sweep=2 bad=60
+MOTION layer=12 retry=0 sweep=3 bad=60
+MOTION layer=12 retry=0 sweep=4 bad=60
+MOTION layer=12 retry=0 sweep=5 bad=60
+MOTION layer=12 retry=0 sweep=6 bad=60
+MOTION layer=12 retry=0 sweep=7 bad=60
+MOTION layer=12 retry=0 sweep=8 bad=60
+MOTION layer=12 retry=0 sweep=9 bad=60
+MOTION layer=12 retry=0 sweep=10 bad=60
+MOTION layer=12 retry=0 sweep=11 bad=60
+MOTION layer=12 retry=0 sweep=12 bad=60
+CAD4A_RETRY layer=12 retry=0 bad_vol=60 bad_pos=54 bad_ratio=6 bad_nowall=0 newly_stopped=55
+CAD4A_BAD_TET rank=0 layer=12 retry=0 cid=1863060 pos=1 r=0.00248068 pre_r=0.0254633 min_r=0.004 fw=1 du_max=0.0256421 xyz=(1274.74,118.797,171.442)
+CAD4A_BAD_TET rank=0 layer=12 retry=0 cid=1863066 pos=0 r=0.00155776 pre_r=0.0213841 min_r=0.004 fw=1 du_max=0.0256421 xyz=(1275.56,118.791,171.303)
+CAD4A_BAD_TET rank=0 layer=12 retry=0 cid=1863072 pos=0 r=0.00467003 pre_r=0.0196189 min_r=0.004 fw=1 du_max=0.0259947 xyz=(1291.88,118.764,169.14)
+CAD4A_BAD_TET rank=2 layer=12 retry=0 cid=1844828 pos=0 r=0.0144948 pre_r=0.0104612 min_r=0.004 fw=1 du_max=0.0292978 xyz=(1163.26,119.399,184.907)
+CAD4A_BAD_TET rank=2 layer=12 retry=0 cid=1844876 pos=0 r=0.0125852 pre_r=0.00630511 min_r=0.004 fw=1 du_max=0.0223983 xyz=(1172.61,119.333,183.857)
+CAD4A_BAD_TET rank=2 layer=12 retry=0 cid=1844930 pos=1 r=0.00166508 pre_r=0.0192031 min_r=0.004 fw=1 du_max=0.0223353 xyz=(1191.22,119.203,181.749)
+ELASTIC layer=12 retry=1 steps=30 initial=556.96837169555556 residual2=0.14844210056669224 start2=463.52056042083467
+LAYER_PEAK step=12 sum_kib=9925736
+CAD4A_LAYER_START layer=13 active_in=83819 stop_thick=72 stop_col=0 active_post_col=83747 max_step=0.037061649393778505
+ELASTIC layer=13 retry=0 steps=30 initial=1158.8466489927766 residual2=0.20388533490439978 start2=657.52463205159052
+MOTION layer=13 retry=0 sweep=0 bad=20
+MOTION layer=13 retry=0 sweep=1 bad=20
+MOTION layer=13 retry=0 sweep=2 bad=20
+MOTION layer=13 retry=0 sweep=3 bad=20
+MOTION layer=13 retry=0 sweep=4 bad=20
+MOTION layer=13 retry=0 sweep=5 bad=19
+CAD4A_BAD_TET rank=2 layer=13 retry=0 cid=1855784 pos=0 r=0.000207669 pre_r=0.0108666 min_r=0.004 fw=1 du_max=0.0141862 xyz=(1190.33,119.27,181.859)
+CAD4A_BAD_TET rank=2 layer=13 retry=0 cid=1855790 pos=0 r=0.000208689 pre_r=0.0109819 min_r=0.004 fw=1 du_max=0.0141862 xyz=(1190.93,119.22,181.777)
+CAD4A_BAD_TET rank=2 layer=13 retry=0 cid=1857920 pos=1 r=0.00175612 pre_r=0.00218875 min_r=0.00199801 fw=1 du_max=0.0214345 xyz=(1188.29,119.328,182.378)
+CAD4A_RETRY layer=13 retry=0 bad_vol=19 bad_pos=16 bad_ratio=3 bad_nowall=0 newly_stopped=28
+CAD4A_BAD_TET rank=0 layer=13 retry=0 cid=1864248 pos=0 r=0.0138633 pre_r=0.00480619 min_r=0.004 fw=1 du_max=0.0228603 xyz=(1273.65,118.853,171.65)
+CAD4A_BAD_TET rank=0 layer=13 retry=0 cid=1864470 pos=0 r=0.0035325 pre_r=0.00830058 min_r=0.004 fw=1 du_max=0.0291585 xyz=(1280.45,118.807,170.687)
+CAD4A_BAD_TET rank=0 layer=13 retry=0 cid=1866258 pos=0 r=0.0111116 pre_r=0.00945366 min_r=0.004 fw=1 du_max=0.0228603 xyz=(1274.46,118.809,171.468)
+ELASTIC layer=13 retry=1 steps=30 initial=762.87742622523388 residual2=0.20303436520245025 start2=648.9661177303052
+LAYER_PEAK step=13 sum_kib=9925736
+CAD4A_LAYER_START layer=14 active_in=83719 stop_thick=109 stop_col=0 active_post_col=83610 max_step=0.0444739792725342
+WALL_BLOCK layer=14 retry=0 tri=146041 270672/1 5625/1 278658/1
+WALL_RETRY layer=14 retry=0 stopped_total=335
+ELASTIC layer=14 retry=1 steps=30 initial=1203.3966507805076 residual2=0.28068759776250829 start2=936.8166045760729
+MOTION layer=14 retry=1 sweep=0 bad=20
+MOTION layer=14 retry=1 sweep=1 bad=19
+MOTION layer=14 retry=1 sweep=2 bad=19
+MOTION layer=14 retry=1 sweep=3 bad=25
+MOTION layer=14 retry=1 sweep=4 bad=23
+MOTION layer=14 retry=1 sweep=5 bad=24
+MOTION layer=14 retry=1 sweep=6 bad=23
+MOTION layer=14 retry=1 sweep=7 bad=21
+MOTION layer=14 retry=1 sweep=8 bad=19
+MOTION layer=14 retry=1 sweep=9 bad=19
+MOTION layer=14 retry=1 sweep=10 bad=19
+MOTION layer=14 retry=1 sweep=11 bad=19
+MOTION layer=14 retry=1 sweep=12 bad=19
+CAD4A_RETRY layer=14 retry=1 bad_vol=19 bad_pos=9 bad_ratio=10 bad_nowall=2 newly_stopped=26
+ELASTIC layer=14 retry=2 steps=30 initial=1069.6921952767259 residual2=0.28034043388933116 start2=927.89589594118979
+LAYER_PEAK step=14 sum_kib=9925736
+CAD4A_LAYER_START layer=15 active_in=83581 stop_thick=96 stop_col=0 active_post_col=83485 max_step=0.053368775127041038
+ELASTIC layer=15 retry=0 steps=30 initial=1654.8195647673506 residual2=0.40562642825544554 start2=1378.2905619937389
+MOTION layer=15 retry=0 sweep=0 bad=28
+MOTION layer=15 retry=0 sweep=1 bad=31
+MOTION layer=15 retry=0 sweep=2 bad=30
+MOTION layer=15 retry=0 sweep=3 bad=31
+MOTION layer=15 retry=0 sweep=4 bad=32
+MOTION layer=15 retry=0 sweep=5 bad=28
+MOTION layer=15 retry=0 sweep=6 bad=29
+MOTION layer=15 retry=0 sweep=7 bad=29
+MOTION layer=15 retry=0 sweep=8 bad=29
+MOTION layer=15 retry=0 sweep=9 bad=28
+MOTION layer=15 retry=0 sweep=10 bad=29
+MOTION layer=15 retry=0 sweep=11 bad=28
+MOTION layer=15 retry=0 sweep=12 bad=29
+CAD4A_RETRY layer=15 retry=0 bad_vol=29 bad_pos=18 bad_ratio=11 bad_nowall=0 newly_stopped=38
+CAD4A_BAD_TET rank=0 layer=15 retry=0 cid=1605054 pos=1 r=0.00393754 pre_r=0.00495398 min_r=0.004 fw=1 du_max=0.0685328 xyz=(1251.9,119.242,174.542)
+CAD4A_BAD_TET rank=0 layer=15 retry=0 cid=1853892 pos=0 r=0.00518341 pre_r=0.0108607 min_r=0.004 fw=1 du_max=0.0314456 xyz=(1350.84,118.988,160.557)
+CAD4A_BAD_TET rank=0 layer=15 retry=0 cid=1853898 pos=1 r=0.00200934 pre_r=0.00790723 min_r=0.004 fw=1 du_max=0.0332759 xyz=(1351.64,118.992,160.386)
+CAD4A_BAD_TET rank=2 layer=15 retry=0 cid=1339838 pos=1 r=0.00302044 pre_r=0.18573 min_r=0.004 fw=1 du_max=0.844337 xyz=(1056.92,120.397,193.311)
+CAD4A_BAD_TET rank=2 layer=15 retry=0 cid=1732958 pos=0 r=0.0380772 pre_r=0.0371942 min_r=0.004 fw=1 du_max=0.0143647 xyz=(1887.84,1156.36,270.606)
+CAD4A_BAD_TET rank=2 layer=15 retry=0 cid=1833044 pos=0 r=0.00385282 pre_r=0.0118676 min_r=0.004 fw=1 du_max=0.0341542 xyz=(1041.59,120.217,192.629)
+CAD4A_BAD_TET rank=3 layer=15 retry=0 cid=1803867 pos=0 r=0.00683753 pre_r=0.0235423 min_r=0.004 fw=1 du_max=0.0307706 xyz=(1410.01,119.408,150.561)
+CAD4A_BAD_TET rank=3 layer=15 retry=0 cid=1803981 pos=1 r=0.000117764 pre_r=0.029331 min_r=0.004 fw=1 du_max=0.0283435 xyz=(1413.4,119.481,149.954)
+CAD4A_BAD_TET rank=3 layer=15 retry=0 cid=1803993 pos=0 r=0.014829 pre_r=0.0207978 min_r=0.004 fw=1 du_max=0.030507 xyz=(1416.6,119.573,149.385)
+ELASTIC layer=15 retry=1 steps=30 initial=1450.3614149587702 residual2=0.40517907808660414 start2=1352.4752552857324
+MOTION layer=15 retry=1 sweep=0 bad=2
+MOTION layer=15 retry=1 sweep=1 bad=2
+MOTION layer=15 retry=1 sweep=2 bad=0
+LAYER_PEAK step=15 sum_kib=9925736
+CAD4A_LAYER_START layer=16 active_in=83447 stop_thick=132 stop_col=2 active_post_col=83313 max_step=0.064042530152449248
+ELASTIC layer=16 retry=0 steps=30 initial=2473.7104425221451 residual2=0.55936707716497369 start2=2027.7085678377878
+MOTION layer=16 retry=0 sweep=0 bad=52
+MOTION layer=16 retry=0 sweep=1 bad=55
+MOTION layer=16 retry=0 sweep=2 bad=57
+MOTION layer=16 retry=0 sweep=3 bad=60
+MOTION layer=16 retry=0 sweep=4 bad=62
+MOTION layer=16 retry=0 sweep=5 bad=62
+MOTION layer=16 retry=0 sweep=6 bad=60
+MOTION layer=16 retry=0 sweep=7 bad=60
+MOTION layer=16 retry=0 sweep=8 bad=61
+MOTION layer=16 retry=0 sweep=9 bad=61
+MOTION layer=16 retry=0 sweep=10 bad=63
+MOTION layer=16 retry=0 sweep=11 bad=60
+MOTION layer=16 retry=0 sweep=12 bad=61
+CAD4A_RETRY layer=16 retry=0 bad_vol=61 bad_pos=38 bad_ratio=23 bad_nowall=5 newly_stopped=66
+CAD4A_BAD_TET rank=0 layer=16 retry=0 cid=1548054 pos=0 r=0.0107019 pre_r=0.0178424 min_r=0.004 fw=1 du_max=0.0457629 xyz=(1256.5,118.893,173.851)
+CAD4A_BAD_TET rank=2 layer=16 retry=0 cid=1396490 pos=1 r=0.00303808 pre_r=0.0333486 min_r=0.004 fw=1 du_max=1.04657 xyz=(1112.24,119.892,190.304)
+CAD4A_BAD_TET rank=2 layer=16 retry=0 cid=1833602 pos=1 r=0.0015907 pre_r=0.0124817 min_r=0.004 fw=1 du_max=0.0358998 xyz=(1119.46,120.314,126.161)
+CAD4A_BAD_TET rank=2 layer=16 retry=0 cid=1839602 pos=0 r=0.00278066 pre_r=0.0113055 min_r=0.004 fw=1 du_max=0.0356259 xyz=(1032.13,120.227,191.867)
+CAD4A_BAD_TET rank=1 layer=16 retry=0 cid=1791457 pos=0 r=0.00693918 pre_r=0.00864628 min_r=0.004 fw=1 du_max=0.0366197 xyz=(1228.97,120.424,120.799)
+CAD4A_BAD_TET rank=1 layer=16 retry=0 cid=1792579 pos=1 r=0.00371139 pre_r=0.0179306 min_r=0.004 fw=1 du_max=0.0316317 xyz=(1266.18,120.379,122.928)
+CAD4A_BAD_TET rank=0 layer=16 retry=0 cid=1721454 pos=0 r=0.0161481 pre_r=0.0230519 min_r=0.004 fw=1 du_max=0.0457629 xyz=(1255.93,118.951,173.924)
+CAD4A_BAD_TET rank=0 layer=16 retry=0 cid=1852872 pos=1 r=0.00372087 pre_r=0.0361202 min_r=0.004 fw=1 du_max=0.0440788 xyz=(1328.61,118.863,163.996)
+CAD4A_BAD_TET rank=3 layer=16 retry=0 cid=1802775 pos=0 r=0.0011623 pre_r=0.0163644 min_r=0.004 fw=1 du_max=0.0353142 xyz=(1300.75,120.317,125.707)
+CAD4A_BAD_TET rank=3 layer=16 retry=0 cid=1804377 pos=1 r=0.00211222 pre_r=0.0159703 min_r=0.004 fw=1 du_max=0.0353142 xyz=(1300.23,120.327,125.714)
+CAD4A_BAD_TET rank=3 layer=16 retry=0 cid=1804383 pos=1 r=0.00212596 pre_r=0.0160523 min_r=0.004 fw=1 du_max=0.0353142 xyz=(1299.21,120.285,125.611)
+ELASTIC layer=16 retry=1 steps=30 initial=2020.5630538719574 residual2=0.55624469682341138 start2=2012.3193236413697
+MOTION layer=16 retry=1 sweep=0 bad=6
+MOTION layer=16 retry=1 sweep=1 bad=6
+MOTION layer=16 retry=1 sweep=2 bad=4
+MOTION layer=16 retry=1 sweep=3 bad=2
+CAD4A_RETRY layer=16 retry=1 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=0 newly_stopped=2
+ELASTIC layer=16 retry=2 steps=30 initial=2014.9473628853293 residual2=0.55624469682341138 start2=2012.3193236413697
+MOTION layer=16 retry=2 sweep=0 bad=4
+MOTION layer=16 retry=2 sweep=1 bad=4
+MOTION layer=16 retry=2 sweep=2 bad=2
+MOTION layer=16 retry=2 sweep=3 bad=0
+LAYER_PEAK step=16 sum_kib=9925736
+CAD4A_LAYER_START layer=17 active_in=83245 stop_thick=156 stop_col=1 active_post_col=83088 max_step=0.073004827117492913
+WALL_BLOCK layer=17 retry=0 tri=148651 278538/1 256230/1 270498/1
+WALL_RETRY layer=17 retry=0 stopped_total=470
+ELASTIC layer=17 retry=1 steps=30 initial=3287.5831504140751 residual2=0.77893852198172375 start2=3137.4156605569324
+MOTION layer=17 retry=1 sweep=0 bad=42
+MOTION layer=17 retry=1 sweep=1 bad=42
+MOTION layer=17 retry=1 sweep=2 bad=43
+MOTION layer=17 retry=1 sweep=3 bad=43
+MOTION layer=17 retry=1 sweep=4 bad=40
+MOTION layer=17 retry=1 sweep=5 bad=43
+MOTION layer=17 retry=1 sweep=6 bad=43
+MOTION layer=17 retry=1 sweep=7 bad=46
+MOTION layer=17 retry=1 sweep=8 bad=46
+MOTION layer=17 retry=1 sweep=9 bad=46
+MOTION layer=17 retry=1 sweep=10 bad=46
+MOTION layer=17 retry=1 sweep=11 bad=46
+MOTION layer=17 retry=1 sweep=12 bad=46
+CAD4A_RETRY layer=17 retry=1 bad_vol=46 bad_pos=34 bad_ratio=12 bad_nowall=2 newly_stopped=57
+ELASTIC layer=17 retry=2 steps=30 initial=2952.6034121778575 residual2=0.77804739855295657 start2=3129.4172595630457
+MOTION layer=17 retry=2 sweep=0 bad=3
+MOTION layer=17 retry=2 sweep=1 bad=3
+MOTION layer=17 retry=2 sweep=2 bad=3
+MOTION layer=17 retry=2 sweep=3 bad=0
+LAYER_PEAK step=17 sum_kib=9925736
+CAD4A_LAYER_START layer=18 active_in=83028 stop_thick=151 stop_col=0 active_post_col=82877 max_step=0.087605792540991503
+WALL_BLOCK layer=18 retry=0 tri=5807 5627/1 270498/0 275838/1
+WALL_BLOCK layer=18 retry=0 tri=141121 261964/0 270268/1 5664/1
+WALL_BLOCK layer=18 retry=0 tri=143668 265516/0 254962/1 272770/1
+WALL_RETRY layer=18 retry=0 stopped_total=533
+ELASTIC layer=18 retry=1 steps=30 initial=4578.7694397229934 residual2=1.0832791800030404 start2=5079.0751666714004
+MOTION layer=18 retry=1 sweep=0 bad=40
+MOTION layer=18 retry=1 sweep=1 bad=41
+MOTION layer=18 retry=1 sweep=2 bad=42
+MOTION layer=18 retry=1 sweep=3 bad=40
+MOTION layer=18 retry=1 sweep=4 bad=39
+MOTION layer=18 retry=1 sweep=5 bad=41
+MOTION layer=18 retry=1 sweep=6 bad=39
+MOTION layer=18 retry=1 sweep=7 bad=42
+MOTION layer=18 retry=1 sweep=8 bad=42
+MOTION layer=18 retry=1 sweep=9 bad=42
+MOTION layer=18 retry=1 sweep=10 bad=41
+MOTION layer=18 retry=1 sweep=11 bad=42
+MOTION layer=18 retry=1 sweep=12 bad=42
+CAD4A_RETRY layer=18 retry=1 bad_vol=42 bad_pos=25 bad_ratio=17 bad_nowall=2 newly_stopped=63
+ELASTIC layer=18 retry=2 steps=30 initial=4307.6806159521966 residual2=1.0822614572785201 start2=5047.0625772409285
+MOTION layer=18 retry=2 sweep=0 bad=5
+MOTION layer=18 retry=2 sweep=1 bad=5
+MOTION layer=18 retry=2 sweep=2 bad=5
+MOTION layer=18 retry=2 sweep=3 bad=1
+CAD4A_RETRY layer=18 retry=2 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=0 newly_stopped=1
+ELASTIC layer=18 retry=3 steps=30 initial=4305.1901607312275 residual2=1.0822043451327918 start2=5047.1192635257512
+MOTION layer=18 retry=3 sweep=0 bad=4
+MOTION layer=18 retry=3 sweep=1 bad=4
+MOTION layer=18 retry=3 sweep=2 bad=4
+MOTION layer=18 retry=3 sweep=3 bad=0
+LAYER_PEAK step=18 sum_kib=9925736
+CAD4A_LAYER_START layer=19 active_in=82807 stop_thick=130 stop_col=0 active_post_col=82677 max_step=0.10512695104918979
+WALL_BLOCK layer=19 retry=0 tri=134688 256200/1 275622/1 270546/0
+WALL_BLOCK layer=19 retry=0 tri=145983 270546/0 275718/1 5626/1
+WALL_RETRY layer=19 retry=0 stopped_total=601
+ELASTIC layer=19 retry=1 steps=30 initial=7054.4936117499892 residual2=1.5185421572371116 start2=8269.1635322200273
+MOTION layer=19 retry=1 sweep=0 bad=45
+MOTION layer=19 retry=1 sweep=1 bad=59
+MOTION layer=19 retry=1 sweep=2 bad=52
+MOTION layer=19 retry=1 sweep=3 bad=57
+MOTION layer=19 retry=1 sweep=4 bad=52
+MOTION layer=19 retry=1 sweep=5 bad=50
+MOTION layer=19 retry=1 sweep=6 bad=50
+MOTION layer=19 retry=1 sweep=7 bad=47
+MOTION layer=19 retry=1 sweep=8 bad=52
+MOTION layer=19 retry=1 sweep=9 bad=48
+MOTION layer=19 retry=1 sweep=10 bad=50
+MOTION layer=19 retry=1 sweep=11 bad=50
+MOTION layer=19 retry=1 sweep=12 bad=50
+CAD4A_RETRY layer=19 retry=1 bad_vol=50 bad_pos=41 bad_ratio=9 bad_nowall=4 newly_stopped=69
+ELASTIC layer=19 retry=2 steps=30 initial=6238.4475285465433 residual2=1.5061037786960965 start2=7777.3060849382246
+MOTION layer=19 retry=2 sweep=0 bad=5
+MOTION layer=19 retry=2 sweep=1 bad=5
+MOTION layer=19 retry=2 sweep=2 bad=0
+LAYER_PEAK step=19 sum_kib=9925736
+CAD4A_LAYER_START layer=20 active_in=82604 stop_thick=178 stop_col=2 active_post_col=82424 max_step=0.12615234125902774
+ELASTIC layer=20 retry=0 steps=30 initial=8573.8887798239139 residual2=2.2567890400241519 start2=8999.7191906373955
+MOTION layer=20 retry=0 sweep=0 bad=35
+MOTION layer=20 retry=0 sweep=1 bad=32
+MOTION layer=20 retry=0 sweep=2 bad=37
+MOTION layer=20 retry=0 sweep=3 bad=33
+MOTION layer=20 retry=0 sweep=4 bad=36
+MOTION layer=20 retry=0 sweep=5 bad=34
+MOTION layer=20 retry=0 sweep=6 bad=25
+MOTION layer=20 retry=0 sweep=7 bad=23
+MOTION layer=20 retry=0 sweep=8 bad=23
+MOTION layer=20 retry=0 sweep=9 bad=23
+MOTION layer=20 retry=0 sweep=10 bad=24
+MOTION layer=20 retry=0 sweep=11 bad=24
+MOTION layer=20 retry=0 sweep=12 bad=24
+CAD4A_RETRY layer=20 retry=0 bad_vol=24 bad_pos=16 bad_ratio=8 bad_nowall=3 newly_stopped=33
+CAD4A_BAD_TET rank=0 layer=20 retry=0 cid=1849584 pos=0 r=0.00980153 pre_r=0.0337773 min_r=0.004 fw=1 du_max=0.102859 xyz=(1242.01,119.16,175.911)
+CAD4A_BAD_TET rank=2 layer=20 retry=0 cid=1844462 pos=0 r=0.0234977 pre_r=0.0453763 min_r=0.004 fw=1 du_max=0.0741851 xyz=(1123.76,120.517,125.321)
+CAD4A_BAD_TET rank=2 layer=20 retry=0 cid=1848140 pos=0 r=0.0023482 pre_r=0.026275 min_r=0.004 fw=1 du_max=0.0746339 xyz=(1115.15,120.48,126.751)
+CAD4A_BAD_TET rank=2 layer=20 retry=0 cid=2085902 pos=0 r=0.00128894 pre_r=0.0147896 min_r=0.004 fw=1 du_max=0.0945612 xyz=(1095.33,120.215,191.717)
+CAD4A_BAD_TET rank=0 layer=20 retry=0 cid=1865010 pos=1 r=0.000586284 pre_r=0.00776758 min_r=0.004 fw=1 du_max=0.0850268 xyz=(1345.97,119.01,161.345)
+CAD4A_BAD_TET rank=0 layer=20 retry=0 cid=3231516 pos=1 r=0.0039939 pre_r=0.0311032 min_r=0.004 fw=1 du_max=1.37377 xyz=(1241.49,119.327,176.181)
+CAD4A_BAD_TET rank=3 layer=20 retry=0 cid=1343985 pos=0 r=0.0124034 pre_r=0.0300434 min_r=0.004 fw=1 du_max=0.0637762 xyz=(1376.57,120.227,133.566)
+CAD4A_BAD_TET rank=3 layer=20 retry=0 cid=1801101 pos=0 r=0.0103352 pre_r=0.0245556 min_r=0.004 fw=1 du_max=0.074828 xyz=(1295.05,120.428,125.151)
+CAD4A_BAD_TET rank=3 layer=20 retry=0 cid=1801413 pos=1 r=0.00199091 pre_r=0.0179293 min_r=0.004 fw=1 du_max=0.0648697 xyz=(1324.31,120.298,127.901)
+CAD4A_BAD_TET rank=1 layer=20 retry=0 cid=1257937 pos=1 r=0.00269035 pre_r=0.0271037 min_r=0.004 fw=1 du_max=0.0575617 xyz=(1268.43,120.419,123.078)
+CAD4A_BAD_TET rank=1 layer=20 retry=0 cid=1788823 pos=0 r=0.00678698 pre_r=0.0265742 min_r=0.004 fw=1 du_max=0.0748397 xyz=(1277.88,120.466,123.733)
+CAD4A_BAD_TET rank=1 layer=20 retry=0 cid=1790263 pos=0 r=0.0097257 pre_r=0.0179958 min_r=0.004 fw=1 du_max=0.0667391 xyz=(1231.95,120.514,120.899)
+ELASTIC layer=20 retry=1 steps=30 initial=8259.0903213219844 residual2=2.255007138565718 start2=8811.9781562403787
+MOTION layer=20 retry=1 sweep=0 bad=14
+MOTION layer=20 retry=1 sweep=1 bad=12
+MOTION layer=20 retry=1 sweep=2 bad=12
+MOTION layer=20 retry=1 sweep=3 bad=12
+MOTION layer=20 retry=1 sweep=4 bad=12
+MOTION layer=20 retry=1 sweep=5 bad=12
+MOTION layer=20 retry=1 sweep=6 bad=3
+MOTION layer=20 retry=1 sweep=7 bad=3
+MOTION layer=20 retry=1 sweep=8 bad=3
+MOTION layer=20 retry=1 sweep=9 bad=3
+MOTION layer=20 retry=1 sweep=10 bad=3
+MOTION layer=20 retry=1 sweep=11 bad=3
+MOTION layer=20 retry=1 sweep=12 bad=3
+CAD4A_RETRY layer=20 retry=1 bad_vol=3 bad_pos=2 bad_ratio=1 bad_nowall=1 newly_stopped=10
+ELASTIC layer=20 retry=2 steps=30 initial=8314.0913217480174 residual2=2.2449837381996431 start2=9164.4951958419388
+MOTION layer=20 retry=2 sweep=0 bad=13
+MOTION layer=20 retry=2 sweep=1 bad=10
+MOTION layer=20 retry=2 sweep=2 bad=10
+MOTION layer=20 retry=2 sweep=3 bad=0
+LAYER_PEAK step=20 sum_kib=9925736
+CAD4A_LAYER_START layer=21 active_in=82381 stop_thick=197 stop_col=2 active_post_col=82182 max_step=0.1513828095108333
+ELASTIC layer=21 retry=0 steps=30 initial=18696.274404522013 residual2=3.1904150143195742 start2=30172.112926353773
+MOTION layer=21 retry=0 sweep=0 bad=51
+MOTION layer=21 retry=0 sweep=1 bad=45
+MOTION layer=21 retry=0 sweep=2 bad=47
+MOTION layer=21 retry=0 sweep=3 bad=44
+MOTION layer=21 retry=0 sweep=4 bad=45
+MOTION layer=21 retry=0 sweep=5 bad=44
+MOTION layer=21 retry=0 sweep=6 bad=44
+MOTION layer=21 retry=0 sweep=7 bad=44
+MOTION layer=21 retry=0 sweep=8 bad=46
+MOTION layer=21 retry=0 sweep=9 bad=47
+MOTION layer=21 retry=0 sweep=10 bad=45
+MOTION layer=21 retry=0 sweep=11 bad=46
+MOTION layer=21 retry=0 sweep=12 bad=45
+CAD4A_RETRY layer=21 retry=0 bad_vol=45 bad_pos=27 bad_ratio=18 bad_nowall=9 newly_stopped=115
+CAD4A_BAD_TET rank=0 layer=21 retry=0 cid=1356936 pos=0 r=0.00748458 pre_r=0.221557 min_r=0.004 fw=0 du_max=1.77382 xyz=(1340.19,119.268,162.703)
+CAD4A_BAD_TET rank=2 layer=21 retry=0 cid=1311968 pos=0 r=0.0180958 pre_r=0.015172 min_r=0.004 fw=1 du_max=0.0666535 xyz=(1052.07,120.308,141.884)
+CAD4A_BAD_TET rank=2 layer=21 retry=0 cid=1457756 pos=1 r=0.00399999 pre_r=0.00408194 min_r=0.004 fw=0 du_max=0.0466704 xyz=(1052.98,120.484,193.294)
+CAD4A_BAD_TET rank=2 layer=21 retry=0 cid=1749452 pos=1 r=0.00399842 pre_r=0.004 min_r=0.004 fw=1 du_max=0.061598 xyz=(1887.57,1156.46,270.824)
+CAD4A_BAD_TET rank=0 layer=21 retry=0 cid=1850208 pos=0 r=0.0176042 pre_r=0.039956 min_r=0.004 fw=1 du_max=0.101283 xyz=(1340.55,119.04,162.336)
+CAD4A_BAD_TET rank=0 layer=21 retry=0 cid=2019888 pos=1 r=0.00295366 pre_r=0.0313053 min_r=0.004 fw=1 du_max=1.77382 xyz=(1340.16,119.168,162.582)
+CAD4A_BAD_TET rank=3 layer=21 retry=0 cid=1298877 pos=0 r=0.0369414 pre_r=0.0321973 min_r=0.004 fw=1 du_max=0.0674857 xyz=(1340.47,120.368,129.505)
+CAD4A_BAD_TET rank=3 layer=21 retry=0 cid=1417779 pos=0 r=0.013368 pre_r=0.022924 min_r=0.004 fw=1 du_max=0.0748542 xyz=(1399.15,120.24,136.134)
+CAD4A_BAD_TET rank=3 layer=21 retry=0 cid=1758657 pos=1 r=0.00377172 pre_r=0.012688 min_r=0.004 fw=1 du_max=0.194522 xyz=(1306.62,120.595,126.069)
+ELASTIC layer=21 retry=1 steps=30 initial=10065.780945762366 residual2=3.1177867859953832 start2=9722.5168607612104
+MOTION layer=21 retry=1 sweep=0 bad=10
+MOTION layer=21 retry=1 sweep=1 bad=10
+MOTION layer=21 retry=1 sweep=2 bad=12
+MOTION layer=21 retry=1 sweep=3 bad=11
+MOTION layer=21 retry=1 sweep=4 bad=8
+MOTION layer=21 retry=1 sweep=5 bad=7
+MOTION layer=21 retry=1 sweep=6 bad=10
+MOTION layer=21 retry=1 sweep=7 bad=8
+MOTION layer=21 retry=1 sweep=8 bad=9
+MOTION layer=21 retry=1 sweep=9 bad=8
+MOTION layer=21 retry=1 sweep=10 bad=9
+MOTION layer=21 retry=1 sweep=11 bad=8
+MOTION layer=21 retry=1 sweep=12 bad=8
+CAD4A_RETRY layer=21 retry=1 bad_vol=8 bad_pos=4 bad_ratio=4 bad_nowall=2 newly_stopped=12
+ELASTIC layer=21 retry=2 steps=30 initial=9649.3840808727891 residual2=3.1195205800346049 start2=9699.5369542358858
+MOTION layer=21 retry=2 sweep=0 bad=4
+MOTION layer=21 retry=2 sweep=1 bad=2
+MOTION layer=21 retry=2 sweep=2 bad=0
+LAYER_PEAK step=21 sum_kib=9925736
+CAD4A_LAYER_START layer=22 active_in=82055 stop_thick=234 stop_col=0 active_post_col=81821 max_step=0.18165937141299995
+WALL_BLOCK layer=22 retry=0 tri=100294 230507/0 235115/1 238937/1
+WALL_RETRY layer=22 retry=0 stopped_total=842
+ELASTIC layer=22 retry=1 steps=30 initial=14074.686065888174 residual2=4.2070427693377956 start2=14689.823668599682
+MOTION layer=22 retry=1 sweep=0 bad=22
+MOTION layer=22 retry=1 sweep=1 bad=21
+MOTION layer=22 retry=1 sweep=2 bad=16
+CAD4A_RETRY layer=22 retry=1 bad_vol=16 bad_pos=14 bad_ratio=2 bad_nowall=0 newly_stopped=20
+ELASTIC layer=22 retry=2 steps=30 initial=13920.234056689678 residual2=4.2060218859403573 start2=14675.546712832343
+MOTION layer=22 retry=2 sweep=0 bad=6
+MOTION layer=22 retry=2 sweep=1 bad=5
+MOTION layer=22 retry=2 sweep=2 bad=0
+LAYER_PEAK step=22 sum_kib=9925736
+CAD4A_LAYER_START layer=23 active_in=81799 stop_thick=289 stop_col=3 active_post_col=81507 max_step=0.21799124569559994
+ELASTIC layer=23 retry=0 steps=30 initial=27617.286515956141 residual2=6.2446914893455681 start2=37030.681847525593
+MOTION layer=23 retry=0 sweep=0 bad=24
+MOTION layer=23 retry=0 sweep=1 bad=23
+MOTION layer=23 retry=0 sweep=2 bad=23
+MOTION layer=23 retry=0 sweep=3 bad=12
+MOTION layer=23 retry=0 sweep=4 bad=13
+MOTION layer=23 retry=0 sweep=5 bad=13
+MOTION layer=23 retry=0 sweep=6 bad=14
+MOTION layer=23 retry=0 sweep=7 bad=14
+MOTION layer=23 retry=0 sweep=8 bad=16
+MOTION layer=23 retry=0 sweep=9 bad=16
+MOTION layer=23 retry=0 sweep=10 bad=16
+MOTION layer=23 retry=0 sweep=11 bad=15
+MOTION layer=23 retry=0 sweep=12 bad=16
+CAD4A_RETRY layer=23 retry=0 bad_vol=16 bad_pos=9 bad_ratio=7 bad_nowall=5 newly_stopped=12
+CAD4A_BAD_TET rank=0 layer=23 retry=0 cid=4409190 pos=0 r=0.000449949 pre_r=0.167734 min_r=0.004 fw=0 du_max=0.761278 xyz=(1394.84,122.359,239.823)
+CAD4A_BAD_TET rank=2 layer=23 retry=0 cid=2785706 pos=1 r=0.00370217 pre_r=0.0152305 min_r=0.004 fw=1 du_max=0.652966 xyz=(891.319,44.7042,106.412)
+CAD4A_BAD_TET rank=2 layer=23 retry=0 cid=2968880 pos=1 r=5.05923e-05 pre_r=0.00517001 min_r=0.004 fw=1 du_max=0.149931 xyz=(890.878,44.283,107.021)
+CAD4A_BAD_TET rank=2 layer=23 retry=0 cid=2997800 pos=0 r=0.00202267 pre_r=0.0320542 min_r=0.004 fw=1 du_max=0.561717 xyz=(891.171,44.3426,106.67)
+CAD4A_BAD_TET rank=0 layer=23 retry=0 cid=4436352 pos=0 r=0.00195176 pre_r=0.025916 min_r=0.004 fw=0 du_max=0.761278 xyz=(1395.22,121.751,239.207)
+CAD4A_BAD_TET rank=0 layer=23 retry=0 cid=4462704 pos=1 r=0.00385526 pre_r=0.00435886 min_r=0.004 fw=1 du_max=0.761278 xyz=(1395.55,121.1,241.005)
+ELASTIC layer=23 retry=1 steps=30 initial=21518.6048974607 residual2=6.2492345203482449 start2=23326.221383846263
+MOTION layer=23 retry=1 sweep=0 bad=23
+MOTION layer=23 retry=1 sweep=1 bad=23
+MOTION layer=23 retry=1 sweep=2 bad=23
+MOTION layer=23 retry=1 sweep=3 bad=22
+MOTION layer=23 retry=1 sweep=4 bad=25
+MOTION layer=23 retry=1 sweep=5 bad=24
+MOTION layer=23 retry=1 sweep=6 bad=24
+MOTION layer=23 retry=1 sweep=7 bad=23
+MOTION layer=23 retry=1 sweep=8 bad=22
+MOTION layer=23 retry=1 sweep=9 bad=22
+MOTION layer=23 retry=1 sweep=10 bad=20
+MOTION layer=23 retry=1 sweep=11 bad=20
+MOTION layer=23 retry=1 sweep=12 bad=10
+CAD4A_RETRY layer=23 retry=1 bad_vol=10 bad_pos=6 bad_ratio=4 bad_nowall=8 newly_stopped=30
+ELASTIC layer=23 retry=2 steps=30 initial=20593.203272781928 residual2=6.2522915279892519 start2=22638.481901842773
+MOTION layer=23 retry=2 sweep=0 bad=9
+MOTION layer=23 retry=2 sweep=1 bad=8
+MOTION layer=23 retry=2 sweep=2 bad=2
+MOTION layer=23 retry=2 sweep=3 bad=1
+MOTION layer=23 retry=2 sweep=4 bad=0
+LAYER_PEAK step=23 sum_kib=9925736
+CAD4A_LAYER_START layer=24 active_in=81465 stop_thick=199 stop_col=3 active_post_col=81263 max_step=0.26158949483471994
+ELASTIC layer=24 retry=0 steps=30 initial=34829.713398630163 residual2=9.05704275355221 start2=43345.818463956624
+MOTION layer=24 retry=0 sweep=0 bad=16
+MOTION layer=24 retry=0 sweep=1 bad=18
+MOTION layer=24 retry=0 sweep=2 bad=18
+MOTION layer=24 retry=0 sweep=3 bad=4
+MOTION layer=24 retry=0 sweep=4 bad=4
+MOTION layer=24 retry=0 sweep=5 bad=3
+MOTION layer=24 retry=0 sweep=6 bad=5
+MOTION layer=24 retry=0 sweep=7 bad=4
+MOTION layer=24 retry=0 sweep=8 bad=5
+MOTION layer=24 retry=0 sweep=9 bad=4
+MOTION layer=24 retry=0 sweep=10 bad=5
+MOTION layer=24 retry=0 sweep=11 bad=4
+MOTION layer=24 retry=0 sweep=12 bad=5
+CAD4A_BAD_TET rank=2 layer=24 retry=0 cid=1800590 pos=1 r=0.00372027 pre_r=0.0495398 min_r=0.004 fw=0 du_max=0.321987 xyz=(972.5,121.596,168.239)
+CAD4A_BAD_TET rank=2 layer=24 retry=0 cid=2087186 pos=1 r=0.00399933 pre_r=0.004 min_r=0.004 fw=1 du_max=0.321987 xyz=(972.498,120.925,167.345)
+CAD4A_BAD_TET rank=2 layer=24 retry=0 cid=2292662 pos=1 r=0.00319308 pre_r=0.171545 min_r=0.004 fw=1 du_max=0.321987 xyz=(972.619,121.124,166.984)
+CAD4A_RETRY layer=24 retry=0 bad_vol=5 bad_pos=0 bad_ratio=5 bad_nowall=1 newly_stopped=25
+CAD4A_BAD_TET rank=0 layer=24 retry=0 cid=3734837 pos=1 r=0.00398096 pre_r=0.0141995 min_r=0.004 fw=1 du_max=0.480533 xyz=(2318.61,50.9457,300.976)
+CAD4A_BAD_TET rank=0 layer=24 retry=0 cid=3772469 pos=1 r=0.00399246 pre_r=0.0101288 min_r=0.004 fw=1 du_max=0.480533 xyz=(2318.49,51.198,300.332)
+ELASTIC layer=24 retry=1 steps=30 initial=34812.615306931875 residual2=9.0571928712023251 start2=43337.326287288175
+MOTION layer=24 retry=1 sweep=0 bad=16
+MOTION layer=24 retry=1 sweep=1 bad=16
+MOTION layer=24 retry=1 sweep=2 bad=16
+MOTION layer=24 retry=1 sweep=3 bad=2
+MOTION layer=24 retry=1 sweep=4 bad=2
+MOTION layer=24 retry=1 sweep=5 bad=2
+MOTION layer=24 retry=1 sweep=6 bad=2
+MOTION layer=24 retry=1 sweep=7 bad=2
+MOTION layer=24 retry=1 sweep=8 bad=2
+MOTION layer=24 retry=1 sweep=9 bad=2
+MOTION layer=24 retry=1 sweep=10 bad=2
+MOTION layer=24 retry=1 sweep=11 bad=2
+MOTION layer=24 retry=1 sweep=12 bad=2
+CAD4A_RETRY layer=24 retry=1 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=10
+ELASTIC layer=24 retry=2 steps=30 initial=34777.022025795413 residual2=9.0572432536430458 start2=43335.93011680762
+MOTION layer=24 retry=2 sweep=0 bad=15
+MOTION layer=24 retry=2 sweep=1 bad=14
+MOTION layer=24 retry=2 sweep=2 bad=13
+MOTION layer=24 retry=2 sweep=3 bad=2
+MOTION layer=24 retry=2 sweep=4 bad=2
+MOTION layer=24 retry=2 sweep=5 bad=2
+MOTION layer=24 retry=2 sweep=6 bad=2
+MOTION layer=24 retry=2 sweep=7 bad=2
+MOTION layer=24 retry=2 sweep=8 bad=2
+MOTION layer=24 retry=2 sweep=9 bad=2
+MOTION layer=24 retry=2 sweep=10 bad=2
+MOTION layer=24 retry=2 sweep=11 bad=2
+MOTION layer=24 retry=2 sweep=12 bad=2
+CAD4A_RETRY layer=24 retry=2 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=0 newly_stopped=2
+ELASTIC layer=24 retry=3 steps=30 initial=30620.278648461328 residual2=8.9064758624794678 start2=35044.487673311509
+MOTION layer=24 retry=3 sweep=0 bad=18
+MOTION layer=24 retry=3 sweep=1 bad=16
+MOTION layer=24 retry=3 sweep=2 bad=16
+MOTION layer=24 retry=3 sweep=3 bad=2
+MOTION layer=24 retry=3 sweep=4 bad=3
+MOTION layer=24 retry=3 sweep=5 bad=2
+MOTION layer=24 retry=3 sweep=6 bad=3
+MOTION layer=24 retry=3 sweep=7 bad=2
+MOTION layer=24 retry=3 sweep=8 bad=3
+MOTION layer=24 retry=3 sweep=9 bad=2
+MOTION layer=24 retry=3 sweep=10 bad=3
+MOTION layer=24 retry=3 sweep=11 bad=2
+MOTION layer=24 retry=3 sweep=12 bad=3
+CAD4A_RETRY layer=24 retry=3 bad_vol=3 bad_pos=0 bad_ratio=3 bad_nowall=2 newly_stopped=46
+ELASTIC layer=24 retry=4 steps=30 initial=31098.721522935131 residual2=8.9351114422302977 start2=35382.277963220979
+MOTION layer=24 retry=4 sweep=0 bad=26
+MOTION layer=24 retry=4 sweep=1 bad=21
+MOTION layer=24 retry=4 sweep=2 bad=17
+MOTION layer=24 retry=4 sweep=3 bad=14
+MOTION layer=24 retry=4 sweep=4 bad=1
+MOTION layer=24 retry=4 sweep=5 bad=0
+LAYER_PEAK step=24 sum_kib=9925736
+CAD4A_LAYER_START layer=25 active_in=81180 stop_thick=342 stop_col=4 active_post_col=80834 max_step=0.31390739380166394
+ELASTIC layer=25 retry=0 steps=30 initial=59856.998902907828 residual2=12.427158689380214 start2=92135.471665216974
+MOTION layer=25 retry=0 sweep=0 bad=30
+MOTION layer=25 retry=0 sweep=1 bad=27
+MOTION layer=25 retry=0 sweep=2 bad=11
+MOTION layer=25 retry=0 sweep=3 bad=8
+MOTION layer=25 retry=0 sweep=4 bad=11
+MOTION layer=25 retry=0 sweep=5 bad=9
+MOTION layer=25 retry=0 sweep=6 bad=9
+MOTION layer=25 retry=0 sweep=7 bad=9
+MOTION layer=25 retry=0 sweep=8 bad=10
+MOTION layer=25 retry=0 sweep=9 bad=9
+MOTION layer=25 retry=0 sweep=10 bad=9
+MOTION layer=25 retry=0 sweep=11 bad=10
+MOTION layer=25 retry=0 sweep=12 bad=9
+CAD4A_RETRY layer=25 retry=0 bad_vol=9 bad_pos=0 bad_ratio=9 bad_nowall=4 newly_stopped=23
+CAD4A_BAD_TET rank=2 layer=25 retry=0 cid=4206986 pos=1 r=0.00398889 pre_r=0.0530769 min_r=0.004 fw=1 du_max=0.123488 xyz=(1879.29,1156.81,271.318)
+CAD4A_BAD_TET rank=2 layer=25 retry=0 cid=4294838 pos=1 r=0.00398744 pre_r=0.0230498 min_r=0.004 fw=1 du_max=0.119314 xyz=(1879.33,1156.66,271.274)
+CAD4A_BAD_TET rank=2 layer=25 retry=0 cid=4402700 pos=1 r=0.004 pre_r=0.00714058 min_r=0.004 fw=1 du_max=0.277011 xyz=(1884.61,1156.68,271.267)
+CAD4A_BAD_TET rank=3 layer=25 retry=0 cid=1375041 pos=1 r=0.00398488 pre_r=0.004 min_r=0.004 fw=1 du_max=0.339005 xyz=(1354.5,120.769,130.529)
+CAD4A_BAD_TET rank=3 layer=25 retry=0 cid=1831179 pos=1 r=0.0039578 pre_r=0.0203806 min_r=0.004 fw=1 du_max=0.108536 xyz=(1375.09,120.65,132.938)
+CAD4A_BAD_TET rank=3 layer=25 retry=0 cid=1978899 pos=1 r=0.00392147 pre_r=0.014648 min_r=0.004 fw=0 du_max=0.101139 xyz=(1375.06,120.776,132.869)
+ELASTIC layer=25 retry=1 steps=30 initial=58388.37887854781 residual2=12.392659458250819 start2=90954.82130055195
+MOTION layer=25 retry=1 sweep=0 bad=28
+MOTION layer=25 retry=1 sweep=1 bad=21
+MOTION layer=25 retry=1 sweep=2 bad=4
+MOTION layer=25 retry=1 sweep=3 bad=3
+MOTION layer=25 retry=1 sweep=4 bad=2
+MOTION layer=25 retry=1 sweep=5 bad=2
+MOTION layer=25 retry=1 sweep=6 bad=2
+MOTION layer=25 retry=1 sweep=7 bad=2
+MOTION layer=25 retry=1 sweep=8 bad=2
+MOTION layer=25 retry=1 sweep=9 bad=2
+MOTION layer=25 retry=1 sweep=10 bad=2
+MOTION layer=25 retry=1 sweep=11 bad=2
+MOTION layer=25 retry=1 sweep=12 bad=2
+CAD4A_RETRY layer=25 retry=1 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=35
+ELASTIC layer=25 retry=2 steps=30 initial=45164.404551510146 residual2=12.71114311387422 start2=54022.425846215061
+MOTION layer=25 retry=2 sweep=0 bad=21
+MOTION layer=25 retry=2 sweep=1 bad=19
+MOTION layer=25 retry=2 sweep=2 bad=15
+MOTION layer=25 retry=2 sweep=3 bad=14
+MOTION layer=25 retry=2 sweep=4 bad=1
+MOTION layer=25 retry=2 sweep=5 bad=2
+MOTION layer=25 retry=2 sweep=6 bad=2
+MOTION layer=25 retry=2 sweep=7 bad=2
+MOTION layer=25 retry=2 sweep=8 bad=2
+MOTION layer=25 retry=2 sweep=9 bad=2
+MOTION layer=25 retry=2 sweep=10 bad=2
+MOTION layer=25 retry=2 sweep=11 bad=2
+MOTION layer=25 retry=2 sweep=12 bad=2
+CAD4A_RETRY layer=25 retry=2 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=0 newly_stopped=4
+ELASTIC layer=25 retry=3 steps=30 initial=45199.656517996074 residual2=12.708432551444847 start2=54025.954482178146
+MOTION layer=25 retry=3 sweep=0 bad=23
+MOTION layer=25 retry=3 sweep=1 bad=20
+MOTION layer=25 retry=3 sweep=2 bad=10
+MOTION layer=25 retry=3 sweep=3 bad=0
+LAYER_PEAK step=25 sum_kib=9925736
+CAD4A_LAYER_START layer=26 active_in=80772 stop_thick=248 stop_col=4 active_post_col=80520 max_step=0.37668887256199673
+ELASTIC layer=26 retry=0 steps=30 initial=84011.310359460185 residual2=18.197730919826807 start2=122034.50636663527
+MOTION layer=26 retry=0 sweep=0 bad=26
+MOTION layer=26 retry=0 sweep=1 bad=14
+MOTION layer=26 retry=0 sweep=2 bad=11
+MOTION layer=26 retry=0 sweep=3 bad=6
+MOTION layer=26 retry=0 sweep=4 bad=7
+MOTION layer=26 retry=0 sweep=5 bad=8
+MOTION layer=26 retry=0 sweep=6 bad=6
+MOTION layer=26 retry=0 sweep=7 bad=6
+MOTION layer=26 retry=0 sweep=8 bad=6
+MOTION layer=26 retry=0 sweep=9 bad=6
+MOTION layer=26 retry=0 sweep=10 bad=6
+MOTION layer=26 retry=0 sweep=11 bad=6
+MOTION layer=26 retry=0 sweep=12 bad=6
+CAD4A_RETRY layer=26 retry=0 bad_vol=6 bad_pos=1 bad_ratio=5 bad_nowall=3 newly_stopped=20
+CAD4A_BAD_TET rank=0 layer=26 retry=0 cid=1614216 pos=1 r=0.00386426 pre_r=0.00452195 min_r=0.004 fw=1 du_max=0.168149 xyz=(1372.13,119.55,157.887)
+CAD4A_BAD_TET rank=0 layer=26 retry=0 cid=1619580 pos=1 r=0.00202641 pre_r=0.0884262 min_r=0.004 fw=0 du_max=0.275896 xyz=(1374.51,120.394,158.079)
+CAD4A_BAD_TET rank=0 layer=26 retry=0 cid=2201508 pos=1 r=0.0032955 pre_r=0.0379949 min_r=0.004 fw=0 du_max=0.275896 xyz=(1373.8,119.983,157.71)
+CAD4A_BAD_TET rank=2 layer=26 retry=0 cid=2693768 pos=1 r=0.00300789 pre_r=0.0109551 min_r=0.004 fw=1 du_max=0.0351513 xyz=(891.991,42.9273,106.474)
+CAD4A_BAD_TET rank=3 layer=26 retry=0 cid=1792113 pos=0 r=0.0230432 pre_r=0.04301 min_r=0.004 fw=1 du_max=0.119554 xyz=(1431.23,120.726,138.972)
+ELASTIC layer=26 retry=1 steps=30 initial=83712.333991543652 residual2=18.17486488190228 start2=121465.23018196947
+MOTION layer=26 retry=1 sweep=0 bad=23
+MOTION layer=26 retry=1 sweep=1 bad=6
+MOTION layer=26 retry=1 sweep=2 bad=3
+MOTION layer=26 retry=1 sweep=3 bad=3
+MOTION layer=26 retry=1 sweep=4 bad=2
+MOTION layer=26 retry=1 sweep=5 bad=2
+MOTION layer=26 retry=1 sweep=6 bad=2
+MOTION layer=26 retry=1 sweep=7 bad=2
+MOTION layer=26 retry=1 sweep=8 bad=2
+MOTION layer=26 retry=1 sweep=9 bad=2
+MOTION layer=26 retry=1 sweep=10 bad=2
+MOTION layer=26 retry=1 sweep=11 bad=2
+MOTION layer=26 retry=1 sweep=12 bad=2
+CAD4A_RETRY layer=26 retry=1 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=36
+ELASTIC layer=26 retry=2 steps=30 initial=82814.105636737921 residual2=18.22024649848667 start2=119315.97506410597
+MOTION layer=26 retry=2 sweep=0 bad=24
+MOTION layer=26 retry=2 sweep=1 bad=5
+MOTION layer=26 retry=2 sweep=2 bad=1
+MOTION layer=26 retry=2 sweep=3 bad=1
+MOTION layer=26 retry=2 sweep=4 bad=1
+MOTION layer=26 retry=2 sweep=5 bad=1
+MOTION layer=26 retry=2 sweep=6 bad=1
+MOTION layer=26 retry=2 sweep=7 bad=1
+MOTION layer=26 retry=2 sweep=8 bad=0
+LAYER_PEAK step=26 sum_kib=9925736
+CAD4A_LAYER_START layer=27 active_in=80464 stop_thick=291 stop_col=2 active_post_col=80171 max_step=0.4520266470743961
+ELASTIC layer=27 retry=0 steps=30 initial=117733.70420752547 residual2=28.906172531514478 start2=176317.54788806383
+MOTION layer=27 retry=0 sweep=0 bad=27
+MOTION layer=27 retry=0 sweep=1 bad=6
+MOTION layer=27 retry=0 sweep=2 bad=3
+MOTION layer=27 retry=0 sweep=3 bad=4
+MOTION layer=27 retry=0 sweep=4 bad=5
+MOTION layer=27 retry=0 sweep=5 bad=3
+MOTION layer=27 retry=0 sweep=6 bad=3
+MOTION layer=27 retry=0 sweep=7 bad=3
+MOTION layer=27 retry=0 sweep=8 bad=3
+MOTION layer=27 retry=0 sweep=9 bad=3
+MOTION layer=27 retry=0 sweep=10 bad=3
+MOTION layer=27 retry=0 sweep=11 bad=3
+MOTION layer=27 retry=0 sweep=12 bad=3
+CAD4A_RETRY layer=27 retry=0 bad_vol=3 bad_pos=0 bad_ratio=3 bad_nowall=1 newly_stopped=26
+CAD4A_BAD_TET rank=0 layer=27 retry=0 cid=1895436 pos=1 r=0.0039124 pre_r=0.00553214 min_r=0.004 fw=1 du_max=0.162091 xyz=(2270.15,66.2835,212.671)
+CAD4A_BAD_TET rank=1 layer=27 retry=0 cid=4214983 pos=1 r=0.00399907 pre_r=0.00427228 min_r=0.004 fw=0 du_max=0.121319 xyz=(1259.4,121.258,121.733)
+CAD4A_BAD_TET rank=1 layer=27 retry=0 cid=4215493 pos=1 r=0.00399791 pre_r=0.0208187 min_r=0.004 fw=1 du_max=0.163391 xyz=(1259.97,121.508,121.787)
+ELASTIC layer=27 retry=1 steps=30 initial=117930.61884701386 residual2=28.894255812662983 start2=176294.80124448531
+MOTION layer=27 retry=1 sweep=0 bad=25
+MOTION layer=27 retry=1 sweep=1 bad=4
+MOTION layer=27 retry=1 sweep=2 bad=1
+MOTION layer=27 retry=1 sweep=3 bad=0
+LAYER_PEAK step=27 sum_kib=9925736
+CAD4A_LAYER_START layer=28 active_in=80145 stop_thick=531 stop_col=1 active_post_col=79613 max_step=0.54243197648927532
+ELASTIC layer=28 retry=0 steps=30 initial=193153.11615005796 residual2=43.036843983291277 start2=333925.08786199352
+MOTION layer=28 retry=0 sweep=0 bad=34
+MOTION layer=28 retry=0 sweep=1 bad=32
+MOTION layer=28 retry=0 sweep=2 bad=31
+MOTION layer=28 retry=0 sweep=3 bad=7
+MOTION layer=28 retry=0 sweep=4 bad=6
+MOTION layer=28 retry=0 sweep=5 bad=2
+MOTION layer=28 retry=0 sweep=6 bad=4
+MOTION layer=28 retry=0 sweep=7 bad=4
+MOTION layer=28 retry=0 sweep=8 bad=4
+MOTION layer=28 retry=0 sweep=9 bad=4
+MOTION layer=28 retry=0 sweep=10 bad=4
+MOTION layer=28 retry=0 sweep=11 bad=4
+MOTION layer=28 retry=0 sweep=12 bad=4
+CAD4A_RETRY layer=28 retry=0 bad_vol=4 bad_pos=0 bad_ratio=4 bad_nowall=1 newly_stopped=28
+CAD4A_BAD_TET rank=0 layer=28 retry=0 cid=1435842 pos=1 r=0.00143539 pre_r=0.00956698 min_r=0.004 fw=1 du_max=0.169522 xyz=(2554.16,1.2498,241.034)
+CAD4A_BAD_TET rank=2 layer=28 retry=0 cid=1499504 pos=1 r=0.00397881 pre_r=0.00442044 min_r=0.004 fw=1 du_max=0.151864 xyz=(1879.02,1157.16,268.702)
+CAD4A_BAD_TET rank=2 layer=28 retry=0 cid=2860172 pos=1 r=0.00399763 pre_r=0.0404585 min_r=0.004 fw=0 du_max=0.110844 xyz=(1880.05,1156.93,268.945)
+CAD4A_BAD_TET rank=2 layer=28 retry=0 cid=3008876 pos=1 r=0.00399377 pre_r=0.01536 min_r=0.004 fw=1 du_max=0.133775 xyz=(1882.2,1156.71,269.287)
+ELASTIC layer=28 retry=1 steps=30 initial=192052.37246200434 residual2=42.833399657194086 start2=329982.65919324377
+MOTION layer=28 retry=1 sweep=0 bad=29
+MOTION layer=28 retry=1 sweep=1 bad=25
+MOTION layer=28 retry=1 sweep=2 bad=15
+MOTION layer=28 retry=1 sweep=3 bad=2
+MOTION layer=28 retry=1 sweep=4 bad=1
+CAD4A_RETRY layer=28 retry=1 bad_vol=1 bad_pos=1 bad_ratio=0 bad_nowall=0 newly_stopped=1
+ELASTIC layer=28 retry=2 steps=30 initial=191894.00377226991 residual2=42.833349375796026 start2=329982.27833885659
+MOTION layer=28 retry=2 sweep=0 bad=28
+MOTION layer=28 retry=2 sweep=1 bad=24
+MOTION layer=28 retry=2 sweep=2 bad=14
+MOTION layer=28 retry=2 sweep=3 bad=1
+MOTION layer=28 retry=2 sweep=4 bad=0
+LAYER_PEAK step=28 sum_kib=9925736
+CAD4A_LAYER_START layer=29 active_in=79584 stop_thick=412 stop_col=3 active_post_col=79169 max_step=0.65091837178713041
+WALL_BLOCK layer=29 retry=0 tri=46383 25813/1 41161/1 25814/1
+WALL_BLOCK layer=29 retry=0 tri=155840 292498/1 13/1 269572/1
+WALL_RETRY layer=29 retry=0 stopped_total=1166
+ELASTIC layer=29 retry=1 steps=30 initial=333602.03458060848 residual2=63.707037236336362 start2=661781.22499580472
+MOTION layer=29 retry=1 sweep=0 bad=39
+MOTION layer=29 retry=1 sweep=1 bad=37
+MOTION layer=29 retry=1 sweep=2 bad=3
+MOTION layer=29 retry=1 sweep=3 bad=2
+MOTION layer=29 retry=1 sweep=4 bad=2
+MOTION layer=29 retry=1 sweep=5 bad=2
+MOTION layer=29 retry=1 sweep=6 bad=2
+MOTION layer=29 retry=1 sweep=7 bad=2
+MOTION layer=29 retry=1 sweep=8 bad=2
+MOTION layer=29 retry=1 sweep=9 bad=2
+MOTION layer=29 retry=1 sweep=10 bad=2
+MOTION layer=29 retry=1 sweep=11 bad=2
+MOTION layer=29 retry=1 sweep=12 bad=2
+CAD4A_RETRY layer=29 retry=1 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=45
+ELASTIC layer=29 retry=2 steps=30 initial=331279.98522628593 residual2=63.540750259972363 start2=657776.68673361675
+MOTION layer=29 retry=2 sweep=0 bad=34
+MOTION layer=29 retry=2 sweep=1 bad=34
+MOTION layer=29 retry=2 sweep=2 bad=32
+MOTION layer=29 retry=2 sweep=3 bad=17
+MOTION layer=29 retry=2 sweep=4 bad=0
+LAYER_PEAK step=29 sum_kib=9925736
+CAD4A_LAYER_START layer=30 active_in=79118 stop_thick=842 stop_col=1 active_post_col=78275 max_step=0.6364916999708502
+WALL_BLOCK layer=30 retry=0 tri=47495 26353/1 26352/1 38724/1
+WALL_RETRY layer=30 retry=0 stopped_total=1214
+ELASTIC layer=30 retry=1 steps=30 initial=599568.21063878294 residual2=95.762240171961082 start2=1361091.1272224863
+MOTION layer=30 retry=1 sweep=0 bad=87
+MOTION layer=30 retry=1 sweep=1 bad=75
+MOTION layer=30 retry=1 sweep=2 bad=69
+MOTION layer=30 retry=1 sweep=3 bad=17
+MOTION layer=30 retry=1 sweep=4 bad=10
+MOTION layer=30 retry=1 sweep=5 bad=9
+MOTION layer=30 retry=1 sweep=6 bad=4
+MOTION layer=30 retry=1 sweep=7 bad=5
+MOTION layer=30 retry=1 sweep=8 bad=5
+MOTION layer=30 retry=1 sweep=9 bad=5
+MOTION layer=30 retry=1 sweep=10 bad=5
+MOTION layer=30 retry=1 sweep=11 bad=5
+MOTION layer=30 retry=1 sweep=12 bad=5
+CAD4A_RETRY layer=30 retry=1 bad_vol=5 bad_pos=0 bad_ratio=5 bad_nowall=0 newly_stopped=5
+ELASTIC layer=30 retry=2 steps=30 initial=598899.90645336686 residual2=95.693161811495898 start2=1360041.1551078008
+MOTION layer=30 retry=2 sweep=0 bad=89
+MOTION layer=30 retry=2 sweep=1 bad=76
+MOTION layer=30 retry=2 sweep=2 bad=69
+MOTION layer=30 retry=2 sweep=3 bad=18
+MOTION layer=30 retry=2 sweep=4 bad=12
+MOTION layer=30 retry=2 sweep=5 bad=13
+MOTION layer=30 retry=2 sweep=6 bad=6
+MOTION layer=30 retry=2 sweep=7 bad=6
+MOTION layer=30 retry=2 sweep=8 bad=6
+MOTION layer=30 retry=2 sweep=9 bad=6
+MOTION layer=30 retry=2 sweep=10 bad=6
+MOTION layer=30 retry=2 sweep=11 bad=6
+MOTION layer=30 retry=2 sweep=12 bad=6
+CAD4A_RETRY layer=30 retry=2 bad_vol=6 bad_pos=0 bad_ratio=6 bad_nowall=3 newly_stopped=44
+ELASTIC layer=30 retry=3 steps=30 initial=596209.48669230496 residual2=95.516049542122374 start2=1355106.7065652302
+MOTION layer=30 retry=3 sweep=0 bad=82
+MOTION layer=30 retry=3 sweep=1 bad=69
+MOTION layer=30 retry=3 sweep=2 bad=61
+MOTION layer=30 retry=3 sweep=3 bad=11
+MOTION layer=30 retry=3 sweep=4 bad=12
+MOTION layer=30 retry=3 sweep=5 bad=14
+MOTION layer=30 retry=3 sweep=6 bad=15
+MOTION layer=30 retry=3 sweep=7 bad=14
+MOTION layer=30 retry=3 sweep=8 bad=14
+MOTION layer=30 retry=3 sweep=9 bad=14
+MOTION layer=30 retry=3 sweep=10 bad=14
+MOTION layer=30 retry=3 sweep=11 bad=13
+MOTION layer=30 retry=3 sweep=12 bad=13
+CAD4A_RETRY layer=30 retry=3 bad_vol=13 bad_pos=0 bad_ratio=13 bad_nowall=7 newly_stopped=168
+ELASTIC layer=30 retry=4 steps=30 initial=582693.432720326 residual2=94.168547426125684 start2=1327400.5586496375
+MOTION layer=30 retry=4 sweep=0 bad=75
+MOTION layer=30 retry=4 sweep=1 bad=63
+MOTION layer=30 retry=4 sweep=2 bad=63
+MOTION layer=30 retry=4 sweep=3 bad=61
+MOTION layer=30 retry=4 sweep=4 bad=4
+MOTION layer=30 retry=4 sweep=5 bad=4
+MOTION layer=30 retry=4 sweep=6 bad=3
+MOTION layer=30 retry=4 sweep=7 bad=3
+MOTION layer=30 retry=4 sweep=8 bad=2
+MOTION layer=30 retry=4 sweep=9 bad=2
+MOTION layer=30 retry=4 sweep=10 bad=2
+MOTION layer=30 retry=4 sweep=11 bad=2
+MOTION layer=30 retry=4 sweep=12 bad=2
+CAD4A_RETRY layer=30 retry=4 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=9
+ELASTIC layer=30 retry=5 steps=30 initial=582679.34946367599 residual2=94.161759660168244 start2=1327398.2506765693
+MOTION layer=30 retry=5 sweep=0 bad=74
+MOTION layer=30 retry=5 sweep=1 bad=62
+MOTION layer=30 retry=5 sweep=2 bad=61
+MOTION layer=30 retry=5 sweep=3 bad=59
+MOTION layer=30 retry=5 sweep=4 bad=2
+MOTION layer=30 retry=5 sweep=5 bad=2
+MOTION layer=30 retry=5 sweep=6 bad=1
+MOTION layer=30 retry=5 sweep=7 bad=1
+MOTION layer=30 retry=5 sweep=8 bad=0
+LAYER_PEAK step=30 sum_kib=9925736
+CAD4A_LAYER_START layer=31 active_in=78046 stop_thick=1716 stop_col=10 active_post_col=76320 max_step=0.67023858791638602
+WALL_BLOCK layer=31 retry=0 tri=14863 9456/1 22166/1 9457/1
+WALL_RETRY layer=31 retry=0 stopped_total=1443
+ELASTIC layer=31 retry=1 steps=30 initial=1026375.004102269 residual2=153.64762632187623 start2=2972177.3541428428
+MOTION layer=31 retry=1 sweep=0 bad=148
+MOTION layer=31 retry=1 sweep=1 bad=144
+MOTION layer=31 retry=1 sweep=2 bad=131
+MOTION layer=31 retry=1 sweep=3 bad=57
+MOTION layer=31 retry=1 sweep=4 bad=57
+MOTION layer=31 retry=1 sweep=5 bad=55
+MOTION layer=31 retry=1 sweep=6 bad=54
+MOTION layer=31 retry=1 sweep=7 bad=36
+MOTION layer=31 retry=1 sweep=8 bad=35
+MOTION layer=31 retry=1 sweep=9 bad=38
+MOTION layer=31 retry=1 sweep=10 bad=37
+MOTION layer=31 retry=1 sweep=11 bad=36
+MOTION layer=31 retry=1 sweep=12 bad=35
+CAD4A_RETRY layer=31 retry=1 bad_vol=35 bad_pos=0 bad_ratio=35 bad_nowall=16 newly_stopped=84
+ELASTIC layer=31 retry=2 steps=30 initial=1024282.2326663421 residual2=153.17256402588905 start2=2969914.2131934636
+MOTION layer=31 retry=2 sweep=0 bad=137
+MOTION layer=31 retry=2 sweep=1 bad=129
+MOTION layer=31 retry=2 sweep=2 bad=111
+MOTION layer=31 retry=2 sweep=3 bad=31
+MOTION layer=31 retry=2 sweep=4 bad=31
+MOTION layer=31 retry=2 sweep=5 bad=13
+MOTION layer=31 retry=2 sweep=6 bad=14
+MOTION layer=31 retry=2 sweep=7 bad=8
+MOTION layer=31 retry=2 sweep=8 bad=8
+MOTION layer=31 retry=2 sweep=9 bad=8
+MOTION layer=31 retry=2 sweep=10 bad=4
+MOTION layer=31 retry=2 sweep=11 bad=4
+MOTION layer=31 retry=2 sweep=12 bad=4
+CAD4A_RETRY layer=31 retry=2 bad_vol=4 bad_pos=0 bad_ratio=4 bad_nowall=1 newly_stopped=19
+ELASTIC layer=31 retry=3 steps=30 initial=1023762.369270209 residual2=153.15272520445495 start2=2969465.8084391281
+MOTION layer=31 retry=3 sweep=0 bad=127
+MOTION layer=31 retry=3 sweep=1 bad=119
+MOTION layer=31 retry=3 sweep=2 bad=104
+MOTION layer=31 retry=3 sweep=3 bad=102
+MOTION layer=31 retry=3 sweep=4 bad=21
+MOTION layer=31 retry=3 sweep=5 bad=11
+MOTION layer=31 retry=3 sweep=6 bad=4
+MOTION layer=31 retry=3 sweep=7 bad=5
+MOTION layer=31 retry=3 sweep=8 bad=4
+MOTION layer=31 retry=3 sweep=9 bad=5
+MOTION layer=31 retry=3 sweep=10 bad=4
+MOTION layer=31 retry=3 sweep=11 bad=5
+MOTION layer=31 retry=3 sweep=12 bad=4
+CAD4A_RETRY layer=31 retry=3 bad_vol=4 bad_pos=0 bad_ratio=4 bad_nowall=1 newly_stopped=51
+ELASTIC layer=31 retry=4 steps=30 initial=1015536.2879194978 residual2=133.15597208229042 start2=2953481.6863466655
+MOTION layer=31 retry=4 sweep=0 bad=127
+MOTION layer=31 retry=4 sweep=1 bad=117
+MOTION layer=31 retry=4 sweep=2 bad=103
+MOTION layer=31 retry=4 sweep=3 bad=101
+MOTION layer=31 retry=4 sweep=4 bad=20
+MOTION layer=31 retry=4 sweep=5 bad=21
+MOTION layer=31 retry=4 sweep=6 bad=12
+MOTION layer=31 retry=4 sweep=7 bad=9
+MOTION layer=31 retry=4 sweep=8 bad=8
+MOTION layer=31 retry=4 sweep=9 bad=8
+MOTION layer=31 retry=4 sweep=10 bad=8
+MOTION layer=31 retry=4 sweep=11 bad=8
+MOTION layer=31 retry=4 sweep=12 bad=7
+CAD4A_RETRY layer=31 retry=4 bad_vol=7 bad_pos=0 bad_ratio=7 bad_nowall=4 newly_stopped=90
+ELASTIC layer=31 retry=5 steps=30 initial=1008640.713672101 residual2=132.4402203068064 start2=2938813.1050503138
+MOTION layer=31 retry=5 sweep=0 bad=129
+MOTION layer=31 retry=5 sweep=1 bad=119
+MOTION layer=31 retry=5 sweep=2 bad=103
+MOTION layer=31 retry=5 sweep=3 bad=99
+MOTION layer=31 retry=5 sweep=4 bad=100
+MOTION layer=31 retry=5 sweep=5 bad=12
+MOTION layer=31 retry=5 sweep=6 bad=13
+MOTION layer=31 retry=5 sweep=7 bad=8
+MOTION layer=31 retry=5 sweep=8 bad=9
+MOTION layer=31 retry=5 sweep=9 bad=8
+MOTION layer=31 retry=5 sweep=10 bad=9
+MOTION layer=31 retry=5 sweep=11 bad=9
+MOTION layer=31 retry=5 sweep=12 bad=8
+CAD4A_RETRY layer=31 retry=5 bad_vol=8 bad_pos=0 bad_ratio=8 bad_nowall=4 newly_stopped=43
+ELASTIC layer=31 retry=6 steps=30 initial=1003123.0044865201 residual2=132.2590863228308 start2=2924071.1747972821
+MOTION layer=31 retry=6 sweep=0 bad=124
+MOTION layer=31 retry=6 sweep=1 bad=112
+MOTION layer=31 retry=6 sweep=2 bad=93
+MOTION layer=31 retry=6 sweep=3 bad=65
+MOTION layer=31 retry=6 sweep=4 bad=4
+MOTION layer=31 retry=6 sweep=5 bad=4
+MOTION layer=31 retry=6 sweep=6 bad=4
+MOTION layer=31 retry=6 sweep=7 bad=4
+MOTION layer=31 retry=6 sweep=8 bad=3
+MOTION layer=31 retry=6 sweep=9 bad=3
+MOTION layer=31 retry=6 sweep=10 bad=2
+MOTION layer=31 retry=6 sweep=11 bad=2
+MOTION layer=31 retry=6 sweep=12 bad=0
+LAYER_PEAK step=31 sum_kib=9925736
+CAD4A_LAYER_START layer=32 active_in=76030 stop_thick=3660 stop_col=20 active_post_col=72350 max_step=0.66818381948168137
+WALL_BLOCK layer=32 retry=0 tri=48134 26666/0 26665/0 40498/1
+WALL_RETRY layer=32 retry=0 stopped_total=1731
+ELASTIC layer=32 retry=1 steps=30 initial=789075.41789251473 residual2=150.21344389681266 start2=2364031.1115633645
+MOTION layer=32 retry=1 sweep=0 bad=311
+MOTION layer=32 retry=1 sweep=1 bad=278
+MOTION layer=32 retry=1 sweep=2 bad=287
+MOTION layer=32 retry=1 sweep=3 bad=291
+MOTION layer=32 retry=1 sweep=4 bad=285
+MOTION layer=32 retry=1 sweep=5 bad=287
+MOTION layer=32 retry=1 sweep=6 bad=285
+MOTION layer=32 retry=1 sweep=7 bad=48
+MOTION layer=32 retry=1 sweep=8 bad=45
+MOTION layer=32 retry=1 sweep=9 bad=28
+MOTION layer=32 retry=1 sweep=10 bad=31
+MOTION layer=32 retry=1 sweep=11 bad=31
+MOTION layer=32 retry=1 sweep=12 bad=30
+CAD4A_RETRY layer=32 retry=1 bad_vol=30 bad_pos=3 bad_ratio=27 bad_nowall=11 newly_stopped=296
+ELASTIC layer=32 retry=2 steps=30 initial=529172.6601715053 residual2=134.97720401235955 start2=1200817.0142381184
+MOTION layer=32 retry=2 sweep=0 bad=292
+MOTION layer=32 retry=2 sweep=1 bad=263
+MOTION layer=32 retry=2 sweep=2 bad=277
+MOTION layer=32 retry=2 sweep=3 bad=274
+MOTION layer=32 retry=2 sweep=4 bad=274
+MOTION layer=32 retry=2 sweep=5 bad=273
+MOTION layer=32 retry=2 sweep=6 bad=272
+MOTION layer=32 retry=2 sweep=7 bad=274
+MOTION layer=32 retry=2 sweep=8 bad=273
+MOTION layer=32 retry=2 sweep=9 bad=74
+MOTION layer=32 retry=2 sweep=10 bad=75
+MOTION layer=32 retry=2 sweep=11 bad=57
+MOTION layer=32 retry=2 sweep=12 bad=55
+CAD4A_RETRY layer=32 retry=2 bad_vol=55 bad_pos=15 bad_ratio=40 bad_nowall=27 newly_stopped=435
+ELASTIC layer=32 retry=3 steps=30 initial=419209.66820430337 residual2=125.64469554839167 start2=842273.76839085331
+MOTION layer=32 retry=3 sweep=0 bad=260
+MOTION layer=32 retry=3 sweep=1 bad=234
+MOTION layer=32 retry=3 sweep=2 bad=242
+MOTION layer=32 retry=3 sweep=3 bad=235
+MOTION layer=32 retry=3 sweep=4 bad=73
+MOTION layer=32 retry=3 sweep=5 bad=59
+MOTION layer=32 retry=3 sweep=6 bad=61
+MOTION layer=32 retry=3 sweep=7 bad=58
+MOTION layer=32 retry=3 sweep=8 bad=52
+MOTION layer=32 retry=3 sweep=9 bad=51
+MOTION layer=32 retry=3 sweep=10 bad=54
+MOTION layer=32 retry=3 sweep=11 bad=53
+MOTION layer=32 retry=3 sweep=12 bad=55
+CAD4A_RETRY layer=32 retry=3 bad_vol=55 bad_pos=33 bad_ratio=22 bad_nowall=38 newly_stopped=113
+ELASTIC layer=32 retry=4 steps=30 initial=404055.21345512324 residual2=124.09202465035762 start2=804794.36835919798
+MOTION layer=32 retry=4 sweep=0 bad=231
+MOTION layer=32 retry=4 sweep=1 bad=200
+MOTION layer=32 retry=4 sweep=2 bad=197
+MOTION layer=32 retry=4 sweep=3 bad=192
+MOTION layer=32 retry=4 sweep=4 bad=33
+MOTION layer=32 retry=4 sweep=5 bad=26
+MOTION layer=32 retry=4 sweep=6 bad=30
+MOTION layer=32 retry=4 sweep=7 bad=27
+MOTION layer=32 retry=4 sweep=8 bad=28
+MOTION layer=32 retry=4 sweep=9 bad=26
+MOTION layer=32 retry=4 sweep=10 bad=27
+MOTION layer=32 retry=4 sweep=11 bad=23
+MOTION layer=32 retry=4 sweep=12 bad=25
+CAD4A_RETRY layer=32 retry=4 bad_vol=25 bad_pos=0 bad_ratio=25 bad_nowall=11 newly_stopped=123
+ELASTIC layer=32 retry=5 steps=30 initial=370901.68891270953 residual2=117.44021951879677 start2=688908.36923053791
+MOTION layer=32 retry=5 sweep=0 bad=205
+MOTION layer=32 retry=5 sweep=1 bad=172
+MOTION layer=32 retry=5 sweep=2 bad=35
+MOTION layer=32 retry=5 sweep=3 bad=35
+MOTION layer=32 retry=5 sweep=4 bad=19
+MOTION layer=32 retry=5 sweep=5 bad=15
+MOTION layer=32 retry=5 sweep=6 bad=15
+MOTION layer=32 retry=5 sweep=7 bad=13
+MOTION layer=32 retry=5 sweep=8 bad=6
+MOTION layer=32 retry=5 sweep=9 bad=3
+MOTION layer=32 retry=5 sweep=10 bad=1
+MOTION layer=32 retry=5 sweep=11 bad=1
+MOTION layer=32 retry=5 sweep=12 bad=1
+CAD4A_RETRY layer=32 retry=5 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=1 newly_stopped=3
+ELASTIC layer=32 retry=6 steps=30 initial=370884.32030224305 residual2=117.44056824803809 start2=688906.76411570201
+MOTION layer=32 retry=6 sweep=0 bad=205
+MOTION layer=32 retry=6 sweep=1 bad=172
+MOTION layer=32 retry=6 sweep=2 bad=35
+MOTION layer=32 retry=6 sweep=3 bad=35
+MOTION layer=32 retry=6 sweep=4 bad=19
+MOTION layer=32 retry=6 sweep=5 bad=15
+MOTION layer=32 retry=6 sweep=6 bad=15
+MOTION layer=32 retry=6 sweep=7 bad=13
+MOTION layer=32 retry=6 sweep=8 bad=7
+MOTION layer=32 retry=6 sweep=9 bad=4
+MOTION layer=32 retry=6 sweep=10 bad=1
+MOTION layer=32 retry=6 sweep=11 bad=1
+MOTION layer=32 retry=6 sweep=12 bad=1
+CAD4A_RETRY layer=32 retry=6 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=1 newly_stopped=2
+ELASTIC layer=32 retry=7 steps=30 initial=370884.92815988715 residual2=117.44020132176543 start2=688905.20714897488
+MOTION layer=32 retry=7 sweep=0 bad=205
+MOTION layer=32 retry=7 sweep=1 bad=172
+MOTION layer=32 retry=7 sweep=2 bad=35
+MOTION layer=32 retry=7 sweep=3 bad=35
+MOTION layer=32 retry=7 sweep=4 bad=19
+MOTION layer=32 retry=7 sweep=5 bad=15
+MOTION layer=32 retry=7 sweep=6 bad=15
+MOTION layer=32 retry=7 sweep=7 bad=13
+MOTION layer=32 retry=7 sweep=8 bad=7
+MOTION layer=32 retry=7 sweep=9 bad=4
+MOTION layer=32 retry=7 sweep=10 bad=1
+MOTION layer=32 retry=7 sweep=11 bad=1
+MOTION layer=32 retry=7 sweep=12 bad=1
+CAD4A_RETRY layer=32 retry=7 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=1 newly_stopped=3
+ELASTIC layer=32 retry=8 steps=30 initial=370882.49762344075 residual2=117.43899712803075 start2=688904.18928188644
+MOTION layer=32 retry=8 sweep=0 bad=205
+MOTION layer=32 retry=8 sweep=1 bad=172
+MOTION layer=32 retry=8 sweep=2 bad=35
+MOTION layer=32 retry=8 sweep=3 bad=35
+MOTION layer=32 retry=8 sweep=4 bad=19
+MOTION layer=32 retry=8 sweep=5 bad=15
+MOTION layer=32 retry=8 sweep=6 bad=15
+MOTION layer=32 retry=8 sweep=7 bad=12
+MOTION layer=32 retry=8 sweep=8 bad=6
+MOTION layer=32 retry=8 sweep=9 bad=3
+MOTION layer=32 retry=8 sweep=10 bad=1
+MOTION layer=32 retry=8 sweep=11 bad=0
+LAYER_PEAK step=32 sum_kib=9925736
+CAD4A_LAYER_START layer=33 active_in=71374 stop_thick=4560 stop_col=9 active_post_col=66805 max_step=0.64884798384074172
+ELASTIC layer=33 retry=0 steps=30 initial=390694.58134023601 residual2=160.51024799595893 start2=771345.79740313825
+MOTION layer=33 retry=0 sweep=0 bad=374
+MOTION layer=33 retry=0 sweep=1 bad=353
+MOTION layer=33 retry=0 sweep=2 bad=350
+MOTION layer=33 retry=0 sweep=3 bad=337
+MOTION layer=33 retry=0 sweep=4 bad=133
+MOTION layer=33 retry=0 sweep=5 bad=131
+MOTION layer=33 retry=0 sweep=6 bad=115
+MOTION layer=33 retry=0 sweep=7 bad=116
+MOTION layer=33 retry=0 sweep=8 bad=93
+MOTION layer=33 retry=0 sweep=9 bad=93
+MOTION layer=33 retry=0 sweep=10 bad=61
+MOTION layer=33 retry=0 sweep=11 bad=60
+MOTION layer=33 retry=0 sweep=12 bad=60
+CAD4A_RETRY layer=33 retry=0 bad_vol=60 bad_pos=0 bad_ratio=60 bad_nowall=27 newly_stopped=226
+CAD4A_BAD_TET rank=0 layer=33 retry=0 cid=1312464 pos=1 r=0.00398906 pre_r=0.0126777 min_r=0.004 fw=0 du_max=0.279875 xyz=(1752.41,1122.63,258.728)
+CAD4A_BAD_TET rank=5 layer=33 retry=0 cid=1514411 pos=1 r=0.00188049 pre_r=0.0984563 min_r=0.004 fw=0 du_max=0.287224 xyz=(1828.54,1041.04,257.861)
+CAD4A_BAD_TET rank=5 layer=33 retry=0 cid=1986665 pos=1 r=0.00391739 pre_r=0.0470389 min_r=0.004 fw=0 du_max=0.31667 xyz=(1815.33,1019.94,256.499)
+CAD4A_BAD_TET rank=5 layer=33 retry=0 cid=2025329 pos=1 r=0.00332327 pre_r=0.123416 min_r=0.004 fw=0 du_max=0.458589 xyz=(1828.65,1041.87,257.837)
+CAD4A_BAD_TET rank=2 layer=33 retry=0 cid=1491314 pos=1 r=0.00297458 pre_r=0.025331 min_r=0.004 fw=0 du_max=0.032498 xyz=(1849,1078.08,261.473)
+CAD4A_BAD_TET rank=2 layer=33 retry=0 cid=1721576 pos=1 r=0.00397432 pre_r=0.113586 min_r=0.004 fw=0 du_max=0.783733 xyz=(1879.94,1146.65,267.109)
+CAD4A_BAD_TET rank=2 layer=33 retry=0 cid=2009300 pos=1 r=0.00316805 pre_r=0.084372 min_r=0.004 fw=0 du_max=0.460729 xyz=(1841.11,1066.2,260.232)
+CAD4A_BAD_TET rank=0 layer=33 retry=0 cid=1411338 pos=1 r=0.00399219 pre_r=0.00400003 min_r=0.004 fw=0 du_max=0.0030737 xyz=(1785.24,1159.15,263.371)
+CAD4A_BAD_TET rank=0 layer=33 retry=0 cid=1508394 pos=1 r=0.0037933 pre_r=0.00535862 min_r=0.004 fw=0 du_max=0.255035 xyz=(1785.29,1159.64,262.911)
+CAD4A_BAD_TET rank=4 layer=33 retry=0 cid=1697230 pos=1 r=0.00292925 pre_r=0.0256088 min_r=0.004 fw=1 du_max=0.849483 xyz=(1365.58,616.114,220.263)
+CAD4A_BAD_TET rank=4 layer=33 retry=0 cid=2170738 pos=1 r=0.00394661 pre_r=0.0410057 min_r=0.004 fw=1 du_max=0.448953 xyz=(1501.44,794.137,235.983)
+CAD4A_BAD_TET rank=4 layer=33 retry=0 cid=2371186 pos=1 r=0.00398771 pre_r=0.0213782 min_r=0.004 fw=1 du_max=0.507592 xyz=(1501.85,794.148,236.136)
+CAD4A_BAD_TET rank=1 layer=33 retry=0 cid=4559263 pos=1 r=0.00399222 pre_r=0.0608398 min_r=0.004 fw=1 du_max=0.811146 xyz=(1304.92,122.43,113.824)
+CAD4A_BAD_TET rank=1 layer=33 retry=0 cid=4562563 pos=1 r=0.00399706 pre_r=0.0134066 min_r=0.004 fw=1 du_max=0.60642 xyz=(1519.85,816.738,231.768)
+ELASTIC layer=33 retry=1 steps=30 initial=373836.29882246489 residual2=157.60906626108985 start2=729570.04288416286
+MOTION layer=33 retry=1 sweep=0 bad=341
+MOTION layer=33 retry=1 sweep=1 bad=314
+MOTION layer=33 retry=1 sweep=2 bad=282
+MOTION layer=33 retry=1 sweep=3 bad=282
+MOTION layer=33 retry=1 sweep=4 bad=58
+MOTION layer=33 retry=1 sweep=5 bad=43
+MOTION layer=33 retry=1 sweep=6 bad=46
+MOTION layer=33 retry=1 sweep=7 bad=45
+MOTION layer=33 retry=1 sweep=8 bad=39
+MOTION layer=33 retry=1 sweep=9 bad=38
+MOTION layer=33 retry=1 sweep=10 bad=36
+MOTION layer=33 retry=1 sweep=11 bad=37
+MOTION layer=33 retry=1 sweep=12 bad=37
+CAD4A_RETRY layer=33 retry=1 bad_vol=37 bad_pos=0 bad_ratio=37 bad_nowall=21 newly_stopped=109
+ELASTIC layer=33 retry=2 steps=30 initial=365424.25464254478 residual2=157.67107348773175 start2=708910.7911499542
+MOTION layer=33 retry=2 sweep=0 bad=311
+MOTION layer=33 retry=2 sweep=1 bad=281
+MOTION layer=33 retry=2 sweep=2 bad=255
+MOTION layer=33 retry=2 sweep=3 bad=247
+MOTION layer=33 retry=2 sweep=4 bad=48
+MOTION layer=33 retry=2 sweep=5 bad=43
+MOTION layer=33 retry=2 sweep=6 bad=37
+MOTION layer=33 retry=2 sweep=7 bad=34
+MOTION layer=33 retry=2 sweep=8 bad=31
+MOTION layer=33 retry=2 sweep=9 bad=32
+MOTION layer=33 retry=2 sweep=10 bad=28
+MOTION layer=33 retry=2 sweep=11 bad=27
+MOTION layer=33 retry=2 sweep=12 bad=26
+CAD4A_RETRY layer=33 retry=2 bad_vol=26 bad_pos=0 bad_ratio=26 bad_nowall=13 newly_stopped=95
+ELASTIC layer=33 retry=3 steps=30 initial=350456.50756217272 residual2=157.27517724654564 start2=671644.07692966505
+MOTION layer=33 retry=3 sweep=0 bad=299
+MOTION layer=33 retry=3 sweep=1 bad=270
+MOTION layer=33 retry=3 sweep=2 bad=245
+MOTION layer=33 retry=3 sweep=3 bad=238
+MOTION layer=33 retry=3 sweep=4 bad=239
+MOTION layer=33 retry=3 sweep=5 bad=238
+MOTION layer=33 retry=3 sweep=6 bad=237
+MOTION layer=33 retry=3 sweep=7 bad=234
+MOTION layer=33 retry=3 sweep=8 bad=232
+MOTION layer=33 retry=3 sweep=9 bad=231
+MOTION layer=33 retry=3 sweep=10 bad=226
+MOTION layer=33 retry=3 sweep=11 bad=224
+MOTION layer=33 retry=3 sweep=12 bad=213
+CAD4A_RETRY layer=33 retry=3 bad_vol=213 bad_pos=3 bad_ratio=210 bad_nowall=59 newly_stopped=637
+ELASTIC layer=33 retry=4 steps=30 initial=254002.33080458612 residual2=123.9084567180137 start2=330500.716560181
+MOTION layer=33 retry=4 sweep=0 bad=168
+MOTION layer=33 retry=4 sweep=1 bad=156
+MOTION layer=33 retry=4 sweep=2 bad=145
+MOTION layer=33 retry=4 sweep=3 bad=142
+MOTION layer=33 retry=4 sweep=4 bad=54
+MOTION layer=33 retry=4 sweep=5 bad=51
+MOTION layer=33 retry=4 sweep=6 bad=46
+MOTION layer=33 retry=4 sweep=7 bad=45
+MOTION layer=33 retry=4 sweep=8 bad=39
+MOTION layer=33 retry=4 sweep=9 bad=40
+MOTION layer=33 retry=4 sweep=10 bad=39
+MOTION layer=33 retry=4 sweep=11 bad=40
+MOTION layer=33 retry=4 sweep=12 bad=39
+CAD4A_RETRY layer=33 retry=4 bad_vol=39 bad_pos=0 bad_ratio=39 bad_nowall=15 newly_stopped=155
+ELASTIC layer=33 retry=5 steps=30 initial=236261.38550539879 residual2=120.10890054186649 start2=283836.71216021484
+MOTION layer=33 retry=5 sweep=0 bad=142
+MOTION layer=33 retry=5 sweep=1 bad=127
+MOTION layer=33 retry=5 sweep=2 bad=104
+MOTION layer=33 retry=5 sweep=3 bad=105
+MOTION layer=33 retry=5 sweep=4 bad=15
+MOTION layer=33 retry=5 sweep=5 bad=8
+MOTION layer=33 retry=5 sweep=6 bad=6
+MOTION layer=33 retry=5 sweep=7 bad=2
+MOTION layer=33 retry=5 sweep=8 bad=2
+MOTION layer=33 retry=5 sweep=9 bad=2
+MOTION layer=33 retry=5 sweep=10 bad=2
+MOTION layer=33 retry=5 sweep=11 bad=2
+MOTION layer=33 retry=5 sweep=12 bad=2
+CAD4A_RETRY layer=33 retry=5 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=1 newly_stopped=12
+ELASTIC layer=33 retry=6 steps=30 initial=236142.93115108716 residual2=120.08875578518681 start2=283642.47784543538
+MOTION layer=33 retry=6 sweep=0 bad=142
+MOTION layer=33 retry=6 sweep=1 bad=127
+MOTION layer=33 retry=6 sweep=2 bad=103
+MOTION layer=33 retry=6 sweep=3 bad=104
+MOTION layer=33 retry=6 sweep=4 bad=13
+MOTION layer=33 retry=6 sweep=5 bad=11
+MOTION layer=33 retry=6 sweep=6 bad=10
+MOTION layer=33 retry=6 sweep=7 bad=11
+MOTION layer=33 retry=6 sweep=8 bad=9
+MOTION layer=33 retry=6 sweep=9 bad=4
+MOTION layer=33 retry=6 sweep=10 bad=3
+MOTION layer=33 retry=6 sweep=11 bad=3
+MOTION layer=33 retry=6 sweep=12 bad=3
+CAD4A_RETRY layer=33 retry=6 bad_vol=3 bad_pos=0 bad_ratio=3 bad_nowall=2 newly_stopped=7
+ELASTIC layer=33 retry=7 steps=30 initial=235961.11388994596 residual2=120.02359494987071 start2=283508.63688110269
+MOTION layer=33 retry=7 sweep=0 bad=141
+MOTION layer=33 retry=7 sweep=1 bad=127
+MOTION layer=33 retry=7 sweep=2 bad=102
+MOTION layer=33 retry=7 sweep=3 bad=12
+MOTION layer=33 retry=7 sweep=4 bad=11
+MOTION layer=33 retry=7 sweep=5 bad=9
+MOTION layer=33 retry=7 sweep=6 bad=9
+MOTION layer=33 retry=7 sweep=7 bad=7
+MOTION layer=33 retry=7 sweep=8 bad=6
+MOTION layer=33 retry=7 sweep=9 bad=6
+MOTION layer=33 retry=7 sweep=10 bad=2
+MOTION layer=33 retry=7 sweep=11 bad=2
+MOTION layer=33 retry=7 sweep=12 bad=2
+CAD4A_RETRY layer=33 retry=7 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=2 newly_stopped=31
+ELASTIC layer=33 retry=8 steps=30 initial=233800.0959003336 residual2=120.70685146925817 start2=280847.08695673285
+MOTION layer=33 retry=8 sweep=0 bad=137
+MOTION layer=33 retry=8 sweep=1 bad=122
+MOTION layer=33 retry=8 sweep=2 bad=99
+MOTION layer=33 retry=8 sweep=3 bad=94
+MOTION layer=33 retry=8 sweep=4 bad=9
+MOTION layer=33 retry=8 sweep=5 bad=7
+MOTION layer=33 retry=8 sweep=6 bad=4
+MOTION layer=33 retry=8 sweep=7 bad=1
+MOTION layer=33 retry=8 sweep=8 bad=1
+MOTION layer=33 retry=8 sweep=9 bad=0
+LAYER_PEAK step=33 sum_kib=9925736
+CAD4A_LAYER_START layer=34 active_in=65533 stop_thick=3749 stop_col=15 active_post_col=61769 max_step=0.66829526156137609
+ELASTIC layer=34 retry=0 steps=30 initial=375710.70966404444 residual2=164.76105563571775 start2=685161.67617097648
+MOTION layer=34 retry=0 sweep=0 bad=387
+MOTION layer=34 retry=0 sweep=1 bad=368
+MOTION layer=34 retry=0 sweep=2 bad=328
+MOTION layer=34 retry=0 sweep=3 bad=334
+MOTION layer=34 retry=0 sweep=4 bad=330
+MOTION layer=34 retry=0 sweep=5 bad=330
+MOTION layer=34 retry=0 sweep=6 bad=46
+MOTION layer=34 retry=0 sweep=7 bad=38
+MOTION layer=34 retry=0 sweep=8 bad=29
+MOTION layer=34 retry=0 sweep=9 bad=31
+MOTION layer=34 retry=0 sweep=10 bad=30
+MOTION layer=34 retry=0 sweep=11 bad=30
+MOTION layer=34 retry=0 sweep=12 bad=29
+CAD4A_BAD_TET rank=5 layer=34 retry=0 cid=2205311 pos=1 r=0.00391756 pre_r=0.0385343 min_r=0.004 fw=0 du_max=0.407512 xyz=(1683.34,1030.05,249.897)
+CAD4A_BAD_TET rank=5 layer=34 retry=0 cid=2433605 pos=1 r=0.00388956 pre_r=0.00400011 min_r=0.004 fw=1 du_max=0.767116 xyz=(1623.69,952.635,250.189)
+CAD4A_BAD_TET rank=5 layer=34 retry=0 cid=2678987 pos=1 r=0.00370093 pre_r=0.0487648 min_r=0.004 fw=0 du_max=0.940735 xyz=(1608,936.19,242.414)
+CAD4A_RETRY layer=34 retry=0 bad_vol=29 bad_pos=0 bad_ratio=29 bad_nowall=14 newly_stopped=71
+CAD4A_BAD_TET rank=0 layer=34 retry=0 cid=1655958 pos=1 r=0.00210872 pre_r=0.0547092 min_r=0.004 fw=1 du_max=0.438751 xyz=(1748.65,1115.86,263.23)
+CAD4A_BAD_TET rank=0 layer=34 retry=0 cid=2327274 pos=1 r=0.00207695 pre_r=0.0161661 min_r=0.004 fw=1 du_max=0.437475 xyz=(1749.04,1115.15,263.616)
+CAD4A_BAD_TET rank=0 layer=34 retry=0 cid=4171328 pos=1 r=0.00128089 pre_r=0.0029152 min_r=0.00226216 fw=0 du_max=0.434515 xyz=(763.51,5.14139,87.4658)
+CAD4A_BAD_TET rank=4 layer=34 retry=0 cid=1475920 pos=1 r=0.00380079 pre_r=0.0113335 min_r=0.004 fw=1 du_max=0.527972 xyz=(1279.55,498.31,204.932)
+CAD4A_BAD_TET rank=4 layer=34 retry=0 cid=2431012 pos=1 r=0.00297852 pre_r=0.0370802 min_r=0.004 fw=1 du_max=0.491969 xyz=(1278.56,498.8,205.16)
+CAD4A_BAD_TET rank=4 layer=34 retry=0 cid=2431018 pos=1 r=0.00326852 pre_r=0.0078439 min_r=0.004 fw=1 du_max=0.527972 xyz=(1279.57,499.236,205.105)
+CAD4A_BAD_TET rank=2 layer=34 retry=0 cid=1631282 pos=1 r=0.00393594 pre_r=0.00747489 min_r=0.004 fw=0 du_max=0.0341598 xyz=(1871.04,1121.44,265.542)
+CAD4A_BAD_TET rank=2 layer=34 retry=0 cid=1648772 pos=1 r=0.00388971 pre_r=0.0573482 min_r=0.004 fw=0 du_max=0.159435 xyz=(1862.97,1111.78,264.293)
+CAD4A_BAD_TET rank=2 layer=34 retry=0 cid=2019998 pos=1 r=0.0038694 pre_r=0.0859103 min_r=0.004 fw=0 du_max=0.339062 xyz=(1859.19,1103.93,263.455)
+ELASTIC layer=34 retry=1 steps=30 initial=367137.59769859904 residual2=158.20754528400096 start2=659744.11844148813
+MOTION layer=34 retry=1 sweep=0 bad=333
+MOTION layer=34 retry=1 sweep=1 bad=315
+MOTION layer=34 retry=1 sweep=2 bad=289
+MOTION layer=34 retry=1 sweep=3 bad=288
+MOTION layer=34 retry=1 sweep=4 bad=284
+MOTION layer=34 retry=1 sweep=5 bad=78
+MOTION layer=34 retry=1 sweep=6 bad=77
+MOTION layer=34 retry=1 sweep=7 bad=49
+MOTION layer=34 retry=1 sweep=8 bad=52
+MOTION layer=34 retry=1 sweep=9 bad=47
+MOTION layer=34 retry=1 sweep=10 bad=48
+MOTION layer=34 retry=1 sweep=11 bad=47
+MOTION layer=34 retry=1 sweep=12 bad=46
+CAD4A_RETRY layer=34 retry=1 bad_vol=46 bad_pos=0 bad_ratio=46 bad_nowall=23 newly_stopped=92
+ELASTIC layer=34 retry=2 steps=30 initial=363659.561491067 residual2=157.74244376249538 start2=654714.37563178933
+MOTION layer=34 retry=2 sweep=0 bad=302
+MOTION layer=34 retry=2 sweep=1 bad=284
+MOTION layer=34 retry=2 sweep=2 bad=251
+MOTION layer=34 retry=2 sweep=3 bad=39
+MOTION layer=34 retry=2 sweep=4 bad=35
+MOTION layer=34 retry=2 sweep=5 bad=23
+MOTION layer=34 retry=2 sweep=6 bad=26
+MOTION layer=34 retry=2 sweep=7 bad=18
+MOTION layer=34 retry=2 sweep=8 bad=13
+MOTION layer=34 retry=2 sweep=9 bad=11
+MOTION layer=34 retry=2 sweep=10 bad=10
+MOTION layer=34 retry=2 sweep=11 bad=9
+MOTION layer=34 retry=2 sweep=12 bad=9
+CAD4A_RETRY layer=34 retry=2 bad_vol=9 bad_pos=0 bad_ratio=9 bad_nowall=4 newly_stopped=23
+ELASTIC layer=34 retry=3 steps=30 initial=363238.68932643975 residual2=157.69589070792901 start2=654251.43947032595
+MOTION layer=34 retry=3 sweep=0 bad=298
+MOTION layer=34 retry=3 sweep=1 bad=280
+MOTION layer=34 retry=3 sweep=2 bad=243
+MOTION layer=34 retry=3 sweep=3 bad=30
+MOTION layer=34 retry=3 sweep=4 bad=27
+MOTION layer=34 retry=3 sweep=5 bad=13
+MOTION layer=34 retry=3 sweep=6 bad=12
+MOTION layer=34 retry=3 sweep=7 bad=11
+MOTION layer=34 retry=3 sweep=8 bad=12
+MOTION layer=34 retry=3 sweep=9 bad=9
+MOTION layer=34 retry=3 sweep=10 bad=8
+MOTION layer=34 retry=3 sweep=11 bad=6
+MOTION layer=34 retry=3 sweep=12 bad=4
+CAD4A_RETRY layer=34 retry=3 bad_vol=4 bad_pos=0 bad_ratio=4 bad_nowall=1 newly_stopped=12
+ELASTIC layer=34 retry=4 steps=30 initial=353765.85963545332 residual2=158.99828127670659 start2=579846.97936844197
+MOTION layer=34 retry=4 sweep=0 bad=286
+MOTION layer=34 retry=4 sweep=1 bad=241
+MOTION layer=34 retry=4 sweep=2 bad=230
+MOTION layer=34 retry=4 sweep=3 bad=228
+MOTION layer=34 retry=4 sweep=4 bad=224
+MOTION layer=34 retry=4 sweep=5 bad=222
+MOTION layer=34 retry=4 sweep=6 bad=14
+MOTION layer=34 retry=4 sweep=7 bad=14
+MOTION layer=34 retry=4 sweep=8 bad=14
+MOTION layer=34 retry=4 sweep=9 bad=13
+MOTION layer=34 retry=4 sweep=10 bad=11
+MOTION layer=34 retry=4 sweep=11 bad=11
+MOTION layer=34 retry=4 sweep=12 bad=10
+CAD4A_RETRY layer=34 retry=4 bad_vol=10 bad_pos=0 bad_ratio=10 bad_nowall=6 newly_stopped=31
+ELASTIC layer=34 retry=5 steps=30 initial=350140.58349396876 residual2=160.86298004712756 start2=570838.17358487623
+MOTION layer=34 retry=5 sweep=0 bad=282
+MOTION layer=34 retry=5 sweep=1 bad=250
+MOTION layer=34 retry=5 sweep=2 bad=225
+MOTION layer=34 retry=5 sweep=3 bad=225
+MOTION layer=34 retry=5 sweep=4 bad=26
+MOTION layer=34 retry=5 sweep=5 bad=24
+MOTION layer=34 retry=5 sweep=6 bad=22
+MOTION layer=34 retry=5 sweep=7 bad=22
+MOTION layer=34 retry=5 sweep=8 bad=22
+MOTION layer=34 retry=5 sweep=9 bad=20
+MOTION layer=34 retry=5 sweep=10 bad=5
+MOTION layer=34 retry=5 sweep=11 bad=3
+MOTION layer=34 retry=5 sweep=12 bad=2
+CAD4A_RETRY layer=34 retry=5 bad_vol=2 bad_pos=0 bad_ratio=2 bad_nowall=2 newly_stopped=8
+ELASTIC layer=34 retry=6 steps=30 initial=349897.08198274067 residual2=160.79943969935175 start2=570536.4654684338
+MOTION layer=34 retry=6 sweep=0 bad=273
+MOTION layer=34 retry=6 sweep=1 bad=239
+MOTION layer=34 retry=6 sweep=2 bad=216
+MOTION layer=34 retry=6 sweep=3 bad=214
+MOTION layer=34 retry=6 sweep=4 bad=19
+MOTION layer=34 retry=6 sweep=5 bad=16
+MOTION layer=34 retry=6 sweep=6 bad=14
+MOTION layer=34 retry=6 sweep=7 bad=14
+MOTION layer=34 retry=6 sweep=8 bad=13
+MOTION layer=34 retry=6 sweep=9 bad=11
+MOTION layer=34 retry=6 sweep=10 bad=8
+MOTION layer=34 retry=6 sweep=11 bad=6
+MOTION layer=34 retry=6 sweep=12 bad=5
+CAD4A_RETRY layer=34 retry=6 bad_vol=5 bad_pos=0 bad_ratio=5 bad_nowall=1 newly_stopped=17
+ELASTIC layer=34 retry=7 steps=30 initial=348498.39598989335 residual2=160.77982357154298 start2=569341.73550955649
+MOTION layer=34 retry=7 sweep=0 bad=259
+MOTION layer=34 retry=7 sweep=1 bad=226
+MOTION layer=34 retry=7 sweep=2 bad=203
+MOTION layer=34 retry=7 sweep=3 bad=201
+MOTION layer=34 retry=7 sweep=4 bad=9
+MOTION layer=34 retry=7 sweep=5 bad=4
+MOTION layer=34 retry=7 sweep=6 bad=3
+MOTION layer=34 retry=7 sweep=7 bad=2
+MOTION layer=34 retry=7 sweep=8 bad=0
+LAYER_PEAK step=34 sum_kib=9925736
+CAD4A_LAYER_START layer=35 active_in=61515 stop_thick=3301 stop_col=22 active_post_col=58192 max_step=0.72040799609152872
+ELASTIC layer=35 retry=0 steps=30 initial=430733.74963348371 residual2=198.1496716307596 start2=753979.16061324626
+MOTION layer=35 retry=0 sweep=0 bad=356
+MOTION layer=35 retry=0 sweep=1 bad=328
+MOTION layer=35 retry=0 sweep=2 bad=325
+MOTION layer=35 retry=0 sweep=3 bad=323
+MOTION layer=35 retry=0 sweep=4 bad=324
+MOTION layer=35 retry=0 sweep=5 bad=327
+MOTION layer=35 retry=0 sweep=6 bad=325
+MOTION layer=35 retry=0 sweep=7 bad=325
+MOTION layer=35 retry=0 sweep=8 bad=323
+MOTION layer=35 retry=0 sweep=9 bad=323
+MOTION layer=35 retry=0 sweep=10 bad=319
+MOTION layer=35 retry=0 sweep=11 bad=318
+MOTION layer=35 retry=0 sweep=12 bad=315
+CAD4A_BAD_TET rank=5 layer=35 retry=0 cid=1644455 pos=1 r=0.00399962 pre_r=0.089233 min_r=0.004 fw=1 du_max=0.505607 xyz=(1782.44,980.09,252.108)
+CAD4A_BAD_TET rank=5 layer=35 retry=0 cid=1777997 pos=1 r=0.004 pre_r=0.00400008 min_r=0.004 fw=0 du_max=0.000135587 xyz=(1773.22,936.983,249.547)
+CAD4A_BAD_TET rank=5 layer=35 retry=0 cid=1800503 pos=1 r=0.004 pre_r=0.004 min_r=0.004 fw=0 du_max=1.44136e-05 xyz=(1811.33,1004.59,254.909)
+CAD4A_RETRY layer=35 retry=0 bad_vol=315 bad_pos=24 bad_ratio=291 bad_nowall=160 newly_stopped=681
+CAD4A_BAD_TET rank=0 layer=35 retry=0 cid=1411338 pos=1 r=0.004 pre_r=0.004 min_r=0.004 fw=0 du_max=1.1026e-06 xyz=(1785.23,1159.16,263.371)
+CAD4A_BAD_TET rank=0 layer=35 retry=0 cid=1436988 pos=1 r=0.00399997 pre_r=0.00400042 min_r=0.004 fw=0 du_max=0.0295164 xyz=(1759.11,1129.33,257.873)
+CAD4A_BAD_TET rank=0 layer=35 retry=0 cid=1476408 pos=1 r=0.00398725 pre_r=0.0261364 min_r=0.004 fw=1 du_max=0.390377 xyz=(1811.81,1160.18,269.897)
+CAD4A_BAD_TET rank=1 layer=35 retry=0 cid=1261819 pos=1 r=0.004 pre_r=0.004 min_r=0.004 fw=0 du_max=6.74078e-05 xyz=(1512.11,426.437,199.345)
+CAD4A_BAD_TET rank=1 layer=35 retry=0 cid=2050279 pos=1 r=0.004 pre_r=0.00400076 min_r=0.004 fw=0 du_max=0.00030291 xyz=(1531.85,472.974,205.087)
+CAD4A_BAD_TET rank=1 layer=35 retry=0 cid=2498845 pos=1 r=0.00399845 pre_r=0.0920743 min_r=0.004 fw=1 du_max=0.551238 xyz=(1548.11,504.851,215.587)
+CAD4A_BAD_TET rank=2 layer=35 retry=0 cid=1323422 pos=1 r=0.004 pre_r=0.0040019 min_r=0.004 fw=0 du_max=0.00606417 xyz=(975.85,124.494,167.781)
+CAD4A_BAD_TET rank=2 layer=35 retry=0 cid=1498802 pos=1 r=0.00399996 pre_r=0.00407296 min_r=0.004 fw=0 du_max=0.00804281 xyz=(1873.14,1127.15,266.408)
+CAD4A_BAD_TET rank=2 layer=35 retry=0 cid=1514228 pos=1 r=0.00399322 pre_r=0.00802431 min_r=0.004 fw=1 du_max=0.731344 xyz=(1840.05,1069.54,266.412)
+CAD4A_BAD_TET rank=3 layer=35 retry=0 cid=1402119 pos=1 r=0.00121643 pre_r=0.0760457 min_r=0.004 fw=0 du_max=0.262936 xyz=(1465.82,181.664,152.713)
+CAD4A_BAD_TET rank=3 layer=35 retry=0 cid=1440483 pos=1 r=0.0034667 pre_r=0.00519396 min_r=0.004 fw=0 du_max=0.291356 xyz=(1464.93,169.594,155.38)
+CAD4A_BAD_TET rank=3 layer=35 retry=0 cid=1538265 pos=1 r=0.0013248 pre_r=0.0137525 min_r=0.004 fw=0 du_max=0.267676 xyz=(1466.56,181.273,152.826)
+CAD4A_BAD_TET rank=4 layer=35 retry=0 cid=1494046 pos=1 r=0.003919 pre_r=0.0183507 min_r=0.004 fw=1 du_max=0.808385 xyz=(1457.85,730.907,222.056)
+CAD4A_BAD_TET rank=4 layer=35 retry=0 cid=1501384 pos=1 r=0.00399914 pre_r=0.0231029 min_r=0.004 fw=1 du_max=0.742654 xyz=(1205.38,404.435,206.779)
+CAD4A_BAD_TET rank=4 layer=35 retry=0 cid=1576726 pos=1 r=0.00394876 pre_r=0.00523098 min_r=0.004 fw=1 du_max=1.39713 xyz=(1481.48,768.31,234.659)
+ELASTIC layer=35 retry=1 steps=30 initial=309271.19355452008 residual2=185.7571216295384 start2=391620.55045153399
+MOTION layer=35 retry=1 sweep=0 bad=186
+MOTION layer=35 retry=1 sweep=1 bad=168
+MOTION layer=35 retry=1 sweep=2 bad=163
+MOTION layer=35 retry=1 sweep=3 bad=161
+MOTION layer=35 retry=1 sweep=4 bad=10
+MOTION layer=35 retry=1 sweep=5 bad=11
+MOTION layer=35 retry=1 sweep=6 bad=10
+MOTION layer=35 retry=1 sweep=7 bad=10
+MOTION layer=35 retry=1 sweep=8 bad=10
+MOTION layer=35 retry=1 sweep=9 bad=10
+MOTION layer=35 retry=1 sweep=10 bad=11
+MOTION layer=35 retry=1 sweep=11 bad=11
+MOTION layer=35 retry=1 sweep=12 bad=10
+CAD4A_RETRY layer=35 retry=1 bad_vol=10 bad_pos=0 bad_ratio=10 bad_nowall=6 newly_stopped=26
+ELASTIC layer=35 retry=2 steps=30 initial=307739.55762909871 residual2=185.52554995872239 start2=388895.7666357134
+MOTION layer=35 retry=2 sweep=0 bad=182
+MOTION layer=35 retry=2 sweep=1 bad=162
+MOTION layer=35 retry=2 sweep=2 bad=157
+MOTION layer=35 retry=2 sweep=3 bad=150
+MOTION layer=35 retry=2 sweep=4 bad=13
+MOTION layer=35 retry=2 sweep=5 bad=13
+MOTION layer=35 retry=2 sweep=6 bad=12
+MOTION layer=35 retry=2 sweep=7 bad=12
+MOTION layer=35 retry=2 sweep=8 bad=10
+MOTION layer=35 retry=2 sweep=9 bad=9
+MOTION layer=35 retry=2 sweep=10 bad=10
+MOTION layer=35 retry=2 sweep=11 bad=9
+MOTION layer=35 retry=2 sweep=12 bad=7
+CAD4A_RETRY layer=35 retry=2 bad_vol=7 bad_pos=0 bad_ratio=7 bad_nowall=5 newly_stopped=19
+ELASTIC layer=35 retry=3 steps=30 initial=315775.78083109844 residual2=185.43786178475503 start2=389966.44638576766
+MOTION layer=35 retry=3 sweep=0 bad=184
+MOTION layer=35 retry=3 sweep=1 bad=164
+MOTION layer=35 retry=3 sweep=2 bad=156
+MOTION layer=35 retry=3 sweep=3 bad=156
+MOTION layer=35 retry=3 sweep=4 bad=11
+MOTION layer=35 retry=3 sweep=5 bad=5
+MOTION layer=35 retry=3 sweep=6 bad=6
+MOTION layer=35 retry=3 sweep=7 bad=6
+MOTION layer=35 retry=3 sweep=8 bad=6
+MOTION layer=35 retry=3 sweep=9 bad=6
+MOTION layer=35 retry=3 sweep=10 bad=6
+MOTION layer=35 retry=3 sweep=11 bad=6
+MOTION layer=35 retry=3 sweep=12 bad=6
+CAD4A_RETRY layer=35 retry=3 bad_vol=6 bad_pos=0 bad_ratio=6 bad_nowall=3 newly_stopped=11
+ELASTIC layer=35 retry=4 steps=30 initial=315193.37427277572 residual2=185.33193531196946 start2=389323.89282045409
+MOTION layer=35 retry=4 sweep=0 bad=178
+MOTION layer=35 retry=4 sweep=1 bad=158
+MOTION layer=35 retry=4 sweep=2 bad=152
+MOTION layer=35 retry=4 sweep=3 bad=151
+MOTION layer=35 retry=4 sweep=4 bad=7
+MOTION layer=35 retry=4 sweep=5 bad=3
+MOTION layer=35 retry=4 sweep=6 bad=2
+MOTION layer=35 retry=4 sweep=7 bad=1
+MOTION layer=35 retry=4 sweep=8 bad=0
+LAYER_PEAK step=35 sum_kib=9942044
+CAD4A_LAYER_START layer=36 active_in=57455 stop_thick=18959 stop_col=0 active_post_col=38496 max_step=0.67027014784118166
+ELASTIC layer=36 retry=0 steps=30 initial=268841.3523106036 residual2=121.08504186193774 start2=329144.64936927625
+MOTION layer=36 retry=0 sweep=0 bad=158
+MOTION layer=36 retry=0 sweep=1 bad=154
+MOTION layer=36 retry=0 sweep=2 bad=144
+MOTION layer=36 retry=0 sweep=3 bad=24
+MOTION layer=36 retry=0 sweep=4 bad=24
+MOTION layer=36 retry=0 sweep=5 bad=10
+MOTION layer=36 retry=0 sweep=6 bad=7
+MOTION layer=36 retry=0 sweep=7 bad=8
+MOTION layer=36 retry=0 sweep=8 bad=8
+MOTION layer=36 retry=0 sweep=9 bad=8
+MOTION layer=36 retry=0 sweep=10 bad=8
+MOTION layer=36 retry=0 sweep=11 bad=8
+MOTION layer=36 retry=0 sweep=12 bad=8
+CAD4A_RETRY layer=36 retry=0 bad_vol=8 bad_pos=0 bad_ratio=8 bad_nowall=7 newly_stopped=25
+CAD4A_BAD_TET rank=0 layer=36 retry=0 cid=3812904 pos=1 r=0.004 pre_r=0.00400001 min_r=0.004 fw=0 du_max=0.000271677 xyz=(1812.14,1160.13,270.078)
+CAD4A_BAD_TET rank=0 layer=36 retry=0 cid=4738302 pos=1 r=0.004 pre_r=0.0040067 min_r=0.004 fw=0 du_max=0.000271677 xyz=(1814.14,1159.21,270.895)
+CAD4A_BAD_TET rank=3 layer=36 retry=0 cid=1692207 pos=1 r=0.00394384 pre_r=0.0522596 min_r=0.004 fw=0 du_max=0.267316 xyz=(1464.24,175.724,157.765)
+CAD4A_BAD_TET rank=3 layer=36 retry=0 cid=2302839 pos=1 r=0.00388568 pre_r=0.0449507 min_r=0.004 fw=0 du_max=0.349721 xyz=(1495.98,354.969,187.524)
+CAD4A_BAD_TET rank=3 layer=36 retry=0 cid=3006963 pos=1 r=0.00372407 pre_r=0.0848947 min_r=0.004 fw=0 du_max=0.298303 xyz=(1496.75,354.468,187.645)
+ELASTIC layer=36 retry=1 steps=30 initial=266995.55330474256 residual2=120.44585638880393 start2=325687.77349426656
+MOTION layer=36 retry=1 sweep=0 bad=149
+MOTION layer=36 retry=1 sweep=1 bad=137
+MOTION layer=36 retry=1 sweep=2 bad=17
+MOTION layer=36 retry=1 sweep=3 bad=18
+MOTION layer=36 retry=1 sweep=4 bad=9
+MOTION layer=36 retry=1 sweep=5 bad=8
+MOTION layer=36 retry=1 sweep=6 bad=8
+MOTION layer=36 retry=1 sweep=7 bad=8
+MOTION layer=36 retry=1 sweep=8 bad=8
+MOTION layer=36 retry=1 sweep=9 bad=8
+MOTION layer=36 retry=1 sweep=10 bad=9
+MOTION layer=36 retry=1 sweep=11 bad=10
+MOTION layer=36 retry=1 sweep=12 bad=8
+CAD4A_RETRY layer=36 retry=1 bad_vol=8 bad_pos=0 bad_ratio=8 bad_nowall=3 newly_stopped=12
+ELASTIC layer=36 retry=2 steps=30 initial=266442.88748642604 residual2=120.3252489766696 start2=324582.59089902975
+MOTION layer=36 retry=2 sweep=0 bad=144
+MOTION layer=36 retry=2 sweep=1 bad=134
+MOTION layer=36 retry=2 sweep=2 bad=11
+MOTION layer=36 retry=2 sweep=3 bad=8
+MOTION layer=36 retry=2 sweep=4 bad=3
+MOTION layer=36 retry=2 sweep=5 bad=3
+MOTION layer=36 retry=2 sweep=6 bad=3
+MOTION layer=36 retry=2 sweep=7 bad=3
+MOTION layer=36 retry=2 sweep=8 bad=3
+MOTION layer=36 retry=2 sweep=9 bad=3
+MOTION layer=36 retry=2 sweep=10 bad=3
+MOTION layer=36 retry=2 sweep=11 bad=3
+MOTION layer=36 retry=2 sweep=12 bad=3
+CAD4A_RETRY layer=36 retry=2 bad_vol=3 bad_pos=0 bad_ratio=3 bad_nowall=3 newly_stopped=3
+ELASTIC layer=36 retry=3 steps=30 initial=266368.09632741153 residual2=120.29744438971755 start2=324531.56838121812
+MOTION layer=36 retry=3 sweep=0 bad=144
+MOTION layer=36 retry=3 sweep=1 bad=134
+MOTION layer=36 retry=3 sweep=2 bad=11
+MOTION layer=36 retry=3 sweep=3 bad=8
+MOTION layer=36 retry=3 sweep=4 bad=3
+MOTION layer=36 retry=3 sweep=5 bad=3
+MOTION layer=36 retry=3 sweep=6 bad=3
+MOTION layer=36 retry=3 sweep=7 bad=3
+MOTION layer=36 retry=3 sweep=8 bad=3
+MOTION layer=36 retry=3 sweep=9 bad=3
+MOTION layer=36 retry=3 sweep=10 bad=3
+MOTION layer=36 retry=3 sweep=11 bad=3
+MOTION layer=36 retry=3 sweep=12 bad=1
+CAD4A_RETRY layer=36 retry=3 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=1 newly_stopped=1
+ELASTIC layer=36 retry=4 steps=30 initial=266362.00596590672 residual2=120.29608267700368 start2=324525.51536221732
+MOTION layer=36 retry=4 sweep=0 bad=144
+MOTION layer=36 retry=4 sweep=1 bad=134
+MOTION layer=36 retry=4 sweep=2 bad=11
+MOTION layer=36 retry=4 sweep=3 bad=8
+MOTION layer=36 retry=4 sweep=4 bad=3
+MOTION layer=36 retry=4 sweep=5 bad=3
+MOTION layer=36 retry=4 sweep=6 bad=3
+MOTION layer=36 retry=4 sweep=7 bad=3
+MOTION layer=36 retry=4 sweep=8 bad=3
+MOTION layer=36 retry=4 sweep=9 bad=3
+MOTION layer=36 retry=4 sweep=10 bad=3
+MOTION layer=36 retry=4 sweep=11 bad=3
+MOTION layer=36 retry=4 sweep=12 bad=1
+CAD4A_RETRY layer=36 retry=4 bad_vol=1 bad_pos=0 bad_ratio=1 bad_nowall=1 newly_stopped=3
+ELASTIC layer=36 retry=5 steps=30 initial=266358.64107928472 residual2=120.29510084661356 start2=324521.6808213403
+MOTION layer=36 retry=5 sweep=0 bad=145
+MOTION layer=36 retry=5 sweep=1 bad=134
+MOTION layer=36 retry=5 sweep=2 bad=10
+MOTION layer=36 retry=5 sweep=3 bad=7
+MOTION layer=36 retry=5 sweep=4 bad=2
+MOTION layer=36 retry=5 sweep=5 bad=1
+MOTION layer=36 retry=5 sweep=6 bad=0
+LAYER_PEAK step=36 sum_kib=9942044
+CAD4A_LAYER_START layer=37 active_in=38452 stop_thick=37319 stop_col=0 active_post_col=1133 max_step=0.60031890968975998
+ELASTIC layer=37 retry=0 steps=30 initial=14299.66156470872 residual2=2.6320845365141969 start2=22341.847317490261
+MOTION layer=37 retry=0 sweep=0 bad=53
+MOTION layer=37 retry=0 sweep=1 bad=9
+MOTION layer=37 retry=0 sweep=2 bad=6
+MOTION layer=37 retry=0 sweep=3 bad=3
+MOTION layer=37 retry=0 sweep=4 bad=2
+MOTION layer=37 retry=0 sweep=5 bad=1
+MOTION layer=37 retry=0 sweep=6 bad=0
+LAYER_PEAK step=37 sum_kib=9942044
+NATIVE3D_BL_COLUMN_DIST nv=84545 layers_min/p10/p50/p90/max=1/30/35/36/37 T_ratio_min/p10/p50/p90/max=0.036278281000765807/0.95882457392993437/1/1/1 stop_valid=5013 stop_collision=104 stop_thickness=79428
+LAYER_COST stage=growth rank=4 peak_kib=1766264 sum_kib=10630676 elapsed=1330.46
+LAYER_COST stage=growth rank=1 peak_kib=1772088 sum_kib=10630676 elapsed=1330.46
+LAYER_COST stage=growth rank=2 peak_kib=1826184 sum_kib=10630676 elapsed=1330.46
+LAYER_COST stage=growth rank=3 peak_kib=1784704 sum_kib=10630676 elapsed=1330.46
+LAYER_COST stage=growth rank=5 peak_kib=1672844 sum_kib=10630676 elapsed=1330.46
+LAYER_COST stage=growth rank=0 peak_kib=1808592 sum_kib=10630676 elapsed=1330.4619068720001
+LAYER_COST stage=transition rank=5 peak_kib=1672844 sum_kib=10633316 elapsed=1340.1
+LAYER_COST stage=transition rank=4 peak_kib=1766264 sum_kib=10633316 elapsed=1340.1
+LAYER_COST stage=transition rank=1 peak_kib=1772088 sum_kib=10633316 elapsed=1340.1
+LAYER_COST stage=transition rank=2 peak_kib=1826184 sum_kib=10633316 elapsed=1340.1
+LAYER_COST stage=transition rank=3 peak_kib=1784704 sum_kib=10633316 elapsed=1340.1
+LAYER_COST stage=transition rank=0 peak_kib=1811232 sum_kib=10633316 elapsed=1340.100168106
+ROW_CELLS rank=5 count=2259511
+ROW_CELLS rank=1 count=2651217
+ROW_CELLS rank=3 count=2700489
+ROW_CELLS rank=4 count=2853226
+ROW_CELLS rank=2 count=3167508
+ROW_CELLS rank=0 count=3436402
+LAYER_COST stage=rows rank=0 peak_kib=1811232 sum_kib=10633316 elapsed=1342.066167727
+LAYER_COST stage=rows rank=1 peak_kib=1772088 sum_kib=10633316 elapsed=1342.07
+LAYER_COST stage=rows rank=2 peak_kib=1826184 sum_kib=10633316 elapsed=1342.07
+LAYER_COST stage=rows rank=3 peak_kib=1784704 sum_kib=10633316 elapsed=1342.07
+LAYER_COST stage=rows rank=5 peak_kib=1672844 sum_kib=10633316 elapsed=1342.07
+LAYER_COST stage=rows rank=4 peak_kib=1766264 sum_kib=10633316 elapsed=1342.07
+LAYER_STORE rank=2 points=538360 indexed=3065179 explicit=102329 outer=467796 last=22218216 owned_bytes=45843392
+LAYER_STORE rank=3 points=458481 indexed=2617751 explicit=82738 outer=467577 last=22218057 owned_bytes=37066624
+LAYER_H9 pass=1 n=168649 failed=0 min=0.9146341462475458 max=1.0799963168752535 layers=37 emitted=17068353
+LAYER_STORE rank=0 points=602385 indexed=3323737 explicit=112665 outer=428255 last=22218266 owned_bytes=50473920
+LAYER_STORE rank=5 points=383223 indexed=2192830 explicit=66681 outer=391064 last=22217995 owned_bytes=29873088
+LAYER_STORE rank=1 points=458042 indexed=2571260 explicit=79957 outer=460008 last=22218039 owned_bytes=35820736
+LAYER_STORE rank=4 points=489391 indexed=2762462 explicit=90764 outer=437541 last=22218215 owned_bytes=40662272
+LAYER_COST stage=saved rank=3 peak_kib=1784704 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=5 peak_kib=1672844 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=1 peak_kib=1772088 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=2 peak_kib=1826184 sum_kib=10812068 elapsed=1343.05
+LAYER_COST stage=saved rank=0 peak_kib=1989984 sum_kib=10812068 elapsed=1343.0450299690001
+LAYER_COST stage=saved rank=4 peak_kib=1766264 sum_kib=10812068 elapsed=1343.05
+before cells=2652241 shape=82115 long=653105 any=659369
+H8 rank=1 cells=487966 limit=1841032 splits=58404 collapses=53600 swaps=130 moves=1439 time=70.1637
+H8 rank=3 cells=506429 limit=1871308 splits=70928 collapses=64177 swaps=184 moves=1910 time=84.3514
+H8 rank=0 cells=497827 limit=1714020 splits=73151 collapses=61207 swaps=1030 moves=9548 time=98.620429591999937
+H8 rank=2 cells=551434 limit=1872184 splits=91034 collapses=76347 swaps=582 moves=5646 time=103.473
+H8 rank=5 cells=559058 limit=1565256 splits=155266 collapses=126667 swaps=11037 moves=117375 time=372.449
+H8 rank=4 cells=654908 limit=1751164 splits=150943 collapses=112748 swaps=11502 moves=115893 time=507.144
+after cells=3257622 shape=357714 long=233055 any=446139
+LAYER_COST stage=H8 rank=5 peak_kib=1672844 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=1 peak_kib=1772088 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=2 peak_kib=1826184 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=3 peak_kib=1784704 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=4 peak_kib=1766264 sum_kib=10812068 elapsed=1851.27
+LAYER_COST stage=H8 rank=0 peak_kib=1989984 sum_kib=10812068 elapsed=1851.2742015829999

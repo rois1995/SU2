@@ -1,0 +1,66 @@
+Tue Dec 29 20:25:07 CET 2026
+node-a-ag1
+ 20:25:07 up 35 days,  8:41,  0 users,  load average: 72.25, 82.94, 84.65
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       597Gi       9.6Gi        15Gi       598Gi
+Swap:            0B          0B          0B
+ 20:26:46 up 35 days,  8:43,  0 users,  load average: 65.66, 77.70, 82.60
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       598Gi       9.6Gi        15Gi       599Gi
+Swap:            0B          0B          0B
+BEGIN serial.log
+RSS KiB 196312
+Passed all 20 test cases with 9659 assertions.
+ 20:26:50 up 35 days,  8:43,  0 users,  load average: 65.37, 77.44, 82.49
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       598Gi       9.6Gi        15Gi       599Gi
+Swap:            0B          0B          0B
+BEGIN mpi2.log
+RSS KiB 406260
+Passed all 16 test cases with 4905 assertions.
+Passed all 16 test cases with 4901 assertions.
+ 20:27:03 up 35 days,  8:43,  0 users,  load average: 64.84, 76.73, 82.18
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       141Gi       598Gi       9.6Gi        15Gi       599Gi
+Swap:            0B          0B          0B
+BEGIN mpi4.log
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=3/3/3/3/3 T_ratio_min/p10/p50/p90/max=0.214118/0.214118/0.214118/0.214118/0.214118 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=3/3/3/3/3 T_ratio_min/p10/p50/p90/max=0.214118/0.214118/0.214118/0.214118/0.214118 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=16 layers_min/p10/p50/p90/max=5/5/5/5/5 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=16
+BL15B_SOLVE target=200 c_min=0.0624993 floor_exceeded=0 alpha=0.50509 c_surf_post=27.995 c_bl_post=148.131 c_outer_10=37.1693 c_outer_14=52.0371 pred_tot=200.168 iters=14 t_bisect=0.000196351
+BL15B_SOLVE target=200 c_min=0.0624993 floor_exceeded=0 alpha=0.50509 c_surf_post=27.995 c_bl_post=148.131 c_outer_10=37.1693 c_outer_14=52.0371 pred_tot=200.168 iters=14 t_bisect=0.000196732
+BL15B_SOLVE target=200 c_min=0.0452031 floor_exceeded=0 alpha=0.617344 c_surf_post=34.2167 c_bl_post=129.8 c_outer_10=50.2252 c_outer_14=70.3153 pred_tot=200.115 iters=13 t_bisect=0.000182021
+NATIVE3D_BL_COLUMN_DIST nv=36 layers_min/p10/p50/p90/max=4/5/5/5/5 T_ratio_min/p10/p50/p90/max=0.884383/1/1/1/1 stop_valid=1 stop_collision=0 stop_thickness=35
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/new/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1571: failed: after_max_ang < initial_max_ang - 15.0 for: 163.6114733307 < 148.6114733307
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/new/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1571: failed: after_max_ang < initial_max_ang - 15.0 for: 163.6114733307 < 148.6114733307
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/new/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1571: failed: after_max_ang < initial_max_ang - 15.0 for: 163.6114733307 < 148.6114733307
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/new/UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp:1571: failed: after_max_ang < initial_max_ang - 15.0 for: 163.6114733307 < 148.6114733307
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=2/2/2/2/2 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=146
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=0.454545/0.454545/0.454545/0.454545/1 stop_valid=144 stop_collision=0 stop_thickness=2
+Tue Dec 29 20:27:15 CET 2026
+ 20:27:15 up 35 days,  8:43,  0 users,  load average: 64.71, 76.31, 81.98
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        71Gi       669Gi       9.6Gi        15Gi       669Gi
+Swap:            0B          0B          0B
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:[m[K In function ‘[01m[Kint score(int, int, int, int, const double (*)[15], const int (*)[3], const int*, const int (*)[4], const double (*)[4][3], const double (*)[4][6], const double (*)[3], double (*)[6])[m[K’:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:541:43:[m[K [01;31m[Kerror: [m[K‘[01m[KFactoredShape[m[K’ was not declared in this scope
+  541 |     const auto a=NodalShape(tet,field), b=[01;31m[KFactoredShape[m[K(tet,field);
+      |                                           [01;31m[K^~~~~~~~~~~~~[m[K
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp:541:11:[m[K [01;31m[Kerror: [m[Kinconsistent deduction for ‘[01m[Kauto[m[K’: ‘[01m[Kconst SU2Native3D::MetricMeasures[m[K’ and then ‘[01m[K<type error>[m[K’
+  541 |     const [01;31m[Kauto[m[K a=NodalShape(tet,field), b=FactoredShape(tet,field);
+      |           [01;31m[K^~~~[m[K
+Traceback (most recent call last):
+  File "check.py", line 74, in <module>
+    build_reader()
+  File "check.py", line 67, in build_reader
+    env["build"]()
+  File "../goal_recount1/driver.py", line 35, in build
+    def setup():
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['c++', '-ICommon/src/libSU2AccurateSum.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-fno-fast-math', '-fno-unsafe-math-optimizations', '-ffp-contract=off', '-fPIC', '-shared', '-I/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build2/src/Common/include/adaptation', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.cpp', '-o', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_condition1/reader.so', '-Wl,--as-needed', '-Wl,--no-undefined', '-Wl,-O1', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-Wl,-rpath,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib', '-Wl,-rpath-link,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib', '-Wl,--start-group', 'SU2_CFD/src/libSU2core.a', 'externals/metis/libmetis.a', 'externals/parmetis/libparmetis.a', 'Common/src/libSU2Common.a', 'Common/src/libSU2AccurateSum.a', 'SU2_CFD/src/libSU2BLMetric.a', '-pthread', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath,/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib64', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKDESTEP.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKDEIGES.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKXSBase.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKShHealing.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKTopAlgo.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKGeomAlgo.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKBRep.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKGeomBase.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKG3d.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKG2d.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKMath.so', '/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib/libTKernel.so', '-ldl', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,-rpath', '-Wl,/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-Wl,--enable-new-dtags', '-L/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/lib', '-lmpi', '-Wl,--end-group']' returned non-zero exit status 1.
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 300 python3 -Bu check.py reader"
+	User time (seconds): 0.55
+	System time (seconds): 0.27

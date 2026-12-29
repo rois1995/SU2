@@ -156,6 +156,10 @@ MetricMeasures NodalShape(const SU2Native3D::Tetrahedron& tet, const std::array<
   const auto m = MeanTensor(tensors);
   const double det =
       m.xx * (m.yy * m.zz - m.yz * m.yz) - m.xy * (m.xy * m.zz - m.xz * m.yz) + m.xz * (m.xy * m.yz - m.xz * m.yy);
+  // Each determinant term of an SPD tensor is bounded by the diagonal product.
+  // Switch to the scaled factorization when cancellation costs half the significand.
+  if (!(det > std::sqrt(std::numeric_limits<double>::epsilon()) * (m.xx * m.yy * m.zz)))
+    return SU2Native3D::Measure(tet, m);
   const double volume = FloatOrientation(tet[0], tet[1], tet[2], tet[3]) * std::sqrt(det);
   const auto root = std::cbrt(std::abs(volume) / 2);
   double sum = 0, longest = 0;

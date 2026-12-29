@@ -379,6 +379,35 @@ void GradateSurfaceMetricsMetricLength(const WallSurfaceMesh& wall, const BLWall
   }
 }
 
+// Fit the tangential derivative of the normal, constrained to be symmetric.
+struct NormalDerivative {
+  double a = 0, b = 0, c = 0, xx = 0, xy = 0, yy = 0;
+
+  void Add(double x, double y, double nx, double ny) {
+    const double length2 = x * x + y * y;
+    if (length2 <= 1e-24) return;
+    a += x * x / length2;
+    b += x * y / length2;
+    c += y * y / length2;
+    xx += x * nx / length2;
+    xy += (y * nx + x * ny) / length2;
+    yy += y * ny / length2;
+  }
+
+  std::array<double, 2> PrincipalCurvatures() const {
+    const double weight = a + c;
+    if (!(weight > 0)) return {};
+    // Solve S A + A S = B + B^T, where A is the Gram matrix of unit tangent directions.
+    // The minimum-norm fit sets the unobserved normal curvature to zero at rank one.
+    const double det = a * c - b * b;
+    const double trace = det > std::numeric_limits<double>::epsilon() * weight * weight
+                             ? (c * xx + a * yy - b * xy) / det
+                             : (xx + yy) / weight;
+    const double half = 0.5 * trace;
+    const double radius = std::hypot(xx - yy + (c - a) * half, xy - b * trace) / weight;
+    return {half + radius, half - radius};
+  }
+};
 }  // namespace
 
 void WallSurfaceMesh::BuildIndex() {
@@ -780,41 +809,16 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
   }
   for (uint32_t v = 0; v < nv; ++v) {
     if (frame.crease_kind[v] != 0 || cad_curv_applied[v]) continue;
-    // Fit 2x2 symmetric shape operator S = [s00 s01; s01 s11] via least squares:
-    // For neighbor w: dx = (x_w - x_v) projected to (e1, e2), dn = (n_w - n_v) projected to (e1, e2).
-    // On a sphere of radius R with outward normal into fluid (convex, k > 0): n_w - n_v ≈ +(1/R) dx => S > 0.
-    // On a concave cavity with outward normal into fluid (k < 0): n_w - n_v ≈ -(1/R) dx => S < 0.
-    double a00 = 0.0, a01 = 0.0, a11 = 0.0, b00 = 0.0, b01 = 0.0, b11 = 0.0;
+    NormalDerivative fit;
     for (uint32_t w : v_nbrs[v]) {
-      const Vec3 dx = Sub(wall.coords[w], wall.coords[v]);
-      const Vec3 dn = Sub(frame.normal[w], frame.normal[v]);
-      const double u1 = Dot(dx, frame.tangent1[v]), u2 = Dot(dx, frame.tangent2[v]);
-      const double len2 = u1 * u1 + u2 * u2;
-      if (len2 <= 1e-24) continue;
-      const double kn = Dot(dn, dx) / len2;  // Normal curvature along edge direction.
-      const double c = u1 / std::sqrt(len2), s = u2 / std::sqrt(len2);
-      // Accumulate normal curvature moments (robust even on low-valence stars).
-      a00 += c * c * c * c;
-      a01 += c * c * s * s;
-      a11 += s * s * s * s;
-      b00 += kn * c * c;
-      b11 += kn * s * s;
-      b01 += kn * c * s;
+      const auto dx = Sub(wall.coords[w], wall.coords[v]);
+      const auto dn = Sub(frame.normal[w], frame.normal[v]);
+      fit.Add(Dot(dx, frame.tangent1[v]), Dot(dx, frame.tangent2[v]), Dot(dn, frame.tangent1[v]),
+              Dot(dn, frame.tangent2[v]));
     }
-    const double det = a00 * a11 - a01 * a01;
-    double s00 = 0.0, s11 = 0.0, s01 = 0.0;
-    if (det > 1e-18) {
-      s00 = (a11 * b00 - a01 * b11) / det;
-      s11 = (a00 * b11 - a01 * b00) / det;
-      s01 = (a01 > 1e-18) ? (0.5 * b01 / a01) : 0.0;
-    } else if (a00 + a11 > 1e-18) {
-      s00 = s11 = (b00 + b11) / (a00 + a11);
-    }
-    const double tr = 0.5 * (s00 + s11);
-    const double df = 0.5 * (s00 - s11);
-    const double rad = std::hypot(df, s01);
-    frame.k1[v] = tr + rad;
-    frame.k2[v] = tr - rad;
+    const auto curvatures = fit.PrincipalCurvatures();
+    frame.k1[v] = curvatures[0];
+    frame.k2[v] = curvatures[1];
     // Decision 4(a) & 5: Concave smooth wall limit T_loc <= c_curv / |k_min|.
     const double k_min = std::min(frame.k1[v], frame.k2[v]);
     if (k_min < -1e-12) {

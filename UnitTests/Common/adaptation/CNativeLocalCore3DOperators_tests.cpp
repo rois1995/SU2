@@ -248,6 +248,26 @@ constexpr uint32_t Stamp = 7;
 constexpr size_t CellLimit = 64;
 }  // namespace
 
+TEST_CASE("Native local shape resolves an oblique boundary layer tensor", "[.][NativeLocalCore3D][ObliqueMetric]") {
+  // For I + k (1,1,1) (1,1,1)^T the determinant is 1 + 3k, even when the cofactors cancel in double.
+  const double k = 1073741824.;
+  const double a = 1. / std::sqrt(3. * (1. + 3. * k));
+  const Tensor sensor{1 + k, k, k, 1 + k, k, 1 + k};
+  const Tetrahedron tet{{{}, {1., -1., 0.}, {1., 1., -2.}, {a, a, a}}};
+  auto owned = BoundMesh({tet.begin(), tet.end()}, {{0, 1, 2, 3}});
+  auto& row = owned.begin()->second;
+  row.sensor.fill(sensor);
+  const auto reference = Measure(tet, sensor);
+  REQUIRE(reference.mean_ratio >= MinimumMeanRatio);
+  REQUIRE(reference.minimum_scaled_jacobian >= MinimumScaledJacobian);
+  CHECK(NodalMargin(row) == Approx(std::min(reference.mean_ratio / MinimumMeanRatio,
+                                          reference.minimum_scaled_jacobian / MinimumScaledJacobian)));
+  Mesh mesh(owned);
+  const auto actual = mesh.Shape(mesh.Cells().front().vertices);
+  CHECK(actual.mean_ratio == Approx(reference.mean_ratio));
+  CHECK(actual.minimum_scaled_jacobian == Approx(reference.minimum_scaled_jacobian));
+}
+
 TEST_CASE("Native local operators preserve oriented cavity boundaries and bindings", "[.][NativeLocalCore3D]") {
   PassStats stats;
 

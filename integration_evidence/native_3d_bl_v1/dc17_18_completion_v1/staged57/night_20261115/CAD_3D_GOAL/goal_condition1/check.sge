@@ -1,0 +1,77 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_shape
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=00:45:00
+#$ -l h_vmem=10G
+#$ -j y
+set -eo pipefail
+ulimit -c 0
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+set -u -o noclobber
+date; hostname; uptime; free -h
+test "$NSLOTS" -eq 4
+export STUDY="$(realpath ../goal_build2)"
+test ! -e cadcheck && test ! -e build.log || exit 3
+nice -n19 sha256sum --quiet -c pin.sha256
+(cd new;sha256sum --quiet -c ../changes.sha256)
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256
+ cd src;sha256sum --quiet -c ../candidate.sha256)
+old=../goal_qualified1
+base=../goal_traceends2
+(cd "$old";nice -n19 sha256sum --quiet -c archive.sha256 -c results.sha256 -c region.sha256)
+for f in "$old"/{run.log,*.bin,columns.csv,triangles.csv,rows-?.csv,verify.py,check_collar.py,columns.py,volume.py,stars.py,row_metric.py};do
+  ln -s "$f" .
+done
+nice -n19 sha256sum *.inc pin.sha256 "$old"/{archive,results,region}.sha256 run.log columns.csv triangles.csv *.py *.sge >inputs.sha256
+nice -n19 /usr/bin/time -v timeout -k 15 600 python3 -Bu check.py build >build.log 2>&1 || { head -22 build.log; exit 1; }
+sha256sum cadcheck *.o >program.sha256
+status=0
+mkdir tests
+cd tests
+test_group() {
+  local n=$1 filter=$2 log=$3
+  uptime; free -h
+  echo "BEGIN $log"
+  export RANK_LOG="$PWD/$log"
+  /usr/bin/time -v nice -n 19 timeout -k 10 300 mpirun --bind-to none --mca btl self,vader,tcp -np "$n" -x RANK_LOG bash -c 'exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@"' check "$filter" --reporter compact --use-colour no > "$log" 2>&1 || { head -14 "$log"; return 1; }
+  awk -v n="$n" '{s+=$1} END{print "RSS KiB",s; if (NR!=n || s<=0 || s>19073*1024)exit 1}' "$log".*.kib || return 1
+  grep -Ei 'passed|all tests|failed' "$log" |tail -6
+}
+test_group 1 '[NativeLocalCore3D],[NativeLocalBL3D],[BLMemory],[LayerAbort]' serial.log || status=2
+for ranks in 2 4;do
+  test_group "$ranks" '[NativeLocalBL3D],[BLMemory],[LayerAbort]' mpi"$ranks".log || status=2
+done
+cd ..
+sha256sum --quiet -c inputs.sha256 -c program.sha256
+(cd new;sha256sum --quiet -c ../changes.sha256)
+date; uptime; free -h
+nice -n19 /usr/bin/time -v timeout -k 15 300 python3 -Bu check.py reader >reader.log 2>&1 || { head -21 reader.log;exit 3; }
+nice -n19 sha256sum reader.cpp reader.so >reader.sha256
+(cd ../goal_push3; nice -n19 sha256sum --quiet -c results.sha256 -c checks.sha256)
+mkdir goal_layers2 m6
+ln -s ../../goal_layers2/source.csv goal_layers2/source.csv
+(cd m6
+ for f in ../../goal_push3/{run.log,*.bin,columns.csv,triangles.csv,rows-?.csv,final-faces.csv,source.csv,verify.py,check_collar.py,columns.py,volume.py,stars.py,row_metric.py};do
+   ln -s "$f" .
+ done
+ ln -s ../reader.so .
+)
+nice -n19 /usr/bin/time -v timeout -k 15 240 python3 -Bu check.py ../../goal_balance1/base M >m6.log 2>&1 || { tail -32 m6.log; exit 4; }
+grep -q '^PAIRED_CHECK trials=432 positive=1 boundary=1 volume=1' m6.log
+cmp m6/layers-step.csv ../goal_push3/layers-step.csv
+cmp m6/quality-step.csv ../goal_push3/quality-step.csv
+nice -n19 /usr/bin/time -v timeout -k 15 700 python3 -Bu check.py "$base" IN >verify.log 2>&1 || { tail -32 verify.log;status=5; }
+sha256sum --quiet -c reader.sha256
+nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256
+sha256sum build.log reader.log reader.sha256 m6.log verify.log program.sha256 inputs.sha256 tests/*.log tests/*.kib >results.sha256
+date
+exit "$status"
