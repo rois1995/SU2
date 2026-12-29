@@ -1,0 +1,55 @@
+../goal_pair2 wall faces 201396 tetrahedra 2701363
+base vertices edges, wall vertices edges 493430 3299938 100916 302311
+uniform rows, vertices, edges, 2 matrices + 2 ILU MiB, flow Krylov capacity MiB, combined MiB
+0 493430 3299938 2814.12 790.56 3604.68
+10 1502590 10355318 8812.62 2407.41 11220.03
+20 2511750 17410698 14811.12 4024.26 18835.38
+25 3016330 20938388 17810.38 4832.68 22643.06
+30 3520910 24466078 20809.63 5641.11 26450.73
+35 4025490 27993768 23808.88 6449.53 30258.41
+40 4530070 31521458 26808.13 7257.96 34066.09
+Last uniform count under 19073 MiB for matrices alone 27
+h0 min median max [0.0005     0.00119552 0.00394496] max adjacent ratio 1.1400000000000001 over 1.14 0 with CAD derivatives 96931
+constant rows min median mean max 1 41.0 37.99083396091799 41 extra vertices 3833883 uncapped tets 22972096 T median 4.0
+4327313 30123203 25618.24 6933.1 32551.34
+local rows min median mean max 1 35.0 33.072505846446546 39 extra vertices 3337545 uncapped tets 20003943 T median 4.0
+3830975 26656187 22670.4 6137.88 28808.28
+../goal_direct1 wall faces 215136 tetrahedra 2732219
+base vertices edges, wall vertices edges 502240 3346352 107787 322922
+uniform rows, vertices, edges, 2 matrices + 2 ILU MiB, flow Krylov capacity MiB, combined MiB
+0 502240 3346352 2854.44 804.68 3659.11
+10 1580110 10882662 9261.8 2531.61 11793.41
+20 2657980 18418972 15669.16 4258.54 19927.7
+25 3196915 22187127 18872.84 5122.01 23994.85
+30 3735850 25955282 22076.52 5985.48 28062.0
+35 4274785 29723437 25280.2 6848.94 32129.14
+40 4813720 33491592 28483.88 7712.41 36196.29
+Last uniform count under 19073 MiB for matrices alone 25
+h0 min median max [0.0005     0.00120142 0.00394496] max adjacent ratio 1.1400000000000001 over 1.14 0 with CAD derivatives 103799
+constant rows min median mean max 1 41.0 37.88387282325327 41 extra vertices 4083389 uncapped tets 24468926 T median 4.0
+4585629 31916075 27143.28 7346.97 34490.25
+local rows min median mean max 1 35.0 32.929991557423435 39 extra vertices 3549425 uncapped tets 21275300 T median 4.0
+4051665 28185946 23971.75 6491.47 30463.22
+	Command being timed: "python3 -Bu storage.py ../goal_pair2 ../goal_direct1"
+	User time (seconds): 8.01
+	System time (seconds): 0.49
+	Percent of CPU this job got: 92%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:09.15
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 709764
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 4842
+	Minor (reclaiming a frame) page faults: 114505
+	Voluntary context switches: 7125
+	Involuntary context switches: 4861
+	Swaps: 0
+	File system inputs: 1276704
+	File system outputs: 4
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
