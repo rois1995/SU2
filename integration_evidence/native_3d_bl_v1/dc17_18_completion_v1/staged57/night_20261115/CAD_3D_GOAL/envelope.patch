@@ -1,0 +1,314 @@
+--- a/build_collar.py
++++ b/build_collar.py
+@@ -11,9 +11,33 @@
+ study = '#include "collar.hpp"\n'
+ 
+ 
++flips = read("native_local/CNativeLocalCore3DSurfaceFlips.inc",
++             "2b46557cef00a8adf0d6792b62bf51d325e79559cd7c416cd96ad1cee50abec9")
++flips = insert(flips, "  if (quality_mode_) {\n    if (!SurfaceQuadQualityImproves", """
++  const auto& c = mesh_.points_[shell.c];
++  const auto& d = mesh_.points_[shell.d];
++  const auto& a = mesh_.points_[edge[0]];
++  const auto& b = mesh_.points_[edge[1]];
++  if (study::Demand(c, d, Mesh::TrialLength(c, d)) >
++      std::max(LongEdge, study::Demand(a, b, Mesh::TrialLength(a, b))))
++    return SurfaceFlipRefusal::Progress;
++""")
++surface = change(surface, '#include "CNativeLocalCore3DSurfaceFlips.inc"', flips)
++
++
+ def coupled(unit, sha):
+     text = coordinated(unit,sha)
+     if unit == run:
++        # Forecast on the same symmetries and OCCT differential data as the actual front.
++        first = text.index("    // 2. Scan distributed BL-free working mesh")
++        last = text.index("    // Opt-in reusable pre-BL surface dump", first)
++        begin = text.index("    // CAD-3D / CAD-4A: populate exact OCCT",last)
++        stop = text.index("    const double h_tol = control.wall_heights.tolerance;",begin)
++        forecast = "    auto forecast_wall = [&]() {\n" + text[first:last] + text[begin:stop] + "      return wall;\n    };"
++        text = insert(text, "    auto run_pre_bl_surface_adapt = [&]() {", forecast)
++        old = "bl::study::Plan(workers, working, *preparation.pending->state.original, marker_to_spec, specs, samples);"
++        assert text.count(old)==2
++        text = text.replace(old, "bl::study::Plan(workers, working, forecast_wall(), specs, samples);")
+         # The candidate pass already enforces the physical bound for a CAD stage.
+         text = change(text, "surface->HasCAD() && study_core ? 0. : SU2_TYPE::", "SU2_TYPE::")
+         line = "          surface->Exchange(workers, budget, caller_bytes);"
+@@ -30,11 +54,15 @@
+   const study::Growth forecast(wall, frame, specs, options.max_layers);
+   const auto order = study::FirstOrder(wall, frame, v_tris);
+ """)
+-    body = change(body, "      if (rem <= 1e-15 || rem < 0.25 * next_step[v]) {", """
+-      const bool limit = layer > forecast.end[v] ||
+-          std::any_of(v_neighbors[v].begin(), v_neighbors[v].end(),
+-                      [&](auto w) { return res.vertex_layers[w] + 1 < layer; });
+-      if (limit || rem <= 1e-15 || rem < 0.25 * next_step[v]) {""")
++    # Reuse the same MPI sum on the projected corrections as on the harmonic increments.
++    start = body.index("  auto run_jacobi_smoothing =")
++    a = body.index("      if (world.size > 1 && n_global_border > 0) {",start)
++    b = body.index("      for (size_t i = 0; i < n_local; ++i) {",a)
++    body = (body[:start] + "  auto sync_motion = [&]() {\n" + body[a:b] + "  };\n"
++            + body[start:a] + "      sync_motion();\n" + body[b:])
++    a = body.index("      // Local interior damping:")
++    b = body.index("      std::vector<uint8_t> stop_wall_local",a)
++    body = body[:a] + Path("volume_projection.inc").read_text() + body[b:]
+     split = "BuildLayerTriangleTets(bot, top, act, layer_tets, cnt)"
+     assert body.count(split)==2
+     body = body.replace(split,"study::Advance(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)")
+@@ -42,32 +70,8 @@
+   for (size_t v = 0; v < nv; ++v) {
+     if (res.vertex_layers[v] > forecast.end[v])
+       throw std::runtime_error("BL exceeded available thickness");
+-    for (auto w : v_neighbors[v])
+-      if (res.vertex_layers[v] > res.vertex_layers[w] + 1)
+-        throw std::runtime_error("BL column crossed more than one transition interval");
+   }
+ """)
+-    body = change(body, "static thread_local std::unordered_map<Id, Vector> shift;", "")
+-    body = change(body, "static Vector Offset(const BLWallFrame& frame, size_t i)",
+-                  "static Vector Offset(const BLWallFrame& frame, const Growth& plan, size_t i)")
+-    body = change(body, "const double h = frame.h0_loc.at(i), miter",
+-                  "const double h = std::min(plan.height[i], frame.h0_loc.at(i)), miter")
+-    body = change(body, "(frame.t_loc.at(i) - h)", "(plan.height[i] - h)")
+-    body = change(body, "  shift.clear();", """  shift.clear();
+-  created.clear();
+-  const Growth plan(wall, frame, specs, 48);""")
+-    body = change(body, "void Release() {", "void Release() { decltype(created)().swap(created);")
+-    body = change(body, """  if (left != shift.end() && right != shift.end())
+-    shift[point] = Scale(Add(left->second, right->second), 0.5);""", """  if (left != shift.end() && right != shift.end()) {
+-    const auto value = Scale(Add(left->second, right->second), 0.5);
+-    shift[point] = value;
+-    created.push_back({point, value});
+-  }""")
+-    body = change(body, "Normals(const WallSurfaceMesh& wall, const BLWallFrame& frame) {", """
+-Normals(const WallSurfaceMesh& wall, const BLWallFrame& frame, const std::vector<BLWallSpec>& specs) {
+-  const Growth plan(wall, frame, specs, 48);""")
+-    assert body.count("Offset(frame, i)")==2
+-    body = body.replace("Offset(frame, i)", "Offset(frame, plan, i)")
+     return before + Path("collar.inc").read_text() + "\n" + body
+ 
+ 
+--- a/collar.inc
++++ b/collar.inc
+@@ -2,12 +2,18 @@
+ namespace study {
+ thread_local double height_tolerance;
+ 
++struct End {
++  Vector offset, normal;
++  double h;
++
++  bool operator!=(const End& b) const { return offset!=b.offset || normal!=b.normal || h!=b.h; }
++};
+ struct Translation {
+   Id id;
+-  Vector offset;
++  End data;
+ };
+ static thread_local std::vector<Translation> created;
+-static thread_local std::unordered_map<Id, Vector> shift;
++static thread_local std::unordered_map<Id, End> shift;
+ 
+ void Share(World& world, MemoryBudget& budget, size_t held) {
+   using namespace transfer_memory;
+@@ -17,8 +23,8 @@
+   const auto table = Mul(shift.size() + count, sizeof(Translation) + 4 * sizeof(void*));
+   budget.Require(world, transfer_memory::Add(held, copies, table, Bytes(created)), "CAD front forecast exceeds storage admission.");
+   for (const auto& row : CPassiveComm::Allgatherv(created, nullptr, world.comm)) {
+-    const auto found = shift.emplace(row.id, row.offset);
+-    if (!found.second && found.first->second != row.offset)
++    const auto found = shift.emplace(row.id, row.data);
++    if (!found.second && found.first->second != row.data)
+       throw std::runtime_error("Conflicting forecasts on a shared CAD edge");
+   }
+   created.clear();
+@@ -40,27 +46,7 @@
+         h *= specs[frame.vertex_spec[v]].growth;
+       }
+     }
+-    // A stopped vertex can close one final pyramid or tetrahedron per incident triangle.
+-    bool changed = true;
+-    while (changed) {
+-      changed = false;
+-      for (const auto& t : wall.triangles) {
+-        const unsigned cap = std::min({end[t[0]], end[t[1]], end[t[2]]}) + 1;
+-        for (auto v : t) {
+-          if (end[v] <= cap) continue;
+-          end[v] = cap;
+-          changed = true;
+-        }
+-      }
+-    }
+-    for (size_t v = 0; v < end.size(); ++v) {
+-      double h = frame.h0_loc[v];
+-      height[v] = 0.;
+-      for (unsigned k = 0; k < end[v]; ++k) {
+-        height[v] += std::min(h, frame.t_loc[v] - height[v]);
+-        h *= specs[frame.vertex_spec[v]].growth;
+-      }
+-    }
++
+   }
+ };
+ 
+--- a/collar.hpp
++++ b/collar.hpp
+@@ -5,6 +5,8 @@
+ namespace SU2NativeLocal3D {
+ namespace study {
+ extern thread_local double height_tolerance;
++void Plan(World&, const Owned&, const WallSurfaceMesh&, const std::vector<BLWallSpec>&,
++          const std::vector<WallH0Sample>*);
+ void Share(World&, MemoryBudget&, size_t);
+ std::vector<Vector> Normals(const WallSurfaceMesh&, const BLWallFrame&, const std::vector<BLWallSpec>&);
+ }  // namespace study
+--- a/coordinate.inc
++++ b/coordinate.inc
+@@ -1,46 +1,64 @@
+ // Private single-event replay. Keep the layout of the installed Mesh and CoreOptions unchanged.
+ namespace SU2NativeLocal3D {
+ namespace study {
+-static thread_local std::unordered_map<Id, Vector> shift;
+ 
+-static Vector Offset(const BLWallFrame& frame, size_t i) {
+-  const double h = frame.h0_loc.at(i), miter = frame.miter_scale.at(i);
+-  const double distance = h * miter + (frame.t_loc.at(i) - h) * std::min(miter, 2.85);
++
++static Vector Offset(const BLWallFrame& frame, const Growth& plan, size_t i) {
++  const double h = std::min(plan.height.at(i), frame.h0_loc.at(i)), miter = frame.miter_scale.at(i);
++  const double distance = h * miter + (plan.height.at(i) - h) * std::min(miter, 2.85);
+   return Scale(frame.growth_dir.at(i), distance);
+ }
+ 
+-void Plan(World& world, const Owned& working, const SU2Native3D::PlanarReference& ref,
+-          const std::unordered_map<int, uint32_t>& markers, const std::vector<BLWallSpec>& specs,
+-          const std::vector<WallH0Sample>* samples) {
+-  const auto wall = ExtractWallSurfaceFromOwned(world, working, ref, markers);
++void Plan(World& world, const Owned& working, const WallSurfaceMesh& wall,
++          const std::vector<BLWallSpec>& specs, const std::vector<WallH0Sample>* samples) {
+   const auto alt = samples ? WallVertexAltitudes(world, working, wall) : std::vector<double>{};
+   const auto frame = BuildBLWallFrame(wall, specs, samples, samples ? &alt : nullptr);
++  const Growth plan(wall, frame, specs, 48);
++  const auto normal = Normals(wall, frame, specs);
+   shift.clear();
+-  for (size_t i = 0; i < wall.vertex_ids.size(); ++i)
+-    shift.emplace(wall.vertex_ids[i], Offset(frame, i));
++  created.clear();
++  for (size_t i = 0; i < wall.vertex_ids.size(); ++i) {
++    if (!plan.end[i]) throw std::runtime_error("Missing predicted first layer");
++    const auto growth = specs[frame.vertex_spec[i]].growth;
++    const auto size = std::max(5.e-4, 2. * frame.h0_loc.at(i) * std::pow(growth, double(plan.end[i] - 1)));
++    shift.emplace(wall.vertex_ids[i], End{Offset(frame, plan, i), normal[i], size});
++  }
+ }
+ 
+-void Release() { decltype(shift)().swap(shift); }
++void Release() {
++  decltype(shift)().swap(shift);
++  decltype(created)().swap(created);
++}
+ 
+ void Interpolate(Id a, Id b, Id point) {
+   const auto left = shift.find(a), right = shift.find(b);
+-  if (left != shift.end() && right != shift.end())
+-    shift[point] = Scale(Add(left->second, right->second), 0.5);
++  if (left == shift.end() || right == shift.end()) return;
++  const auto& x = left->second;
++  const auto& y = right->second;
++  const auto axis = Add(x.normal, y.normal);
++  if (!(Norm(axis) > 0.)) throw std::runtime_error("Opposite normals at a forecast edge");
++  const End end{Scale(Add(x.offset, y.offset), .5), Normalize(axis), .5 * (x.h + y.h)};
++  shift[point] = end;
++  created.push_back({point, end});
+ }
+ 
+ double Demand(const PointRow& a, const PointRow& b, double length) {
+   const auto left = shift.find(a.node.id), right = shift.find(b.node.id);
+   if (left == shift.end() || right == shift.end()) return length;
+   auto x = a, y = b;
+-  x.node.p = Add(x.node.p, left->second);
+-  y.node.p = Add(y.node.p, right->second);
+-  return std::hypot(1., std::max(length, Mesh::TrialLength(x, y)));
++  x.node.p = Add(x.node.p, left->second.offset);
++  y.node.p = Add(y.node.p, right->second.offset);
++  const double diagonal = std::hypot(1., std::max(length, Mesh::TrialLength(x, y)));
++  Constrain(x.tensor, left->second.normal, left->second.h);
++  Constrain(y.tensor, right->second.normal, right->second.h);
++  return std::max(diagonal, Mesh::TrialLength(x, y));
+ }
+ 
+-std::vector<Vector> Normals(const WallSurfaceMesh& wall, const BLWallFrame& frame) {
++std::vector<Vector> Normals(const WallSurfaceMesh& wall, const BLWallFrame& frame, const std::vector<BLWallSpec>& specs) {
++  const Growth plan(wall, frame, specs, 48);
+   std::vector<Vector> normal(wall.coords.size(), Vector{});
+   auto predicted = wall.coords;
+-  for (size_t i = 0; i < predicted.size(); ++i) predicted[i] = Add(wall.coords[i], Offset(frame, i));
++  for (size_t i = 0; i < predicted.size(); ++i) predicted[i] = Add(wall.coords[i], Offset(frame, plan, i));
+   for (const auto& t : wall.triangles) {
+     const auto a = predicted[t[0]], b = predicted[t[1]], c = predicted[t[2]];
+     const auto area = Cross(Sub(b, a), Sub(c, a));
+--- a/check_collar.py
++++ b/check_collar.py
+@@ -19,19 +19,6 @@
+ exec(source[source.index("def metric("):source.index("def run(")])
+ 
+ 
+-def transition(count,tri):
+-    cap=count.copy()
+-    for _ in range(49):
+-        old=cap.copy()
+-        limit=cap[tri].min(axis=1)+1
+-        for v in tri.T:
+-            np.minimum.at(cap,v,limit)
+-        if np.array_equal(old,cap):
+-            assert (np.ptp(cap[tri],axis=1)<=1).all()
+-            return cap
+-    raise AssertionError("Taper did not converge")
+-
+-
+ def row_check(label,c,tri,base,nodes=None,cells=None):
+     ids,h,g,T,end,s=[c[k] for k in ("wall","h0","growth","target_T","layers","miter")]
+     x=np.column_stack([c[i] for i in "xyz"])
+@@ -43,11 +30,10 @@
+     m=metric(base["metric"][v])
+     inv=np.linalg.inv(m)
+     target,plan,_=trajectory(x,h,g,T,r1,ray,tri,inv)
+-    cap=transition(target,tri)
++    cap=target
+     predicted=plan[np.arange(len(x)),cap]
+     if nodes is None:
+         # Fixed historical directions, no new volume motion. Its stops are upper bounds for this comparison.
+-        end=transition(end,tri)
+         u,v,w=predicted[tri].transpose(1,0,2)
+         n=np.zeros_like(x)
+         for column in tri.T:
+@@ -78,7 +64,8 @@
+         print("  analytic displacement maximum error",error)
+         assert error<=32*np.finfo(float).eps
+         assert np.all(cells["id"][1:]>cells["id"][:-1])
+-    assert np.all((end>0)&(end<=cap)) and (np.ptp(end[tri],axis=1)<=1).all()
++    assert np.all((end>0)&(end<=cap))
++    print(label,"front index range",np.ptp(end[tri],axis=1).max())
+     print(label,"max steps/planned/used",target.sum(),cap.sum(),end.sum(),"tapered before motion",np.sum(cap<target),
+           "shortened during motion",np.sum(end<cap),"terminal mixed faces",np.sum(np.ptp(end[tri],axis=1)>0))
+     thick=np.minimum(T,h*(g**end-1)/(g-1))
+--- a/collar.sge
++++ b/collar.sge
+@@ -1,7 +1,7 @@
+ #!/bin/bash
+ #$ -S /bin/bash
+ #$ -cwd
+-#$ -N m6_collar
++#$ -N m6_envelope
+ #$ -pe mpi 6
+ #$ -q aero-ags.q
+ #$ -l h_rt=02:10:00
+@@ -18,7 +18,7 @@
+     -e 's/review.log demand.csv/review.log wall-*.csv layers-*.csv quality-*.csv/' \
+     -e 's/..\/orig10a\/receipt.txt \\$/..\/orig10a\/receipt.txt ..\/h8observer2\/outputs.sha256 ..\/goal_heights1\/field\/outputs.sha256 \\/' \
+     -e 's/sha256sum observe_cfd >program.sha256/sha256sum observe_cfd objects.sha256 >program.sha256/' \
+-    -e 's/\.inc cad9\/check_h8.py stage_candidate.sge/.inc cad9\/check_h8.py stage_candidate.sge collar.sge *.hpp run.sh/' \
++    -e 's/\.inc cad9\/check_h8.py stage_candidate.sge/.inc cad9\/check_h8.py stage_candidate.sge collar.sge *.hpp envelope.patch run.sh/' \
+     -e '/^nice -n19 sha256sum --quiet -c inputs.sha256 -c program.sha256/a nice -n19 sha256sum --quiet -c objects.sha256' \
+     -e '/^  cmp input.bin/a\  cmp source.csv ../../goal_coordinate3/first/source.csv' \
+     -e '/^  awk .*RSS KiB/c\  awk \x27/^NATIVE3D rank=/ {n++;for (i=1;i<=NF;i++) {split($i,a,"="); if(a[1]=="process_peak_rss") {s+=a[2]; k+=(a[2]>0)} if(a[1]=="job_peak_rss")p=a[2]}} END{print "RSS bytes",s; if (n!=6 || k!=6 || s!=p || s>19073*1048576)exit 1}\x27 ranks.log' stage_candidate.sge >run.sh
