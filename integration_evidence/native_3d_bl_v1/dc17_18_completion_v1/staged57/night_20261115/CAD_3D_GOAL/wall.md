@@ -53,3 +53,17 @@ SGE 656 s, di cui 602,79 s per il processo di prova compresa l'associazione CAD.
 ## 689566, inserimento scartato
 
 Unica ripetizione della proposta 689560 con la correzione di 1b282ff08a. [Test](goal_active1/serial.log), [SGE](goal_active1/account.log), [hash](goal_active1/archive.sha256). Fallito in 51 s prima del replay. CAD-9 riga 992, accettato 1 contro 0 atteso, 5 asserzioni fallite. Nel caso con diagonale interna da preservare la ricostruzione sostituisce le due facce con quattro e passa da 6 a 7 punti, perdendo la corda 3–4. La visibilità del nuovo punto non protegge tutti gli spigoli interni della cavità. Fine della diagnosi R5 alle 01:24 CET. Nessuna modifica produttiva da ritirare. Non riusare l'inserimento, neppure se migliora il campionamento. Resta il confronto 689554 per il riempimento con diagonale. [Ritirati](goal_active1/retired.log) 78.969.640 byte di programmi verificati di 689563, 689564 e 689566.
+
+## 689570, riconnessione su entrambe le stelle
+
+Prova privata 8548e8347a. [Confronto](goal_bridge1/summary.log), [registro](goal_bridge1/joint-run/run.log), [hash](goal_bridge1/archive.sha256), [SGE](goal_bridge1/account.log). Le 14 prove seriali hanno superato 1.013 asserzioni. Le cinque tabelle fino alla fine della distanza coincidono byte per byte con il controllo di 689554. Verificate le uscite precedenti prima di riutilizzarle. Sulle 232 facce inizialmente oltre soglia ancora presenti e su tutte le facce nuove, a parità di costruzione di partenza, il risultato finale è il seguente.
+
+| Metodo | Esaminate | Oltre soglia | Di cui nuove | Fuselage supporto 7 | Tip supporto 32 | Somma di area per eccesso relativo (in²) |
+|---|---:|---:|---:|---:|---:|---:|
+| Diretto 689554 | 467 | 224 | 0 | 51 | 100 | 1.907,67 |
+| Prima stella 689554 | 725 | 185 | 14 | 34 | 94 | 490,49 |
+| Entrambe 689570 | 725 | 171 | 14 | 28 | 90 | 450,55 |
+
+Su 725 triangoli, 157 erano già presenti e 568 sono nuovi. La seconda stella consente un beneficio misurabile. Il massimo in avanti resta 0,393083 in. La giunzione supera CheckSeam. Il massimo della fusoliera scende da 21,10 a 7,86 volte la soglia e la diagonale 48–218 viene rimossa. L'area in difetto su quel supporto scende da 293,88 a 159,58 in². Il massimo della tip resta 29,08 volte la soglia e tutti i 18 superamenti di dieci volte rimangono. Sulla corda 25525–1629246 il nuovo riempimento fallisce tre volte con NoFill. Il cambio isolato della diagonale non basta. Verificare la striscia di triangoli, i vincoli effettivi sul bordo e la possibilità di cambiare insieme il fronte e la parte fluida. Nessuna prova del verso inverso, della copertura continua, del BL o dell'esecuzione distribuita in questo confronto. Resta aperto.
+
+SGE 647 s, processo singolo 585,49 s compreso il caricamento dell'autorità. Distanza 61,09 s, riparazione 50,16 s. Picco 4.100.644 KiB. [Ritirati](goal_bridge1/retired.log) 36.554.880 byte di programmi verificati, compreso quello di controllo non eseguito.

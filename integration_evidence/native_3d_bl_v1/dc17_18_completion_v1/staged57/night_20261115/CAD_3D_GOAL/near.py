@@ -58,3 +58,45 @@ for _,fid,_,e,_,_,_,*data in sorted(witness.tolist(),key=lambda r:-r[3]):
     print('columns (id, rows, h0 um, displacement mm)',[(int(v),int(c['layers']),float(c['h0'])*1e6,
           norm(np.array([float(c['top_'+d])-float(c[d]) for d in 'xyz']))*1000)
           for v in (*edge,*sorted(parents)) for c in [columns[int(v)]]])
+    # Estimate the available portion of a smooth arc from the two ends and its measured sagitta.
+    q = np.linspace(.001,.999,999)
+    samples = a[None,:]+q[:,None]*(b-a)+(4*q*(1-q))[:,None]*(foot-mid)
+    area_ok = np.ones(len(q),bool)
+    altitude = np.full(len(q),np.inf)
+    for v in parents:
+        z = p[v]
+        normal = np.cross(b-a,z-a)
+        for u,w in [(a,samples),(samples,b)]:
+            cn = np.cross(w-u,z-u)
+            h = norm(cn,axis=1)/np.maximum.reduce([norm(samples-a,axis=1) if u is a else norm(samples-b,axis=1),
+                                                    norm(samples-z,axis=1),np.full(len(q),norm(z-a if u is a else z-b))])
+            altitude = np.minimum(h,altitude)
+            area_ok &= cn@normal > .05*norm(normal)*norm(cn,axis=1)
+    u,v = (ten[vertices==x][0] for x in edge)
+    m = u[None,:,:]+q[:,None,None]*(v-u)[None,:,:]
+    shortest = np.full(len(q),np.inf)
+    for v,t in zip(vertices,ten):
+        z = p[v]-samples
+        l0 = np.sqrt(np.einsum("ni,nij,nj->n",z,m,z))
+        l1 = np.sqrt(np.einsum("ni,ij,nj->n",z,t,z))
+        r = np.minimum(l0,l1)/np.maximum(l0,l1)
+        shortest = np.minimum(shortest,np.maximum(l0,l1)*(2/3)*(1+r+r*r)/(1+r))
+    positive = np.ones(len(q),bool)
+    for tet in star['v']:
+        for end in edge:
+            x = np.broadcast_to(np.array([p[i] for i in tet]),(len(q),4,3)).copy()
+            x[:,np.where(tet==end)[0][0]]=samples
+            positive &= np.linalg.det(x[:,1:]-x[:,0:1])>0
+    def intervals(mask):
+        starts,ends = np.where(np.diff(np.r_[False,mask,False]))[0].reshape(-1,2).T
+        return [(q[i],q[j-1]) for i,j in zip(starts,ends)]
+    valid = (shortest>=.01)&(altitude>=.00007)&area_ok
+    safe = valid&positive&(e*np.maximum(q,1-q)**2<=.00007)
+    print("screen",edge,"resolution",intervals(valid),"positive",intervals(valid&positive),"sagitta",intervals(safe),"midpoint",positive[499],"maximum altitude mm",altitude.max()*1000)
+    u,vv=sorted(parents)
+    b0,b1=p[u],p[vv]
+    tri = np.cross(b1-b0,a-b0)
+    n = np.cross(b-b0,b1-b0)
+    h = [norm(np.cross(b1-b0,z-b0))/max(norm(z-b0),norm(z-b1),norm(b0-b1)) for z in [a,b]]
+    ds=[np.sqrt((b1-b0)@ten[vertices==v][0]@(b1-b0)) for v in (u,vv)]
+    print("alt",edge,np.round(1000*np.array(h),4),"dot",np.dot(tri,n)/norm(tri)/norm(n),"length",norm(b1-b0)*1000,ds,"old diagonal step",norm((b0+b1)*.5-foot)*1000)
