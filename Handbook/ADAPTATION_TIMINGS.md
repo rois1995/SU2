@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[Revised import 689640](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 2,602 s in SGE including build and tests. The slowest solver process reported 1,845.047 s including 720.096 s for CAD. Sum of rank times 11,070.250 s, sum of peaks 17,519.55 MiB. The two focus captures at 694.761 and 704.692 s bracket a change in 96 owners including capture overhead. STEP failed on 9 triangles and 65 inverse samples. [M6 archived column search](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/transition.md) took 5.94 s and 216,880 KiB on one local core. Fixed trajectories left 2,037 stacks with no admissible order.
+
 [CRM-HL directed splits 689639](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/wall.md) took 296 s in SGE, 228.486 s including geometry attachment. The last census started at 14.832 s within the repair. Sum of peaks 8,574,004 KiB. Six cuts left 8 forward and 59 inverse failures in the local test on 689621.
 
 [CRM-HL reference 689638](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/design.md) took 249 s in SGE, 220.273 s in the program, including at most 145.172 s through CAD promotion. Summed peaks 9,726,292 KiB. Of 3,043 candidate edges, 3,036 changed and all 85,104 nets passed positive Jacobian checks. The experiment ends after rereading the initial volume. 689639 checked the STEP incidence of all seven changes.

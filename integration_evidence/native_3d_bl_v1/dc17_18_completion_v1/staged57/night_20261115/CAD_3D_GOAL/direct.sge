@@ -28,7 +28,7 @@ step="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
 export STUDY_MODEL_MIB=$(awk '$1=="ADAP_NATIVE_MEMORY_LIMIT=" {print $2}' ../goal_curve1/run.cfg)
 test "$STUDY_MODEL_MIB" = 196608
 test "$(awk '$1=="ADAP_NATIVE_JOB_MEMORY_LIMIT=" {print $2}' ../goal_curve1/run.cfg)" = 19073
-nice -n19 sha256sum *.sge frames.cpp *.inc *.py *.patch ../goal_curve1/stages.log ../goal_curve1/{results.sha256,ranks.sha256,run.cfg} "$step" ../goal_build1/{runtime.sha256,candidate.sha256} ../goal_matched1/objects.sha256 >inputs.sha256
+nice -n19 sha256sum *.sge "$root/build/meson-info/intro-buildoptions.json" frames.cpp *.inc *.py *.patch ../goal_curve1/stages.log ../goal_curve1/{results.sha256,ranks.sha256,run.cfg} "$step" ../goal_build1/{runtime.sha256,candidate.sha256} ../goal_matched1/objects.sha256 >inputs.sha256
 rc=0
 nice -n19 timeout -k 10 750 python3 -Bu build_direct.py >build.log 2>&1 || rc=$?
 if ((rc)); then
@@ -66,4 +66,14 @@ cmp result.bin roundtrip.bin
 test -s plan-goal_curve1.csv
 grep -F 'fixed_equals_constant=1' run.log
 test "$(grep -c '^AUDIT ' run.log)" -eq 6
+# Reuse the graph and matrix accounting from the two control walls, on the post-repair state.
+mkdir "$TMPDIR/goal_curve1"
+ln -s "$PWD/../goal_curve1/run.cfg" "$TMPDIR/goal_curve1/run.cfg"
+ln -s "$PWD/result.bin" "$TMPDIR/goal_curve1/prebl.bin"
+ln -s "$PWD/prebl.csv" "$TMPDIR/goal_curve1/prebl.csv"
+uptime; free -h
+STUDY="$root" nice -n19 /usr/bin/time -v python3 -Bu storage.py "$TMPDIR/goal_curve1" >storage.log 2>&1
+sha256sum --quiet -c inputs.sha256
+sha256sum storage.log results.sha256 >forecast.sha256
+grep -E 'h0 min|extra vertices|^[0-9]+ [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' storage.log
 date

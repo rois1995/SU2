@@ -214,3 +214,23 @@ R4 del 29 dicembre alle 09:07 CET, 9fc76d640b. In 689622 l'aumento di taglia all
 3. Nessun ricorso a q e J per autorizzare costruzioni intermedie. Usare l'ordine H9 e il collegamento per quota a parità di indice di 689622, confrontare con il medesimo ingresso CFD a 10° e con la fascia di 689410. Misurare separatamente tutte le righe, spessore, parete H9, fronte spostato, pressione aggiunta dalla taglia finale ed esterno dopo H8. Più strati senza controllo del lato protetto, una perdita di geometria o una diminuzione isolata degli scarti esterni non consentono l'adozione. L'esperimento privato riguarda la generazione dei punti. La qualità finale richiede anche il miglioramento sulla mesh valida.
 
 [Prova della crescita richiesta](envelope.patch) con la [correzione dei volumi](volume_projection.inc). Il vettore di correzione rispetta il piano di simmetria. Lo spostamento corrente di un punto libero non può superare il massimo incremento fisico prescritto alle colonne attive. Nella previsione prima del congelamento usare la medesima ricostruzione delle normali e delle curvature CAD dell'estrusione.
+
+### R4, percorsi attraverso le tre colonne della faccia
+
+29 dicembre, 09:22 CET, 7388b10f44. Per la sola fascia valida già prodotta si vuole decidere quali triangoli della parete richiedano un intervento sulla geometria o sulla topologia prima della crescita. In 689622 ci sono 2.666 triangoli con violazioni interne. I sei ordini sincroni di 689559 e il singolo ordine asincrono di 689610 non esauriscono le connessioni possibili.
+
+Nel modello di BuildLayerTriangleTets ogni passo di una colonna consuma un triangolo e ne produce un altro. Quindi lo stato locale è la terna dei tre indici già raggiunti. [Programmazione dinamica](front_paths.py) su questi indici senza fissare un ordine fra colonne, con le coordinate effettive conservate e con la stessa regola analitica di columns.py. La quota del tensore per il tetraedro è quella del passo della colonna che avanza. Conservare il termine di H8 a ogni estremo raggiunto, H9 e la suddivisione alta. Dopo la costruzione valida usare q, J e lunghezze per scegliere i percorsi ammissibili. Fra due percorsi che raggiungono lo stesso stato scegliere quello con meno inversioni rispetto alle diagonali di partenza. Ricostruire gli ordini e misurare le eventuali discordanze tra vicini. Per le pile di controllo già conformi si richiede costo zero. Se nessun percorso indipendente esiste, una scelta diversa delle sole diagonali non basta. Un percorso indipendente non è una mesh e non dimostra l'assenza di contatti. Usare questi risultati per scegliere su quali stelle agire, senza nuove esecuzioni CFD.
+
+### Percorsi di 689622 dopo H9
+
+[Ingressi](goal_collar1/paths/in.sha256), [risultati](goal_collar1/paths/report.log) e [ordini ricostruiti](goal_collar1/paths/paths.csv). Tempo locale 5,94 s su un core, 216.880 KiB. Riproduzione con front_paths.py passando come argomento la cartella di 689622 dopo la verifica di archive.sha256, checks.sha256 e first/outputs.sha256. I controlli positivi sono 101 pile valide e riproducono l'ordine di partenza senza inversioni. Il calcolo valuta 1.210.740 passi su queste e su tutte le 2.666 pile con difetti. I numeri di faccia partono da zero.
+
+Per 2.037 pile **non esiste un percorso** in questo modello con i punti e gli estremi dati. Contengono 24.307 delle 26.075 celle fuori limite, il 93,2%. Prima faccia bloccata 75, vertici 129, 17412 e 130, dopo un solo avanzamento. Su 629 pile esiste almeno un ordine ammissibile nella prova indipendente. I percorsi di costo minimo discordano però su 245 lati se inseriti nella parete. Restano proposte locali.
+
+| Ultimo stato raggiungibile | Pile | Vicine alla piega | Tutte le uscite con q o J insufficiente | Tutte le uscite con L > 1,8 |
+|---|---:|---:|---:|---:|
+| Meno di tre avanzamenti | 382 | 93 | 280 | 101 |
+| Tre o più, nessun estremo alla fine della colonna | 387 | 290 | 6 | 382 |
+| Tre o più, almeno una colonna terminata fra le proposte | 1.268 | 682 | 1 | 1.267 |
+
+Le ultime due colonne non sono disgiunte. Tra i blocchi iniziali il lato più corto ha mediana 0,136 in metrica. Il lato corto del triangolo e la terminazione con salto della quota sono due problemi diversi. La prova della crescita completa deve quantificare quanto rimane dei 1.268 arresti con colonna finita. Per gli altri servono interventi sulla parete prima del congelamento. Nessuno di questi ordini autorizza la pubblicazione.

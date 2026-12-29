@@ -1,0 +1,40 @@
+CAD4A_PREBL_LOADED path=../goal_arc1/prepared.bin wall_faces=77264
+PREFIX_CAPTURE file=input.bin ok=1 faces=77264 cells=1224216 peak=14001139712 elapsed=15.28959064899999
+NATIVE3D_CAD_CHORDS rank=1 border=69 requested=892 seconds=6.00962
+NATIVE3D_CAD_CHORDS rank=0 border=99 requested=4571 seconds=10.4768
+NATIVE3D_CAD_CHORDS rank=2 border=76 requested=1972 seconds=13.0598
+NATIVE3D_CAD_CHORDS rank=4 border=102 requested=3089 seconds=14.571
+NATIVE3D_CAD_CHORDS rank=5 border=87 requested=3469 seconds=15.1002
+NATIVE3D_CAD_CHORDS rank=3 border=36 requested=1245 seconds=16.4475
+PREBL_RESOURCE point=0 peak=14001139712 timeout=0
+NATIVE3D_CAD_COARSE_SHIFT rank=3 sent=232 received=53 seconds=0.26472902400001885
+NATIVE3D_CAD_COARSE_SHIFT rank=1 sent=133 received=749 seconds=0.26503677699997752
+NATIVE3D_CAD_COARSE_SHIFT rank=4 sent=978 received=35 seconds=0.26514482800001815
+NATIVE3D_CAD_COARSE_SHIFT rank=2 sent=263 received=479 seconds=0.26568395300000702
+NATIVE3D_CAD_COARSE_SHIFT rank=5 sent=683 received=0 seconds=0.26584197500000073
+NATIVE3D_CAD_COARSE_SHIFT rank=0 sent=0 received=973 seconds=0.2684852200000023
+NATIVE3D_CAD_CHORDS rank=1 border=108 requested=881 seconds=4.40017
+NATIVE3D_CAD_CHORDS rank=5 border=53 requested=1316 seconds=8.07889
+NATIVE3D_CAD_CHORDS rank=2 border=76 requested=2242 seconds=9.56737
+NATIVE3D_CAD_CHORDS rank=0 border=67 requested=4689 seconds=11.116
+NATIVE3D_CAD_CHORDS rank=3 border=51 requested=1451 seconds=12.538
+NATIVE3D_CAD_CHORDS rank=4 border=87 requested=3187 seconds=14.7099
+PREBL_RESOURCE point=1 peak=14068314112 timeout=0
+PREBL_RESOURCE point=2 peak=16458280960 timeout=0
+PREBL_RESOURCE point=3 peak=17448566784 timeout=0
+PREBL_RESOURCE point=4 peak=17599594496 timeout=0
+PREBL_RESOURCE point=5 peak=17685352448 timeout=0
+PREBL_RESOURCE point=6 peak=17715163136 timeout=0
+PREFIX_CAPTURE file=before_focus.bin ok=1 faces=168476 cells=2667589 peak=17715163136 elapsed=694.76087490100008
+PREFIX_CAPTURE file=after_focus.bin ok=1 faces=168476 cells=2667589 peak=17796141056 elapsed=704.69154205399991
+PREBL_RESOURCE point=1 peak=17796141056 timeout=0
+PREBL_RESOURCE point=2 peak=18250686464 timeout=0
+PREBL_RESOURCE point=3 peak=18294317056 timeout=0
+PREBL_RESOURCE point=4 peak=18330222592 timeout=0
+PREBL_RESOURCE point=5 peak=18330222592 timeout=0
+PREBL_RESOURCE point=6 peak=18370580480 timeout=0
+CAD4A_PREBL_SAVED ok=1 path=prebl.bin wall_faces=168028
+PREBL_RESOURCE point=base peak=18370580480 timeout=0
+PREBL_HAUSDORFF_CERT verdict=VIOLATED m2s_max=0.065825064942872949 m2s_p99=0.03357315740513845 s2m_max=0.1440649842361672 s2m_p99=0.027698991607137527 s2m_sampled_max=0.09415223529549327 ref_deflection=0.049912748940673921 m2s_fail=9 s2m_fail=65 m2s_unproven=167980 s2m_unproven=5555504 faces_cov=27/27 depth_exh=6697072 seconds=720.09553532699988
+PREBL_RESOURCE point=certificate peak=18370580480 timeout=0
+Native3D rejected event: Stopped after pre-BL diagnostic dump (SU2_NATIVE_STOP_AFTER_PREBL_DIAG=1).; accepted CFD mesh/solution retained.
