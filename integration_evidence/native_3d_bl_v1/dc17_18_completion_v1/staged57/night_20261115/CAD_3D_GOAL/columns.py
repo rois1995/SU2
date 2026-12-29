@@ -189,6 +189,38 @@ def skin_profile(label,tri,ids,x,history,end,h,g,T,m,term):
     return areas,flags
 
 
+def trajectory(x,h,g,T,first,ray,tri,inv):
+    # Plan to the geometric thickness cap. Neither exterior motion nor collision is presumed feasible.
+    count=np.zeros(len(x),dtype=int)
+    history=[x.copy()]
+    distance=np.zeros(len(x))
+    next_step=h.copy()
+    for k in range(1,49):
+        room=T-distance
+        take=(room>1e-15)&(room>=.25*next_step)
+        if not take.any(): break
+        step=np.where(take,np.minimum(next_step,room),0)
+        history.append(history[-1]+(first if k==1 else ray)*step[:,None])
+        count+=take
+        distance+=step
+        next_step*=g
+    assert count.min()>=1 and np.all(distance<=T+1e-15)
+    assert np.all((T-distance<=1e-15)|(T-distance<.25*next_step)|(count==48))
+    # Directional interface demand at the analytic terminal front, before any exterior propagation.
+    front=x+first*h[:,None]+ray*(T-h)[:,None]
+    u,v,w=front[tri].transpose(1,0,2)
+    area=np.cross(v-u,w-u)
+    n=np.zeros_like(x)
+    for vertex in tri.T:
+        np.add.at(n,vertex,area)
+    n/=np.linalg.norm(n,axis=1)[:,None]
+    dual=np.einsum("ni,nij,nj->n",n,inv,n)
+    size=np.maximum(2*h*g**(count-1),5e-4)
+    assert (dual>0).all() and (size<=100.).all()
+    gain=np.maximum(0,1/size**2-1/dual)
+    return count,np.stack(history,axis=1),gain[:,None,None]*np.einsum("ni,nj->nij",n,n)
+
+
 def run(label,source,field,basefile,skinfile,expected,common):
     print("case",label)
     nw,base,_=sidecar(basefile)
@@ -228,9 +260,20 @@ def run(label,source,field,basefile,skinfile,expected,common):
     wall_n=normal(x[tri])
     ratio=np.einsum("ni,nji->nj",wall_n,(history[:,1]-x)[tri])/h[tri].mean(axis=1)[:,None]
     rank=first_order(tri,ids,ratio)
-    for policy in ("historical","physical"):
+    target,planned,base_term=trajectory(x,h,g,T,r1,ray,tri,inv)
+    assert (target>=end).all()
+    columns,indices=np.nonzero(np.arange(end.max()+1)<=end[:,None])
+    gap=np.max(np.abs(planned[columns,indices]-history[columns,indices]))
+    print("  analytic schedule",int(target.sum()),"actual",int(end.sum()),"max coordinate difference",gap)
+    assert gap<=32*np.finfo(float).eps
+    del columns,indices
+    for policy in ("historical","physical","prospective"):
+        if policy=="prospective":
+            end,history,term=target,planned,base_term
         f,move,step,bottom=events(tri,ids,end,h,g,T,None if policy=="historical" else rank)
-        assert len(f)==len(cells)-3*added
+        assert len(f)==end[tri].sum()
+        if policy!="prospective":
+            assert len(f)==len(cells)-3*added
         before=np.empty((len(f),6),dtype=int)
         after=np.empty_like(before)
         for start in range(0,len(f),30000):
@@ -265,7 +308,7 @@ def run(label,source,field,basefile,skinfile,expected,common):
         bad=after[:,0]+after[:,1]+after[:,5]
         unique=np.unique(f[bad>0])
         print("  faces at risk",len(unique),"of",len(tri),"cell count",len(f)+3*int(after[:,4].sum()))
-        if policy=="physical":
+        if policy!="historical":
             for col in (0,1,5):
                 if not after[:,col].any(): continue
                 i=np.flatnonzero(after[:,col])[0]
@@ -276,7 +319,7 @@ def run(label,source,field,basefile,skinfile,expected,common):
                 print("  ",name,"nonpositive bad shape long cap H9_low",per_face[mask].sum(axis=0).tolist(),
                       "incomplete",per_face[mask&flags].sum(axis=0).tolist(),
                       "first row",after[mask[f]&(step==1)].sum(axis=0).tolist())
-            np.savetxt("advance-"+label+".csv",np.column_stack((ids[tri],per_face)),delimiter=",",fmt="%d")
+            np.savetxt(policy+"-"+label+".csv",np.column_stack((ids[tri],per_face)),delimiter=",",fmt="%d")
 
 
 source=root/"h8observer2"

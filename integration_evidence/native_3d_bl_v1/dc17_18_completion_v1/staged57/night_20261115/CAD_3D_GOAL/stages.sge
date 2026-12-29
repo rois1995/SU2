@@ -34,6 +34,8 @@ done
 cp stages.inc trace.inc
 nice -n19 sha256sum *.sge *.inc *.py G/*.py HLPW5_CAD8/*.py "$step" ../{goal_pair2,goal_direct1,goal_trace1,goal_chord1}/results.sha256 ../trim1/{pins,runtime}.sha256 >inputs.sha256
 nice -n19 python3 -Bu stages.py prepare >prepare.log 2>&1
+nice -n19 python3 -Bu chord_owners.py >ownership.log 2>&1
+nice -n19 /usr/bin/time -v python3 -Bu storage.py ../goal_pair2 ../goal_direct1 >storage.log 2>&1
 nice -n19 timeout -k 10 260 python3 -Bu build_trace.py >build.log 2>&1
 sha256sum trace >program.sha256
 rc=0
