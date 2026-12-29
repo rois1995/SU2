@@ -1,0 +1,33 @@
+Tue Dec 29 23:19:52 CET 2026
+node-a-ag1
+ 23:19:52 up 35 days, 11:36,  0 users,  load average: 64.94, 78.85, 83.01
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       138Gi       600Gi       9.6Gi        15Gi       601Gi
+Swap:            0B          0B          0B
+[1/4] Linking static target Common/src/libSU2Common.a
+[2/4] Linking static target SU2_CFD/src/libSU2BLMetric.a
+[3/4] Linking static target SU2_CFD/src/libSU2core.a
+[4/4] Linking target SU2_CFD/src/SU2_CFD
+ninja explain: recorded mtime of Common/src/libSU2Common.a older than most recent input Common/src/libSU2Common.a.p/linear_algebra_CSysSolve.cpp.o (1798582495000000000 vs 1798582522000000000)
+ninja explain: recorded mtime of SU2_CFD/src/libSU2BLMetric.a older than most recent input SU2_CFD/src/libSU2BLMetric.a.p/adaptation_CBoundaryLayerMetric.cpp.o (1798582495000000000 vs 1798582519000000000)
+ninja explain: recorded mtime of SU2_CFD/src/libSU2core.a older than most recent input SU2_CFD/src/libSU2core.a.p/iteration_CTurboIteration.cpp.o (1798582495000000000 vs 1798582688000000000)
+ninja explain: Common/src/libSU2Common.a is dirty
+ninja explain: SU2_CFD/src/libSU2BLMetric.a is dirty
+ninja explain: SU2_CFD/src/libSU2core.a is dirty
+Tue Dec 29 23:19:53 CET 2026
+ 23:19:53 up 35 days, 11:36,  0 users,  load average: 64.94, 78.85, 83.01
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       138Gi       600Gi       9.6Gi        15Gi       601Gi
+Swap:            0B          0B          0B
+ILU steps=4 norm=1.72408e-10
+ILU steps=4 norm=1.18754e-09
+2 identity=1 steps=2 residual=0.00657924 max error=0.0153883
+20 identity=0 steps=3 residual=2.32846e-05 max error=4.38494e-05
+20 identity=0 steps=0 residual=0 max error=0
+6 identity=0 steps=3 residual=2.32846e-05 max error=4.38494e-05
+21 identity=1 steps=4 residual=2.92029e-05 max error=6.82131e-05
+21 identity=0 steps=3 residual=2.32846e-05 max error=4.38494e-05
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.85
+	Maximum resident set size (kbytes): 229748
+	Exit status: 0
+peak KiB 0 229748

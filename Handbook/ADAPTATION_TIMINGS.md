@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–29 December 2026
 
+[690008 to 690011](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/lifetime/README.md), separate build from b153c2356b. The 103 Ninja steps took 218.25 s with three workers. Relinking the same binary after the timestamp check took 34.61 and 20.90 s. ILU and FGMRES fixture wall times 1.66 and 1.85 s, single process peaks 436908 and 229748 KiB. No speed claim.
+
 [689999 and 690000](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/gradation/README.md) took 240 and 424 s on CFDHub. In 690000 the private build took 56.28 s, M6 and HLPW5 wall planning and row checks took 30.52 and 327.39 s with peaks 343000 and 2319376 KiB respectively. All stages ran serially. The latter timings include the full independent row census with NumPy. Neither measures solver adaptation time.
 
 [689991](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/packing/README.md) took 266 s on one slot. Planning and independent full-column checks took 24.76 s for M6 and 228.52 s for HLPW5. Process maxima reported by time were 385,788 and 2,418,204 KiB. Checks used the sealed wall and thickness data without another CFD pass. Both quality checks failed. The HLPW5 matrix and flow basis estimate fell from 25,134 to 22,220 MiB. It excludes geometry, halo copies and transfer.

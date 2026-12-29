@@ -1,0 +1,48 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_storage
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=01:25:00
+#$ -j y
+#$ -l h_vmem=6G
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+ulimit -v $((5800*1024))
+work=$PWD
+date; hostname; uptime; free -h
+if env |grep -q '^SU2_NATIVE_';then exit 2;fi
+cd "$work"
+sha256sum --quiet -c inputs.sha256
+(cd ../goal_build3
+ nice -n19 sha256sum --quiet -c checks.sha256 -c runtime.sha256
+ cd src
+ sha256sum --quiet -c ../candidate.sha256 -c "$work"/base.sha256 -c "$work"/fixture.sha256)
+(cd patch;sha256sum --quiet -c ../candidate.sha256)
+test ! -e seal.log
+nice -n19 sha256sum --quiet -c resume.sha256 -c runtime.sha256 -c initial-results.sha256 -c candidate-results.sha256
+(cd src;sha256sum --quiet -c ../candidate.sha256 -c ../fixture.sha256)
+cd build
+sha256sum --quiet -c ../../goal_build3/links.sha256
+ninja=(../src/ninja -f candidate.ninja)
+targets=(SU2_CFD/src/SU2_CFD Common/src/libSU2AccurateSum.a)
+nice -n19 "${ninja[@]}" -n -j3 "${targets[@]}" >"$work/before-seal.log"
+cmp "$work/after-link.log" "$work/before-seal.log"
+test "$(cat "$work/before-seal.log")" = "[1/1] Linking target SU2_CFD/src/SU2_CFD"
+/usr/bin/time -v nice -n19 "${ninja[@]}" -j1 "${targets[@]}" >"$work/seal.log" 2>&1
+nice -n19 "${ninja[@]}" -n -j1 "${targets[@]}"|tee "$work/final.log"
+cd "$work"
+nice -n19 sha256sum --quiet -c resume.sha256 -c runtime.sha256
+grep -q 'no work to do' final.log
+nice -n19 sha256sum resume.sha256 runtime.sha256 relink.log dry.log explain.log after-link.log after-explain.log build/SU2_CFD/src/libSU2BLMetric.a relink.sge seal.sge seal.log final.log >checks.sha256

@@ -1,0 +1,62 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_storage
+#$ -q aero-ags.q
+#$ -pe mpi 4
+#$ -l h_rt=01:25:00
+#$ -j y
+#$ -l h_vmem=6G
+set -euo pipefail
+ulimit -c 0
+test "${NSLOTS:-4}" -eq 4
+export STUDY=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+py=/global-scratch/bulk_pool/arausa/Python-3.13.2
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$py/lib:$STUDY/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+ulimit -v $((5800*1024))
+work=$PWD
+date; hostname; uptime; free -h
+if env |grep -q '^SU2_NATIVE_';then exit 2;fi
+cd "$work"
+sha256sum --quiet -c inputs.sha256
+(cd ../goal_build3
+ nice -n19 sha256sum --quiet -c checks.sha256 -c runtime.sha256
+ cd src
+ sha256sum --quiet -c ../candidate.sha256 -c "$work"/base.sha256 -c "$work"/fixture.sha256)
+(cd patch;sha256sum --quiet -c ../candidate.sha256)
+test ! -e candidate.exe
+nice -n19 sha256sum --quiet -c resume.sha256 -c initial-results.sha256
+(cd src;sha256sum --quiet -c ../candidate.sha256 -c ../fixture.sha256)
+cd build
+sha256sum --quiet -c ../../goal_build3/links.sha256
+ninja=(../src/ninja -f candidate.ninja)
+targets=(SU2_CFD/src/SU2_CFD Common/src/libSU2AccurateSum.a)
+nice -n19 "${ninja[@]}" -n -d explain -j3 "${targets[@]}" >"$work/dry.log" 2>"$work/explain.log"
+head -8 "$work/dry.log"
+head -8 "$work/explain.log"
+cd "$work"
+for label in candidate;do
+  date;uptime;free -h
+  nice -n19 /usr/bin/time -v timeout -k 10 210 python3 -Bu link.py "$label" >"$label-build.log" 2>&1 || { head -30 "$label-build.log";exit 1; }
+  nice -n19 /usr/bin/time -v timeout -k 10 100 "./$label.exe" "$label.bin" >"$label.log" 2>"$label.time" || { tail -12 "$label.log";head -8 "$label.time";exit 1; }
+  grep -E '^ILU|identity=' "$label.log"
+  grep -E 'Elapsed|Maximum resident|Exit status' "$label.time"
+  nice -n19 sha256sum "$label".{bin,log,time,exe,o} "$label-build.log" >"$label-results.sha256"
+done
+test "$(grep -c 'identity=' candidate.log)" = 6
+test "$(grep -c '^ILU steps=' candidate.log)" = 2
+nice -n19 cmp initial.bin candidate.bin
+cmp initial.log candidate.log
+awk '/resident set size/ {if (NR==FNR) old=$NF;else {print "peak KiB",old,$NF; if(!($NF>0 && $NF<old))exit 1}}' initial.time candidate.time
+(cd src; sha256sum --quiet -c ../candidate.sha256 -c ../fixture.sha256)
+nice -n19 sha256sum --quiet -c initial-results.sha256 -c candidate-results.sha256 -c inputs.sha256
+nice -n19 sha256sum inputs.sha256 initial-results.sha256 candidate-results.sha256 build.log build/Common/src/libSU2Common.a build/SU2_CFD/src/SU2_CFD >runtime.sha256
+date
+nice -n19 sha256sum --quiet -c resume.sha256
+grep -q "no work to do" dry.log
