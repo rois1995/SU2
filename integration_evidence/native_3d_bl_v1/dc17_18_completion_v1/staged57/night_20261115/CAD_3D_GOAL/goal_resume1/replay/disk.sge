@@ -1,0 +1,42 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_resume
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=03:00:00
+#$ -l h_vmem=32G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e run.log && test "$NSLOTS" -eq 6 || exit 2
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+date;hostname;uptime;free -h;df -h .
+(cd ..;nice -n19 sha256sum --quiet -c disk.sha256)
+nice -n19 sha256sum --quiet -c start.sha256
+if env |grep -q '^SU2_NATIVE_';then exit 3;fi
+nice -n19 /usr/bin/time -v python3 -Bu ../restore.py target >target.log 2>&1 || { tail -30 target.log;exit 4; }
+nice -n19 sha256sum target.bin start.sha256 target.log >input.sha256
+export SU2_NATIVE_BL_LAYER_DIAG=1
+rc=0
+nice -n19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+    bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./replay_cfd run.cfg' >run.log 2>&1 || rc=$?
+date;uptime;free -h
+echo "CFD_RC=$rc"
+nice -n19 sha256sum --quiet -c start.sha256 -c input.sha256
+shopt -s nullglob
+nice -n19 sha256sum input.sha256 run.log projections-*.log *.kib *.csv restart_flow_adap*.dat adapted_mesh*.su2* *.vtu >results.sha256
+awk '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<=196608*1024)}' peak-*.kib
+test "$rc" = 0 || exit "$rc"
+(cd ..;nice -n19 sha256sum --quiet -c disk.sha256)
+check=0
+nice -n19 /usr/bin/time -v python3 -Bu ../disk_check.py >check.log 2>check.time || check=$?
+sha256sum results.sha256 check.log check.time >checks.sha256
+cat check.log; head -10 check.time
+date
+exit "$check"

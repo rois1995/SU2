@@ -1,0 +1,44 @@
+Wed Dec 30 06:22:07 CET 2026
+node-a-ag1
+ 06:22:07 up 35 days, 18:38,  0 users,  load average: 59.12, 60.86, 62.82
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       616Gi       9.6Gi        16Gi       617Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+Wed Dec 30 07:46:38 CET 2026
+ 07:46:38 up 35 days, 20:03,  0 users,  load average: 94.25, 96.18, 90.68
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       152Gi       586Gi       9.6Gi        16Gi       588Gi
+Swap:            0B          0B          0B
+CFD_RC=0
+RSS KiB 180803632
+restart_flow.dat 3713294 min density 0.004987203836017951 min internal energy density 1010.6842089919274
+verified exact xyz and six fields 3713294 samples 88126
+690061 stopped before second transfer. No published second payload or CFD history to compare.
+second base c2b9d9b9940ce706eb5448106bdc7d210549df5c07c820328543ec95a0b1102e
+different bl_tets 27415015 27413267
+different row_points 593320 593530
+different row_removed 5756658 5758452
+different row_inserted 10048824 10052056
+different row_bad_before 5216555 5215499
+different row_bad_after 463902 460882
+different h8_splits 104277 104850
+different h8_collapses 79847 80684
+different h8_swaps 717 675
+different h8_moves 7701 7490
+layer rejections in the reproduced event 463902
+base 606582 nodes 3294311 cells
+boundary 133146 faces 266288 mapped version 7 feature traces 5095
+restart_flow_adap_00001.dat 5140360 min density 0.0051038663542357764 min internal energy density 1041.5291469836534
+Traceback (most recent call last):
+  File "../disk_check.py", line 93, in <module>
+    verify()
+  File "../disk_check.py", line 72, in verify
+    tags = grid(name,result[:,:3],31153885)
+  File "/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_resume1/check.py", line 69, in grid
+    assert int(entry("NDIME")) == 3 and int(entry("NELEM")) == expected
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../disk_check.py"
+Wed Dec 30 07:47:00 CET 2026

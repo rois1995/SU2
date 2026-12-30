@@ -1,0 +1,23 @@
+REPLAY_INPUT 3713294
+WALL_INPUT 88126
+NATIVE3D_LOCAL_SWEEP 2146 matched
+NATIVE3D_CAD_TARGETS 1 matched
+CAD4A_LAYER_START 4 matched
+CAD4A_RETRY 2 matched
+NATIVE3D_CAD_PATCH 26 matched
+projection calls 387271 max patch seconds 973.8530932699996
+projection calls 387271 max patch seconds 253.90619999999998
+UV and certificate work {'hits': 1568798, 'misses': 5774455, 'checked': 6107, 'rejected_diameter': 6145165, 'tested_boxes': 14679}
+CAD4A_FRAME_DIST  10 reported fields 0 differences []
+NATIVE3D_BL_COLUMN_DIST  6 reported fields 4 differences [('T_ratio_min/p10/p50/p90/max', '0.0680091/0.968131/1/1/1', '0.0113298/0.968382/1/1/1'), ('stop_valid', '1322', '1136'), ('stop_collision', '104', '105'), ('stop_thickness', '126875', '127060')]
+NATIVE3D_LOCAL_BL stage= 29 reported fields 11 differences [('bl_tets', '27413267', '27415015'), ('exact_bl_pts', '4581215', '4581433'), ('row_points', '593530', '593320'), ('row_removed', '5758452', '5756658'), ('row_inserted', '10052056', '10048824'), ('row_bad_before', '5215499', '5216555'), ('row_bad_after', '460882', '463902'), ('h8_splits', '104850', '104277'), ('h8_collapses', '80684', '79847'), ('h8_swaps', '675', '717'), ('h8_moves', '7490', '7701')]
+CAD3E_HAUSDORFF_CERT  24 reported fields 0 differences []
+six ordered wall sample manifests identical
+Traceback (most recent call last):
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/resume/compare.py", line 90, in <module>
+    if __name__=='__main__': main()
+                             ^^^^^^
+  File "/media/rausa/4TB/SU2_Versions/SU2_NativeIntegrated/integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/resume/compare.py", line 88, in main
+    assert changed==0, ('number of differing fields',changed)
+           ^^^^^^^^^^
+AssertionError: ('number of differing fields', 15)

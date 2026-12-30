@@ -1,0 +1,22 @@
+Wed Dec 30 07:11:38 CET 2026
+9b9fd57cd9a8ae09f8e9c6985ba385780b0d2ee82048c4177666b42e11fe3716  goal_crm1/observe_cfd
+878bb3b5bd86508319aa27edeb22ab8cfcaa926152b9e0ba44389b509569828f  goal_resume1/replay/replay_cfd
+    "command": "c++ -ICommon/src/libSU2AccurateSum.a.p -ICommon/src -I../src/Common/src -I../src/externals/CLI11 -I../src/externals/eigen -I../src/externals/metis/include -I../src/externals/metis/GKlib -I../src/externals/metis/libmetis -I../src/externals/parmetis/include -I../src/externals/parmetis/libparmetis -I../src/externals/mel -I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include -fdiagnostics-color=always -D_GLIBCXX_ASSERTIONS=1 -D_FILE_OFFSET_BITS=64 -std=c++17 -O3 -march=native -mtune=native -O2 -pipe -fPIC -fPIC -pthread -isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade -Wno-empty-body -Wno-ignored-qualifiers -Wno-unused-parameter -Wno-deprecated-declarations -Wno-error=cast-function-type -Wno-cast-function-type -Wno-error=stringop-truncation -Wno-stringop-truncation -Wno-error=missing-field-initializers -Wno-missing-field-initializers -Wno-error=class-memaccess -Wno-class-memaccess -Wno-overloaded-virtual -Wno-array-bounds -march=native -ffast-math -fno-finite-math-only -DHAVE_MPI -DHAVE_METIS -DHAVE_PARMETIS -DHAVE_OCCT -fno-fast-math -fno-unsafe-math-optimizations -ffp-contract=off -MD -MQ Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o -MF Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o.d -o Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o -c ../src/Common/src/adaptation/native_local/CNativeLocalBL3D.cpp",
+1414 cb20446f6ea65e8400d74e855715364087c9ed00f1ec63b1a402b57219b9ef4d _ZN16SU2NativeLocal3D12_GLOBAL__N_19clear RSt6vectorINS1_5PlaneESaIS3_EE
+31 44ce9bfe35a1109bb34f0734ba2ccfee2159a3fe28dc3794a36ee71784182b47 _ZN16SU2NativeLocal3D12_GLOBAL__N_19clear rance7DotRowsERKNS1_5PlaneES4_
+132 25e7fd804ed638f109c11f714adfe3804670eb98cf7d2378a810a74fc98b2eda _ZN16SU2NativeLocal3D12_GLOBAL__N_1L15Adv 1_ISF_Lm4EELm3EERi.constprop.0
+4981 8b4de6ada85fdb6ca9131e89fc513b7aa1c8c5dcaaf0a448409c82d7a9b77883 _ZN16SU2NativeLocal3D16BuildBLWallFrameER H0SampleESaIS9_EEPKS3_IdSaIdEE
+262 4b48027e218e3445e4d29bac99023a7b4bed8a8eb107ad4e3724ee6a0669ac09 _ZN16SU2NativeLocal3D19WallVertexAltitude mS5_EEERKNS_15WallSurfaceMeshE
+12690 89815ac9be536514aeca9e4eec3dec42deb5aec88343f424d0944bfb914648ab _ZN16SU2NativeLocal3D28ExtrudeAndStitchBL mmRKNS_20BLMultiStitchOptionsE
+103 c26e0a0ea348970f31ec2c16d74dcdc5aca4dbf1b3dcd4546c003b085d433064 _ZZN16SU2NativeLocal3D12_GLOBAL__N_1L15Ad SF_Lm4EELm3EERiENKUljjE0_clEjj
+376 6a53c5ff2f8dc601569e8d1233a708e15e99ada706e81a54fad6133a04e4a87e _ZZN16SU2NativeLocal3D16BuildBLWallFrameE 2_S8_SD_SH_EUljddE3_EEDaSI_SL_
+122 8838f199d67404f6760da96b143e4312cb819524b0d91582cc241ef1ea460962 _ZZN16SU2NativeLocal3D16BuildBLWallFrameE 5arrayIdLm3EEE4_clEmSJ_.isra.0
+430 c0765de471352d39463e4aa2a298d47ab533a130f468412faf00bf17b2767160 _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB odeELm3EES10_E0_clESV_S10_S10_
+511 f4ed42f5fe170b76e037ce55e745ad2ea11bf48c1b6f51b5ed403ffcf55869c4 _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB 5arrayIdLm3EESaISU_EEE5_clESY_
+50 93f1ea98863097d2c907c685c6110898233fda4a3f1e8ffc157ef12aecd87e11 _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB m4EEdRST_IdLm4EEE15_clESW_dSY_
+24 57288ef77eaa17affec8ef8a24b532a3b81927b818a786f7875b891b2745be8d _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB hOptionsEENKUldE11_clEd.isra.0
+24 7a71c9e1bfda1f474f40afc1684c396b0a8dcb533b5d9ba1a55b9cc444baf556 _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB hOptionsEENKUldE12_clEd.isra.0
+62 343de8a7b9b7113c3d23c50aed38935a513dbe7ee545e70ec79fbb16d7fb600f _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB ltiStitchOptionsEENKUljE9_clEj
+242 aa0a062e91540aa0e2465dfa6c5f6b56264fa5a064a251675e392bfea508738a _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB tEST_ST_ST_E7_clEmST_ST_ST_ST_
+93 500050b0a4faa36999f3b4d2c7dac4b627163d2362ef9bf925bb1a028951421c _ZZN16SU2NativeLocal3D28ExtrudeAndStitchB NKUlmSt5arrayIdLm3EEE4_clEmSU_
+equal 17 of 17

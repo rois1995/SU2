@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_anchor
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=00:24:00
+#$ -l h_vmem=24G
+#$ -l h_fsize=12G
+#$ -j y
+exec bash trial.sh check
