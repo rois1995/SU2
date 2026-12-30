@@ -1,0 +1,26 @@
+role classes [('Farfield', 5), ('Fuselage', 3), ('Symmetry', 4), ('WingLower', 2), ('WingTEIB', 0), ('WingTEOB', 0), ('WingTip', 1), ('WingUpper', 2)]
+worst WingUpper 309468 311202 ('Fuselage', 'WingUpper') (113, 100, 1) (113, 100, 1) 2 A 2.8512837489677506e-05
+totals 2100 Counter({'Fuselage': 1661, 'WingUpper': 309, 'WingTip': 120, 'WingLower': 10})
+area in^2 Counter({'Fuselage': 1093.423069656182, 'WingTip': 1.7520153309899371, 'WingUpper': 0.4578997719439043, 'WingLower': 0.4197964768189521})
+short distinct 266 frozen at both ends 78
+input.bin junction 100 min/p10/p50 in 0.4999997819825495 1.0012741842702935 4.71504526431329 fixed short, same IDs and xyz 0 of 78 endpoints present Counter({0: 78})
+before_focus.bin junction 551 min/p10/p50 in 0.014680676896445236 0.01468067803652676 1.0710992096463934 fixed short, same IDs and xyz 78 of 78 endpoints present Counter({2: 78})
+after_focus.bin junction 551 min/p10/p50 in 0.014680676896445236 0.01468067803652676 1.0710992096463934 fixed short, same IDs and xyz 78 of 78 endpoints present Counter({2: 78})
+prebl.bin junction 554 min/p10/p50 in 0.014680676896445236 0.01468067803652676 1.0710991473734217 fixed short, same IDs and xyz 78 of 78 endpoints present Counter({2: 78})
+('Fuselage', 'Fuselage') 0 0 False 1221
+('Fuselage', 'Fuselage') 0 0 True 215
+('Fuselage', 'Fuselage') 0 1 False 62
+('Fuselage', 'Fuselage') 0 1 True 9
+('Fuselage', 'Fuselage') 1 0 False 5
+('Fuselage', 'Fuselage') 1 0 True 46
+('Fuselage', 'WingLower') 1 2 False 1
+('Fuselage', 'WingUpper') 1 2 False 63
+('Fuselage', 'WingUpper') 1 2 True 137
+('WingLower', 'WingLower') 0 0 False 10
+('WingTip', 'WingTip') 0 0 False 110
+('WingTip', 'WingTip') 0 0 True 7
+('WingTip', 'WingTip') 0 1 False 3
+('WingUpper', 'WingUpper') 0 0 False 112
+('WingUpper', 'WingUpper') 0 0 True 36
+('WingUpper', 'WingUpper') 0 1 False 57
+('WingUpper', 'WingUpper') 0 1 True 6

@@ -1,0 +1,52 @@
+EDGES band=102904 long=7819 over_two=625 fixed=0 open=0 requested_points=9584
+PATTERN outer 0 5363 6837
+PATTERN outer 4 11 31
+PATTERN outer 16 110 380
+PATTERN outer 20 780 1680
+PATTERN outer 22 10 22
+PATTERN outer 24 11 18
+PATTERN outer 28 5 17
+PATTERN layer 0 8123 11356
+PATTERN layer 1 49 68
+PATTERN layer 4 92 650
+PATTERN layer 5 0 1
+PATTERN layer 9 1 1
+PATTERN layer 16 301 4233
+PATTERN layer 17 2 8
+PATTERN layer 20 1425 21082
+PATTERN layer 21 5 65
+PATTERN layer 24 1 7
+PATTERN layer 28 1 17
+KNOTS total=2112 multicut=92 longest=3.83497 kept=2020 cross_owner=11 interface=1160 bridge=1318 modified=8466 new=20275 rounds=10
+solver seconds 0.6607195343822241
+ALL 7819 kept/BL/outer/both/fixed/open 2020 4832 354 613 0 0
+LONG 625 kept/BL/outer/both/fixed/open 8 421 15 181 0 0
+oriented boundary 12398
+volume relative residual 8.348356728138384e-18
+exterior counts [47757 50883 34047 39491 38831 41623] limits [171404 168704 125452 145840 143144 147872]
+FINAL BL before 2086013 8195 6420 9830 15024 23412 retired 6196 42 45 66 5104 5104 added 14914 13 15 21 1325 1340 after 2094731 8166 6390 9785 11245 19648
+FINAL H8 before 249541 575 506 656 6570 6769 retired 2270 2 0 2 308 308 added 5361 1 0 1 76 77 after 252632 574 506 655 6338 6538
+VERIFIED 5863 groups 8466 retired 20275 added
+	Command being timed: "timeout -k 15 1100 python3 -Bu ../review.py"
+	User time (seconds): 0.65
+	System time (seconds): 0.15
+	Percent of CPU this job got: 76%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.05
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 139952
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 750
+	Minor (reclaiming a frame) page faults: 16093
+	Voluntary context switches: 3353
+	Involuntary context switches: 925
+	Swaps: 0
+	File system inputs: 155889
+	File system outputs: 2965
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
