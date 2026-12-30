@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690081](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/rims/README.md) took 172 s SGE, 167.30 s to the last MPI checkpoint, six ranks and 10,386,996 KiB sum of peaks. The test reattached the STEP model, walked the old seam trees and checked both bounds on the retained wall.
+
 [690080](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/bounds/README.md) took 1,651 s SGE, six ranks, 7,911,040 KiB sum of peaks. Paired local projection and full STEP certification took 768.32 and 864.08 s for events 1 and 2, including reverse checks of 589.40 and 648.37 s with waits. No integrated speed claim.
 
 [690079](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/slabs/README.md) took 304 s SGE, maxvmem 9.635 GB, one serial process. Offline assembly 17.50 and 224.89 s includes first-row bounds. Interval solve 0.66 and 12.89 s. Reconnecting entire prisms left 26,186 and 602,741 rejected cells. No integration.

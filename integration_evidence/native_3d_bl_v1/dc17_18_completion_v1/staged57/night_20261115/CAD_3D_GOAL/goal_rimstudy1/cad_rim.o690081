@@ -1,0 +1,33 @@
+Wed Dec 30 05:49:52 CET 2026
+node-a-ag1
+ 05:49:52 up 35 days, 18:06,  0 users,  load average: 59.10, 60.88, 63.07
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       615Gi       9.6Gi        16Gi       617Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+Wed Dec 30 05:49:52 CET 2026
+replay RC=0
+ATTACHED rank=5 peak_KiB=1707848 sum_KiB=10386996 modeled=0 cells=391064 wall=168649 elapsed=150.331
+ATTACHED rank=1 peak_KiB=1739732 sum_KiB=10386996 modeled=0 cells=460008 wall=168649 elapsed=150.331
+WALL rank=3 count=28108 before=27 after=10 rescued=17
+WALL rank=4 count=28108 before=33 after=8 rescued=25
+WALL rank=1 count=28108 before=19 after=8 rescued=11
+WALL rank=2 count=28108 before=27 after=8 rescued=19
+WALL rank=5 count=28108 before=28 after=9 rescued=19
+WALL rank=0 count=28109 before=23 after=8 rescued=15
+JOINT_STOP rank=2 peak_KiB=1742644 sum_KiB=10386996 modeled=0 cells=467796 wall=168649 elapsed=167.304
+JOINT_STOP rank=1 peak_KiB=1739732 sum_KiB=10386996 modeled=0 cells=460008 wall=168649 elapsed=167.304
+JOINT_STOP rank=4 peak_KiB=1728352 sum_KiB=10386996 modeled=0 cells=437541 wall=168649 elapsed=167.304
+JOINT_STOP rank=3 peak_KiB=1742988 sum_KiB=10386996 modeled=0 cells=467577 wall=168649 elapsed=167.304
+JOINT_STOP rank=5 peak_KiB=1707848 sum_KiB=10386996 modeled=0 cells=391064 wall=168649 elapsed=167.304
+JOINT_STOP rank=0 peak_KiB=1725432 sum_KiB=10386996 modeled=0 cells=428255 wall=168649 elapsed=167.304
+association {'facets': 'c92de09711c7ae92', 'points': '7cbf7d419bb9069c'} wall on retained mesh {'count': 168649, 'before': 157, 'after': 51, 'rescued': 106}
+Counter({'leaf': 3243, ('leaf', 'sample', 'missing third'): 1228, 'split': 683, ('split', 'direct', 'before'): 255, ('split', 'sample', 'before'): 251, ('split', 'sample', 'covered chord'): 176, ('split', 'direct', 'covered chord'): 176, ('split', 'crossing or chord'): 94, ('leaf', 'sample', 'before'): 89, ('leaf', 'direct', 'before'): 89, ('leaf', 'sample', 'covered chord'): 88, ('leaf', 'direct', 'covered chord'): 88, ('split', 'direct', 'after'): 78, ('split', 'sample', 'after'): 74, ('split', 'sample', 'missing third'): 6, ('leaf', 'crossing or chord'): 2, ('leaf', 'sample', 'after'): 1, ('leaf', 'direct', 'after'): 1})
+charts [(('split', 24, 25, 113), 126), (('leaf', 24, 25, 113), 82), (('split', 24, 23, 111), 50), (('leaf', 24, 23, 111), 6), (('split', 24, 25, -1), 1)] top roots [(('sample', (5622, 5623)), 126), (('direct', (5622, 5623)), 126), (('sample', (5646, 5647)), 50), (('direct', (5646, 5647)), 50)]
+short on these traces 78 Counter({(5622, 5623): 54, (5646, 5647): 24})
+short by number of covered ancestors Counter({8: 40, 7: 35, 6: 3})
+Wed Dec 30 05:52:43 CET 2026
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       615Gi       9.6Gi        16Gi       617Gi
+Swap:            0B          0B          0B
