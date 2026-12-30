@@ -1,0 +1,53 @@
+Wed Dec 30 12:54:07 CET 2026
+node-a-ag1
+ 12:54:07 up 36 days,  1:10,  0 users,  load average: 105.60, 89.30, 83.47
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       287Gi       451Gi       9.6Gi        16Gi       452Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+CFD_RC=0
+Wed Dec 30 14:11:34 CET 2026
+ 14:11:34 up 36 days,  2:27,  0 users,  load average: 88.17, 102.32, 88.14
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        43Gi       695Gi       9.6Gi        16Gi       696Gi
+Swap:            0B          0B          0B
+RSS KiB 169777676
+. 1 601 records per rank 679 distinct stop votes after union
+columns 125691 mean predicted fixed, sampled, actual, built [39.33463373 29.99751338 30.00079511 30.21248936]
+event 1 layers [22745848    31979    22663  5073411    37382  5085724] [27026846    31754    22479   334041    37079   346413]
+outer before [3306276   24820   21369  635180   29337  639902] worst failures q/J/L 0.0029780181785492373 7.11982899324798e-05 42.25192422028408
+outer after [3674114   11158   10290   72300   11875   73540] worst failures q/J/L 0.0029780181785492373 8.267114342712874e-05 42.25192422028408
+quality 1 419953 of 30700960 rejected
+.. 2 601 records per rank 679 distinct stop votes after union
+growth divergence None
+CFD comparison (1, 25) different entries 0
+unmet checks ['q/J/L event 1']
+Traceback (most recent call last):
+  File "../reconcile.py", line 66, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../reconcile.py disk"
+	User time (seconds): 0.69
+	System time (seconds): 0.56
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+layer rejections in the reproduced event 346413
+base 607019 nodes 3306276 cells
+boundary 130503 faces 261002 mapped version 7 feature traces 4579
+restart_flow_adap_00001.dat 5059099 min density 0.005104784930477063 min internal energy density 1041.7287542550164
+cycle 1 CFD iterations 1
+physical fields 25 differences []
+	Command being timed: "python3 -Bu ../disk_check.py"
+	User time (seconds): 2.90
+	System time (seconds): 2.54
+	Percent of CPU this job got: 28%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:18.82
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+peak=0 ledger=1 check=0
+Wed Dec 30 14:12:37 CET 2026

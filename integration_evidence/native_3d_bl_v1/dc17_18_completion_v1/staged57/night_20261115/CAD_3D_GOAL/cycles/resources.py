@@ -8,6 +8,14 @@ import sys
 assert __debug__
 path = Path(sys.argv[1])
 text = (path/"run.log").read_text(errors="replace")
+# MPI stdout can insert complete timer records between total and other.
+# Join only the two matching fragments and retain the original timer records.
+text, joined = re.subn(r"^(NATIVE3D_STAGE stage=\w+ rank=\d+ ranks=\d+ time_iter=\d+ total=\S+ )"
+                       r"((?:NATIVE3D_TIMER(?:_SUMMARY)? root=[^\n]+\n)+)"
+                       r"(other=\S+ cpu=\S+ cpu_other=\S+ process_peak_rss=\d+[^\n]*\n)",
+                       r"\1\3\2", text, flags=re.MULTILINE)
+if joined:
+    print("stage records rejoined across timer output", joined)
 stages = defaultdict(lambda: defaultdict(list))
 for match in re.finditer(r"NATIVE3D(?:_STAGE stage=(\w+))? rank=(\d+) [^\n]*", text):
     stage, rank = match.groups()
