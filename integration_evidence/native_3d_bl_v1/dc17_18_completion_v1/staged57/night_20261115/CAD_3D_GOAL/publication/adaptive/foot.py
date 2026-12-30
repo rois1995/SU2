@@ -26,8 +26,8 @@ def test():
         m=np.broadcast_to(np.eye(3),(1,3,3,3))
         normal=np.array([[0.,0.,1.]])
         ref={'q':12.*.5**(2./3.)/9.,'J':np.sqrt(.5)}
-        limit,error=ceilings(m,h,normal,face,step*normal,.1,ref)
-        assert error[0]<1.e-12 and limit[0]>=ref['q']/.2
+        limit,error,radius=ceilings(m,h,normal,face,step*normal,.1,ref)
+        assert np.isclose(radius.min(),1./.9) and error[0]<1.e-12 and limit[0]>=ref['q']/.2
 
 def ceilings(m,h,normal,face,apex,tolerance,observed):
     # Keep the normal update separate from the sensor to avoid cancellation
@@ -43,6 +43,7 @@ def ceilings(m,h,normal,face,apex,tolerance,observed):
     dx=y[:,i]-y[:,j]
     projection=np.einsum('bki,bi->bk',dx,normal)
     result=[]
+    radius=np.zeros((len(face),3))
     discrepancy=[]
     # A column, an averaged side, or the H9 interior point supplies the fourth tensor.
     basis=np.eye(3)
@@ -58,13 +59,14 @@ def ceilings(m,h,normal,face,apex,tolerance,observed):
         double=np.linalg.norm(u[:,0,i]*u[:,1,j]-u[:,0,j]*u[:,1,i],axis=1)
         height=target*factor/double
         q,jac=bounds(double,edges[:,:3],height*(1-tolerance),height*(1+tolerance))
+        radius=np.maximum(radius,np.sqrt(edges[:,:3])/(height[:,None]*(1.-tolerance)))
         result.append(np.minimum(q/.2,jac/.05))
         # Recover the reported q and J independently for one of the apex tensors.
         q0=12*np.cbrt(.5*volume*factor)**2/edges.sum(axis=1)
         products=[edges[:,(i==v)|(j==v)].prod(axis=1) for v in range(4)]
         j0=np.minimum(1.,np.sqrt(2.)*volume*factor/np.sqrt(np.max(products,axis=0)))
         discrepancy.append(np.maximum(abs(q0/observed['q']-1.),abs(j0/observed['J']-1.)))
-    return np.max(result,axis=0),np.min(discrepancy,axis=0)
+    return np.max(result,axis=0),np.min(discrepancy,axis=0),radius
 
 def study(event,d,signed,path):
     test()
@@ -101,16 +103,33 @@ def study(event,d,signed,path):
     mid=xyz[p]+.5*(h*columns['miter'][a])[:,:,None]*ray[a]
     n=np.cross(mid[:,1]-mid[:,0],mid[:,2]-mid[:,0])
     n/=np.linalg.norm(n,axis=1)[:,None]
-    limit,error=ceilings(m,h,n,xyz[p],apex,tol,first)
+    limit,error,radius=ceilings(m,h,n,xyz[p],apex,tol,first)
     assert np.isfinite(limit).all() and np.isfinite(error).all()
     # Report the reconstruction accuracy separately from all strict decisions.
     observed=np.minimum(first['q']/.2,first['J']/.05)
     assert np.all(observed*(1-error)<=limit*(1+1.e-8))
+    # Same fixed-edge bound as slabs/envelope.py, now on the published sheets.
+    z=np.sqrt(.2**3/24.)
+    floor=6*z/(1+np.sqrt(1-24*z*z))
+    assert abs(24*floor**2/(2*floor**2+3)**2-.2**3)<1.e-16
+    u,w=np.tril_indices(3,-1)
+    pairs=np.sort(a[:,np.stack((u,w),axis=1)],axis=2)
+    short=np.unique(pairs[radius<floor*(1.-2.e-6)],axis=0)
+    # An edge between wall markers is an interface independently of the CAD face numbers.
+    key=lambda u,w:np.minimum(u,w)*len(columns)+np.maximum(u,w)
+    on=np.isin(key(t,np.roll(t,-1,axis=1)),key(*short.T))
+    links={tuple(edge):set() for edge in short}
+    for panel,side in zip(*np.nonzero(on)):
+        edge=tuple(sorted((t[panel,side],t[panel,(side+1)%3])))
+        links[edge].add(markers[panel])
+    assert all(links.values())
+    print('short at base',len(links),'interfaces',sum(len(m)>1 for m in links.values()),
+          'H9 edge ratio floor',floor,'near shape bound',sum(abs(limit-1.)<=2.e-6))
     groups=np.zeros(len(t),int)
     groups[parents[d['k']==1]]=1
     groups[p]=2
     groups[p[observed<1.]]=3
-    groups[p[(observed<1.)&(limit<1.)]]=4
+    groups[p[(observed<1.)&(limit<1.-2.e-6)]]=4
     bands=('first_clear','other_first','base_length_only','base_shape','base_shape_bound')
     qmax=np.full(len(t),np.inf)
     qmax[p]=limit
