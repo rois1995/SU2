@@ -6576,7 +6576,8 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
   /*--- Mesh adaptation loop: expand the per-level lists (one value for every level, or one per ADAP_SIZES entry,
    *    or the scalar option when the list is not given) and check every level. ---*/
   if (Wrt_Adap_Target || Adap_Target_File != "NONE") {
-    if (!Adap_Loop || Time_Domain || (val_nDim && val_nDim != 3) || !nAdap_BL_Marker ||
+    // Only the zone configuration has read the mesh dimension. Base constructors pass 0 or 1.
+    if (!Adap_Loop || Time_Domain || (!base_config && val_nDim != 3) || !nAdap_BL_Marker ||
         !Adap_Native_Local_Core || !Adap_Native_Local_Surface ||
         Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY || Kind_Adap_BL_Method != ADAP_BL_METHOD::METRIC ||
         ContinuousAdjoint || DiscreteAdjoint)

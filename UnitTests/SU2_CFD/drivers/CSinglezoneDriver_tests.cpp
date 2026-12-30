@@ -395,8 +395,13 @@ TEST_CASE("Solved native target maps every global tensor back to owners and halo
            "OUTPUT_FILES= (RESTART)\nCONV_FILENAME= " << name << "_history\n";
   }
   SU2_MPI::Barrier(SU2_MPI::GetComm());
+  auto config_file = name + ".cfg";
   {
-    TestDriver driver(const_cast<char*>((name + ".cfg").c_str()), 1, SU2_MPI::GetComm());
+    const CConfig startup(config_file.data(), SU2_COMPONENT::SU2_CFD);
+    CHECK(startup.GetWrt_Adap_Target());
+  }
+  {
+    TestDriver driver(config_file.data(), 1, SU2_MPI::GetComm());
     auto& geo = *driver.Geometry();
     auto& flow = *driver.FlowSolver();
     const auto& cfg = *driver.Config();

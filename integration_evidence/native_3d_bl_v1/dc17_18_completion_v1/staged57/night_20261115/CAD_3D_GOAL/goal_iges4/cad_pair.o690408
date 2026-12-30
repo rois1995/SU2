@@ -1,0 +1,35 @@
+Wed Dec 30 23:40:10 CET 2026
+node-a-ag1
+ 23:40:10 up 36 days, 11:56,  0 users,  load average: 59.05, 59.52, 64.60
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       616Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=1
+Wed Dec 30 23:40:12 CET 2026
+ 23:40:12 up 36 days, 11:56,  0 users,  load average: 59.05, 59.52, 64.60
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       616Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+region_status=0
+RSS KiB 180472
+Traceback (most recent call last):
+  File "./reconcile.py", line 14, in <module>
+    assert len(bl)==(1 if isolated else 2)
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./reconcile.py continuous"
+	User time (seconds): 0.08
+	System time (seconds): 0.04
+Traceback (most recent call last):
+  File "./m6_check.py", line 162, in <module>
+    assert "Exit Success (SU2_CFD)" in text
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./m6_check.py continuous"
+	User time (seconds): 0.08
+	System time (seconds): 0.04
+	Percent of CPU this job got: 50%
+peak=1 ledger=1 check=1
+Wed Dec 30 23:40:13 CET 2026
