@@ -1,0 +1,58 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_crm_step
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=05:00:00
+#$ -l h_vmem=32G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e run.log
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build5)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+date;hostname;uptime;free -h;df -h .
+nice -n19 sha256sum --quiet -c pin.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+if env |grep -q '^SU2_NATIVE_';then exit 2;fi
+if [[ ${1:-} == build ]];then
+  test ! -e observe_cfd
+  mkdir compile-tmp
+  (cd ../prefix1; nice -n19 sha256sum --quiet -c "$OLDPWD/historical.sha256")
+  ln -s ../prefix1/{HLPW5_TC1_Adapt.su2,symmetry_ref.txt} .
+  nice -n19 /usr/bin/time -v python3 -Bu observe.py >build.log 2>&1 || { tail -45 build.log; exit 1; }
+  nice -n19 sha256sum observe_cfd build.log pin.sha256 ../goal_build5/{runtime,candidate,checks}.sha256 >inputs.sha256
+  grep -v '  run.cfg$' historical.sha256 >>inputs.sha256
+  nice -n19 sha256sum --quiet -c inputs.sha256
+  date
+  exit
+fi
+test "$NSLOTS" -eq 6 && test ! -e HLPW5_TC1_Adapt.su2.native_ref || exit 3
+nice -n19 sha256sum --quiet -c inputs.sha256
+nice -n19 python3 -Bu check_fixture.py >fixture.log 2>&1 || { cat fixture.log; exit 4; }
+export SU2_NATIVE_BL_LAYER_DIAG=1
+rc=0
+nice -n19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG \
+    bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./observe_cfd run.cfg' >run.log 2>&1 || rc=$?
+echo "CFD_RC=$rc"
+date; uptime; free -h
+nice -n19 sha256sum --quiet -c inputs.sha256 -c pin.sha256
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 fixture.log run.log *.bin *.kib *.csv *.dat *.native_ref *.native_bl_base adapted_mesh*.su2 *.vtu *.txt >results.sha256
+peak=0
+awk '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<=196608*1024)}' peak-*.kib || peak=1
+check=0
+nice -n19 /usr/bin/time -v python3 -Bu check.py >check.log 2>check.time || check=$?
+nice -n19 sha256sum results.sha256 check.log check.time distribution-*.csv >checks.sha256
+cat check.log; head -10 check.time
+nice -n19 sha256sum --quiet -c inputs.sha256 -c pin.sha256
+date
+test "$rc" = 0 || exit "$rc"
+test "$peak" = 0 && test "$check" = 0
