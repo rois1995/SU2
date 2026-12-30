@@ -35,6 +35,7 @@ s=p.read_text().replace("cad_crm_disk","cad_resume")
 a="-c disk.sha256 -c pin.sha256 -c inputs.sha256 -c results.sha256"
 assert s.count(a)==2
 s=s.replace(a,"-c disk.sha256")
+s=replace(s,"run.log *.kib","run.log projections-*.log *.kib")
 p.write_text(s)
 
 p=Path("restore.py")
@@ -42,10 +43,10 @@ s=replace(p.read_text(),'    return text.split("if __name__")[0]', '''    anchor
     assert text.count(anchor)==1
     text=text.replace(anchor, """
         from build_h8 import read, compile_copy
-        from transform import apply
+        from work import update, instrument
         name="CNativeCADReference3D.cpp"
-        unit=apply(read(name,"40f5b701425e18c018ee03f92ff0d9016fd2b4ace3a83d0a394719d7e331741c"))
-        assert hashlib.sha256(unit.encode()).hexdigest()=="7dfd484983647b5c609af58cf50af4f1c81311674bb5ddfa3bc16060d5950b60"
+        unit=instrument(update(read(name,"40f5b701425e18c018ee03f92ff0d9016fd2b4ace3a83d0a394719d7e331741c")))
+        assert hashlib.sha256(unit.encode()).hexdigest()=="221d4b978ba2ca7679a5ef050264d32ff7826828185ef9a0619a67f81705f8ac"
         cad=compile_copy(name,unit,Path(tmp))
         subprocess.run([link[0], '-o', dest, obj,cad] + link[3:], cwd=build_dir,check=True)""")
     return text.split("if __name__")[0]''')
@@ -73,6 +74,16 @@ s=s[:a]+'''    result = state("restart_flow_adap_00001.dat")
     fields, values = physical(Path("history.csv"), 1)
     print("one CFD step",list(zip(fields, values[0])))
     print("native seconds",max(float(t["total"]) for t in native),"sum of peaks MiB",peak/2**20)
+    for i in range(6):
+        words=Path(f"projections-{i}.log").read_text().split()
+        counts=dict(zip(words[::2],map(int,words[1::2])))
+        assert counts["checked"]==(counts["hits"]+256)//257
+        print("UV checks",i,counts)
+    other=rows(source,"CAD3E_HAUSDORFF_CERT ")[-1]
+    for key in ("m2s_tris","s2m_samples","initial_open_mesh","initial_open_cad","initial_depth_exh","continuous_tiles","occt_exc","failed_proj"):
+        if cert[key]!=other[key]:
+            print("different certificate count",key,cert[key],other[key])
+            same=False
     assert same, "different second base or decisions"
     assert int(disk["row_bad_after"])==0, "layer quality failed"
 

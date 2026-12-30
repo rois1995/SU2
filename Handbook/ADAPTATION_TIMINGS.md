@@ -2,6 +2,10 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690084](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/outer/README.md) ran in 100 s including both exterior controls and checks. Rank zero spent 0.240 and 2.468 s on two exchanges and 0.287 and 24.464 s on the following pass on M6 and CRM-HL. Sums of process peaks were 1,779,640 and 8,406,180 KiB. [Sector construction](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/fan/README.md) on the saved columns took 8.50 s on one local core, peak 377,672 KiB. It failed orientation.
+
+[690083](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/nearest/README.md) paired 77,831,980 reverse lookups in 1,290 s on six ranks. Sum of peaks 5,899,812 KiB. The maximum query time fell from 64.805 to 6.626 s with 0.049 s for indexing. The sum saved over ranks is 312.47 s. Paired certificate elapsed time 1,274.71 s includes both lookups, 477.08 s forward and 661.77 s reverse overall. The 428.50 s second event deficit remains larger than the entire scan.
+
 [690081](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/rims/README.md) took 172 s SGE, 167.30 s to the last MPI checkpoint, six ranks and 10,386,996 KiB sum of peaks. The test reattached the STEP model, walked the old seam trees and checked both bounds on the retained wall.
 
 [690080](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/bounds/README.md) took 1,651 s SGE, six ranks, 7,911,040 KiB sum of peaks. Paired local projection and full STEP certification took 768.32 and 864.08 s for events 1 and 2, including reverse checks of 589.40 and 648.37 s with waits. No integrated speed claim.

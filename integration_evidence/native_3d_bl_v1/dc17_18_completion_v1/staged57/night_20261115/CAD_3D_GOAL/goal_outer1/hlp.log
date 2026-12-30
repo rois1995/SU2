@@ -1,0 +1,54 @@
+COST case=hlp stage=local_load rank=0 kib=743948 sum=4413760 elapsed=0.762463
+COST case=hlp stage=local_load rank=1 kib=737948 sum=4413760 elapsed=0.764495
+COST case=hlp stage=local_load rank=2 kib=765124 sum=4413760 elapsed=0.764227
+COST case=hlp stage=local_load rank=3 kib=746600 sum=4413760 elapsed=0.765209
+COST case=hlp stage=local_load rank=4 kib=716020 sum=4413760 elapsed=0.763018
+COST case=hlp stage=local_load rank=5 kib=704120 sum=4413760 elapsed=0.764163
+ARM case=hlp stage=local rank=4 original=439948 grouped=439948 sent=0 received=0 splits=36 moves=1 limit=1760792 cells=440113 q=272 J=252 shape=341 long=3394 bad=3422
+ARM case=hlp stage=local rank=5 original=413139 grouped=413139 sent=0 received=0 splits=174 moves=96 limit=1653556 cells=413950 q=3366 J=3127 shape=3478 long=16106 bad=16214
+ARM case=hlp stage=local rank=1 original=488387 grouped=488387 sent=0 received=0 splits=472 moves=558 limit=1954548 cells=490945 q=3770 J=3460 shape=3930 long=17689 bad=17864
+ARM case=hlp stage=local rank=3 original=506220 grouped=506220 sent=0 received=0 splits=537 moves=901 limit=2025880 cells=508871 q=5144 J=4781 shape=5349 long=23421 bad=23780
+ARM case=hlp stage=local rank=2 original=548554 grouped=548554 sent=0 received=0 splits=2212 moves=4867 limit=2195216 cells=560330 q=15772 J=14788 shape=16287 long=35286 bad=38115
+ARM case=hlp stage=local rank=0 original=501566 grouped=501566 sent=0 received=0 splits=2027 moves=8252 limit=2007264 cells=512442 q=17354 J=16225 shape=18070 long=24793 bad=30629
+COST case=hlp stage=local_closure rank=0 kib=743948 sum=4413760 elapsed=22.5846
+COST case=hlp stage=local_closure rank=2 kib=765124 sum=4413760 elapsed=22.5864
+COST case=hlp stage=local_closure rank=5 kib=704120 sum=4413760 elapsed=22.5863
+COST case=hlp stage=local_closure rank=3 kib=746600 sum=4413760 elapsed=22.5873
+COST case=hlp stage=local_closure rank=1 kib=737948 sum=4413760 elapsed=22.5866
+COST case=hlp stage=local_closure rank=4 kib=716020 sum=4413760 elapsed=22.5851
+COST case=hlp stage=local_saved rank=0 kib=768596 sum=4438408 elapsed=23.0466
+COST case=hlp stage=local_saved rank=2 kib=765124 sum=4438408 elapsed=23.0484
+COST case=hlp stage=local_saved rank=5 kib=704120 sum=4438408 elapsed=23.0483
+COST case=hlp stage=local_saved rank=3 kib=746600 sum=4438408 elapsed=23.0493
+COST case=hlp stage=local_saved rank=1 kib=737948 sum=4438408 elapsed=23.0486
+COST case=hlp stage=local_saved rank=4 kib=716020 sum=4438408 elapsed=23.0472
+COST case=hlp stage=focus_load rank=1 kib=738836 sum=4442500 elapsed=23.7943
+COST case=hlp stage=focus_load rank=0 kib=768596 sum=4442500 elapsed=23.7923
+COST case=hlp stage=focus_load rank=2 kib=765996 sum=4442500 elapsed=23.7941
+COST case=hlp stage=focus_load rank=5 kib=704740 sum=4442500 elapsed=23.794
+COST case=hlp stage=focus_load rank=3 kib=747468 sum=4442500 elapsed=23.795
+COST case=hlp stage=focus_load rank=4 kib=716864 sum=4442500 elapsed=23.7928
+COST case=hlp stage=focus_shift rank=3 kib=1446048 sum=8406180 elapsed=26.2626
+COST case=hlp stage=focus_shift rank=1 kib=1423416 sum=8406180 elapsed=26.2619
+COST case=hlp stage=focus_shift rank=0 kib=1495324 sum=8406180 elapsed=26.2599
+COST case=hlp stage=focus_shift rank=2 kib=1554900 sum=8406180 elapsed=26.2616
+COST case=hlp stage=focus_shift rank=5 kib=1210948 sum=8406180 elapsed=26.2616
+COST case=hlp stage=focus_shift rank=4 kib=1275544 sum=8406180 elapsed=26.2604
+ARM case=hlp stage=focus rank=4 original=439948 grouped=430928 sent=9330 received=310 splits=41 moves=4 limit=1760792 cells=431117 q=69 J=70 shape=97 long=1870 bad=1885
+ARM case=hlp stage=focus rank=5 original=413139 grouped=405443 sent=7696 received=0 splits=163 moves=94 limit=1653556 cells=406202 q=3218 J=2969 shape=3302 long=14799 bad=14858
+ARM case=hlp stage=focus rank=1 original=488387 grouped=492946 sent=4892 received=9451 splits=1484 moves=1229 limit=1954548 cells=500854 q=3613 J=3329 shape=3765 long=16519 bad=16698
+ARM case=hlp stage=focus rank=3 original=506220 grouped=498552 sent=7764 received=96 splits=538 moves=896 limit=2025880 cells=501209 q=4826 J=4496 shape=5013 long=21818 bad=22149
+ARM case=hlp stage=focus rank=2 original=548554 grouped=542437 sent=8382 received=2265 splits=2347 moves=4885 limit=2195216 cells=554891 q=15529 J=14563 shape=16023 long=33622 bad=36444
+ARM case=hlp stage=focus rank=0 original=501566 grouped=527508 sent=0 received=25942 splits=6149 moves=11308 limit=2007264 cells=560754 q=17009 J=15907 shape=17797 long=22151 bad=28120
+COST case=hlp stage=focus_closure rank=0 kib=1495324 sum=8406180 elapsed=50.7242
+COST case=hlp stage=focus_closure rank=4 kib=1275544 sum=8406180 elapsed=50.7248
+COST case=hlp stage=focus_closure rank=1 kib=1423416 sum=8406180 elapsed=50.7263
+COST case=hlp stage=focus_closure rank=5 kib=1210948 sum=8406180 elapsed=50.7259
+COST case=hlp stage=focus_closure rank=2 kib=1554900 sum=8406180 elapsed=50.726
+COST case=hlp stage=focus_closure rank=3 kib=1446048 sum=8406180 elapsed=50.727
+COST case=hlp stage=focus_saved rank=0 kib=1495324 sum=8406180 elapsed=51.1615
+COST case=hlp stage=focus_saved rank=4 kib=1275544 sum=8406180 elapsed=51.1621
+COST case=hlp stage=focus_saved rank=1 kib=1423416 sum=8406180 elapsed=51.1636
+COST case=hlp stage=focus_saved rank=5 kib=1210948 sum=8406180 elapsed=51.1632
+COST case=hlp stage=focus_saved rank=2 kib=1554900 sum=8406180 elapsed=51.1633
+COST case=hlp stage=focus_saved rank=3 kib=1446048 sum=8406180 elapsed=51.1642
