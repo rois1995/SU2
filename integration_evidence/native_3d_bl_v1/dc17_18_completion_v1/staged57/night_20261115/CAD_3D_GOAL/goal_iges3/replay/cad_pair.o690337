@@ -1,0 +1,55 @@
+Wed Dec 30 20:01:20 CET 2026
+node-a-ag1
+ 20:01:20 up 36 days,  8:17,  0 users,  load average: 65.67, 69.86, 77.65
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        69Gi       669Gi       9.6Gi        16Gi       670Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Wed Dec 30 20:16:47 CET 2026
+ 20:16:47 up 36 days,  8:33,  0 users,  load average: 65.04, 65.37, 69.92
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+strict 42428 of 3234047 long edges 15571 components 2924
+region_status=0
+RSS KiB 17085508
+equal plans [{'event': '1', 'equal': '1', 'sites': '10457', 'samples': '7870'}]
+columns 10457 mean predicted fixed, sampled, actual, built [40.9381254  28.25770861 28.25770861 28.49890026]
+event 1 layers [1774952    1690    1712  517368    2609  519380] [2227030    1685    1707   35355    2599   37367]
+outer before [989294   2768   1638 142831   3064 143555] worst failures q/J/L 0.014544524655349264 0.0011703756907959016 11.590400320566582
+outer after [1007017     151     124    4992     162    5061] worst failures q/J/L 0.019359128526214048 0.0014711605170314584 4.8403356278012915
+quality 1 42428 of 3234047 rejected
+.. 2 454 records per rank 0 distinct stop votes after union
+growth divergence None
+CFD comparison (500, 18) different entries 0
+unmet checks ['q/J/L event 1']
+Traceback (most recent call last):
+  File "../reconcile.py", line 74, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../reconcile.py disk"
+	User time (seconds): 0.19
+	System time (seconds): 0.15
+adapted_mesh_adap_00001.su2 equal bytes True
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+boundary 15464 faces 30924 mapped version 18 feature traces 710
+boundary 15464 faces 30924 mapped version 18 feature traces 710
+shared boundary xyz 15464 memory only 0 disk only 0
+on shared xyz, different dimension 0 different binding 0
+Disk agrees with memory, layer quality failures 37367 unmeasured 0
+	Command being timed: "python3 -Bu ../replay_current.py"
+	User time (seconds): 12.10
+	System time (seconds): 1.64
+	Percent of CPU this job got: 85%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:16.00
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+peak=0 ledger=1 check=0
+Wed Dec 30 20:17:17 CET 2026

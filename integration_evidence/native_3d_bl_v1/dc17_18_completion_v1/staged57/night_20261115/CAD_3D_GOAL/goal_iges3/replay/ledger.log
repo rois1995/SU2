@@ -1,0 +1,11 @@
+. 1 454 records per rank 0 distinct stop votes after union
+equal plans [{'event': '1', 'equal': '1', 'sites': '10457', 'samples': '7870'}]
+columns 10457 mean predicted fixed, sampled, actual, built [40.9381254  28.25770861 28.25770861 28.49890026]
+event 1 layers [1774952    1690    1712  517368    2609  519380] [2227030    1685    1707   35355    2599   37367]
+outer before [989294   2768   1638 142831   3064 143555] worst failures q/J/L 0.014544524655349264 0.0011703756907959016 11.590400320566582
+outer after [1007017     151     124    4992     162    5061] worst failures q/J/L 0.019359128526214048 0.0014711605170314584 4.8403356278012915
+quality 1 42428 of 3234047 rejected
+.. 2 454 records per rank 0 distinct stop votes after union
+growth divergence None
+CFD comparison (500, 18) different entries 0
+unmet checks ['q/J/L event 1']

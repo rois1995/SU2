@@ -1,0 +1,557 @@
+--- a/Common/include/CConfig.hpp
++++ b/Common/include/CConfig.hpp
+@@ -1392,6 +1392,8 @@
+   bool Adap_BL_AdaptFirstHeight = false;    /*!< \brief Adapt BL first cell height from local y+ (ADAP_BL_ADAPT_FIRST_HEIGHT). */
+   su2double Adap_BL_FirstHeightMax = 0.0;   /*!< \brief Maximum BL first cell height when adapting from y+ (0 = auto 0.05*T). */
+   su2double Adap_BL_YPlusTarget = 1.0;      /*!< \brief Target y+ for variable BL first cell height (ADAP_BL_YPLUS_TARGET). */
++  bool Wrt_Adap_Target = false;            /*!< \brief Save the steady native 3D metric and ordered wall samples. */
++  string Adap_Target_File;                  /*!< \brief Solved native target paired with the input restart. */
+   string Adap_CAD_File;                     /*!< \brief Optional CAD file (.stp/.igs/.brep) for native 2D/3D reference geometry (ADAP_CAD_FILE). */
+   string Adap_CAD_Unit;                     /*!< \brief Length unit override for CAD import: AUTO, MM, M, INCH (ADAP_CAD_UNIT). */
+   unsigned short nAdap_CAD_2D = 0;          /*!< \brief Number of entries in ADAP_CAD_2D (marker, spec, ...). */
+@@ -10532,6 +10534,8 @@
+   bool GetAdap_BL_AdaptFirstHeight() const { return Adap_BL_AdaptFirstHeight; }
+   su2double GetAdap_BL_FirstHeightMax() const { return Adap_BL_FirstHeightMax; }
+   su2double GetAdap_BL_YPlusTarget() const { return Adap_BL_YPlusTarget; }
++  bool GetWrt_Adap_Target() const { return Wrt_Adap_Target; }
++  const string& GetAdap_Target_File() const { return Adap_Target_File; }
+   const string& GetAdap_CAD_File() const { return Adap_CAD_File; }
+   const string& GetAdap_CAD_Unit() const { return Adap_CAD_Unit; }
+   unsigned short GetnAdap_CAD_2D() const { return nAdap_CAD_2D; }
+--- a/Common/src/CConfig.cpp
++++ b/Common/src/CConfig.cpp
+@@ -3414,6 +3414,8 @@
+   addBoolOption("ADAP_BL_ADAPT_FIRST_HEIGHT", Adap_BL_AdaptFirstHeight, false);
+   addDoubleOption("ADAP_BL_FIRST_HEIGHT_MAX", Adap_BL_FirstHeightMax, 0.0);
+   addDoubleOption("ADAP_BL_YPLUS_TARGET", Adap_BL_YPlusTarget, 1.0);
++  addBoolOption("WRT_ADAP_TARGET", Wrt_Adap_Target, false);
++  addStringOption("ADAP_TARGET_FILENAME", Adap_Target_File, string("NONE"));
+   addStringOption("ADAP_CAD_FILE", Adap_CAD_File, string("NONE"));
+   addStringOption("ADAP_CAD_UNIT", Adap_CAD_Unit, string("AUTO"));
+   /*!\brief ADAP_CAD_2D \n DESCRIPTION: Per-marker 2D reference geometry specs as (marker1, spec1, ...).
+@@ -6573,6 +6575,15 @@
+ 
+   /*--- Mesh adaptation loop: expand the per-level lists (one value for every level, or one per ADAP_SIZES entry,
+    *    or the scalar option when the list is not given) and check every level. ---*/
++  if (Wrt_Adap_Target || Adap_Target_File != "NONE") {
++    if (!Adap_Loop || Time_Domain || (val_nDim && val_nDim != 3) || !nAdap_BL_Marker ||
++        !Adap_Native_Local_Core || !Adap_Native_Local_Surface ||
++        Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY || Kind_Adap_BL_Method != ADAP_BL_METHOD::METRIC ||
++        ContinuousAdjoint || DiscreteAdjoint)
++      SU2_MPI::Error("Adaptation targets require steady 3D native local core and surface adaptation with METRIC wall layers.", CURRENT_FUNCTION);
++    if (Adap_Target_File != "NONE" && !Restart)
++      SU2_MPI::Error("ADAP_TARGET_FILENAME requires the matching CFD restart (RESTART_SOL= YES).", CURRENT_FUNCTION);
++  }
+   Adap_Levels.clear();
+   Adap_Transfer_Default = !OptionIsSet("ADAP_TRANSFER");
+   if (OptionIsSet("ADAP_ADJ_CFL")) {
+@@ -6782,6 +6793,8 @@
+                         VolumeOutputFiles[iFile] == OUTPUT_TYPE::RESTART_ASCII);
+     }
+     Adap_Mesh_Output = Wrt_Adap_Mesh || (Time_Domain && restartOutput);
++    if (Wrt_Adap_Target && (!Adap_Mesh_Output || !restartOutput))
++      SU2_MPI::Error("WRT_ADAP_TARGET needs WRT_ADAP_MESH= YES and restart output.", CURRENT_FUNCTION);
+ 
+     /*--- The adapted meshes are written in the format of the input mesh, unless MESH_OUT_FORMAT is given. ---*/
+     if (Adap_Mesh_Output && !OptionIsSet("MESH_OUT_FORMAT")) {
+--- a/SU2_CFD/src/drivers/CSinglezoneDriver.cpp
++++ b/SU2_CFD/src/drivers/CSinglezoneDriver.cpp
+@@ -29,6 +29,7 @@
+ #include "../../../Common/include/adaptation/CNativeTimerTree3D.hpp"
+ #include <optional>
+ #include "../../include/adaptation/CNativeBLPipeline3D.hpp"
++#include "../../include/adaptation/CNativeSolvedTarget3D.hpp"
+ #include "../../include/adaptation/CNativeNormalizationStage3D.hpp"
+ #include "../../include/drivers/CSinglezoneDriver.hpp"
+ #include "../../include/definition_structure.hpp"
+@@ -64,14 +65,8 @@
+ namespace {
+ /*! Compute rank-local variable first-height samples {x, y, z, h0_raw} on ADAP_BL_MARKER wall vertices
+  *  from local y+ (viscous sublayer) or inverse Spalding law of the wall (coarse / non-BL mesh). */
+-void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow,
+-                             CRemesher& remesher) {
+-  auto* native3d = dynamic_cast<CNativeRemesher3D*>(&remesher);
+-  if (!native3d) return;
+-  if (!config.GetAdap_BL_AdaptFirstHeight() || config.GetnAdap_BL() == 0 || !flow) {
+-    native3d->SetBLWallH0Samples({});
+-    return;
+-  }
++SU2NativeSolvedTarget3D::Samples WallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow) {
++  if (!config.GetAdap_BL_AdaptFirstHeight() || config.GetnAdap_BL() == 0 || !flow) return {};
+   const double yplus_target = std::max(1e-3, SU2_TYPE::GetValue(config.GetAdap_BL_YPlusTarget()));
+   const double cfg_h0_max = SU2_TYPE::GetValue(config.GetAdap_BL_FirstHeightMax());
+   std::unordered_map<std::string, std::pair<double, double>> bl_bounds;
+@@ -148,7 +143,12 @@
+                          SU2_TYPE::GetValue(geometry.nodes->GetCoord(iPoint, 2)), h0_raw});
+     }
+   }
+-  native3d->SetBLWallH0Samples(std::move(samples));
++  return samples;
++}
++
++void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow, CRemesher& remesher) {
++  if (auto* native = dynamic_cast<CNativeRemesher3D*>(&remesher))
++    native->SetBLWallH0Samples(WallH0Samples(config, geometry, flow));
+ }
+ }  // namespace
+ 
+@@ -602,6 +602,8 @@
+ 
+ CRemeshResult CSinglezoneDriver::RemeshFromMetric() {
+   auto remesher = MakeRemesher();
++  PopulateBLWallH0Samples(*config_container[ZONE_0], *geometry_container[ZONE_0][INST_0][MESH_0],
++                          solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
+   return RemeshFromMetric(*remesher);
+ }
+ 
+@@ -697,10 +699,11 @@
+ 
+     TimeIter = 0;
+     const auto solveStart = SU2_MPI::Wtime();
+-    RunTimeLoop();
++    const bool solved = iCycle == 0 && config->GetAdap_Target_File() != "NONE";
++    if (!solved) RunTimeLoop();
+     const auto adaptStart = SU2_MPI::Wtime();
+ 
+-    const auto nIter = config->GetInnerIter() + 1;
++    const auto nIter = solved ? 0ul : config->GetInnerIter() + 1;
+     iterOffset += nIter;
+     summary.push_back({iCycle == 0 ? 0 : config->GetAdap_Level(config->GetAdap_CycleLevel(iCycle)).complexity,
+                        geometry_container[ZONE_0][INST_0][MESH_0]->GetGlobal_nPointDomain(), nIter,
+@@ -713,10 +716,23 @@
+     /*--- Postprocess just built the metric of this solve, with this cycle's options. Consume it directly,
+      *    as in the time-window loop; public RemeshFromMetric still refreshes potentially changed solutions. ---*/
+     if (remeshDiagnostic) remeshDiagnostic(*remesher, iCycle + 1);
+-    PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+-                            solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
+-    const auto mesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+-                                      solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
++    auto& geometry = *geometry_container[ZONE_0][INST_0][MESH_0];
++    const auto solver = solver_container[ZONE_0][INST_0][MESH_0];
++    if (solved || (iCycle > 0 && config->GetWrt_Adap_Target())) {
++      auto* native = dynamic_cast<CNativeRemesher3D*>(remesher.get());
++      if (!native) SU2_MPI::Error("Expected the native 3D remesher for target I/O.", CURRENT_FUNCTION);
++      SU2NativeSolvedTarget3D::Samples samples;
++      const auto path = solved ? config->GetAdap_Target_File() : output->GetRestartFilename() + ".native_target";
++      if (!solved) samples = WallH0Samples(*config, geometry, solver[FLOW_SOL]);
++      const auto donor = solved ? config->GetMesh_FileName() : AdaptedMeshName(iCycle, 0) + config->GetMesh_Out_FileExtension();
++      SU2NativeSolvedTarget3D::Checkpoint(path, donor, solved, *config, geometry, *solver[FLOW_SOL],
++                                          solver[TURB_SOL], samples);
++      native->SetBLWallH0Samples(std::move(samples));
++      if (rank == MASTER_NODE) cout << (solved ? "Restored" : "Saved") << " native adaptation target " << path << endl;
++    } else {
++      PopulateBLWallH0Samples(*config, geometry, solver[FLOW_SOL], *remesher);
++    }
++    const auto mesh = remesher->Remesh(*config, geometry, solver[FLOW_SOL]->GetNodes()->GetMetric());
+ 
+     /*--- The adapted meshes start from the transferred solution, not from restart files, and with the options of
+      *    their level. The first solve may have been a restart (also of the fixed-CL angle of attack). ---*/
+@@ -1805,6 +1821,8 @@
+       /*--- Discarded: back to the output state of the window start, new mesh from the metric of this solve. ---*/
+       output->SetTimeState(start.output);
+       const auto remeshStart = SU2_MPI::Wtime();
++      PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
++                              solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
+       nextMesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+                                  solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
+       row.remeshTime += SU2_TYPE::GetValue(SU2_MPI::Wtime() - remeshStart);
+@@ -1882,6 +1900,14 @@
+ 
+   auto check = [&](unsigned long iCycle, unsigned long firstTimeIter) {
+     const auto fileName = AdaptedMeshName(iCycle, firstTimeIter) + extension;
++    if (rank == MASTER_NODE && config->GetWrt_Adap_Target() && iCycle < config->GetnAdap_Cycles()) {
++      // Check before the first solve can replace any file paired with this target.
++      const auto target = CConfig::GetAdap_FileName(output_container[ZONE_0]->GetRestartFilename(), iCycle)
++                          + ".native_target";
++      std::error_code ec;
++      if (std::filesystem::exists(target, ec) || ec)
++        SU2_MPI::Error("Cannot create native adaptation target " + target + ". Check the output directory.", CURRENT_FUNCTION);
++    }
+     if (fileName == config->GetMesh_FileName()) {
+       SU2_MPI::Error("The adapted mesh of cycle " + to_string(iCycle) + " would overwrite the input mesh " + fileName +
+                      ", change MESH_OUT_FILENAME.", CURRENT_FUNCTION);
+--- a/UnitTests/SU2_CFD/drivers/CSinglezoneDriver_tests.cpp
++++ b/UnitTests/SU2_CFD/drivers/CSinglezoneDriver_tests.cpp
+@@ -35,6 +35,7 @@
+ #include "../../../Common/include/adaptation/CMMGInterface.hpp"
+ #include "../../../SU2_CFD/include/adaptation/CBarycentricTransfer.hpp"
+ #include "../../../SU2_CFD/include/drivers/CSinglezoneDriver.hpp"
++#include "../../../SU2_CFD/include/adaptation/CNativeSolvedTarget3D.hpp"
+ #include "../../Common/adaptation/SimplexMeshTestCase.hpp"
+ 
+ namespace {
+@@ -324,3 +325,104 @@
+                                         "MU_CONSTANT= 1e-3\nCONV_NUM_METHOD_FLOW= JST\nCONV_NUM_METHOD_TURB= SCALAR_UPWIND\n"
+                                         "MUSCL_TURB= NO\nMGLEVEL= 2\n");
+ }
++
++TEST_CASE("A solved native metric keeps its donor and every wall occurrence", "[NativeSolvedTarget3D]") {
++  namespace target = SU2NativeSolvedTarget3D;
++  target::Header h;
++  h.points = 2;
++  h.policy = 43;
++  h.donor = 7;
++  target::Target t;
++  t.metric = {2., 0., 0., 3., 0., 4., 7., .1, -.2, 8., .3, 5.};
++  t.counts = {0, 2, 1};
++  t.samples = {{1., 2., 3., .01}, {1., 2., 3., .02}, {5., 6., 7., .03}};
++  auto bytes = target::Encode(h, t);
++  auto copy = target::Decode(h, bytes);
++  CHECK(copy.metric == t.metric);
++  CHECK(copy.samples == t.samples);
++  CHECK(copy.counts == t.counts);
++  CHECK(target::Slice(copy, 0, 3).empty());
++  for (size_t ranks : {1, 2, 3, 4}) {
++    target::Samples all;
++    for (size_t rank = 0; rank < ranks; ++rank) {
++      auto part = target::Slice(copy, rank, ranks);
++      all.insert(all.end(), part.begin(), part.end());
++    }
++    CHECK(all == t.samples);
++  }
++  ++h.policy;
++  CHECK_THROWS(target::Decode(h, bytes));
++  --h.policy;
++  ++h.donor;
++  CHECK_THROWS(target::Decode(h, bytes));
++  --h.donor;
++  ++h.files[2];
++  CHECK_THROWS(target::Decode(h, bytes));
++  --h.files[2];
++  bytes.back() ^= 1;
++  CHECK_THROWS(target::Decode(h, bytes));
++  bytes.pop_back();
++  CHECK_THROWS(target::Decode(h, bytes));
++  t.samples[1][3] = 0.;
++  CHECK_THROWS(target::Encode(h, t));
++  t.samples.clear();
++  t.counts = {0};
++  CHECK(target::Decode(h, target::Encode(h, t)).samples.empty());
++}
++
++TEST_CASE("Solved native target maps every global tensor back to owners and halos", "[NativeSolvedTarget3D]") {
++  namespace target = SU2NativeSolvedTarget3D;
++  const auto rank = SU2_MPI::GetRank();
++  const std::string name = "native_solved_target_" + std::to_string(SU2_MPI::GetSize());
++  const auto path = name + ".native_target";
++  if (rank == MASTER_NODE) {
++    simplex_test::WriteSU2Mesh(simplex_test::MakeSimplexMesh(3, 4, simplex_test::Marker3D), name + ".su2");
++    std::ofstream cfg(name + ".cfg");
++    for (const auto& suffix : {".native_ref", ".native_bl_base"}) std::ofstream(name + ".su2" + suffix) << suffix;
++    cfg << "SOLVER= EULER\nMACH_NUMBER= 0.5\nAOA= 0\nMGLEVEL= 0\nMESH_FORMAT= SU2\nMESH_FILENAME= " << name << ".su2\n"
++           "MARKER_EULER= (z_minus_a, z_minus_b)\nMARKER_FAR= (x_minus, x_plus, y_minus, y_plus, z_plus)\n"
++           "CONV_NUM_METHOD_FLOW= ROE\nMUSCL_FLOW= NO\nITER= 1\nCFL_NUMBER= 1\n"
++           "COMPUTE_METRIC= YES\nADAP_SENSOR= MACH\nADAP_LOOP= YES\nADAP_REMESHER= NATIVE_CAVITY\n"
++           "ADAP_SIZES= (64)\nADAP_SUBITER= (2)\nADAP_FLOW_ITER= (1)\nADAP_FLOW_CFL= (1)\n"
++           "ADAP_HMIN= 0.001\nADAP_HMAX= 2\nADAP_HAUSD= 1e-4\nADAP_TRANSFER= CONSERVATIVE\n"
++           "ADAP_NATIVE_LOCAL_CORE= YES\nADAP_NATIVE_LOCAL_SURFACE= YES\nADAP_SURFACE= YES\n"
++           "ADAP_BL_MARKER= (z_minus_a, z_minus_b)\nADAP_BL_FIRST_HEIGHT= (0.001, 0.001)\n"
++           "ADAP_BL_THICKNESS= (0.1, 0.1)\nADAP_BL_GROWTH= (1.2, 1.2)\n"
++           "ADAP_BL_ADAPT_FIRST_HEIGHT= YES\nADAP_BL_FIRST_HEIGHT_MAX= 0.01\n"
++           "ADAP_NORM= 1.0\nADAP_HGRAD= 1.3\nWRT_ADAP_MESH= YES\nWRT_ADAP_TARGET= YES\nADAP_TARGET_FILENAME= NONE\n"
++           "OUTPUT_FILES= (RESTART)\nCONV_FILENAME= " << name << "_history\n";
++  }
++  SU2_MPI::Barrier(SU2_MPI::GetComm());
++  {
++    TestDriver driver(const_cast<char*>((name + ".cfg").c_str()), 1, SU2_MPI::GetComm());
++    auto& geo = *driver.Geometry();
++    auto& flow = *driver.FlowSolver();
++    const auto& cfg = *driver.Config();
++    CHECK(cfg.GetWrt_Adap_Target());
++    CHECK(cfg.GetAdap_Target_File() == "NONE");
++    auto& metric = flow.GetNodes()->GetMetric();
++    REQUIRE(metric.cols() == 6);
++    for (auto i = 0ul; i < geo.GetnPoint(); ++i) {
++      const auto x = 1. + geo.nodes->GetGlobalIndex(i);
++      const su2double m[3][3] = {{x, .1, .2}, {.1, x + 1., .3}, {.2, .3, x + 2.}};
++      flow.GetNodes()->SetMetricMat(i, m);
++    }
++    const auto before = metric;
++    target::Samples samples;
++    for (int i = 0; i <= rank; ++i) samples.push_back({1., 2., 3., 1.e-3 * (i + 1)});
++    const auto expected = samples;
++    target::Checkpoint(path, name + ".su2", false, cfg, geo, flow, nullptr, samples);
++    metric = su2double(0.);
++    samples.clear();
++    target::Checkpoint(path, name + ".su2", true, cfg, geo, flow, nullptr, samples);
++    CHECK(CountDifferent(metric, before) == 0);
++    CHECK(samples == expected);
++    driver.Finalize();
++  }
++  SU2_MPI::Barrier(SU2_MPI::GetComm());
++  if (rank == MASTER_NODE) {
++    for (const auto& file : {path, name + ".cfg", name + ".su2", name + "_history.csv",
++                             name + ".su2.native_ref", name + ".su2.native_bl_base"})
++      std::filesystem::remove(file);
++  }
++}
+--- a/config_template.cfg
++++ b/config_template.cfg
+@@ -3209,6 +3209,20 @@
+ % MESH_OUT_FORMAT if it is in the config file, else the format of the input mesh (MESH_FORMAT).
+ % Time-domain runs that write restart files write the meshes also with NO (see above).
+ WRT_ADAP_MESH= NO
++%
++% In a steady native 3D METRIC loop with wall layers and native local core
++% and surface adaptation, save the metric and ordered wall samples
++% of each adapted donor before the next remesh. Requires WRT_ADAP_MESH= YES
++% and restart output. With two adaptations the file is written after solving
++% on the first adapted mesh, as <restart basename for this cycle>.native_target.
++% Keep the restart, donor mesh, .native_ref, .native_bl_base and any CAD file.
++% Use binary restart for an exact match. The target file is never overwritten.
++WRT_ADAP_TARGET= NO
++%
++% With RESTART_SOL= YES, give the saved target file to remesh the already
++% solved donor immediately. Configure the remaining adaptation levels.
++% The default solves the input mesh first, including on an ordinary restart.
++ADAP_TARGET_FILENAME= NONE
+ 
+ % --------------------- LIBROM PARAMETERS -----------------------%
+ % LibROM can be found here: https://github.com/LLNL/libROM
+--- /dev/null
++++ b/SU2_CFD/include/adaptation/CNativeSolvedTarget3D.hpp
+@@ -0,0 +1,244 @@
++/*!
++ * \file CNativeSolvedTarget3D.hpp
++ * \brief Steady donor metric and ordered wall samples before native 3D adaptation.
++ * SPDX-License-Identifier: LGPL-2.1-or-later
++ */
++#pragma once
++
++#include <climits>
++#include <numeric>
++#include "CNativeTargetCheckpoint3D.hpp"
++#include "CNativeBLPipeline3D.hpp"
++#include "../../../Common/include/adaptation/CMeshGather.hpp"
++#include "../../../Common/include/adaptation/CDistributedSearch.hpp"
++
++namespace SU2NativeSolvedTarget3D {
++using SU2NativeTargetCheckpoint3D::RecordStream;
++using SU2NativeTargetCheckpoint3D::detail::Checksum;
++using Sample = std::array<double, 4>;
++using Samples = std::vector<Sample>;
++
++struct Target {
++  std::vector<su2double> metric;
++  Samples samples;
++  std::vector<size_t> counts;
++};
++
++// Keep one record per donor point in the same global order as the CFD restart.
++// Sample order matters at seams even when two occurrences have identical XYZ.
++struct Header {
++  uint64_t magic = 0x5355324d45543301ULL, points = 0, policy = 0, donor = 0, ranks = 0, samples = 0;
++  std::array<uint64_t, 4> files{};
++  template <class Stream>
++  void Fields(Stream& s) { s(magic, points, policy, donor, ranks, samples, files); }
++
++  size_t Bytes() const {
++    return transfer_memory::Mul(8, transfer_memory::Add(7 + files.size(), ranks, transfer_memory::Mul(points, 6),
++                                                       transfer_memory::Mul(samples, 4)));
++  }
++};
++
++inline double Finite(double value) {
++  if (!std::isfinite(value)) throw std::invalid_argument("Nonfinite native adaptation input.");
++  return value == 0. ? 0. : value;
++}
++
++inline uint64_t Policy(const CConfig& cfg, const CSolver& flow, const CSolver* turbulence) {
++  std::vector<char> bytes;
++  RecordStream s(bytes);
++  const auto scalar = [&](su2double value) { auto x = Finite(SU2_TYPE::GetValue(value)); s(x); };
++  auto solver = uint64_t(cfg.GetKind_Solver());
++  auto n = flow.GetnVar(), nt = turbulence ? turbulence->GetnVar() : static_cast<unsigned short>(0);
++  auto complexity = cfg.GetAdap_Complexity();
++  auto layers = cfg.GetnAdap_BL();
++  bool variable = cfg.GetAdap_BL_AdaptFirstHeight();
++  s(solver, n, nt, complexity, layers, variable);
++  scalar(cfg.GetAdap_Hmin());
++  scalar(cfg.GetAdap_Hmax());
++  scalar(cfg.GetAdap_ARmax());
++  scalar(cfg.GetAdap_Hgrad());
++  scalar(cfg.GetAdap_Norm());
++  scalar(cfg.GetAdap_Angle());
++  scalar(cfg.GetAdap_Geom_Angle());
++  scalar(cfg.GetAdap_Hausd());
++  auto aniso = cfg.GetAdap_Hausd_Aniso();
++  auto markers = cfg.GetAdap_MarkerHausd().size();
++  s(aniso, markers);
++  for (const auto& entry : cfg.GetAdap_MarkerHausd()) {
++    auto name = entry.first;
++    SU2NativeTargetCheckpoint3D::detail::String(s, name, false, name.size());
++    scalar(entry.second);
++  }
++  scalar(cfg.GetAdap_BL_FirstHeightTol());
++  if (variable) {
++    scalar(cfg.GetAdap_BL_FirstHeightMax());
++    scalar(cfg.GetAdap_BL_YPlusTarget());
++  }
++  for (unsigned short j = 0; j < layers; ++j) {
++    auto layer = cfg.GetAdap_BL(j);
++    SU2NativeTargetCheckpoint3D::detail::String(s, layer.marker, false, layer.marker.size());
++    scalar(layer.firstHeight);
++    scalar(layer.growth);
++    scalar(layer.thickness);
++  }
++  return Checksum(bytes, bytes.size());
++}
++
++// Include global indices before summing independent records, so a change of
++// partition does not change the check on the CFD state paired with this file.
++inline uint64_t LocalDonor(const CGeometry& geometry, const CSolver& flow, const CSolver* turbulence) {
++  std::vector<char> bytes;
++  uint64_t sum = 0;
++  for (auto i = 0ul; i < geometry.GetnPointDomain(); ++i) {
++    bytes.clear();
++    RecordStream s(bytes);
++    auto id = geometry.nodes->GetGlobalIndex(i);
++    s(id);
++    for (unsigned j = 0; j < 3; ++j) {
++      auto x = Finite(SU2_TYPE::GetValue(geometry.nodes->GetCoord(i, j)));
++      s(x);
++    }
++    for (const auto* solver : {&flow, turbulence}) {
++      if (!solver) continue;
++      for (unsigned short j = 0; j < solver->GetnVar(); ++j) {
++        auto value = Finite(SU2_TYPE::GetValue(solver->GetNodes()->GetSolution(i, j)));
++        s(value);
++      }
++    }
++    sum += Checksum(bytes, bytes.size());
++  }
++  return sum;
++}
++
++inline void Check(const Header& h, const Target& t) {
++  size_t n = 0;
++  for (auto count : t.counts) n = transfer_memory::Add(n, count);
++  if (!h.points || !h.ranks || t.metric.size() != transfer_memory::Mul(h.points, 6) ||
++      t.samples.size() != n || n != h.samples || t.counts.size() != h.ranks)
++    throw std::invalid_argument("Invalid native adaptation target counts.");
++  for (const auto& a : t.samples) {
++    for (auto x : a) Finite(x);
++    if (!(a[3] > 0.)) throw std::invalid_argument("Invalid native wall height.");
++  }
++}
++
++inline std::vector<char> Encode(Header h, Target& t) {
++  h.ranks = t.counts.size();
++  h.samples = t.samples.size();
++  Check(h, t);
++  std::vector<char> bytes;
++  bytes.reserve(h.Bytes());
++  RecordStream s(bytes);
++  s(h);
++  for (auto n : t.counts) s(n);
++  for (auto& sample : t.samples) s(sample);
++  for (const auto& value : t.metric) {
++    auto x = SU2_TYPE::GetValue(value);
++    Finite(x);
++    s(x);
++  }
++  auto digest = Checksum(bytes, bytes.size());
++  s(digest);
++  if (bytes.size() != h.Bytes()) throw std::logic_error("Native target size mismatch.");
++  return bytes;
++}
++
++inline Target Decode(const Header& expected, const std::vector<char>& bytes) {
++  RecordStream s(bytes);
++  Header h;
++  s(h);
++  if (h.magic != expected.magic || h.points != expected.points || h.policy != expected.policy ||
++      h.donor != expected.donor || h.files != expected.files || h.Bytes() != bytes.size())
++    throw std::invalid_argument("Native target does not match the mesh, solution or adaptation settings.");
++  Target result;
++  result.counts.resize(h.ranks);
++  for (auto& n : result.counts) s(n);
++  result.samples.resize(h.samples);
++  for (auto& sample : result.samples) s(sample);
++  result.metric.resize(6 * h.points);
++  for (auto& value : result.metric) {
++    double x;
++    s(x);
++    value = Finite(x);
++  }
++  auto digest = Checksum(bytes, s.Size());
++  uint64_t stored;
++  s(stored);
++  if (!s.End() || digest != stored) throw std::invalid_argument("Corrupt native adaptation target.");
++  Check(h, result);
++  return result;
++}
++
++inline Samples Slice(const Target& t, size_t rank, size_t ranks) {
++  // A different rank count still keeps the concatenation in CFD owner order.
++  const auto cut = [&](size_t i) {
++    if (ranks != t.counts.size()) return (t.samples.size() / ranks) * i + std::min(i, t.samples.size() % ranks);
++    return std::accumulate(t.counts.begin(), t.counts.begin() + i, size_t(0));
++  };
++  return Samples(t.samples.begin() + cut(rank), t.samples.begin() + cut(rank + 1));
++}
++
++inline void Checkpoint(const std::string& path, const std::string& donor, bool load, const CConfig& cfg,
++                       const CGeometry& geometry,
++                       CSolver& flow, const CSolver* turbulence, Samples& samples) {
++  const CMeshGather gather(geometry);
++  auto& metric = flow.GetNodes()->GetMetric();
++  const auto ceiling = cfg.GetAdap_Native_MemoryLimit() ? cfg.GetAdap_Native_MemoryLimit()
++                                                         : SU2Native3D::ReferenceStorageLimit3D;
++  Header h;
++  h.points = gather.GetnPointGlobal();
++  CLocalFailure failure;
++  try {
++    if (geometry.GetnDim() != 3 || metric.rows() != geometry.GetnPoint() || (metric.rows() && metric.cols() != 6) ||
++        h.points > INT_MAX / 6 || transfer_memory::Mul(h.Bytes(), 3) > ceiling)
++      throw std::invalid_argument("Native adaptation target dimensions or storage exceed admission.");
++    h.policy = Policy(cfg, flow, turbulence);
++    h.donor = LocalDonor(geometry, flow, turbulence);
++  } catch (const std::exception& e) { failure.Set(1, 0, e.what()); }
++  CollectiveFailure(failure, CURRENT_FUNCTION);
++  h.donor = CPassiveComm::Allreduce(h.donor, CPassiveComm::Op::SUM);
++  Target t;
++  if (!load) {
++    t.metric = gather.Gather(metric.data(), 6);
++    t.samples = CPassiveComm::Gatherv(samples, MASTER_NODE, &t.counts);
++  }
++  if (gather.IsRoot()) {
++    try {
++      // The same points can have a different connectivity or a different stripped base.
++      const auto stamp = [](const std::string& file) { return SU2NativeBLPipeline3D::FileFingerprint(file).second; };
++      h.files = {stamp(donor), stamp(donor + ".native_ref"), stamp(donor + ".native_bl_base"), 0};
++      const auto& cad = cfg.GetAdap_CAD_File();
++      if (!cad.empty() && cad != "NONE") h.files[3] = stamp(cad);
++      const auto check_wall = [&] {
++        if (cfg.GetAdap_BL_AdaptFirstHeight() == t.samples.empty())
++          throw std::invalid_argument("Native wall samples do not match the first-height setting.");
++      };
++      if (load) {
++        std::ifstream input(path, std::ios::binary | std::ios::ate);
++        const auto length = input.tellg();
++        if (length < 0 || uint64_t(length) > ceiling / 3)
++          throw std::runtime_error("Missing or oversized native adaptation target " + path);
++        std::vector<char> bytes(size_t(length), char(0));
++        input.seekg(0);
++        if (!input.read(bytes.data(), bytes.size())) throw std::runtime_error("Incomplete native adaptation target.");
++        t = Decode(h, bytes);
++        check_wall();
++      } else {
++        check_wall();
++        h.samples = t.samples.size();
++        h.ranks = t.counts.size();
++        if (h.Bytes() > ceiling / 3) throw std::length_error("Native adaptation target exceeds storage admission.");
++        SU2NativeTargetCheckpoint3D::Write(path, Encode(h, t));
++      }
++    } catch (const std::exception& e) { failure.Set(1, 0, e.what()); }
++  }
++  CollectiveFailure(failure, CURRENT_FUNCTION);
++  if (load) {
++    CPassiveComm::Bcast(t.counts, MASTER_NODE);
++    CPassiveComm::Bcast(t.samples, MASTER_NODE);
++    samples = Slice(t, SU2_MPI::GetRank(), SU2_MPI::GetSize());
++    gather.Scatter(t.metric, 6, metric.data());
++    CMeshGather::ExchangeHalo(geometry, metric.data(), 6);
++  }
++}
++}  // namespace SU2NativeSolvedTarget3D
