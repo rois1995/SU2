@@ -26,3 +26,40 @@ Il job 690099 è terminato con esito positivo sulle quattro pubblicazioni preced
 [Dodici file](../goal_build6/delta.sha256) applicati alla copia congelata di goal_build5. [Ricevuta della compilazione](../goal_build6/compile.log), [collegamento](../goal_build6/build.log), [firme](../goal_build6/runtime.sha256). I due file parent.sha256 e links.sha256 coincidono con quelli della candidata precedente. Il percorso usa lo stesso nodo di compilazione e gli stessi oggetti per CEulerSolver e CSinglezoneDriver.
 
 [690108](../goal_build6/account.log) supera [21 gruppi e 39 processi](../goal_build6/suite.csv). L'unica variazione nelle righe di esito di 690042 riguarda i due gruppi ampliati. Il gruppo misto passa da due casi e 95 asserzioni a quattro e 144. Il gruppo delle cavità passa da 16 casi e 1.051 asserzioni a 17 e 1.151. Le prove a due e quattro processi restano positive. La compilazione di riferimento produce il solver con firma 159005a5f084. La coppia continua e isolata è una prova separata con osservatori di fase e lettore privato inseriti in questa build.
+
+## 690113, M6 IGES dalla mesh originale
+
+[SGE](../goal_iges2/account.log), [configurazione](../goal_iges2/run.cfg), [sorgenti della prova](../goal_iges2/pin.sha256), [ingressi](../goal_iges2/inputs.sha256), [risultati](../goal_iges2/results.sha256), [storia CFD](../goal_iges2/history.csv), [risorse](../goal_iges2/resources.csv), [trasferimento](../goal_iges2/transfer.csv), [lettore fisico](../goal_iges2/check.log) e [bilancio per strato](../goal_iges2/ledger.log). Ripetere con [events.sge](../goal_iges2/events.sge), prima con argomento build sul nodo dei compilatori poi con sei processi su ag1, 12 GiB richiesti per slot. Riprodurre le tabelle di tempi e integrali con [resources.py](../cycles/resources.py) sulla directory dei risultati. Le copie di prebl, columns e triangles stanno anche in checkpoints/goal_iges2 sul disco locale. Lo stesso eseguibile privato 9d6e444c37ba è predisposto per il secondo evento su disco.
+
+Eseguita la configurazione originale a 10° di vincolo geometrico e incidenza 3,06°. Gli ingressi CFD corrispondono al controllo 690043. Le decisioni sul nuovo ventaglio rimuovono due e quattro centri. Job da 1.449 s, uscita CFD 0, uscita SGE 1 per entrambi i [controlli](../goal_iges2/ledger.time) di [qualità](../goal_iges2/check.time). Nessuna cella priva di misura. I due cicli non sono ancora accettabili.
+
+| Misura | Primo | Secondo |
+|---|---:|---:|
+| Iterazioni CFD dopo la sostituzione, 20 iniziali | 500 | 500 |
+| Punti e tetraedri | 337.201 e 1.998.030 | 535.215 e 3.229.944 |
+| M→S massimo e S→M campionato, mm | 0,0965485 e 0,0957762 | 0,087861 e 0,0865983 |
+| Supporti, tessere certificate in continuo | 8/8 e 33.707 | 8/8 e 33.694 |
+| H9, rapporto con la quota locale | 15.504/15.504, 0,914634–1,079987 | 20.773/20.773, 0,914634–1,07996 |
+| Colonne, strati min/p10/p50/p90/max | 7.870, 20/29/36/38/39 | 10.506, 14/23/27/36/39 |
+| Frazione di spessore min/p10 | 0,614118 / 0,970980 | 0,639151 / 0,969470 |
+| Fermate per validità e contatto | 5 e 3 | 3 e 2 |
+| Tempo nativo massimo e copertura minima | 136,371 s e 99,84% | 214,192 s e 99,85% |
+| Somma dei picchi al ritorno nativo e dopo la sostituzione, MiB | 7.583 e 8.805 | 12.726 e 16.999 |
+| Sostituzione, di cui trasferimento | 34,879 s, 29,179 s | 78,972 s, 69,872 s |
+| Massimo scarto relativo degli integrali del flusso | 5,276×10⁻¹⁶ | 0 alla precisione stampata |
+| ν̃ limitata, scarto relativo residuo | 4.623 e 4,321×10⁻¹⁶ | 6.970 e 1,014×10⁻¹⁰ |
+
+La somma del limite per campionamento e deflessione supera 0,1 mm. Per il verdetto fanno fede le suddivisioni continue, senza insuccessi né pannelli indeterminati. Basi osservate identiche ai due native_bl_base. Alla seconda proiezione 39.444 nodi P1, nessun ripiego. Previsione della complessità alla stessa scala 478.301 contro 331.962 punti BL usando quota costante e locale, rispettivamente. La previsione con 168.485 esterni è 500.447 a fronte di 535.215 punti. I contributi effettivi sono 373.088 e 162.127. La ricombinazione introduce 63.634 punti nella fascia. Questa è una parte dello scarto, insieme al diverso numero effettivo di colonne e strati. I 500.000 punti sono un obiettivo di complessità. I due trasferimenti hanno zero stati inammissibili, densità minime 0,55069 e 0,42767, energia interna per volume minima 114.339 e 86.935. Lo scarto ν̃ dopo i limiti al secondo evento peggiora da 4,481×10⁻¹¹. Il valore finale log RMS della densità è −4,57518. Questi risultati non attestano convergenza aerodinamica.
+
+### R5 e scelta della costruzione
+
+| Dominio | Tetraedri | q | J | Forma | L | Entrambi | Almeno uno |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BL 1 | 1.760.313 | 2.112 | 1.949 | 3.023 | 18.537 | 1.401 | 20.159 |
+| Esterno 1 | 237.717 | 553 | 477 | 604 | 7.317 | 513 | 7.408 |
+| BL 2 | 2.222.196 | 1.582 | 1.461 | 2.423 | 34.594 | 386 | 36.631 |
+| Esterno 2 | 1.007.748 | 234 | 187 | 252 | 13.495 | 202 | 13.545 |
+
+La prima violazione è già nella [prima fila](../goal_iges2/distribution-1.csv), 85 difetti di forma e 73 di lunghezza, 156 distinti. [Evento 2](../goal_iges2/distribution-2.csv), 279 e 302, 552 distinti. Le celle BL fuori specifica scendono rispetto a 690043 da 20.314 a 20.159 e da 37.211 a 36.631. Le terminazioni per validità del secondo evento scendono da 123 a 3, quelle per contatto aumentano da 1 a 2. Il minimo di strati diminuisce da 15 a 14. Non è isolabile il contributo di un singolo operatore al secondo evento dopo il cambiamento della prima soluzione.
+
+Restano 27.567 e 50.176 difetti nell'intero volume. Tra i tetraedri BL con L eccessiva, 17.121 e 23.762 sono oltre lo strato 20. Invece 1.623 dei 2.423 difetti di forma del secondo BL stanno nei primi dieci strati. I [limiti analitici](../limits/README.md) isolano anche i triangoli su cui il solo spostamento dell'apice è insufficiente. La correzione del ventaglio è utile prima del BL ma non risolve la connettività tra colonne. Nessuna modifica delle soglie. Verifica esatta indipendente di orientazione e contatti da ripetere su queste due pubblicazioni. Restano aperti il confronto da disco e le regressioni sulla stessa candidata.

@@ -17,3 +17,7 @@ I [dati di partenza](parents.sha256) del riavvio 690085 erano stati copiati in u
 ## 30 dicembre, 08:50 CET
 
 I [due pre-BL superati](overlaid.sha256) di 689657 e 689810 restano sul disco locale da 4 TB in checkpoints/. [Firme locali](base-local.log) e [controllo](base-check.py) delle firme remote, del proprietario, di qstat e delle dipendenze su tutti i collegamenti in 153 directory dello studio. [Liberati 531.835.416 byte](base-retired.log). Il checkpoint 689651 è rimasto al suo posto.
+
+## 30 dicembre, 09:40 CET
+
+Copiati [16 risultati](batch.sha256) in `checkpoints/` sul disco locale. [Controllo di proprietà e collegamenti](batch-check.py), [inventario](batch-check.log), [copia e firme](batch-copy.log) e [ricontrollo prima della rimozione](batch-retired.log). Su CFDHub ritirati 15 file superati di 690012, 690084, 689640, 689881 e 689628, per 2.191.419.171 byte. Le riproduzioni storiche possono ripristinarli dai percorsi omonimi sotto checkpoints verificando batch.sha256. Lasciato sulla macchina anche goal_fresh2/prebl.bin, elencato negli ingressi di 689859, 689881 e 689921. Gli alias verso goal_qualified1 usati da goal_terminal1 e i file che li servono non sono stati toccati.
