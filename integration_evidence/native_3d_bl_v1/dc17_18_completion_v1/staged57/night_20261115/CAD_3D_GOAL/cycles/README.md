@@ -103,3 +103,26 @@ La [configurazione locale](../goal_crm1/run.cfg) specifica coordinate in pollici
 ### Prova prevista da disco
 
 Riunire i [file della prova](crm-disk) e [replay_m6.py](../../HLPW5_CAD8/replay_m6.py) nella directory completa. Verificare disk.sha256. [isolate.sh](crm-disk/isolate.sh) conserva solo il secondo elemento delle quattro liste di pianificazione a valori costanti, attiva RESTART_SOL e verifica il trasferimento nella directory isolata. La [copia del driver](crm-disk/restore.py) riprende dalla fine del primo blocco dopo l'adattamento, reinserendo nelle strutture di SU2 i sei campi del tensore e tutti i campioni registrati. I campi fisici sono letti dal solver stesso. [Il confronto](crm-disk/disk_check.py) richiede uguaglianza di coordinate e soluzione in memoria prima del remeshing, base riaperta dal disco, CAD, H9, tempi e risorse, poi i quattro file del secondo adattamento byte per byte e le colonne fisiche della cronologia. Identità e qualità restano verifiche diverse. Nessuna prova del secondo adattamento finché il primo e il secondo non sono effettivamente disponibili.
+
+### Secondo strato limite di 690061
+
+[Crescita](../goal_crm1/growth2.log) e [firme delle tabelle per processo](../goal_crm1/ledger-2.sha256). H9 risulta superato su tutte le 255.987 facce, zero esclusioni. Il log riporta gli estremi 0,914634 e 1,08 arrotondati a sei cifre. Il campo locale tocca entrambi i limiti impostati 0,0005 e 0,02 in. La base in memoria passa da 168.653 a 255.987 facce. La proiezione P1 ha servito tutti i 475.608 punti, senza sostituzioni. La base salvata ha 606.582 punti e 3.294.311 tetraedri prima della crescita. L'estrusione copre tutte le 128.301 colonne con 1, 23, 31, 36 e 41 strati ai quantili 0, 10, 50, 90 e 100%. Per T locale la frazione realizzata è 0,068009 al minimo, 0,968131 al decimo percentile e 1 alla mediana. Si registrano 126.875 arresti per spessore, 1.322 per validità e 104 per collisione.
+
+| Livello | Celle prima | L prima | q o J prima | Unione prima | Celle dopo | L dopo | q o J dopo | Unione dopo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 767.967 | 158.850 | 8.431 | 166.959 | 914.760 | 1.624 | 8.409 | 9.747 |
+| 2–10 | 6.891.993 | 1.509.872 | 62.387 | 1.564.706 | 8.212.138 | 29.672 | 62.191 | 84.608 |
+| 11–20 | 7.545.477 | 1.720.687 | 32.327 | 1.740.844 | 9.028.829 | 82.103 | 32.227 | 102.348 |
+| 21–30 | 6.229.737 | 1.424.602 | 19.213 | 1.430.118 | 7.362.769 | 175.476 | 19.106 | 181.053 |
+| 31–40 | 1.684.385 | 311.289 | 8.717 | 312.871 | 1.894.667 | 81.536 | 8.668 | 83.125 |
+| 41 | 104 | 0 | 1 | 1 | 104 | 0 | 1 | 1 |
+| Tutti | 23.119.663 | 5.125.300 | 131.076 | 5.215.499 | 27.413.267 | 370.411 | 130.602 | 460.882 |
+
+**Qualità fallita.** Riconnessi 5.758.452 tetraedri in 10.052.056 con 593.530 punti aggiunti e zero celle senza misura. Gli scarti di lunghezza calano del 92,77% con il 18,57% di celle in più. Fra gli scarti residui 330.280 superano la sola lunghezza, 90.471 la sola forma e 40.131 entrambe. Il primo livello ne presenta rispettivamente 1.338, 8.123 e 286. I tetraedri sopra il livello 20 raccolgono 257.012 superamenti di L su 370.411. Nuovi scarti tra le celle inserite includono 56.919 lunghezze e 331 forme. Totali BL dopo la riconnessione per singolo criterio di forma, 119.952 sotto q e 99.692 sotto J. Questi numeri motivano un intervento sulla base dei prismi per q e J e sul raccordo fra sezioni per L.
+
+| Esterno | Celle | q | J | Forma | Lunghezza | Unione |
+|---|---:|---:|---:|---:|---:|---:|
+| Prima di H8 | 3.294.311 | 31.076 | 27.893 | 36.108 | 647.207 | 652.968 |
+| Dopo H8 | 3.740.618 | 23.407 | 21.248 | 24.553 | 89.331 | 93.686 |
+
+Il [primo rifiuto esterno su processo 0](../goal_crm1/outer-after-2-0.csv) è 1285116 con L 2,168084. Il [processo 2](../goal_crm1/outer-after-2-2.csv) riporta i tre estremi peggiori q 0,000195748, J 9,6830 × 10⁻⁷ e L 155,382, invariati rispetto all'ingresso di H8. In totale 554.568 tetraedri respinti su 31.153.885, prima di ogni decisione di pubblicazione.
