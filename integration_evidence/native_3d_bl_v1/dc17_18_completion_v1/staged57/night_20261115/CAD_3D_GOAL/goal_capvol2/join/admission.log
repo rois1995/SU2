@@ -1,0 +1,52 @@
+Wed Dec 30 12:14:19 CET 2026
+ 12:14:19 up 36 days, 30 min,  0 users,  load average: 122.38, 113.10, 94.99
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       700Gi       9.6Gi        16Gi       701Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+join 71998 6789 all exact
+boundary 45669 to 6789 bridge tets 71998
+oriented interior pairs 3891547 boundary 0
+owners affected [  463 14900 12094 14640     0 15257]
+existing exterior patch [57354     0 11829 10796 12660 45262 45406] longest 22.22256457257922
+original inversions (layer, link, exterior) [2783, 1751, 8292]
+initial 518290 mutable 59160 inverted 12826 locked 0
+iteration 1 cost 302.7474082384644 inverted 12074 best 12074 norm 1.8265292638878754
+iteration 2 cost 133.28641699038468 inverted 11234 best 11234 norm 1.4429594799158916
+iteration 4 cost 23.690795841996035 inverted 8516 best 8516 norm 1.9103198452208123
+iteration 8 cost 1.5024249631513693 inverted 3683 best 3683 norm 2.371404138855764
+iteration 16 cost 0.057645596924231594 inverted 1106 best 1106 norm 2.510407275306207
+iteration 32 cost 0.000993817137499057 inverted 207 best 207 norm 2.519006932967346
+iteration 64 cost 6.881405554602592e-05 inverted 50 best 50 norm 2.5193996881766414
+iteration 128 cost 1.4922519074696034e-05 inverted 33 best 30 norm 2.519399688277554
+iteration 256 cost 2.7556813773952495e-06 inverted 32 best 23 norm 2.519399688277554
+iteration 512 cost 2.9323012194574124e-07 inverted 37 best 22 norm 2.519399688277554
+iteration 1024 cost 9.648279691403136e-09 inverted 23 best 20 norm 2.519399688277554
+iteration 2048 cost 2.370972596353105e-09 inverted 18 best 12 norm 2.519399688277554
+iteration 4096 cost 2.9110511966079005e-10 inverted 19 best 12 norm 2.519399688277554
+iteration 8192 cost 7.650781570734923e-12 inverted 16 best 10 norm 2.519399688277554
+iteration 16384 cost 6.80728011515956e-13 inverted 14 best 10 norm 2.519399688277554
+Command exited with non-zero status 124
+	Command being timed: "timeout -k 15 1800 python3 -Bu link.py /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9"
+	User time (seconds): 1545.61
+	System time (seconds): 241.70
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 30:00.05
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1303392
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 10673
+	Minor (reclaiming a frame) page faults: 51232840
+	Voluntary context switches: 13180
+	Involuntary context switches: 13611
+	Swaps: 0
+	File system inputs: 2514728
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096

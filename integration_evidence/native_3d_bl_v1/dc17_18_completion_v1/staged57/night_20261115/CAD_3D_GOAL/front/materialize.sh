@@ -21,3 +21,14 @@ cp replay/* private/
 cp "$g"/front/private/* join/CNativeLocalBLFront.inc private/
 (cd replay; python3 -B assemble.py "$repo/Common/src/adaptation/native_local" "$prior";sha256sum -c driver.sha256)
 (cd private; python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256)
+cp "$g"/front/bridge.sge .
+sha256sum --quiet -c "$g"/goal_capvol2/pin.sha256
+mkdir projection
+cp "$g"/front/projection/* join/base.inc projection/
+cp private/CNativeLocalBLStars.inc projection/original.inc
+(cd projection;sha256sum --quiet -c pin.sha256;python3 -B prepare.py "$repo";sha256sum -c source.sha256)
+mkdir adaptive
+cp private/*.inc private/*.py private/package.sh adaptive/
+cp projection/CNativeLocalBLStars.inc adaptive/
+cp "$g"/front/adaptive/* adaptive/
+(cd adaptive; python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/adaptive/pin.sha256)

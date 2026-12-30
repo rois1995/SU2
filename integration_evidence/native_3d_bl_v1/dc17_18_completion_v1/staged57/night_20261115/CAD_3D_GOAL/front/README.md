@@ -53,3 +53,47 @@ La [copia privata](private/prepare.py) introduce i seguenti cambiamenti.
 La dimostrazione di avvenuto montaggio riguarda soltanto file e firme. Le verifiche di geometria, orientamento, conservazione, costo, ripetibilità e regressione rimangono aperte. L'estrusione di controllo in 690127 è convenzionale. Il programma qui preparato apre le creste con due falde e chiude le linee sul raccordo, mantenendo gli arresti fisici delle colonne originali. Resta da valutare la fusione anticipata in compressione. Non attribuire a questa versione la capacità di trattare ramificazioni arbitrarie o l'assenza di contatti prima di averle verificate.
 
 R3. Nel primo montaggio dell'osservatore privato, una riga vuota aggiunta fra il conteggio dei tetraedri generati e l'assegnazione della superficie finale impediva di ritrovare il testo di inserimento del registratore di crescita. Rimossa la riga dal generatore privato. Verificata la ricostruzione delle due unità dal checkout senza alterare l'osservatore dei cicli.
+
+## Verifica delle sezioni e delle stelle comuni
+
+R3, [690162](../goal_capvol1/offset/audit.time). Dopo la correzione geometrica del caso M6 si è interrotto il conteggio delle cause di L. La formula diretta (2/3)(a + b − ab/(a + b)) e la forma normalizzata (2/3) max(a,b) (1 + r + r²)/(1 + r) con r = min(a,b)/max(a,b) sono equivalenti in aritmetica esatta. L'arrotondamento attorno a 1,8 può cambiare il conteggio. Usare le sei componenti e lo stesso ordine del calcolo che assegna l'esito, registrando anche il confronto fra le due espressioni. Il [nuovo contatore](../offset/audit.py) non tocca la metrica, le soglie o le decisioni. Per riprodurre il fallimento usare audit.py e design.sha256 di 4acdb5f431. Il [lancio](bridge.sge) esegue entrambe le prove in sequenza se la prima produce le sezioni verificate, anche quando resta debito di qualità.
+
+### Secondo controllo prima della modifica di produzione
+
+La prova sulle sole sezioni valuta l'orientazione nel BL con il fronte mobile, poi migliora la qualità. La prova del raccordo riparte dalle stesse proposte iniziali, prima di entrambi gli interventi. Una soluzione ottenuta muovendo il fronte liberamente può spingere quel fronte nelle celle esterne. Controllare insieme segno, blocchi fisici, quote dei punti, incidenze reali e volume complessivo. I campioni appartengono alle basi di 690030 e 690032. Non sono le nuove basi dei due cicli completi.
+
+La lettura di CNativeLocalBLMotion, OuterClearance, TetHeightRatio, del profilo ColumnStep, della sostituzione delle sezioni e di Recover distingue due problemi. Il modello di moto per il volume originario richiede un rapporto minimo fra altezza e lato. L'esperimento iniziale di raccordo controlla solo il segno. Per la prova su stelle salvate applicare 0,004 alle nuove celle esterne e il minimo fra 0,004 e metà del rapporto salvato alle celle esterne preesistenti. Il valore salvato proviene dal volume finale di controllo. La prova MPI deve conservare i due rapporti effettivi della costruzione, prima e dopo il primo strato. Nessuno dei due criteri sostituisce la verifica esatta di positività. In particolare non usare un rapporto di forma come vincolo isotropo sui tetraedri dello strato.
+
+Le stesse celle rimangono in conflitto anche quando il costo quadratico è molto piccolo. Il vecchio gradiente coniugato visita tutte le celle a ogni prova del passo. Nel [nuovo risolutore privato](projection/solve.inc) una riga di J è il gradiente del vincolo di spazio libero proiettato sul piano imposto dal passo locale, oppure libero in 3D per un punto interno. La norma usata per la scala è fissa. Risolvere il sistema sparso J Jᵀ regolarizzato per le righe attive. Il peso di regolarizzazione scende col massimo difetto adimensionale. Ogni passo rivaluta anche tutte le disuguaglianze incidenti a un punto che potrebbe muoversi. Quelle escluse hanno le stesse coordinate. Il limite di tentativi resta quello della costruzione ordinaria. Un limite raggiunto senza soluzione è un fallimento.
+
+[Prova seriale](projection/projected.py) con controllo fattibile, controllo già soddisfatto, caso impossibile con una coordinata bloccata e due raccordi completi. Verificare anche la direzione prescritta, la prima sezione, la geometria fissa, i lati del raccordo e il segno sull'intera proposta. In caso di conflitto salvare il vicinato coinvolto. Per la prova distribuita, [salvare](adaptive/checkpoint.inc) l'ordine esatto dei siti, le coordinate e i vincoli di tutte le stelle prima di risolverli. La stessa prova verifica provenienza, disposizione delle sezioni e ricostruzione delle metriche.
+
+R3 del montaggio. Il primo confronto della nuova cartella con la ricostruzione includeva per errore incidence.inc, un frammento inutilizzato del prototipo precedente. Escluso dal pacchetto. Il [montaggio](materialize.sh) in una seconda cartella vuota verifica ora le firme delle due versioni precedenti del programma, del lancio 690164, del vincolo e del terzo programma con proiezione. Queste verifiche non provano il comportamento a runtime.
+
+### 690164, esito negativo su HLPW5
+
+[Sezioni](../goal_capvol2/offset/audit.log), [raccordo](../goal_capvol2/join/link.log), [tempi](../goal_capvol2/join/link.time), [SGE](../goal_capvol2/account.log). Stato 124 dopo 1.988 s. Verificate le firme delle due sezioni, dei risultati conclusi e dei log all'arresto. Il controllo di arrotondamento rileva 126 divergenze su 62 gruppi fra le due espressioni nelle diverse fasi. Il primo valore diretto è 1,8000000000000003 contro 1,8. Ora il conteggio per causa coincide con il controllo di qualità in tutti i gruppi.
+
+| Sole sezioni, prima della ricombinazione | M6 | CRM-HL |
+|---|---:|---:|
+| Colonne aperte | 377 | 2.308 |
+| Tetraedri delle falde e delle fasce fra falde | 227.706 + 12.694 | 1.466.386 + 544.821 |
+| Inversioni iniziali sulle falde | 134 | 2.783 |
+| Inversioni iniziali sulle fasce | 0 | 0 |
+| Inversioni dopo il moto accoppiato | 0 | 0 |
+| Scarti di forma e di lunghezza dopo il miglioramento | 2.862 e 9.841 | 5.093 e 272.698 |
+| Unione sulle falde e sulle fasce | 9.471 + 1.980 | 264.012 + 9.186 |
+| Tempo della ricostruzione e delle verifiche in s | 10,54 | 145,55 |
+
+Nessuna violazione del limite inferiore basato sul solo incremento normale su 18.532 e 143.746 controlli. Rispetto alla [prova precedente](../stations/README.md) cambia il numero di celle. Su CRM-HL la riduzione degli scarti sulle fasce da 56.569 a 9.186 si accompagna a un aumento da 127.072 a 264.012 sulle falde. Fra le 263.825 celle delle falde oltre 1,8 la causa massima è una diagonale in 235.948 casi, il collegamento lungo colonna in 798, un lato della sezione in 25.700 e il raccordo fra sezioni in 1.379. Si contano 25.933, 72.109 e 165.783 superamenti nelle tre fasce di profondità. Il massimo è 7,169 allo strato 32. Lo spostamento tangenziale massimo raggiunge 2,21 in e 2,143 in unità metriche. Questi risultati escludono un giudizio favorevole basato solo sul ventaglio.
+
+| Sezioni e volume, prima del miglioramento | M6 | CRM-HL |
+|---|---:|---:|
+| Nuovo fronte verso vecchio, triangoli | 3.197 → 1.737 | 45.669 → 6.789 |
+| Tetraedri di raccordo | 4.545 | 71.998 |
+| Coppie di facce orientate interne, nessun bordo aperto | 441.253 | 3.891.547 |
+| Inversioni su falde, raccordo, esterno | 134, 537, 377 | 2.783, 1.751, 8.292 |
+| Celle e punti mobili del problema accoppiato | 55.800 e 5.906 | 518.290 e 59.160 |
+| Ultimo campione | 0 dopo 81 passi | 14 al passo 16.384, minimo 10 |
+
+Il confronto C++ con la costruzione indipendente coincide su tutti i tetraedri e su 1.460 e 38.880 facce della sezione angolare. Sugli spostamenti di 47.920 e 386.453 siti, gli scarti massimi fra soluzione diretta e gradiente coniugato sono 2,94×10⁻¹² m e 5,41×10⁻¹⁰ in. Su M6 la variazione relativa di volume firmato delle stelle è −8,79×10⁻¹⁹. Il controllo strict sulle 17.510 celle esterne interessate passa da 12.001 a 12.375 scarti. Altri 3.002 scarti riguardano il raccordo e 14.475 lo strato. Su CRM-HL il limite privato di 1.800 s termina la prova prima di una soluzione. Queste prove non autorizzano la pubblicazione di una mesh.

@@ -1,0 +1,43 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_bridge
+#$ -q aero-ags.q
+#$ -l h_rt=01:05:00
+#$ -l h_vmem=24G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -f receipt.list
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+date; hostname; uptime; free -h; df -h .
+nice -n19 sha256sum --quiet -c pin.sha256
+project=$(realpath ../goal_build6/src)
+root=$(realpath ..)
+test -f "$project/externals/eigen/Eigen/Dense"
+rc=0
+cd offset
+if ! test -s checked.sha256; then
+    nice -n19 /usr/bin/time -v bash offset.sh "$project" "$root" >admission.log 2>timing.log || rc=$?
+    if [[ $rc != 2 && $rc != 0 ]];then head -25 timing.log;head -25 audit.time;exit "$rc";fi
+fi
+test -s checked.sha256
+grep -E 'complete quality |movement|final sheet|built sheet|oriented sheet' audit.log
+cd ../join
+result=0
+nice -n19 /usr/bin/time -v bash link.sh "$root" "$project" >admission.log 2>timing.log || result=$?
+if [[ $result != 2 && $result != 0 ]];then head -25 timing.log;tail -25 admission.log;exit "$result";fi
+test -s results.sha256
+tail -10 link.log
+cd ..
+nice -n19 sha256sum --quiet -c pin.sha256
+sha256sum offset/{design,checked,sections}.sha256 join/{design,results}.sha256 pin.sha256 >receipt.list
+date; free -h
+echo "quality result=$rc orientation=$result"
+exit $((rc|result))

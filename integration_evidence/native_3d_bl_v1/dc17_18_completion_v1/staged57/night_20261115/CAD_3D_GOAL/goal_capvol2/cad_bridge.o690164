@@ -1,0 +1,70 @@
+Wed Dec 30 12:11:22 CET 2026
+node-a-ag1
+ 12:11:23 up 36 days, 27 min,  0 users,  load average: 113.70, 107.88, 89.89
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       700Gi       9.6Gi        16Gi       702Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+built sheet [227706    134   2851   2065   3516   9542  11797] strip [12694     0   710   717   879  2345  2529] all [240400    134   3561   2782   4395  11887  14326]
+oriented sheet [227706      0   2961   2166   3626   9583  11905] strip [12694     0   712   718   880  2346  2528] all [240400      0   3673   2884   4506  11929  14433]
+movement physical p50 p95 p99 max [0.00044975 0.00254635 0.00406612 0.00828539]
+movement step p50 p95 p99 max [  1.04978521   9.8828888  107.21832472 384.23304914]
+movement metric p50 p95 p99 max [0.08891973 0.37093875 0.57648256 0.96859572]
+final sheet [227706      0   2014   1366   2406   7925   9471] strip [12694     0   346   326   456  1916  1980] all [240400      0   2360   1692   2862   9841  11451]
+built sheet [1466386    2783    4720    4299    5445  457859  458197] strip [544821      0   1208   1109   1566  12316  12828] all [2011207    2783    5928    5408    7011  470175  471025]
+oriented sheet [1466386       0    7083    6549    7829  459984  460738] strip [544821      0   1342   1236   1713  12305  12957] all [2011207       0    8425    7785    9542  472289  473695]
+movement physical p50 p95 p99 max [0.10803281 0.46864452 0.68834806 2.21084301]
+movement step p50 p95 p99 max [  1.46011124  13.42547189  63.03751214 602.5223541 ]
+movement metric p50 p95 p99 max [0.14965912 0.57952148 0.83044495 2.14301391]
+final sheet [1466386       0    3571    3545    4360  263825  264012] strip [544821      0    515    514    733   8873   9186] all [2011207       0    4086    4059    5093  272698  273198]
+complete quality [False, False]
+Command exited with non-zero status 124
+	Command being timed: "bash link.sh /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9 /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build6/src"
+	User time (seconds): 1549.16
+	System time (seconds): 242.50
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 30:09.65
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1303392
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 10679
+	Minor (reclaiming a frame) page faults: 51317891
+	Voluntary context switches: 28897
+	Involuntary context switches: 13642
+	Swaps: 0
+	File system inputs: 4689728
+	File system outputs: 1346
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 124
+iteration 8192 cost 7.650781570734923e-12 inverted 16 best 10 norm 2.519399688277554
+iteration 16384 cost 6.80728011515956e-13 inverted 14 best 10 norm 2.519399688277554
+Command exited with non-zero status 124
+	Command being timed: "timeout -k 15 1800 python3 -Bu link.py /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9"
+	User time (seconds): 1545.61
+	System time (seconds): 241.70
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 30:00.05
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1303392
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 10673
+	Minor (reclaiming a frame) page faults: 51232840
+	Voluntary context switches: 13180
+	Involuntary context switches: 13611
+	Swaps: 0
+	File system inputs: 2514728
+	File system outputs: 8
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096

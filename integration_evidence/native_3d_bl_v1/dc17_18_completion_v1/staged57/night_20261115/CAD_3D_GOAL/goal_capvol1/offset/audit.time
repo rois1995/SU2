@@ -1,0 +1,32 @@
+Traceback (most recent call last):
+  File "audit.py", line 149, in <module>
+    results.append(run(case))
+  File "audit.py", line 137, in run
+    end=audit("final")
+  File "audit.py", line 85, in audit
+    assert counts.sum()==row[-2]
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 15 1500 python3 -Bu audit.py /global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9"
+	User time (seconds): 10.07
+	System time (seconds): 0.18
+	Percent of CPU this job got: 60%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:16.94
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 406840
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 414
+	Minor (reclaiming a frame) page faults: 50161
+	Voluntary context switches: 2608
+	Involuntary context switches: 464
+	Swaps: 0
+	File system inputs: 87479
+	File system outputs: 105947
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

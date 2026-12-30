@@ -29,17 +29,28 @@ def check():
 
 def length_failure(points,M,vertices,level,terminal):
     best=np.zeros(len(points))
+    direct=best.copy()
     codes=np.zeros(len(points),int)
+    # Match the six stored tensor coefficients and the evaluation order of volume.measures.
+    six=M.reshape(-1,4,9)[:,:,[0,1,2,4,5,8]]
+    metric=six[:,:,[0,1,2,1,3,4,2,4,5]].reshape(len(points),4,3,3)
     for i,j in combinations(range(4),2):
-        d=points[:,i]-points[:,j]
-        a,b=size(d,M[:,i]),size(d,M[:,j])
-        length=(2./3)*(a+b-a*b/(a+b))
+        d=points[:,j]-points[:,i]
+        a,b=(np.sqrt(np.einsum("ni,nij,nj->n",d,metric[:,k],d)) for k in (i,j))
+        hi=np.maximum(a,b)
+        r=np.minimum(a,b)/hi
+        length=hi*(2./3.)*(1+r+r*r)/(1+r)
+        direct=np.maximum(direct,(2./3)*(a+b-a*b/(a+b)))
         # Equal stations on the same column can only be an angular arc.
         same=vertices[:,i]==vertices[:,j]
         diff=abs(level[:,i]-level[:,j])
         cat=np.select([diff>1,(diff==0)&same,diff==0,same],[4,3,2,1],default=0)
         np.copyto(codes,cat,where=length>best)
         best=np.maximum(best,length)
+    changed=np.flatnonzero((direct>1.8)!=(best>1.8))
+    if len(changed):
+        i=changed[0]
+        print("equivalent length rounding",len(changed),direct[i],best[i])
     return np.bincount(codes[best>1.8],minlength=5),np.sum((best>1.8)&terminal.any(axis=1))
 
 
@@ -82,7 +93,7 @@ def run(case):
                 loc=determinant(p,True)>0
                 g=u[loc]
                 counts,top=length_failure(p[loc],M[loc],v[g],level[g],skin[g])
-                assert counts.sum()==row[-2]
+                assert counts.sum()==row[-2],(case,stage,tag,k,counts,row)
                 totals[tag]+=row
                 print(tag,k,*row,where[1],*counts,top,sep=",",file=out)
         print(stage,"sheet",totals[0],"strip",totals[1],"all",totals.sum(axis=0),flush=True)
