@@ -1,0 +1,40 @@
+Wed Dec 30 22:36:10 CET 2026
+node-a-ag1
+ 22:36:10 up 36 days, 10:52,  0 users,  load average: 82.26, 91.58, 84.39
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       692Gi       9.6Gi        16Gi       694Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[0;37munit is a Catch v2.13.9 host application.
+Run with -? for options
+
+[0m-------------------------------------------------------------------------------
+[0mA CAD wall can keep a constrained center and change its sector
+[0m-------------------------------------------------------------------------------
+[0;37m/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_wall4/patch_test.cpp:1149
+...............................................................................
+
+[0m[0;37m/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_wall4/patch_test.cpp:1185: [0m[1;31mFAILED:
+[0m[0;36m  CHECK( HasEdge(mesh, 5, 7) == pivot )
+[0mwith expansion:
+[1;33m  false == true
+[0m
+NATIVE3D_BL_WALL panels=1 candidates=3 removed=0 reconnected=0 seconds=6.839e-05
+NATIVE3D_BL_WALL panels=1 candidates=3 removed=0 reconnected=0 seconds=6.228e-05
+[1;31m====[0m[1;33m[0m[0;32m===========================================================================[0m
+test cases:   18[0;37m | [0m[0;32m  17 passed[0m[0;37m | [0m[1;31m1 failed[0m
+assertions: 1217[0;37m | [0m[0;32m1216 passed[0m[0;37m | [0m[1;31m1 failed[0m
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[32723,1],0]
+  Exit code:    1
+--------------------------------------------------------------------------

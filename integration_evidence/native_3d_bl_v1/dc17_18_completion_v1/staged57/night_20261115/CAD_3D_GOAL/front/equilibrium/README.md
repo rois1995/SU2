@@ -61,3 +61,35 @@ L'unione sui processi deve contenere tutte le stazioni fino all'ultima raggiunta
 R3, 21:48 CET. Prima del lancio, la verifica delle uscite previste ha trovato una discordanza nel nome della tabella degli arresti. Nel programma isolato la produce CheckStops durante la crescita con indice di invocazione 1, anche sulla base del secondo evento. Le tabelle geometriche prodotte dal driver non hanno suffisso. [replay.py](replay.py) legge quindi stopping-1.csv e confronta sempre col numero di evento corretto del solver. Verificati 58 riferimenti e 48 confronti distinti per ciascuna delle quattro basi, prima della compilazione.
 
 R3, 22:06 CET. La [compilazione](../../goal_relax1/build.log) si è arrestata prima della presentazione in coda. Direction nel controllo del gradiente poteva indicare anche un nome del nucleo locale. Qualificato il tipo con rows::equilibrium, invariate le firme delle unità generate. Compilazione riuscita nel secondo spazio di lavoro. Inviato 690380.
+
+## 690380, controllo delle quattro basi
+
+[Scheda SGE](../../goal_relax2/account.log), [firme](../../goal_relax2/receipt.list) e [confronto](paired.log). Da questa raccolta CAD_3D_GOAL usare `python3 -B front/equilibrium/compare_stage.py goal_relax2`. Le sottocartelle iges3 e crm3 di goal_relax2 organizzano gli eventi per numero. quality-1 precede il moto e quality-2 lo segue. I risultati sono privati, tutti respinti allo strict. Il codice di uscita 2 corrisponde al confronto negativo con i file del solver. I due esiti vanno distinti. H9 e il controllo della progressione prima e dopo il moto sono positivi in tutte e quattro le ricostruzioni.
+
+| Caso | Tetraedri | Respinti strict | q o J | Forma sotto un quarto del limite | L oltre 4 | Lati distinti oltre 1,8 | Regioni connesse per faccia |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| M6 E1 | 2.013.944 | 22.050 → 21.107 | 3.054 → 2.589 | 274 → 160 | 1.124 → 978 | 9.012 → 8.666 | 1.101 → 1.135 |
+| M6 E2 | 3.234.052 | 42.423 → 40.139 | 2.762 → 2.069 | 106 → 45 | 499 → 409 | 15.569 → 14.836 | 2.923 → 3.082 |
+| CRM-HL E1 | 23.103.802 | 482.245 → 452.954 | 119.784 → 106.897 | 25.953 → 16.631 | 29.768 → 28.286 | 181.983 → 166.556 | 17.268 → 19.608 |
+| CRM-HL E2 | 30.813.874 | 372.216 → 358.426 | 49.332 → 41.920 | 6.026 → 3.561 | 20.166 → 19.501 | 153.860 → 148.632 | 23.233 → 24.025 |
+
+| Risultato dopo il moto | 1,8–1,9 | 1,9–2 | 2–2,5 | 2,5–4 | Oltre 4 | q minimo | J minimo | L massimo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [M6 E1](../../goal_relax2/goal_iges3-1/quality-2/histogram.csv) | 4.619 | 2.704 | 5.448 | 5.714 | 978 | 0,005455 | 0,0002941 | 7,526 |
+| [M6 E2](../../goal_relax2/goal_iges3-2/quality-2/histogram.csv) | 16.209 | 7.733 | 9.245 | 5.008 | 409 | 0,008260 | 0,0004562 | 6,221 |
+| [CRM-HL E1](../../goal_relax2/goal_crm3-1/quality-2/histogram.csv) | 94.780 | 61.051 | 121.331 | 76.991 | 28.286 | 0,0003870 | 0,000005386 | 51,563 |
+| [CRM-HL E2](../../goal_relax2/goal_crm3-2/quality-2/histogram.csv) | 118.205 | 67.835 | 76.590 | 62.439 | 19.501 | 0,0007936 | 0,000008003 | 35,619 |
+
+I file histogram contano tetraedri e volumi per q, J e L massimo. Per ogni fase by_role, edges, regions e physical separano i ruoli e la gravità. I gruppi di elementi respinti sono più numerosi dopo lo spostamento. Si interrompe la connessione per faccia tra gruppi prima uniti. Il numero di rifiuti scende nel BL e fuori, anche nei casi di forma grave. I record dei tetraedri respinti in prima fila sono identici bit per bit fra le due fasi per ogni processo. Il conteggio è rispettivamente 156, 527, 2.525 e 1.804. Ricostruite 275.941, 297.520, 2.811.171 e 3.788.917 stazioni ordinarie e 3.690, 1.301, 125.089 e 34.889 punti di ventaglio. Nessuna quota mancante. Rapporto minimo della limitazione del fattore di bisettrice pari a 1. Questa prova non aggiorna i parametri sul contorno del solver né effettua il trasferimento. La verifica indipendente sul volume pubblicato di 690375 riguarda la versione precedente al moto.
+
+### Corrispondenza col calcolo continuo
+
+Per ciascun evento M6 17 file su 48 identici a 690286. Per ciascun evento CRM-HL 6 su 48 identici a 690290. La prima discordanza è la firma della normale prima della crescita. In M6 E2 le componenti di direzione cambiano fino a 3,33e−16, la scala di bisettrice fino a 4,44e−16. Nessun cambiamento nelle colonne arrestate su M6. La ricostruzione delle normali in un eseguibile distinto e la somma sulle incidenze della simmetria non certificano la ripetibilità binaria della versione in memoria. Il confronto esatto dei due solver continui e dei loro restart separati rimane documentato nelle [prove precedenti](../../paired/adaptive/README.md).
+
+In CRM-HL E1 il primo cambiamento del registro del processo 0 è al livello 20, tentativo 1, richiesta locale aggiuntiva per il vertice 41586. Tre colonne cambiano numero di strati, di otto al massimo. In E2 la firma della normale passa da 3402535010684615283 a 15888427392495925759. La prima richiesta globale diversa sul processo 0 è al livello 20, tentativo 2, da 41405 a 24710. Cambiano 88 profondità in numero di strati, di dodici al massimo. Non attribuire al moto la differenza tra il controllo continuo e la ricostruzione privata. Misurare il moto prima e dopo nello stesso processo anche nel prossimo ciclo integrato.
+
+### Espansione, arresti e limiti del moto
+
+Sulle 602 coppie del bordo d'uscita storico tutte ritrovate, solo 5 in E1 e nessuna in E2 mantengono esattamente i due tensori iniziali. Dopo il moto, usando i tensori storici sui collegamenti di sezione, 359 e 602 superano 1,8. Con i tensori di base dei rispettivi eventi sono 359 e 187. Con la lunghezza massima su tutte le incidenze effettive sono 374 e 199, contro 510 e 201 prima del moto. Non si può attribuire la differenza fra i due eventi al solo cambiamento topologico. Sulle coppie selezionate con la disuguaglianza del cono in ciascuna base attuale si superano 1,8 in 3 su 7, 8 su 13, 380 su 608 e 118 su 180 casi dopo il moto, sulle incidenze reali. Il massimo di L resta incompatibile con una deroga per sole diagonali marginali.
+
+Sui testimoni delle ostruzioni esterne in CRM-HL soltanto 1 su 196 e 13 su 110 ammettono la sostituzione di un punto interno con uno dei vicini nel [controllo locale](obstructions.py). Le proposte non positive sono 157 e 59. Rimuovere singoli vertici interni non risolve la maggioranza delle incompatibilità. Su M6 non ci sono testimoni di questo tipo. Per le inversioni fra strati vedere la [scelta coordinata delle diagonali](../ordering/README.md).

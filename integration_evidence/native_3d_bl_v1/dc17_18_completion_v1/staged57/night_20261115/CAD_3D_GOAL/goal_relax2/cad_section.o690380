@@ -1,0 +1,232 @@
+Wed Dec 30 22:07:40 CET 2026
+node-a-ag1
+ 22:07:40 up 36 days, 10:24,  0 users,  load average: 59.18, 59.51, 63.32
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+BL_CONTROL gradient=12 tangent=1 remote_pin=1 stations=3 reset_detected=1
+Wed Dec 30 22:07:46 CET 2026
+ 22:07:46 up 36 days, 10:24,  0 users,  load average: 59.67, 59.61, 63.31
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 6172264
+LAYER_COST stage=base rank=0 peak_kib=586672 sum_kib=3486924 elapsed=22.1895
+LAYER_COST stage=frame rank=0 peak_kib=586672 sum_kib=3486924 elapsed=22.798
+LAYER_COST stage=growth rank=0 peak_kib=807336 sum_kib=4183224 elapsed=40.2178
+LAYER_COST stage=transition rank=0 peak_kib=807636 sum_kib=4185560 elapsed=40.6317
+LAYER_COST stage=H8_pass rank=0 peak_kib=807636 sum_kib=4185560 elapsed=53.8738
+LAYER_COST stage=ends rank=0 peak_kib=807636 sum_kib=4185560 elapsed=54.2793
+LAYER_COST stage=H8 rank=0 peak_kib=807636 sum_kib=4185560 elapsed=54.3034
+BL_FINAL cells=2227030 points=64579 before=519380 after=37367 removed=581286 inserted=1033364 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=952424 sum_kib=4571548 elapsed=55.3679
+LAYER_COST stage=join rank=0 peak_kib=1211140 sum_kib=6172264 elapsed=57.3749
+LAYER_COST stage=comparison rank=0 peak_kib=1211140 sum_kib=6172264 elapsed=57.7909
+BL_SWEEP index=0 candidates=28576 colors=10 moved=13785 elapsed=0.205765
+BL_SWEEP index=1 candidates=28576 colors=10 moved=13508 elapsed=0.417272
+BL_SWEEP index=2 candidates=28576 colors=10 moved=13454 elapsed=0.624058
+BL_SWEEP index=3 candidates=28576 colors=10 moved=13333 elapsed=0.848749
+BL_MOVED seconds=1.50828
+LAYER_COST stage=redistribute rank=0 peak_kib=1211140 sum_kib=6172264 elapsed=59.9616
+LAYER_H9 pass=1 n=20675 failed=0 min=0.91463414631453188 max=1.0799933188150987 layers=40 emitted=1774952
+LAYER_COST stage=heights rank=0 peak_kib=1211140 sum_kib=6172264 elapsed=60.286610465000003
+goal_iges3 2 17 matched of 48 different ['growth-2-0.csv', 'growth-2-1.csv', 'growth-2-2.csv', 'growth-2-3.csv', 'growth-2-4.csv', 'growth-2-5.csv', 'columns-2.csv', 'outer-before-2-0.csv', 'outer-before-2-1.csv', 'outer-before-2-2.csv', 'outer-before-2-3.csv', 'outer-before-2-4.csv', 'outer-before-2-5.csv', 'outer-after-2-0.csv', 'outer-after-2-1.csv', 'outer-after-2-2.csv', 'outer-after-2-3.csv', 'outer-after-2-4.csv', 'outer-after-2-5.csv', 'census-2-0.csv', 'census-2-1.csv', 'census-2-2.csv', 'census-2-3.csv', 'census-2-4.csv', 'census-2-5.csv', 'failed-2-0.bin', 'failed-2-1.bin', 'failed-2-2.bin', 'failed-2-3.bin', 'failed-2-4.bin', 'failed-2-5.bin']
+strict 42423 of 3234052 long edges 15569 components 2923
+strict 40139 of 3234052 long edges 14836 components 3082
+first-layer strict cells unchanged 527
+cells 3234052 repeat incidence by layer 42 volumes 2088461.810597487 2088461.81059749
+all strict 42423 40139 shape 2762 2069 severe 106 45 L above four 499 409
+BL strict 37367 35616 shape 2599 1955 severe 80 29 L above four 487 397
+outer strict 5056 4523 shape 163 114 severe 26 16 L above four 12 12
+BL_PROGRESSION stage=1 regular=297520 capped=0 min_scale=1 fan=1301 required=1301 missing=0 abs0=9.19403442268e-16 step0=9.51294565045e-11 eps0=0.20157541863 worst0=834345,332,3 abs1=7.63928850733e-16 step1=3.45792738027e-12 eps1=0.0773124597874 worst1=1111333,900,17 ok=1
+BL_PROGRESSION stage=2 regular=297520 capped=0 min_scale=1 fan=1301 required=1301 missing=0 abs0=9.19403442268e-16 step0=9.51294565045e-11 eps0=0.351934894503 worst0=829001,5445,2 abs1=7.63928850733e-16 step1=3.45792738027e-12 eps1=0.0773124597874 worst1=1111333,900,17 ok=1
+opening current sides 31131 certifiable 31131 long 918 forced 13 worst 4570.0 13207.0 lower 3.5205350191501568 real 4.843083164476398
+front 10665 links 31755 within one column 208
+actual selected 13 matched 13 same tensor 13
+reference_L long 13 max censored at 1.8 for strict 4.843083164476398
+single_current_L long 13 max censored at 1.8 for strict 4.843083164476398
+reference_tensor_L_1 long 7 max censored at 1.8 for strict 2.4367766938223667
+current_tensor_L_1 long 7 max censored at 1.8 for strict 2.4367766938223667
+strict_over_L_1 long 8 max censored at 1.8 for strict 2.8071073367220603
+reference_tensor_L_2 long 6 max censored at 1.8 for strict 2.4279039995956238
+current_tensor_L_2 long 6 max censored at 1.8 for strict 2.4279039995956238
+strict_over_L_2 long 8 max censored at 1.8 for strict 2.8071073367220603
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 3 individual alternatives 1 [((3, 1), 1)]
+Wed Dec 30 22:08:59 CET 2026
+ 22:08:59 up 36 days, 10:25,  0 users,  load average: 62.50, 60.56, 63.37
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 3763340
+LAYER_COST stage=base rank=0 peak_kib=478288 sum_kib=2857924 elapsed=19.9132
+LAYER_COST stage=frame rank=0 peak_kib=478288 sum_kib=2857924 elapsed=20.2529
+LAYER_COST stage=growth rank=0 peak_kib=605896 sum_kib=3259368 elapsed=24.4602
+LAYER_COST stage=transition rank=0 peak_kib=605896 sum_kib=3260972 elapsed=24.6043
+LAYER_COST stage=H8_pass rank=0 peak_kib=605896 sum_kib=3260972 elapsed=29.3596
+LAYER_COST stage=ends rank=0 peak_kib=605896 sum_kib=3260972 elapsed=29.6133
+LAYER_COST stage=H8 rank=0 peak_kib=605896 sum_kib=3260972 elapsed=29.6216
+BL_FINAL cells=1772796 points=16366 before=149569 after=18692 removed=165318 inserted=285888 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=653892 sum_kib=3368208 elapsed=30.0817
+LAYER_COST stage=join rank=0 peak_kib=712432 sum_kib=3747276 elapsed=30.7692
+LAYER_COST stage=comparison rank=0 peak_kib=712432 sum_kib=3747276 elapsed=31.0961
+BL_SWEEP index=0 candidates=13171 colors=9 moved=7033 elapsed=0.160399
+BL_SWEEP index=1 candidates=13171 colors=9 moved=6788 elapsed=0.328238
+BL_SWEEP index=2 candidates=13171 colors=9 moved=6662 elapsed=0.501599
+BL_SWEEP index=3 candidates=13171 colors=9 moved=6639 elapsed=0.679605
+BL_MOVED seconds=1.03832
+LAYER_COST stage=redistribute rank=0 peak_kib=712432 sum_kib=3763340 elapsed=32.5191
+LAYER_H9 pass=1 n=15504 failed=0 min=0.91463414631257933 max=1.0799867120003797 layers=39 emitted=1652226
+LAYER_COST stage=heights rank=0 peak_kib=712432 sum_kib=3763340 elapsed=32.693585487999997
+goal_iges3 1 17 matched of 48 different ['growth-1-0.csv', 'growth-1-1.csv', 'growth-1-2.csv', 'growth-1-3.csv', 'growth-1-4.csv', 'growth-1-5.csv', 'columns-1.csv', 'outer-before-1-0.csv', 'outer-before-1-1.csv', 'outer-before-1-2.csv', 'outer-before-1-3.csv', 'outer-before-1-4.csv', 'outer-before-1-5.csv', 'outer-after-1-0.csv', 'outer-after-1-1.csv', 'outer-after-1-2.csv', 'outer-after-1-3.csv', 'outer-after-1-4.csv', 'outer-after-1-5.csv', 'census-1-0.csv', 'census-1-1.csv', 'census-1-2.csv', 'census-1-3.csv', 'census-1-4.csv', 'census-1-5.csv', 'failed-1-0.bin', 'failed-1-1.bin', 'failed-1-2.bin', 'failed-1-3.bin', 'failed-1-4.bin', 'failed-1-5.bin']
+strict 22050 of 2013944 long edges 9012 components 1101
+strict 21107 of 2013944 long edges 8666 components 1135
+first-layer strict cells unchanged 156
+cells 2013944 repeat incidence by layer 41 volumes 2088461.81060788 2088461.810607882
+all strict 22050 21107 shape 3054 2589 severe 274 160 L above four 1124 978
+BL strict 18692 17953 shape 2719 2337 severe 226 133 L above four 1098 952
+outer strict 3358 3154 shape 335 252 severe 48 27 L above four 26 26
+BL_PROGRESSION stage=1 regular=275941 capped=0 min_scale=1 fan=3690 required=3690 missing=0 abs0=1.29930788351e-15 step0=9.90572916529e-11 eps0=0.301634693764 worst0=152616,0,2 abs1=6.76108474762e-16 step1=7.94835302494e-12 eps1=0.0605645174879 worst1=422063,3491,20 ok=1
+BL_PROGRESSION stage=2 regular=275941 capped=0 min_scale=1 fan=3690 required=3690 missing=0 abs0=1.29930788351e-15 step0=1.25103275747e-10 eps0=0.301634693764 worst0=152616,0,2 abs1=8.42208247587e-16 step1=7.94835302494e-12 eps1=0.0605645174879 worst1=422063,3491,20 ok=1
+opening current sides 23373 certifiable 23373 long 721 forced 7 worst 4563.0 13214.0 lower 5.211378679218864 real 9.700931726950165
+front 8465 links 25158 within one column 595
+actual selected 7 matched 7 same tensor 7
+reference_L long 7 max censored at 1.8 for strict 9.700931726950165
+single_current_L long 7 max censored at 1.8 for strict 9.700931726950165
+reference_tensor_L_1 long 5 max censored at 1.8 for strict 2.447311917399066
+current_tensor_L_1 long 5 max censored at 1.8 for strict 2.447311917399066
+strict_over_L_1 long 5 max censored at 1.8 for strict 2.460649515222712
+reference_tensor_L_2 long 3 max censored at 1.8 for strict 2.0549519315123437
+current_tensor_L_2 long 3 max censored at 1.8 for strict 2.0549519315123437
+strict_over_L_2 long 3 max censored at 1.8 for strict 2.198651999048217
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 5 individual alternatives 5 [((2, 2), 1), ((3, 3), 1)]
+Wed Dec 30 22:09:43 CET 2026
+ 22:09:43 up 36 days, 10:26,  0 users,  load average: 63.21, 61.02, 63.40
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 33408100
+LAYER_COST stage=base rank=0 peak_kib=2100188 sum_kib=12050876 elapsed=160.222
+LAYER_COST stage=frame rank=0 peak_kib=2100188 sum_kib=12050876 elapsed=166.198
+LAYER_COST stage=growth rank=0 peak_kib=5538444 sum_kib=24169612 elapsed=465.791
+LAYER_COST stage=transition rank=0 peak_kib=5538444 sum_kib=24169612 elapsed=469.451
+LAYER_COST stage=H8_pass rank=0 peak_kib=5538444 sum_kib=24169612 elapsed=560.527
+LAYER_COST stage=ends rank=0 peak_kib=5538444 sum_kib=24169612 elapsed=565.411
+LAYER_COST stage=H8 rank=0 peak_kib=5538444 sum_kib=24169612 elapsed=565.548
+BL_FINAL cells=27114954 points=583993 before=5024766 after=330362 removed=5677110 inserted=9905452 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=6604252 sum_kib=27438504 elapsed=575.824
+LAYER_COST stage=join rank=0 peak_kib=7991716 sum_kib=33248892 elapsed=587.3
+LAYER_COST stage=comparison rank=0 peak_kib=7991716 sum_kib=33248892 elapsed=592.934
+BL_SWEEP index=0 candidates=241392 colors=10 moved=119925 elapsed=2.14546
+BL_SWEEP index=1 candidates=241392 colors=10 moved=117865 elapsed=4.36297
+BL_SWEEP index=2 candidates=241392 colors=10 moved=116943 elapsed=6.6319
+BL_SWEEP index=3 candidates=241392 colors=10 moved=115951 elapsed=8.94961
+BL_MOVED seconds=16.6594
+LAYER_COST stage=redistribute rank=0 peak_kib=7991716 sum_kib=33408100 elapsed=617.245
+LAYER_H9 pass=1 n=250962 failed=0 min=0.9146341462065799 max=1.079998877587429 layers=41 emitted=22886612
+LAYER_COST stage=heights rank=0 peak_kib=7991716 sum_kib=33408100 elapsed=623.13265760499996
+goal_crm3 2 6 matched of 48 different ['growth-2-0.csv', 'growth-2-1.csv', 'growth-2-2.csv', 'growth-2-3.csv', 'growth-2-4.csv', 'growth-2-5.csv', 'stops-2-0.csv', 'stops-2-1.csv', 'stops-2-2.csv', 'stops-2-3.csv', 'stops-2-4.csv', 'stops-2-5.csv', 'stopping-2.csv', 'columns-2.csv', 'front-2.csv', 'layers-2-0.csv', 'layers-2-1.csv', 'layers-2-2.csv', 'outer-before-2-0.csv', 'outer-before-2-1.csv', 'outer-before-2-2.csv', 'outer-before-2-3.csv', 'outer-before-2-4.csv', 'outer-before-2-5.csv', 'outer-after-2-0.csv', 'outer-after-2-1.csv', 'outer-after-2-2.csv', 'outer-after-2-3.csv', 'outer-after-2-4.csv', 'outer-after-2-5.csv', 'census-2-0.csv', 'census-2-1.csv', 'census-2-2.csv', 'census-2-3.csv', 'census-2-4.csv', 'census-2-5.csv', 'failed-2-0.bin', 'failed-2-1.bin', 'failed-2-2.bin', 'failed-2-3.bin', 'failed-2-4.bin', 'failed-2-5.bin']
+strict 372216 of 30813874 long edges 153860 components 23233
+strict 358426 of 30813874 long edges 148632 components 24025
+first-layer strict cells unchanged 1804
+cells 30813874 repeat incidence by layer 43 volumes 1098499946620955.9 1098499946620954.4
+all strict 372216 358426 shape 49332 41920 severe 6026 3561 L above four 20166 19501
+BL strict 330362 320253 shape 43057 37157 severe 4786 2817 L above four 17223 16751
+outer strict 41854 38173 shape 6275 4763 severe 1240 744 L above four 2943 2750
+BL_PROGRESSION stage=1 regular=3788917 capped=0 min_scale=1 fan=34889 required=34889 missing=0 abs0=1.66133773405e-12 step0=3.70663123555e-10 eps0=0.13165512948 worst0=5491475,120791,4 abs1=1.70019553991e-12 step1=1.4948425507e-11 eps1=0.0781204361423 worst1=8795751,19711,16 ok=1
+BL_PROGRESSION stage=2 regular=3788917 capped=0 min_scale=1 fan=34889 required=34889 missing=0 abs0=1.66133773405e-12 step0=6.32701717985e-10 eps0=0.197256258258 worst0=5216113,97000,2 abs1=1.99779082166e-12 step1=1.38024511342e-11 eps1=0.0884446391261 worst1=8798035,19711,17 ok=1
+opening current sides 376747 certifiable 376747 long 5650 forced 180 worst 9655.0 25554.0 lower 4.098191406439903 real 4.69144493364786
+front 131539 links 394006 within one column 5764
+actual selected 180 matched 180 same tensor 180
+reference_L long 180 max censored at 1.8 for strict 5.078976576196198
+single_current_L long 180 max censored at 1.8 for strict 5.078976576196198
+reference_tensor_L_1 long 117 max censored at 1.8 for strict 4.829555490283104
+current_tensor_L_1 long 117 max censored at 1.8 for strict 4.829555490283104
+strict_over_L_1 long 119 max censored at 1.8 for strict 13.215234612783131
+reference_tensor_L_2 long 117 max censored at 1.8 for strict 4.829555490283104
+current_tensor_L_2 long 117 max censored at 1.8 for strict 4.829555490283104
+strict_over_L_2 long 118 max censored at 1.8 for strict 13.211297733015938
+historical selected 602 matched 602 same tensor 0
+reference_L long 602 max censored at 1.8 for strict 21.722990427885385
+single_current_L long 596 max censored at 1.8 for strict 5.078976576196198
+reference_tensor_L_1 long 602 max censored at 1.8 for strict 20.781066152357084
+current_tensor_L_1 long 191 max censored at 1.8 for strict 4.829555490283104
+strict_over_L_1 long 201 max censored at 1.8 for strict 13.215234612783131
+reference_tensor_L_2 long 602 max censored at 1.8 for strict 20.753519488943077
+current_tensor_L_2 long 187 max censored at 1.8 for strict 4.829555490283104
+strict_over_L_2 long 199 max censored at 1.8 for strict 13.211297733015938
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 185 individual alternatives 123 [((1, 0), 3), ((2, 0), 2), ((2, 1), 12), ((2, 2), 5), ((3, -1), 1), ((3, 1), 6), ((3, 2), 28), ((3, 3), 13)]
+Wed Dec 30 22:21:14 CET 2026
+ 22:21:14 up 36 days, 10:37,  0 users,  load average: 62.15, 63.85, 63.97
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        17Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 26397448
+LAYER_COST stage=base rank=0 peak_kib=1753112 sum_kib=10556288 elapsed=150.341
+LAYER_COST stage=frame rank=0 peak_kib=1753112 sum_kib=10556288 elapsed=154.766
+LAYER_COST stage=growth rank=0 peak_kib=3607740 sum_kib=20698744 elapsed=341.675
+LAYER_COST stage=transition rank=0 peak_kib=3607740 sum_kib=20698744 elapsed=343.985
+LAYER_COST stage=H8_pass rank=0 peak_kib=3607740 sum_kib=20698744 elapsed=536.134
+LAYER_COST stage=ends rank=0 peak_kib=3607740 sum_kib=20698744 elapsed=539.307
+LAYER_COST stage=H8 rank=0 peak_kib=3607740 sum_kib=20698744 elapsed=539.391
+BL_FINAL cells=19994741 points=346760 before=3020999 after=400113 removed=3266526 inserted=5742408 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=3689840 sum_kib=21433720 elapsed=545.246
+LAYER_COST stage=join rank=0 peak_kib=4405536 sum_kib=26290336 elapsed=561.61
+LAYER_COST stage=comparison rank=0 peak_kib=4405536 sum_kib=26290336 elapsed=564.897
+BL_SWEEP index=0 candidates=244246 colors=10 moved=144226 elapsed=2.79078
+BL_SWEEP index=1 candidates=244246 colors=10 moved=140209 elapsed=5.75817
+BL_SWEEP index=2 candidates=244246 colors=10 moved=138395 elapsed=8.80485
+BL_SWEEP index=3 candidates=244246 colors=10 moved=136568 elapsed=11.9483
+BL_MOVED seconds=16.6424
+LAYER_COST stage=redistribute rank=0 peak_kib=4512648 sum_kib=26397448 elapsed=585.602
+LAYER_H9 pass=1 n=166165 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17518859
+LAYER_COST stage=heights rank=0 peak_kib=4512648 sum_kib=26397448 elapsed=588.31233475299996
+goal_crm3 1 6 matched of 48 different ['growth-1-0.csv', 'growth-1-1.csv', 'growth-1-2.csv', 'growth-1-3.csv', 'growth-1-4.csv', 'growth-1-5.csv', 'stops-1-0.csv', 'stops-1-1.csv', 'stops-1-2.csv', 'stops-1-3.csv', 'stops-1-4.csv', 'stops-1-5.csv', 'stopping-1.csv', 'columns-1.csv', 'front-1.csv', 'layers-1-0.csv', 'layers-1-2.csv', 'layers-1-3.csv', 'outer-before-1-0.csv', 'outer-before-1-1.csv', 'outer-before-1-2.csv', 'outer-before-1-3.csv', 'outer-before-1-4.csv', 'outer-before-1-5.csv', 'outer-after-1-0.csv', 'outer-after-1-1.csv', 'outer-after-1-2.csv', 'outer-after-1-3.csv', 'outer-after-1-4.csv', 'outer-after-1-5.csv', 'census-1-0.csv', 'census-1-1.csv', 'census-1-2.csv', 'census-1-3.csv', 'census-1-4.csv', 'census-1-5.csv', 'failed-1-0.bin', 'failed-1-1.bin', 'failed-1-2.bin', 'failed-1-3.bin', 'failed-1-4.bin', 'failed-1-5.bin']
+strict 482245 of 23103802 long edges 181983 components 17268
+strict 452954 of 23103802 long edges 166556 components 19608
+first-layer strict cells unchanged 2525
+cells 23103802 repeat incidence by layer 39 volumes 1098499946623536.9 1098499946623535.4
+all strict 482245 452954 shape 119784 106897 severe 25953 16631 L above four 29768 28286
+BL strict 400113 377913 shape 91996 84906 severe 17103 9954 L above four 19927 19100
+outer strict 82132 75041 shape 27788 21991 severe 8850 6677 L above four 9841 9186
+BL_PROGRESSION stage=1 regular=2811171 capped=0 min_scale=1 fan=125089 required=125089 missing=0 abs0=1.62025948214e-12 step0=2.26352931038e-10 eps0=0.125653775002 worst0=2298317,71226,5 abs1=1.11932685343e-12 step1=3.89498387187e-11 eps1=0.0616289637504 worst1=4735975,16606,21 ok=1
+BL_PROGRESSION stage=2 regular=2811171 capped=0 min_scale=1 fan=125089 required=125089 missing=0 abs0=1.62025948214e-12 step0=2.48583969134e-10 eps0=0.144090099999 worst0=2042498,65316,2 abs1=1.17605924999e-12 step1=4.25598550523e-11 eps1=0.0702131856637 worst1=4741066,17367,22 ok=1
+opening current sides 249467 certifiable 249467 long 18229 forced 608 worst 9662.0 25547.0 lower 18.50865133501398 real 21.722990427885936
+front 102408 links 306782 within one column 19135
+actual selected 608 matched 608 same tensor 608
+reference_L long 608 max censored at 1.8 for strict 21.722990427885936
+single_current_L long 608 max censored at 1.8 for strict 21.722990427885538
+reference_tensor_L_1 long 495 max censored at 1.8 for strict 14.729083400176629
+current_tensor_L_1 long 495 max censored at 1.8 for strict 14.729083400176629
+strict_over_L_1 long 516 max censored at 1.8 for strict 26.777815902679155
+reference_tensor_L_2 long 365 max censored at 1.8 for strict 14.388404927461863
+current_tensor_L_2 long 365 max censored at 1.8 for strict 14.388404927461863
+strict_over_L_2 long 380 max censored at 1.8 for strict 26.768803394733613
+historical selected 602 matched 602 same tensor 5
+reference_L long 602 max censored at 1.8 for strict 21.722990427885385
+single_current_L long 602 max censored at 1.8 for strict 21.722990427885538
+reference_tensor_L_1 long 489 max censored at 1.8 for strict 14.729083400176629
+current_tensor_L_1 long 489 max censored at 1.8 for strict 14.729083400176629
+strict_over_L_1 long 510 max censored at 1.8 for strict 26.777815902679155
+reference_tensor_L_2 long 359 max censored at 1.8 for strict 14.388404927461863
+current_tensor_L_2 long 359 max censored at 1.8 for strict 14.388404927461863
+strict_over_L_2 long 374 max censored at 1.8 for strict 26.768803394733613
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 41 individual alternatives 26 [((1, 0), 2), ((2, 1), 7), ((2, 2), 2), ((3, 2), 6), ((3, 3), 1)]
+Wed Dec 30 22:32:18 CET 2026
+ 22:32:18 up 36 days, 10:48,  0 users,  load average: 76.79, 92.31, 82.30
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        44Gi       694Gi       9.6Gi        16Gi       695Gi
+Swap:            0B          0B          0B
