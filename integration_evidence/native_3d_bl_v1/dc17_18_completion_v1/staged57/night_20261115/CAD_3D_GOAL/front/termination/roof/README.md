@@ -17,3 +17,20 @@ La lunghezza L del riferimento è l'integrale della norma con tensore P1 sul seg
 Usare gli spigoli distinti sulle due basi a sei processi e nei due eventi. Riconoscere il bordo dalla triangolazione terminale e attribuire le colonne solo se ID e stazioni coincidono senza ambiguità. Il ruolo e il massimo sono scelti prima della selezione degli spigoli sul bordo. Separare le terminazioni nominali sui due lati dagli ostacoli. Verificare contro edges.csv i denominatori per L oltre 1,8 e oltre 4, poi calcolare le frazioni e i limiti. Una necessità sul segmento rettilineo in campo P1 congelato non costituisce un limite per una nuova cavità capace di muovere il fronte. Un valore sotto soglia su questa linea non verifica ancora la triangolazione dei fianchi o il raccordo volumetrico.
 
 Riferimenti di codice letti per questa prova su copia indipendente. ColumnStep, calcolo della mitra e ApplyBLTransition in CNativeLocalBL3D, RowMetric e At in CNativeLocalBLRows, MetricLength e NodalShape in CNativeLocalCore3DMeasures. Il sensore sulla pelle può aggiungere un vincolo di transizione che dipende dall'ultimo incremento realmente raggiunto. Il rapporto fra proiezione normale e passo locale da solo non dà L. Conservare il massimo misurato e i due limiti sulla stessa incidenza.
+
+## Prova sui quattro stati di 690380
+
+[Verifica delle firme e dei conteggi](../../../goal_roof8/reader.log). Fra gli spigoli BL con L oltre 4 e salto di almeno due strati, selezionare quelli che appartengono alla triangolazione finale del fronte. Tenere solo i due estremi che coincidono univocamente con colonne primarie in ID e quota. Le due colonne sono nominali se entrambe hanno completato la legge locale. Le due ultime colonne della tabella riguardano il rapporto fra profondità realizzate, alla stazione minore rispetto alla maggiore.
+
+| Caso | Sul bordo | Analizzati | Entrambi nominali | L > 1,8 inevitabile | L ≤ 1,8 garantita sul segmento | L > 4 inevitabile | Rapporto mediano | Sotto 0,5 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [M6 E1](../../../goal_roof8/goal_iges3-1/bounds.csv) | 150 | 136 | 136 | 2 | 76 | 0 | 0,483 | 98 |
+| [M6 E2](../../../goal_roof8/goal_iges3-2/bounds.csv) | 70 | 67 | 67 | 0 | 34 | 0 | 0,495 | 44 |
+| [CRM-HL E1](../../../goal_roof8/goal_crm3-1/bounds.csv) | 2373 | 2353 | 1815 | 140 | 997 | 6 | 0,362 | 1991 |
+| [CRM-HL E2](../../../goal_roof8/goal_crm3-2/bounds.csv) | 2732 | 2726 | 2105 | 84 | 1426 | 0 | 0,345 | 2263 |
+
+Le due disuguaglianze a 1,8 lasciano una zona non risolta dai limiti. L'effetto sui tetraedri non è determinato. Su CRM-HL E1 la sola additività esclude 134 casi, la posizione delle quote ne esclude altri 6, con massimo limite inferiore 5,405 sul lato 2642709–2809085. Il salto è solo due. Entrambi gli estremi sono nominali, in prossimità di X 1211,99 in. Anche limitandosi alle due terminazioni nominali rimangono almeno 68 e 38 lati impossibili negli eventi CRM-HL. In questi sottogruppi i rapporti mediani delle prime altezze sono 1,139 e 1,096, quelli delle profondità 0,356 e 0,348.
+
+Nessun lato fra quelli identificati oltre 4 ha un rapporto di profondità di 0,9 o superiore. Un diverso indice terminale a profondità quasi uguale non spiega il fenomeno osservato. Nel codice intervengono il vincolo di spazio fra superfici, il limite associato al più breve lato tangenziale e la regolarizzazione di pendenza 0,40. Le terminazioni per ingombro o per validità vengono dopo questi limiti. Ridurre globalmente la profondità non è un'opzione. Una nuova triangolazione deve anche consentire più di un intervallo tangenziale e intervenire sui fianchi e sull'esterno.
+
+Riproduzione in directory sorella di goal_relax2. Copiare check.sh, check.sha256, contour.py e sections.py, con bridges.py dalla directory superiore e regions.py da goal_iges3. Eseguire `bash check.sh`. Le firme distinguono i quattro stati prima di iniziare. Per ricostruire il manifesto usare `bash sign.sh "$G"`. Tutti i risultati sono calcoli offline.

@@ -43,3 +43,7 @@ R3. Il primo invio della verifica attraverso due interpretazioni della shell ha 
 ## Riprese della candidata edd95ec9fd
 
 Dopo la chiusura dei due job di ciascuna coppia e dopo il confronto integrale, [M6](goal_iges3-shared.log) e [HLPW5](goal_crm3-shared.log) condividono rispettivamente 32 e 31 file identici con il ciclo continuo. Confronto di dimensioni e SHA256 prima della sostituzione con collegamenti relativi e verifica dei manifesti dopo il consolidamento. Liberati 1.032.415.022 e 7.303.926.413 byte. Entrambe le directory continue sono dipendenze dei risultati di ripresa e restano disponibili. Quota utente osservata al termine 265,54 GiB su 300.
+
+## Copie temporanee del PC, 30 dicembre
+
+Rilasciati 8.427.543.031 byte in 116 copie di transito nella directory temporanea locale della sessione. [Verifica](tmp-duplicates.py) con un solo core riservato. Sono state escluse le cartelle raggiunte mediante collegamenti simbolici. Prima di ogni rimozione sono stati confrontati tutti i byte, dimensioni, identità dei file e stato prima e dopo il confronto. I corrispondenti checkpoint su disco da 4 TB restano intatti. [Elenco dei riscontri](tmp-duplicates.log). Spazio libero osservato sul filesystem temporaneo da 6,1 a 14 GiB. La quota CFDHub è indipendente.
