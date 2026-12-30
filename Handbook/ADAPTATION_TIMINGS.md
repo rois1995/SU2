@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+690239 CRM-HL E1 measured 388.866 s through CAD reload and frame, 121.956 s growth with fans, 1.925 s transition, 192.495 s H8 pass, 0.487 s contraction, 2.869 s further H8 and 5.602 s row recovery. Reached H9 at 720.157 s and wrote the exterior at 720.733 s. Sum of peaks 19,978.254 MiB on CFDHub. Subsequent serial analysis 32.36 s, 641,016 KiB. On 690197 the same base needed 107.776 s for growth and 105.385 s from transition to H8. The exterior is the main increment and regresses in shape. These checks omit solver and transfer.
+
 690197 used 3,327 s for six signed replays of the saved BL-free bases on six ranks. All passed H9. SGE exit 2 records mismatches against the solver. Elapsed times are cumulative from the standalone driver and exclude the CFD workflow. The sum of per-process high water marks in KiB is separate from the sequential Python analysis.
 
 | Base | Read and reattach s | Through frame s | Through extrusion s | Through transition s | Through H8 s | Through row recovery s | Through heights s | Peak sum KiB | Analysis s and peak KiB |

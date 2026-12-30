@@ -70,3 +70,11 @@ cp fancheck-physical/{*.py,*.inc,sections.sge,package.sh} "$g"/front/terminal/{*
  bash package.sh "$g"
  sha256sum --quiet -c driver.sha256 -c pin.sha256
  cmp pin.sha256 "$g/front/terminal/pin.sha256")
+mkdir joint-step
+cp fanmerge/{*.py,*.inc,sections.sge,package.sh} "$g"/front/advance/{*.inc,move.py,driver.sha256} "$g"/front/smooth/wall.inc joint-step/
+(cd joint-step
+ patch --batch -s -p0 < "$g"/front/advance/integration.patch
+ python3 -B observe.py "$repo" "$prior"
+ bash package.sh "$g"
+ sha256sum --quiet -c driver.sha256 -c pin.sha256
+ cmp pin.sha256 "$g/front/advance/pin.sha256")

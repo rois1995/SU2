@@ -1,0 +1,80 @@
+--- CNativeLocalBLSections.inc
++++ CNativeLocalBLSections.inc
+@@ -226,7 +226,7 @@
+     }
+   }
+ 
+-  void Grow(const std::vector<double>& reach) {
++  void Grow(const std::vector<double>& reach, const std::unordered_map<Id,Point>& moved) {
+     const size_t n = reach.size();
+     std::vector<uint8_t> fixed = frame.crease_kind;
+     result.released.resize(n);
+@@ -286,6 +286,8 @@
+         }
+         const auto scale = k == 1 ? Miter(v) : std::min(Miter(v), 2.85);
+         regular[v] = Add(regular[v], Scale(frame.growth_dir[v], h * scale));
++        const auto adjusted = moved.find(id);
++        if (adjusted != moved.end()) regular[v] = adjusted->second;
+         if (!arc.intervals) {
+           if (ridge[v]) sites.emplace(id, Site{v, regular[v], {}, 0.});
+           continue;
+--- observe.py
++++ observe.py
+@@ -127,4 +127,8 @@
+     if (!bl::WriteBLFreeBase(workers, "after.bin", snapshot, message)) throw std::runtime_error(message);
+     snapshot.working.swap(outer_cells);
+     receipt(workers,"exterior_checkpoint",start);""")
++driver=before(driver,'    auto constant=all_h0_samples;', '''    if (!workers.rank) {
++      const bool restore_frame=false;
++      const std::string frame_path="frame.bin";
++'''+Path('wall.inc').read_text()+'    }')
+ Path('grow.cpp').write_text(driver)
+--- prepare.py
++++ prepare.py
+@@ -147,6 +147,8 @@
+                                        working, outer_cells, protection);
+     exact_bl_pts -= fused.points;
+     bl_tets_built -= fused.layer;""")
++from move import update
++bl=update(bl)
+ for name in ('Front','Sections','Stars','Merge'):
+     name='CNativeLocalBL'+name+'.inc'
+     save(local/name,Path(name).read_text())
+--- stage.inc
++++ stage.inc
+@@ -33,3 +33,12 @@
+       for (size_t j=0; j<flags.size(); ++j)
+         if (flags[j]) stops << layer << ',' << retry << ',' << reason << ',' << wall.vertex_ids[j] << '\n';
+     };
++    std::ofstream shifts, pressure;
++    if (!world.rank) {
++      shifts.exceptions(std::ios::failbit | std::ios::badbit);
++      shifts.open("shifts.csv");
++      shifts << "layer,adjusted,max_normal_error,maximum_over_step\n" << std::setprecision(17);
++    }
++    pressure.exceptions(std::ios::failbit | std::ios::badbit);
++    pressure.open("pressure-"+std::to_string(world.rank)+".csv");
++    pressure << "layer,retry,violations,active,movable,anchored,no_active,negative,min_ratio\n" << std::setprecision(17);
+--- sections.sge
++++ sections.sge
+@@ -64,7 +64,7 @@
+     cat join.log
+     if ((matched==2)); then if ((rc==0));then rc=2;fi; elif ((matched)); then exit 1; fi
+     shopt -s nullglob
+-    raw=(failed-*.bin ends-*.bin fringe-*.bin after.bin stars*.bin)
++    raw=(frame.bin failed-*.bin ends-*.bin fringe-*.bin after.bin stars*.bin)
+     test "${#raw[@]}" -ge 19 && test -s after.bin || exit 1
+     nice -n19 sha256sum "${raw[@]}" >raw.sha256
+     nice -n19 /usr/bin/time -v python3 -Bu ../regions.py >report.log 2>cost.log || { tail -40 cost.log;exit 1; }
+--- growth.py
++++ growth.py
+@@ -24,6 +24,9 @@
+     record(layer,0,"motion",du);''')
+     before('  result.generated_tets = size_t(next_cid - cell_id_base);\n  res.outer_skin', '''  phases.close();
+   stops.close();''')
++    before('    if (still_active == 0) break;',Path('motion_audit.inc').read_text())
++    before('      std::vector<uint8_t> stop_wall_local(nv, 0);',Path('pressure.inc').read_text())
++    before('  phases.close();','  if (!world.rank) shifts.close();\n  pressure.close();')
+     return '#include <type_traits>\n'+text
+ 
+ if __name__=='__main__':
