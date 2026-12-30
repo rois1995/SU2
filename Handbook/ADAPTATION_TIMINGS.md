@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690042](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build5/suite.csv) used 314 s SGE for 21 groups on ag1. The largest sum of process peaks in any group was 761,848 KiB. The separate incremental build took 168.24 s on the login host including 106.04 s of Ninja. The build tool reported 1,787,748 KiB as its largest individual peak.
+
 [690041](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/opening/README.md) took 168 s SGE on a single process including the 26.88 s build. M6 and HLPW5 offline column plans and all cell checks took 14.06 and 124.57 s with peaks 384,320 and 2,410,128 KiB. No volume push or CFD. Both plans were rejected.
 
 [690036](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/panels/README.md) took 416 s SGE. The private compile took 96.48 s. Wall tests took 3.79, 1.64 and 1.84 s on 1, 2 and 4 processes with peak sums 196,304, 367,176 and 724,756 KiB. M6 and HLPW5 independent reconstruction took 20.73 and 249.45 s on one process. The six-process checks took 1.444 and 13.034 s including input, comparison and H9. Replacement took 0.341 and 4.595 s within these checks. Peak RSS sums were 2,256,108 and 11,904,404 KiB. These times exclude growth, H8, transfer and CFD.
