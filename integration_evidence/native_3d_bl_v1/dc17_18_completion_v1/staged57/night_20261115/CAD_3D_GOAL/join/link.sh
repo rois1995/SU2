@@ -6,7 +6,7 @@ test ! -e results.sha256
 sha256sum --quiet -c design.sha256
 (cd "$1";sha256sum --quiet -c "$OLDPWD/outer.sha256")
 (cd ../offset;sha256sum --quiet -c checked.sha256 -c sections.sha256)
-c++ -std=c++17 -O3 -fPIC -ffp-contract=off -fno-fast-math -shared fixture.cpp -o front.so
+c++ -std=c++17 -O3 -DEIGEN_DONT_PARALLELIZE -isystem "$2/externals/eigen" -fPIC -ffp-contract=off -fno-fast-math -shared fixture.cpp -o front.so
 sha256sum front.so >kernel.sha256
 rc=0
 /usr/bin/time -v timeout -k 15 1800 python3 -Bu link.py "$1" >link.log 2>link.time || rc=$?

@@ -147,6 +147,114 @@ struct Layout {
   }
 };
 
+// Transport only the relative motion imposed by each sheet of an opening
+// crease. One tangential displacement is shared by the whole regular star.
+class Extension {
+  using Matrix = Eigen::SparseMatrix<double>;
+  struct Load {
+    uint32_t v;
+    int row;
+    double force;
+  };
+  std::vector<std::array<Vec3, 2>> basis;
+  Eigen::SimplicialLDLT<Matrix> factor;
+  std::vector<Load> loads;
+
+ public:
+  std::vector<uint32_t> free;
+
+  Extension(const WallSurfaceMesh& wall, const Layout& layout, const std::vector<uint8_t>& fixed,
+            const std::vector<Vec3>& ray, const std::vector<double>& reach, const std::vector<uint8_t>& open) {
+    const auto n = wall.coords.size();
+    struct Neighbor {
+      uint32_t v;
+      double cost;
+      uint8_t side;
+    };
+    std::vector<std::vector<Neighbor>> graph(n);
+    for (size_t f = 0; f < wall.triangles.size(); ++f) {
+      const auto t = wall.triangles[f];
+      for (unsigned j = 0; j < 3; ++j) {
+        const auto v = t[j];
+        if (fixed[v] || open[v] || !(reach[v] > 0.)) continue;
+        for (unsigned k = 0; k < 3; ++k) {
+          const auto w = t[k];
+          if (j == k || !(reach[w] > 0.)) continue;
+          const double cost = Norm(Sub(wall.coords[v], wall.coords[w])) / std::min(reach[v], reach[w]);
+          if (!(cost > 0.)) throw std::invalid_argument("Invalid edge in BL extension.");
+          graph[v].push_back({w, cost, layout.side[f][k]});
+        }
+      }
+    }
+    using Event = std::pair<double, uint32_t>;
+    std::priority_queue<Event, std::vector<Event>, std::greater<Event>> queue;
+    std::vector<double> distance(n, 1.);
+    const auto relax = [&](uint32_t v, double d) {
+      if (d < distance[v]) {
+        distance[v] = d;
+        queue.emplace(d, v);
+      }
+    };
+    for (uint32_t v = 0; v < n; ++v)
+      for (const auto& e : graph[v])
+        if (open[e.v]) relax(v, e.cost);
+    while (!queue.empty()) {
+      const auto [d, v] = queue.top();
+      queue.pop();
+      if (d == distance[v])
+        for (const auto& e : graph[v])
+          if (!fixed[e.v] && !open[e.v]) relax(e.v, d + e.cost);
+    }
+    std::vector<int> row(n, -1);
+    for (uint32_t v = 0; v < n; ++v) {
+      if (distance[v] >= 1.) continue;
+      if (free.size() >= INT32_MAX / 2) throw std::overflow_error("BL extension exceeds matrix index range.");
+      row[v] = 2 * int(free.size());
+      free.push_back(v);
+      auto& axes = basis.emplace_back();
+      BuildTangentBasis(Normalize(ray[v]), axes[0], axes[1]);
+    }
+    if (free.empty()) return;
+    // The projected graph Laplacian plus identity is positive definite.
+    // Factor once for all sections, including the prescribed half steps.
+    std::vector<Eigen::Triplet<double>> entries;
+    for (const auto v : free) {
+      double diagonal = 1.;
+      for (const auto& e : graph[v]) {
+        const double weight = .5 / (e.cost * e.cost);
+        diagonal += weight;
+        const auto w = e.v;
+        if (row[w] >= 0 && w < v) {
+          for (int i = 0; i < 2; ++i)
+            for (int j = 0; j < 2; ++j)
+              entries.emplace_back(row[v] + i, row[w] + j, -weight * Dot(basis[row[v]/2][i], basis[row[w]/2][j]));
+        } else if (open[w]) {
+          const auto delta = Sub(layout.sector.at(layout.line[w]).Direction(e.side), ray[w]);
+          for (int i = 0; i < 2; ++i)
+            loads.push_back({w, row[v] + i, weight * Dot(basis[row[v]/2][i], delta)});
+        }
+      }
+      for (int i = 0; i < 2; ++i) entries.emplace_back(row[v] + i, row[v] + i, diagonal);
+    }
+    Matrix stiffness(2 * free.size(), 2 * free.size());
+    stiffness.setFromTriplets(entries.begin(), entries.end());
+    factor.compute(stiffness);
+    if (factor.info() != Eigen::Success || !(factor.vectorD().minCoeff() > 0.))
+      throw std::runtime_error("BL extension factorization failed.");
+  }
+
+  std::vector<Vec3> Solve(const std::vector<double>& radius) const {
+    if (free.empty()) return {};
+    Eigen::VectorXd rhs = Eigen::VectorXd::Zero(2 * free.size());
+    for (const auto& e : loads) rhs[e.row] += e.force * radius[e.v];
+    const Eigen::VectorXd result = factor.solve(rhs);
+    if (!result.allFinite()) throw std::runtime_error("Invalid BL section displacement.");
+    std::vector<Vec3> motion(free.size());
+    for (size_t i = 0; i < free.size(); ++i)
+      motion[i] = Add(Scale(basis[i][0], result[2*i]), Scale(basis[i][1], result[2*i + 1]));
+    return motion;
+  }
+};
 struct Section {
   Arc arc;
   double depth = 0.;

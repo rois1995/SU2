@@ -9,6 +9,7 @@ api=c.CDLL('./front.so')
 ptr=c.c_void_p
 size=c.c_size_t
 api.Run.argtypes=[c.c_uint]*5+[ptr]*11+[size,ptr,size,ptr]
+api.Motion.argtypes=[c.c_uint]*5+[ptr]*15+[size,ptr,ptr,ptr]
 api.Finish.argtypes=[size,ptr,ptr,ptr,size,ptr,size,ptr]
 
 def ref(a):
@@ -51,6 +52,34 @@ def inputs(case,path,stage):
     assert np.array_equal(oriented(trial),oriented(expected))
     assert np.array_equal(oriented(top),oriented(row[boundary]))
     print('ridge',case,len(plan),'connections',len(cells),'oriented faces',len(top),'all exact',flush=True)
+    # Independent factorization of the same constrained equations as the CG extension.
+    fixed=np.zeros(len(x),np.uint8)
+    ab=np.stack((t,np.roll(t,-1,axis=1)),axis=2).reshape(-1,2)
+    lo,hi=np.sort(ab,axis=1).T
+    seq=np.lexsort((hi,lo))
+    keys=lo[seq]*len(x)+hi[seq]
+    start=np.flatnonzero(np.r_[True,keys[1:]!=keys[:-1]])
+    count=np.diff(np.r_[start,len(keys)])
+    a=seq[start[count==2]]
+    b=seq[start[count==2]+1]
+    fixed[ab[seq[start[count==1]]]]=1
+    fixed[ab[a[(n[a//3]*n[b//3]).sum(axis=1)<.5]]]=1
+    idx=np.argsort(levels,kind='stable')
+    p0=x+initial*step[:,1,None]
+    extra=[np.ascontiguousarray(field,dtype=dt) for field,dt in (
+        (fixed,'u1'),(velocity,'d'),(depth[:,-1],'d'),(p0,'d'))]
+    xyz=np.empty((len(row),3))
+    moved=np.empty(len(row),np.uint8)
+    which=row[idx].astype(np.uint64)
+    assert api.Motion(len(x),len(t),len(ridges),layers,width,*map(ref,args+extra),len(which),
+                     ref(which),ref(xyz),ref(moved))==0
+    assert np.array_equal(moved,case_data['free'][idx])
+    error=np.linalg.norm(case_data['xyz'][idx]-xyz,axis=1)
+    first=levels[idx]==1
+    assert not error[first].any()
+    print('motion',case,len(row),'max position difference',error.max(),'relative to depth',
+          (error/depth[labels[idx],levels[idx]]).max(),flush=True)
+    assert (error<=1.e-7*depth[labels[idx],levels[idx]]+128*np.finfo(float).eps*np.max(abs(x))).all()
 
 def closure(base,src,hub,rank,links,coarse):
     args=[np.ascontiguousarray(a,dtype=np.uint64) for a in (base,hub[src[base]],rank[src[base]])]

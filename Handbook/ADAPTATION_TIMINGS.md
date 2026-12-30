@@ -4,7 +4,7 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
-The first remesh of 690127 on ag1 took about 2,202 s and 51,274 MiB summed process peaks at return. Preparation took 1,127.81 s, extrusion 112.82 s, H8 with recombination 111.12 s, parameter refresh 61.29 s and certification 719.04 s. Replacement took 192.63 s including 120.93 s transfer. Second event pending.
+The first remesh of 690127 on ag1 took about 2,202 s and 51,274 MiB summed process peaks at return. Preparation took 1,127.81 s, extrusion 112.82 s, H8 with recombination 111.12 s, parameter refresh 61.29 s and certification 719.04 s. Replacement took 192.63 s including 120.93 s transfer. Event 2 has finished the layer stage in 1,951.93 s including 90.93 s projection, 1,426.31 s preparation, 207.88 s growth, 106.41 s H8 with rows and 94.35 s parameters. The certificate and second transfer are pending.
 
 The [offline section test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/stations/README.md) used 126.58 s and 3,466,036 KiB peak on one core, including compilation. The two samples took 13.92 and 106.62 s with reconstruction and measurement included. Rejected for quality.
 

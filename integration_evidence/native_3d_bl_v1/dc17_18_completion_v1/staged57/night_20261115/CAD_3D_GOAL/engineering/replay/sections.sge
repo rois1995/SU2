@@ -1,0 +1,71 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_section
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=03:55:00
+#$ -l h_vmem=32G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+date;hostname;uptime;free -h;df -h .
+test -z "$(env|grep -E '^SU2_(NATIVE_|REPLAY_)' || true)"
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+if [[ ${1:-} == build ]]; then
+  test ! -e grow5 && test ! -e grow6 && test "$(hostname -s)" = nodevg-a-1
+  mkdir "$TMPDIR"
+  nice -n19 python3 -Bu wall_depth.py
+  nice -n19 python3 -Bu regions.py --check
+  nice -n19 python3 -Bu fixture.py
+  nice -n19 /usr/bin/time -v python3 -Bu build.py >build.log 2>&1 || { tail -42 build.log; exit 1; }
+  sha256sum grow5 grow6 build.log pin.sha256 bases.sha256 driver.sha256 > program.sha256
+  exit
+fi
+test "$NSLOTS" -eq 6
+nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256
+rc=0
+for origin in goal_iges2 goal_crm2 goal_crm1; do
+  for event in 1 2; do
+    d="$origin-$event"
+    if test -f "$d/verified.sha256";then
+      (cd "$d"; nice -n19 sha256sum --quiet -c verified.sha256 -c inputs.sha256)
+      continue
+    fi
+    mkdir "$d"
+    cd "$d"
+    date;uptime;free -h;df -h .
+    echo "$origin event $event"
+    nice -n19 python3 -Bu ../replay.py "$origin" "$event" prepare >args.log
+    read -ra args <args.log
+    test "${#args[@]}" -eq 7
+    nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS \
+      bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run "${args[@]}" >run.log 2>&1 || { tail -20 run.log;exit 1; }
+    grep -E '^LAYER_ERROR|_H9 |BL_FINAL|^LAYER_WALL|NATIVE3D_BL_COLUMN_DIST' run.log
+    awk '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<6*24*1024*1024)}' peak-*.kib
+    matched=0
+    nice -n19 python3 -Bu ../replay.py "$origin" "$event" verify >join.log 2>&1 || matched=$?
+    cat join.log
+    if ((matched==2)); then rc=2; elif ((matched)); then exit 1; fi
+    nice -n19 sha256sum failed-*.bin >raw.sha256
+    nice -n19 /usr/bin/time -v python3 -Bu ../regions.py >report.log 2>cost.log || { tail -40 cost.log;exit 1; }
+    cat report.log
+    nice -n19 sha256sum --quiet -c raw.sha256
+    nice -n19 sha256sum *.log *.kib *.csv inputs.sha256 raw.sha256 >verified.sha256
+    nice -n19 sha256sum --quiet -c verified.sha256
+    cd ..
+  done
+done
+nice -n19 sha256sum --quiet -c pin.sha256 -c program.sha256 -c driver.sha256 -c bases.sha256
+sha256sum program.sha256 goal_*-*/verified.sha256 >receipt.list
+date;free -h
+exit "$rc"

@@ -1,3 +1,5 @@
+#include <queue>
+#include "Eigen/SparseCholesky"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -155,5 +157,78 @@ extern "C" int Finish(size_t count, const Face* initial, const Face* dest, const
       }
     }
     Require(m == limit && n == coarse);
+  });
+}
+extern "C" int Motion(unsigned nv, unsigned nf, unsigned nr, unsigned layers, unsigned width,
+                      const double* coords, const uint32_t* faces, const uint32_t* folds, const uint8_t* kind,
+                      const double* metric, const double* law, const uint32_t* last, const uint32_t* rank,
+                      const uint32_t* counts, const double* normals, const uint8_t* side,
+                      const uint8_t* fixed, const Vec3* ray, const double* reach, const Vec3* first,
+                      size_t count, const Id* sites, Vec3* points, uint8_t* movable) {
+  return Test([&] {
+    WallSurfaceMesh wall;
+    std::vector<Tensor> field;
+    std::vector<front::Ridge> ridges;
+    for (unsigned i = 0; i < nv; ++i) {
+      auto x = coords + 3*i;
+      wall.coords.push_back({x[0],x[1],x[2]});
+      auto m = metric + 6*i;
+      field.push_back({m[0],m[1],m[2],m[3],m[4],m[5]});
+    }
+    for (unsigned i = 0; i < nf; ++i) {
+      auto t = faces + 3*i;
+      wall.triangles.push_back({t[0],t[1],t[2]});
+    }
+    for (unsigned i = 0; i < nr; ++i) {
+      auto e = folds + 4*i;
+      ridges.push_back({e[0],e[1],e[2],e[3]});
+    }
+    front::Layout layout;
+    layout.Build(wall, ridges, std::vector<uint8_t>(kind,kind+nv), field);
+    std::vector<uint8_t> open(nv);
+    for (unsigned v = 0; v < nv; ++v) {
+      const auto i = layout.line[v];
+      open[v] = i != UINT32_MAX && last[v] > 1 && reach[v]*layout.sector[i].opening >= 1.;
+      Require(bool(open[v]) == bool(counts[Id(v)*(layers+1)+last[v]]));
+    }
+    front::Extension smooth(wall, layout, {fixed,fixed+nv}, {ray,ray+nv}, {reach,reach+nv}, open);
+    std::vector<front::Section> section(nv);
+    std::vector<double> radius(nv);
+    std::vector<uint8_t> mobile(nv);
+    std::vector<Vec3> change(nv);
+    for (auto v : smooth.free) mobile[v] = 1;
+    const front::Sector regular{};
+    size_t i = 0;
+    for (unsigned k = 1; k <= layers; ++k) {
+      for (unsigned v = 0; v < nv; ++v) {
+        if (k > last[v]) continue;
+        const auto s = layout.line[v];
+        const auto& arc = s == UINT32_MAX ? regular : layout.sector[s];
+        const auto* target = law + 3*v;
+        const auto step = k == 1 ? target[0] : section[v].step*target[1];
+        const auto delta = ColumnStep(step,target[2]-section[v].depth);
+        Id end = 0;
+        section[v] = section[v].Advance(arc,0,end,delta,target[1],target[0]);
+        radius[v] = section[v].radius;
+      }
+      const auto field = smooth.Solve(radius);
+      for (size_t j = 0; j < smooth.free.size(); ++j) change[smooth.free[j]] = field[j];
+      while (i < count && (sites[i]/width)%(layers+1) == k) {
+        const auto v = unsigned(sites[i]/width/(layers+1));
+        const auto j = unsigned(sites[i]%width);
+        Require(v < nv && k <= last[v] && j <= section[v].arc.intervals);
+        auto p = Add(first[v], Scale(ray[v], section[v].depth - law[3*v] - radius[v]));
+        p = Add(p,change[v]);
+        if (radius[v] > 0.) {
+          const auto& arc = layout.sector[layout.line[v]];
+          p = Add(p,Scale(arc.Direction(double(j)/section[v].arc.intervals),radius[v]));
+        }
+        points[i] = p;
+        movable[i] = k > 1 && (radius[v] > 0. || mobile[v]);
+        ++i;
+      }
+    }
+    Require(i == count);
+    std::cout << "SECTIONS sites=" << i << " free=" << smooth.free.size() << std::endl;
   });
 }

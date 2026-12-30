@@ -19,3 +19,8 @@ double ColumnStep(double step, double remaining) {
   if (remaining <= 1.e-15 || remaining < .25 * step) return 0.;
   return std::min(step, remaining);
 }
+void BuildTangentBasis(Vec3 n, Vec3& e1, Vec3& e2) {
+  const Vec3 ref = (std::abs(n[0]) < 0.8) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+  e1 = Normalize(Cross(n, ref));
+  e2 = Normalize(Cross(n, e1));
+}
