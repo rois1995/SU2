@@ -1,0 +1,59 @@
+tet bytes object, nodes, neighbours, pointer 96 32 32 8
+control points=84545 triangles=168649 concave=797 equivalent=1 gap=7961 corner=5374 curvature=83
+local larger smaller min max 17535 0 0.0 2.7519636696090837
+fixed larger smaller min max 17535 0 0.0 2.7519636696090837
+local raw larger smaller min max 8936 0 0.0 3.4387499690458387
+vs actual growth h0 0 max difference 0.0 id 0
+vs actual growth target_T 0 max difference 0.0 id 0
+vs actual growth dx 0 max difference 0.0 id 0
+vs actual growth dy 0 max difference 0.0 id 0
+vs actual growth dz 0 max difference 0.0 id 0
+vs actual growth miter 0 max difference 0.0 id 0
+first independent misses 4 blocked faces 5 forced columns 5
+opening initial sides 253193 certifiable 253186 long 18245 forced 606 worst 9662 25547 lower 18.508651335013976 real 21.722990427885936
+first independent misses 4 blocked faces 5 forced columns 5
+opening forecast sides 253193 certifiable 253186 long 17853 forced 728 worst 9596 25613 lower 29.423483998564254 real 34.0518863171492
+planned steps 2866502 2903486 added 14770
+witness 279792 0.025184927240771777 0.025184927240771777 6 6
+witness 5641 0.39775214430132866 0.39775214430132866 20 20
+witness 270090 0.39690775298635994 0.39690775298635994 19 19
+forecast front index range 14
+forecast max steps/planned/used 2903486 2903486 2903486 tapered before motion 0 shortened during motion 0 terminal mixed faces 47044
+  thickness in and fraction [0.0013119281976203625, 1.577136202124285, 4.0, 4.0, 4.0] [0.8312459041832463, 0.9690833723661908, 1.0, 1.0, 1.0]
+  skin 253193 crease edges 3109 full steps missing 0
+   strip 2281 area in2 227.7596972304935 altitude in min/p50/max [0.008599860426093835, 0.19719765672328302, 0.20251785149830046] long wall/displaced/interface 0 2280 2281 step difference p50/p95/max [0.31928352014875994, 1.302324428920841, 7.212816921084862]
+   near 7695 area in2 1743.9743155246501 altitude in min/p50/max [0.003837520444645689, 0.24624616029110416, 1.8063522408360033] long wall/displaced/interface 28 4375 6671 step difference p50/p95/max [1.154504114658903, 17.634969759326538, 65.86864861832582]
+   smooth 158673 area in2 1359793.664385274 altitude in min/p50/max [0.0035645398918959393, 2.053942591240433, 17.191408449907374] long wall/displaced/interface 118 14225 16039 step difference p50/p95/max [0.0, 2.878820858607129, 58.43781896629275]
+first independent misses 4 blocked faces 5 forced columns 5
+forecast before interface cells q J shape long any 17380538 265574 238322 301081 3043014 3264091 extrema (value,id) (0.0, 4974905) (0.0, 4974905) (39.97629391794082, 17108836)
+forecast with interface cells q J shape long any 17380538 255469 228040 290943 3058725 3276277 extrema (value,id) (0.0, 4974905) (0.0, 4974905) (39.97629391794082, 17108836)
+  first failure id q J L 0 0.29390166100035314 0.10322771139140288 1.937149916155982
+   strip low q J long any [49842, 42091, 135361, 135409] faces 2281
+   near low q J long any [17895, 16459, 261436, 270327] faces 7577
+   smooth low q J long any [187732, 169490, 2661928, 2870541] faces 58141
+  first row (1, 505962, 8167, 7437, 75456, 84448) last row (38, 80, 14, 11, 69, 69)
+affected stacks improved, unchanged, worse 3926 143898 20825
+net misses [20994, 18425, 128818, 129543] inversions 492 first [(4974905, 10, 143439, 265192, 319984, 270652), (5065034, 11, 5793, 5622, 307452, 306690)]
+	Command being timed: "timeout -k 10 550 python3 -Bu ../trial.py hlp"
+	User time (seconds): 115.10
+	System time (seconds): 8.58
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:04.57
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2410128
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 451
+	Minor (reclaiming a frame) page faults: 1113807
+	Voluntary context switches: 3835
+	Involuntary context switches: 687
+	Swaps: 0
+	File system inputs: 374555
+	File system outputs: 111605
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

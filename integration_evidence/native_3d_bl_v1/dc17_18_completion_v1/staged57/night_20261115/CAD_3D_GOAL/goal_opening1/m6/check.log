@@ -1,0 +1,57 @@
+tet bytes object, nodes, neighbours, pointer 96 32 32 8
+control points=10329 triangles=20420 concave=2 equivalent=1 gap=0 corner=17 curvature=0
+local larger smaller min max 3102 0 0.0 0.009000000000000001
+fixed larger smaller min max 3102 0 0.0 0.009000000000000001
+local raw larger smaller min max 1710 0 0.0 0.009000000000000001
+vs actual growth h0 0 max difference 0.0 id 65
+vs actual growth target_T 0 max difference 0.0 id 65
+vs actual growth dx 0 max difference 0.0 id 65
+vs actual growth dy 0 max difference 0.0 id 65
+vs actual growth dz 0 max difference 0.0 id 65
+vs actual growth miter 0 max difference 0.0 id 65
+first independent misses 1 blocked faces 2 forced columns 1
+opening initial sides 30748 certifiable 30748 long 222 forced 0 worst 9841 1000000167 lower 0.39534977871978727 real 1.2612137385647784
+first independent misses 1 blocked faces 2 forced columns 1
+opening forecast sides 30748 certifiable 30748 long 1936 forced 0 worst 5485 5525 lower 0.16499673368471654 real 1.372704225352048
+planned steps 351120 362822 added 2696
+witness 4502 0.001311517977553853 0.01 19 30
+witness 4501 0.005133710523695802 0.01 27 30
+forecast front index range 6
+forecast max steps/planned/used 362822 362822 362822 tapered before motion 0 shortened during motion 0 terminal mixed faces 10159
+  thickness um and fraction [954.1522631709842, 8140.104825368353, 10000.0, 10000.0, 10000.0] [0.952221299232796, 0.9702712624232475, 1.0, 1.0, 1.0]
+  skin 30748 crease edges 424 full steps missing 0
+   near 1912 area mm2 2731.59662399189 altitude um min/p50/max [60.39138545278674, 319.1694714992879, 3617.5636842712106] long wall/displaced/interface 0 1516 1593 step difference p50/p95/max [0.14252437098005935, 1.0520501418536943, 12.551990202751758]
+   smooth 18508 area mm2 1556511.319978087 altitude um min/p50/max [24.783452049356182, 3385.527962974736, 38702.544537856396] long wall/displaced/interface 0 660 671 step difference p50/p95/max [0.04774501711026197, 1.31475406982476, 9.05278697312364]
+first independent misses 1 blocked faces 2 forced columns 1
+forecast before interface cells q J shape long any 2153183 9572 7895 11763 31188 39980 extrema (value,id) (0.0, 1531854) (0.0, 1531854) (7.172618327115875, 1941711)
+forecast with interface cells q J shape long any 2153183 9143 7495 11325 31673 40297 extrema (value,id) (0.0, 1531854) (0.0, 1531854) (7.274457656749625, 1941711)
+  first failure id q J L 825 0.1204464262988653 0.018164571149389096 1.1022429373080294
+   strip low q J long any [0, 0, 0, 0] faces 0
+   near low q J long any [4317, 3418, 22232, 25447] faces 1705
+   smooth low q J long any [4826, 4077, 9441, 14850] faces 1487
+  first row (1, 61263, 575, 423, 4, 702) last row (39, 203, 4, 2, 4, 4)
+affected stacks improved, unchanged, worse 1844 16212 2364
+net misses [945, 1070, 14671, 14861] inversions 51 first [(1531854, 26, 121, 171, 4583, 1000001205), (1531855, 26, 121, 171, 4583, 1000001205)]
+	Command being timed: "timeout -k 10 550 python3 -Bu ../trial.py m6"
+	User time (seconds): 13.27
+	System time (seconds): 0.45
+	Percent of CPU this job got: 97%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:14.06
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 384320
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 450
+	Minor (reclaiming a frame) page faults: 80658
+	Voluntary context switches: 3524
+	Involuntary context switches: 535
+	Swaps: 0
+	File system inputs: 115292
+	File system outputs: 13814
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
