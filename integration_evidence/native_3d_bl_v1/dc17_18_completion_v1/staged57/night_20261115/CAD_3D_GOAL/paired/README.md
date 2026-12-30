@@ -20,3 +20,9 @@ R3. La prima verifica in locale ha usato una cartella contenente solo i sorgenti
 ## Integrazione dopo 22c9752c63
 
 Il job 690099 è terminato con esito positivo sulle quattro pubblicazioni precedenti. Applicate le modifiche già verificate sulle due basi e il collegamento in NativeRemeshRun.inc. Aggiunto un controllo con una stella di raggio 10 e due vertici di un pannello alla stessa altezza, distanti circa 10⁻⁹. Il determinante della matrice di Gram nella base dei due lati si arrotonda a zero mentre il pannello resta orientato. Un lato protetto deve restare intatto senza perdere la stella. La prova del chiamante integrato, le prove di regressione e la qualità complessiva restano aperte.
+
+## Candidata a0d124da37
+
+[Dodici file](../goal_build6/delta.sha256) applicati alla copia congelata di goal_build5. [Ricevuta della compilazione](../goal_build6/compile.log), [collegamento](../goal_build6/build.log), [firme](../goal_build6/runtime.sha256). I due file parent.sha256 e links.sha256 coincidono con quelli della candidata precedente. Il percorso usa lo stesso nodo di compilazione e gli stessi oggetti per CEulerSolver e CSinglezoneDriver.
+
+[690108](../goal_build6/account.log) supera [21 gruppi e 39 processi](../goal_build6/suite.csv). L'unica variazione nelle righe di esito di 690042 riguarda i due gruppi ampliati. Il gruppo misto passa da due casi e 95 asserzioni a quattro e 144. Il gruppo delle cavità passa da 16 casi e 1.051 asserzioni a 17 e 1.151. Le prove a due e quattro processi restano positive. La compilazione di riferimento produce il solver con firma 159005a5f084. La coppia continua e isolata è una prova separata con osservatori di fase e lettore privato inseriti in questa build.

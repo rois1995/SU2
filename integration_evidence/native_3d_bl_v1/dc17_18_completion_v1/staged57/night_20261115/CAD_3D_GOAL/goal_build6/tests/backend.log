@@ -1,0 +1,25 @@
+Passed all 34 test cases with 2512 assertions.
+
+	Command being timed: "nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np 1 -x RANK_LOG bash -c exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@" check [NativeGeometryBackend3D],[CAD7C],[CAD8C]~[CADChainSplit],[CAD8B],[CAD7E] --reporter compact --use-colour no"
+	User time (seconds): 149.04
+	System time (seconds): 0.84
+	Percent of CPU this job got: 98%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:31.86
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 551968
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 932
+	Minor (reclaiming a frame) page faults: 110497
+	Voluntary context switches: 7844
+	Involuntary context switches: 1609
+	Swaps: 0
+	File system inputs: 450850
+	File system outputs: 17564
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

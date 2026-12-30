@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690108](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build6/suite.csv) passed the 21 groups of a0d124da37 in 311 s on ag1. Largest sum of peaks within a group 760,524 KiB. Compilation on nodevg-a-1 took 164.11 s including 97.85 s for Ninja. Its 1,234,068 KiB maximum is a process high water mark and the simultaneous worker sum was not measured.
+
 [690099](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/publication/README.md) verified all four published volumes on one process in 811 s SGE. M6 files 30.19 and 22.60 s, STEP first and isolated second 310.94 and 395.55 s. Peak RSS 2,755,096 KiB during the second STEP test. The additional check of coordinates and thermodynamic admissibility took 33.66 s. Offline costs are separate from the event timers.
 
 [690095](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/orthogonal/README.md) took 1,884 s SGE on ag1. Cumulative rank-zero seconds since the start of each replay are below. The wall step includes the operator and the repeated score. Joined includes contact checks and reconstruction. Frame follows the continuous CAD proof. Row replacement follows the exterior H8 pass. H9 includes the first-height check. The peak sums in KiB are from all six processes for each sequential case. No solver matrices or transfer in this test.
