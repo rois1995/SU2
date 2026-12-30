@@ -30,13 +30,16 @@ expected=[]
 for tag in ['growth','stops']:
     for rank in range(6):
         expected.append((f'{tag}-1-{rank}.csv',f'{tag}-{event}-{rank}.csv'))
-for tag in ("triangles","panels","markers","columns","front","stopping"):
+expected.append(("stopping-1.csv",f"stopping-{event}.csv"))
+for tag in ("triangles","panels","markers","columns","front"):
     expected.append((tag+".csv",f"{tag}-{event}.csv"))
 for tag in ("layers","outer-before","outer-after","census","failed"):
     ext="bin" if tag=="failed" else "csv"
     for rank in range(6):
         expected.append((f"{tag}-1-{rank}.{ext}",f"{tag}-{event}-{rank}.{ext}"))
 files.extend((data,y) for x,y in expected)
+
+assert len(expected)==len(set(x for x,y in expected))==len(set(y for x,y in expected))==48
 
 if mode=='prepare':
     with Path('inputs.sha256').open('x') as out:
