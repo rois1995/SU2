@@ -1,0 +1,11 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_box
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=01:27:00
+#$ -l h_vmem=9G
+#$ -l h_fsize=12G
+#$ -j y
+exec bash try.sh check
