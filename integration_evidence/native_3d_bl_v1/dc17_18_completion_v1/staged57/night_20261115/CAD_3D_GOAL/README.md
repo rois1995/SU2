@@ -11,6 +11,8 @@ La corrispondenza uno a uno fra parete e fronte finale è superabile. Rigenerare
 
 [Dati fino a b19c88aeca](previous.md), [tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md), [prove condivise](regression/README.md). Le cifre prima e dopo sono confronti fra fasi specifiche. Nessuno dei due cicli completi è accettato sulla candidata.
 
+[Controlli indipendenti 690261](publication/README.md#controllo-indipendente-della-versione-a0d124da37) su tutte le mesh di 690113 e 690127. Segno, conformità e contatti superati. Resta il fallimento strict su tutte e quattro e Buffet iniziale non finito su HLPW5.
+
 [Confronto fra otto eventi](paired/current.csv) e [distribuzioni per strato](engineering/README.md). In 690127, primo ciclo STEP continuo concluso su questa candidata con CAD 27/27, H9, due trasferimenti e un passo CFD su ciascuna mesh. Falliscono i controlli esterni per qualità volumetrica e indicatore Buffet iniziale. Nessuno dei [78 lati corti bloccati](limits/README.md) persiste, 469 e 73 triangoli limitano ancora la prima cella. Nei [26 punti senza sforzo](paired/stencil.log) della donatrice tutti i vicini sono punti di parete. [690177 da disco](goal_crm2/replay/check.log) coincide su quattro file e 25 campi CFD. Verifica globale indipendente dei file in sospeso.
 
 ## Priorità dopo il 29 dicembre

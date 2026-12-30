@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+690261 completed the four conventional mesh checks in 984 s on one core. Exact orientation, incidence and contact checks took 36.01/31.78 s on M6 and 335.15/451.49 s on HLPW5 with individual peaks 340,852/441,904 and 2,019,228/2,716,096 KiB. Checking both HLPW5 states took 72.37 s with 2,467,916 KiB. These checks ran in sequence outside the solver.
+
 690239 took 1,502 s with SGE exit 1. M6 E1/E2 reached the exterior checkpoint at 31.936/54.315 s including 4.316/17.103 s growth, 4.747/12.413 s H8 pass and 0.442/0.936 s row recombination. Sum of peaks 3,204.801/4,198.082 MiB. HLPW5 E2 reached the frame at 393.877 s with 12,035,664 KiB, then failed at the join. The process peaks at failure are missing after MPI abort. SGE maxvmem 22.876 GB measures virtual memory. The independent single-core check 690260 took 35 s. Its full failed-star reconstruction took 8.67 s with 130,124 KiB peak, followed by three interface checks in 1.61/17.11/5.02 s, maximum 875,008 KiB.
 
 690239 CRM-HL E1 measured 388.866 s through CAD reload and frame, 121.956 s growth with fans, 1.925 s transition, 192.495 s H8 pass, 0.487 s contraction, 2.869 s further H8 and 5.602 s row recovery. Reached H9 at 720.157 s and wrote the exterior at 720.733 s. Sum of peaks 19,978.254 MiB on CFDHub. Subsequent serial analysis 32.36 s, 641,016 KiB. On 690197 the same base needed 107.776 s for growth and 105.385 s from transition to H8. The exterior is the main increment and regresses in shape. These checks omit solver and transfer.

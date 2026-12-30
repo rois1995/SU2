@@ -8,4 +8,19 @@ Rivisti crescita, Join, ApplyBLTransition, RunPass, LengthWork, QualitySweep, Co
 
 Per ogni tetraedro difettoso esaminare le stelle dei suoi sei lati come una cavità estendibile. Per ogni vertice opposto delle celle adiacenti, una selezione di tetraedri da sostituire produce un cono su ogni faccia del contorno della selezione che non contiene già quel vertice. Il costo di mantenere una cella è il suo difetto di qualità. Il costo di attraversare una faccia è quello del cono proposto. Una piramide rovesciata o degenere impone di includere anche il vicino, se presente. Si ottiene il minimo per quel vertice con un taglio orientato, imponendo di sostituire il seme. Questo permette di superare una sequenza di passi intermedi vietati cambiando la cavità in un'unica operazione. Nessuna nuova soglia finale. Richiedere per ciascuna sostituzione l'orientamento esatto, la medesima frontiera, i controlli fisici del nucleo, minore penalità e assenza di peggioramenti nei conteggi di forma, lunghezza, unione e relativi estremi fuori soglia. Controllare anche la coda grave.
 
-Usare le quattro basi finali di 690239 con le posizioni del fronte dopo fusione. Il [controllore indipendente](interface.py) ricostruisce le due incidenze della sezione da after.bin e dai tetraedri BL adiacenti dopo la ricombinazione. Verificare su dati firmati, confrontare con i censimenti di tutti i proprietari, distinguere volume, interfaccia e coda severa. Il vincolo alle facce del fronte delimita l'effetto misurabile di questa prova. I lati sopra soglia che vi appartengono richiedono interventi sulla sezione stessa. La ricostruzione dei contorni non certifica da sola l'assenza di contatti non locali.
+Usare le tre basi completate da 690239 con le posizioni del fronte dopo fusione. Il secondo evento HLPW5 si è fermato al raccordo prima di H8 e non ha prodotto un volume da riconnettere. Il [controllore indipendente](interface.py) ricostruisce le due incidenze della sezione da after.bin e dai tetraedri BL adiacenti dopo la ricombinazione. Verificare su dati firmati, confrontare con i censimenti di tutti i proprietari, distinguere volume, interfaccia e coda severa. Il vincolo alle facce del fronte delimita l'effetto misurabile di questa prova. I lati sopra soglia che vi appartengono richiedono interventi sulla sezione stessa. La ricostruzione dei contorni non certifica da sola l'assenza di contatti non locali.
+
+## Riproduzione
+
+Dalla radice CAD_3D_GOAL usare una nuova cartella di lavoro. La firma è stata riprodotta localmente partendo dai file elencati.
+
+```bash
+g=$PWD
+mkdir prova
+cp front/interface/{interface.py,build.py,report.py,*.inc,*.sh,*.sge} goal_crm1/stars.py volume.py ../HLPW5_CAD8/cad9/build_h8.py prova/
+cd prova
+bash package.sh "$g"
+cmp pin.sha256 "$g/front/interface/pin.sha256"
+```
+
+Trasferire la cartella accanto a goal_build6 e goal_fans1. Dopo i controlli di carico, eseguire `nice -n19 bash try.sh build`, poi `qsub outer.sge`. I [controlli](controls.inc) includono una bipiramide, la conservazione di una configurazione senza difetti e due reti con taglio noto. Il [resoconto](report.py) confronta le misure sui due lati della modifica con i conteggi della prova iniziale. Il [driver](closure.inc) opera dopo la generazione del fronte. Questa prova privata isola la capacità dell'operatore a parità di triangolazione della sezione.
