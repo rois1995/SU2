@@ -174,3 +174,24 @@ R4 del 30 dicembre, e863c5b65a. In Sections::Grow e Join ogni sostituzione regis
 Per ogni cella che fallisce strict la [lettura dimensionale](dimensions/physical.py) ricava il minimo delle altezze dalle aree e dal volume, lo divide per il lato maggiore e lo confronta con il minimo dei tre incrementi nominali del pannello di origine. Questa è una scala fisica anche per i pannelli con arresti anticipati. Non stima l'ultimo passo troncato né verifica H9. Le misure euclidee q e J usano il tensore identità in volume.measures. L'accettazione continua a usare le misure del remesher nella metrica prescritta. Raggruppare gli scostamenti per il minore dei rapporti q/0,2 e J/0,05, indicando i casi inferiori a un quarto e quelli marginali fra 95 e 100 per cento. physical.csv riporta i percentili sui soli rifiuti. witness.csv identifica i tetraedri estremi, volume, posizione e vertici per zona.
 
 R3. La [prima verifica su PC](dimensions/in1d.time) ha trovato che NumPy locale non espone in1d. La lettura riproducibile usa isin sui due vettori. Passano il tetraedro di controllo e la variazione di scala, la ricostruzione delle quote e [18 celle su sei partizioni simulate](dimensions/test.log), fra cui sei celle con cinque diagonali lunghe distinte. Ricostruzione pulita dei programmi baseaudit-physical e fancheck-physical con firme verificate e controllo numerico Python comune. Il primo conserva il codice C++ di misura sulle basi originali, il secondo contiene la verifica delle incidenze.
+
+## 690192, confronto sulla stella completa
+
+[Programma](guard/changes.patch), [esito](../goal_clear3/run.log), [controllo del vicinato](../goal_clear3/ring.log) e [firme](../goal_clear3/receipt.list). Il lancio usa la directory guard prodotta da materialize.sh. Il primo controllo dei processi ha intercettato una compilazione estranea prima della creazione della directory remota. Verificate le directory dei processi e limitato il controllo alle compilazioni dello studio. Nessun altro lavoro toccato. SGE 0 in 198 s su un core di ag1, picco per Python 1.554.416 KiB. I due archivi joint contengono l'intero supporto con coordinate, assi, passi, triangolazione volumetrica, tensori, vincoli e proposte.
+
+| Grandezza prima di H8 e della ricombinazione | M6 | CRM-HL |
+|---|---:|---:|
+| Celle coinvolte, punti mobili | 63.423 e 6.734 | 532.467 e 61.373 |
+| Corde con estremi mobili | 1.711 | 27.243 |
+| Inversioni di partenza | 1.048 | 12.826 |
+| Solo smorzamento quadratico, vincoli violati e inversioni | 0 e 0 | 185 e 55 |
+| Solo smorzamento, corde invertite e altezze sotto 10⁻⁶ | 0 e 79 | 41 e 2.080 |
+| Separazione e distanza attive, vincoli violati e inversioni | 0 e 0 | 0 e 0 |
+| Minimo della proiezione relativa delle corde | 0,500000000006 | 0,500000000042 |
+| Minimo dell'altezza relativa nel BL | 0,003019 | 0,0001505 |
+| Variazione relativa del volume coinvolto | −5,44×10⁻²⁰ | −5,40×10⁻¹⁹ |
+| Tempo della soluzione libera e vincolata in s | 0,288 e 0,397 | 118,964 e 21,076 |
+
+Il rapporto di altezza usa come scala il minore fra l'incremento nominale dei vertici mobili e il lato massimo locale. La verifica del punto 9546 agli strati 31 e 32 conferma la perdita di area tra le due stazioni nel primo tentativo. Il moto vincolato dall'inizio preserva l'ordine e impedisce il collasso locale. A livello di prova privata si soddisfano i vincoli di orientazione e ingombro in aritmetica floating point su entrambe le configurazioni. Restano da verificare i segni esatti e i contatti sull'intera mesh distribuita.
+
+**Qualità ancora insufficiente**. I 18.035 e 184.268 tetraedri esterni interessati passano da 12.299 e 136.836 rifiuti a 12.681 e 139.375. Nelle celle di raccordo lo strict respinge 2.962 su 4.545 e 66.408 su 71.998. Sulle falde si contano 11.927 e 460.655 rifiuti, sulle strisce 2.536 e 12.813. Il confronto con le produzioni 690113 e 690127 richiede la loro stessa base, H8 e la ricombinazione. Separare le celle scartate per forma dai soli superamenti di L, il raccordo dall'esterno e le componenti connesse dagli spigoli condivisi.

@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The one-core guarded check 690192 took 198 s on ag1 with 1,554,416 KiB Python peak. Control and guarded solves took 0.288 and 0.397 s for M6, 118.964 and 21.076 s for HLPW5. The control failed on HLPW5. These times exclude H8 and prism recombination.
+
 The subsequent physical height, unsuccessful late displacement, linearized bound and corrected fixed-face checks took 0.46, 2.13, 0.60 and 0.50 s respectively on one core. The signed-column compression census over four events took 2.34 s and 161,764 KiB peak RSS. The synthetic two-sided contraction took 0.11 s and 33,168 KiB. Extraction from MPI output remains unmeasured. The shared synthetic dimensional analysis took 0.77 s and 64,968 KiB on one core.
 
 The [local conflict study](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/README.md) on 2,326 saved cells used 2.36 s for the linearization check, 2.72 s for the comparison with a failed working set, and 2.86 s for the two active-only checks including exact determinants. One core, peak RSS 67,148 KiB. These timings exclude the launcher wait and do not estimate the cost of the full solver.
