@@ -77,3 +77,51 @@ Prima dell'invio HLPW5, il confronto fra i due eseguibili strumentati ha rilevat
 [footprint.py](footprint.py) usa triangoli e colonne firmati prima della fusione. Raggruppa i vertici fermati per collisione, orientazione dello strato o validità esterna se un lato di parete li unisce, anche attraverso le giunzioni. La quota di area attribuisce a ogni vertice un terzo dell'area dei suoi pannelli. Il deficit è la somma sulle sole colonne interessate di area per differenza tra tetto locale e quota raggiunta, divisa per la somma di area per tetto locale su tutta la parete. È un indicatore sulla superficie di origine. Non rappresenta il volume reale dei tetraedri e non misura da solo l'effetto sul flusso. Il salto massimo usa le differenze nella frazione locale raggiunta fra vertici dello stesso triangolo. La soglia di metà spessore viene usata per l'analisi.
 
 Per [690286](../../goal_iges3/footprint.csv) gli arresti anticipati sono 8 e 6 in tre componenti per evento, con al massimo quattro vertici per componente. Le frazioni di superficie sono 8,8841·10⁻⁷ e 6,9007·10⁻⁷. I deficit normalizzati sono 3,4551·10⁻⁸ e 2,0363·10⁻⁸. Nessuna colonna sotto metà spessore. Salti massimi 0,38588 e 0,36291. Restano da trattare le celle quasi complanari anche in una zona di area molto piccola.
+
+## CRM-HL a 6° con STEP, job 690290
+
+[SU2_CFD](../../goal_crm3/cad_pair.o690290) conclude sulla mesh iniziale e dopo entrambi i trasferimenti. [SGE](../../goal_crm3/account.log) restituisce 1 in 7.126 s. Il [controllo del volume](../../goal_crm3/check.time) e il [bilancio per evento](../../goal_crm3/ledger.log) falliscono per q/J/L in entrambi gli eventi. Le dodici firme per evento del censimento indipendente concordano con i contatori delle partizioni, [E1](../../goal_crm3/quality-1/comparison.csv) ed [E2](../../goal_crm3/quality-2/comparison.csv). Confronto con [690127](../current.csv). Nel primo evento coincidono base e campioni ordinati di h₀. Nel secondo la soluzione e il target dipendono dal primo. La differenza fra due E2 non isola l'effetto sullo stesso ingresso.
+
+| Misura | 690127 E1 | [690290 E1](../../goal_crm3/quality-1/) | 690127 E2 | [690290 E2](../../goal_crm3/quality-2/) |
+|---|---:|---:|---:|---:|
+| Punti | 3.682.487 | 3.823.126 | 5.059.099 | 5.077.545 |
+| Tetraedri | 22.241.741 | 23.103.904 | 30.700.960 | 30.811.867 |
+| Facce H9, tutte coperte | 166.165 | 166.165 | 250.775 | 250.962 |
+| Arresti per validità | 796 | 306 | 834 | 426 |
+| Arresti per collisione | 61 | 61 | 27 | 25 |
+| Minimo della frazione di spessore locale | 0,03628 | 0,05435 | 0,10716 | 0,09749 |
+| Forma BL | 120.013 | 91.976 | 37.079 | 43.306 |
+| Forma prima riga | 2.174 | 2.174 | 795 | 810 |
+| L nel BL | 349.510 | 330.036 | 334.041 | 315.317 |
+| Strict BL | 417.753 | 400.062 | 346.413 | 330.888 |
+| Strict volume esterno incluso raccordo | 118.651 | 82.202 | 73.540 | 42.482 |
+| Forma su tutto il dominio | 154.134 | 119.795 | 48.954 | 49.905 |
+| Strict su tutto il dominio | 536.404 | 482.264 | 419.953 | 373.370 |
+
+### Sezioni e copertura
+
+[Fronti](../../goal_crm3/fronts.csv). In E1 si passa da 83.303 punti di parete a 102.407 terminali e 204.373 facce, in E2 da 125.786 a 131.538 e 262.466 facce. Le aperture mantenute sono 2.282 e 1.890. I siti aggiunti a tutte le quote sono 98.441 e 22.567, le fusioni sono 31 e 12. Il raccordo riconnette 44.356 e 12.064 cavità e riduce i rifiuti esterni di 80.591 e 24.990 rispetto a H8. In E1 i 3.366.310 punti BL comprendono cinque punti interni aggiunti alle stelle, in E2 4.533.197 ne comprendono tre. Usare questi conteggi verificati per il totale.
+
+La [misura sulla parete](../../goal_crm3/footprint.csv) attribuisce agli arresti anticipati 0,04299% e 0,04583% dell'area, con deficit pesati 0,01353% e 0,00823%. Le colonne sotto metà del tetto sono 123 in 64 componenti e 206 in 66 componenti. Le componenti maggiori coinvolgono 16 e 28 vertici alle giunzioni ala-fusoliera. Su 489 e 688 triangoli la frazione raggiunta varia di oltre 0,5 fra due vertici. Nel punto di minimo di entrambi gli eventi, intorno a (2171,75, 88,71, 258,35) in, la crescita raggiunge 15 e 20 livelli. Il successo sulle prime altezze non basta a dimostrare la qualità di questi raccordi.
+
+### Forma e taglia
+
+[Distribuzioni complete](../../goal_crm3/severity.csv) con q e J relativi al proprio minimo e conteggi per zona. Intervalli di L aperti a sinistra e chiusi a destra. Per ogni spigolo condiviso si usa il massimo fra le misure incidenti.
+
+| L | Celle E1 | Spigoli distinti E1 | Celle E2 | Spigoli distinti E2 |
+|---|---:|---:|---:|---:|
+| 1,8–1,9 | 75.926 | 33.552 | 110.827 | 40.776 |
+| 1,9–2 | 56.695 | 24.636 | 68.366 | 24.216 |
+| 2–2,5 | 149.582 | 66.113 | 89.563 | 41.229 |
+| 2,5–4 | 94.285 | 44.153 | 66.782 | 38.145 |
+| > 4 | 29.692 | 13.479 | 21.043 | 10.181 |
+
+I 181.933 e 154.547 lati lunghi formano 12.036 e 22.603 componenti per vertice. Le celle strict formano 17.285 e 23.193 componenti per faccia. Delle celle BL che eccedono L, la diagonale è il lato più lungo in 179.203 e 192.351 casi, il lato di sezione in 92.981 e 41.969, la linea di crescita in 1.989 e 3, il collegamento a cavallo di una terminazione in 55.863 e 80.994. Le [popolazioni E1](../../goal_crm3/quality-1/population.csv) hanno 0,1140%, 0,8390%, 3,2001% di eccessi di L ai livelli 1–10, 11–20 e successivi. In [E2](../../goal_crm3/quality-2/population.csv) sono 0,2273%, 0,7552% e 2,4783%. Escludere le sole diagonali isolate fino a 1,9 salverebbe 1.601 e 3.074 celle, lasciandone 480.663 e 370.296 respinte. Nessuna revisione adottata.
+
+Sotto un quarto del minimo di q oppure J si trovano 26.001 e 6.250 celle. Entro il 5% sotto i due limiti di forma se ne trovano 8.370 e 5.226. Sul dorso dell'ala la [cella 20019933](../../goal_crm3/quality-1/witness.csv) raggiunge q 0,0001373 e J 8,315·10⁻⁷ al livello 31, altezza minima circa 30 nm. Le tre colonne del pannello 45858 terminano tutte al livello 32, due su spigolo. In [E2](../../goal_crm3/quality-2/witness.csv) la cella 48554197 scende a q 0,000794 e J 8,003·10⁻⁶ al livello 30. Il pannello 46040 ha invece una colonna arrestata per orientazione dopo il livello 22 e due colonne su spigolo giunte al 30. Il massimo di L passa dal collegamento fra quote diverse sulla fusoliera in E1 (52,009) all'esterno in E2 (35,615). Verificare sia ridistribuzione e scelta delle diagonali in presenza di spigoli, sia gli arresti anticipati e la transizione esterna.
+
+### Geometria e soluzione
+
+Il [bilancio](../../goal_crm3/cycle.csv) comprende 27/27 facce STEP, nessuna proiezione fallita e nessuna regione indeterminata, con 865.247 e 865.564 porzioni certificate. Massimi in pollici da mesh a CAD 0,048728 e 0,043330, campionati in senso inverso 0,048277 e 0,045582. I massimi globali non sostituiscono il controllo per marker. I piani con altezze equivalenti coincidono su entrambe le basi. Il secondo evento riparte dalla base senza BL conservata in memoria, con 474.312 interpolazioni P1 e nessun ripiego.
+
+[I trasferimenti](../../goal_crm3/transfer.csv) producono zero stati inammissibili. Le variazioni massime degli integrali del flusso sono 3,963·10⁻¹⁶ e 1,581·10⁻¹⁶. Per Nu_Tilde sono 1,304·10⁻¹⁵ e 5,589·10⁻¹⁶ con 46.186 e 38.526 valori limitati. I [restart](../../goal_crm3/check.log) hanno coordinate coincidenti con le mesh, minimi di densità 0,0049872 e 0,0051035 e di energia interna per volume 1010,68 e 1041,30. L'uscita iniziale Buffet è finita. I logaritmi RMS di densità sono −0,87810 e −1,12470. Le [differenze di CL e CD](../../goal_crm3/history-delta.csv) in E2 rispetto a 690127 sono +2,642·10⁻⁶ e −5,301·10⁻⁶. Un passo per mesh prova il collegamento, senza dimostrare convergenza aerodinamica.
