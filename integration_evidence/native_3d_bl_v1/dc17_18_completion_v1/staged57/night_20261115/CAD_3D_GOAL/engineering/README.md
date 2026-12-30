@@ -70,3 +70,47 @@ Delle 2.818 celle esterne con i difetti di forma più gravi solo 81 rispettano L
 | [CRM-HL E2](../goal_sections1/goal_crm2-2/rings.csv) | 35.614 | 15.933 | 961 | 2.953 | 15.767 | 1.520 |
 
 Sul primo evento CRM-HL, fra le 11.179 celle esterne con q o J inferiore a un quarto del minimo, 270 rispettano L. Per le altre, il lato più lungo appartiene a una corona chiusa locale in 7.681 casi e alla sezione finale in 3.112. Il lato 731447–3119880 lungo 122,137 ha cinque celle incidenti, tutte sullo stesso processo. Nel secondo evento M6 ci sono 1.918 lati lunghi distribuiti fra i processi, ma solo due superano 4. Trattare la severità e la distribuzione separatamente. La [prova locale](../goal_sections1/contraction/rings.log) conta spigoli distinti, inclusi quelli condivisi fra più processi.
+
+## Sei ricostruzioni concluse, 690197
+
+[Esito SGE](../goal_sections1/account.log) 2 in 3.327 s, per confronto negativo con i file del solver. [Tutte e sei le basi](../goal_sections1/receipt.list) sono state elaborate. Il [controllo](overview.py) verifica le firme dei dati usati e confronta separatamente BL ed esterno con i totali originali per numero di celle, q, J, L, forma e unione. Riprodurre dalla cartella CAD_3D_GOAL con `sha256sum --quiet -c goal_sections1/checked.sha256`, poi `python3 -B engineering/overview.py goal_sections1`. I [delta](../goal_sections1/overview.log) sono ricostruzione meno solver. Nessuna base è identica in tutti i registri confrontati. La [tabella completa](../goal_sections1/severity.csv) indica il job di provenienza della base e riporta matched=0. I dati seguenti descrivono i sei replay, non i valori esatti dei rispettivi cicli CFD. Nessun criterio modificato.
+
+| Base, evento | Celle | Strict | Forma | L > 1,8 | 1,8–1,9 | 1,9–2 | 2–2,5 | 2,5–4 | Oltre 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| M6 690113 E1 | 1.998.038 | 27.559 | 3.624 | 25.850 | 5.084 | 3.370 | 7.627 | 8.314 | 1.455 |
+| M6 690113 E2 | 3.229.929 | 50.175 | 2.675 | 48.088 | 17.655 | 10.129 | 13.199 | 6.520 | 585 |
+| CRM-HL 690061 E1 | 22.420.753 | 688.688 | 302.919 | 473.924 | 69.424 | 50.092 | 129.513 | 132.817 | 92.078 |
+| CRM-HL 690061 E2 | 31.162.219 | 557.328 | 157.037 | 462.268 | 125.618 | 79.330 | 115.541 | 98.676 | 43.103 |
+| CRM-HL 690127 E1 | 22.241.647 | 536.425 | 154.134 | 465.018 | 68.583 | 49.457 | 127.325 | 129.710 | 89.943 |
+| CRM-HL 690127 E2 | 30.701.717 | 420.256 | 49.078 | 406.611 | 116.558 | 72.853 | 103.416 | 86.491 | 27.293 |
+
+| Base, evento | Incidenze oltre soglia | Spigoli distinti | 1,8–1,9 | 1,9–2 | 2–2,5 | 2,5–4 | Oltre 4 | Gruppi per vertice | Regioni con L > 4 per faccia |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| M6 690113 E1 | 51.651 | 11.116 | 1.909 | 1.286 | 3.419 | 3.912 | 590 | 1.005 | 119 |
+| M6 690113 E2 | 77.268 | 17.320 | 5.893 | 3.393 | 4.894 | 2.920 | 220 | 3.403 | 81 |
+| CRM-HL 690061 E1 | 1.114.982 | 232.954 | 28.586 | 21.321 | 62.956 | 69.084 | 51.007 | 9.007 | 755 |
+| CRM-HL 690061 E2 | 876.280 | 198.757 | 44.451 | 27.668 | 52.825 | 53.790 | 20.023 | 24.095 | 1.228 |
+| CRM-HL 690127 E1 | 1.093.510 | 228.090 | 28.195 | 20.939 | 61.722 | 67.284 | 49.950 | 8.939 | 705 |
+| CRM-HL 690127 E2 | 747.659 | 172.423 | 41.559 | 25.382 | 46.759 | 46.444 | 12.279 | 22.252 | 1.104 |
+
+| Base, evento | q sotto ¼ della soglia | 25–50% | 50–75% | 75–90% | 90–95% | 95–100% |
+|---|---:|---:|---:|---:|---:|---:|
+| M6 690113 E1 | 68 | 486 | 622 | 819 | 314 | 353 |
+| M6 690113 E2 | 35 | 113 | 407 | 557 | 297 | 407 |
+| CRM-HL 690061 E1 | 26.537 | 75.259 | 81.078 | 48.114 | 17.581 | 18.464 |
+| CRM-HL 690061 E2 | 44.092 | 25.547 | 30.133 | 24.413 | 9.984 | 10.985 |
+| CRM-HL 690127 E1 | 11.445 | 38.396 | 41.386 | 26.433 | 8.868 | 10.247 |
+| CRM-HL 690127 E2 | 3.125 | 6.450 | 12.466 | 10.832 | 4.624 | 5.523 |
+
+| Base, evento | J sotto ¼ della soglia | 25–50% | 50–75% | 75–90% | 90–95% | 95–100% |
+|---|---:|---:|---:|---:|---:|---:|
+| M6 690113 E1 | 342 | 372 | 492 | 787 | 224 | 205 |
+| M6 690113 E2 | 64 | 262 | 394 | 468 | 256 | 204 |
+| CRM-HL 690061 E1 | 59.370 | 69.727 | 57.647 | 30.066 | 11.023 | 12.052 |
+| CRM-HL 690061 E2 | 50.489 | 22.988 | 22.177 | 15.281 | 5.597 | 6.150 |
+| CRM-HL 690127 E1 | 30.054 | 33.648 | 29.936 | 15.924 | 5.584 | 6.211 |
+| CRM-HL 690127 E2 | 5.190 | 6.240 | 9.133 | 6.701 | 2.677 | 2.967 |
+
+Ogni tetraedro ha una sola classe di L massima. Per gli spigoli il massimo riguarda le incidenze della zona selezionata. Per q e J l'estremo inferiore della classe è incluso. Le soglie esatte appartengono alla classe conforme. Le zone transfer ed exterior nel prospetto indicano rispettivamente le celle esterne incidenti alla sezione e le altre esterne. La zona outer include entrambe. Il trasferimento dei campi CFD è una fase indipendente. Per separare diagonali, normali, antenati comuni, terminazioni, pareti e pieghe usare i file by_role, edges, regions e physical di ciascun evento.
+
+Gli eventi 1 e 2 della base storica 690061 hanno rispettivamente 1/18 e 2/18 riepiloghi identici. Le differenze strict complessive sono −503 e +2.760 celle. H9 copre tutte le 168.653 e 255.987 facce, ma [398 su 84.547 colonne](../goal_sections1/goal_crm1-1/coverage.csv) e [613 su 128.301](../goal_sections1/goal_crm1-2/coverage.csv) raggiungono meno di metà dello spessore locale. La forma è sotto un quarto del minimo per almeno una misura in 65.244 e 57.394 celle, entro il 5% in 16.652 e 10.748. Lo scenario delle sole diagonali marginali isolate toglierebbe 1.143 e 3.174 rifiuti. In E2 il solo esterno ha 46.115 spigoli lunghi, di cui 17.290 sul fronte, 988 aperti fuori fronte, 3.045 chiusi fra processi e 24.792 chiusi locali. Il peggiore misura 155,462 su sei celle dello stesso processo. Come nelle basi recenti occorre intervenire sulla topologia e le interruzioni. Questi dati non motivano una nuova soglia universale.

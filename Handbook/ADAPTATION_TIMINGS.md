@@ -4,7 +4,7 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
-The first signed phases of 690197 replay the saved BL-free bases on six ranks. Elapsed times are cumulative from the standalone driver and exclude the CFD workflow. The sum of per-process high water marks in KiB is separate from the sequential Python analysis.
+690197 used 3,327 s for six signed replays of the saved BL-free bases on six ranks. All passed H9. SGE exit 2 records mismatches against the solver. Elapsed times are cumulative from the standalone driver and exclude the CFD workflow. The sum of per-process high water marks in KiB is separate from the sequential Python analysis.
 
 | Base | Read and reattach s | Through frame s | Through extrusion s | Through transition s | Through H8 s | Through row recovery s | Through heights s | Peak sum KiB | Analysis s and peak KiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -12,10 +12,12 @@ The first signed phases of 690197 replay the saved BL-free bases on six ranks. E
 | M6 E2 | 22.820 | 23.303 | 39.447 | 40.144 | 52.417 | 53.357 | 54.021 | 4,076,024 | 1.57 and 95,576 |
 | CRM-HL E1 | 386.676 | 390.728 | 498.504 | 504.834 | 610.219 | 616.103 | 621.931 | 17,945,712 | 31.63 and 599,704 |
 | CRM-HL E2 | 507.754 | 515.123 | 723.670 | 732.051 | 829.257 | 838.881 | 849.249 | 23,058,016 | 23.63 and 510,880 |
+| Earlier CRM-HL E1 | 431.958 | 436.511 | 563.709 | 568.183 | 677.528 | 684.227 | 690.911 | 18,469,964 | 33.34 and 743,220 |
+| Earlier CRM-HL E2 | 438.296 | 445.447 | 701.546 | 709.710 | 837.925 | 850.618 | 862.060 | 23,389,844 | 31.30 and 640,156 |
 
 The cold replay has different normal checksums and exterior cells from the live solver. Compare timing and quality on matching inputs and drivers.
 
-The one-core guarded check 690192 took 198 s on ag1 with 1,554,416 KiB Python peak. Control and guarded solves took 0.288 and 0.397 s for M6, 118.964 and 21.076 s for HLPW5. The control failed on HLPW5. These times exclude H8 and prism recombination.
+The one-core guarded check 690192 took 198 s on ag1 with 1,554,416 KiB Python peak. Control and guarded solves took 0.288 and 0.397 s for M6, 118.964 and 21.076 s for HLPW5. The control failed on HLPW5. These times exclude H8 and prism recombination. 690235 used one core for 43 s on the same stars. Four constrained quality sweeps took 1.697 and 12.403 s, within 2.50 and 15.96 s checks at 77,996 and 384,316 KiB peak. The separate MPI driver for 690239 built in 60.44 s with 1,313,036 KiB peak.
 
 The subsequent physical height, unsuccessful late displacement, linearized bound and corrected fixed-face checks took 0.46, 2.13, 0.60 and 0.50 s respectively on one core. The signed-column compression census over four events took 2.34 s and 161,764 KiB peak RSS. The synthetic two-sided contraction took 0.11 s and 33,168 KiB. Extraction from MPI output remains unmeasured. After extraction the three outer ring checks on M6 E1 and E2 and HLPW5 E1 took 1.34 s total on one CPU, with 205,472 KiB peak RSS. The shared synthetic dimensional analysis took 0.77 s and 64,968 KiB on one core.
 
