@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+ulimit -c 0
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build5)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt TMPDIR="$PWD/compile-tmp"
+date; hostname; uptime; free -h; df -h .
+nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256 -c bases.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+if [[ "$1" == build ]]; then
+  test ! -e adjacent
+  mkdir "$TMPDIR"
+  nice -n19 /usr/bin/time -v python3 -Bu build.py
+  sha256sum adjacent adjacent.cpp >program.sha256
+  exit 0
+fi
+test ! -e run.log
+nice -n19 sha256sum --quiet -c program.sha256
+export STUDY_MODEL_MIB=196608
+cad=$(awk '/.stp$/{print $2}' inputs.sha256)
+date
+rc=0
+nice -n19 timeout -k 15 2350 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./adjacent "$@"' run "$cad" >run.log 2>&1 || rc=$?
+echo "replay RC=$rc"
+tail -14 run.log
+nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256 -c bases.sha256 -c program.sha256
+shopt -s nullglob
+if ((rc==0)); then
+  nice -n19 python3 -Bu check.py >contrast.log 2>&1 || rc=$?
+  tail -6 contrast.log
+fi
+nice -n19 sha256sum *.log *.kib *.csv *.sha256 >receipt.list
+date; free -h
+exit "$rc"
