@@ -24,3 +24,9 @@ Ogni record neighbours occupa 400 byte. Contiene gli identificatori di cella e d
 ## Preparazione degli strumenti
 
 Il primo aggiornamento del controllo delle copie ha trovato due verifiche per la versione precedente, prima e dopo il consolidamento. Entrambe ora si applicano anche alla nuova coppia. Nessun file rimosso. Una sostituzione di variabile del percorso locale si è interrotta prima della generazione. Ripristinata l'espansione nella shell corretta, le due copie generate sono state verificate contro i sorgenti, gli ingressi precedenti e fra loro.
+
+## Verifica dei lettori precedenti
+
+[Controllo locale](local.sh) con un solo core riservato. L'interprete di sistema non dispone di SciPy, come mostra il [primo tentativo](python-default.log). Usato Python 3.12.14 già installato, senza modifiche ai pacchetti. [Risultato](local.log). Le tabelle cycle, severity, fronts, i due confronti per strato e la tabella di riproduzione coincidono byte per byte per entrambi i cicli della versione edd95ec9fd. Le tabelle verificate sono state generate in directory separate. Il controllo delle stelle su due celle riconosce l'assenza di una cella sul secondo proprietario.
+
+Per ripeterlo copiare local.sh nella cartella di prova con [small.py, stars_at_end.py e contour.py](../../front/termination/roof/), aggiungendo regions.py, volume.py, stars.py e physical.py da goal_iges3. Passare alla shell il percorso assoluto di CAD_3D_GOAL come primo argomento. I file grezzi delle vecchie prove devono essere disponibili. I gruppi funzionali di [690400](../../front/published/README.md) hanno superato la verifica di scrittura e lettura a 1, 2 e 4 processi.

@@ -29,3 +29,18 @@ Il generatore su copia separata ha rilevato due occorrenze della suddivisione st
 Il confronto della [parete 690387](../wall/README.md) motiva la prova congiunta, conservando come rischi specifici la fusoliera, l'intradosso e l'aumento della coda di L. La candidata combina la preparazione con riconnessione per settori, l'ordine per strato condiviso dalle facce incidenti, il moto sulle stelle dopo il vincolo di simmetria e il [salvataggio esplicito del target](../../paired/target/README.md). La verifica del riferimento strict resta distinta dall'ammissione alle indagini CFD. Non cambia la legge di crescita, né la metrica delle celle, né il vincolo sul primo strato. Le opzioni di salvataggio e ripresa del target sono inattive per omesso parametro. Prima della compilazione verificate 12 firme della costruzione congiunta e 6 della modifica di ripartenza, incluse le prove e la configurazione.
 
 Attesi i controlli funzionali della suite ed entrambi gli eventi nei due casi. Confrontare in ciascuna esecuzione la qualità dei due lati del fronte sulle stesse coordinate di partenza e a fine moto. Verificare anche la copertura con gli integrali di spessore, la conservazione dei vincoli sulle direzioni e la coincidenza del censimento con i file finali. I collegamenti lunghi fra quote distanti rimangono un problema da risolvere anche a parità di profondità raggiunta. Nessun giudizio di accettazione.
+
+## 690400, compilazione e controlli funzionali della candidata 644ba5cc0d
+
+[Risultati per gruppo](../../goal_build8/suite.csv), [firme delle unità modificate](../../goal_build8/delta.sha256), [eseguibili](../../goal_build8/runtime.sha256), [riscontro](../../goal_build8/report.sha256). CConfig cambia dimensione. Sullo stesso nodo con GCC 10.2 e glibc 2.17 sono stati ricompilati anche CEulerSolver e CSinglezoneDriver. L'avvio ha verificato le firme dei due oggetti precedenti. Il controllo finale conserva separatamente le loro firme prima e dopo.
+
+[Ricostruzione](../../goal_build8/build.log) completata, 273 operazioni. Il controllo a secco conclusivo richiedeva ancora quattro librerie e il binario del solver. [Diagnosi Ninja](../../goal_build8/post.log) con tempi registrati per le librerie precedenti agli ultimi oggetti delle rispettive dipendenze. R3, verificati i cinque collegamenti residui ed eseguito [relink.sh](../../goal_build8/relink.sh) nella medesima build. Ripetuto anche il collegamento del binario delle prove. Entrambi coincidono byte per byte con le [firme precedenti al secondo collegamento](../../goal_build8/before-link.sha256). Il [controllo a secco](../../goal_build8/settled.log) è ora vuoto. Nessuna modifica ai sorgenti.
+
+| Gruppo | Processi | Riscontro |
+|---|---|---|
+| Target del donatore | 1, 2, 4 | 2 casi e 24 asserzioni per processo. Integrità, abbinamento con la soluzione, ordine dei campioni, tensori posseduti e copie sui processi adiacenti |
+| BL completo | 1 | 22 casi, 13.754 asserzioni |
+| Riga, ordine, transizione, memoria, annullamento e volume | 2, 4 | 8 casi per processo |
+| Insieme dei controlli, compreso CAD | 46 esecuzioni di processo | 24 gruppi superati, SGE 0 |
+
+R3, l'ultima stampa di selezione dei gruppi BL nel comando di raccolta ha perso le parentesi della regex. L'archivio e la tabella erano già completi. Ripetuta la selezione con espressione estesa e verificate le firme delle prove, della raccolta e della tabella. Non occorre ripetere alcun caso. Questo esito non include le due sostituzioni CFD con il nuovo driver né le regressioni storiche.

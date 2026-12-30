@@ -1,0 +1,41 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+Wed Dec 30 23:28:59 CET 2026
+nodevg-a-1
+ 23:28:59 up 244 days, 10:18, 24 users,  load average: 22.37, 24.60, 15.05
+              total        used        free      shared  buff/cache   available
+Mem:           376G         14G         77G        6.5G        283G        350G
+Swap:            0B          0B          0B
+[1/5] Linking static target SU2_CFD/src/libSU2BLMetric.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[2/5] Linking static target Common/src/libSU2AccurateSum.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[3/5] Linking static target Common/src/libSU2Common.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[4/5] Linking static target SU2_CFD/src/libSU2core.a
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+[5/5] Linking target SU2_CFD/src/SU2_CFD
+/bin/sh: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+	Command being timed: "nice -n19 ../src/ninja -j3 SU2_CFD/src/SU2_CFD UnitTests/test_driver.p/test_driver.cpp.o UnitTests/test_driver.p/SU2_CFD_drivers_CSinglezoneDriver_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeCADPatch3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalCore3DShift_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalBL3D_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalCore3DSurface_tests.cpp.o UnitTests/test_driver.p/Common_adaptation_CNativeLocalCore3DOperators_tests.cpp.o"
+	User time (seconds): 1.21
+	System time (seconds): 1.48
+	Percent of CPU this job got: 30%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:08.71
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 217700
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 15
+	Minor (reclaiming a frame) page faults: 170220
+	Voluntary context switches: 129767
+	Involuntary context switches: 52
+	Swaps: 0
+	File system inputs: 1610810
+	File system outputs: 62498
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+ninja: no work to do.

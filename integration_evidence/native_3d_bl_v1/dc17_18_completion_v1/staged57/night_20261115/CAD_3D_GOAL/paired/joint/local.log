@@ -1,0 +1,30 @@
+Wed Dec 30 23:35:17 CET 2026
+stars 1 cells 2 faces 5 physical 4
+independently repeated 1 max absolute difference [0. 0. 0.] different decisions 0
+missing cross-owner incident cell detected
+quality-1 12 digests, different 0 BL and outer deltas 0 0 0 0 0 0 0 0 0 0 0 0 same 1
+1 M6 22048 of 2013956 H9 15504 CFD 500 strict fail
+quality-2 12 digests, different 0 BL and outer deltas 0 0 0 0 0 0 0 0 0 0 0 0 same 1
+2 M6 42428 of 3234047 H9 20675 CFD 500 strict fail
+engineering 18 / 18
+output 4 / 4
+rank 54 / 54
+section 8 / 8
+transfer {'Density': '0.0', 'Momentum-x': '0.0', 'Momentum-y': '-8.385e-23', 'Momentum-z': '0.0', 'Energy': '0.0', 'Nu_Tilde': '5.488e-11', 'limited': '6834', 'bounds_effect': '5.488e-11'}
+growth divergence None
+CFD comparison (500, 18) different entries 0
+unmet checks ['q/J/L event 1']
+verified goal_iges3
+quality-1 12 digests, different 0 BL and outer deltas 0 0 0 0 0 0 0 0 0 0 0 0 same 1
+1 CRM-HL 482264 of 23103904 H9 166165 CFD 1 strict fail
+quality-2 12 digests, different 0 BL and outer deltas 0 0 0 0 0 0 0 0 0 0 0 0 same 1
+2 CRM-HL 373370 of 30811867 H9 250962 CFD 1 strict fail
+engineering 18 / 18
+output 4 / 4
+rank 54 / 54
+section 8 / 8
+transfer {'Density': '-1.581e-16', 'Momentum-x': '0.0', 'Momentum-y': '4.326e-27', 'Momentum-z': '0.0', 'Energy': '0.0', 'Nu_Tilde': '5.589e-16', 'limited': '38526', 'bounds_effect': '5.589e-16'}
+growth divergence None
+CFD comparison (1, 25) different entries 0
+unmet checks ['q/J/L event 1']
+verified goal_crm3
