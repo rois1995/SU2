@@ -1,0 +1,101 @@
+"""Consolidate only hash-matched files of a stopped continuous/disk pair. Default is read-only."""
+from pathlib import Path
+import hashlib
+import os
+import subprocess
+import sys
+
+root=Path('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9')
+assert __debug__ and Path.cwd()==root
+assert sys.argv[1] in ('goal_iges2','goal_crm2') and sys.argv[2:] in ([],['deduplicate'])
+folder=root/sys.argv[1]
+disk=folder/'replay'
+m6=folder.name=='goal_iges2'
+
+def idle():
+    tasks=subprocess.check_output(['qstat','-u','arausa'],universal_newlines=True)
+    for d in (folder,disk):
+        job=(d/'submit.log').read_text().strip()
+        assert job.isdigit() and job not in tasks and d.resolve()==d
+        assert (d/('cad_pair.o'+job)).is_file()
+        assert 'CFD_RC=0' in (d/('cad_pair.o'+job)).read_text().splitlines()
+        assert (d/'account.log').is_file() and (d/'receipt.list').is_file()
+
+def manifest(path):
+    return {f:h for h,f in (s.split('  ',1) for s in path.read_text().splitlines())}
+
+idle()
+expected=manifest(folder/'results.sha256')
+start=manifest(disk/'start.sha256')
+end=manifest(disk/'results.sha256')
+signatures={}
+for d in (folder,disk):
+    for line in (d/'receipt.list').read_text().splitlines():
+        h,f=line.split('  ',1)
+        if f.endswith('.sha256'):
+            assert hashlib.sha256((d/f).read_bytes()).hexdigest()==h
+def consider(dest,name,source,signed):
+    assert '/' not in source+name
+    if signed[name]!=expected[source]:
+        print('kept distinct',dest.name,name,flush=True)
+        return
+    signatures[dest/name]=(folder/source,signed[name])
+
+# The canonical files are the actual published meshes, solutions and samples of the continuous job.
+mesh='mesh.su2' if m6 else 'HLPW5_TC1_Adapt.su2'
+restart='restart.dat' if m6 else 'restart_flow.dat'
+first='adapted_mesh_adap_00001.su2'
+second='adapted_mesh_adap_00002.su2'
+for suffix in ('','.native_ref','.native_bl_base'):
+    consider(disk,mesh+suffix,first+suffix,start)
+    consider(disk,first+suffix,second+suffix,end)
+consider(disk,restart,'restart_flow_adap_00001.dat',start)
+consider(disk,'restart_flow_adap_00001.dat','restart_flow_adap_00002.dat',end)
+for i in range(6):
+    name='height-2-%d.bin'%i
+    consider(disk,name,name,start)
+for i,path in enumerate((first,second),1):
+    consider(folder,'prebl-%d.bin'%i,path+'.native_bl_base',expected)
+consider(disk,'prebl-1.bin',second+'.native_bl_base',end)
+for stem,suffix in [('input','.bin'),('columns','.csv'),('triangles','.csv')]:
+    consider(disk,stem+'-1'+suffix,stem+'-2'+suffix,end)
+for stem in ('flow','surface_flow'):
+    name=stem+'_adap_00001.vtu'
+    if name in end and stem+'_adap_00002.vtu' in expected:
+        consider(disk,name,stem+'_adap_00002.vtu',end)
+
+def fingerprint(p):
+    stat=p.stat()
+    assert p.is_file() and p.resolve()==p and stat.st_uid==os.getuid() and stat.st_nlink==1
+    return stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns
+
+checked={}
+for dest,(source,digest) in signatures.items():
+    assert source not in signatures
+    for p in (dest,source):
+        if p in checked:
+            assert checked[p][1]==digest
+            continue
+        stamp=fingerprint(p)
+        assert subprocess.check_output(['sha256sum',str(p)]).decode().split()[0]==digest and fingerprint(p)==stamp
+        checked[p]=(stamp,digest)
+    print(dest.relative_to(folder),source.name,digest,dest.stat().st_size,flush=True)
+total=sum(checked[p][0][2] for p in signatures)
+assert total>0 and len(signatures)>=10
+print('redundant',len(signatures),'bytes',total,flush=True)
+if sys.argv[2:]:
+    idle()
+    for dest,(source,digest) in signatures.items():
+        tmp=dest.with_name('.'+dest.name+'.share')
+        assert not tmp.exists() and not tmp.is_symlink()
+        assert fingerprint(dest)==checked[dest][0] and fingerprint(source)==checked[source][0]
+        tmp.symlink_to(os.path.relpath(str(source),str(dest.parent)))
+        assert tmp.samefile(source)
+        os.replace(tmp,dest)
+        assert dest.is_symlink() and dest.samefile(source)
+    for d in (folder,disk):
+        args=['sha256sum','--quiet','-c','inputs.sha256','-c','results.sha256','-c','checks.sha256']
+        if d==disk:
+            args.extend(['-c','start.sha256'])
+        subprocess.run(args,cwd=str(d),check=True)
+    print('shared bytes',total)

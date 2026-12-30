@@ -21,3 +21,7 @@ I [due pre-BL superati](overlaid.sha256) di 689657 e 689810 restano sul disco lo
 ## 30 dicembre, 09:40 CET
 
 Copiati [16 risultati](batch.sha256) in `checkpoints/` sul disco locale. [Controllo di proprietà e collegamenti](batch-check.py), [inventario](batch-check.log), [copia e firme](batch-copy.log) e [ricontrollo prima della rimozione](batch-retired.log). Su CFDHub ritirati 15 file superati di 690012, 690084, 689640, 689881 e 689628, per 2.191.419.171 byte. Le riproduzioni storiche possono ripristinarli dai percorsi omonimi sotto checkpoints verificando batch.sha256. Lasciato sulla macchina anche goal_fresh2/prebl.bin, elencato negli ingressi di 689859, 689881 e 689921. Gli alias verso goal_qualified1 usati da goal_terminal1 e i file che li servono non sono stati toccati.
+
+### Coppia IGES 690113 e 690123
+
+[Confronto preliminare](goal_iges2-copies.log) e [consolidamento](goal_iges2-shared.log) di 22 copie per 1.016.283.470 byte. [paired.py](paired.py) controlla che entrambi i job siano terminati, che esistano i registri di accounting, che gli hash dei manifest siano quelli salvati e che origine e doppione siano file ordinari dell'utente senza alias. Sostituisce solo i doppioni firmati con link relativi agli originali del ciclo continuo e verifica tutte le firme alla fine. Ingressi, target, soluzione, entrambi gli eventi e percorsi per i lettori restano disponibili. Non eliminare gli originali con utenti in replay.
