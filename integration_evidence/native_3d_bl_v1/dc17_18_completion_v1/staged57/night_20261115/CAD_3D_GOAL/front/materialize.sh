@@ -86,3 +86,11 @@ cp joint-step/{*.py,*.inc,sections.sge,package.sh} "$g"/front/support/{check_sup
  bash package.sh "$g"
  sha256sum --quiet -c driver.sha256 -c pin.sha256
  cmp pin.sha256 "$g/front/support/pin.sha256")
+mkdir sweep
+cp graded/{*.py,*.inc,sections.sge,package.sh} "$g"/front/volume/{CNativeLocalBLVolume.inc,check_volume.inc,retiling.py,driver.sha256} sweep/
+(cd sweep
+ patch --batch -s -p0 < "$g"/front/volume/integration.patch
+ python3 -B observe.py "$repo" "$prior"
+ bash package.sh "$g"
+ sha256sum --quiet -c driver.sha256 -c pin.sha256
+ cmp pin.sha256 "$g/front/volume/pin.sha256")

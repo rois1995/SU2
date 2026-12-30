@@ -1,0 +1,249 @@
+--- CNativeLocalBLStars.inc
++++ CNativeLocalBLStars.inc
+@@ -22,6 +22,20 @@
+   Vec3 Project(const Vec3& u) const { return Scale(Sub(u, Scale(axis, Dot(u, axis))), scale); }
+ };
+ 
++// A layer can be thinner than the outer clearance. Scale by its normal
++// increment and preserve the original allowance on already narrow cells.
++double LayerFloor(const std::array<Point, 4>& p, double step, double floor) {
++  double span = 0.;
++  for (size_t j = 1; j < p.size(); ++j)
++    for (size_t k = 0; k < j; ++k) span = std::max(span, Norm(Sub(p[j], p[k])));
++  if (!(span > 0.)) return 0.;
++  const double ratio = floor * std::min(1., step / span);
++  const auto a = p[0], b = p[1], c = p[2], d = p[3];
++  if (Dot(Sub(b, a), Cross(Sub(c, a), Sub(d, a))) > 0.)
++    return std::min(ratio, .5 * TetHeightRatio(a, b, c, d));
++  return ratio;
++}
++
+ struct Bound {
+   std::array<size_t, 4> site;
+   double ratio, margin = 0., norm = 0.;
+@@ -39,21 +53,15 @@
+     return c;
+   }
+ 
+-  // Use the smaller of the nominal normal step and the element span
+-  // as the length scale of a layer. Leave stationary cells untouched.
+   void LayerClearance(const std::vector<Point>& points, const std::vector<Variable>& variables, double floor) {
+-    double step = std::numeric_limits<double>::infinity(), span = 0.;
++    double step = std::numeric_limits<double>::infinity();
++    std::array<Point, 4> p;
+     for (unsigned j = 0; j < 4; ++j) {
++      p[j] = points[site[j]];
+       const auto length = variables[site[j]].scale;
+       if (length > 0.) step = std::min(step, length);
+-      for (unsigned k = 0; k < j; ++k)
+-        span = std::max(span, Norm(Sub(points[site[j]], points[site[k]])));
+     }
+-    if (!std::isfinite(step) || !(span > 0.)) return;
+-    const auto a = points[site[0]], b = points[site[1]], c = points[site[2]], d = points[site[3]];
+-    ratio = floor * std::min(1., step / span);
+-    if (Dot(Sub(b, a), Cross(Sub(c, a), Sub(d, a))) > 0.)
+-      ratio = std::min(ratio, .5 * TetHeightRatio(a, b, c, d));
++    if (std::isfinite(step)) ratio = LayerFloor(p, step, floor);
+   }
+ 
+   // Retain positive separation along the original chord of the sector.
+--- advance.inc
++++ advance.inc
+@@ -1,7 +1,8 @@
+ // The exterior and the upper section use a shared point ID in the
+ // elasticity problem. Include both in the same clearance inequalities.
++bool slide = false;
+ const auto sheet = [&](uint32_t v, Vec3 z) -> Vec3 {
+-  if (layer == 1 || !step_active[v] || anchored[v]) return {};
++  if (!slide || layer == 1 || !step_active[v] || anchored[v]) return {};
+   const auto axis = frame.growth_dir[v];
+   return Scale(Sub(z, Scale(axis, Dot(axis, z) / Dot(axis, axis))), actual_step[v]);
+ };
+@@ -24,6 +25,23 @@
+     std::array<std::array<Node, 4>, 3> proposal;
+     int count = 0;
+     if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
++    // Reconstruct the unshifted proposal, including any columns already
++    // stopped below this station. Repeated corrections use one fixed bound.
++    for (int i = 0; i < count; ++i) {
++      const auto& cell = proposal[i];
++      std::array<Point, 4> initial;
++      double step = std::numeric_limits<double>::infinity();
++      for (unsigned j = 0; j < 4; ++j) {
++        initial[j] = cell[j].p;
++        for (unsigned c = 0; c < 3; ++c) {
++          if (!act[c] || cell[j].id != new_ids[t[c]]) continue;
++          initial[j] = Add(bot[c].p, prescribed[t[c]]);
++          step = std::min(step, actual_step[t[c]]);
++        }
++      }
++      const auto required = front::LayerFloor(initial, step, options.min_outer_tet_ratio);
++      if (TetHeightRatio(cell[0].p, cell[1].p, cell[2].p, cell[3].p) < required) return false;
++    }
+   }
+   return true;
+ };
+--- build.py
++++ build.py
+@@ -18,14 +18,17 @@
+     run('sha256sum','--quiet','-c','../candidate.sha256',cwd=src)
+     run(sys.executable,'-B','observe.py',src,prev)
+     run('sha256sum','--quiet','-c','driver.sha256')
+-    base=src/local/'CNativeLocalBL3D.cpp'
+     commands=json.loads((build/'compile_commands.json').read_text())
+-    row,=[c for c in commands if c["file"].endswith('/'+base.name)]
+-    assert (build/row['file']).samefile(base)
+-    flags=shlex.split(row['command'])
+-    obj=root/'compile-tmp'/f'grow{version}.o'
+-    run(*flags[:flags.index('-MD')],'-iquote',base.parent,'-iquote',src/'Common/include/adaptation','-c',root/'grow.cpp','-o',obj,cwd=build)
++    def compile_unit(name,base):
++        row,=[c for c in commands if c["file"].endswith('/'+base.name)]
++        assert (build/row['file']).samefile(base)
++        flags=shlex.split(row['command'])
++        obj=root/'compile-tmp'/(name+'.o')
++        run(*flags[:flags.index('-MD')],'-iquote',base.parent,'-iquote',src/'Common/include/adaptation','-c',root/(name+'.cpp'),'-o',obj,cwd=build)
++        return obj
++    obj=compile_unit('grow',src/local/'CNativeLocalBL3D.cpp')
++    model=compile_unit('collective',src/local.parent/'CNativeCADReference3D.cpp')
+     link=shlex.split(subprocess.check_output(
+         ['../src/ninja','-f','candidate.ninja','-t','commands','UnitTests/test_driver'],
+         cwd=build,universal_newlines=True).splitlines()[-1])
+-    run(link[0],'-o',root/f'grow{version}',obj,*link[link.index('-Wl,--as-needed'):],cwd=build)
++    run(link[0],'-o',root/f'grow{version}',obj,model,*link[link.index('-Wl,--as-needed'):],cwd=build)
+--- growth.py
++++ growth.py
+@@ -22,10 +22,14 @@
+     before('    if (still_active == 0) break;', '''    record(layer,0,"kept",step_active);
+     record(layer,0,"top",cand_top);
+     record(layer,0,"motion",du);''')
+-    before('  result.generated_tets = size_t(next_cid - cell_id_base);\n  res.outer_skin', '''  phases.close();
++    before('  result.generated_tets = size_t(next_cid - cell_id_base - reserved);\n  res.outer_skin', '''  phases.close();
+   stops.close();''')
+     before('    if (still_active == 0) break;',Path('motion_audit.inc').read_text())
+-    before('      std::vector<uint8_t> stop_wall_local(nv, 0);',Path('pressure.inc').read_text())
++    before('      front::Retiling patch;',Path('pressure.inc').read_text())
++    before('      front::Retiling patch;', '      const auto before_repair = rejected.size();')
++    before('      if (bad_vol_global > 0) {',r'''      transactions << layer << ',' << retry << ',' << before_repair << ',' << rejected.size()
++                   << ',' << patch.old.size() << ',' << patch.fresh.size() << ',' << (!bad_vol_global) << '\n';''')
++    before('  phases.close();','  transactions.close();')
+     before('  phases.close();','  if (!world.rank) shifts.close();\n  pressure.close();')
+     return '#include <type_traits>\n'+text
+ 
+--- observe.py
++++ observe.py
+@@ -73,6 +73,16 @@
+       out.close();
+     }''')
+ driver=change(driver,'#include "CNativeLocalBLStars.inc"',Path('CNativeLocalBLStars.inc').read_text())
++driver=before(driver,'    receipt(workers,"base",start);','''    bl::front::CheckRetiling();
++    if (!workers.rank) std::cout << "BL_CAVITY_FIXTURE removed=3 created=2 protected=1" << std::endl;''')
++driver=before(driver,'BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(',Path('check_volume.inc').read_text())
++driver=before(driver, '    World workers(MPI_COMM_WORLD);',"""    if (argc == 2 && std::string(argv[1]) == "--controls") {
++      bl::front::CheckRetiling();
++      bl::front::CheckMerge();
++      std::cout << "BL_CONTROL closed=1 open=1 signed=1 clearance=1" << std::endl;
++      SU2_MPI::Finalize();
++      return 0;
++    }""")
+ driver=before(driver,'    return cut;',Path('check_support.inc').read_text())
+ driver=before(driver,'  void Join() {','  Id first_cap = 0;')
+ driver=before(driver,'    const auto hub = skin.vertex_ids;', '    first_cap = cell + 1;')
+@@ -128,8 +138,19 @@
+     if (!bl::WriteBLFreeBase(workers, "after.bin", snapshot, message)) throw std::runtime_error(message);
+     snapshot.working.swap(outer_cells);
+     receipt(workers,"exterior_checkpoint",start);""")
+-driver=before(driver,'    auto constant=all_h0_samples;', '''    if (!workers.rank) {
+-      const bool restore_frame=false;
++driver=before(driver,'    auto constant=all_h0_samples;', '''    {
++      const bool restore_frame=true;
+       const std::string frame_path="frame.bin";
+-'''+Path('wall.inc').read_text()+'    }')
++'''+Path('wall.inc').read_text().replace(',false);',',true);')+'''    }
++    if (!workers.rank) std::cout << "BL_STATIONS_INPUT differential_and_wall_equal=1" << std::endl;''')
+ Path('grow.cpp').write_text(driver)
++
++# The same six ranks call the fixture in lockstep. Use the existing collective
++# path for reference association, then compare the entire differential frame.
++model=(root/path.parent/'CNativeCADReference3D.cpp').read_text()
++assert sha256(model.encode()).hexdigest()=='6b81f00c70017802a362afdf9533e1e23ee07d51c0eed459d96a5ec5d4a81d8b'
++model=change(model,'  AssociateReference(*reference, facets, *attachment, stats, 0, 1);','''  int rank, size;
++  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
++  MPI_Comm_size(MPI_COMM_WORLD, &size);
++  AssociateReference(*reference, facets, *attachment, stats, rank, size);''')
++Path('collective.cpp').write_text(model)
+--- package.sh
++++ package.sh
+@@ -9,4 +9,20 @@
+     printf "%s  ../%s/%s\n" "${row%% *}" "$folder" "$list"
+   done
+ done > bases.sha256
++(
++  cd "$1/goal_fans2"
++  sha256sum --quiet -c receipt.list
++  for origin in goal_iges2 goal_crm2; do
++    for event in 1 2; do
++      d="$origin-$event"
++      grep -E "  $d/verified.sha256$" receipt.list | sha256sum --quiet -c -
++      (cd "$d"
++       grep -E '  raw.sha256$' verified.sha256 | sha256sum --quiet -c -
++       grep -E '  frame.bin$' raw.sha256
++       grep -E '  growth-1-[0-5].csv$' verified.sha256) | sed "s@  @  ../goal_fans2/$d/@"
++    done
++  done
++) > frames.sha256
++test "$(wc -l <frames.sha256)" = 28
++cat frames.sha256 >> bases.sha256
+ sha256sum *.py *.inc *.sge package.sh driver.sha256 bases.sha256 >pin.sha256
+--- prepare.py
++++ prepare.py
+@@ -149,7 +149,9 @@
+     bl_tets_built -= fused.layer;""")
+ from move import update
+ bl=update(bl)
+-for name in ('Front','Sections','Stars','Merge'):
++from retiling import install
++bl=install(bl)
++for name in ('Front','Sections','Stars','Merge','Volume'):
+     name='CNativeLocalBL'+name+'.inc'
+     save(local/name,Path(name).read_text())
+ for file,text in [(h,hdr),(b,bl),(r,rows),(e,engine)]:save(file,text)
+--- sections.sge
++++ sections.sge
+@@ -28,6 +28,8 @@
+   nice -n19 python3 -Bu regions.py --check
+   nice -n19 python3 -Bu fixture.py
+   nice -n19 /usr/bin/time -v python3 -Bu build.py >build.log 2>&1 || { tail -42 build.log; exit 1; }
++  nice -n19 ./grow6 --controls >>build.log 2>&1 || { tail -12 build.log; exit 1; }
++  grep '^BL_CONTROL ' build.log
+   sha256sum grow6 build.log pin.sha256 bases.sha256 driver.sha256 > program.sha256
+   exit
+ fi
+@@ -43,6 +45,7 @@
+     fi
+     mkdir "$d"
+     cd "$d"
++    ln -s "../../goal_fans2/$d/frame.bin" frame.bin
+     date;uptime;free -h;df -h .
+     echo "$origin event $event"
+     nice -n19 python3 -Bu ../replay.py "$origin" "$event" prepare >args.log
+@@ -62,6 +65,11 @@
+     matched=0
+     nice -n19 python3 -Bu ../replay.py "$origin" "$event" verify >join.log 2>&1 || matched=$?
+     cat join.log
++    grep -Fxq 'BL_STATIONS_INPUT differential_and_wall_equal=1' run.log
++    for rank in {0..5}; do
++      file="growth-1-$rank.csv"
++      cmp <(grep '^0,0,' "$file") <(grep '^0,0,' "../../goal_fans2/$d/$file")
++    done
+     if ((matched==2)); then if ((rc==0));then rc=2;fi; elif ((matched)); then exit 1; fi
+     shopt -s nullglob
+     raw=(frame.bin failed-*.bin ends-*.bin fringe-*.bin after.bin stars*.bin)
+--- stage.inc
++++ stage.inc
+@@ -42,3 +42,6 @@
+     pressure.exceptions(std::ios::failbit | std::ios::badbit);
+     pressure.open("pressure-"+std::to_string(world.rank)+".csv");
+     pressure << "layer,retry,violations,active,movable,anchored,no_active,negative,min_ratio\n" << std::setprecision(17);
++    std::ofstream transactions("cavities-"+std::to_string(world.rank)+".csv");
++    transactions.exceptions(std::ios::failbit | std::ios::badbit);
++    transactions << "layer,retry,failed,residual,retired,created,committed\n";

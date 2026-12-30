@@ -2,7 +2,7 @@
 
 **[Goal operativo aggiornato al 30 dicembre](GOAL.md)** · [Fronte adattivo e qualità ingegneristica](ORDER_20261230.md) · [Tre firme](orders.sha256)
 
-Sul [secondo evento di HLPW5](front/support/README.md) 690263 chiude il raccordo e supera H9 su 250.775 facce. I rifiuti strict scendono da 420.256 a 398.544 ma J cala fino a 8,70e−11 in una terminazione. La [causa misurata](front/volume/README.md) è lo scorrimento quasi complanare al livello 21. La prova privata non è accettata.
+[690263](front/support/README.md) chiude i quattro raccordi e supera H9. Restano 26.943 e 52.152 rifiuti strict su M6, 569.385 e 398.544 su HLPW5. Su M6 compaiono 72 e 159 colonne sotto metà spessore. Una terminazione di HLPW5 E2 raggiunge J pari a 8,70e−11. [690271](front/interface/README.md) riduce i rifiuti nel volume esterno di 690239 su tutti e tre gli eventi disponibili. La [prova 690273](front/volume/README.md) integra la riconnessione nella crescita e mantiene fissa la sezione finché il solo spostamento del volume è sufficiente. Nessuna di queste prove private qualifica una mesh per il solver.
 
 Il [primo evento adattivo su sei processi](front/terminal/README.md) di HLPW5 supera H9. Nascono 19.440 linee e si fondono 31 coppie. La riduzione degli spigoli con L oltre 4 si accompagna a un aumento dei difetti gravi di forma nel raccordo. Il risultato strict è negativo. Su M6 i rifiuti complessivi diminuiscono ma aumentano i difetti di forma. Il secondo raccordo HLPW5 fallisce prima di H8. [690260](front/isolated/README.md) verifica le tre interfacce completate e ricostruisce il conflitto del quarto evento.
 

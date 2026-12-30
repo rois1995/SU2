@@ -24,3 +24,17 @@ cmp pin.sha256 "$g/front/interface/pin.sha256"
 ```
 
 Trasferire la cartella accanto a goal_build6 e goal_fans1. Dopo i controlli di carico, eseguire `nice -n19 bash try.sh build`, poi `qsub outer.sge`. I [controlli](controls.inc) includono una bipiramide, la conservazione di una configurazione senza difetti e due reti con taglio noto. Il [resoconto](report.py) confronta le misure sui due lati della modifica con i conteggi della prova iniziale. Il [driver](closure.inc) opera dopo la generazione del fronte. Questa prova privata isola la capacità dell'operatore a parità di triangolazione della sezione.
+
+## 690271 su sei processi
+
+Esito SGE 0. [Firme](../../goal_outer2/archive.sha256) verificate sul cluster e in locale. Sono stati confrontati i volumi esterni della prima variante di fronte di 690239 prima e dopo il taglio, a sezione già costruita. Le ultime due colonne contano celle, anche quando condividono lo stesso lato. Una forma grave in questa tabella indica q sotto 0,05 oppure J sotto 0,0125.
+
+| Prova | Cavità accettate | Celle esterne | Forma | L oltre 1,8 | Unione strict | Forma grave | L oltre 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [M6 E1](../../goal_outer2/goal_iges2-1.audit) | 1.549 | 242.868 → 243.335 | 915 → 443 | 6.929 → 2.867 | 7.173 → 3.031 | 231 → 83 | 105 → 23 |
+| [M6 E2](../../goal_outer2/goal_iges2-2.audit) | 2.846 | 1.011.167 → 1.012.434 | 383 → 257 | 13.012 → 4.816 | 13.185 → 4.964 | 43 → 27 | 35 → 11 |
+| [HLPW5 E1](../../goal_outer2/goal_crm2-1.audit) | 46.667 | 3.152.154 → 3.156.827 | 74.904 → 30.351 | 162.854 → 82.217 | 173.272 → 88.591 | 30.571 → 9.632 | 31.751 → 11.226 |
+
+Il contorno fisico e la sezione hanno la stessa firma orientata prima e dopo. Gli identificativi delle celle sono univoci e le coppie di incidenze interne hanno verso opposto. La somma dei volumi cambia di meno di 5e−19 in valore relativo. Il numero di punti esterni effettivamente usati cala di 11, 10 e 1.309. Una cavità può assorbire punti strettamente interni. I vertici di frontiera rimangono tutti presenti. Verificare che l'integrazione nel solver usi solo i vertici ancora incidenti. Il trasferimento conservativo richiede il donatore iniziale.
+
+Su CRM-HL 64.475 degli 88.591 rifiuti rimasti riguardano il raccordo. Le sole riconnessioni esterne non possono cambiare la lunghezza di un lato protetto dal fronte. Il risultato permette di introdurre l'operatore a valle della costruzione e giustifica un trattamento congiunto della forma sui due lati prima di congelare la sezione. La qualità strict del volume esterno resta insufficiente su tutti e tre gli eventi. Le verifiche sui contatti non locali e quelle CFD sono ancora aperte. Non sommare questi delta a quelli di 690263, che ha sezioni diverse.
