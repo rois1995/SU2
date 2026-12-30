@@ -1,5 +1,7 @@
 # Adaptation timings and computational work
 
+Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/ORDER_20261230.md), account separately for preparation, extrusion with changes of connectivity, exterior reconstruction, validation, transfer and continued CFD. The user-supplied reference pairs of seconds for preparation and extrusion are 66.6 and 4.1 then 147.9 and 16.7 for M6, 1,764 and 124 then 3,933 and 303 for HLPW5. They refer to 690113 and 690061. The per-event budget remains 5,400 s.
+
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
 The [offline section test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/stations/README.md) used 126.58 s and 3,466,036 KiB peak on one core, including compilation. The two samples took 13.92 and 106.62 s with reconstruction and measurement included. Rejected for quality.

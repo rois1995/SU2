@@ -1,5 +1,9 @@
 # Work order 3 (clean copy of the order in force)
 
+## Active CAD 3D order, 30 December 2026
+
+For the ongoing 3D goal on `codex/native-3d-bl`, read the [current operational goal](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/GOAL.md) and its three linked orders on resumption, including after compaction. The [30 December amendment](integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/ORDER_20261230.md) adds an adaptive layer front, complete regeneration per event and separate engineering and strict quality reporting. Keep the 29 December resource amendment and the original validation obligations. The older work order below continues to apply where compatible.
+
 Written 2026-11-19, 20:15, after N22 and FP0. Author: reviewer, for the main agent. The user sends it; it is a user order.
 
 This file replaces "Work order 2" and the "User order" lines above it in `AGENTS.md` as the order in force. Put it in
