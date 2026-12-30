@@ -1,3 +1,7 @@
 # Archiviazione del 30 dicembre, 06:09 CET
 
 I [cinque file](old.sha256) sono in `checkpoints/` sul disco locale da 4 TB. Le firme derivano da goal_terminal1/hlp2/band.sha256, goal_heights1/field/outputs.sha256, goal_heights1/second/outputs.sha256 e goal_pair2/results.sha256. [Verifica delle copie](copy.log), [job proprietari](owned.sha256) e [controllo dei file e dei collegamenti](verified.log). Riletti i cinque hash su entrambi gli host immediatamente prima della [rimozione su CFDHub](retired.log), 1.479.971.112 byte. La quota BeeGFS al momento della rimozione non ne riflette ancora l'intero effetto. Resta in sede la base fixed/after_h9.bin di 689547, usata direttamente anche nella prova equivalent. Gli archivi dei risultati dei tre job vanno verificati includendo le cinque copie locali.
+
+## 30 dicembre, 07:02 CET
+
+Altri dieci intermedi M6, 1.922.271.752 byte. Per ciascuno dei job 689564, 689585, 689622, 689653 e 689743 sono ora in `checkpoints/goal_*/first/` i due file after_h9.bin e front-protected.bin. Le [firme](first.sha256) seguono i rispettivi first/outputs.sha256. [Copie locali](first-copy.log) su disco da 4 TB verificate due volte, ultima verifica immediatamente prima del ritiro. [File dei job](first-owned.sha256), [controllo](first-check.py) di percorso, proprietà, hash e collegamenti, [elenco verificato](first-verified.log), [rimozione](first-retired.log). Lasciato sul cluster il file input.bin di goal_coordinate3, ancora usato tramite tre collegamenti. La quota letta subito dopo non registra ancora il recupero.
