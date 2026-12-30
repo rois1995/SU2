@@ -1,0 +1,104 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_pair
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=05:00:00
+#$ -l h_vmem=48G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e run.log
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+date;hostname;uptime;free -h;df -h .
+if env |grep -q -E '^SU2_(NATIVE_|REPLAY_)'; then exit 2; fi
+if [[ ${1:-} == build ]]; then
+  test ! -e observe_cfd && test "$(hostname -s)" = nodevg-a-1
+  nice -n19 sha256sum --quiet -c pin.sha256
+  export STUDY="$(realpath ../goal_build9)" TMPDIR="$PWD/compile-tmp"
+  mkdir "$TMPDIR"
+  (cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+  (cd "../$(cat origin.txt)";nice -n19 sha256sum --quiet -c "$OLDPWD/donor.sha256")
+  while read -r hash file;do
+    [[ "$file" = /* ]] || cp "../$(cat origin.txt)/$file" .
+  done <donor.sha256
+  nice -n19 sha256sum --quiet -c donor.sha256
+  if [[ $(cat origin.txt) == goal_iges1 ]]; then
+    nice -n19 /usr/bin/time -v python3 -Bu paired.py >build.log 2>&1 || { tail -45 build.log; exit 1; }
+  else
+    # Identical instrumented units on the same candidate. Use the actual M6 binary.
+    src=../goal_iges5
+    (cd "$src"; nice -n19 sha256sum --quiet -c inputs.sha256 -c receipt.list -c pin.sha256)
+    for f in template.log events.sge paired.py observe.py build_h8.py; do cmp "$f" "$src/$f";done
+    nice -n19 python3 -Bu paired.py --sources >build.log
+    cmp template.log build.log
+    cp "$src/observe_cfd" .
+    cmp observe_cfd "$src/observe_cfd"
+    echo "using the signed M6 binary" >>build.log
+  fi
+  head -5 build.log | cmp - template.log
+  nice -n19 sha256sum observe_cfd build.log pin.sha256 ../goal_build9/{runtime,candidate,checks}.sha256 >inputs.sha256
+  cat donor.sha256 >>inputs.sha256
+  nice -n19 sha256sum --quiet -c inputs.sha256
+  date
+  exit
+fi
+test "$NSLOTS" -eq 6
+mode=continuous
+home=.
+if test -e start.sha256;then
+  mode=disk
+  home=..
+  nice -n19 sha256sum --quiet -c start.sha256
+fi
+(cd "$home";nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256)
+case=$(cat "$home/origin.txt")
+if [[ "$case" == goal_crm1 ]];then
+  cap=294912
+  if [[ "$mode" == continuous ]];then
+    test ! -e HLPW5_TC1_Adapt.su2.native_ref
+    audit=(./check.py)
+  else
+    audit=(../disk_check.py)
+  fi
+elif [[ "$case" == goal_iges1 ]]; then
+  cap=73728
+  if [[ "$mode" == continuous ]]; then audit=(./m6_check.py continuous); else audit=(../replay_current.py); fi
+else
+  exit 3
+fi
+nice -n19 python3 -Bu "$home/check_fixture.py" >fixture.log 2>&1 || { cat fixture.log;exit 4; }
+if [[ "$mode" == disk ]]; then nice -n19 sha256sum donor.native_target start.sha256 >inputs.sha256; fi
+export SU2_NATIVE_BL_LAYER_DIAG=1 SU2_NATIVE_BL15C_DIAG=1
+rc=0
+nice -n19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG -x SU2_NATIVE_BL15C_DIAG \
+    bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./observe_cfd run.cfg' >run.log 2>&1 || rc=$?
+echo "CFD_RC=$rc"
+date; uptime; free -h
+nice -n19 sha256sum --quiet -c inputs.sha256
+if [[ "$mode" == disk ]];then nice -n19 sha256sum --quiet -c start.sha256;fi
+shopt -s nullglob
+nice -n19 sha256sum inputs.sha256 fixture.log run.log *.bin *.kib *.csv *.dat *.native_ref *.native_bl_base *.native_target adapted_mesh*.su2 *.vtu *.txt >results.sha256
+regions=0
+bash "$home/quality.sh" "$home" || regions=$?
+echo "region_status=$regions"
+peak=0
+awk -v cap="$cap" '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<=cap*1024)}' peak-*.kib || peak=1
+joined=0
+check=0
+nice -n19 /usr/bin/time -v python3 -Bu "$home/reconcile.py" "$mode" >ledger.log 2>ledger.time || joined=$?
+nice -n19 /usr/bin/time -v python3 -Bu "${audit[@]}" >check.log 2>check.time || check=$?
+nice -n19 sha256sum results.sha256 check.log check.time ledger.log ledger.time distribution-*.csv quality-*/analysis.sha256 >checks.sha256
+tail -10 ledger.log;head -8 ledger.time;tail -9 check.log;head -9 check.time
+echo "peak=$peak ledger=$joined check=$check"
+(cd "$home";nice -n19 sha256sum --quiet -c pin.sha256 -c inputs.sha256)
+date
+test "$rc" = 0 || exit "$rc"
+test "$regions" = 0 && test "$peak" = 0 && test "$check" = 0 && test "$joined" = 0

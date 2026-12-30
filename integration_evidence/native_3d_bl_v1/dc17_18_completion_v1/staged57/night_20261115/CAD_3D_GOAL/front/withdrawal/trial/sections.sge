@@ -1,0 +1,67 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_motion
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=03:55:00
+#$ -l h_vmem=32G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+date;hostname;uptime;free -h;df -h .
+test -z "$(env|grep -E '^SU2_(NATIVE_|REPLAY_)' || true)"
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+if [[ ${1:-} == build ]]; then
+  test ! -e grow9 && test "$(hostname -s)" = nodevg-a-1
+  mkdir "$TMPDIR"
+  nice -n19 /usr/bin/time -v python3 -Bu build.py >build.log 2>&1 || { tail -36 build.log; exit 1; }
+  sha256sum grow9 build.log pin.sha256 bases.sha256 driver.sha256 >program.sha256
+  exit
+fi
+test "$NSLOTS" -eq 6
+nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256
+mpi=(mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+model=$(awk '/[.]stp$/{print $2}' bases.sha256)
+test -s "$model"
+for case in m6 crm;do
+  if [[ $case == m6 ]]; then
+    origin=../../goal_iges5
+    args=("$origin/AileM6_with_thick_TE.igs" "$origin" M 1 61330 303359 "$origin/prebl-1.bin" "$origin/columns-1.csv")
+  else
+    base=../../goal_wall5/goal_crm3-1
+    args=("$model" ../../goal_crm3 IN 1 219472 1224216 "$base/result.bin" "$base/columns.csv")
+  fi
+  for mode in control trial; do
+    d=$case-$mode
+    if test -s "$d/done.sha256";then (cd "$d";sha256sum --quiet -c done.sha256); continue;fi
+    mkdir "$d"
+    cd "$d"
+    date;hostname;uptime;free -h;df -h .
+    unset STUDY_ACTIVE_SET
+    if [[ $mode == trial ]];then export STUDY_ACTIVE_SET=1;fi
+    printf '%s\n' "${args[@]}" >args.log
+    nice -n19 timeout -k 15 5400 "${mpi[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run ../grow9 "${args[@]}" >run.log 2>&1 || {
+      tail -20 run.log
+      shopt -s nullglob
+      sha256sum run.log args.log *.csv *.bin peak-*.kib >failed.sha256
+      exit 1
+    }
+    awk '{s+=$1}END{print "job KiB",s;exit !(NR==6 && s>0 && s<=6*32*1024*1024)}' peak-*.kib
+    grep -E '^BL_COUNTS|^BL_PIN|^LAYER_H9|^LAYER_COST .* rank=0 ' run.log
+    nice -n19 sha256sum run.log args.log *.csv *.bin peak-*.kib >done.sha256
+    cd ..
+  done
+  nice -n19 python3 -Bu inspect_pair.py "$case" |tee "$case-report.log"
+done
+nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256 -c bases.sha256 -c pin.sha256
+date

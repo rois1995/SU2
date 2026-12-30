@@ -1,0 +1,14 @@
+. 1 453 records per rank 0 distinct stop votes after union
+equal plans [{'event': '1', 'equal': '1', 'sites': '10292', 'samples': '7867'}]
+columns 10292 mean predicted fixed, sampled, actual, built [40.93503236 28.55171646 28.55171646 28.78080062]
+event 1 layers [1764316    1451    1375  503152    2093  504611] [2203616    1444    1371   35724    2084   37185]
+outer before [1002499    2764    1672  145198    3072  145890] worst failures q/J/L 0.014943842676648856 0.0008688564485212916 8.824830672735319
+outer after [1021605      90      74    4202     109    4242] worst failures q/J/L 0.02128342001797303 0.0021947198498137163 4.922641577635983
+bound final [3225221    1240    1150   38723    1839   39996]
+quality 1 39996 of 3225221 rejected
+.. 2 453 records per rank 0 distinct stop votes after union
+growth divergence None
+CFD comparison (500, 18) different entries 0
+target and sample order 338414 7867
+restart.dat 338414 min density 0.5582517482364446 min internal energy density 115436.8764270655
+unmet checks [('station', 1, [{'stage': '1', 'final': '0', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '9.37435407582e-11', 'eps0': '0.175498964552', 'worst0': '806533,328,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '1'}, {'stage': '1', 'final': '1', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '2.82147262704e-10', 'eps0': '282.081876695', 'worst0': '815765,9560,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '0'}]), 'q/J/L event 1']

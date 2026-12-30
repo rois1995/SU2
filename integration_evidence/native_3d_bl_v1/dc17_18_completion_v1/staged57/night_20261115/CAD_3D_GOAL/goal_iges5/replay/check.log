@@ -1,0 +1,31 @@
+cycle 1 CFD iterations 500
+sum of rank peaks at logged stage boundaries MiB 15830.7109375
+event 1 native seconds 238.10070782699998 native sum of peaks MiB 11848.234375 coverage 0.9985424209617739
+BL disk max layers 40 H9 faces 20345
+base 171832 nodes 1001327 cells
+boundary 15296 faces 30588 mapped version 18 feature traces 710
+restart_flow_adap_00001.dat 534321 min density 0.42637840737449123 min internal energy density 87552.30487294814
+event 1 nodes 534321 cells 3225221 min volume 1.1663081394670153e-14 xyz error 0.0
+boundary 10167 faces 20330 mapped version 18 feature traces 698
+restart.dat 338414 min density 0.5582517482364446 min internal energy density 115436.8764270655
+restored-0.bin 54220 exact XYZ, flow, SA and tensor
+restored-1.bin 58664 exact XYZ, flow, SA and tensor
+restored-2.bin 55419 exact XYZ, flow, SA and tensor
+restored-3.bin 58964 exact XYZ, flow, SA and tensor
+restored-4.bin 52223 exact XYZ, flow, SA and tensor
+restored-5.bin 58924 exact XYZ, flow, SA and tensor
+memory first surface input by rank [4830, 3414, 3490, 5146, 2058, 1392] sum 20330
+memory BL projection / H8 {'proj_alpha': '0.437636', 'proj_alpha_outer': '0.437636', 'proj_p1': '39441', 'proj_fb': '0', 'proj_col': '7707', 'h8_splits': '10175', 'h8_collapses': '9432', 'h8_swaps': '10', 'h8_moves': '68'}
+memory before BL faces=30588 points=15296 traces=710
+disk first surface input by rank [4830, 3414, 3490, 5146, 2058, 1392] sum 20330
+disk BL projection / H8 {'proj_alpha': '0.437636', 'proj_alpha_outer': '0.437636', 'proj_p1': '39441', 'proj_fb': '0', 'proj_col': '7707', 'h8_splits': '10175', 'h8_collapses': '9432', 'h8_swaps': '10', 'h8_moves': '68'}
+disk before BL faces=30588 points=15296 traces=710
+adapted_mesh_adap_00001.su2 equal bytes True
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+boundary 15296 faces 30588 mapped version 18 feature traces 710
+boundary 15296 faces 30588 mapped version 18 feature traces 710
+shared boundary xyz 15296 memory only 0 disk only 0
+on shared xyz, different dimension 0 different binding 0
+Disk agrees with memory, layer quality failures 37185 unmeasured 0
