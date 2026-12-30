@@ -7,12 +7,11 @@ import math
 import re
 import sys
 assert __debug__
-root=Path(sys.argv[1])
 runs=dict(goal_iges1=690043,goal_iges2=690113,goal_crm1=690061,goal_crm2=690127)
 def fields(text):
     return dict(re.findall(r'(\S+?)=(\S+)',text))
-def combine(folder):
-    job=runs[folder.name]
+def combine(folder,job=None):
+    if job is None: job=runs[folder.name]
     assert (folder/'submit.log').read_text().strip()==str(job)
     checks=set((folder/'receipt.list').read_text().splitlines())
     def content(name):
@@ -94,8 +93,10 @@ def combine(folder):
                           SA=abs(float(t['Nu_Tilde'])),limited=t['limited'],steps=len(values[i]),logRMSdensity=values[i][-1])
         yield result
 
-rows=[r for d in (sys.argv[2:] or runs) for r in combine(root/d)]
-assert rows and len(set((row['job'],row['event']) for row in rows))==len(rows)
-out=csv.DictWriter(sys.stdout,list(dict.fromkeys(k for row in rows for k in row)),lineterminator='\n')
-out.writeheader()
-out.writerows(rows)
+if __name__=='__main__':
+    root=Path(sys.argv[1])
+    rows=[r for d in (sys.argv[2:] or runs) for r in combine(root/d)]
+    assert rows and len(set((row['job'],row['event']) for row in rows))==len(rows)
+    out=csv.DictWriter(sys.stdout,list(dict.fromkeys(k for row in rows for k in row)),lineterminator='\n')
+    out.writeheader()
+    out.writerows(rows)

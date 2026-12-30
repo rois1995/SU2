@@ -33,4 +33,6 @@ for d in "$3" "$4";do
   (cd "$d";test "$(wc -l <donor.sha256)" = 3;sha256sum --quiet -c originals.sha256
    sha256sum *.inc *.py *.cfg *.sh *.sge *.txt *.sha256 template.log >pin.sha256
    sha256sum --quiet -c pin.sha256)
+  cp "$g/front/dimensions/physical.py" "$g/volume.py" dimensional.sha256 "$d/"
+  (cd "$d";sha256sum --quiet -c dimensional.sha256)
 done
