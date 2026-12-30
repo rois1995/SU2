@@ -90,6 +90,7 @@ struct ContactContext;
 
 enum class CollapseProbe { None, Core, Engine, FP3B, FP3D, SC1Off, SC1Count };
 CollapseProbe FP3Probe();
+MetricMeasures NodalMeasures(const OwnedCell& row);
 double NodalMargin(const OwnedCell& row);
 /*! PORT1A: the core metric length of the edge (a, b) of an owned row, from the row's two nodal tensors (the length
  *  that Mesh::Length gives the same edge inside a pass). */

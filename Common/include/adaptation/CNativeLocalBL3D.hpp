@@ -185,10 +185,19 @@ struct BLExtrudedTet {
   bool on_outer_skin = false; ///< True if one face lies directly on the outer skin.
 };
 
+/*! Local provenance until the quality pass. Each two-bit slot identifies a wall corner, or 3 for a cap. */
+struct BLRowCell {
+  Id id;
+  uint32_t panel;
+  uint8_t level, corners;
+};
+
 /*! Output of H5 (first row) or H6 (multi-layer) structured extrusion. */
 struct BLExtrusionResult {
   bool valid = false;
   std::string reason;
+  std::vector<BLRowCell> local_rows;
+  std::vector<Tensor> wall_sensors;
   std::vector<BLExtrudedTet> tets;
   WallSurfaceMesh outer_skin;          ///< Top closed triangular surface (CCW viewed from fluid).
   std::vector<uint8_t> vertex_stopped; ///< 1 if vertex stopped advancing (used by BL-3 pinch-out).
@@ -298,6 +307,18 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
                        const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion, unsigned max_layers,
                        Owned& outer, Owned& layers);
+
+class IdSequence;
+struct BLRowChanges {
+  uint64_t points = 0, removed = 0, inserted = 0;
+  uint64_t before = 0, after = 0, unmeasured = 0;
+};
+
+// Both surrounding sections and all exposed sides are fixed. New cells use the H8 owner's sequence.
+BLRowChanges RecombineBLRows(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                             const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
+                             double tolerance, Id last_point, IdSequence& ids, Owned& layers,
+                             BLProtectionState& protection);
 
 /*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
  *  When `frame` is provided with non-empty `h0_loc`, checks against each face's mean local target h0. Collective on world. */

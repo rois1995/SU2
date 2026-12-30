@@ -1974,6 +1974,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   for (size_t i = 0; i < n_local; ++i)
     if (local_to_wall[i] != UINT32_MAX) wall_sensor[local_to_wall[i]] = &local_sensor[i];
 
+  res.wall_sensors.resize(nv);
+  for (size_t v = 0; v < nv; ++v)
+    if (wall_sensor[v]) res.wall_sensors[v] = *wall_sensor[v];
+
   auto emit = [&](const BLExtrudedTet& et, const std::array<Node, 3>& bot, const std::array<Node, 3>& top) {
     if (options.retain_tets) res.tets.push_back(et);
     const auto binding = wall_tri_binding.find(et.wall_tri);
@@ -2012,6 +2016,13 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         if (slip_boundary_edges.count((uint64_t(wv[0]) << 32) | wv[2])) oc.physical[f] = options.slip_plane_binding;
       }
     }
+    uint8_t corners = 0;
+    for (unsigned j = 0; j < 4; ++j) {
+      unsigned c = 0;
+      while (c < 3 && t[c] != column[j]) ++c;
+      corners |= uint8_t(c << (2 * j));
+    }
+    res.local_rows.push_back({et.cell.id, et.wall_tri, et.layer_id, corners});
     staged.emplace_hint(staged.end(), et.cell.id, std::move(oc));
     st.protection.cell_layer.emplace(et.cell.id, et.layer_id);
     ++st.inserted_bl_tets;
@@ -3089,6 +3100,8 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
     }
   }
 }
+
+#include "CNativeLocalBLRows.inc"
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,

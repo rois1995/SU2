@@ -200,15 +200,17 @@ MetricMeasures Mesh::Shape(Vertices vertices) const {
 
 double Mesh::Margin(Vertices vertices) const { return ShapeMargin(Shape(vertices)); }
 
-double NodalMargin(const OwnedCell& row) {
+MetricMeasures NodalMeasures(const OwnedCell& row) {
   SU2Native3D::Tetrahedron tet;
   std::array<const Tensor*, 4> tensors;
   for (unsigned k = 0; k < 4; ++k) {
     tet[k] = row.cell.v[k].p;
     tensors[k] = &row.sensor[k];
   }
-  return ShapeMargin(NodalShape(tet, tensors));
+  return NodalShape(tet, tensors);
 }
+
+double NodalMargin(const OwnedCell& row) { return ShapeMargin(NodalMeasures(row)); }
 
 double NodalEdgeLength(const OwnedCell& row, unsigned a, unsigned b) {
   return MetricLength(row.cell.v[a].p, row.cell.v[b].p, row.sensor[a], row.sensor[b]);

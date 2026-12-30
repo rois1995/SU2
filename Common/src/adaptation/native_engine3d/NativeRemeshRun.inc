@@ -2283,7 +2283,6 @@ struct RemeshRun {
     bl::IdSequence pids(max_p, workers.rank, workers.size), cids(max_c, workers.rank, workers.size);
     size_t h8_splits = 0, h8_collapses = 0, h8_swaps = 0, h8_moves = 0;
     bl::ApplyBLTransition(workers, wall, frame, specs, extrusion, max_layers, outer_cells, working);
-    extrusion = {};
     if (!outer_cells.empty()) {
       bl::Mesh outer_mesh(outer_cells, /*allow_border=*/true);
       bl::CoreOptions h8_opts;
@@ -2294,6 +2293,15 @@ struct RemeshRun {
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
       h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
     }
+    // Use H8's final identifier ranges. Recombination changes neither the skin nor the outer mesh.
+    for (const auto& entry : outer_cells)
+      for (const auto& point : entry.second.cell.v) max_p = std::max(max_p, point.id);
+    max_p = workers.reduce<uint64_t>(max_p, CPassiveComm::Op::MAX);
+    const auto changes = bl::RecombineBLRows(workers, wall, frame, specs, extrusion, h_tol, max_p, cids,
+                                             working, protection);
+    exact_bl_pts += changes.points;
+    bl_tets_built += changes.inserted - changes.removed;
+    extrusion = {};
     working.merge(outer_cells);
     if (workers.reduce<int>(outer_cells.empty() ? 0 : 1, CPassiveComm::Op::MAX)) {
       trial.detail = "Mode S BL outer volume and protected cells share a cell ID.";
@@ -2754,6 +2762,9 @@ struct RemeshRun {
                 << " proj_alpha_outer=" << proj_alpha_outer
                 << " proj_p1=" << proj_p1_hits << " proj_fb=" << proj_fb_hits << " proj_col=" << proj_col_hits
                 << " layers=" << layers_built << " bl_tets=" << bl_tets_built << " exact_bl_pts=" << exact_bl_pts
+                << " row_points=" << changes.points << " row_removed=" << changes.removed
+                << " row_inserted=" << changes.inserted << " row_bad_before=" << changes.before
+                << " row_bad_after=" << changes.after << " row_unmeasured=" << changes.unmeasured
                 << " max_T=" << max_T_built
                 << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
                 << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves

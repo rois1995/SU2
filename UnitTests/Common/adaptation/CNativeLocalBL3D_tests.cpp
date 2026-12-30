@@ -419,7 +419,7 @@ namespace {
 /*! Build a conforming 3D tetrahedral mesh of [0,1]^3 with n x n x n cubes (6 tets/cube), distributed across world,
  *  plus the exact z=0 WallSurfaceMesh with matching global vertex IDs and fluid-pointing (+z) winding. */
 void MakeUnitCubeWithBottomWall(World& world, int n, Owned& working, WallSurfaceMesh& wall,
-                                Id& max_vid, Id& max_cid) {
+                                Id& max_vid, Id& max_cid, bool share_diagonal = false) {
   working.clear();
   wall = {};
   const auto vid = [&](int i, int j, int k) -> Id {
@@ -466,8 +466,8 @@ void MakeUnitCubeWithBottomWall(World& world, int n, Owned& working, WallSurface
         }
         for (int t = 0; t < 6; ++t) {
           ++cid;
-          // Distribute cells by cube column (i + j) % world.size so multiple ranks share wall & interior faces.
-          if (int((i + j + k) % world.size) != world.rank) continue;
+          // Optionally separate the two triangles incident to each bottom diagonal.
+          if ((i + j + k + int(share_diagonal && t == 1)) % world.size != world.rank) continue;
           SU2Native3D::OwnedCell oc;
           oc.cell.id = cid;
           oc.sensor_present = true;
@@ -1938,4 +1938,87 @@ TEST_CASE("BL transition preserves the tangent and follows the prescribed steps 
     CHECK(error < 1.e-12);
     CHECK(below.sensor[3].zz == sensor.zz);
   }
+}
+
+TEST_CASE("BL recombines long diagonals across owners without changing wall or slip faces",
+          "[NativeLocalBL3D][BLRows]") {
+  World world;
+  WallSurfaceMesh wall;
+  Owned volume, layers;
+  Id point = 0, cell = 0;
+  MakeUnitCubeWithBottomWall(world, 4, volume, wall, point, cell, true);
+  // One side is 1.6 in the tangential metric. Extrusion gives a diagonal of sqrt(3.56).
+  for (auto& entry : volume)
+    for (auto& metric : entry.second.sensor) metric = {20.48, 0., 0., 20.48, 0., 1.};
+  wall.plane_normal.resize(wall.coords.size());
+  for (size_t i = 0; i < wall.coords.size(); ++i)
+    if (wall.coords[i].x == 0.) wall.plane_normal[i] = {1., 0., 0.};
+  const std::vector<BLWallSpec> specs{{"WALL", .001, 1.2, .017, 1.3, 60., 1.e-6, 100.}};
+  const auto frame = BuildBLWallFrame(wall, specs);
+  BLMultiStitchOptions options;
+  options.slip_plane_binding = {true, cell + 1};
+  options.first_height_tolerance = .05;
+  options.retain_tets = false;
+  SECTION("Two full rows") { options.max_layers = 2; }
+  SECTION("One unmatched row") { options.max_layers = 1; }
+  auto result = ExtrudeAndStitchBLMultiLayer(world, volume, wall, frame, specs, point, cell, options);
+  REQUIRE(result.valid);
+  auto& protection = result.stitch.protection;
+  for (auto it = volume.begin(); it != volume.end();) {
+    auto current = it++;
+    if (protection.IsProtectedCell(current->first)) layers.insert(layers.end(), volume.extract(current));
+  }
+  ApplyBLTransition(world, wall, frame, specs, result.extrusion, options.max_layers, volume, layers);
+  const auto physical = [](const Owned& mesh) {
+    std::map<std::array<Id, 3>, Id> faces;
+    for (const auto& entry : mesh) {
+      const auto& row = entry.second;
+      for (unsigned j = 0; j < 4; ++j) {
+        if (!row.physical[j].present) continue;
+        std::array<Id, 3> face{};
+        for (unsigned i = 0; i < 3; ++i) face[i] = row.cell.v[(j + 1 + i) % 4].id;
+        std::sort(face.begin(), face.end());
+        faces[face] = row.physical[j].facet;
+      }
+    }
+    return faces;
+  };
+  const auto faces = physical(layers);
+  IdSequence ids(cell + result.generated_tets, world.rank, world.size);
+  const auto high = point + wall.coords.size() * options.max_layers;
+  const auto change = RecombineBLRows(world, wall, frame, specs, result.extrusion, options.first_height_tolerance, high,
+                                      ids, layers, protection);
+  CHECK(change.unmeasured == 0);
+  CHECK(change.before > 0);
+  if (options.max_layers == 2) {
+    CHECK(change.points == 16);
+    CHECK(change.removed == 192);
+    CHECK(change.inserted == 320);
+    CHECK(change.after == 0);
+  } else {
+    CHECK(change.points == 0);
+    CHECK(change.removed == 0);
+    CHECK(change.inserted == 0);
+    CHECK(change.after == change.before);
+  }
+  CHECK(layers.size() == protection.cell_layer.size());
+  CHECK(physical(layers) == faces);
+  CHECK(world.reduce<uint64_t>(faces.size(), CPassiveComm::Op::SUM) == 32 + 8 * options.max_layers);
+  for (const auto& entry : layers) {
+    CHECK(protection.IsProtectedCell(entry.first));
+    const auto& v = entry.second.cell.v;
+    CHECK(SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0);
+    for (unsigned j = 0; j < 4; ++j)
+      if (v[j].id > high) {
+        CHECK(v[j].p.z == Approx(.001));
+        CHECK(entry.second.sensor[j].zz == 1.);
+      }
+  }
+  volume.merge(layers);
+  CHECK(layers.empty());
+  const auto audit = VerifyBLFirstHeights(world, volume, wall, specs, protection, options.first_height_tolerance, &frame);
+  CHECK(audit.passed);
+  CHECK(audit.total_wall_faces == 32);
+  std::string reason;
+  CHECK(SU2Native3D::Directory(world).Build(volume, reason));
 }
