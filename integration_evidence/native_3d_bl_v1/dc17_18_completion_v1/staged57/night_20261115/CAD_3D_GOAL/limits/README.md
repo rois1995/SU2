@@ -20,7 +20,27 @@ Con la stessa normale e il tensore medio M = LLᵀ, trasformare i lati della par
 | [CRM-HL 690095](hlp-surface.csv) | 167.277 | 19 | 1.157 | 969 | 1.115 | 66 | 225 | 78 |
 
 R3. Il primo lettore presupponeva la versione 2 della mobilità anche sul caso IGES a tolleranza uniforme. La versione 1 non blocca giunzioni per differenza di tolleranza a ruoli uniformi. La seconda prova richiedeva lo stesso ordine delle facce nei due file iniziali di M6. Sono diversi 15.733 indici di marker. Verificati invece i nomi e le stesse coppie di marker su ogni lato originale, usando poi le facce del riferimento effettivo della simulazione. Fallimenti [1](failure1/pre.time) e [2](failure2/after.time). Gli scarti massimi rispetto a 690079 sui 30 e 2.097 pannelli verificabili sono 2,45×10⁻¹⁵ e 1,16×10⁻¹⁰.
+| [CRM-HL 690127 primo](hlp-1.csv) | 166.165 | 0 | 469 | 409 | 427 | 70 | 47 | 0 |
+| [CRM-HL 690127 secondo](hlp-2.csv) | 250.775 | 0 | 73 | 62 | 46 | 5 | 7 | 0 |
 
-La prova 690095 inizia dalla base già suddivisa. I 78 lati restano esattamente gli stessi. Il guadagno sulla fusoliera è da 1.661 a 840 pannelli, da 1.093,42 a 421,62 in². Il lato 295842–309840 di 0,02936 in limita q a 0,0533 e J a 0,00443. La riduzione a monte delle bisezioni sulla giunzione va provata sul ciclo completo. Sulla tip di M6, i 6 e 17 pannelli coinvolgono 0,7615 e 1,861 mm², incluse celle con margine massimo 0,2663 e 0,4105 della soglia. Restano difetti localizzati in una zona sensibile. Il solo conteggio non consente di attribuire una variazione di portanza.
+La prova 690095 inizia dalla base già suddivisa. I 78 lati restano esattamente gli stessi. Il guadagno sulla fusoliera è da 1.661 a 840 pannelli, da 1.093,42 a 421,62 in². Il lato 295842–309840 di 0,02936 in limita q a 0,0533 e J a 0,00443. Il ciclo da STEP consente di misurare l'effetto congiunto della riduzione delle bisezioni e del nuovo trattamento delle stelle. Sulla tip di M6, i 6 e 17 pannelli coinvolgono 0,7615 e 1,861 mm², incluse celle con margine massimo 0,2663 e 0,4105 della soglia. Restano difetti localizzati in una zona sensibile. Il solo conteggio non consente di attribuire una variazione di portanza.
 
 Verificate anche la somma geometrica per il numero atteso di strati e le due disuguaglianze di gradazione in entrambi i versi su tutti i lati, inclusi quelli esclusi dal calcolo dei limiti di forma. Il confronto con la normale nel piano iniziale aumenta le incompatibilità a 25 sul secondo M6 e 1.455 sulla base STEP di 690095. Tutti i difetti del calcolo principale persistono in questa variazione.
+
+## Applicazione ai due eventi STEP completi
+
+[Ricalcolo](crm.log) a un core con lo stesso programma, incluse le due basi precedenti con risultati identici byte per byte. [Firme nuove](updated.sha256) e [consumo](crm.time). Il riferimento del primo evento ha lo stesso ordine dei marker della prova di controllo su tutte le facce e le stesse coppie sui lati. Con i dati aggiornati nessuno dei 78 lati a estremi bloccati è ancora in quella categoria. Rimangono altri lati troppo corti per l'altezza prescritta. La modifica del supporto è ammessa solo rispettando le curve, le pareti e gli altri vincoli.
+
+| Evento | Localizzazione dei pannelli incompatibili | Area in² | Margine superiore minimo | Conta con margine inferiore a metà soglia |
+|---|---|---:|---:|---:|
+| 1 | Fuselage | 405,3629 | 0,1153 | 199 |
+| 1 | WingLower | 0,2886 | 0,1507 | 2 |
+| 1 | WingTip | 0,1068 | 0,1349 | 4 |
+| 2 | Fuselage | 6,9002 | 0,6550 | 0 |
+| 2 | WingUpper | 0,7824 | 0,0781 | 10 |
+| 2 | WingTEOB | 0,0067 | 0,1327 | 4 |
+| 2 | WingTip | 0,2337 | 0,0872 | 5 |
+
+Al primo evento la fusoliera contribuisce a circa il 99,9% dell'area incompatibile, circa lo 0,049% della sua superficie. Al secondo, tutti i casi sotto metà soglia riguardano l'ala. Il minimo è presso (1434,03, 424,15, 212,34) in. Sulla tip e sul bordo di uscita esterno due casi severi distano meno di 0,08 in fra i centri dei pannelli. La piccola area non esclude un problema di qualità, soprattutto intorno al bordo sottile. Una correzione limitata al fronte esterno lascerebbe tali limiti sulla parete.
+
+La previsione media con h₀ nominale passa da 38,68 a 39,33 strati. Con il campo campionato e la compatibilità locale si ottengono 33,87 e 30,00 contro 34,04 e 30,21 effettivi. Le colonne con meno strati della parte intera prevista sono 715 e 700. Al primo evento l'altezza corretta per l'altitudine coincide con il campo precedente. Al secondo le due colonne di dati differiscono in 251 punti su 125.691. H9 si riferisce al target effettivo. Gli ultimi confronti richiedono gli ingressi alla stessa partizione. Le coordinate, gli identificatori di parete, le due disuguaglianze di gradazione e la legge geometrica sono verificati sui due eventi.
