@@ -1,0 +1,21 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+LAYER_COST stage=base rank=0 peak_kib=1623940 sum_kib=9790768 elapsed=433.262
+LAYER_COST stage=base rank=1 peak_kib=1638880 sum_kib=9790768 elapsed=433.262
+LAYER_COST stage=base rank=2 peak_kib=1643468 sum_kib=9790768 elapsed=433.262
+LAYER_COST stage=base rank=3 peak_kib=1643768 sum_kib=9790768 elapsed=433.262
+LAYER_COST stage=base rank=4 peak_kib=1630636 sum_kib=9790768 elapsed=433.262
+LAYER_COST stage=base rank=5 peak_kib=1610076 sum_kib=9790768 elapsed=433.262
+BASE phase=0 n=168649 poor=3210 locked=23 max=201.61450340224209
+NATIVE3D_BL_WALL panels=1 candidates=3 removed=0 seconds=0.805939
+NATIVE3D_BL_WALL panels=120 candidates=152 removed=35 seconds=1.02258
+NATIVE3D_BL_WALL panels=35 candidates=71 removed=2 seconds=1.02986
+NATIVE3D_BL_WALL panels=86 candidates=134 removed=17 seconds=1.14751
+LAYER_ERROR Native 3D metric is not positive definite.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 0 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
