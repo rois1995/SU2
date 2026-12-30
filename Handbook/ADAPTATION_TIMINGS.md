@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690030](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/integral/README.md) took 91 s SGE. The M6 replay took 39.656 s after a 33.33 s compile. Cumulative phase times were 26.944 s at restore, 27.685 s after frame construction, 32.404 s at growth, 32.860 s at transition, 33.053 s at H9, 33.513 s at the row check and 33.601 s after saving. H8 includes its checks and output. Sum of six peak RSS readings grew from 2,927,532 to 3,455,140 KiB. The independent pass took 13.54 s and 498,484 KiB. No CFD or transfer in this job.
+
 [690028 and 690029](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/coupled/README.md) ran for 40 s and 36 s. The first compilation stopped at the engine. After the declaration fix, compiling and linking the engine took 27.70 s. Serial BL tests used 2.96 s and 196,104 KiB. Five focused tests took 1.30 and 1.07 s on two and four ranks, with peak sums 366,484 and 724,640 KiB. The times exclude MPI startup.
 
 [690026 and 690027](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/terminal/README.md) ran for 187 and 189 s. M6 assembly took 13.86 s at 579,592 KiB and the checked operation 0.96 s at 163,140 KiB. HLPW5 assembly stopped at 162.93 s on a reader error. The repeat took 173.28 s at 3,343,680 KiB, then 6.37 s at 876,380 KiB for the operation and checks. The C++ stages inside those times took 0.574 and 4.792 s. These stages each used one process.
