@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The [local conflict study](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/README.md) on 2,326 saved cells used 2.36 s for the linearization check, 2.72 s for the comparison with a failed working set, and 2.86 s for the two active-only checks including exact determinants. One core, peak RSS 67,148 KiB. These timings exclude the launcher wait and do not estimate the cost of the full solver.
+
 The sparse projection of 690174 required 0.342 and 7.642 s on 63,423 and 532,467 constraints respectively. These times are inside 74.54 s of the two-case driver including section and star I/O, validation and reporting, at 1,517,052 KiB peak RSS. The full job took 157 s on one ag1 core. The first job 690173 stopped after the controls on a Python import path error. The second exited 2 with 92 HLPW5 violations. The changed support and additional outer constraints preclude a direct speedup claim against 690164.
 
 The [section trial](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/README.md) on one ag1 core used 158.82 s for both offline BL checks with 3,166,176 KiB maximum RSS. Joining both exteriors ran into the private 1,800 s deadline on CRM-HL, with 1,303,392 KiB maximum RSS. SGE 690164 took 1,988 s including compilation, verification and these nested measurements. These are private replay costs.

@@ -32,3 +32,12 @@ cp private/*.inc private/*.py private/package.sh adaptive/
 cp projection/CNativeLocalBLStars.inc adaptive/
 cp "$g"/front/adaptive/* adaptive/
 (cd adaptive; python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/adaptive/pin.sha256)
+mkdir damping
+cp projection/{*.inc,*.py,project.cpp,bases.sha256} damping/
+cp "$g"/goal_clear2/conflict-117869.npz damping/input.npz
+cp "$g"/front/damping/* damping/
+(cd damping;sha256sum --quiet -c pin.sha256;python3 -B prepare.py "$repo";sha256sum -c source.sha256)
+mkdir driver
+cp adaptive/{*.inc,*.py,package.sh,sections.sge} driver/
+cp damping/CNativeLocalBLStars.inc "$g"/front/driver/* driver/
+(cd driver;python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/driver/pin.sha256)
