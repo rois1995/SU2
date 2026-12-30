@@ -35,17 +35,18 @@ def check_fields(restart):
     return len(values)
 
 def check_target():
-    # 6 scalar fields, 4 file signatures, then counts by rank, ordered
+    # 6 scalar fields, 5 file signatures, then counts by rank, ordered
     # wall samples, tensors by global point and one trailing checksum.
     file=Path('donor.native_target')
     assert not Path('target.bin').exists()
-    header=np.fromfile(file,'<u8',16)
+    header=np.fromfile(file,'<u8',17)
     magic,size,_,_,ranks,n=map(int,header[:6])
     assert magic==0x5355324d45543301 and ranks==6 and size>0 and n>0
-    assert file.stat().st_size==8*(11+ranks+6*size+4*n) and header[10:].sum()==n
+    assert file.stat().st_size==8*(12+ranks+6*size+4*n) and header[11:].sum()==n
+    assert all(header[6:10]) and bool(header[10])==Path("symmetry_ref.txt").is_file()
     with file.open('rb') as f:
         f.seek(header.nbytes)
-        for i,count in enumerate(header[10:]):
+        for i,count in enumerate(header[11:]):
             sample=f.read(int(count)*32)
             assert Path(f'height-1-{i}.bin').read_bytes()==sample
             assert Path(f'../height-2-{i}.bin').read_bytes()==sample

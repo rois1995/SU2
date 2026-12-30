@@ -25,3 +25,7 @@ La generazione delle due varianti dall'insieme dei file firmati di 690286 e 6902
 ## Bozza verificabile, e6e35c366f
 
 [Patch separata](preview/trial.patch) con verifica preventiva del nome di uscita prima di risolvere sul donatore. [Firme](preview/trial.sha256) degli strumenti e dei sei file della bozza. La generazione delle due varianti produce il medesimo [elenco delle unità](preview/template.log). Le verifiche sintattiche di configurazione, driver e test precedono l'aggiunta del controllo sul nome. La seconda prenotazione locale era ancora in attesa con entrambi i core occupati ed è stata ritirata. Verificare la versione completa nella build separata su CFDHub. La bozza non fa parte del binario di 690286, 690290, 690337 o 690347.
+
+## Riferimento esterno e politica di ripresa, 14aee6e7fd
+
+Il riferimento di simmetria esterno entra nell'importazione 3D separatamente dal file CAD. Una modifica di quel riferimento sfuggiva al controllo dei soli quattro file di geometria. La bozza comprende ora una quinta firma se il riferimento è configurato, oltre a unità CAD, sensori e definizioni personalizzate, rumore del tensore hessiano, impostazioni della superficie e distribuzione dei lavoratori. I percorsi si possono cambiare mantenendo lo stesso contenuto. Controllo negativo individuale per tutte le cinque firme. Abbinato il lettore di verifica alla nuova disposizione dei dati. Le due preparazioni generano sorgenti identici e git apply --check riesce. La bozza aggiornata è ancora da compilare ed eseguire.
