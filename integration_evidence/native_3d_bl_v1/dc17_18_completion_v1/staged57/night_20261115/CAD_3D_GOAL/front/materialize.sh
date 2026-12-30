@@ -55,3 +55,10 @@ bash "$merge/add.sh" replay baseaudit "$repo" "$prior" "$g"
 cmp baseaudit/pin.sha256 "$merge/baseaudit.sha256"
 bash "$merge/add.sh" guardstage fanaudit "$repo" "$prior" "$g"
 cmp fanaudit/pin.sha256 "$merge/fanaudit.sha256"
+mkdir fancheck
+cp fanaudit/{*.inc,*.py,sections.sge,package.sh} "$g"/front/incidence/* fancheck/
+(cd fancheck; python3 -B verify.py; python3 -B observe.py "$repo" "$prior"; sha256sum -c driver.sha256; bash package.sh "$g"; cmp pin.sha256 "$g"/front/incidence/pin.sha256)
+bash "$g"/front/dimensions/add.sh "$g"
+for variant in baseaudit fancheck; do
+  cmp "$variant-physical/pin.sha256" "$g/front/dimensions/$variant.sha256"
+done

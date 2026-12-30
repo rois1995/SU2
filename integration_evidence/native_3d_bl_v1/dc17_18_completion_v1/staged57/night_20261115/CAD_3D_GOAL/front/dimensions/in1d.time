@@ -1,0 +1,36 @@
+Traceback (most recent call last):
+  File "/tmp/su2-cad3d-20261228/baseaudit-physical/fixture.py", line 46, in <module>
+    analyze()
+  File "/tmp/su2-cad3d-20261228/baseaudit-physical/regions.py", line 153, in analyze
+    d,pop,owners=read()
+                 ^^^^^^
+  File "/tmp/su2-cad3d-20261228/baseaudit-physical/regions.py", line 83, in read
+    assert (q|j|l).all() and np.in1d(actual,index).all()
+                             ^^^^^^^
+  File "/home/rausa/Software/Python-3.12.14-INSTALL/lib/python3.12/site-packages/numpy/__init__.py", line 769, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {attr!r}")
+AttributeError: module 'numpy' has no attribute 'in1d'. Did you mean: 'int16'?
+Command exited with non-zero status 1
+	Command being timed: "timeout -k 2 32 bash -ec cd ../baseaudit-physical; python3.12 -Bu wall_depth.py; python3.12 -Bu regions.py --check;python3.12 -Bu fixture.py"
+	User time (seconds): 0.63
+	System time (seconds): 0.07
+	Percent of CPU this job got: 92%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.76
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 64844
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 3
+	Minor (reclaiming a frame) page faults: 25632
+	Voluntary context switches: 12
+	Involuntary context switches: 24
+	Swaps: 0
+	File system inputs: 488
+	File system outputs: 200
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
