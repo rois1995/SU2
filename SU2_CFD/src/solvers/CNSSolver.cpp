@@ -192,7 +192,9 @@ void CNSSolver::Buffet_Monitoring(const CGeometry *geometry, const CConfig *conf
   const su2double* Vel_FS = Velocity_Inf;
   const su2double k = config->GetBuffet_k(), lam = config->GetBuffet_lambda(), Sref = config->GetRefArea();
 
-  const su2double VelMag_FS = GeometryToolbox::Norm(nDim, Vel_FS);
+  const su2double VelSquared_FS = GeometryToolbox::SquaredNorm(nDim, Vel_FS);
+  su2double VelMag_FS = 0.0;
+  if (VelSquared_FS != 0.0) VelMag_FS = sqrt(VelSquared_FS);
 
   /*-- Variables initialization ---*/
 
@@ -216,14 +218,15 @@ void CNSSolver::Buffet_Monitoring(const CGeometry *geometry, const CConfig *conf
 
       for (iVertex = 0; iVertex < geometry->nVertex[iMarker]; iVertex++) {
 
-        /*--- Perform dot product of skin friction with freestream velocity ---*/
+        /*--- Zero shear or zero freestream has no direction. Use neutral alignment in the sensor. ---*/
 
-        const su2double SkinFrictionMag = GeometryToolbox::Norm(nDim, CSkinFriction[iMarker][iVertex]);
-        su2double SkinFrictionDot = GeometryToolbox::DotProduct(nDim, CSkinFriction[iMarker][iVertex], Vel_FS);
-
-        /*--- Normalize the dot product ---*/
-
-        SkinFrictionDot /= SkinFrictionMag*VelMag_FS;
+        const auto* friction = CSkinFriction[iMarker][iVertex];
+        const su2double frictionSquared = GeometryToolbox::SquaredNorm(nDim, friction);
+        su2double SkinFrictionDot = 0.0;
+        if (frictionSquared != 0.0 && VelMag_FS != 0.0) {
+          SkinFrictionDot = GeometryToolbox::DotProduct(nDim, friction, Vel_FS);
+          SkinFrictionDot /= sqrt(frictionSquared) * VelMag_FS;
+        }
 
         /*--- Compute Heaviside function ---*/
 
