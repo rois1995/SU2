@@ -78,7 +78,9 @@ def test():
     x=exact({(v,i):s[v] for i,s in enumerate([bot,top]) for v in range(4)})
     assert schedule(x,faces,(0,1),())==(1,0)
     assert schedule(x,faces,(),(0,1)) is None
-    for apex in [top[1],(0,0,0),(2,0,-1)]:
+    sample=[[2,0,0,i,v,int(v<2),v,1,0,1,*bot[v],*top[v],0,0,1] for i,t in enumerate(faces) for v in t]
+    assert assess(sample,np.array(faces),[3,3,1,1])[4:7]==(2,(0,1),(1,0))
+    for apex in [top[1],(0,0,0),(2,0,-1),bot[1]]:
         top[1]=apex
         x=exact({(v,i):s[v] for i,s in enumerate([bot,top]) for v in range(4)})
         for n in range(4):
