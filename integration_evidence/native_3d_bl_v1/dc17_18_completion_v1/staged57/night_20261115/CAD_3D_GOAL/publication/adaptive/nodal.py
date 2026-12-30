@@ -128,3 +128,6 @@ with output.open('w') as stream:
         d=d[d['k']!=0]
         cells,rows,values=surface(signed(f'surface_adap_{event:05}.csv'))
         stats('parent_wall',rows,cells,values,writer)
+
+from foot import study
+study(event,d,signed,output.with_name(f'{root.name}-{event}-foot.csv'))

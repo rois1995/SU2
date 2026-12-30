@@ -41,7 +41,12 @@ for donor in goal_iges3 goal_crm3;do
     nice -n19 /usr/bin/time -v python3 -Bu nodal.py "../$donor" "$event" >"$t.log" 2>"$t.time" || failed=1
     cat "$t.log"
     grep -E "Elapsed|Maximum resident|Exit status" "$t.time"
-    if test -s "$t.csv";then sha256sum "$t".{time,log,csv} >"$t.sha256";else failed=1;fi
+    foot="$donor-$event-foot.csv"
+    if test -s "$t.csv" && test -s "$foot";then
+      sha256sum "$t".{time,log,csv} "$foot" >"$t.sha256"
+    else
+      failed=1
+    fi
   done
 done
 nice -n19 sha256sum --quiet -c pin.sha256 -c program.sha256 -c meshes.sha256
