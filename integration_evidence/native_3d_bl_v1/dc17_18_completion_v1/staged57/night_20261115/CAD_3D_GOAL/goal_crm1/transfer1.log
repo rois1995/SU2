@@ -1,0 +1,26 @@
+Reynolds number: 5.9e+06. Reference length 275.8.
+The reference length is 275.8 m.
+219472 grid points before partitioning.
+|       Static Pressure|       465.201|             1|        Pa|       465.201|
+|               Density|    0.00562409|             1|    kg/m^3|    0.00562409|
+|    Velocity Magnitude|       68.0594|             1|       m/s|       68.0594|
+|             Viscosity|    1.7893e-05|             1|   N.s/m^2|    1.7893e-05|
+Native3D Mode S BL metric exclusion: excluded 80651 of 219472 owned inner-BL points (wall_dist < 2.4 m) from gradation and complexity.
+3713294 grid points before partitioning.
+|       Static Pressure|       465.201|             1|        Pa|       465.201|
+|               Density|    0.00562409|             1|    kg/m^3|    0.00562409|
+|    Velocity Magnitude|       68.0594|             1|       m/s|       68.0594|
+|             Viscosity|    1.7893e-05|             1|   N.s/m^2|    1.7893e-05|
+Distributed conservative transfer on 6 rank(s): import groups 1, imported donor elements 2994757 (largest per rank / mean 2.45); planned memory per rank (largest): resident and coverage 5720 MB, import 1319 MB (ceiling 196608 MB).
+States not admissible after the projection (stage 1 predicate, k_lo floor with SST): 0; recovered by blending 0 patch(es) towards their mean state (up to 0 neighbour rings), integrals kept.
+Turbulence values limited to the bounds of the solver: 48304 (after the recovery: 0); turbulence integral change of the bounds steps: 1.490e-15.
+Change of the integrals (sum of value x control volume), relative to the donor integral (momentum: to the norm of the donor momentum integral):
+             Density: 0.000e+00
+          Momentum-x: 0.000e+00
+          Momentum-y: 0.000e+00
+          Momentum-z: 1.858e-17
+              Energy: 3.963e-16
+            Nu_Tilde: 1.304e-15
+Time: setup 5.525 s, import 2.765 s, supermesh 115.2 s, coverage and slivers 0.7843 s, solve 1.137 s, limiter 0.1329 s, total 126.3 s.
+Mesh replaced in 192.272 s (solution transfer 126.309 s).
+Native3D Mode S BL metric exclusion: excluded 3119995 of 3713294 owned inner-BL points (wall_dist < 2.4 m) from gradation and complexity.

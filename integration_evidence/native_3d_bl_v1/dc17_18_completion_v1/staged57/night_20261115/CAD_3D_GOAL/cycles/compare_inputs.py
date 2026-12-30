@@ -1,17 +1,26 @@
-"""Locate any first-event difference in raw data, owners or the constructed metric."""
+"""Compare first-event inputs or confirm reuse of the first base with the second metric."""
 import hashlib
+import sys
 from pathlib import Path
 import numpy as np
 from stars import sidecar
 
 assert __debug__
-prior = Path("../goal_traceends2")
-for name in ["restart_flow_adap_00000.dat", "initial.native_ref"]:
-    a = Path(name).read_bytes()
-    print(name, len(a), hashlib.sha256(a).hexdigest())
-    assert a == (prior/name).read_bytes()
-old, new = prior/"input.bin", Path("input-1.bin")
-assert hashlib.sha256(old.read_bytes()).hexdigest() == "f6998368cdfbb1ba05790a5a9601e5f212f52dd5a1afbecf2006e23c55afc4e2"
+assert sys.argv[1:] in ([], ["--second"])
+second = bool(sys.argv[1:])
+if second:
+    old, new = Path("adapted_mesh_adap_00001.su2.native_bl_base"), Path("input-2.bin")
+    sha = "e33b793d00a8e74f09ac829efb041dc93c0e0a95341615ce8b1cc45b604eab91"
+else:
+    prior = Path("../goal_traceends2")
+    for name in ["restart_flow_adap_00000.dat", "initial.native_ref"]:
+        a = Path(name).read_bytes()
+        print(name, len(a), hashlib.sha256(a).hexdigest())
+        assert a == (prior/name).read_bytes()
+    old, new = prior/"input.bin", Path("input-1.bin")
+    sha = "f6998368cdfbb1ba05790a5a9601e5f212f52dd5a1afbecf2006e23c55afc4e2"
+assert hashlib.sha256(old.read_bytes()).hexdigest() == sha
+print(new, hashlib.sha256(new.read_bytes()).hexdigest())
 a, x, s = sidecar(old)
 b, y, t = sidecar(new)
 assert a == b and len(x) == len(y) and len(s) == len(t)
