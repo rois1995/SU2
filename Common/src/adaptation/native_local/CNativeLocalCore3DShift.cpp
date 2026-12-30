@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <new>
 #include <stdexcept>
+#include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include <tuple>
 
 namespace SU2NativeLocal3D {
@@ -61,7 +62,9 @@ struct Announcement {
   }
 };
 
-std::vector<Announcement> LocalBorder(const Owned& owned, int rank) {
+using BlockedFaces = std::set<std::array<Id, 3>>;
+
+std::vector<Announcement> LocalBorder(const Owned& owned, int rank, const BlockedFaces* skin) {
   std::vector<FaceMark> faces;
   faces.reserve(4 * owned.size());
   for (const auto& entry : owned) {
@@ -81,7 +84,8 @@ std::vector<Announcement> LocalBorder(const Owned& owned, int rank) {
     while (last < faces.size() && faces[last].key == faces[i].key) ++last;
     const auto& face = faces[i];
     if (last == i + 1) {
-      auto& ids = face.physical ? physical : border;
+      // An exposed face on the protected layer has no exterior MPI neighbour.
+      auto& ids = face.physical || (skin && skin->count(face.key)) ? physical : border;
       ids.insert(ids.end(), face.key.begin(), face.key.end());
     } else if (last != i + 2 || face.physical || faces[i + 1].physical) {
       throw std::invalid_argument("Native local border meeting found invalid face incidence.");
@@ -172,7 +176,8 @@ size_t BorderMeeting::Bytes() const {
   return transfer_memory::Add(transfer_memory::Bytes(points), transfer_memory::Bytes(rendezvous));
 }
 
-BorderMeeting MeetBorderPoints(World& world, const Owned& owned, MemoryBudget& budget, size_t retained, bool report) {
+static BorderMeeting Meet(World& world, const Owned& owned, MemoryBudget& budget, size_t retained, bool report,
+                          const BlockedFaces* skin) {
   if (world.size == 1) return {};
   using transfer_memory::Add;
   using transfer_memory::Bytes;
@@ -183,7 +188,7 @@ BorderMeeting MeetBorderPoints(World& world, const Owned& owned, MemoryBudget& b
       Mul(owned.size(), 4 * sizeof(FaceMark) + 12 * (7 * sizeof(Id) + sizeof(Announcement)));
   budget.Require(world, Add(baseline, local_scratch), "Native local border incidence exceeds storage admission.");
   std::vector<Announcement> local;
-  LocalStep(world, [&] { local = LocalBorder(owned, world.rank); });
+  LocalStep(world, [&] { local = LocalBorder(owned, world.rank, skin); });
 
   std::vector<Announcement> received;
   {
@@ -231,6 +236,10 @@ void Mesh::MarkBorderSurface(const BorderMeeting& meeting) {
     point.surface |= mark->surface;
     point.unresolved |= mark->unresolved;
   }
+}
+
+BorderMeeting MeetBorderPoints(World& world, const Owned& owned, MemoryBudget& budget, size_t retained, bool report) {
+  return Meet(world, owned, budget, retained, report, nullptr);
 }
 
 ShiftStats ShiftBorders(World& world, Owned& owned, const BorderMeeting& meeting, Direction direction,
@@ -344,8 +353,8 @@ size_t MarkShortSurfaceEdgeEnds(const OwnedCell& row, const BorderMeeting& meeti
 }
 }  // namespace
 
-FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
-                        bool pull_long, bool pull_short_surface, bool pull_all_surface) {
+static FocusStats Focus(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
+                        bool pull_long, bool pull_short_surface, bool pull_all_surface, const BlockedFaces* skin) {
   if (world.size == 1) return {};
   using transfer_memory::Add;
   using transfer_memory::Bytes;
@@ -354,7 +363,7 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
   FocusStats stats;
   BorderMeeting focus;
   {
-    const auto meeting = MeetBorderPoints(world, owned, budget, 0, report);
+    const auto meeting = Meet(world, owned, budget, 0, report, skin);
     const auto base = Add(budget.caller_bytes, budget.OwnedBytes(owned.size()), meeting.Bytes());
     const auto points = meeting.points.size();
     // 1. Mark the border points of the bad owned cells (one bit per meeting point), with pull_long also the border
@@ -439,5 +448,12 @@ FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool r
   return stats;
 }
 
+FocusStats FocusBorders(World& world, Owned& owned, MemoryBudget& budget, bool report, size_t exchange_ceiling,
+                        bool pull_long, bool pull_short_surface, bool pull_all_surface) {
+  return Focus(world, owned, budget, report, exchange_ceiling, pull_long, pull_short_surface, pull_all_surface, nullptr);
+}
+
 #include "CNativeLocalCore3DCADShift.inc"
 }  // namespace SU2NativeLocal3D
+
+#include "CNativeLocalBLCavity.inc"

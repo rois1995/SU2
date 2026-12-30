@@ -87,6 +87,8 @@ struct TangentMetric2D {
 
 /*! H1b: Geometric-only wall frame and local thickness limit T_loc <= T (Decision 5). */
 struct BLWallFrame {
+  std::vector<std::array<uint32_t, 4>> ridges;  ///< Directed convex edges with their left and right panels.
+  std::vector<uint32_t> rim;                   ///< Sites on the open boundary of the wall mesh.
   std::vector<std::array<double, 3>> normal;      ///< Smooth unit outward normal into fluid.
   std::vector<std::array<double, 3>> growth_dir;  ///< Unit growth direction (bisector at concave creases).
   std::vector<std::array<double, 3>> tangent1;    ///< First unit tangent basis vector e1.
@@ -194,8 +196,20 @@ struct BLRowCell {
 
 /*! Output of H5 (first row) or H6 (multi-layer) structured extrusion. */
 struct BLExtrusionResult {
+  std::vector<uint32_t> primary;  ///< Skin site reached by each parent after contractions.
+  uint32_t Primary(uint32_t column) const { return primary.empty() ? column : primary.at(column); }
   bool valid = false;
   std::string reason;
+  struct Strip {
+    BLRowCell cell;
+    std::array<double, 3> normal;
+  };
+  std::vector<Strip> strips;
+  std::unordered_map<uint64_t, std::array<double, 3>> panel_normal;
+  std::vector<uint32_t> source;                 ///< Parent column of each site on a changed skin.
+  std::vector<std::array<double, 3>> skin_normal;
+  std::vector<uint8_t> released;                ///< First split station, zero for conventional columns.
+  size_t extra_sites = 0;
   std::vector<BLRowCell> local_rows;
   std::vector<Tensor> wall_sensors;
   std::vector<BLExtrudedTet> tets;
@@ -285,7 +299,7 @@ struct BLMultiStitchOptions {
   bool retain_tets = true;  ///< Keep the explicit global extrusion as well as the stitched local volume.
 };
 
-/*! Result of coupled multi-layer BL extrusion + elastic volume displacement + 1-to-1 stitching. */
+/*! Result of coupled multi-layer BL extrusion + elastic volume displacement + conforming stitching. */
 struct BLMultiStitchResult {
   bool valid = false;
   std::string reason;
@@ -296,8 +310,8 @@ struct BLMultiStitchResult {
 
 /*! Coupled H6 + volume stitching: advances the BL layer-by-layer (up to max_layers), smoothly pushing the
  *  distributed volume mesh with constrained elastic motion (slip on symmetry planes, fixed on farfield),
- *  reactively pinching out any wall vertex whose adjacent volume tet would invert, and stitching the full
- *  multi-layer BL stack 1-to-1 into working with H7 protection marks. Collective on world. */
+ *  reconstructing obstructed cavities and growing adaptive sections at their local layer heights.
+ *  The protected outer skin may have a different triangulation from the wall. Collective on world. */
 BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
                                                  const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
                                                  Id top_point_id_base, Id cell_id_base,
@@ -308,7 +322,24 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
                        const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion, unsigned max_layers,
                        Owned& outer, Owned& layers);
 
+struct BLMergers {
+  uint64_t points = 0, layer = 0, outer = 0;
+};
+
+// Collective contraction on the final skin, preserving both normal projections.
+BLMergers MergeBLEnds(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                      const std::vector<BLWallSpec>& specs, BLExtrusionResult& extrusion, double clearance,
+                      Owned& layers, Owned& outer, BLProtectionState& protection);
+
 class IdSequence;
+struct MemoryBudget;
+struct BLReconnections {
+  size_t cavities = 0, erased = 0, made = 0;
+};
+
+/*! Rebuild exterior cavities against the final protected layer. Collective on world. */
+BLReconnections ReconnectBLExterior(World& world, const WallSurfaceMesh& skin, Owned& outer, IdSequence& ids,
+                                    double clearance, MemoryBudget& budget);
 struct BLRowChanges {
   uint64_t points = 0, removed = 0, inserted = 0;
   uint64_t before = 0, after = 0, unmeasured = 0;

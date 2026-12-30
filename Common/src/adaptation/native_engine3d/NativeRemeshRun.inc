@@ -2243,13 +2243,14 @@ struct RemeshRun {
       protection = std::move(ms.stitch.protection);
       layers_built = ms.extrusion.layers_built;
       bl_tets_built = ms.generated_tets;
-      exact_bl_pts = 0;
-      for (size_t v = 0; v < wall.coords.size(); ++v) {
-        const auto& a = wall.coords[v];
+      exact_bl_pts = ms.extrusion.extra_sites;
+      for (size_t v = 0; v < ms.extrusion.outer_skin.coords.size(); ++v) {
+        const auto source = v < wall.coords.size() ? v : ms.extrusion.source.at(v);
+        const auto& a = wall.coords[source];
         const auto& b = ms.extrusion.outer_skin.coords[v];
         max_T_built = std::max(max_T_built, std::hypot(b.x - a.x, b.y - a.y, b.z - a.z));
         const unsigned nlay = (v < ms.extrusion.vertex_layers.size()) ? ms.extrusion.vertex_layers[v] : 1u;
-        exact_bl_pts += 1u + nlay;
+        if (v < wall.coords.size()) exact_bl_pts += 1u + nlay;
       }
       extrusion = std::move(ms.extrusion);
     }
@@ -2294,6 +2295,10 @@ struct RemeshRun {
       h8_splits = pstats.splits; h8_collapses = pstats.collapses;
       h8_swaps = pstats.face_swaps; h8_moves = pstats.moves;
     }
+    const auto fused = bl::MergeBLEnds(workers, wall, frame, specs, extrusion, min_tet_ratio,
+                                       working, outer_cells, protection);
+    exact_bl_pts -= fused.points;
+    bl_tets_built -= fused.layer;
     // Use H8's final identifier ranges. Recombination changes neither the skin nor the outer mesh.
     for (const auto& entry : outer_cells)
       for (const auto& point : entry.second.cell.v) max_p = std::max(max_p, point.id);
@@ -2302,6 +2307,19 @@ struct RemeshRun {
                                              working, protection);
     exact_bl_pts += changes.points;
     bl_tets_built += changes.inserted - changes.removed;
+    constexpr size_t owned_row_bytes = sizeof(Owned::value_type) + 4 * sizeof(void*);
+    bl::MemoryBudget exterior_budget{trial.kernel.memory_ceiling,
+                                     transfer_memory::Add(trial.kernel.caller_bytes,
+                                                          transfer_memory::Mul(working.size(), owned_row_bytes)),
+                                     owned_row_bytes};
+    const double t_cavity = control.timings ? workers.seconds() : 0.;
+    const auto cavities = bl::ReconnectBLExterior(workers, extrusion.outer_skin, outer_cells, cids, min_tet_ratio,
+                                                  exterior_budget);
+    if (control.timings)
+      std::cout << "NATIVE3D_BL_EXTERIOR rank=" << workers.rank << " cavities=" << cavities.cavities
+                << " removed=" << cavities.erased << " inserted=" << cavities.made << " fusions=" << fused.points
+                << " seconds=" << workers.seconds() - t_cavity << std::endl;
+    stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, exterior_budget.maximum_bytes);
     extrusion = {};
     working.merge(outer_cells);
     if (workers.reduce<int>(outer_cells.empty() ? 0 : 1, CPassiveComm::Op::MAX)) {

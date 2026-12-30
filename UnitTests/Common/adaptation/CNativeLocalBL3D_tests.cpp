@@ -2022,3 +2022,62 @@ TEST_CASE("BL recombines long diagonals across owners without changing wall or s
   std::string reason;
   CHECK(SU2Native3D::Directory(world).Build(volume, reason));
 }
+
+TEST_CASE("BL exterior reconnects a bipyramid without crossing its layer interface", "[BLExterior]") {
+  World world;
+  WallSurfaceMesh skin;
+  for (int r = 0; r < world.size; ++r) {
+    const Id first = 5 * r + 1;
+    const auto i = uint32_t(skin.vertex_ids.size());
+    skin.vertex_ids.insert(skin.vertex_ids.end(), {first + 1, first + 2, first + 3});
+    skin.triangles.push_back({i, i + 1, i + 2});
+  }
+  for (const double h : {1.15, .8}) {
+    const double x = world.rank * 4.;
+    const Point p[] = {{x, 0., -h}, {x, 0., h}, {x + 1., 0., 0.}, {x - .5, .866, 0.}, {x - .5, -.866, 0.}};
+    const Id first = 5 * world.rank + 1;
+    Owned outer;
+    std::map<std::array<Id, 3>, Id> original;
+    const auto trace = [](const OwnedCell& row, unsigned k) {
+      std::array<Id, 3> face;
+      for (unsigned j = 0; j < 3; ++j) face[j] = row.cell.v[(k + j + 1) % 4].id;
+      std::sort(face.begin(), face.end());
+      return face;
+    };
+    for (unsigned j = 0; j < 3; ++j) {
+      auto& row = outer[first + j];
+      row.cell.id = first + j;
+      row.sensor_present = true;
+      unsigned k = 0;
+      for (const auto i : {0u, 1u, j + 2, (j + 1) % 3 + 2}) row.cell.v[k++] = {first + i, p[i]};
+      for (unsigned a = 0; a < 2; ++a) {
+        if (!j && !a) continue;
+        const Id id = 6 * world.rank + 2 * j + a + 1;
+        row.physical[a] = {true, id};
+        original.emplace(trace(row, a), id);
+      }
+    }
+    MemoryBudget budget{256ULL << 20, 0, sizeof(Owned::value_type) + 4 * sizeof(void*)};
+    IdSequence cells(5 * world.size, world.rank, world.size);
+    const auto changes = ReconnectBLExterior(world, skin, outer, cells, .004, budget);
+    CHECK(changes.cavities == (h > 1. ? 1 : 0));
+    CHECK(outer.size() == (h > 1. ? 2 : 3));
+    std::map<std::array<Id, 3>, Id> actual;
+    unsigned on_skin = 0;
+    const std::array<Id, 3> face{first + 1, first + 2, first + 3};
+    for (const auto& entry : outer) {
+      const auto& row = entry.second;
+      const auto& v = row.cell.v;
+      CHECK(SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0);
+      CHECK(row.sensor_present);
+      for (unsigned a = 0; a < 4; ++a) {
+        if (row.physical[a].present) actual.emplace(trace(row, a), row.physical[a].facet);
+        if (trace(row, a) == face) ++on_skin;
+        for (unsigned b = 0; b < a; ++b)
+          CHECK(NodalEdgeLength(row, a, b) <= SU2Native3D::MaximumMetricEdge);
+      }
+    }
+    CHECK(on_skin == 1);
+    CHECK(actual == original);
+  }
+}

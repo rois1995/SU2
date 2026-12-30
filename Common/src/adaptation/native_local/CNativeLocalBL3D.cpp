@@ -8,6 +8,10 @@
 #include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
 #include "Eigen/Cholesky"
+#include "Eigen/SparseCholesky"
+#include "Eigen/Eigenvalues"
+#include <type_traits>
+#include <iterator>
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -705,8 +709,12 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
   std::vector<double> concave_tan_half(nv, 1e9);
   std::vector<std::pair<double, Id>> tightest(nv, {1.0, std::numeric_limits<Id>::max()});
   for (const auto& [ek, ef] : edge_map) {
-    if (ef.f1 == UINT32_MAX) continue;
     const uint32_t u = uint32_t(ek >> 32), v = uint32_t(ek & 0xffffffffULL);
+    if (ef.f1 == UINT32_MAX) {
+      frame.rim.push_back(u);
+      frame.rim.push_back(v);
+      continue;
+    }
     const double cos_turn = std::clamp(Dot(face_n[ef.f0], face_n[ef.f1]), -1.0, 1.0);
     const double turn_deg = std::acos(cos_turn) * (180.0 / kPi);
     const double thresh = specs[frame.vertex_spec[u]].crease_angle_deg;
@@ -719,6 +727,13 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     for (int k = 0; k < 3; ++k) if (t1[k] != u && t1[k] != v) w1 = t1[k];
     const bool concave = Dot(Sub(wall.coords[w1], wall.coords[u]), face_n[ef.f0]) > 0.0;
     const uint8_t kind = concave ? 2 : 1;
+    if (!concave) {
+      const auto j = std::find(t0.begin(), t0.end(), u) - t0.begin();
+      if (t0[(j + 1) % 3] == v)
+        frame.ridges.push_back({u, v, ef.f0, ef.f1});
+      else
+        frame.ridges.push_back({v, u, ef.f0, ef.f1});
+    }
     const Vec3 edir = Normalize(Sub(wall.coords[v], wall.coords[u]));
     const Vec3 bisector = Normalize(Add(face_n[ef.f0], face_n[ef.f1]));
     const double fluid_angle = kPi - std::acos(cos_turn);  // fluid-side angle theta in (0, pi)
@@ -743,6 +758,7 @@ BLWallFrame BuildBLWallFrame(const WallSurfaceMesh& wall, const std::vector<BLWa
     else if (frame.crease_kind[v] == 2) ++frame.concave_crease_vertices;
   }
 
+  std::sort(frame.ridges.begin(), frame.ridges.end());
   // 3. Concave sharp-edge thickness limit: multi-source Dijkstra along wall edges from concave crease vertices.
   if (frame.concave_crease_vertices > 0) {
     std::vector<double> dist(nv, 1e30);
@@ -1779,6 +1795,28 @@ double ColumnStep(double step, double remaining) {
 }  // namespace
 
 
+namespace {
+namespace rows {
+// A local failure must reach all owners before the next shared-edge decision.
+template <class Work>
+void Local(World& world, Work work) {
+  CLocalFailure failure;
+  try {
+    work();
+  } catch (const std::exception& e) {
+    failure.Set(3, 0, e.what());
+  }
+  if (const auto elected = world.elect(failure); elected.any) throw elected;
+}
+}  // namespace rows
+}  // namespace
+
+#include "CNativeLocalBLFront.inc"
+#include "CNativeLocalBLSections.inc"
+#include "CNativeLocalBLStars.inc"
+
+#include "CNativeLocalBLVolume.inc"
+
 BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, const WallSurfaceMesh& wall,
                                                  const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
                                                  Id top_point_id_base, Id cell_id_base,
@@ -1813,14 +1851,13 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   std::vector<Vec3> slip_n;
 
   // The motion solve and the positivity checks share the local cell indices.
-  struct VolCellRef {
-    Id cid;
-    std::array<uint32_t, 4> pts;
-  };
+  bool all_sensors = true;
+  Id reserved = 0;
   std::vector<VolCellRef> vol_cells;
   vol_cells.reserve(working.size());
 
   for (const auto& [cid, row] : working) {
+    all_sensors = all_sensors && row.sensor_present;
     VolCellRef vc;
     vc.cid = cid;
     for (unsigned k = 0; k < 4; ++k) {
@@ -1960,6 +1997,20 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
   }
 
   auto& res = result.extrusion;
+  std::vector<std::vector<Id>> stations;
+  std::unordered_map<Id,Point> moved;
+  std::vector<unsigned> fixed_wall(nv), anchored(nv);
+  for (auto v : frame.rim) fixed_wall.at(v)=1;
+  for (size_t v=0; v<nv; ++v) {
+    if (v<frame.crease_kind.size() && frame.crease_kind[v]) fixed_wall[v]=1;
+    if (v<wall.plane_normal.size() && Norm(wall.plane_normal[v])>0.) fixed_wall[v]=1;
+  }
+  for (size_t i=0; i<local_pids.size(); ++i)
+    if ((is_fixed[i] || has_slip[i]) && local_to_wall[i]!=UINT32_MAX) fixed_wall[local_to_wall[i]]=1;
+  if (world.size>1)
+    CPassiveComm::Allreduce(fixed_wall.data(), anchored.data(), nv, CPassiveComm::Op::MAX, world.comm);
+  else
+    anchored.swap(fixed_wall);
   res.vertex_layers.assign(nv, 0);
   if (options.retain_tets) res.tets.reserve(nt * 3 * std::min<unsigned>(options.max_layers, 16));
   Id next_pid = top_point_id_base;
@@ -2246,12 +2297,11 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     // Reactive H6 front-collision check against non-adjacent triangles.
     WallSpatialGrid front_grid;
     front_grid.Build(front, std::max(max_step * 2.5, 1e-4));
-    for (size_t v = 0; v < nv; ++v) {
-      if (!step_active[v]) continue;
-      const double h = actual_step[v];
+    const auto collides = [&](size_t v, Point site) {
+      const auto h = actual_step[v];
       const double clearance_req = 1.5 * h;
       bool collided = false;
-      front_grid.QueryBox(cand_top[v], clearance_req, [&](uint32_t ti) {
+      front_grid.QueryBox(site, clearance_req, [&](uint32_t ti) {
         if (collided) return;
         const auto& t = front.triangles[ti];
         if (t[0] == v || t[1] == v || t[2] == v) return;
@@ -2261,10 +2311,14 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         }
         if (is_adj) return;
         int corner = 0;
-        const double d2 = PointTriangleDistSq(cand_top[v], front.coords[t[0]], front.coords[t[1]], front.coords[t[2]], corner);
+        const double d2 = PointTriangleDistSq(site, front.coords[t[0]], front.coords[t[1]], front.coords[t[2]], corner);
         if (d2 < clearance_req * clearance_req) collided = true;
       });
-      if (collided) {
+      return collided;
+    };
+    for (size_t v=0; v<nv; ++v) {
+      if (!step_active[v]) continue;
+      if (collides(v,cand_top[v])) {
         if (cad2_on && layer == 1) { cad2_l1_stop_reason[v] = 2; cad2_l1_stop_retry[v] = -1; }
         step_active[v] = 0;
         active[v] = 0;
@@ -2288,9 +2342,16 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     for (size_t v = 0; v < nv; ++v) new_ids[v] = step_active[v] ? (++next_pid) : front.vertex_ids[v];
 
     // Coupled reactive positivity filter: BOTH BL tets AND pushed-back volume tets must stay strictly positive!
+    const auto prescribed = wall_dx;
     bool any_stopped = true;
     for (int retry = 0; retry < 32 && any_stopped; ++retry) {
       any_stopped = false;
+      if (retry && layer>1)
+        for (size_t v=0; v<nv; ++v)
+          if (step_active[v] && wall_dx[v]!=prescribed[v]) {
+            wall_dx[v]=prescribed[v];
+            cand_top[v]=Add(front.coords[v],wall_dx[v]);
+          }
       // (a) Check BL tet positivity on replicated wall triangles.
       for (uint32_t ti = 0; ti < nt; ++ti) {
         const auto& t = front.triangles[ti];
@@ -2325,9 +2386,105 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       if (any_stopped) continue;
 
       extend_front(wall_dx, std::max<unsigned>(options.smoothing_iters, 30), layer);
+      // The exterior and the upper section use a shared point ID in the
+      // elasticity problem. Include both in the same clearance inequalities.
+      bool slide = false;
+      const auto sheet = [&](uint32_t v, Vec3 z) -> Vec3 {
+        if (!slide || layer == 1 || !step_active[v] || anchored[v]) return {};
+        const auto axis = frame.growth_dir[v];
+        return Scale(Sub(z, Scale(axis, Dot(axis, z) / Dot(axis, axis))), actual_step[v]);
+      };
+      const auto correction_dof = [&](uint32_t i, Vec3 g) {
+        const auto v = local_to_wall[i];
+        return v == UINT32_MAX ? Scale(tangent(i, g), 1. / std::sqrt(diagonal[i])) : sheet(v, g);
+      };
+      const auto fits = [&](uint32_t v) {
+        if (collides(v, cand_top[v])) return false;
+        for (auto f : v_tris[v]) {
+          const auto& t = front.triangles[f];
+          std::array<Node, 3> bot, top;
+          std::array<bool, 3> act;
+          for (unsigned j = 0; j < 3; ++j) {
+            const auto u = t[j];
+            bot[j] = {front.vertex_ids[u], front.coords[u]};
+            top[j] = {new_ids[u], cand_top[u]};
+            act[j] = step_active[u] != 0;
+          }
+          std::array<std::array<Node, 4>, 3> proposal;
+          int count = 0;
+          if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
+          // Reconstruct the unshifted proposal, including any columns already
+          // stopped below this station. Repeated corrections use one fixed bound.
+          for (int i = 0; i < count; ++i) {
+            const auto& cell = proposal[i];
+            std::array<Point, 4> initial;
+            double step = std::numeric_limits<double>::infinity();
+            for (unsigned j = 0; j < 4; ++j) {
+              initial[j] = cell[j].p;
+              for (unsigned c = 0; c < 3; ++c) {
+                if (!act[c] || cell[j].id != new_ids[t[c]]) continue;
+                initial[j] = Add(bot[c].p, prescribed[t[c]]);
+                step = std::min(step, actual_step[t[c]]);
+              }
+            }
+            const auto required = front::LayerFloor(initial, step, options.min_outer_tet_ratio);
+            if (TetHeightRatio(cell[0].p, cell[1].p, cell[2].p, cell[3].p) < required) return false;
+          }
+        }
+        return true;
+      };
+      const auto adjust = [&](const clearance::Field& correction) {
+        std::vector<uint32_t> upper;
+        for (const auto& [id, z] : correction) {
+          const auto wall_slot = wall.id_to_index.find(id);
+          if (wall_slot != wall.id_to_index.end()) {
+            upper.push_back(wall_slot->second);
+            continue;
+          }
+          const auto pos = pid_to_local.find(id);
+          if (pos == pid_to_local.end()) continue;
+          const auto i = pos->second;
+          if (is_fixed[i]) throw std::logic_error("Moving a constrained point");
+          du[i] = Add(du[i], correction_dof(i, z));
+        }
+        // Every rank visits the same candidate vertices, including nonlocal
+        // ones. Test the entire new slab incident to a vertex before moving on.
+        std::sort(upper.begin(), upper.end());
+        for (const auto v : upper) {
+          const auto id = wall.vertex_ids[v];
+          const auto dz = sheet(v, correction.at(id));
+          const auto old = wall_dx[v];
+          const auto trial = Sub(Add(old, dz), prescribed[v]);
+          const auto extent = Norm(trial);
+          if (!std::isfinite(extent)) throw std::logic_error("Non-finite BL displacement");
+          const auto target = Add(prescribed[v], extent > actual_step[v] ? Scale(trial, actual_step[v] / extent) : trial);
+          const auto step = Sub(target, old);
+          const auto original = cand_top[v];
+          for (double alpha = 1.; alpha > 0.; alpha *= .5) {
+            const auto dx = Add(old, Scale(step, alpha));
+            const auto x = Add(front.coords[v], dx);
+            if (x.x == original.x && x.y == original.y && x.z == original.z) break;
+            cand_top[v] = x;
+            if (fits(v)) {
+              wall_dx[v] = dx;
+              const auto pos = pid_to_local.find(id);
+              if (pos != pid_to_local.end()) du[pos->second] = dx;
+              break;
+            }
+            cand_top[v] = original;
+          }
+        }
+      };
       // Keep every constraint reached during this displacement, including cells just made admissible.
       std::vector<size_t> touched, rejected;
-      for (unsigned sweep = 0;; ++sweep) {
+      // A linearized correction can invert neighbours that were already clear.
+      // Keep the entire coupled displacement for the least obstructed iterate.
+      uint64_t best = std::numeric_limits<uint64_t>::max();
+      std::vector<size_t> best_rejected;
+      std::vector<Vec3> best_du, best_wall;
+      std::vector<Point> best_top;
+      uint64_t obstacles = 0;
+      for (unsigned sweep = 0;;) {
         rejected.clear();
         for (size_t ci = 0; ci < vol_cells.size(); ++ci) {
           const auto& t = vol_cells[ci].pts;
@@ -2338,7 +2495,22 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           }
         }
         const auto bad = world.reduce<uint64_t>(rejected.size(), CPassiveComm::Op::SUM);
-        if (!bad || sweep == 12) break;
+        obstacles = bad;
+        if (!bad) break;
+        if (layer > 1 && bad < best) {
+          best = bad;
+          best_rejected = rejected;
+          best_du = du;
+          best_wall = wall_dx;
+          best_top = cand_top;
+        }
+        // Preserve the regular advance whenever the exterior alone can
+        // accommodate it. Carry its active constraints into the larger space.
+        if (sweep == 12) {
+          if (slide || layer == 1) break;
+          slide = true;
+          sweep = 0;
+        }
 
         std::sort(touched.begin(), touched.end());
         touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
@@ -2353,7 +2525,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           for (unsigned j = 0; j < 4; ++j) {
             const auto i = v.pts[j];
             row.id[j] = local_pids[i];
-            row.gradient[j] = Scale(tangent(i, c.gradient[j]), 1. / std::sqrt(diagonal[i]));
+            row.gradient[j] = correction_dof(i,c.gradient[j]);
             squared += Dot(row.gradient[j], row.gradient[j]);
           }
           if (!(squared > 0.)) continue;
@@ -2364,16 +2536,31 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         }
         auto rows = world.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, world.comm) : std::move(local);
         const auto correction = clearance::Solve(rows);
-        if (correction.empty()) break;
-        for (const auto& [id, z] : correction) {
-          const auto pos = pid_to_local.find(id);
-          if (pos == pid_to_local.end()) continue;
-          const auto i = pos->second;
-          if (local_to_wall[i] != UINT32_MAX || is_fixed[i]) throw std::logic_error("Moving a constrained point");
-          du[i] = Add(du[i], Scale(tangent(i, z), 1. / std::sqrt(diagonal[i])));
+        if (correction.empty()) {
+          if (slide || layer == 1) break;
+          slide = true;
+          sweep = 0;
+          continue;
         }
+        ++sweep;
+        adjust(correction);
       }
 
+      if (obstacles > best) {
+        obstacles = best;
+        rejected.swap(best_rejected);
+        du.swap(best_du);
+        wall_dx.swap(best_wall);
+        cand_top.swap(best_top);
+      }
+      front::Retiling patch;
+      const bool reconnect = layer > 1 && obstacles;
+      if (reconnect) {
+        rows::Local(world, [&] {
+          if (all_sensors)
+            patch.Propose(vol_cells, cur_pos, du, options.min_outer_tet_ratio, rejected);
+        });
+      }
       std::vector<uint8_t> stop_wall_local(nv, 0);
       size_t bad_vol_local = 0;
       size_t bad_pos_local = 0;
@@ -2534,6 +2721,29 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           break;
         }
         any_stopped = true;
+      } else if (reconnect) {
+        // Unresolved obstacles on any owner discard the entire trial. Only an
+        // accepted advance may change the stencil used at the next station.
+        const Id width = world.reduce<uint64_t>(patch.fresh.size(), CPassiveComm::Op::MAX);
+        if (!width || width > (std::numeric_limits<Id>::max() - next_cid) / world.size)
+          throw std::overflow_error("Invalid BL exterior cell numbering.");
+        rows::Local(world, [&] {
+          std::sort(patch.old.rbegin(), patch.old.rend());
+          for (auto i : patch.old) {
+            vol_cells[i] = vol_cells.back();
+            vol_cells.pop_back();
+            min_vol_ratio[i] = min_vol_ratio.back();
+            min_vol_ratio.pop_back();
+          }
+          for (size_t j = 0; j < patch.fresh.size(); ++j) {
+            const Id cid = next_cid + 1 + width * world.rank + j;
+            vol_cells.push_back({cid, patch.fresh[j]});
+            min_vol_ratio.push_back(options.min_outer_tet_ratio);
+          }
+          gradients.resize(vol_cells.size());
+        });
+        next_cid += width * world.size;
+        reserved += width * world.size;
       }
     }
     if (any_stopped) {
@@ -2661,6 +2871,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     // Advance front surface.
     for (size_t v = 0; v < nv; ++v) {
       if (step_active[v]) {
+        if (wall_dx[v]!=prescribed[v] && !frame.ridges.empty()) moved.emplace(new_ids[v],cand_top[v]);
         front.vertex_ids[v] = new_ids[v];
         front.coords[v] = cand_top[v];
         height_so_far[v] += actual_step[v];
@@ -2668,11 +2879,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         ++res.vertex_layers[v];
       }
     }
+    if (!frame.ridges.empty()) stations.push_back(front.vertex_ids);
     res.layers_built = layer;
   }
 
   front.BuildIndex();
-  result.generated_tets = size_t(next_cid - cell_id_base);
+  result.generated_tets = size_t(next_cid - cell_id_base - reserved);
   res.outer_skin = std::move(front);
   res.valid = result.reason.empty() && res.layers_built > 0;
   // P1.6: Report per-column layer and thickness/T_loc distributions explicitly (distinguishing physical vs validity stops).
@@ -2708,12 +2920,34 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     if (vol_displaced[i] && local_to_wall[i] == UINT32_MAX) ++st.displaced_volume_vertices;
   }
 
-  staged.insert(working.begin(), working.end());
-  size_t local_bad = staged.size() != working.size() + st.inserted_bl_tets;
-  for (size_t idx = 0; idx < vol_cells.size(); ++idx) {
-    const auto& vc = vol_cells[idx];
-    auto& row = staged.at(vc.cid);
-    const auto& orig = working.at(vc.cid);
+  // Keep the donor immutable until both the exterior and the BL are valid.
+  std::unordered_map<FaceKey, SU2Native3D::FacetBinding, FaceKeyHash> bindings;
+  if (reserved) {
+    for (const auto& entry : working) {
+      const auto& original = entry.second;
+      for (unsigned j = 0; j < 4; ++j) {
+        if (!original.physical[j].present) continue;
+        const auto& v = original.cell.v;
+        bindings.emplace(MakeFaceKey(v[(j + 1) % 4].id, v[(j + 2) % 4].id, v[(j + 3) % 4].id),
+                         original.physical[j]);
+      }
+    }
+  }
+  size_t local_bad = 0;
+  auto hint = staged.begin();
+  for (const auto& vc : vol_cells) {
+    const bool created = vc.cid > cell_id_base;
+    const auto installed = staged.emplace_hint(hint, vc.cid, created ? OwnedCell{} : working.at(vc.cid));
+    hint = std::next(installed);
+    auto& row = installed->second;
+    if (created) {
+      row.cell.id = vc.cid;
+      row.sensor_present = true;
+      for (unsigned k = 0; k < 4; ++k) {
+        row.cell.v[k].id = local_pids[vc.pts[k]];
+        row.sensor[k] = local_sensor[vc.pts[k]];
+      }
+    }
     bool touches_outer_skin = false;
     for (unsigned k = 0; k < 4; ++k) {
       const uint32_t li = vc.pts[k];
@@ -2727,7 +2961,12 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
     }
     for (unsigned f = 0; f < 4; ++f) {
-      const FaceKey fk = MakeFaceKey(orig.cell.v[fidx[f][0]].id, orig.cell.v[fidx[f][1]].id, orig.cell.v[fidx[f][2]].id);
+      const auto face = fidx[f];
+      const auto fk = MakeFaceKey(local_pids[vc.pts[face[0]]], local_pids[vc.pts[face[1]]], local_pids[vc.pts[face[2]]]);
+      if (created) {
+        const auto it = bindings.find(fk);
+        if (it != bindings.end()) row.physical[f] = it->second;
+      }
       const auto wit = wall_face_to_tri.find(fk);
       if (wit != wall_face_to_tri.end()) {
         const auto& t = wall.triangles[wit->second];
@@ -2739,6 +2978,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     if (!IsPositiveTet(row.cell.v[0].p, row.cell.v[1].p, row.cell.v[2].p, row.cell.v[3].p)) ++local_bad;
     if (touches_outer_skin) st.protection.outer_skin_tets.insert(vc.cid);
   }
+  if (staged.size() != vol_cells.size() + st.inserted_bl_tets) ++local_bad;
   const uint64_t global_bad =
       (world.size > 1) ? CPassiveComm::Allreduce(uint64_t(local_bad), CPassiveComm::Op::SUM, world.comm) : local_bad;
   st.non_positive_volume_cells = size_t(global_bad);
@@ -2951,6 +3191,70 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
     }
   }
+  if (!frame.ridges.empty()) {
+    front::ShareRidgeMetrics(world, frame, wall_sensor, res.wall_sensors);
+    // The local first-row caps use rank-strided IDs. Reserve everything
+    // above their high water mark for deterministic section changes.
+    for (const auto& entry : staged) {
+      next_cid = std::max(next_cid, entry.first);
+      for (const auto& node : entry.second.cell.v) next_pid = std::max(next_pid, node.id);
+    }
+    next_cid = world.reduce<uint64_t>(next_cid, CPassiveComm::Op::MAX);
+    next_pid = world.reduce<uint64_t>(next_pid, CPassiveComm::Op::MAX);
+    const auto skin = res.outer_skin;
+    std::unordered_set<Id> previous_skin_cells;
+    previous_skin_cells.swap(st.protection.outer_skin_tets);
+    std::vector<uint8_t> blocked(nv);
+    std::unordered_map<Id, double> reduced;
+    for (size_t i = 0; i < vol_cells.size(); ++i)
+      if (min_vol_ratio[i] < options.min_outer_tet_ratio) reduced.emplace(vol_cells[i].cid, min_vol_ratio[i]);
+
+    size_t previous = nv + 1;
+    for (;;) {
+      front::Sections phase{wall, frame, specs, stations, order, wall_tri_binding, options.retain_tets,
+                            res, st, staged, next_pid, next_cid, {}, {}, {}, {}, {}, {}, {}};
+      phase.layout.Build(wall, frame.ridges, frame.crease_kind, res.wall_sensors);
+      const auto cut = phase.Plan(v_neighbors, height_so_far, next_step, active, blocked);
+      const size_t openings = std::count(phase.open.begin(), phase.open.end(), uint8_t(1));
+      if (!openings) {
+        previous_skin_cells.swap(st.protection.outer_skin_tets);
+        break;
+      }
+      if (openings >= previous) throw std::logic_error("Non-decreasing BL opening conflict set.");
+      previous = openings;
+      rows::Local(world, [&] {
+        phase.Grow(height_so_far, moved, cut, next_step, active);
+        phase.Join();
+      });
+      if (!front::SameBoundary(world, phase.entries)) {
+        result.reason = "The change of BL sections left an unmatched oriented face.";
+        return result;
+      }
+      std::vector<uint32_t> conflicts;
+      if (front::Recover(world, phase, reduced, options.min_outer_tet_ratio, conflicts)) {
+        result.generated_tets += phase.generated;
+        break;
+      }
+      if (world.size > 1) {
+        const auto all = CPassiveComm::Allgatherv(conflicts, nullptr, world.comm);
+        bool different = all.size() != world.size * conflicts.size();
+        if (!different)
+          for (int r = 0; r < world.size; ++r)
+            different |= !std::equal(conflicts.begin(), conflicts.end(), all.begin() + r * conflicts.size());
+        if (world.reduce<unsigned>(different, CPassiveComm::Op::MAX))
+          throw std::logic_error("Inconsistent BL sector selection.");
+      }
+      if (conflicts.empty()) {
+        result.reason = "Cannot join the BL sections to the outer volume at positive clearance.";
+        return result;
+      }
+      rows::Local(world, [&] {
+        for (const auto v : conflicts) blocked.at(v) = 1;
+        phase.Restore(skin, next_cid);
+      });
+    }
+  }
+
   for (Id id : wall.vertex_ids) st.protection.wall_vertices.insert(id);
   for (Id id : res.outer_skin.vertex_ids) st.protection.outer_skin_vertices.insert(id);
 
@@ -2986,6 +3290,7 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
                        Owned& outer, Owned& layers) {
   const auto& skin = extrusion.outer_skin;
   const auto nv = wall.coords.size();
+  const auto ns = skin.coords.size();
   if (!nv) return;
   const double slope = std::max(1.4, specs.at(0).hgrad) - 1.;
   const double hmin = std::max(1.e-6, specs.front().hmin), hmax = std::max(hmin, specs.front().hmax);
@@ -3036,7 +3341,15 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
   std::unordered_map<Id, size_t> column;
   sites.reserve(outer.size() / 4 + nv);
   std::priority_queue<std::pair<Label, Id>, std::vector<std::pair<Label, Id>>, std::greater<>> queue;
-  for (size_t i = 0; i < nv; ++i) {
+  if (!extrusion.source.empty()) {
+    height.resize(ns);
+    normal.resize(ns);
+    for (size_t i = 0; i < ns; ++i) {
+      if (i >= nv) height[i] = height.at(extrusion.source.at(i));
+      if (Norm(extrusion.skin_normal.at(i)) > 0.) normal[i] = extrusion.skin_normal[i];
+    }
+  }
+  for (size_t i = 0; i < ns; ++i) {
     const Id id = skin.vertex_ids.at(i);
     if (!column.emplace(id, i).second) throw std::runtime_error("Duplicate BL transition seed.");
     sites.emplace(id, Site{skin.coords.at(i), {height[i], id}, {}});
@@ -3102,6 +3415,7 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
 }
 
 #include "CNativeLocalBLRows.inc"
+#include "CNativeLocalBLMerge.inc"
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,

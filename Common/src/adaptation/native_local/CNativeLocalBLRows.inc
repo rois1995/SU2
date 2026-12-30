@@ -24,7 +24,7 @@ Tensor Average(const Tensor& a, const Tensor& b) {
 struct RowMetric {
   std::array<Tensor, 3> original, constrained;
   RowMetric(const WallSurfaceMesh& wall, const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
-            const BLExtrusionResult& extrusion, const BLRowCell& source) {
+            const BLExtrusionResult& extrusion, const BLRowCell& source, const Vec3* strip = nullptr) {
     std::array<Point, 3> mid;
     std::array<double, 3> step;
     const auto& t = wall.triangles.at(source.panel);
@@ -41,8 +41,12 @@ struct RowMetric {
       original[j] = extrusion.wall_sensors.at(v);
     }
     const auto area = Cross(Sub(mid[1], mid[0]), Sub(mid[2], mid[0]));
-    if (!(Norm(area) > 0.)) throw std::runtime_error("Undefined BL row normal.");
-    const auto normal = Scale(area, 1. / Norm(area));
+    const auto key = (uint64_t(source.panel) << 8) | source.level;
+    const auto plane = extrusion.panel_normal.find(key);
+    if (!strip && plane == extrusion.panel_normal.end() && !(Norm(area) > 0.))
+      throw std::runtime_error("Undefined BL row normal.");
+    const auto normal = strip ? *strip : plane != extrusion.panel_normal.end() ? plane->second
+                                                                              : Scale(area, 1. / Norm(area));
     constrained = original;
     for (unsigned j = 0; j < 3; ++j) ConstrainNormal(constrained[j], normal, step[j]);
   }
@@ -303,18 +307,6 @@ void Replace(const Pair& pair, unsigned level, const std::vector<Id>& mids, IdSe
   changes.after += pair.choice.losses;
 }
 
-// A local failure must reach all owners before the next shared-edge decision.
-template <class Work>
-void Local(World& world, Work work) {
-  CLocalFailure failure;
-  try {
-    work();
-  } catch (const std::exception& e) {
-    failure.Set(3, 0, e.what());
-  }
-  if (const auto elected = world.elect(failure); elected.any) throw elected;
-}
-
 using Sides = std::array<unsigned, 3>;
 size_t NumberSides(const WallSurfaceMesh& wall, std::vector<Sides>& edges) {
   std::unordered_map<uint64_t, unsigned> index;
@@ -417,9 +409,20 @@ BLRowChanges RecombineBLRows(World& world, const WallSurfaceMesh& wall, const BL
     active.resize(size);
     veto.resize(size);
     mids.resize(size);
-    if (layers.size() != protection.cell_layer.size() || layers.size() < extrusion.local_rows.size())
+    if (layers.size() != protection.cell_layer.size() || layers.size() < extrusion.local_rows.size() + extrusion.strips.size())
       throw std::logic_error("Missing BL cells.");
-    changes.unmeasured = layers.size() - extrusion.local_rows.size();
+    changes.unmeasured = layers.size() - extrusion.local_rows.size() - extrusion.strips.size();
+    for (const auto& strip : extrusion.strips) {
+      const auto& source = strip.cell;
+      const rows::RowMetric field(wall, frame, specs, extrusion, source, &strip.normal);
+      auto measured = layers.at(source.id);
+      for (unsigned j = 0; j < 4; ++j)
+        measured.sensor[j] = field.At(rows::Column(source.corners, j), measured.sensor[j]);
+      rows::Quality check;
+      check.Count(measured);
+      changes.before += check.any;
+      changes.after += check.any;
+    }
   });
   for (unsigned k = 1; k <= extrusion.layers_built; k += 2) {
     std::vector<rows::Pair> pairs;
@@ -429,6 +432,17 @@ BLRowChanges RecombineBLRows(World& world, const WallSurfaceMesh& wall, const BL
     });
     CPassiveComm::Allreduce(votes.data(), active.data(), votes.size(), CPassiveComm::Op::SUM, world.comm);
     for (auto& vote : active) vote = (vote == 6 || vote == 10);
+    // An opened crease bounds an angular strip. Its two sides no longer
+    // refer to the same edge and must not share a prism bisector.
+    if (!extrusion.released.empty()) {
+      const auto split = [&](uint32_t v) { return extrusion.released[v] && extrusion.released[v] <= k + 1; };
+      for (const auto& edge : frame.ridges) {
+        if (!split(edge[0]) && !split(edge[1])) continue;
+        const auto f = edge[2];
+        for (unsigned j = 0; j < 3; ++j)
+          if (wall.triangles[f][j] == edge[0]) active[edges[f][j]] = 0;
+      }
+    }
     if (std::none_of(active.begin(), active.end(), [](unsigned mark) { return mark != 0; })) continue;
     // Vetoes only erase marks. With an identical active set, every rank stops on the same sweep.
     for (;;) {
