@@ -1,0 +1,187 @@
+--- prepare.py
++++ prepare.py
+@@ -18,6 +18,7 @@
+ motion=source(src/'CNativeLocalBLMotion.inc','a3c810d972f7e44f13d33dca9638a3e8791d8be2055efb3e6d8c75a8b3565940')
+ stars=source('original.inc','891ec4590aef6ca75ee197dea00be003b1df23f6daf49c889c64ab0b63668d48')
+ source('base.inc','b586cb681d987f00df4b0241982ede258ce92c6e60e3ceb9033c49893ea45360')
++stars=stars.replace(cut(stars,'struct Bound {','using Field ='),Path('guard.inc').read_text()+'\n')
+ solve=Path('solve.inc').read_text()
+ updated=stars.replace(cut(stars,'struct Feasibility {','template <class Range'),solve+'\n')
+ Path('CNativeLocalBLStars.inc').write_text(updated)
+--- solve.inc
++++ solve.inc
+@@ -15,7 +15,7 @@
+       const auto c = b.Evaluate(x);
+       b.margin = c.roundoff;
+       double squared = 0.;
+-      for (unsigned j = 0; j < 4; ++j) {
++      for (unsigned j = 0; j < b.count; ++j) {
+         const auto v = b.site[j];
+         if (variables[v].scale == 0.) continue;
+         star[v].push_back(t);
+@@ -43,7 +43,7 @@
+         const auto c = b.Evaluate(x);
+         invalid += c.value <= 0.;
+         gap[i] = (b.margin - c.value) / b.norm;
+-        for (unsigned j = 0; j < 4; ++j) {
++        for (unsigned j = 0; j < b.count; ++j) {
+           const auto v = b.site[j];
+           if (variables[v].scale == 0.) continue;
+           if (index[v] < 0) {
+--- project.cpp
++++ project.cpp
+@@ -21,7 +21,7 @@
+ }
+ 
+ extern "C" int project(int n, int m, Point* x, const int* ids, const Vec3* axis, const double* scale, const double* ratio,
+-                       double* clearance) {
++                       double* clearance, int arcs, const int* ends) {
+   try {
+     std::vector<Point> p(x,x+n);
+     Feasibility solver;
+@@ -33,8 +33,10 @@
+       for (int j = 0; j < 4; ++j) b.site[j] = ids[4*i+j];
+       solver.bounds.push_back(b);
+     }
++    for (int i = 0; i < arcs; ++i)
++      solver.bounds.push_back(Bound::Chord(ends[2 * i], ends[2 * i + 1], p));
+     const bool solved = solver.Solve(p);
+-    for (int i = 0; i < m; ++i) clearance[i] = solver.bounds[i].Evaluate(p).value;
++    for (int i = 0; i < m + arcs; ++i) clearance[i] = solver.bounds[i].Evaluate(p).value;
+     std::copy(p.begin(), p.end(), x);
+     return int(solved);
+   } catch (const std::exception& e) {
+@@ -42,3 +44,22 @@
+     return -1;
+   }
+ }
++
++extern "C" int reserve_layer(int n, int m, const Point* x, const int* ids, const double* scale, double floor,
++                             double* out) {
++  try {
++    std::vector<Point> p(x,x+n);
++    std::vector<Variable> variables(n);
++    for (int i = 0; i < n; ++i) variables[i].scale = scale[i];
++    for (int i = 0; i < m; ++i, ids+=4) {
++      Bound bound{};
++      for (int j = 0; j < 4; ++j) bound.site[j] = ids[j];
++      bound.LayerClearance(p, variables, floor);
++      out[i] = bound.ratio;
++    }
++  } catch (const std::exception& e) {
++    std::cerr << e.what() << std::endl;
++    return 0;
++  }
++  return 1;
++}
+--- projected.py
++++ projected.py
+@@ -8,7 +8,7 @@
+ import numpy as np
+ assert __debug__
+ api=ct.CDLL('./project.so')
+-api.project.argtypes=[ct.c_int]*2+[ct.c_void_p]*6
++api.project.argtypes=[ct.c_int]*2+[ct.c_void_p]*6+[ct.c_int,ct.c_void_p]
+ api.ratios.argtypes=[ct.c_int]+[ct.c_void_p]*3
+ api.ratios.restype=None
+ 
+@@ -27,7 +27,15 @@
+     assert np.isfinite(out).all()
+     return out
+ 
+-def apply(x,cells,axes,weights,minimum):
++def reserve(points,t,scale,floor):
++    assert points.dtype==scale.dtype==np.float64 and t.dtype==np.int32
++    assert points.shape==(len(scale),3) and t.shape==(len(t),4) and t.min()>=0 and t.max()<len(points)
++    out=np.empty(len(t))
++    api.reserve_layer.argtypes=[ct.c_int]*2+[ct.c_void_p]*3+[ct.c_double,ct.c_void_p]
++    assert api.reserve_layer(len(points),len(t),*refs(points,t,scale),floor,out.ctypes.data)
++    return out
++
++def apply(x,cells,axes,weights,minimum,arcs=None):
+     t=np.ascontiguousarray(cells,np.int32)
+     assert x.shape==axes.shape==(len(x),3) and weights.shape==(len(x),)
+     assert t.shape==(len(t),4) and t.min()>=0 and t.max()<len(x) and np.array_equal(cells,t)
+@@ -36,24 +44,17 @@
+     assert all(np.isfinite(v).all() for v in values)
+     trial=values[0]
+     assert len(trial)<2**30 and len(t)<2**30
+-    clear=np.empty(len(t))
++    if arcs is None:arcs=np.empty((0,2),np.int32)
++    assert arcs.shape==(len(arcs),2) and arcs.dtype==np.int32 and arcs.flags.c_contiguous
++    assert not len(arcs) or (arcs.min()>=0 and arcs.max()<len(x) and len(arcs)+len(t)<2**30)
++    clear=np.empty(len(t)+len(arcs))
+     start=time.monotonic()
+-    ok=api.project(len(x),len(t),*refs(trial,t,*values[1:],clear))
++    ok=api.project(len(x),len(t),*refs(trial,t,*values[1:],clear),len(arcs),arcs.ctypes.data)
+     assert ok>=0 and np.isfinite(clear).all() and np.isfinite(trial).all()
+     bad=np.flatnonzero(clear<=0)
+     print('system',t.shape,x.shape,'variables',np.count_nonzero(weights),'failure count',len(bad),
+           'most negative',clear.min(),'status',ok,'seconds',time.monotonic()-start)
+     assert not ok or not len(bad)
+-    if len(bad) and len(x)>5:
+-        # Store only the neighborhoods still involved for follow-up topology checks.
+-        core=np.zeros(len(x),bool)
+-        core[t[bad]]=True
+-        patch=core[t].any(axis=1)
+-        ids,idx=np.unique(t[patch],return_inverse=True)
+-        np.savez(f'conflict-{len(x)}.npz',indices=ids,cells=idx.reshape(-1,4),rows=np.flatnonzero(patch),
+-                 start=x[ids],final=trial[ids],axes=axes[ids],weights=weights[ids],
+-                 minimum=minimum[patch],residual=clear[patch])
+-        print('conflict',len(ids),'vertices',patch.sum(),'cells')
+     return trial,bool(ok)
+ 
+ def check():
+@@ -75,6 +76,15 @@
+     assert not ok and frozen[3,2]==x[3,2]
+     print('feasible, unchanged and constrained cases verified')
+ 
++def chords():
++    x=np.array([[0,0,0],[1.,0,0],[0.,1,0],[0,0,-.2],[0.,0.,.1]])
++    axis=np.zeros_like(x)
++    w=np.array([0.,0.,0.,1.,1.])
++    # The apex must move past z=0. Moving it alone would compress the arc below half its initial length.
++    p,ok=apply(x,np.array([[0,1,2,3]]),axis,w,np.array([.004]),np.array([[3,4]],np.int32))
++    assert ok and p[3,2]>0 and p[4,2]-p[3,2]>=.15 and p[4,2]>.1
++    print('coupled chord and orientation verified')
++
+ def run(root):
+     trial=root/'goal_capvol2'
+     sys.path.insert(0,str(trial/'join'))
+@@ -95,7 +105,7 @@
+     change('    active&=free\n','')
+     change('    if support.any():','    solved=True\n    if support.any():')
+     change('        positions[ids1]=repair(local,positions[ids1],axes[ids1],step[ids1],move[ids1])',
+-           '''        positions[ids1],solved=apply(positions[ids1],local,axes[ids1],step[ids1]*move[ids1],minimum[support])''')
++           '''        positions[ids1],solved=inspect(case,data,positions,local,ids1,axes,step,move,minimum,proposal,support,m,offsets)''')
+     change('    return sum(sizes)==0','''    low=(ratio(positions,proposal)<minimum)|(residual<=0)
+     print('bounds after',*[low[i:j].sum() for i,j in zip(offsets,offsets[1:])])
+     print('failure spread by cause and station')
+@@ -105,7 +115,9 @@
+         print(name,len(pos),'contacts with fixed points',np.bincount((~free[pos]).sum(axis=1)))
+         if i==0:print(np.unique(data['ledger'][low[:j]],axis=0,return_counts=True))
+     return solved and not low.any() and sum(sizes)==0''')
+-    environment={'apply':apply,'ratio':ratio}
++    from coupled import compare
++    def inspect(*args):return compare(apply,reserve,*args)
++    environment={'inspect':inspect,'ratio':ratio}
+     # Legacy mesh.py reads its two checked sources relative to the import directory.
+     here=Path.cwd()
+     try:
+@@ -120,4 +132,5 @@
+ 
+ if __name__=='__main__':
+     check()
++    chords()
+     if sys.argv[1:]!=['--check']:run(Path(sys.argv[1]).resolve())
+--- clear.sge
++++ clear.sge
+@@ -35,7 +35,7 @@
+ grep '^clearances ' run.log
+ nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256 -c source.sha256 -c kernel.sha256
+ shopt -s nullglob
+-sha256sum *.log *.time conflict-*.npz *.sha256 >receipt.list
++sha256sum *.log *.time joint-*.npz *.sha256 >receipt.list
+ grep -E 'Elapsed|Maximum resident|Exit status' cost.time
+ date; free -h
+ exit "$rc"

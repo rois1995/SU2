@@ -1,0 +1,26 @@
+--- geometry.py
++++ ratio.py
+@@ -64,22 +64,7 @@
+     open_side=np.asarray(e[i,j]).ravel()==1
+     rim[i[open_side]]=True
+     rim[j[open_side]]=True
+-    # BuildBLWallFrame uses incident face dihedral, independent of the miter correction.
+-    text=(folder/'run.cfg').read_text()
+-    theta,=[float(z.split('=')[1]) for z in text.splitlines() if z.startswith('ADAP_ANGLE=')]
+-    assert theta==60.
+-    cross=np.cross(x[t[:,1]]-x[t[:,0]],x[t[:,2]]-x[t[:,0]])
+-    normals=cross/norm(cross)[:,None]
+-    index=coo_matrix((np.repeat(np.arange(len(t)),3),(a,b)),shape=adj.shape).tocsr()
+-    both=~open_side
+-    turn=dot(normals[np.asarray(index[i,j]).ravel()],normals[np.asarray(index[j,i]).ravel()])
+-    sharp=both&(turn<np.cos(np.deg2rad(theta)))
+-    feature=np.zeros(len(p),bool)
+-    feature[i[sharp]]=True
+-    feature[j[sharp]]=True
+-    regular=~feature&~rim&(c[:,13]>=2)
+-    assert regular.any() and feature.any()
+-    print('angle',theta,'feature',feature.sum(),'rim',rim.sum(),'regular',regular.sum())
++    regular=(c[:,20]==1.)&~rim&(c[:,13]>=2)
+     raw=p[j]-p[i]
+     edge=x[j]-x[i]
+     ratio=norm(raw)/norm(edge)

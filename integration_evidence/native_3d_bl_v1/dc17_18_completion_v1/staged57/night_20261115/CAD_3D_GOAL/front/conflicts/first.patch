@@ -1,0 +1,22 @@
+--- constraint.py
++++ first.py
+@@ -11,18 +11,5 @@
+ for a,b in zip(i,j):
+     u,v=t[critical,[a,b]]
+     mask=(t==u).any(axis=1)&(t==v).any(axis=1)
+-    print('edge',u,v,'adj',mask.sum(),'under_1e-6',np.sum(y[mask]<1.e-6),'bl',bl[mask].sum(),'min',r[mask].min(),'max',r[mask].max(),
++    print('edge',u,v,'adj',mask.sum(),'bad',active.size,'bl',bl[mask].sum(),'min',r[mask].min(),'max',r[mask].max(),
+           'normals',np.dot(axes[u],axes[v]),'gap',np.dot(q[u]-q[v],axes[u]))
+-u,v=t[critical,2:4]
+-chord=x0[v]-x0[u]
+-for label,points in [('original',x),('resumed',q)]:
+-    result=np.dot(points[v]-points[u],chord)/np.dot(chord,chord)
+-    print(label,'signed chord relative spacing',result)
+-    assert result<0.
+-a,b,c=t[critical,[0,2,3]]
+-assert not free[[a,b,c]].any()
+-direction=np.cross(q[b]-q[a],q[c]-q[a])
+-area2=mag(direction)
+-old=mag(np.cross(x0[b]-x0[a],x0[c]-x0[a]))
+-print('fixed face double area',old,area2,'ratio',area2/old)
+-assert area2<1.e-6*old

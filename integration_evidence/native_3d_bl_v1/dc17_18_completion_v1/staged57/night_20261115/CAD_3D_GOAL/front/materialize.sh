@@ -41,3 +41,11 @@ mkdir driver
 cp adaptive/{*.inc,*.py,package.sh,sections.sge} driver/
 cp damping/CNativeLocalBLStars.inc "$g"/front/driver/* driver/
 (cd driver;python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/driver/pin.sha256)
+mkdir guard
+cp damping/{*.inc,*.py,clear.sge,project.cpp,bases.sha256,input.npz} guard/
+cp "$g"/front/guard/{coupled.py,guard.inc,pin.sha256,source.sha256} guard/
+(cd guard;patch --batch -s -p0 < "$g"/front/guard/changes.patch;sha256sum --quiet -c pin.sha256;python3 -B prepare.py "$repo";sha256sum -c source.sha256)
+mkdir guardstage
+cp driver/{*.inc,*.py,sections.sge,package.sh} guardstage/
+cp "$g"/front/guardstage/* guardstage/
+(cd guardstage;python3 -B attach.py ../guard;python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/guardstage/pin.sha256)
