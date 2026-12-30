@@ -35,7 +35,15 @@ bl=replacement(bl,'study::Ray{j,arc.intervals,{},0.,{}}',
 bl=insert(bl,'    std::ofstream phases("growth-" + tag + ".csv");','''    std::ofstream witness("obstacles-" + tag + ".bin",std::ios::binary);
     witness.exceptions(std::ios::failbit | std::ios::badbit);''')
 bl=insert(bl,'      record(layer,retry,"corrected",du);',read('obstacles.inc'))
-bl=insert(bl,'  phases.close();','  witness.close();')
+bl=insert(bl,'    std::ofstream witness("obstacles-" + tag + ".bin",std::ios::binary);','''    std::ofstream slab;
+    if (world.rank == 0) {
+      slab.exceptions(std::ios::failbit | std::ios::badbit);
+      slab.open("slabs.csv");
+      slab.precision(17);
+    }''')
+trigger='        if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {'
+bl=replacement(bl,trigger,trigger+'\n'+read('slab.inc'))
+bl=insert(bl,'  phases.close();','  witness.close();\n  if (world.rank == 0) slab.close();')
 rows=insert(rows,'struct Failure {',read('equilibrium.inc'))
 rows=insert(rows,'  std::vector<uint8_t> causes;',read('route.inc'))
 rows=insert(rows,'    const auto& v = row.cell.v;\n    if (!row.sensor_present', '''    if (phase == Route) {

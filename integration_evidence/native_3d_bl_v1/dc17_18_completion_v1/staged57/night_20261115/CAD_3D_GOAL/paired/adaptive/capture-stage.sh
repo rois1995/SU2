@@ -27,7 +27,7 @@ else
      for f in verified.sha256 partial.sha256 inputs.sha256 raw.sha256 failed.sha256;do
        if test -f "$f";then nice -n19 sha256sum --quiet -c "$f";fi
      done)
-    files+=("$d"/*.log "$d"/*.kib "$d"/*.sha256 "$d"/comparison.csv "$d"/changes.csv "$d"/span.time "$d"/obstructions.csv "$d"/obstructions.time "$d"/historical.csv "$d"/actual.csv "$d"/forced-current.csv)
+    files+=("$d"/*.log "$d"/*.kib "$d"/*.sha256 "$d"/comparison.csv "$d"/changes.csv "$d"/span.time "$d"/schedules.csv "$d"/slabs.csv "$d"/obstructions.csv "$d"/obstructions.time "$d"/historical.csv "$d"/actual.csv "$d"/forced-current.csv)
     for q in "$d"/quality-?;do
       if test -s "$q/analysis.sha256";then (cd "$q";nice -n19 sha256sum --quiet -c analysis.sha256);fi
       for f in "$q"/*.csv "$q"/analysis.*;do if ! test -L "$f";then files+=("$f");fi;done

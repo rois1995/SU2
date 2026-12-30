@@ -84,6 +84,8 @@ for origin in goal_iges3 goal_crm3;do
       head -24 obstructions.time
       rc=1
     }
+    nice -n19 python3 -Bu ../slab.py >schedules.log || { simple=1; rc=1; }
+    cat schedules.log
     nice -n19 sha256sum --quiet -c raw.sha256
     receipt=verified.sha256
     if ((simple));then receipt=partial.sha256;fi
