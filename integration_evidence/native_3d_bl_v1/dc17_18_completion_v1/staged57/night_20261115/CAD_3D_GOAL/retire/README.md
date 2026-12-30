@@ -47,3 +47,17 @@ Dopo la chiusura dei due job di ciascuna coppia e dopo il confronto integrale, [
 ## Copie temporanee del PC, 30 dicembre
 
 Rilasciati 8.427.543.031 byte in 116 copie di transito nella directory temporanea locale della sessione. [Verifica](tmp-duplicates.py) con un solo core riservato. Sono state escluse le cartelle raggiunte mediante collegamenti simbolici. Prima di ogni rimozione sono stati confrontati tutti i byte, dimensioni, identità dei file e stato prima e dopo il confronto. I corrispondenti checkpoint su disco da 4 TB restano intatti. [Elenco dei riscontri](tmp-duplicates.log). Spazio libero osservato sul filesystem temporaneo da 6,1 a 14 GiB. La quota CFDHub è indipendente.
+
+## 31 dicembre, uscita isolata 690085
+
+[Inventario](resume/files.sha256) del target, dei risultati volumetrici e di superficie del vecchio riavvio. 690085 e il controllo del file pubblicato 690099 risultano conclusi. La mesh serve per riprodurre [690099](../goal_tets1/meshes.sha256). I riferimenti, gli input e i log sono conservati. I file grandi sono in `checkpoints/goal_resume1/replay` sul disco locale da 4 TB. La base senza BL condivisa con goal_crm1 è rimasta sul cluster.
+
+3.515.463.724 byte trasferiti a 27 MB/s, CPU locale 16% su un core, [confronto dei sei hash](resume/local.log) inclusa la superficie già presente. Verifiche su tutta la cartella di studio prima e dopo la copia, comprendenti 3.942 collegamenti. [Ritiro](resume/retired.log) di 3.602.488.046 byte senza alterare gli altri file. La quota riguarda tutto l'utente e viene aggiornata in differita.
+
+Per riprodurre il controllo 690099, dalla cartella CAD_3D_GOAL verificare le firme e ricopiare i sei file nella cartella cad9 indicata da `RC`. Non sovrascrivere eventuali altri dati nel frattempo comparsi. Verificare anche la mesh d'ingresso dal controllo 690099.
+
+```bash
+(cd checkpoints && sha256sum --quiet -c ../retire/resume/files.sha256)
+rsync -rt --ignore-existing --files-from=retire/resume/files.txt checkpoints/ "nodevg-a-1_:$RC/"
+ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/resume/files.sha256
+```
