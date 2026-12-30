@@ -49,3 +49,9 @@ mkdir guardstage
 cp driver/{*.inc,*.py,sections.sge,package.sh} guardstage/
 cp "$g"/front/guardstage/* guardstage/
 (cd guardstage;python3 -B attach.py ../guard;python3 -B observe.py "$repo" "$prior";sha256sum -c driver.sha256;bash package.sh "$g";cmp pin.sha256 "$g"/front/guardstage/pin.sha256)
+merge="$g/front/compress"
+(cd "$merge";sha256sum --quiet -c trial.sha256 -c checked.sha256)
+bash "$merge/add.sh" replay baseaudit "$repo" "$prior" "$g"
+cmp baseaudit/pin.sha256 "$merge/baseaudit.sha256"
+bash "$merge/add.sh" guardstage fanaudit "$repo" "$prior" "$g"
+cmp fanaudit/pin.sha256 "$merge/fanaudit.sha256"
