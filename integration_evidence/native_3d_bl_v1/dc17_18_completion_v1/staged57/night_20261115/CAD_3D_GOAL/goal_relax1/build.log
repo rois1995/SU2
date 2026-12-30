@@ -1,0 +1,52 @@
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/grow.cpp:3646[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/checks.inc:[m[K In function '[01m[Kvoid SU2NativeLocal3D::CheckMotion(SU2Native3D::World&)[m[K':
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/checks.inc:40:5:[m[K [01;31m[Kerror: [m[Kreference to '[01m[KDirection[m[K' is ambiguous
+   40 |     [01;31m[KDirection[m[K dir;
+      |     [01;31m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/grow.cpp:11[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build7/src/Common/src/adaptation/native_local/../../../include/adaptation/CNativeLocalCore3D.hpp:472:12:[m[K [01;36m[Knote: [m[Kcandidates are: '[01m[Kenum class SU2NativeLocal3D::Direction[m[K'
+  472 | enum class [01;36m[KDirection[m[K { Lower, Higher };
+      |            [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/grow.cpp:3619[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/CNativeLocalBLRows.inc:118:8:[m[K [01;36m[Knote: [m[K                '[01m[Kstruct SU2NativeLocal3D::{anonymous}::rows::equilibrium::Direction[m[K'
+  118 | struct [01;36m[KDirection[m[K {
+      |        [01;36m[K^~~~~~~~~[m[K
+In file included from [01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/grow.cpp:3646[m[K:
+[01m[K/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/checks.inc:41:24:[m[K [01;31m[Kerror: [m[K'[01m[Kdir[m[K' was not declared in this scope; did you mean '[01m[Kdiv[m[K'?
+   41 |     start.Count(row,i,&[01;31m[Kdir[m[K);
+      |                        [01;31m[K^~~[m[K
+      |                        [32m[Kdiv[m[K
+Traceback (most recent call last):
+  File "build.py", line 28, in <module>
+    obj=compile_unit('grow',src/local/'CNativeLocalBL3D.cpp')
+  File "build.py", line 26, in compile_unit
+    run(*flags[:flags.index('-MD')],'-iquote',src/local,'-iquote',base.parent,'-iquote',src/'Common/include/adaptation','-c',root/(name+'.cpp'),'-o',obj,cwd=build)
+  File "build.py", line 11, in run
+    subprocess.run(cmd,cwd=cwd,check=True)
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/subprocess.py", line 512, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '('c++', '-ICommon/src/libSU2AccurateSum.a.p', '-ICommon/src', '-I../src/Common/src', '-I../src/externals/CLI11', '-I../src/externals/eigen', '-I../src/externals/metis/include', '-I../src/externals/metis/GKlib', '-I../src/externals/metis/libmetis', '-I../src/externals/parmetis/include', '-I../src/externals/parmetis/libparmetis', '-I../src/externals/mel', '-I/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL/include', '-fdiagnostics-color=always', '-D_GLIBCXX_ASSERTIONS=1', '-D_FILE_OFFSET_BITS=64', '-std=c++17', '-O3', '-march=native', '-mtune=native', '-O2', '-pipe', '-fPIC', '-fPIC', '-pthread', '-isystem/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/deps/occt-7.8.1/include/opencascade', '-Wno-empty-body', '-Wno-ignored-qualifiers', '-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-error=cast-function-type', '-Wno-cast-function-type', '-Wno-error=stringop-truncation', '-Wno-stringop-truncation', '-Wno-error=missing-field-initializers', '-Wno-missing-field-initializers', '-Wno-error=class-memaccess', '-Wno-class-memaccess', '-Wno-overloaded-virtual', '-Wno-array-bounds', '-march=native', '-ffast-math', '-fno-finite-math-only', '-DHAVE_MPI', '-DHAVE_METIS', '-DHAVE_PARMETIS', '-DHAVE_OCCT', '-fno-fast-math', '-fno-unsafe-math-optimizations', '-ffp-contract=off', '-iquote', PosixPath('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build7/src/Common/src/adaptation/native_local'), '-iquote', PosixPath('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build7/src/Common/src/adaptation/native_local'), '-iquote', PosixPath('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_build7/src/Common/include/adaptation'), '-c', PosixPath('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/grow.cpp'), '-o', PosixPath('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_relax1/compile-tmp/grow.o'))' returned non-zero exit status 1.
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu build.py"
+	User time (seconds): 10.43
+	System time (seconds): 0.78
+	Percent of CPU this job got: 51%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.58
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1070816
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 59
+	Minor (reclaiming a frame) page faults: 491031
+	Voluntary context switches: 16140
+	Involuntary context switches: 120
+	Swaps: 0
+	File system inputs: 159868
+	File system outputs: 994
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

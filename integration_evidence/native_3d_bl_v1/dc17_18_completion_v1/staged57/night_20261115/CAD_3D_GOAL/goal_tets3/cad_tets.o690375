@@ -1,0 +1,81 @@
+Wed Dec 30 21:47:25 CET 2026
+node-a-ag1
+ 21:47:25 up 36 days, 10:03,  0 users,  load average: 64.15, 64.58, 73.28
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        39Gi       700Gi       9.6Gi        16Gi       701Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+0 checked=2 contacts=0
+1 nonpositive cell 1
+1 incidence
+1 co-oriented internal face
+1 contact 0 1
+nonfinite history entries [] history gate passed
+event 1 cells 23103904 coverage 0.9992595384637428 summed process peaks 55364055040
+base 474312 nodes 2648559 cells
+boundary 87433 faces 174862 mapped version 7 feature traces 4174
+restart_flow_adap_00001.dat 3823126 min density 0.004987207471657436 min internal energy density 1010.6849767677139
+adapted_mesh_adap_00001.su2 min volume 1.775410290189959e-08 coordinate difference 0 {'Farfield': 240, 'Symmetry': 39079, 'Fuselage': 64647, 'WingLower': 47444, 'WingUpper': 48179, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 3596}
+event 2 cells 30811867 coverage 0.9987489625603216 summed process peaks 119808643072
+base 608262 nodes 3313671 cells
+boundary 130618 faces 261232 mapped version 7 feature traces 4587
+restart_flow_adap_00002.dat 5077545 min density 0.005103462209762701 min internal energy density 1041.2989989755667
+adapted_mesh_adap_00002.su2 min volume 6.805410864346235e-08 coordinate difference 0 {'Farfield': 402, 'Symmetry': 49516, 'Fuselage': 115426, 'WingLower': 64058, 'WingUpper': 64947, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 4232}
+published states and coordinates verified 2
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:54.03
+	Maximum resident set size (kbytes): 2489044
+	Exit status: 0
+goal_iges3-adapted_mesh_adap_00001
+points=339795 positive=2013956 exact_fallbacks=0 markers=3 boundary=36468
+inner_pairs=4009678 skin_cells=36403 closed_edges=54702
+checked=13960512 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:30.12
+	Maximum resident set size (kbytes): 341952
+	Exit status: 0
+goal_iges3-adapted_mesh_adap_00002
+points=535627 positive=3234047 exact_fallbacks=0 markers=3 boundary=42586
+inner_pairs=6446801 skin_cells=42515 closed_edges=63879
+checked=12369966 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:22.25
+	Maximum resident set size (kbytes): 442652
+	Exit status: 0
+goal_crm3-adapted_mesh_adap_00001
+points=3823126 positive=23103904 exact_fallbacks=0 markers=8 boundary=205484
+inner_pairs=46105066 skin_cells=205294 closed_edges=308226
+checked=126607373 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 5:07.83
+	Maximum resident set size (kbytes): 2090792
+	Exit status: 0
+goal_crm3-adapted_mesh_adap_00002
+points=5077545 positive=30811867 exact_fallbacks=0 markers=8 boundary=300880
+inner_pairs=61473294 skin_cells=300609 closed_edges=451320
+checked=152877026 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 6:32.23
+	Maximum resident set size (kbytes): 2725540
+	Exit status: 0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.96
+	Maximum resident set size (kbytes): 311320
+	Exit status: 1
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:04.31
+	Maximum resident set size (kbytes): 441804
+	Exit status: 1
+wall nodes 83303 maximum CSV distance 6.456171315449266e-13
+parent_wall 83303 affected 33768 other 49535
+short at base 47 interfaces 0 H9 edge ratio floor 0.05488224064329695 near shape bound 0
+first wall cells rejected 819 shape 655 limited 469 reconstruction residual p50 p99 max [1.48708934e-10 1.66975219e-09 3.94960153e-09]
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:07.36
+	Maximum resident set size (kbytes): 668352
+	Exit status: 0
+wall nodes 125786 maximum CSV distance 6.456171315449266e-13
+parent_wall 125786 affected 70198 other 55588
+short at base 6 interfaces 0 H9 edge ratio floor 0.05488224064329695 near shape bound 0
+first wall cells rejected 516 shape 210 limited 78 reconstruction residual p50 p99 max [1.01250119e-11 2.89519105e-09 7.22119453e-09]
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:06.92
+	Maximum resident set size (kbytes): 830916
+	Exit status: 0
+Wed Dec 30 22:01:39 CET 2026
+ 22:01:39 up 36 days, 10:18,  0 users,  load average: 60.17, 60.33, 65.30
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B

@@ -1,0 +1,9 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_tets
+#$ -q aero-ags.q
+#$ -l h_rt=02:00:00
+#$ -l h_vmem=16G
+#$ -j y
+exec bash publish.sh meshes

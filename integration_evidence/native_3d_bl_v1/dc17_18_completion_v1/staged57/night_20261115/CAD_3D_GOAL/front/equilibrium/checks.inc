@@ -37,7 +37,7 @@ void CheckMotion(World& world) {
   for (unsigned i = 0; i < 4; ++i) row.sensor[i] = {1.+i*.07,.04,-.05,1.3,-.03,1.7};
   for (unsigned i = 0; i < 4; ++i) {
     Score start;
-    Direction dir;
+    rows::equilibrium::Direction dir;
     start.Count(row,i,&dir);
     if (!start.strict.q || !start.strict.jac || !start.strict.large) throw std::logic_error("Inactive motion test");
     for (unsigned j = 0; j < 3; ++j) {
