@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The first remesh of 690127 on ag1 took about 2,202 s and 51,274 MiB summed process peaks at return. Preparation took 1,127.81 s, extrusion 112.82 s, H8 with recombination 111.12 s, parameter refresh 61.29 s and certification 719.04 s. Replacement took 192.63 s including 120.93 s transfer. Second event pending.
+
 The [offline section test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/stations/README.md) used 126.58 s and 3,466,036 KiB peak on one core, including compilation. The two samples took 13.92 and 106.62 s with reconstruction and measurement included. Rejected for quality.
 
 [690123](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_iges2/replay/resources.csv) took 901 s on ag1 from the isolated M6 input. Native maximum 216.315 s, minimum coverage 99.85%, tracked storage 6,776.26 MiB and summed peaks 11,913.81 MiB at native return. Replacement took 80.563 s including 70.990 s transfer. Final summed peaks 15,998.32 MiB. The same four files and CFD values reproduce the failed quality result.

@@ -8,6 +8,8 @@ La corrispondenza uno a uno fra parete e fronte finale è superabile. Rigenerare
 
 [Dati fino a b19c88aeca](previous.md), [tempi](../../../../../../Handbook/ADAPTATION_TIMINGS.md), [prove condivise](regression/README.md). Le cifre prima e dopo sono confronti fra fasi specifiche. Nessuno dei due cicli completi è accettato sulla candidata.
 
+[Distribuzioni di riferimento](engineering/README.md) verificate su 690113 e 690061, dodici fasce riprodotte su dodici. Il primo evento di 690127 ha 417.753 scarti BL e 118.651 esterni. CAD e H9 superati, effettuati trasferimento e primo passo sulla mesh modificata. In corso il secondo evento.
+
 ## Priorità dopo il 29 dicembre
 
 La [misura indipendente](recount/README.md) su 17.068.353 tetraedri BL di 689938 trova 3.131.817 celle distinte da correggere. Di queste 2.862.496 superano soltanto L (91,40 %), 207.049 falliscono solo q o J, 62.272 entrambe le categorie. Dopo la [prima stima](midpoint/README.md), il [job 690022](stitch/README.md) verifica le sostituzioni effettive fra coppie di strati. Riduce gli scarti di lunghezza dell’87,77 % con il 14,07 % di tetraedri in più. Soglie invariate. Restano aperti la forma, le terminazioni e il raccordo con il volume esterno.
