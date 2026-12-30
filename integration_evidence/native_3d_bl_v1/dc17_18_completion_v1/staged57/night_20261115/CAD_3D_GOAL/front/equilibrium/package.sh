@@ -17,7 +17,7 @@ grep '  prebl.bin$' "$g/goal_traceends2/results.sha256" |sed 's,  ,  ../goal_tra
 test "$(wc -l <history.sha256)" = 2
 python3 -B overlay.py "$r" "$g/goal_iges3"
 sha256sum grow.cpp CNativeLocalBLRows.inc collective.cpp driver.cpp >driver.sha256
-sha256sum *.py reference.csv history.sha256 checks.inc equilibrium.inc route.inc reinsert.inc obstacles.inc slab.inc run.inc quality.sh sections.sge package.sh driver.sha256 >pin.sha256
+sha256sum *.py reference.csv history.sha256 checks.inc equilibrium.inc station.inc route.inc reinsert.inc obstacles.inc slab.inc run.inc quality.sh sections.sge package.sh driver.sha256 >pin.sha256
 if test "${3:-}" == sources;then exit;fi
 for k in goal_iges3 goal_crm3;do
   (cd "$g/$k"

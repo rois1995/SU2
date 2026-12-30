@@ -2,6 +2,7 @@ void Improve(World& world, BLExtrusionResult& extrusion, const std::vector<BLWal
              Owned& outer, double floor) {
   auto& survey = rows::census;
   auto& stars = survey.stars;
+  survey.stations.Report(world,*survey.frame,extrusion);
   survey.phase = rows::Census::Route;
   const auto start = world.seconds();
   stars.Prepare(world,floor);
@@ -17,7 +18,9 @@ void Improve(World& world, BLExtrusionResult& extrusion, const std::vector<BLWal
   study::tag = "2";
   survey.phase = rows::Census::Verify;
   survey.Start(*survey.wall,*survey.frame,extrusion,world.rank);
+  survey.stations.Init(survey.wall->coords.size(),specs);
   survey.Retained(layers,specs,outer,world.rank);
+  survey.stations.Report(world,*survey.frame,extrusion);
   AuditExterior(outer,world.rank,"outer-after-2");
 }
 

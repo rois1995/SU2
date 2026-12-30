@@ -73,6 +73,11 @@ for origin in goal_iges3 goal_crm3;do
     nice -n19 python3 -Bu ../audit.py >changes.log
     cat changes.log
     simple=0
+    grep '^BL_PROGRESSION ' run.log || true
+    if ! awk '/^BL_PROGRESSION / && $NF=="ok=1" {n[$2]++} END {exit !(n["stage=1"]==1 && n["stage=2"]==1)}' run.log; then
+      simple=1
+      rc=1
+    fi
     nice -n19 /usr/bin/time -v python3 -Bu ../span.py "$origin" "$event" >span.log 2>span.time || {
       simple=1
       head -24 span.time

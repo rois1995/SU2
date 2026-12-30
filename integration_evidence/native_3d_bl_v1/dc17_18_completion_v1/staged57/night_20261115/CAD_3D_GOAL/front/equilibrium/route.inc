@@ -11,6 +11,7 @@
   Mode phase = Seed;
   std::vector<Recipe> added;
   equilibrium::Stars stars;
+  March stations;
 
   void Support(const OwnedCell& row, uint8_t k, uint32_t panel, const Corners& corner,
                const std::array<double,4>& step, bool strip) {

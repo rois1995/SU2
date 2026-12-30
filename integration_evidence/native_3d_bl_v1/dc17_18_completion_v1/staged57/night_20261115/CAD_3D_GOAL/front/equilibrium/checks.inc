@@ -1,5 +1,35 @@
 void CheckMotion(World& world) {
   using namespace rows::equilibrium;
+  {
+    BLWallFrame frame;
+    frame.growth_dir = {{0.,0.,1.}};
+    frame.vertex_spec = {0};
+    frame.h0_loc = {.01};
+    frame.miter_scale = {2.};
+    frame.t_loc = {1.};
+    WallSurfaceMesh wall;
+    wall.coords = {Point{}};
+    BLExtrusionResult x;
+    x.vertex_layers = {3};
+    x.released = {3};
+    study::first = 0;
+    study::level = {0,1,2,3,3};
+    study::rays[3].axis = study::rays[4].axis = {1.,0.,0.};
+    BLWallSpec s;
+    s.growth = 1.2;
+    rows::March audit;
+    audit.Init(1,{s});
+    audit.See(wall,frame,x,0,{1,{0.,0.,.02}});
+    audit.See(wall,frame,x,0,{2,{0.,0.,.044}});
+    audit.See(wall,frame,x,0,{3,{.0144,.001,.044}});
+    if (audit.marks[0] != 7 || audit.errors[0].scale > 1. || audit.errors[1].scale > 1.)
+      throw std::logic_error("Missed station or incorrect inherited increment");
+    audit.See(wall,frame,x,0,{4,{.01,.001,.044}});
+    if (!(audit.errors[1].relative > .30 && audit.errors[1].scale > 128.))
+      throw std::logic_error("Undetected reset of a BL branch");
+    study::rays.clear();
+    study::level.clear();
+  }
   OwnedCell row;
   row.sensor_present = true;
   row.cell.id = 8;
@@ -51,5 +81,5 @@ void CheckMotion(World& world) {
     if (now.x != row.cell.v[3].p.x || (pin ? now.z != .004 : !(now.z > .004)))
       throw std::logic_error("BL tangent or cross-owner constraint");
   }
-  if (!world.rank) std::cout << "BL_CONTROL gradient=12 tangent=1 remote_pin=1" << std::endl;
+  if (!world.rank) std::cout << "BL_CONTROL gradient=12 tangent=1 remote_pin=1 stations=3 reset_detected=1" << std::endl;
 }

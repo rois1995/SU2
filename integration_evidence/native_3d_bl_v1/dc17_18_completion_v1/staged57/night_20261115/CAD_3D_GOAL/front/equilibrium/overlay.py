@@ -26,6 +26,7 @@ for name,text in [('bl',bl),('rows',rows)]:
     signature=sha256(text.encode()).hexdigest()
     assert name+' '+signature in read('template.log').splitlines(),(name,signature)
 os.chdir(root)
+bl=insert(bl,'#include <fstream>','#include <sstream>')
 bl=insert(bl,'#include "../../../include/adaptation/CNativeLocalBL3D.hpp"','#include "../../../include/adaptation/CNativeMetric3D.hpp"')
 bl=insert(bl,'#include "CNativeLocalBLRows.inc"','namespace { namespace front { Eigen::Matrix3d MatrixOf(const Tensor&); } }')
 bl=insert(bl,'#include "CNativeLocalBLMerge.inc"',read('run.inc'))
@@ -45,10 +46,18 @@ trigger='        if (!AdvanceTriangle(t, layer, order, height_so_far, actual_ste
 bl=replacement(bl,trigger,trigger+'\n'+read('slab.inc'))
 bl=insert(bl,'  phases.close();','  witness.close();\n  if (world.rank == 0) slab.close();')
 rows=insert(rows,'struct Failure {',read('equilibrium.inc'))
+rows=insert(rows,'struct Failure {',read('station.inc'))
 rows=insert(rows,'  std::vector<uint8_t> causes;',read('route.inc'))
+rows=insert(rows,'  rows::census.Start(wall,frame,extrusion,world.rank);',
+            '  rows::census.stations.Init(wall.coords.size(),specs);')
 rows=insert(rows,'    const auto& v = row.cell.v;\n    if (!row.sensor_present', '''    if (phase == Route) {
       Support(row,k,panel,corner,step,strip);
       return;
+    }
+    if (k) {
+      const auto& t = wall->triangles.at(panel);
+      for (unsigned j = 0; j < 4; ++j)
+        if (corner[j] < 3) stations.See(*wall,*frame,*extrusion,t[corner[j]],row.cell.v[j]);
     }
     if (phase == Seed && middle)
       added.push_back({row.cell.id,row.sensor,panel,k,uint8_t(middle),corner,axis,step});''')
