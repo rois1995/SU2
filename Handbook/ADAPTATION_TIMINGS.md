@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+[690043](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_iges1/resources.csv) M6 IGES, 10° geometry, 917884d1bd. SGE 1,409 s, SU2_CFD success, BL quality check failed. The three CFD blocks took 8.753, 338.880 and 520.607 s. The two adaptations took 173.132 and 305.474 s. Native maxima 128.778 and 206.921 s, six-rank sums 772.557 and 1,241.232 s, minimum coverage 99.85%. Within native, pre-BL took 65.252 and 143.421 s, extrusion 3.789 and 15.873 s, H8 with layer recombination 4.993 and 13.126 s, parametrization 36.471 and 8.195 s. Replacement took 36.044 and 89.638 s including 30.598 and 80.350 s of transfer. Cumulative peak sums in MiB were 7,390.93 and 12,664.27 at native exit, 8,616.63 and 17,552.04 after replacement and 17,552.04 at solver exit. Tracked native bytes reached 2,734.39 and 6,742.02 MiB. Overlapping scopes must stay separate.
+
 [690042](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build5/suite.csv) used 314 s SGE for 21 groups on ag1. The largest sum of process peaks in any group was 761,848 KiB. The separate incremental build took 168.24 s on the login host including 106.04 s of Ninja. The build tool reported 1,787,748 KiB as its largest individual peak.
 
 [690041](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/opening/README.md) took 168 s SGE on a single process including the 26.88 s build. M6 and HLPW5 offline column plans and all cell checks took 14.06 and 124.57 s with peaks 384,320 and 2,410,128 KiB. No volume push or CFD. Both plans were rejected.

@@ -1,0 +1,22 @@
+Wed Dec 30 01:52:11 CET 2026
+ 01:52:11 up 243 days, 12:41, 23 users,  load average: 3.16, 5.63, 5.28
+              total        used        free      shared  buff/cache   available
+Mem:           376G         16G         76G        6.4G        283G        349G
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   50T  58% /global-scratch
+
+Quota information for storage pool Default (ID: 1):
+
+      user/group     ||           size          ||    chunk files    
+     name     |  id  ||    used    |    hard    ||  used   |  hard   
+--------------|------||------------|------------||---------|---------
+        arausa|  1050||  276.99 GiB|  300.00 GiB||  2327737|unlimited
+
+     name     |  id  ||    used    |    hard    ||  used   |  hard   
+--------------|------||------------|------------||---------|---------
+          aero|   520||  487.73 GiB|  800.00 GiB||  1149278|unlimited
+aero-ags.q@node-a-ag1.local    BIP   0/128/192      71.52    lx-amd64      
+aero-ags.q@node-a-ag2.local    BIP   0/164/192      142.10   lx-amd64      
+node-a-ag1              lx-amd64      192    2  192  192 71.52  755.4G   73.2G     0.0     0.0
+node-a-ag2              lx-amd64      192    2  192  192 142.1  755.4G  111.9G     0.0     0.0

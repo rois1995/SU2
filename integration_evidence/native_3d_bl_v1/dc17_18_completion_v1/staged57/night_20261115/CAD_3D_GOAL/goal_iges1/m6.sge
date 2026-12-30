@@ -1,0 +1,44 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -j y
+#$ -N m6_cad_10
+#$ -pe mpi 6
+#$ -q aero-ags.q
+#$ -l h_vmem=12G
+#$ -l h_fsize=8G
+#$ -l h_rt=04:00:00
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6
+test ! -e run.log
+study=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$study/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+date
+uptime
+free -h
+sha256sum --check inputs.sha256
+export SU2_NATIVE_PREBL_SAVE="$PWD/prebl.bin"
+set +e
+nice -n 19 mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS \
+  -x OPENBLAS_NUM_THREADS -x MKL_NUM_THREADS bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run "$(realpath ../goal_build5/build/SU2_CFD/src/SU2_CFD)" run.cfg >run.log 2>&1
+rc=$?
+set -e
+echo "M6_RC=$rc"
+shopt -s nullglob
+nice -n19 sha256sum adapted_mesh_adap_0000[12].su2* restart_flow_adap_0000[12].dat flow_adap_0000[12].vtu history*.csv prebl*.bin run.log >payloads.sha256
+nice -n19 sha256sum --quiet -c inputs.sha256
+awk '{s+=$1} END{print "RSS KiB",s; if (NR!=6 || s<=0 || s>73728*1024)exit 1}' peak-*.kib
+date
+test "$rc" = 0 || exit "$rc"
+sha256sum --quiet -c checker.sha256
+check=0
+/usr/bin/time -v nice -n19 python3 -Bu m6_check.py continuous > check.log 2> check.time || check=$?
+nice -n19 sha256sum --quiet -c checker.sha256 -c inputs.sha256
+cat check.log
+date
+exit "$check"
