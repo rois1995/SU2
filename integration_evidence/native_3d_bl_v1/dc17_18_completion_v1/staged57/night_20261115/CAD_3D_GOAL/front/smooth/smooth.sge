@@ -1,0 +1,29 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_smooth
+#$ -q aero-ags.q
+#$ -l h_rt=00:26:00
+#$ -l h_vmem=12G
+#$ -l h_fsize=2G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export TMPDIR="$PWD/compile-tmp"
+date;hostname;uptime;free -h;df -h .
+if ! test -s kernel.sha256;then nice -n19 bash build.sh; fi
+sha256sum --quiet -c pin.sha256 -c bases.sha256 -c kernel.sha256
+for n in 1 2;do
+  if test -e "case-$n.sha256";then sha256sum --quiet -c "case-$n.sha256";continue;fi
+  nice -n19 /usr/bin/time -v timeout -k 5 650 python3 -Bu check.py ../goal_clear3 "$n" 4 >case-"$n".log 2>case-"$n".time || { tail -12 case-"$n".log;head -16 case-"$n".time;exit 1; }
+  tail -8 case-"$n".log
+  sha256sum "case-$n.log" "case-$n.time" "improved-$n.npy" >"case-$n.sha256"
+done
+sha256sum --quiet -c pin.sha256 -c bases.sha256 -c kernel.sha256
+sha256sum *.log *.time *.sha256 >receipt.list
+date;free -h

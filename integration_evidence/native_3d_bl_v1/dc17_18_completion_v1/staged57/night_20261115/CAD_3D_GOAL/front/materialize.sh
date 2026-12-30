@@ -62,3 +62,11 @@ bash "$g"/front/dimensions/add.sh "$g"
 for variant in baseaudit fancheck; do
   cmp "$variant-physical/pin.sha256" "$g/front/dimensions/$variant.sha256"
 done
+mkdir fanmerge
+cp fancheck-physical/{*.py,*.inc,sections.sge,package.sh} "$g"/front/terminal/{*.inc,driver.sha256} fanmerge/
+(cd fanmerge
+ patch --batch -s -p0 < "$g"/front/terminal/integration.patch
+ python3 -B observe.py "$repo" "$prior"
+ bash package.sh "$g"
+ sha256sum --quiet -c driver.sha256 -c pin.sha256
+ cmp pin.sha256 "$g/front/terminal/pin.sha256")

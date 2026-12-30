@@ -218,3 +218,5 @@ Per una contrazione dei punti a e b, definire il tensore comune esterno come (A+
 | [CRM-HL E2](../goal_sections1/goal_crm2-2/compatible.csv) | 270 | 23 | 15 | 15 | 87 | 2 | 0 |
 
 In E1 fra i 12 rifiuti aggiuntivi, nove dipendono dall'esterno e tre dal BL. In E2 sono tre e cinque. Una delle 35 proposte del primo evento coinvolge due processi. La contrazione è possibile e consente di gestire la compressione con una sola posizione fisica e un solo tensore esterno. Il beneficio sui difetti gravi è nullo su queste basi. Si tratta di una selezione offline su cavità reali, senza modifiche alla mesh del solver. La prova trasferisce gli incrementi normali su due piani distinti fino al livello finale, senza persistenza delle colonne nel nuovo evento.
+
+Il [prototipo di fusione](terminal/README.md) verifica la compatibilità delle stelle in MPI e può installare un solo sito per due colonne a uguale stazione finale. È una prova privata da confrontare con i verdetti indipendenti. La [prova di redistribuzione](smooth/README.md) usa gli stessi sensori di 690192 e mantiene i vincoli fisici del raccordo. Entrambe richiedono un controllo successivo sul ciclo completo.

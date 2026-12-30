@@ -1,0 +1,183 @@
+--- defects.inc
++++ defects.inc
+@@ -27,7 +27,7 @@
+ }
+ 
+ struct EndStars {
+-  std::ofstream out;
++  std::ofstream out, fringe;
+   std::unordered_set<Id> focus;
+ 
+   void Start(const WallSurfaceMesh& wall, const BLWallFrame& frame, const BLExtrusionResult& result, int rank) {
+@@ -46,14 +46,15 @@
+       for (unsigned j = 0; j < 3; ++j) {
+         const auto i = t[j], k = t[(j+1)%3];
+         if (k <= i || !regular(i) || !regular(k) || result.vertex_layers[i] != result.vertex_layers[k]) continue;
+-        const auto a = skin.coords.at(i), b = skin.coords.at(k);
++        if (result.Primary(i)==result.Primary(k)) continue;
++        const auto a = skin.coords.at(result.Primary(i)), b = skin.coords.at(result.Primary(k));
+         const auto side = Norm(Sub(wall.coords[i], wall.coords[k]));
+         const auto d = Norm(Sub(a,b));
+         if (!(d < side)) continue;
+         Point p;
+         if (!CommonEnd(a, frame.growth_dir[i], b, frame.growth_dir[k], p)) continue;
+         if (!(std::max(Norm(Sub(p,a)),Norm(Sub(p,b))) < .5 * side)) continue;
+-        const auto u = skin.vertex_ids.at(i), v = skin.vertex_ids.at(k);
++        const auto u = skin.vertex_ids.at(result.Primary(i)), v = skin.vertex_ids.at(result.Primary(k));
+         focus.insert(u);
+         focus.insert(v);
+         if (!rank)
+@@ -63,12 +64,16 @@
+     }
+     if (!rank) pairs.close();
+     out.exceptions(std::ios::failbit | std::ios::badbit);
++    fringe.exceptions(std::ios::failbit | std::ios::badbit);
++    fringe.open("fringe-" + std::to_string(rank) + ".bin", std::ios::binary);
+     out.open("ends-" + std::to_string(rank) + ".bin", std::ios::binary);
+   }
+ 
+   void Record(const OwnedCell& row, unsigned k, unsigned skin) {
+     const auto& v = row.cell.v;
+-    if (!skin || std::none_of(v.begin(),v.end(),[&](const Node& n) { return focus.count(n.id); })) return;
++    if (!skin) return;
++    const bool tracked = std::any_of(v.begin(),v.end(),[&](const Node& n) { return focus.count(n.id); });
++    if (!k && !tracked) return;
+     struct EndCell {
+       Id id, v[4];
+       Point p[4];
+@@ -88,12 +93,14 @@
+       r.metric[i] = {t.xx, t.xy, t.xz, t.yy, t.yz, t.zz};
+       if (row.physical[i].present) r.physical |= uint8_t(1u << i);
+     }
+-    out.write(reinterpret_cast<const char*>(&r), sizeof r);
++    if (k) fringe.write(reinterpret_cast<const char*>(&r), sizeof r);
++    if (tracked) out.write(reinterpret_cast<const char*>(&r), sizeof r);
+   }
+ };
+ 
+ struct Census {
+   EndStars ends;
++  std::vector<uint8_t> causes;
+   std::ofstream data;
+   std::array<Ledger, 258> totals{};
+   std::array<double, 258> volumes{};
+@@ -106,6 +113,10 @@
+     wall = &w;
+     frame = &f;
+     extrusion = &x;
++    causes.resize(x.outer_skin.coords.size());
++    for (uint32_t i=0; i<causes.size(); ++i)
++      causes[i]=Bit(study::reason.at(x.source.empty() ? i : x.source.at(i)));
++    for (uint32_t i=0; i<x.primary.size(); ++i) causes.at(x.Primary(i)) |= Bit(study::reason.at(i));
+     data.exceptions(std::ios::failbit | std::ios::badbit);
+     data.open("failed-" + std::to_string(rank) + ".bin", std::ios::binary);
+   }
+@@ -210,6 +221,7 @@
+     for (const auto& entry : outer) Cell(entry.second, 0, UINT32_MAX, {}, {}, {});
+     data.close();
+     ends.out.close();
++    ends.fringe.close();
+     std::ofstream out("census-" + std::to_string(rank) + ".csv");
+     out.exceptions(std::ios::failbit | std::ios::badbit);
+     out.precision(17);
+--- observe.py
++++ observe.py
+@@ -60,7 +60,7 @@
+     for (const auto& strip : extrusion->strips) visit(strip.cell,&strip.normal);''')
+ driver=change(driver,'unsigned middle = 0) {','unsigned middle = 0, bool strip = false) {')
+ driver=change(driver,'r.stop |= Bit(study::reason.at(top));',
+-              'r.stop |= Bit(study::reason.at(extrusion->source.empty() ? top : extrusion->source.at(top)));')
++              'r.stop |= causes.at(top);')
+ driver=before(driver,'    unsigned index = 0;\n    for (unsigned i = 1; i < 4; ++i) {',
+               '    if (strip) r.crease |= 128;')
+ driver=before(driver,'    receipt(workers,"growth",start);','''    if (!workers.rank) {
+@@ -94,4 +94,37 @@
+         r.partial += extrusion->vertex_layers.at(col) < k;""")
+ driver=before(driver,'struct Sections {',Path('check_faces.inc').read_text())
+ driver=before(driver,'      if (!front::SameBoundary(world, phase.entries)) {','      front::CheckFaceExchange(world);')
++driver=change(driver,'const auto& extrusion=ms.extrusion;', 'auto& extrusion=ms.extrusion;')
++merge=Path('CNativeLocalBLMerge.inc').read_text()
++merge=before(merge,'void Compact(BLExtrusionResult& extrusion,',
++             Path('check_merge.inc').read_text())
++driver=change(driver,'#include "CNativeLocalBLMerge.inc"',merge)
++driver=before(driver,'    receipt(workers,"base",start);', '''    bl::front::CheckMerge();
++    if (!workers.rank) std::cout << "BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0" << std::endl;''')
++start=driver.index('    if (!workers.rank) {\n      std::ofstream out("front.csv");')
++end=driver.index('    auto& protection=ms.stitch.protection;',start)
++audit=driver[start:end]
++receipt='    receipt(workers,"growth",start);\n'
++audit=change(audit,receipt,'')
++driver=driver[:start]+receipt+driver[end:]
++for field in ('coords','vertex_ids'):
++    key='ms.extrusion.outer_skin.'+field+'.at('
++    audit=change(audit,key+'i)',key+'ms.extrusion.Primary(i))')
++driver=before(driver,"    // Use H8's final identifier ranges. Recombination changes neither the skin nor the outer mesh.",
++              '''    receipt(workers,"H8_pass",start);
++    const auto fused = bl::MergeBLEnds(workers, wall, frame, specs, extrusion, min_tet_ratio,
++                                       working, outer_cells, protection);
++    ms.generated_tets -= fused.layer;
++    if (!workers.rank)
++      std::cout << "BL_MERGE points=" << fused.points << " layer=" << fused.layer
++                << " outer=" << fused.outer << " skin=" << extrusion.outer_skin.coords.size()
++                << " facets=" << extrusion.outer_skin.triangles.size() << std::endl;
++    receipt(workers,"ends",start);
++'''+audit)
++driver=before(driver,'    active_marker_tolerance=nullptr;', """    bl::BLFreeBase snapshot;
++    snapshot.working.swap(outer_cells);
++    std::string message;
++    if (!bl::WriteBLFreeBase(workers, "after.bin", snapshot, message)) throw std::runtime_error(message);
++    snapshot.working.swap(outer_cells);
++    receipt(workers,"exterior_checkpoint",start);""")
+ Path('grow.cpp').write_text(driver)
+--- prepare.py
++++ prepare.py
+@@ -127,7 +127,27 @@
+         const auto source = v < wall.coords.size() ? v : ms.extrusion.source.at(v);
+         const auto& a = wall.coords[source];''')
+ engine=change(engine,'        exact_bl_pts += 1u + nlay;', '        if (v < wall.coords.size()) exact_bl_pts += 1u + nlay;')
+-for name in ('Front','Sections','Stars'):
++hdr=after(hdr,'struct BLExtrusionResult {',"""  std::vector<uint32_t> primary;  ///< Skin site reached by each parent after contractions.
++  uint32_t Primary(uint32_t column) const { return primary.empty() ? column : primary.at(column); }""")
++hdr=before(hdr,'class IdSequence;',"""struct BLMergers {
++  uint64_t points = 0, layer = 0, outer = 0;
++};
++
++// Collective contraction on the final skin, preserving both normal projections.
++BLMergers MergeBLEnds(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
++                      const std::vector<BLWallSpec>& specs, BLExtrusionResult& extrusion, double clearance,
++                      Owned& layers, Owned& outer, BLProtectionState& protection);
++""")
++bl=after(bl,'#include "Eigen/SparseCholesky"',"""#include "Eigen/Eigenvalues"
++#include <type_traits>
++#include <iterator>""")
++bl=after(bl,'#include "CNativeLocalBLRows.inc"','#include "CNativeLocalBLMerge.inc"')
++engine=before(engine,"    // Use H8's final identifier ranges. Recombination changes neither the skin nor the outer mesh.",
++              """    const auto fused = bl::MergeBLEnds(workers, wall, frame, specs, extrusion, min_tet_ratio,
++                                       working, outer_cells, protection);
++    exact_bl_pts -= fused.points;
++    bl_tets_built -= fused.layer;""")
++for name in ('Front','Sections','Stars','Merge'):
+     name='CNativeLocalBL'+name+'.inc'
+     save(local/name,Path(name).read_text())
+ for file,text in [(h,hdr),(b,bl),(r,rows),(e,engine)]:save(file,text)
+--- sections.sge
++++ sections.sge
+@@ -57,15 +57,15 @@
+         cd ..
+         break
+       }
+-    grep -E '^BL_FANS|^BL_JOIN|^LAYER_ERROR|_H9 |BL_FINAL|^LAYER_WALL|NATIVE3D_BL_COLUMN_DIST' run.log
++    grep -E '^BL_MERGE|^BL_FACE_EXCHANGE|^BL_FANS|^BL_JOIN|^LAYER_ERROR|_H9 |BL_FINAL|^LAYER_WALL|NATIVE3D_BL_COLUMN_DIST' run.log
+     awk '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<6*24*1024*1024)}' peak-*.kib
+     matched=0
+     nice -n19 python3 -Bu ../replay.py "$origin" "$event" verify >join.log 2>&1 || matched=$?
+     cat join.log
+     if ((matched==2)); then if ((rc==0));then rc=2;fi; elif ((matched)); then exit 1; fi
+     shopt -s nullglob
+-    raw=(failed-*.bin ends-*.bin stars*.bin)
+-    test "${#raw[@]}" -ge 6
++    raw=(failed-*.bin ends-*.bin fringe-*.bin after.bin stars*.bin)
++    test "${#raw[@]}" -ge 19 && test -s after.bin || exit 1
+     nice -n19 sha256sum "${raw[@]}" >raw.sha256
+     nice -n19 /usr/bin/time -v python3 -Bu ../regions.py >report.log 2>cost.log || { tail -40 cost.log;exit 1; }
+     cat report.log

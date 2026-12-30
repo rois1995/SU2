@@ -60,4 +60,13 @@ La qualità BL passa da 346.413 rifiuti su 27.026.846 a 346.371 su 27.026.770. I
 | Chiusa tra processi | 2.953 | 23 | 11.536 | 35 | 11,574 |
 | Chiusa locale | 15.767 | 1.520 | 32.508 | 1.968 | 42,252 |
 
-Delle 2.818 celle esterne con i difetti di forma più gravi solo 81 rispettano L. Lo spigolo 1792–8223307 di lunghezza 42,252 ha una corona chiusa di sei celle già sullo stesso processo. Lo scambio di proprietà da solo non raggiunge la maggioranza delle celle gravi. Questo conferma il limite osservato nella [prova 690084](../outer/README.md). La prova locale sulle prime tre basi è ancora in attesa di uno slot condiviso.
+Delle 2.818 celle esterne con i difetti di forma più gravi solo 81 rispettano L. Lo spigolo 1792–8223307 di lunghezza 42,252 ha una corona chiusa di sei celle già sullo stesso processo. Lo scambio di proprietà da solo non raggiunge la maggioranza delle celle gravi. Questo conferma il limite osservato nella [prova 690084](../outer/README.md). La prova locale sulle prime tre basi si è conclusa in 1,34 s, con picco 205.472 KiB.
+
+| Base | Spigoli esterni lunghi | Sul fronte | Aperti fuori fronte | Chiusi fra processi | Chiusi locali | Fra i locali oltre 4 |
+|---|---:|---:|---:|---:|---:|---:|
+| [M6 E1](../goal_sections1/goal_iges2-1/rings.csv) | 3.121 | 1.290 | 190 | 744 | 897 | 9 |
+| [M6 E2](../goal_sections1/goal_iges2-2/rings.csv) | 4.670 | 1.678 | 268 | 1.918 | 806 | 6 |
+| [CRM-HL E1](../goal_sections1/goal_crm2-1/rings.csv) | 62.801 | 22.779 | 722 | 2.450 | 36.850 | 7.740 |
+| [CRM-HL E2](../goal_sections1/goal_crm2-2/rings.csv) | 35.614 | 15.933 | 961 | 2.953 | 15.767 | 1.520 |
+
+Sul primo evento CRM-HL, fra le 11.179 celle esterne con q o J inferiore a un quarto del minimo, 270 rispettano L. Per le altre, il lato più lungo appartiene a una corona chiusa locale in 7.681 casi e alla sezione finale in 3.112. Il lato 731447–3119880 lungo 122,137 ha cinque celle incidenti, tutte sullo stesso processo. Nel secondo evento M6 ci sono 1.918 lati lunghi distribuiti fra i processi, ma solo due superano 4. Trattare la severità e la distribuzione separatamente. La [prova locale](../goal_sections1/contraction/rings.log) conta spigoli distinti, inclusi quelli condivisi fra più processi.
