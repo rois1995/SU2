@@ -1,0 +1,48 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_integral
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=01:55:00
+#$ -l h_vmem=24G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test "$NSLOTS" -eq 6 && test ! -e build.log || exit 3
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+export STUDY="$(realpath ../goal_build3)"
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH" LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt OMPI_MCA_btl=self,vader,tcp
+export TMPDIR="$PWD/compile-tmp"
+mkdir compile-tmp
+date; hostname; uptime; free -h
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+(cd "$STUDY";nice -n19 sha256sum --quiet -c runtime.sha256 -c checks.sha256;cd src;sha256sum --quiet -c ../candidate.sha256)
+base=../goal_traceends2
+cad="$root/hlpw5_tc1/CRMHL_ReferenceSolid_WingBody_09222022.stp"
+old=../goal_qualified1
+unit=IN
+ln -s ../goal_integral1/grow .
+sha256sum grow >program.sha256
+test -z "${SU2_NATIVE_BL_SURFACE_AR:-}" && test -z "${LAYER_EXPANDED:-}" && test ! -e run.log || exit 3
+export SU2_NATIVE_BL_LAYER_DIAG=1
+date; uptime; free -h
+rc=0
+nice -n19 timeout -k 15 5400 mpirun -np "$NSLOTS" --bind-to none --mca btl self,vader,tcp -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS -x SU2_NATIVE_BL_LAYER_DIAG   bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" ./grow "$@"' run "$cad" "$base" "$unit" >run.log 2>&1 || rc=$?
+echo "Growth RC=$rc"
+nice -n19 sha256sum --quiet -c pin.sha256 -c program.sha256 -c bases.sha256
+shopt -s nullglob
+nice -n19 sha256sum program.sha256 bases.sha256 pin.sha256 run.log *.bin *.csv peak-*.kib *.txt >results.sha256
+grep -E '^(WALL_PROOF|PREBL_HAUSDORFF_CERT|LAYER_|NATIVE3D_BL_COLUMN_DIST)' run.log|tail -17 || true
+test "$rc" = 0 || exit "$rc"
+cmp "$old/triangles.csv" triangles.csv
+cmp "$old/source.csv" source.csv
+awk '{p+=$1}END{print p;exit !(NR==6 && p>0 && p<=6*24*1024*1024)}' peak-*.kib
+date; uptime; free -h
+nice -n19 /usr/bin/time -v timeout -k 15 1260 python3 -Bu verify.py "$base" "$unit" >verify.log 2>&1 || { tail -32 verify.log; exit 3; }
+sha256sum verify.log results.sha256 quality-step.csv layers-step.csv wall-step.csv >checks.sha256
+grep -E 'row agreement|^step after|^cells' verify.log|tail -7
+date
