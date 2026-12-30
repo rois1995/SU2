@@ -74,6 +74,20 @@ def combine(folder,job=None):
             assert set(k for k,j in rows)==set(range(1,int(l['layers'])+1))
             totals=[sum(n for (k,t),n in rows.items() if t==j) for j in range(6)]
             assert (totals[0],totals[5])==(result['bl'],result['bl_bad'])
+            if 'final_cells' in l:
+                # The row ledger describes the mesh before parameter binding and joint motion.
+                result['unbound_bl_bad']=totals[5]
+                final=Counter()
+                for rank in range(6):
+                    for record in csv.reader(content(f'census-{i}-{rank}.csv')):
+                        k=int(record[0])
+                        if k>255:continue
+                        for j,n in enumerate(record[1:7]):final[k,j]+=int(n)
+                for k in range(1,256):assert rows[k,0]==final[k,0]
+                rows=final
+                totals=[sum(n for (k,t),n in rows.items() if t==j) for j in range(6)]
+                result['bl_bad']=int(l['final_layer_rejected'])
+                assert totals[0]==int(l['final_layers'])==result['bl'] and totals[5]==result['bl_bad']
             outer=[content(f'outer-after-{i}-{r}.csv')[-1].split(',') for r in range(6)]
             assert all(v[0]=='total' for v in outer)
             side=[sum(int(r[j]) for r in outer) for j in range(1,7)]
@@ -82,6 +96,10 @@ def combine(folder,job=None):
                           first_shape=rows[1,4],first_L=rows[1,3],outer=side[0],outer_q=side[1],outer_J=side[2],
                           outer_L=side[3],outer_shape=side[4],outer_bad=side[5],outer_worst_L=max(float(r[9]) for r in outer),
                           tets=totals[0]+side[0],rejected=totals[5]+side[5])
+            if 'final_cells' in l:
+                assert [totals[j]+side[j] for j in (0,3,4,5)]==[int(l[key]) for key in
+                    ('final_cells','strict_large','strict_shape','strict_rejected')]
+                result['strict']='fail' if result['rejected'] else 'pass'
             assert max(totals[4],totals[3])<=totals[5]<=totals[4]+totals[3]
         if i<=len(transfer):
             t=transfer[i-1]

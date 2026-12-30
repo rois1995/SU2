@@ -27,7 +27,9 @@ def load(d):
 def compare(old,new):
     first,a=load(old)
     last,b=load(new)
-    assert first==last
+    if first!=last:
+        assert last==first+b'\nWRT_ADAP_TARGET= YES\n'
+        print('Only extra option is donor target output.',file=sys.stderr)
     yield ['cycle','quantity','steps','window','reference_last','current_last','delta_last','max_abs_delta',
            'reference_mean','current_mean','reference_span','current_span']
     for k in (0,1,2):

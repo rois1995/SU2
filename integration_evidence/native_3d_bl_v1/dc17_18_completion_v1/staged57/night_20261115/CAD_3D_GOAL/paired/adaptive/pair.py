@@ -27,9 +27,15 @@ for suffix in ('.su2','.su2.native_ref','.su2.native_bl_base','.dat'):
     compare('output',old,new,stem+'2'+suffix,stem+'1'+suffix)
 for name in 'input.bin prebl.bin columns.csv triangles.csv front.csv stopping.csv panels.csv markers.csv'.split():
     compare('section',old,new,name.replace('.','-2.'),name.replace('.','-1.'))
-for category in 'height growth stops layers outer-before outer-pass outer-after census failed'.split():
+categories='height growth stops layers outer-before outer-pass outer-after census failed'.split()
+targets=[p for p in old if p.endswith('.native_target')]
+if targets:
+    donor,=targets
+    compare('target',old,hashes(disk,'start.sha256'),donor,'donor.native_target')
+    categories+=['unbound','neighbours']
+for category in categories:
     for k in range(6):
-        suffix='-%d.'%k+('bin' if category in ['height','failed'] else 'csv')
+        suffix='-%d.'%k+('bin' if category in ['height','failed','neighbours'] else 'csv')
         compare('rank',old,new,category+'-2'+suffix,category+'-1'+suffix)
 a=hashes(root,'quality-2/analysis.sha256')
 b=hashes(disk,'quality-1/analysis.sha256')

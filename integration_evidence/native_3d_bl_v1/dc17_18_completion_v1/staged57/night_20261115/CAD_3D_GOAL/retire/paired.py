@@ -7,7 +7,7 @@ import sys
 
 root=Path('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9')
 assert __debug__ and Path.cwd()==root
-assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3') and sys.argv[2:] in ([],['deduplicate'])
+assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3','goal_iges4','goal_crm4') and sys.argv[2:] in ([],['deduplicate'])
 folder=root/sys.argv[1]
 disk=folder/'replay'
 m6=folder.name.startswith('goal_iges')
@@ -51,9 +51,16 @@ for suffix in ('','.native_ref','.native_bl_base'):
     consider(disk,first+suffix,second+suffix,end)
 consider(disk,restart,'restart_flow_adap_00001.dat',start)
 consider(disk,'restart_flow_adap_00001.dat','restart_flow_adap_00002.dat',end)
-for i in range(6):
-    name='height-2-%d.bin'%i
-    consider(disk,name,name,start)
+if folder.name.endswith('4'):
+    target,=(p for p in expected if p.endswith('.native_target'))
+    consider(disk,'donor.native_target',target,start)
+    for i in range(6):
+        consider(disk,'neighbours-1-%d.bin'%i,'neighbours-2-%d.bin'%i,end)
+        consider(disk,'height-1-%d.bin'%i,'height-2-%d.bin'%i,end)
+else:
+    for i in range(6):
+        name='height-2-%d.bin'%i
+        consider(disk,name,name,start)
 for i,path in enumerate((first,second),1):
     consider(folder,'prebl-%d.bin'%i,path+'.native_bl_base',expected)
 consider(disk,'prebl-1.bin',second+'.native_bl_base',end)
@@ -64,7 +71,7 @@ for stem in ('flow','surface_flow'):
     if name in end and stem+'_adap_00002.vtu' in expected:
         consider(disk,name,stem+'_adap_00002.vtu',end)
 
-if folder.name.endswith('3'):
+if folder.name.endswith(('3','4')):
     ledger=(disk/'ledger.log').read_text().splitlines()
     assert "growth divergence None" in ledger
     assert "unmet checks ['q/J/L event 1']" in ledger or "unmet checks []" in ledger
@@ -109,7 +116,7 @@ if sys.argv[2:]:
         args=['sha256sum','--quiet','-c','inputs.sha256','-c','results.sha256','-c','checks.sha256']
         if d==disk:
             args.extend(['-c','start.sha256'])
-        if folder.name.endswith('3'):
+        if folder.name.endswith(('3','4')):
             args.extend(['-c','receipt.list'])
             for history in sorted(d.glob('quality-?/analysis.sha256')):
                 subprocess.run(['sha256sum','--quiet','-c',history.name],cwd=str(history.parent),check=True)

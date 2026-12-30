@@ -50,12 +50,19 @@ for i,r in enumerate(totals,1):
         if 1 in changes:first+=changes[1][0]
         expected={k:[a[j]-a[6+j]+a[12+j] for j in range(6)] for k,a in changes.items()}
         measured={k:v for k,v in counts.items() if k<256}
+        if 'final_cells' in layer[i-1]:
+            # Match prebinding ledgers exactly and verify the row population again after motion.
+            unbound=f'unbound-{i}-{rank}.csv'
+            pre={int(k):list(map(int,row)) for k,*row in lines(unbound)}
+            assert pre==expected and {k:v[0] for k,v in pre.items()}=={k:v[0] for k,v in measured.items()}
+            census=unbound
+            measured=pre
         exterior=lines(outer)[-1]
         assert exterior[0]=='total'
         for name,x,y in [(layers,sorted(expected.items()),sorted(measured.items())),
                           (outer,list(map(int,exterior[1:7])),[sum(v[j] for k,v in counts.items() if k>=256) for j in range(6)])]:
             a,b=(sha256(str(v).encode('ascii')).hexdigest() for v in (x,y))
-            compared.append([name,census,int(a==b),a,b])
+            compared.append([name,census if name==layers else f'census-{i}-{rank}.csv',int(a==b),a,b])
     table(d.name+'/comparison.csv',compared)
     audit=verify(root,items,d.name+'/analysis.sha256').read_text().splitlines()
     audit.append(sha256((d/'comparison.csv').read_bytes()).hexdigest()+'  comparison.csv')
@@ -82,11 +89,24 @@ for i,r in enumerate(totals,1):
     actual=int(points[i-1]['glob_bl'])
     estimate=int(layer[i-1]['exact_bl_pts'])
     # Each first-row interior apex replaces one tetrahedron by four.
-    assert first==3*(r['wall']+actual-estimate) and actual>=estimate, (first,r['wall'],actual,estimate)
+    stellar=int(result['stars']) if 'stars' in result else actual-estimate
+    assert first==3*(r['wall']+stellar) and stellar>=0, (first,r['wall'],stellar)
+    if 'stars' in result:
+        assert actual==estimate, (actual,estimate)
+        start=tagged('NATIVE3D_BL_BOUND')[i-1]
+        motion=tagged('NATIVE3D_BL_QUALITY')[i-1]
+        assert int(start['cells'])==r['tets'] and int(start['layers'])==r['bl']
+        for before,after in [('rejected','strict_rejected'),('shape','strict_shape'),('large','strict_large'),
+                             ('severe','severe_shape'),('over4','over4'),('layer_rejected','final_layer_rejected')]:
+            r['bound_'+before]=int(start[before])
+            r['final_'+before]=int(layer[i-1][after])
+            assert r['bound_'+before]>=r['final_'+before]
+        assert int(event[0][measurements[0].index('L_40_inf')])==r['final_over4']
+        r.update(moved=int(motion['moved']),quality_s=motion['seconds'])
     fronts.append([i,r['columns'],result['points'],result['skin'],result['facets'],result['merged'],
                    n,removed,inserted,sum(int(c[6]) for c in cells),r['outer_bad'],
                    max(float(m['seconds']) for m in current),result['seconds'],int(result['peak'])/2**20,
-                   actual,points[i-1]['glob_outer'],estimate,actual-estimate])
+                   actual,points[i-1]['glob_outer'],estimate,stellar])
     print(i,r['case'],r['rejected'],'of',r['tets'],'H9',r['H9'],'CFD',r['steps'],'strict',r['strict'])
 table('fronts.csv',fronts)
 table('severity.csv',measurements)
