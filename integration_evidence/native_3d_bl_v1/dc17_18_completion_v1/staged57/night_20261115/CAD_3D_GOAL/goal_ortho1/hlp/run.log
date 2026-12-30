@@ -1,0 +1,88 @@
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+LAYER_COST stage=base rank=0 peak_kib=1626380 sum_kib=9793228 elapsed=454.893
+LAYER_COST stage=base rank=1 peak_kib=1640156 sum_kib=9793228 elapsed=454.893
+LAYER_COST stage=base rank=2 peak_kib=1645012 sum_kib=9793228 elapsed=454.893
+LAYER_COST stage=base rank=3 peak_kib=1642508 sum_kib=9793228 elapsed=454.893
+LAYER_COST stage=base rank=4 peak_kib=1630588 sum_kib=9793228 elapsed=454.893
+LAYER_COST stage=base rank=5 peak_kib=1608584 sum_kib=9793228 elapsed=454.893
+WALL_NEARLY_FLAT cost=1.35987e+07
+BASE phase=0 n=168649 poor=3210 locked=23 max=201.61450340224215
+NATIVE3D_BL_WALL panels=1 candidates=3 removed=0 seconds=0.8384
+NATIVE3D_BL_WALL panels=120 candidates=152 removed=35 seconds=1.01108
+NATIVE3D_BL_WALL panels=35 candidates=71 removed=2 seconds=1.02906
+NATIVE3D_BL_WALL panels=86 candidates=134 removed=17 seconds=1.06193
+NATIVE3D_CAD_DISK cells=47 refusal=9
+NATIVE3D_CAD_DISK cells=45 refusal=9
+NATIVE3D_BL_WALL panels=2006 candidates=1799 removed=571 seconds=8.1316840769999885
+NATIVE3D_BL_WALL panels=962 candidates=671 removed=61 seconds=30.4621
+BASE phase=1 n=167277 poor=1862 locked=23 max=201.61450340224215
+LAYER_COST stage=new_wall rank=4 peak_kib=1630588 sum_kib=9793228 elapsed=487.752
+LAYER_COST stage=new_wall rank=3 peak_kib=1642508 sum_kib=9793228 elapsed=487.752
+LAYER_COST stage=new_wall rank=2 peak_kib=1645012 sum_kib=9793228 elapsed=487.752
+LAYER_COST stage=new_wall rank=5 peak_kib=1608584 sum_kib=9793228 elapsed=487.752
+LAYER_COST stage=new_wall rank=1 peak_kib=1640156 sum_kib=9793228 elapsed=487.752
+LAYER_COST stage=new_wall rank=0 peak_kib=1626380 sum_kib=9793228 elapsed=487.75173720599997
+CONTACT traces=4386 checked=2450548 modeled=25769803456
+LAYER_COST stage=joined rank=1 peak_kib=1640156 sum_kib=9838704 elapsed=535.238
+LAYER_COST stage=joined rank=4 peak_kib=1630588 sum_kib=9838704 elapsed=535.238
+LAYER_COST stage=joined rank=3 peak_kib=1642508 sum_kib=9838704 elapsed=535.238
+LAYER_COST stage=joined rank=2 peak_kib=1645012 sum_kib=9838704 elapsed=535.238
+LAYER_COST stage=joined rank=5 peak_kib=1608584 sum_kib=9838704 elapsed=535.238
+LAYER_COST stage=joined rank=0 peak_kib=1671856 sum_kib=9838704 elapsed=535.23760154599995
+PREBL_SURFACE_SAVED path=reopened.csv tris=167277 pts=83859
+PREBL_HAUSDORFF_CERT verdict=PASSED m2s_max=0.048727655411807895 m2s_p99=0.033573851357351775 s2m_max=0.098189470320916045 s2m_p99=0.027663013117416559 m2s_fail=0 s2m_fail=0 m2s_unproven=0 s2m_unproven=0 faces_cov=27/27 depth_exh=0 seconds=962.8389797750001
+WALL_PROOF tiles=865253 initial=166762/5550538 exhausted=6690984 exceptions=0 unresolved=0 sample_max=0.048276721380242117 deflection=0.049912748940673921
+LAYER_COST stage=certified rank=0 peak_kib=1771688 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=certified rank=2 peak_kib=1645012 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=certified rank=5 peak_kib=1608584 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=certified rank=1 peak_kib=1678176 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=certified rank=4 peak_kib=1651876 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=certified rank=3 peak_kib=1699104 sum_kib=10054440 elapsed=1498.888020052
+LAYER_COST stage=frame rank=2 peak_kib=1645012 sum_kib=10054440 elapsed=1505.4202281620001
+LAYER_COST stage=frame rank=5 peak_kib=1608584 sum_kib=10054440 elapsed=1505.4202281620001
+LAYER_COST stage=frame rank=1 peak_kib=1678176 sum_kib=10054440 elapsed=1505.4202281620001
+LAYER_COST stage=frame rank=4 peak_kib=1651876 sum_kib=10054440 elapsed=1505.4202281620001
+LAYER_COST stage=frame rank=0 peak_kib=1771688 sum_kib=10054440 elapsed=1505.4202281620001
+LAYER_WALL fixed_equal=1 count=167277 columns=83859 samples=41594
+LAYER_COST stage=frame rank=3 peak_kib=1699104 sum_kib=10054440 elapsed=1505.4202281620001
+NATIVE3D_BL_COLUMN_DIST nv=83859 layers_min/p10/p50/p90/max=1/31/35/36/37 T_ratio_min/p10/p50/p90/max=0.034331880130405563/0.96675225327361103/1/1/1 stop_valid=999 stop_collision=57 stop_thickness=82803
+LAYER_COST stage=growth rank=3 peak_kib=2952756 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=growth rank=2 peak_kib=3222172 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=growth rank=5 peak_kib=2651664 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=growth rank=1 peak_kib=2920388 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=growth rank=4 peak_kib=3004204 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=growth rank=0 peak_kib=3260152 sum_kib=18011336 elapsed=1655.967859959
+LAYER_COST stage=transition rank=4 peak_kib=3004468 sum_kib=18011600 elapsed=1661.7161661299999
+LAYER_COST stage=transition rank=3 peak_kib=2952756 sum_kib=18011600 elapsed=1661.7161661299999
+LAYER_COST stage=transition rank=2 peak_kib=3222172 sum_kib=18011600 elapsed=1661.7161661299999
+LAYER_COST stage=transition rank=5 peak_kib=2651664 sum_kib=18011600 elapsed=1661.7161661299999
+LAYER_COST stage=transition rank=1 peak_kib=2920388 sum_kib=18011600 elapsed=1661.7161661299999
+LAYER_COST stage=transition rank=0 peak_kib=3260152 sum_kib=18011600 elapsed=1661.7161661299999
+before cells=2650538 shape=79746 long=660477 any=666437
+H8 rank=4 cells=438375 limit=1751164 splits=25721 collapses=25621 swaps=18 moves=209 time=47.500954889000013
+H8 rank=5 cells=412330 limit=1564944 splits=46808 collapses=43052 swaps=75 moves=812 time=53.996421047000013
+H8 rank=1 cells=486986 limit=1840876 splits=57695 collapses=53074 swaps=113 moves=1465 time=81.730487249000134
+H8 rank=3 cells=505305 limit=1871288 splits=70212 collapses=63663 swaps=200 moves=1996 time=85.641203790999953
+H8 rank=0 cells=480059 limit=1708308 splits=65030 collapses=55844 swaps=667 moves=6408 time=97.348045483000078
+H8 rank=2 cells=543993 limit=1871572 splits=88385 collapses=74891 swaps=548 moves=4775 time=138.14963822999994
+after cells=2867048 shape=35284 long=116308 any=120060
+LAYER_COST stage=H8 rank=5 peak_kib=2695892 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=H8 rank=3 peak_kib=3008808 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=H8 rank=1 peak_kib=2972968 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=H8 rank=2 peak_kib=3222172 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=H8 rank=4 peak_kib=3004732 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=H8 rank=0 peak_kib=3323376 sum_kib=18227948 elapsed=1800.4501548870001
+LAYER_COST stage=rows rank=5 peak_kib=2706052 sum_kib=18458164 elapsed=1806.117641409
+LAYER_COST stage=rows rank=3 peak_kib=3063304 sum_kib=18458164 elapsed=1806.117641409
+LAYER_COST stage=rows rank=1 peak_kib=3029432 sum_kib=18458164 elapsed=1806.117641409
+LAYER_COST stage=rows rank=2 peak_kib=3302540 sum_kib=18458164 elapsed=1806.117641409
+BL_FINAL cells=19408219 points=335262 before=3013394 after=440512 removed=3199722 inserted=5607344 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=3351788 sum_kib=18458164 elapsed=1806.117641409
+LAYER_COST stage=rows rank=4 peak_kib=3005048 sum_kib=18458164 elapsed=1806.117641409
+LAYER_H9 pass=1 n=167277 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17000597
+LAYER_COST stage=heights rank=0 peak_kib=3351788 sum_kib=18458164 elapsed=1811.236631601
+LAYER_COST stage=heights rank=4 peak_kib=3005048 sum_kib=18458164 elapsed=1811.236631601
+LAYER_COST stage=heights rank=2 peak_kib=3302540 sum_kib=18458164 elapsed=1811.236631601
+LAYER_COST stage=heights rank=5 peak_kib=2706052 sum_kib=18458164 elapsed=1811.236631601
+LAYER_COST stage=heights rank=3 peak_kib=3063304 sum_kib=18458164 elapsed=1811.236631601
+LAYER_COST stage=heights rank=1 peak_kib=3029432 sum_kib=18458164 elapsed=1811.236631601

@@ -9,3 +9,11 @@ Altri dieci intermedi M6, 1.922.271.752 byte. Per ciascuno dei job 689564, 68958
 ## 30 dicembre, 07:54 CET
 
 I [dati di partenza](parents.sha256) del riavvio 690085 erano stati copiati in una cartella indipendente prima del lancio. Dopo l'uscita dallo scheduler e la verifica dei risultati, sono stati controllati i nomi, i due job, la proprietà e le firme dei due esemplari di ciascun ingresso di grandi dimensioni e dei sei campioni di parete. [Inventario](donor-verified.log) e [condivisione](donor-shared.log) di 2.452.544.701 byte con i file di origine. Il [programma](donor.py) ha sostituito ogni duplicato con un collegamento relativo e verificato le firme anche nella nuova disposizione. Quota rilevata 277,47 GiB su 300 GiB. La mesh prodotta dal secondo evento, il suo restart, la nuova base, le misure e i file di ricostruzione rimangono in sede. Conservare la mesh di uscita del primo evento di goal_crm1, i relativi file .native_ref e .native_bl_base, il restart e le sei sequenze height-2-*.bin. Per nuove ripartenze creare una cartella nuova e copiare i file materialmente come in isolate.sh.
+
+## 30 dicembre, 08:40 CET
+
+[Verifica](overlaid-check.log) e [consolidamento](overlaid-shared.log) di quattro copie identiche. Le basi osservate del primo evento di 690043 e 690061 sono ora collegamenti relativi ai rispettivi file consegnati dal solver. I due piani da disco di 690092 puntano alla copia memory.bin. [Controllo](overlaid.py) su coda, identità dell'utente, firme iniziali e finali. Risparmiati 350.988.888 byte. Restano disponibili tutti i percorsi di lettura. Non riutilizzare queste directory per scrivere nuovi risultati.
+
+## 30 dicembre, 08:50 CET
+
+I [due pre-BL superati](overlaid.sha256) di 689657 e 689810 restano sul disco locale da 4 TB in checkpoints/. [Firme locali](base-local.log) e [controllo](base-check.py) delle firme remote, del proprietario, di qstat e delle dipendenze su tutti i collegamenti in 153 directory dello studio. [Liberati 531.835.416 byte](base-retired.log). Il checkpoint 689651 è rimasto al suo posto.
