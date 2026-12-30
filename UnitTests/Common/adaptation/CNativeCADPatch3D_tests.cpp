@@ -929,6 +929,55 @@ TEST_CASE("CAD-7D.2: B4.1 respects MPI border, existing diagonal, conforming reg
   }
 }
 
+TEST_CASE("A CAD wall can remove a free center that prevents a unit normal layer", "[CAD-9][BLFootprint]") {
+  AnalyticalCylinderCADGeometry geom;
+  geom.normal_sign = -1.;
+  auto cells = BuildCylinderSingleApexMesh(2, 2, -.05, .05, -.5, .5, geom.radius, true, geom);
+  CoreOptions opts;
+  opts.patch_only = true;
+  opts.cad_wall = CADWallStage::Close;
+  opts.min_euclidean_tet_ratio = .004;
+  opts.outward_collapses = opts.surface_collapses = true;
+  opts.surface_collapse_min_cos = -0.70710678;
+  double angle = .0485;
+  bool remove = true;
+  SECTION("a near-collinear panel with an immutable spoke") {
+    // At vertex 3 the two squared lengths round to 0.25, yet the panel has positive area.
+    angle = .05 - 1.e-10;
+    geom.feature_edges.insert({6, 7});
+    remove = false;
+  }
+  SECTION("a regular single-chart fan") {}
+  SECTION("a protected spoke") {
+    geom.feature_edges.insert({6, 7});
+    remove = false;
+  }
+  SECTION("a rejected geometry trial") {
+    geom.force_reject_entity = true;
+    remove = false;
+  }
+  SECTION("no final pre-BL check") {
+    opts.cad_wall = CADWallStage::Adapt;
+    remove = false;
+  }
+  auto& center = geom.points.at(7);
+  center.node.p = {geom.radius * std::cos(angle), -geom.radius * std::sin(angle), 0.};
+  center.binding.u = 2 * kPi - angle;
+  for (auto& [id, row] : cells)
+    for (auto& node : row.cell.v)
+      if (node.id == 7) node = center.node;
+  Mesh mesh(cells, false, opts);
+  mesh.Check();
+  IdSequence ids(0, 1, 10000);
+  PassStats stats;
+  mesh.ImproveBLWall(geom, ids, 128, stats, nullptr, [](Id f) { return f == 100; });
+  mesh.Check();
+  CHECK((geom.Find(7) == nullptr) == remove);
+  CHECK(HasEdge(mesh, 6, 7) != remove);
+  CHECK_FALSE(geom.in_trial);
+  CHECK(geom.Find(6) != nullptr);
+}
+
 TEST_CASE("Final CAD wall check can expose an interior diagonal without a split request", "[CAD-9]") {
   AnalyticalCylinderCADGeometry geom;
   geom.tol = 0.4;

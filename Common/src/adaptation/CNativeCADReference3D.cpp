@@ -421,6 +421,82 @@ struct AABB {
   }
 };
 
+// Keep the coarse grid's visitation order. Inside a bucket equal minima belong
+// to the first input triangle, even when the nearer child is visited second.
+struct WallBucket {
+  using Triangles = std::vector<std::array<Point, 3>>;
+  struct Node {
+    AABB box;
+    size_t begin = 0, end = 0, left = 0, right = 0;
+  };
+  std::vector<uint32_t> ids;
+  std::vector<Node> tree;
+
+  size_t Build(const std::vector<AABB>& boxes, size_t first, size_t last) {
+    Node node;
+    auto& box = node.box;
+    box = boxes[ids[first]];
+    for (size_t i = first + 1; i < last; ++i) {
+      const auto& b = boxes[ids[i]];
+      box.xmin = std::min(box.xmin, b.xmin);
+      box.ymin = std::min(box.ymin, b.ymin);
+      box.zmin = std::min(box.zmin, b.zmin);
+      box.xmax = std::max(box.xmax, b.xmax);
+      box.ymax = std::max(box.ymax, b.ymax);
+      box.zmax = std::max(box.zmax, b.zmax);
+    }
+    if (last - first <= 8) {
+      node.begin = first;
+      node.end = last;
+    } else {
+      const double dx = box.xmax - box.xmin, dy = box.ymax - box.ymin, dz = box.zmax - box.zmin;
+      const int axis = dx >= dy && dx >= dz ? 0 : (dy >= dz ? 1 : 2);
+      const auto center = [&](uint32_t i) {
+        const auto& b = boxes[i];
+        return axis == 0 ? b.xmin + b.xmax : (axis == 1 ? b.ymin + b.ymax : b.zmin + b.zmax);
+      };
+      const size_t middle = first + (last - first) / 2;
+      std::nth_element(ids.begin() + first, ids.begin() + middle, ids.begin() + last, [&](uint32_t i, uint32_t j) {
+        return std::make_pair(center(i), i) < std::make_pair(center(j), j);
+      });
+      node.left = Build(boxes, first, middle);
+      node.right = Build(boxes, middle, last);
+    }
+    tree.push_back(node);
+    return tree.size() - 1;
+  }
+
+  void Nearest(Point q, const std::vector<AABB>& boxes, const Triangles& tris, double& best, int& triangle) const {
+    const double incoming = best;
+    const auto visit = [&](auto&& self, size_t index) -> void {
+      const auto& n = tree[index];
+      if (n.end) {
+        for (size_t j = n.begin; j < n.end; ++j) {
+          const auto id = ids[j];
+          const double lower = boxes[id].MinDistSq(q);
+          if (lower > best || lower >= incoming) continue;
+          const auto& t = tris[id];
+          const double d = PointToTriangleDistSq(q, t[0], t[1], t[2]);
+          if (d < best || (d == best && d < incoming && int(id) < triangle)) {
+            best = d;
+            triangle = int(id);
+          }
+        }
+        return;
+      }
+      size_t a = n.left, b = n.right;
+      double da = tree[a].box.MinDistSq(q), db = tree[b].box.MinDistSq(q);
+      if (db < da) {
+        std::swap(a, b);
+        std::swap(da, db);
+      }
+      if (da <= best && da < incoming) self(self, a);
+      if (db <= best && db < incoming) self(self, b);
+    };
+    if (tree.back().box.MinDistSq(q) < incoming) visit(visit, tree.size() - 1);
+  }
+};
+
 struct VertexRecord {
   TopoDS_Vertex vertex;
   Point p{};
@@ -550,6 +626,27 @@ struct CADModel3D::Impl {
   };
   std::vector<std::vector<FaceLink>> face_adj;
   std::vector<std::vector<int>> face_vertex_adj;
+  // Only the seed-independent OCCT fallback is reusable across local and global queries.
+  struct FaceUV {
+    std::array<uint64_t, 3> point{};
+    int face = -1;
+    gp_Pnt2d uv;
+  };
+  mutable std::vector<FaceUV> fallback;
+
+  gp_Pnt2d GlobalUV(int face, Point point) const {
+    if (fallback.empty()) fallback.resize(kProjCacheSize);
+    const auto key = CanonicalPointKey(point);
+    uint64_t hash = uint64_t(face);
+    for (auto v : key) hash = (hash ^ v) * 1099511628211ULL;
+    hash ^= hash >> 32;
+    hash ^= hash >> 16;
+    auto& saved = fallback[hash & (kProjCacheSize - 1)];
+    if (saved.face == face && saved.point == key) return saved.uv;
+    const auto uv = faces[face].analyzer->ValueOfUV(gp_Pnt(point.x, point.y, point.z), 1e-6);
+    if (std::isfinite(uv.X()) && std::isfinite(uv.Y())) saved = {key, face, uv};
+    return uv;
+  }
   mutable std::vector<ProjCacheEntry> proj_cache;
   mutable uint64_t cache_hits = 0;
   mutable uint64_t cache_misses = 0;
@@ -1335,8 +1432,7 @@ CADProjection CADModel3D::ProjectOnSpecificFace(Point query, int face_id, bool w
     // Rare fallback to OCCT ValueOfUV only if Newton genuinely failed to reach a KKT minimum.
     // Note: OCCT ValueOfUV ignores trim wires, so calling it for out-of-trim converged points is wasteful.
     if (!ok || (!conv_int && dist > 1e-4)) {
-      const gp_Pnt qp(query.x, query.y, query.z);
-      const gp_Pnt2d uv = rec.analyzer->ValueOfUV(qp, 1e-6);
+      const gp_Pnt2d uv = impl_->GlobalUV(face_id, query);
       const double u2 = std::clamp(uv.X(), rec.umin, rec.umax);
       const double v2 = std::clamp(uv.Y(), rec.vmin, rec.vmax);
       const gp_Pnt sp2 = rec.surface->Value(u2, v2);
@@ -1502,7 +1598,8 @@ CADProjection CADModel3D::ProjectToSelectedFace(Point query, int hint_face, cons
   };
 
   if (hint_face >= 0 && size_t(hint_face) < impl_->faces.size() &&
-      (selected.empty() || selected[size_t(hint_face)])) {
+      (selected.empty() || selected[size_t(hint_face)]) &&
+      (!require_in_trim || FaceInRange(query, hint_face, max_dist))) {
     // CAD-7E: Use hint_face strictly as an initial upper-bound candidate to tighten AABB branch-and-bound
     // pruning — never early-return before checking other faces whose AABB could be closer.
     const auto cand = ProjectOnSpecificFace(query, hint_face, false, need_n);
@@ -3449,7 +3546,7 @@ CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t 
     return (uint64_t(uint32_t(ix + 1048576)) << 42) | (uint64_t(uint32_t(iy + 1048576)) << 21) |
            uint64_t(uint32_t(iz + 1048576));
   };
-  std::map<uint64_t, std::vector<uint32_t>> grid;
+  std::map<uint64_t, WallBucket> grid;
   for (size_t i = 0; i < nt; ++i) {
     const auto& b = tri_boxes[i];
     const int x0 = int(std::floor((b.xmin - mesh_box.xmin) * inv_h));
@@ -3460,7 +3557,11 @@ CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t 
     const int z1 = int(std::floor((b.zmax - mesh_box.zmin) * inv_h));
     for (int ix = x0; ix <= x1; ++ix)
       for (int iy = y0; iy <= y1; ++iy)
-        for (int iz = z0; iz <= z1; ++iz) grid[cell_key(ix, iy, iz)].push_back(uint32_t(i));
+        for (int iz = z0; iz <= z1; ++iz) grid[cell_key(ix, iy, iz)].ids.push_back(uint32_t(i));
+  }
+  for (auto& entry : grid) {
+    auto& bucket = entry.second;
+    bucket.Build(tri_boxes, 0, bucket.ids.size());
   }
 
   // Exact point-to-mesh distance (and nearest triangle index): ring expansion terminates ONLY when
@@ -3480,14 +3581,7 @@ CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t 
             if (ring > 0 && std::abs(dx) < ring && std::abs(dy) < ring && std::abs(dz) < ring) continue;
             const auto it = grid.find(cell_key(cx + dx, cy + dy, cz + dz));
             if (it == grid.end()) continue;
-            for (uint32_t ti : it->second) {
-              if (tri_boxes[ti].MinDistSq(q) >= best_d2) continue;
-              const double d2 = PointToTriangleDistSq(q, mesh_tris[ti][0], mesh_tris[ti][1], mesh_tris[ti][2]);
-              if (d2 < best_d2) {
-                best_d2 = d2;
-                best_ti = int(ti);
-              }
-            }
+            it->second.Nearest(q, tri_boxes, mesh_tris, best_d2, best_ti);
           }
       const double dx_lo = q.x - (mesh_box.xmin + double(cx - ring) * cell_h);
       const double dx_hi = (mesh_box.xmin + double(cx + ring + 1) * cell_h) - q.x;
@@ -3694,7 +3788,9 @@ CADHausdorffCertificate CADModel3D::MeasureWall(CADWallSamples* samples, size_t 
           ++loc_depth_exh;
         } else if (rec.adaptor->GetType() != GeomAbs_Plane) {
           // A forward violation already rules out a pass. Still collect comparable inverse witnesses.
-          if (cert.mesh_exceeding_tol || !CellInBall(rec, c.u0, c.v0, c.du, c.dv, q, face_tol - d_center))
+          // A ball that cannot contain two opposite corners cannot enclose this parameter cell.
+          const double radius = face_tol - d_center;
+          if (cert.mesh_exceeding_tol || cell_rad > radius || !CellInBall(rec, c.u0, c.v0, c.du, c.dv, q, radius))
             ++loc_unproven_s;
         }
         loc_ref_defl = std::max(loc_ref_defl, defl);

@@ -46,8 +46,8 @@ struct CADWallDisk {
     return true;
   }
 
-  bool Close() {
-    if (old.size() < 2 || rim.size() != old.size() + 2 || rim.size() != slots.size()) return false;
+  bool Close(bool remove_center = false) {
+    if (old.size() < 2 || rim.size() != old.size() + (remove_center ? 0u : 2u) || rim.size() != slots.size()) return false;
     std::map<Id, Id> next;
     for (const auto& [e, a] : rim)
       if (!next.emplace(a, e[0] == a ? e[1] : e[0]).second) return false;
@@ -62,9 +62,10 @@ struct CADWallDisk {
     return current == loop.front();
   }
 
-  // Minimize the largest sampled defect of a triangulation of each oriented subpolygon.
+  // Minimize the worst sampled defect or supplied cost while meeting the CAD tolerance.
   std::vector<SurfaceFace> Triangulate(const SurfaceGeometry& geometry, int fid, double tol,
-                                       const std::map<Id, Point>& points, size_t* projections) const {
+                                       const std::map<Id, Point>& points, size_t* projections,
+                                       const std::function<double(const Ids&)>& score = {}) const {
     const auto sign = geometry.CADFaceNormalSign(fid);
     if (sign == 0) return {};
     struct Interval {
@@ -80,6 +81,8 @@ struct CADWallDisk {
         for (size_t k = i + 1; k < j; ++k) {
           const double lower = std::max(best[i][k].error, best[k][j].error);
           if (lower >= best[i][j].error) continue;
+          const double load = score ? score({loop[i], loop[k], loop[j]}) : 0.;
+          if (load >= best[i][j].error) continue;
           const Point a = points.at(loop[i]), b = points.at(loop[k]), c = points.at(loop[j]);
           bool inside = false;
           Point normal{};
@@ -91,8 +94,8 @@ struct CADWallDisk {
           const Ids panel{loop[i], loop[k], loop[j]};
           const auto error = CADTriDefect(geometry, fid, a, b, c, inside, projections, tol,
                                           supports.empty() ? nullptr : &supports, &normal, &panel);
-          if (inside && error <= tol && std::max(error, lower) < best[i][j].error)
-            best[i][j] = {std::max(error, lower), k};
+          const auto cost = std::max(score ? load : error, lower);
+          if (inside && error <= tol && cost < best[i][j].error) best[i][j] = {cost, k};
         }
       }
     }
@@ -249,7 +252,8 @@ bool PatchRepair::RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<
 template <class Accept>
 bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
                                 const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
-                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept) {
+                                const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept,
+                                Slot drop) {
   const auto& cells = mesh.cells_;
   const auto& points = mesh.points_;
   if (core.empty()) return false;
@@ -297,7 +301,48 @@ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, con
 
     std::vector<Cell> fresh;
     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
-    if (!CADCavityFill().Solve(old, shell, std::max(minimum, minimum_ratio), fresh, remove, inserted)) continue;
+    const double ratio = std::max(minimum, minimum_ratio);
+    if (drop == NoSlot) {
+      if (!CADCavityFill().Solve(old, shell, ratio, fresh, remove, inserted)) continue;
+    } else {
+      std::map<Id, Slot> slots;
+      std::set<Edge> inherited;
+      size_t bad = 0;
+      double floor = BadMargin;
+      for (Slot sc : region) {
+        const auto& v = cells[sc].vertices;
+        const double margin = mesh.Margin(v);
+        floor = std::min(floor, margin);
+        bad += margin < BadMargin;
+        for (size_t i = 0; i < 4; ++i) {
+          slots.emplace(points[v[i]].node.id, v[i]);
+          for (size_t j = 0; j < i; ++j) inherited.insert({std::min(v[i], v[j]), std::max(v[i], v[j])});
+        }
+      }
+      const auto vertices = [&](const std::array<Id, 4>& ids) {
+        return Vertices{slots.at(ids[0]), slots.at(ids[1]), slots.at(ids[2]), slots.at(ids[3])};
+      };
+      const auto allowed = [&](const std::array<Id, 4>& ids) {
+        const auto v = vertices(ids);
+        if (!(mesh.Margin(v) >= floor)) return false;
+        for (size_t i = 1; i < 4; ++i) {
+          for (size_t j = 0; j < i; ++j) {
+            const Edge edge{std::min(v[i], v[j]), std::max(v[i], v[j])};
+            if (inherited.count(edge)) continue;
+            const auto length = mesh.Length(edge);
+            if (!(length >= HandoverMetricEdge && length <= LongEdge)) return false;
+          }
+        }
+        return true;
+      };
+      if (!CADCavityFill().Solve(old, shell, ratio, fresh, remove, inserted, &points[drop].node.id, allowed)) continue;
+      size_t remaining = 0;
+      for (const auto& cell : fresh) {
+        const auto& v = cell.v;
+        remaining += mesh.Margin(vertices({v[0].id, v[1].id, v[2].id, v[3].id})) < BadMargin;
+      }
+      if (remaining > bad) continue;
+    }
 
     // Expansion may swallow an interior chord between boundary vertices unrelated to either diagonal.
     std::set<SurfaceEdge> lost;
@@ -327,10 +372,10 @@ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, con
 
 bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
                               const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
-                              const SurfaceEdge* remove, double minimum_ratio) {
+                              const SurfaceEdge* remove, double minimum_ratio, Slot drop) {
   const auto commit = [&](const std::vector<Slot>& region, std::vector<Cell> fresh, std::vector<SurfaceFace> surface) {
     const size_t nnew = fresh.size();
-    const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface));
+    const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface), drop);
     if (refusal == PatchRefusal::None) {
       max_in = std::max(max_in, region.size());
       max_out = std::max(max_out, nnew);
@@ -339,7 +384,7 @@ bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id
     if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
     return false;
   };
-  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit);
+  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit, drop);
 }
 
 // Keep the four surface children and let the existing disk solver choose their volume apices.

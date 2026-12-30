@@ -70,7 +70,8 @@ class CADCavityFill {
     return false;
   }
 
-  void Candidates(double minimum, const SurfaceEdge* remove) {
+  using Filter = std::function<bool(const std::array<Id, 4>&)>;
+  void Candidates(double minimum, const SurfaceEdge* remove, const Filter& allowed) {
     const unsigned n = vertices_.size();
     std::array<Mask, MaxNodes> edges{};
     for (unsigned a = 0; a < n; ++a)
@@ -96,6 +97,8 @@ class CADCavityFill {
             for (int face : faces) covered |= Outside(face);
             if (covered != Bit(n) - 1) continue;  // A vertex would be buried in this tetrahedron.
             if (CADTetRatio(vertices_[t[0]].p, vertices_[t[1]].p, vertices_[c].p, vertices_[d].p) < minimum) continue;
+            if (allowed && !allowed({vertices_[t[0]].id, vertices_[t[1]].id, vertices_[c].id, vertices_[d].id}))
+              continue;
             for (unsigned i = 0; i < 4; ++i) sides_[std::abs(faces[i])].apex[faces[i] < 0] |= Bit(t[i]);
           }
         }
@@ -207,10 +210,12 @@ class CADCavityFill {
 
  public:
   bool Solve(const std::vector<Cell>& old, const std::vector<Ids>& shell, double minimum, std::vector<Cell>& out,
-             const SurfaceEdge* remove = nullptr, const Node* inserted = nullptr) {
+             const SurfaceEdge* remove = nullptr, const Node* inserted = nullptr,
+             const Id* skip = nullptr, const Filter& allowed = {}) {
     std::map<Id, SU2Native3D::Node> nodes;
     for (const auto& cell : old)
       for (const auto& v : cell.v) nodes.emplace(v.id, v);
+    if (skip && !nodes.erase(*skip)) return false;
     if (inserted && !nodes.emplace(inserted->id, *inserted).second) return false;
     const unsigned n = nodes.size();
     if (n < 4 || n > MaxNodes || shell.empty() || shell.size() > 4 * MaxCells) return false;
@@ -242,13 +247,14 @@ class CADCavityFill {
     for (const auto& cell : old) {
       Tet t{};
       for (unsigned i = 0; i < 4; ++i) t[i] = Local(cell.v[i].id);
+      if (std::find(t.begin(), t.end(), MaxNodes) != t.end()) continue;
       const auto faces = Outward(t);
       for (unsigned i = 0; i < 4; ++i) {
         auto& side = sides_[std::abs(faces[i])];
         if (side.needed == faces[i]) side.kept = t[i];
       }
     }
-    Candidates(minimum, remove);
+    Candidates(minimum, remove, allowed);
     Prune();
     if (!Search(0)) return false;
     for (const auto& tet : fill_) {

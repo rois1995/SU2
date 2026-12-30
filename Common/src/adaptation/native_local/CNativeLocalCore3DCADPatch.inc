@@ -1029,7 +1029,7 @@ size_t PatchRepair::RunCADPatches() {
 }
 
 PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
-                                                std::vector<SurfaceFace> surface) {
+                                                std::vector<SurfaceFace> surface, Slot drop) {
   Attempt patch;
   patch.region = region;
   const auto scope = geometry_.OpenPatchScope(LiveBytes());
@@ -1037,6 +1037,7 @@ PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region,
   auto refusal = Copy(patch);
   if (refusal == PatchRefusal::None) {
     patch.proposal.parameters = patch.input.parameters;
+    if (drop != NoSlot) patch.proposal.parameters.erase(mesh_.points_[drop].node.id);
     patch.proposal.cells = std::move(cells);
     patch.proposal.surface = std::move(surface);
     refusal = Relabel(patch);
@@ -1044,7 +1045,7 @@ PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region,
     if (refusal == PatchRefusal::None) {
       transaction.OpenPoints();
       StageSurfaceCells(patch, transaction);
-      if (RemovesFixedPoint(patch)) refusal = PatchRefusal::RemovedFixed;
+      if (RemovesFixedPoint(patch, drop)) refusal = PatchRefusal::RemovedFixed;
       else if (!mesh_.Fits(patch.region.size(), patch.fresh.size(), cell_limit_)) refusal = PatchRefusal::Memory;
       else {
         patch.plan = mesh_.Prepare(patch.region, patch.fresh, {}, &patch.physical);
@@ -1086,6 +1087,7 @@ PatchRefusal PatchRepair::CommitCADReconnection(const std::vector<Slot>& region,
 }
 
 #include "CNativeLocalCore3DCADDisk.inc"
+#include "CNativeLocalCore3DBLFootprint.inc"
 
 size_t PatchRepair::RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells) {
   if (!geometry_.HasCAD()) return 0;

@@ -712,6 +712,16 @@ struct StateSurfaceGeometry::Impl {
     return {};
   }
 
+  std::vector<int> SheetNeighbors(Id facet, int primary, Point query) const {
+    if (cad->owners.empty()) return {};
+    const auto owner = state.Entity(facet);
+    auto faces = cad->attachment.model->SmoothAdjacentFaces(primary, query);
+    faces.erase(std::remove_if(faces.begin(), faces.end(), [&](int face) {
+      return face == primary || !cad->owners.count({face, owner});
+    }), faces.end());
+    return faces;
+  }
+
   // A persistent UV is a seed. Across a smooth seam it can converge to a distant local minimum.
   SU2NativeCAD::CADProjection SheetFoot(Id facet, Point query, double limit, const Point* oriented,
                                        size_t* projections = nullptr) const {
@@ -730,13 +740,9 @@ struct StateSurfaceGeometry::Impl {
     };
     consider(primary);
     const double tol = SU2Native3D::FaceTolerance(state.Geometry().Reference(), facet, state.GeometryTolerance());
-    if ((!best.valid || best.distance > SurfaceDistanceFactor * tol) && !cad->owners.empty()) {
-      const auto owner = state.Entity(facet);
-      for (int face : model.SmoothAdjacentFaces(primary, query)) {
-        const double radius = best.valid ? best.distance : limit;
-        if (face != primary && cad->owners.count({face, owner}) && model.FaceInRange(query, face, radius))
-          consider(face);
-      }
+    if (!best.valid || best.distance > SurfaceDistanceFactor * tol) {
+      for (int face : SheetNeighbors(facet, primary, query))
+        if (model.FaceInRange(query, face, best.valid ? best.distance : limit)) consider(face);
     }
     return best;
   }
@@ -752,8 +758,15 @@ struct StateSurfaceGeometry::Impl {
     if (best <= limit) return best;
     // A distant surface foot can hide a nearer trim. Its point bounds distance only, never a normal or binding.
     const int primary = cad->attachment.facet_to_cad_face.at(facet);
-    const auto rim = cad->attachment.model->TrimDistance(q, primary, std::min({max_d, tol, best}), &budget);
-    return std::min(best, rim);
+    const auto& model = *cad->attachment.model;
+    const auto radius = [&] { return std::min({max_d, tol, best}); };
+    best = std::min(best, model.TrimDistance(q, primary, radius(), &budget));
+    // The parent facet can span a smooth chart boundary even after its feature edge was split.
+    if (best > limit) {
+      for (int face : SheetNeighbors(facet, primary, q))
+        if (model.FaceInRange(q, face, radius())) best = std::min(best, model.TrimDistance(q, face, radius(), &budget));
+    }
+    return best;
   }
 
   SurfaceSamples CADSamples(const SurfaceFace& face) {

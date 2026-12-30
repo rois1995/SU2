@@ -7,3 +7,16 @@
 Come in VerifyPassContact, le facce interne accoppiate si cancellano nel conteggio di copertura. Una sovrapposizione di volume si manifesta entrando attraverso una faccia fisica. Un contatto di misura nulla in eccesso rispetto al simplesso comune che coinvolgesse soltanto simplessi interni implicherebbe volume sovrapposto in un intorno. Basta quindi controllare ogni cella contro tutti i tetraedri con facce fisiche potenzialmente a contatto. Si usano direttamente BoundsOf, BuildTree, Query e Meets per le scatole chiuse e ConformingDisjoint per ciascuna coppia candidata diversa da sé stessa. Il controllo riunisce tutte le partizioni della pubblicazione su un solo processo, con connettività contigua.
 
 Riunire questi file e [build_h8.py](../goal_crm1/build_h8.py) verificando pin.sha256. [Compilazione](build.py) con la libreria e i sorgenti di goal_build5, [lancio](publish.sh) con argomento build sul nodo della compilazione, poi [prova](verify.sge) su ag1. [Controlli](selfcheck.py) su una coppia valida, volume nullo, incidenza errata, faccia interna orientata nello stesso verso e compenetrazione. meshes.sha256 deve selezionare solo le righe relative alle mesh dai manifesti dei rispettivi eventi. Il controllo lascia intatti sia i file del solver sia i suoi verdetti.
+
+## 690099, controllo dei quattro file già consegnati
+
+[Ingressi](../goal_tets1/meshes.sha256) firmati, [ricevuta](../goal_tets1/account.log), [programma](../goal_tets1/program.sha256), [controlli](../goal_tets1/controls.log) con un caso regolare, volume negativo, incidenza errata, orientazione incoerente e contatto. Il primo controllo dei processi prima del lancio individuava compilatori di un altro progetto. Dopo verifica delle directory di lavoro e della coda, avviato un solo processo su ag1. Eseguire [publish.sh](continued/publish.sh) con argomento build sul nodo di compilazione e poi col job verify.sge. I quattro controlli leggono il file SU2 scritto, con la numerazione finale.
+
+| Caso | Punti | Tetraedri positivi | Triangoli di bordo | Confronti di contatto | Secondi | Picco KiB |
+|---|---:|---:|---:|---:|---:|---:|
+| [M6 primo](../goal_tets1/goal_iges1-adapted_mesh_adap_00001.log) | 337.236 | 1.998.249 | 36.472 | 13.960.384 | 30,19 | 340.476 |
+| [M6 secondo](../goal_tets1/goal_iges1-adapted_mesh_adap_00002.log) | 534.062 | 3.222.489 | 42.744 | 12.381.342 | 22,60 | 441.544 |
+| [CRM-HL primo](../goal_tets1/goal_crm1-adapted_mesh_adap_00001.log) | 3.713.294 | 22.422.750 | 207.950 | 128.436.459 | 310,94 | 2.032.848 |
+| [CRM-HL secondo isolato](../goal_tets1/replay-adapted_mesh_adap_00001.log) | 5.140.360 | 31.178.969 | 305.868 | 160.290.206 | 395,55 | 2.755.096 |
+
+Facce accoppiate e orientate, nessun bordo aperto, nessuna cella non positiva, nessuna sovrapposizione rilevata. Il filtro del predicato di orientazione basta in tutti i casi. [Controllo aggiuntivo di 690085](../goal_tets1/actual.log) sul secondo file di soluzione in 33,66 s con 2.488.152 KiB di picco. Tutte le coordinate coincidono, volume minimo 1,4838877732e−9 in³, densità minima 0,00510386635 e densità di energia interna minima 1.041,52915 nelle unità del solver. Il passo CFD verifica il collegamento. Rimangono i 463.902 scarti BL e la differenza di 25.084 celle rispetto al ciclo 690061, che non ha scritto la seconda mesh. Nessuna equivalenza implicita con la nuova build.

@@ -1,0 +1,58 @@
+Wed Dec 30 08:57:37 CET 2026
+node-a-ag1
+ 08:57:37 up 35 days, 21:14,  0 users,  load average: 59.87, 62.95, 64.35
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       615Gi       9.6Gi        16Gi       616Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+0 checked=2 contacts=0
+1 nonpositive cell 1
+1 incidence
+1 co-oriented internal face
+1 contact 0 1
+goal_iges1-adapted_mesh_adap_00001
+points=337236 positive=1998249 exact_fallbacks=0 markers=3 boundary=36472
+inner_pairs=3978262 skin_cells=36406 closed_edges=54708
+checked=13960384 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:30.19
+	Maximum resident set size (kbytes): 340476
+	Exit status: 0
+goal_iges1-adapted_mesh_adap_00002
+points=534062 positive=3222489 exact_fallbacks=0 markers=3 boundary=42744
+inner_pairs=6423606 skin_cells=42676 closed_edges=64116
+checked=12381342 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:22.60
+	Maximum resident set size (kbytes): 441544
+	Exit status: 0
+goal_crm1-adapted_mesh_adap_00001
+points=3713294 positive=22422750 exact_fallbacks=0 markers=8 boundary=207950
+inner_pairs=44741525 skin_cells=207761 closed_edges=311925
+checked=128436459 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 5:10.94
+	Maximum resident set size (kbytes): 2032848
+	Exit status: 0
+replay-adapted_mesh_adap_00001
+points=5140360 positive=31178969 exact_fallbacks=0 markers=8 boundary=305868
+inner_pairs=62205004 skin_cells=305587 closed_edges=458802
+checked=160290206 contacts=0
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 6:35.55
+	Maximum resident set size (kbytes): 2755096
+	Exit status: 0
+boundary 133146 faces 266288 mapped version 7 feature traces 5095
+restart_flow_adap_00001.dat 5140360 min density 0.0051038663542357764 min internal energy density 1041.5291469836534
+adapted_mesh_adap_00001.su2 min volume 1.4838877732127731e-09 coordinate difference 0 {'Farfield': 402, 'Symmetry': 49479, 'Fuselage': 120211, 'WingLower': 63800, 'WingUpper': 65251, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 4426}
+cycle 1 CFD iterations 1
+one CFD step [('rms[Rho]    ', -1.12278691), ('rms[Rho]    ', -1.12278691), ('rms[RhoU]   ', 1.052379459), ('rms[RhoV]   ', 1.097581697), ('rms[RhoW]   ', 1.179717131), ('rms[RhoE]   ', 4.342444461), ('rms[nu]    ', -0.7013129585), ('Linear_Solver_Iterations', 5.0), ('LinSolRes   ', -3.501571536), ('LinSolIterTurb', 2.0), ('LinSolResTurb ', -3.418606037), ('RefForce    ', 3873299.152), ('CD       ', 0.8411783166), ('CD       ', 0.8411783166), ('CL       ', 2.296073408), ('CL       ', 2.296073408), ('CSF      ', -1.029903309), ('CMx      ', 2.467162787), ('CMy      ', 0.271635891), ('CMz      ', 2.364807032), ('CFx      ', 0.5965652288), ('CFy      ', -1.029903309), ('CFz      ', 2.371422355), ('CEff      ', 2.729591768), ('Buffet     ', 0.02977491468)]
+quality rejections 463902 control 460882
+	Command being timed: "python3 -Bu actual.py"
+	User time (seconds): 27.82
+	System time (seconds): 3.84
+	Percent of CPU this job got: 94%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:33.66
+	Average shared text size (kbytes): 0
+Wed Dec 30 09:11:07 CET 2026
+ 09:11:07 up 35 days, 21:27,  0 users,  load average: 60.10, 60.28, 61.86
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       615Gi       9.6Gi        16Gi       616Gi
+Swap:            0B          0B          0B

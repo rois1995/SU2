@@ -508,6 +508,8 @@ class Mesh {
   bool ClosedRing(Edge edge, Slot seed) const;
   void RepairCADWall(const CADWallTargets& targets, StateSurfaceGeometry& geometry, IdSequence& point_ids,
                      size_t cell_limit, PassStats& stats, RemoteSurface* remote);
+  void ImproveBLWall(SurfaceGeometry& geometry, IdSequence& ids, size_t limit, PassStats& stats,
+                     RemoteSurface* remote, const std::function<bool(Id)>& wall_marker);
   void CADChordWork(StateSurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                     RemoteSurface* remote, std::vector<SU2Native3D::Edge>& border);
   void MarkWallNear();
@@ -658,6 +660,7 @@ class Mesh {
                const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
+  bool WallFanWithin(Slot center, const std::vector<Face>& old, const std::vector<Face>& wall, double limit) const;
   size_t CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                       RemoteSurface* remote, const CADWallTargets* targets = nullptr);
   // The contact screen of a replacement before its commit (the patch rung's screen, shared with the SURF1A flips): true

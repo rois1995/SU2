@@ -277,6 +277,57 @@ bool ReverseWithin(const std::vector<PointRow>& points, Edge direction, const st
 }
 }  // namespace
 
+bool Mesh::WallFanWithin(Slot center, const std::vector<Face>& old, const std::vector<Face>& wall,
+                         double limit) const {
+  const auto skin = SkinLink(old, center);
+  std::map<Slot, std::set<Slot>> cuts;
+  const auto normal = [&](const Face& face) {
+    const auto a = Coordinates(points_[face[0]].node.p);
+    return Cross(Sub<3>(Coordinates(points_[face[1]].node.p), a),
+                 Sub<3>(Coordinates(points_[face[2]].node.p), a));
+  };
+  for (const auto& face : wall) {
+    const auto& a = points_[face[0]];
+    const auto& b = points_[face[1]];
+    const auto& c = points_[face[2]];
+    if (SmallestAltitude(a.node.p, b.node.p, c.node.p) < limit ||
+        MinTriangleCosMetric(a, b, c) < options_.surface_collapse_min_cos) return false;
+    const auto n = normal(face);
+    for (const auto& parent : old) {
+      const auto m = normal(parent);
+      if (!(Dot<3>(n, m) >= 0.7071067811865475 * std::sqrt(Dot<3>(n, n) * Dot<3>(m, m)))) return false;
+    }
+    for (int j = 0; j < 3; ++j) {
+      const auto edge = SortedEdge(face[j], face[(j + 1) % 3]);
+      if (!skin.edges.count(edge)) cuts[edge[0]].insert(edge[1]);
+    }
+  }
+  if (options_.surface_collapse_min_cos > -1.) {
+    std::map<Slot, std::set<Slot>> links;
+    for (const auto& [a, to] : cuts)
+      for (Slot b : to) {
+        links[a].insert(b);
+        links[b].insert(a);
+      }
+    for (auto& [v, adjacent] : links) {
+      for (Slot sc : Star(v)) {
+        const auto& tet = cells_[sc];
+        for (unsigned k = 0; k < 4; ++k)
+          if (tet.neighbors[k] == Physical && tet.vertices[k] != v)
+            for (Slot u : OrientedFace(tet.vertices, k))
+              if (u != v && u != center) adjacent.insert(u);
+      }
+      if (adjacent.size() > 10) return false;
+    }
+  }
+  // With a triangular rim there is no new diagonal. Still test the removed center and its spokes.
+  if (cuts.empty()) cuts[*skin.points.begin()] = {};
+  double maximum = 0;
+  for (const auto& [from, to] : cuts)
+    if (!ReverseWithin(points_, {center, from}, old, wall, skin.points, to, limit, maximum)) return false;
+  return true;
+}
+
 Mesh::SurfaceCollapseTrial Mesh::PrepareSurfaceCollapse(Edge direction, const Ring& ring,
                                                        const std::vector<PhysicalFace>& parents,
                                                        const SurfaceGeometry& geometry) const {

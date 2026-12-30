@@ -234,9 +234,12 @@ class PatchRepair {
   template <class Accept>
   static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
                             const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
-                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept);
+                            const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept,
+                            Slot drop = NoSlot);
 
   void Run();
+  size_t ImproveBLWall(const std::function<bool(Id)>& wall_marker);
+  bool ImproveWallFan(Slot center, const std::function<bool(Id)>& wall_marker);
   size_t RunCADPatches();
   size_t RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells);
 
@@ -406,15 +409,16 @@ class PatchRepair {
   bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
   PatchRefusal Relabel(Attempt& patch);
   PatchRefusal CommitCADReconnection(const std::vector<Slot>& region, std::vector<Cell> cells,
-                                     std::vector<SurfaceFace> surface);
+                                     std::vector<SurfaceFace> surface, Slot drop = NoSlot);
   bool FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
-                   size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.);
+                   size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.,
+                   Slot drop = NoSlot);
   bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
                       size_t& max_in, size_t& max_out, size_t& attempts, const Ids* isolated = nullptr);
   PatchRefusal Interface(Attempt& patch) const;
   void StageCells(Attempt& patch, Transaction& transaction);
   PatchRefusal Screen(Attempt& patch);
-  bool RemovesFixedPoint(const Attempt& patch) const;
+  bool RemovesFixedPoint(const Attempt& patch, Slot drop = NoSlot) const;
   bool AddsLongEdge(const Attempt& patch) const;
   double Debt(const std::vector<Vertices>& cells) const;
   void FinalFaces(Attempt& patch) const;
@@ -993,14 +997,16 @@ PatchRefusal PatchRepair::Screen(Attempt& patch) {
   return PatchRefusal::None;
 }
 
-bool PatchRepair::RemovesFixedPoint(const Attempt& patch) const {
-  // A fixed point may leave the patch only as a surface point that the optimizer moved (a new identity).
+bool PatchRepair::RemovesFixedPoint(const Attempt& patch, Slot drop) const {
+  // Only a checked CAD fan may remove its own regular center without a replacement identity.
   std::set<Slot> used;
   for (const auto& vertices : patch.fresh) used.insert(vertices.begin(), vertices.end());
   for (auto cell : patch.region)
     for (auto slot : mesh_.cells_[cell].vertices) {
       const auto& point = mesh_.points_[slot];
       if (point.Free() || used.count(slot)) continue;
+      if (slot == drop && point.surface && !point.border && !point.unresolved &&
+          !geometry_.FrozenSeamPoint(point.node.id) && geometry_.Dimension(point.node.id) == 2) continue;
       if (point.surface && patch.report.relabel.count(point.node.id)) continue;
       return true;
     }

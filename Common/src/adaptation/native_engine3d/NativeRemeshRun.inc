@@ -1478,7 +1478,8 @@ struct RemeshRun {
         const bool refocus = workers.size > 1;
         dump_cavity_snapshot("pre_pass1");
         RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                     do_swap, min_tet_ratio, refocus ? bl::CADWallStage::Adapt : bl::CADWallStage::Close);
+                     do_swap, min_tet_ratio, refocus ? bl::CADWallStage::Adapt : bl::CADWallStage::Close,
+                     &marker_to_spec);
         // Pull any remaining long OR short surface rank-border edges strictly interior (2 rings so both collapse
         // endpoints and their surface stars live on one rank) and close them in a fast 2nd pass!
         if (refocus) {
@@ -1508,7 +1509,7 @@ struct RemeshRun {
           if (has_cad) stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, fbudget.maximum_bytes);
           dump_cavity_snapshot("pre_pass2");
           RunLocalCore(mesh, trial, preparation, /*enable_surface=*/true, /*surface_collapse_min_cos=*/-0.70710678,
-                       do_swap, min_tet_ratio, bl::CADWallStage::Close);
+                       do_swap, min_tet_ratio, bl::CADWallStage::Close, &marker_to_spec);
           dump_cavity_snapshot("post_pass2");
         }
       }
@@ -3042,7 +3043,8 @@ struct RemeshRun {
   LocalCoreOutcome RunLocalCore(WorkerMesh& mesh, WorkerTrial& trial, ReferencePreparation& preparation,
                                bool enable_surface, double surface_collapse_min_cos = -2.0,
                                bool enable_surface_swap = false, double min_euclidean_tet_ratio = 0.0,
-                               SU2NativeLocal3D::CADWallStage cad_wall = SU2NativeLocal3D::CADWallStage::Off) {
+                               SU2NativeLocal3D::CADWallStage cad_wall = SU2NativeLocal3D::CADWallStage::Off,
+                               const std::unordered_map<int, uint32_t>* bl_markers = nullptr) {
     namespace core = SU2NativeLocal3D;
     SU2NativeTiming3D::PhaseScope phase(SU2NativeTiming3D::Phase::Construction);
     SU2NativeTiming3D::Scope topology(SU2NativeTiming3D::Operation::Topology);
@@ -3294,6 +3296,12 @@ struct RemeshRun {
           } else {
             counts = pass_mesh.RunPass(point_ids, cell_limit, std::move(counts), options, surface.get(),
                                        remote ? &*remote : nullptr, exchanges ? &exchange : nullptr);
+            if (bl_markers && options.cad_wall == core::CADWallStage::Close) {
+              const auto& ref = *preparation.pending->state.original;
+              pass_mesh.ImproveBLWall(*surface, point_ids, cell_limit, counts, remote ? &*remote : nullptr,
+                                      [&](Id facet) { return bl_markers->count(ref.Get(facet).marker) != 0; });
+              pass_mesh.Check();
+            }
           }
           if (report && pass == passes && core::FP3Probe() == core::CollapseProbe::Core)
             pass_mesh.ReportHandoverSurface(*surface, workers.rank, stage);

@@ -2563,6 +2563,37 @@ TEST_CASE("M6 IGES polynomial boundaries correspond without changing the open B-
   }
 }
 
+TEST_CASE("A split wall chord can use an adjacent trim only on its own sheet", "[.][CADMixedSeam]") {
+  const char* step = std::getenv("SU2_NATIVE_CAD_TEST_MIXED");
+  REQUIRE((step && *step));
+  const auto model = SU2NativeCAD::CADModel3D::Load(step, "IN");
+  REQUIRE(model);
+  // Midpoint of a retained wing-root chord on curve 113. The primary chart ends before this point.
+  const Point a{1045.781810883651, 120.0804224971392, 192.7018226773852};
+  const Point b{1047.6599262940695, 120.07635371335924, 192.7631646582048};
+  const Point q{(a.x + b.x) / 2., (a.y + b.y) / 2., (a.z + b.z) / 2.};
+  const auto neighbors = model->SmoothAdjacentFaces(24, q);
+  REQUIRE(std::find(neighbors.begin(), neighbors.end(), 25) != neighbors.end());
+  auto budget = BackendBudget();
+  auto [box, ref, geom, policy, support, entity] = MakeSymmetryBox(a, b, budget);
+  REQUIRE(entity->Entity(1) == entity->Entity(0));
+  REQUIRE(entity->Entity(1) != entity->Entity(2));
+  const auto distance = [&](Id neighbor) {
+    auto cad = std::make_shared<SU2NativeCAD::CADReferenceAttachment>();
+    cad->model = model;
+    cad->facet_to_cad_face.emplace(1, 24);
+    cad->facet_to_cad_face.emplace(neighbor, 25);
+    auto state = entity->WithCADAttachment(cad);
+    SU2NativeLocal3D::StateSurfaceGeometry local(PlanarReference::WithParameters(ref, state), budget);
+    return local.CADWallDistance(1, q, nullptr);
+  };
+  REQUIRE_FALSE(std::isfinite(model->TrimDistance(q, 24, .005, &budget)));
+  const double bound = model->TrimDistance(q, 25, .005, &budget);
+  REQUIRE(std::abs(bound - .00215949606919) < 1.e-9);
+  CHECK(distance(2) > .005);
+  CHECK(distance(0) == bound);
+}
+
 TEST_CASE("A wall seam spanning two smooth STEP charts keeps its bounded interval after restart",
           "[.][CAD9Contour]") {
   const char* step = std::getenv("SU2_NATIVE_CAD3B_TEST_STEP");
