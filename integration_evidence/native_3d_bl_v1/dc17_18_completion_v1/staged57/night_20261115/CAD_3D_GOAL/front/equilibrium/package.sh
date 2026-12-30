@@ -7,9 +7,17 @@ for f in quality.sh physical.py volume.py stars.py regions.py wall_depth.py;do
   (cd "$g/goal_iges3";grep -E "  $f$" receipt.list|sha256sum --quiet -c -)
   cp "$g/goal_iges3/$f" .
 done
+(cd "$g/sector";grep '  forced.csv$' results.sha256|sha256sum --quiet -c -)
+(cd "$g/opening";grep '  limit.py$' ../goal_opening1/pin.sha256|sha256sum --quiet -c -)
+cp "$g/opening/limit.py" .
+cut -d, -f1-4 "$g/sector/forced.csv" >reference.csv
+test "$(wc -l <reference.csv)" = 603
+grep '  columns.csv$' "$g/goal_integral2/results.sha256" |sed 's,  ,  ../goal_integral2/,' >history.sha256
+grep '  prebl.bin$' "$g/goal_traceends2/results.sha256" |sed 's,  ,  ../goal_traceends2/,' >>history.sha256
+test "$(wc -l <history.sha256)" = 2
 python3 -B overlay.py "$r" "$g/goal_iges3"
 sha256sum grow.cpp CNativeLocalBLRows.inc collective.cpp driver.cpp >driver.sha256
-sha256sum *.py checks.inc equilibrium.inc route.inc reinsert.inc run.inc quality.sh sections.sge package.sh driver.sha256 >pin.sha256
+sha256sum *.py reference.csv history.sha256 checks.inc equilibrium.inc route.inc reinsert.inc obstacles.inc run.inc quality.sh sections.sge package.sh driver.sha256 >pin.sha256
 if test "${3:-}" == sources;then exit;fi
 for k in goal_iges3 goal_crm3;do
   (cd "$g/$k"

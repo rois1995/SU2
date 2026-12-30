@@ -32,7 +32,7 @@ def event(a):
         r.update(severe=since.get('shape_below_quarter',0),over4=since.get('L_over_4',0))
         assert r['shape']+r['only_L']==r['cells'] and r['only_L']+r['both']==r['L']
         edge=next((x for x in edges if x['zone']==zone),None)
-        if edge: r['distinct']=int(edge['long'])
+        r['distinct']=int(edge['long']) if edge else 0
         if zone in ('all','BL','outer','transfer','exterior'):
             r['components']=sum(int(x['regions']) for x in groups if x['zone']==zone and x['metric']=='any')
         result[zone]=r

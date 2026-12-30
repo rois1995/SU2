@@ -7,10 +7,10 @@ import sys
 
 root=Path('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9')
 assert __debug__ and Path.cwd()==root
-assert sys.argv[1] in ('goal_iges2','goal_crm2') and sys.argv[2:] in ([],['deduplicate'])
+assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3') and sys.argv[2:] in ([],['deduplicate'])
 folder=root/sys.argv[1]
 disk=folder/'replay'
-m6=folder.name=='goal_iges2'
+m6=folder.name.startswith('goal_iges')
 
 def idle():
     tasks=subprocess.check_output(['qstat','-u','arausa'],universal_newlines=True)
@@ -64,6 +64,18 @@ for stem in ('flow','surface_flow'):
     if name in end and stem+'_adap_00002.vtu' in expected:
         consider(disk,name,stem+'_adap_00002.vtu',end)
 
+if folder.name.endswith('3'):
+    ledger=(disk/'ledger.log').read_text().splitlines()
+    assert "growth divergence None" in ledger
+    assert "unmet checks ['q/J/L event 1']" in ledger or "unmet checks []" in ledger
+    assert 'CFD comparison %s different entries 0'%('(500, 18)' if m6 else '(1, 25)') in ledger
+    for name in ('front','stopping','panels','markers'):
+        consider(disk,name+'-1.csv',name+'-2.csv',end)
+    for i in range(6):
+        consider(disk,'failed-1-%d.bin'%i,'failed-2-%d.bin'%i,end)
+    if not m6:
+        consider(disk,'surface_adap_00001.csv','surface_adap_00002.csv',end)
+
 def fingerprint(p):
     stat=p.stat()
     assert p.is_file() and p.resolve()==p and stat.st_uid==os.getuid() and stat.st_nlink==1
@@ -97,5 +109,9 @@ if sys.argv[2:]:
         args=['sha256sum','--quiet','-c','inputs.sha256','-c','results.sha256','-c','checks.sha256']
         if d==disk:
             args.extend(['-c','start.sha256'])
+        if folder.name.endswith('3'):
+            args.extend(['-c','receipt.list'])
+            for history in sorted(d.glob('quality-?/analysis.sha256')):
+                subprocess.run(['sha256sum','--quiet','-c',history.name],cwd=str(history.parent),check=True)
         subprocess.run(args,cwd=str(d),check=True)
     print('shared bytes',total)

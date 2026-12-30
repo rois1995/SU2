@@ -20,7 +20,7 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=p
 export TMPDIR="$PWD/compile-tmp"
 date;hostname;uptime;free -h;df -h .
 test -z "$(env|grep -E '^SU2_(NATIVE_|REPLAY_)' || true)"
-nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256 -c history.sha256
 if [[ ${1:-} == build ]]; then
   test ! -e grow7 && test "$(hostname -s)" = nodevg-a-1
   mkdir "$TMPDIR"
@@ -33,6 +33,8 @@ nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256
 mpi=(mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
 nice -n19 "${mpi[@]}" ./grow7 --controls >controls.log 2>&1 || { tail -20 controls.log; exit 1; }
 grep '^BL_CONTROL ' controls.log
+nice -n19 python3 -Bu span.py --check >span-controls.log
+nice -n19 python3 -Bu obstructions.py --check >removal-controls.log
 rc=0
 for origin in goal_iges3 goal_crm3;do
   for event in 2 1;do
@@ -61,7 +63,7 @@ for origin in goal_iges3 goal_crm3;do
     nice -n19 python3 -Bu ../replay.py "$origin" "$event" verify >join.log 2>&1 || matched=$?
     cat join.log
     if ((matched==2)); then if ((rc==0));then rc=2;fi; elif ((matched));then exit 1;fi
-    nice -n19 sha256sum failed-*.bin >raw.sha256
+    nice -n19 sha256sum failed-*.bin obstacles-*.bin >raw.sha256
     for i in 1 2;do
       for f in triangles columns panels markers;do ln -s "$f.csv" "$f-$i.csv";done
     done
@@ -70,9 +72,23 @@ for origin in goal_iges3 goal_crm3;do
     nice -n19 bash ../quality.sh ..
     nice -n19 python3 -Bu ../audit.py >changes.log
     cat changes.log
+    simple=0
+    nice -n19 /usr/bin/time -v python3 -Bu ../span.py "$origin" "$event" >span.log 2>span.time || {
+      simple=1
+      head -24 span.time
+      rc=1
+    }
+    cat span.log
+    nice -n19 /usr/bin/time -v python3 -Bu ../obstructions.py >obstructions.log 2>obstructions.time || {
+      simple=1
+      head -24 obstructions.time
+      rc=1
+    }
     nice -n19 sha256sum --quiet -c raw.sha256
-    nice -n19 sha256sum *.log *.kib *.csv inputs.sha256 raw.sha256 quality-*/analysis.sha256 >verified.sha256
-    nice -n19 sha256sum --quiet -c verified.sha256
+    receipt=verified.sha256
+    if ((simple));then receipt=partial.sha256;fi
+    nice -n19 sha256sum *.log *.kib *.csv span.time obstructions.time inputs.sha256 raw.sha256 quality-*/analysis.sha256 >"$receipt"
+    nice -n19 sha256sum --quiet -c "$receipt"
     cd ..
   done
 done

@@ -32,6 +32,10 @@ bl=insert(bl,'#include "CNativeLocalBLMerge.inc"',read('run.inc'))
 bl=insert(bl,'  unsigned j, n;','  Vec3 axis;')
 bl=replacement(bl,'study::Ray{j,arc.intervals,{},0.,{}}',
                'study::Ray{phase.sites.at(arc.PointId(j)).normal,j,arc.intervals,{},0.,{}}')
+bl=insert(bl,'    std::ofstream phases("growth-" + tag + ".csv");','''    std::ofstream witness("obstacles-" + tag + ".bin",std::ios::binary);
+    witness.exceptions(std::ios::failbit | std::ios::badbit);''')
+bl=insert(bl,'      record(layer,retry,"corrected",du);',read('obstacles.inc'))
+bl=insert(bl,'  phases.close();','  witness.close();')
 rows=insert(rows,'struct Failure {',read('equilibrium.inc'))
 rows=insert(rows,'  std::vector<uint8_t> causes;',read('route.inc'))
 rows=insert(rows,'    const auto& v = row.cell.v;\n    if (!row.sensor_present', '''    if (phase == Route) {

@@ -32,7 +32,22 @@ driver+="""
     bl::AuditExterior(outer_cells,workers.rank,"outer-after-1");
     bl::AuditFinal(working,specs,outer_cells,workers.rank);
     receipt(workers,"comparison",start);
+    const auto terminal = [&](const char* path) {
+      if (workers.rank) return;
+      const auto& skin = extrusion.outer_skin;
+      std::ofstream out(path);
+      out.exceptions(std::ios::failbit | std::ios::badbit);
+      out << std::setprecision(17);
+      for (size_t i = 0; i < skin.coords.size(); ++i) {
+        const auto v = extrusion.source.empty() ? i : extrusion.source.at(i);
+        const auto& x = skin.coords[i];
+        out << skin.vertex_ids.at(i) << ',' << v << ',' << x.x << ',' << x.y << ',' << x.z << '\\n';
+      }
+      out.close();
+    };
+    terminal("terminal-1.csv");
     bl::Improve(workers,extrusion,specs,working,outer_cells,min_tet_ratio);
+    terminal("terminal-2.csv");
     receipt(workers,"redistribute",start);
 """
 driver+=take(8815,8821)+take(8828,8834)
