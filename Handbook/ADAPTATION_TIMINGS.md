@@ -2,6 +2,8 @@
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The [first-row experiment](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/footprint/README.md) uses 690030 and 690032 with 690036 as the layer control. Compare per-stage wall time and sums of process high-water marks from base reopen, wall change, join, certificate, frame, growth, transition, H8, row replacement and H9. These are cumulative snapshots. Neither the isolated replay nor the [local sector test](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/sector/README.md) measures solver or transfer cost.
+
 [690084](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/outer/README.md) ran in 100 s including both exterior controls and checks. Rank zero spent 0.240 and 2.468 s on two exchanges and 0.287 and 24.464 s on the following pass on M6 and CRM-HL. Sums of process peaks were 1,779,640 and 8,406,180 KiB. [Sector construction](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/fan/README.md) on the saved columns took 8.50 s on one local core, peak 377,672 KiB. It failed orientation.
 
 [690083](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/nearest/README.md) paired 77,831,980 reverse lookups in 1,290 s on six ranks. Sum of peaks 5,899,812 KiB. The maximum query time fell from 64.805 to 6.626 s with 0.049 s for indexing. The sum saved over ranks is 312.47 s. Paired certificate elapsed time 1,274.71 s includes both lookups, 477.08 s forward and 661.77 s reverse overall. The 428.50 s second event deficit remains larger than the entire scan.
