@@ -1,0 +1,56 @@
+Wed Dec 30 17:29:05 CET 2026
+node-a-ag1
+ 17:29:05 up 36 days,  5:45,  0 users,  load average: 115.19, 80.34, 68.91
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        42Gi       696Gi       9.6Gi        16Gi       697Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Wed Dec 30 17:54:20 CET 2026
+ 17:54:20 up 36 days,  6:10,  0 users,  load average: 85.71, 76.05, 78.33
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       290Gi       448Gi       9.6Gi        16Gi       449Gi
+Swap:            0B          0B          0B
+strict 22048 of 2013956 long edges 9012 components 1100
+strict 42428 of 3234047 long edges 15571 components 2924
+region_status=0
+RSS KiB 17974196
+outer after [241160    287    251   3254    329   3356] worst failures q/J/L 0.005201351040379936 0.000273597667723282 6.156752655099583
+quality 1 22048 of 2013956 rejected
+. 2 454 records per rank 0 distinct stop votes after union
+equal plans [{'event': '2', 'equal': '1', 'sites': '10457', 'samples': '7870'}]
+columns 10457 mean predicted fixed, sampled, actual, built [40.9381254  28.25770861 28.25770861 28.49890026]
+event 2 layers [1774952    1690    1712  517368    2609  519380] [2227030    1685    1707   35355    2599   37367]
+outer before [989294   2768   1638 142831   3064 143555] worst failures q/J/L 0.014544524655349264 0.0011703756907959016 11.590400320566582
+outer after [1007017     151     124    4992     162    5061] worst failures q/J/L 0.019359128526214048 0.0014711605170314584 4.8403356278012915
+quality 2 42428 of 3234047 rejected
+unmet checks ['q/J/L event 1', 'q/J/L event 2']
+Traceback (most recent call last):
+  File "./reconcile.py", line 74, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./reconcile.py continuous"
+	User time (seconds): 0.27
+	System time (seconds): 0.30
+BL memory max layers 40 H9 faces 20675
+base 169722 nodes 988309 cells
+boundary 15464 faces 30924 mapped version 18 feature traces 710
+restart_flow_adap_00002.dat 535627 min density 0.4041494816680009 min internal energy density 84495.86782792269
+event 2 nodes 535627 cells 3234047 min volume 4.2927698975069855e-15 xyz error 0.0
+CAD PASSED 8/8 9.654848423923035e-05 9.5776236297207427e-05
+CAD PASSED 8/8 8.7861e-05 8.65983e-05
+BL rejected before and after, unmeasured 149569 18692 0
+BL rejected before and after, unmeasured 519380 37367 0
+Traceback (most recent call last):
+  File "./m6_check.py", line 185, in <module>
+    assert all(r["row_bad_after"] == r["row_unmeasured"] == "0" for r in layers), "BL quality gate"
+AssertionError: BL quality gate
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./m6_check.py continuous"
+	User time (seconds): 21.37
+	System time (seconds): 2.70
+	Percent of CPU this job got: 97%
+peak=0 ledger=1 check=1
+Wed Dec 30 17:55:14 CET 2026

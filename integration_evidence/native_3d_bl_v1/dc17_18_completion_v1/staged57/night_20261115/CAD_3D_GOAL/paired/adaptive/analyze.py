@@ -28,34 +28,41 @@ measurements=[schema.read_text().splitlines()[0].split(',')]
 proof=root/'counts'
 proof.mkdir(exist_ok=True)
 evidence=[]
-fronts=[['event','columns','extra_sites','skin','facets','merged','cavities','old','new','h8_bad','final_outer_bad','join_s','audit_s','audit_peak_MiB']]
+fronts=[['event','columns','extra_sites','skin','facets','merged','cavities','old','new','h8_bad','final_outer_bad',
+         'reconnection_s','audit_s','audit_peak_MiB','actual_bl_pts','actual_outer_pts','estimated_bl_pts','stellar_points']]
 edits=tagged('NATIVE3D_BL_EXTERIOR')
-assert len(edits)==12
+points=tagged('BL15C_C3_REAL')
+layer=[m for m in tagged('NATIVE3D_LOCAL_BL') if 'stage' in m]
+assert len(edits)==12 and len(points)==len(layer)==2
 for i,r in enumerate(totals,1):
     assert r['returned'] and r['event']==i and r['wall']==r['H9']
     d=root/f'quality-{i}'
     def lines(name):
         return list(csv.reader(verify(root,items,name).read_text().splitlines()))
     compared=[['solver','stage','equal','reference','obtained']]
+    first=0
     for rank in range(6):
         census=f'census-{i}-{rank}.csv'
-        totals={int(x[0]):list(map(int,x[1:7])) for x in lines(census)}
+        counts={int(x[0]):list(map(int,x[1:7])) for x in lines(census)}
         layers=f'layers-{i}-{rank}.csv'
         outer=f'outer-after-{i}-{rank}.csv'
         changes={int(k):list(map(int,row)) for k,*row in lines(layers)}
+        if 1 in changes:first+=changes[1][0]
         expected={k:[a[j]-a[6+j]+a[12+j] for j in range(6)] for k,a in changes.items()}
-        measured={k:v for k,v in totals.items() if k<256}
+        measured={k:v for k,v in counts.items() if k<256}
         exterior=lines(outer)[-1]
         assert exterior[0]=='total'
         for name,x,y in [(layers,sorted(expected.items()),sorted(measured.items())),
-                          (outer,list(map(int,exterior[1:7])),[sum(v[j] for k,v in totals.items() if k>=256) for j in range(6)])]:
+                          (outer,list(map(int,exterior[1:7])),[sum(v[j] for k,v in counts.items() if k>=256) for j in range(6)])]:
             a,b=(sha256(str(v).encode('ascii')).hexdigest() for v in (x,y))
             compared.append([name,census,int(a==b),a,b])
     table(d.name+'/comparison.csv',compared)
     audit=verify(root,items,d.name+'/analysis.sha256').read_text().splitlines()
     audit.append(sha256((d/'comparison.csv').read_bytes()).hexdigest()+'  comparison.csv')
-    (d/'verified.sha256').write_text('\n'.join(audit)+'\n')
-    evidence.append(sha256((d/'verified.sha256').read_bytes()).hexdigest()+'  '+d.name+'/verified.sha256')
+    manifest=proof/d.name/'verified.sha256'
+    manifest.parent.mkdir(exist_ok=True)
+    manifest.write_text('\n'.join(audit)+'\n')
+    evidence.append(sha256(manifest.read_bytes()).hexdigest()+'  '+d.name+'/verified.sha256')
     (proof/'receipt.list').write_text('\n'.join(evidence)+'\n')
     event=list(compare_counts(proof,d,r))
     assert event and all(m[2] and len(m)==len(measurements[0]) for m in event)
@@ -72,9 +79,14 @@ for i,r in enumerate(totals,1):
     assert all(c[0]=='total' for c in cells)
     n,removed,inserted=[sum(int(m[key]) for m in current) for key in ('cavities','removed','inserted')]
     assert sum(int(c[1]) for c in cells)+inserted-removed==r['outer']
+    actual=int(points[i-1]['glob_bl'])
+    estimate=int(layer[i-1]['exact_bl_pts'])
+    # Each first-row interior apex replaces one tetrahedron by four.
+    assert first==3*(r['wall']+actual-estimate) and actual>=estimate, (first,r['wall'],actual,estimate)
     fronts.append([i,r['columns'],result['points'],result['skin'],result['facets'],result['merged'],
                    n,removed,inserted,sum(int(c[6]) for c in cells),r['outer_bad'],
-                   max(float(m['seconds']) for m in current),result['seconds'],int(result['peak'])/2**20])
+                   max(float(m['seconds']) for m in current),result['seconds'],int(result['peak'])/2**20,
+                   actual,points[i-1]['glob_outer'],estimate,actual-estimate])
     print(i,r['case'],r['rejected'],'of',r['tets'],'H9',r['H9'],'CFD',r['steps'],'strict',r['strict'])
 table('fronts.csv',fronts)
 table('severity.csv',measurements)

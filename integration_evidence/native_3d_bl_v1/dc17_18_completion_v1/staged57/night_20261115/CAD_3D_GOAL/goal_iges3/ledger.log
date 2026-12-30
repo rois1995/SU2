@@ -1,0 +1,15 @@
+. 1 444 records per rank 0 distinct stop votes after union
+equal plans [{'event': '1', 'equal': '1', 'sites': '7870', 'samples': '19506'}]
+columns 7870 mean predicted fixed, sampled, actual, built [40.79811557 34.97121333 34.97121333 35.2094028 ]
+event 1 layers [1652226    1935    1786  147823    2723  149569] [1772796    1932    1783   16946    2719   18692]
+outer before [216498   4024   3234  49608   4502  50186] worst failures q/J/L 0.0050218684406856855 0.00013460621727073697 13.806290082394234
+outer after [241160    287    251   3254    329   3356] worst failures q/J/L 0.005201351040379936 0.000273597667723282 6.156752655099583
+quality 1 22048 of 2013956 rejected
+. 2 454 records per rank 0 distinct stop votes after union
+equal plans [{'event': '2', 'equal': '1', 'sites': '10457', 'samples': '7870'}]
+columns 10457 mean predicted fixed, sampled, actual, built [40.9381254  28.25770861 28.25770861 28.49890026]
+event 2 layers [1774952    1690    1712  517368    2609  519380] [2227030    1685    1707   35355    2599   37367]
+outer before [989294   2768   1638 142831   3064 143555] worst failures q/J/L 0.014544524655349264 0.0011703756907959016 11.590400320566582
+outer after [1007017     151     124    4992     162    5061] worst failures q/J/L 0.019359128526214048 0.0014711605170314584 4.8403356278012915
+quality 2 42428 of 3234047 rejected
+unmet checks ['q/J/L event 1', 'q/J/L event 2']
