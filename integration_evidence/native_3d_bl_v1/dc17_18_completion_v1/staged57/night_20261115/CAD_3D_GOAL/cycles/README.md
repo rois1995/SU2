@@ -56,6 +56,32 @@ R3. [sweeps.py](sweeps.py) confronta le righe per processo, escludendo il tempo.
 
 Il [secondo confronto](../goal_crm1/prebl-verified.log) include la base formata su ag1 prima della prima estrusione. La prima passata produce 178.088 triangoli con 69.915 split e 23.423 rimozioni. Nella seconda si contano 484 split e 853 rimozioni. Le 4.386 tracce coincidono nel numero con 689905. La triangolazione ha 177.350 facce e 88.677 punti, di cui 168.653 e 84.547 sulla parete. L'intestazione SU2BLBAS versione 2 conserva sei proprietari, 475.608 punti, 2.651.838 celle e 15.826.120 byte per il riferimento. Erano 475.666, 2.652.241 e 168.649 facce di parete. Sono identici i 41.594 campioni di h₀ e il riferimento iniziale. Il confronto integrale fallisce su entrambi i file di volume. La prova verifica separatamente [incidenze e positività](../publication/README.md) della pubblicazione finale.
 
+### Primo evento, fase di qualità 690061
+
+[Impronte delle diciotto tabelle](../goal_crm1/ledger-1.sha256), acquisite a fase chiusa. La [raccolta](../goal_crm1/observe.py) contabilizza ogni cella del BL prima della riconnessione, le rimosse e le inserite. Il valore finale è il primo meno le rimosse più le inserite. Le colonne di [ciascun processo](../goal_crm1/layers-1-0.csv) sono livello e tre sestuple con numero di tetraedri, fallimenti di q, J, lunghezza, unione di forma, unione di tutti e tre. La colonna L conta celle con almeno un lato lungo. Ciascun lato può appartenere a più celle. L'intersezione si ricava per inclusione ed esclusione. Nessun dato di 690032 viene abbinato per identificatore.
+
+| Livello | Tetraedri prima | Con L alta | Fuori forma | Fuori almeno una soglia | Tetraedri dopo | Con L alta | Fuori forma | Fuori almeno una soglia |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 505.974 | 75.472 | 8.998 | 84.436 | 576.600 | 395 | 8.997 | 9.359 |
+| 2–10 | 4.539.139 | 716.596 | 67.128 | 781.452 | 5.174.203 | 8.626 | 67.105 | 73.482 |
+| 11–20 | 4.986.615 | 834.948 | 68.052 | 897.677 | 5.708.311 | 48.443 | 68.009 | 111.174 |
+| 21–30 | 4.835.488 | 894.010 | 88.196 | 949.206 | 5.526.406 | 174.052 | 88.194 | 229.248 |
+| 31–37 | 2.267.556 | 406.914 | 33.283 | 425.619 | 2.556.902 | 123.400 | 33.251 | 142.105 |
+| Tutti | 17.134.772 | 2.927.940 | 265.657 | 3.138.390 | 19.542.422 | 354.916 | 265.556 | 565.368 |
+
+[H9 e riepilogo di crescita](../goal_crm1/growth1.log). 168.653 facce verificate, zero escluse, rapporto fra 0,91463414630 e 1,07997971588. h₀ locale da 0,000676103 a 0,00394496 in, entro i limiti impostati. Lo spostamento massimo di 5,40290 in comprende il contributo obliquo presso gli spigoli. Le colonne contano 3.282.500 punti compresi quelli di parete e i 335.279 nuovi della riconnessione, che sostituisce 3.199.602 celle con 5.607.252. Nessuna cella priva di misura nel riepilogo delle righe.
+
+La crescita dà 1 / 31 / 35 / 36 / 37 strati ai quantili 0 / 10 / 50 / 90 / 100%. La frazione realizzata rispetto a T locale va da 0,03628 a 1, con decimo percentile 0,96662. Tra gli arresti si distinguono 83.386 per spessore, 1.040 per validità e 121 per collisione. La copertura con almeno uno strato è completa. La frazione minima segnala che l'estensione delle colonne resta un problema locale.
+
+**Qualità fallita.** La prima differenza rispetto allo zero richiesto è già presente nella prima fila dopo la riconnessione. Su 9.359 respinti, 8.964 falliscono solo la forma, 362 solo la lunghezza, 33 entrambe. In tutto il BL si passa da 231.244 a 231.172 fuori q e da 206.481 a 206.404 fuori J. Il 14,05% in più di tetraedri riduce dell'87,88% il numero di celle con L alta, dello 0,038% quello con forma insufficiente. Restano 299.812 respinti solo per lunghezza, 210.452 solo per forma e 55.104 per entrambe. Gli strati dal 21 in poi contengono 297.452 delle 354.916 celle con L alta. Una suddivisione delle sole diagonali iniziali ha quindi un effetto limitato sui residui.
+
+| Esterno | Celle | q | J | Forma | Lunghezza | Unione |
+|---|---:|---:|---:|---:|---:|---:|
+| Prima di H8 | 2.651.838 | 71.226 | 60.739 | 82.572 | 672.583 | 679.337 |
+| Dopo H8 | 2.880.328 | 36.318 | 34.002 | 37.879 | 119.329 | 123.823 |
+
+Il [primo rifiuto esterno su processo 0](../goal_crm1/outer-after-1-0.csv) è 44133 con q 0,115259 e L 19,9407. L'osservatore tronca alla soglia il lato ammissibile di ciascun estremo, quindi J qui indica solo il superamento del minimo. q minimo 0,000167721, J minimo 0,00000134692 e L massimo 117,679. H8 elimina l'81,77% dei rifiuti esterni e lascia invariato il massimo di lunghezza. La riconnessione interna lascia invariata l'interfaccia. I 689.191 scarti complessivi impediscono di accettare il volume.
+
 ### Prova prevista da disco
 
 Riunire i [file della prova](crm-disk) e [replay_m6.py](../../HLPW5_CAD8/replay_m6.py) nella directory completa. Verificare disk.sha256. [isolate.sh](crm-disk/isolate.sh) conserva solo il secondo elemento delle quattro liste di pianificazione a valori costanti, attiva RESTART_SOL e verifica il trasferimento nella directory isolata. La [copia del driver](crm-disk/restore.py) riprende dalla fine del primo blocco dopo l'adattamento, reinserendo nelle strutture di SU2 i sei campi del tensore e tutti i campioni registrati. I campi fisici sono letti dal solver stesso. [Il confronto](crm-disk/disk_check.py) richiede uguaglianza di coordinate e soluzione in memoria prima del remeshing, base riaperta dal disco, CAD, H9, tempi e risorse, poi i quattro file del secondo adattamento byte per byte e le colonne fisiche della cronologia. Identità e qualità restano verifiche diverse. Nessuna prova del secondo adattamento finché il primo e il secondo non sono effettivamente disponibili.
