@@ -78,3 +78,11 @@ cp fanmerge/{*.py,*.inc,sections.sge,package.sh} "$g"/front/advance/{*.inc,move.
  bash package.sh "$g"
  sha256sum --quiet -c driver.sha256 -c pin.sha256
  cmp pin.sha256 "$g/front/advance/pin.sha256")
+mkdir graded
+cp joint-step/{*.py,*.inc,sections.sge,package.sh} "$g"/front/support/{check_support.inc,driver.sha256} graded/
+(cd graded
+ patch --batch -s -p0 < "$g"/front/support/integration.patch
+ python3 -B observe.py "$repo" "$prior"
+ bash package.sh "$g"
+ sha256sum --quiet -c driver.sha256 -c pin.sha256
+ cmp pin.sha256 "$g/front/support/pin.sha256")

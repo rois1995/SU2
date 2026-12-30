@@ -222,3 +222,7 @@ In E1 fra i 12 rifiuti aggiuntivi, nove dipendono dall'esterno e tre dal BL. In 
 Il [prototipo di fusione](terminal/README.md) verifica la compatibilità delle stelle in MPI e può installare un solo sito per due colonne a uguale stazione finale. È una prova privata da confrontare con i verdetti indipendenti. La [prova di redistribuzione](smooth/README.md) usa gli stessi sensori di 690192 e mantiene i vincoli fisici del raccordo. Entrambe richiedono un controllo successivo sul ciclo completo.
 
 Su [690235](smooth/README.md) il miglioramento a quota vincolata riduce le forme gravi da 1.490 a 507 e da 33.856 a 17.439, rispettivamente nelle stelle M6 e CRM-HL. La lunghezza massima esterna di CRM-HL rimane 73,055. Mantenere separati i dati sul sottoinsieme pre-H8 e il confronto sulle mesh complete.
+
+## Verifica su quattro eventi con raccordo MPI
+
+[690239](terminal/README.md) supera H9 su M6 e sul primo evento HLPW5. Sulla medesima ricostruzione a freddo in tutti e tre gli eventi aumenta il numero di difetti di forma. Il raccordo del secondo evento HLPW5 fallisce. [690260](isolated/README.md) verifica le frontiere orientate, le posizioni e i conteggi dei tre esiti e localizza i conflitti dell'altro nella zona del bordo d'uscita esterno. Il [limite di apertura](support/README.md) usa gli arresti durante la crescita. La [prova di cavità](interface/README.md) riguarda il degrado esterno successivo.

@@ -1,0 +1,193 @@
+--- CNativeLocalBLSections.inc
++++ CNativeLocalBLSections.inc
+@@ -226,29 +226,88 @@
+     }
+   }
+ 
+-  void Grow(const std::vector<double>& reach, const std::unordered_map<Id,Point>& moved) {
+-    const size_t n = reach.size();
+-    std::vector<uint8_t> fixed = frame.crease_kind;
+-    result.released.resize(n);
+-    for (const auto v : frame.rim) fixed[v] = 1;
+-    std::vector<Vec3> ray(n);
+-    std::vector<double> cut = reach, step(n);
++  // Maximal displacement from the unbranched ray per unit of angular radius.
++  // On a short arc with both end projections positive the minimum projection
++  // is attained at one of its ends. Otherwise use the triangle inequality.
++  double Support(size_t v) const {
++    const auto& arc = layout.sector.at(layout.line.at(v));
++    const auto ray = Scale(frame.growth_dir[v], std::min(Miter(v), 2.85));
++    const auto a = arc.start, b = arc.Direction(1.);
++    if (std::min(Dot(a, ray), Dot(b, ray)) <= 0.) return 1. + Norm(ray);
++    return std::max({1., Norm(Sub(a, ray)), Norm(Sub(b, ray))});
++  }
++
++  std::vector<double> Plan(const std::vector<std::vector<uint32_t>>& neighbors, const std::vector<double>& reach,
++                           const std::vector<double>& step, const std::vector<uint8_t>& active) {
++    const auto n = reach.size();
++    open.assign(n, 0);
++    using Event = std::pair<double, uint32_t>;
++    std::priority_queue<Event, std::vector<Event>, std::greater<Event>> queue;
++    std::vector<double> distance(n, std::numeric_limits<double>::infinity());
++    for (uint32_t v = 0; v < n; ++v) {
++      // A column that has no further commanded station ended normally.
++      const bool stopped = !active[v] && ColumnStep(step[v], frame.t_loc[v] - reach[v]) > 0.;
++      const bool constrained = v < wall.plane_normal.size() && Norm(wall.plane_normal[v]) > .5;
++      const auto i = layout.line[v];
++      const bool eligible = i != UINT32_MAX && result.vertex_layers[v] > 1 && !constrained;
++      if (stopped || (frame.crease_kind[v] && !eligible)) {
++        distance[v] = 0.;
++        queue.emplace(0., v);
++      }
++      open[v] = eligible && reach[v] * layout.sector[i].opening >= 1.;
++    }
++    while (!queue.empty()) {
++      const auto [d, v] = queue.top();
++      queue.pop();
++      if (d != distance[v]) continue;
++      for (const auto w : neighbors[v]) {
++        const auto offered = d + Norm(Sub(wall.coords[v], wall.coords[w]));
++        if (offered < distance[w]) {
++          distance[w] = offered;
++          queue.emplace(offered, w);
++        }
++      }
++    }
++
++    std::vector<double> cut = reach;
+     for (size_t v = 0; v < n; ++v) {
+-      step[v] = First(v);
+-      ray[v] = Scale(frame.growth_dir[v], std::min(Miter(v), 2.85));
+       if (!open[v]) continue;
+-      double d = 0., h = step[v];
++      const auto& arc = layout.sector[layout.line[v]];
++      const double room = distance[v] / Support(v);
++      double d = 0., h = First(v);
++      open[v] = 0;
+       for (unsigned k = 1; k <= result.vertex_layers[v]; ++k) {
+         const auto next = d + ColumnStep(h, frame.t_loc[v] - d);
+-        if (k > 1 && next * layout.sector[layout.line[v]].opening >= 1.) {
+-          cut[v] = d;
++        const auto remaining = reach[v] - d;
++        if (k > 1 && next * arc.opening >= 1. && remaining <= room) {
++          if (remaining * arc.opening >= 1.) {
++            cut[v] = d;
++            open[v] = 1;
++          }
+           break;
+         }
+         d = next;
+         h *= specs[frame.vertex_spec[v]].growth;
+       }
+     }
+-    const Extension smooth(wall, layout, fixed, ray, reach, open);
++    return cut;
++  }
++
++  void Grow(const std::vector<double>& reach, const std::unordered_map<Id,Point>& moved,
++            const std::vector<double>& cut, const std::vector<double>& next_step, const std::vector<uint8_t>& active) {
++    const size_t n = reach.size();
++    std::vector<uint8_t> fixed = frame.crease_kind;
++    result.released.resize(n);
++    for (const auto v : frame.rim) fixed[v] = 1;
++    std::vector<Vec3> ray(n);
++    std::vector<double> step(n), support = reach;
++    for (size_t v = 0; v < n; ++v) {
++      step[v] = First(v);
++      ray[v] = Scale(frame.growth_dir[v], std::min(Miter(v), 2.85));
++      if (!active[v] && ColumnStep(next_step[v], frame.t_loc[v] - reach[v]) > 0.) fixed[v] = 1;
++      if (open[v]) support[v] = reach[v] - cut[v];
++    }
++    const Extension smooth(wall, layout, fixed, ray, support, open);
+     auto changed = open;
+     for (auto v : smooth.free) changed[v] = 1;
+     std::vector<uint32_t> panels;
+@@ -275,12 +334,14 @@
+         if (k > result.vertex_layers[v]) continue;
+         const double h = ColumnStep(step[v], frame.t_loc[v] - previous[v].depth);
+         const auto id = stations[k - 1][v];
+-        const auto& sector = open[v] ? layout.sector[layout.line[v]] : straight;
++        const bool born = open[v] && previous[v].depth >= cut[v];
++        const auto& sector = born ? layout.sector[layout.line[v]] : straight;
+         const auto growth = specs[frame.vertex_spec[v]].growth;
+         current[v] = previous[v].Advance(sector, id, point, h, growth, First(v));
+         radius[v] = current[v].radius;
+         const auto arc = current[v].arc;
+         if (arc.intervals && !previous[v].arc.intervals) {
++          if (previous[v].depth != cut[v]) throw std::logic_error("Incorrect BL aperture station.");
+           center[v] = regular[v];
+           result.released[v] = uint8_t(k);
+         }
+--- adapt.inc
++++ adapt.inc
+@@ -11,13 +11,7 @@
+     front::Sections phase{wall, frame, specs, stations, order, wall_tri_binding, options.retain_tets,
+                           res, st, staged, next_pid, next_cid, {}, {}, {}, {}, {}, {}, {}};
+     phase.layout.Build(wall, frame.ridges, frame.crease_kind, res.wall_sensors);
+-    phase.open.resize(nv);
+-    for (size_t v = 0; v < nv; ++v) {
+-      const auto i = phase.layout.line[v];
+-      const bool constrained = v < wall.plane_normal.size() && Norm(wall.plane_normal[v]) > .5;
+-      phase.open[v] = i != UINT32_MAX && res.vertex_layers[v] > 1 && !constrained &&
+-                      height_so_far[v] * phase.layout.sector[i].opening >= 1.;
+-    }
++    const auto cut = phase.Plan(v_neighbors, height_so_far, next_step, active);
+     if (std::count(phase.open.begin(), phase.open.end(), uint8_t(1))) {
+       rows::Local(world, [&]() {
+         phase.Grow(height_so_far);
+--- move.py
++++ move.py
+@@ -54,5 +54,5 @@
+     s=s[:a]+'        adjust(correction);'+s[b:]
+     s=once(s,'        front.vertex_ids[v] = new_ids[v];','''        if (wall_dx[v]!=prescribed[v] && !frame.ridges.empty()) moved.emplace(new_ids[v],cand_top[v]);
+         front.vertex_ids[v] = new_ids[v];''')
+-    s=once(s,'        phase.Grow(height_so_far);','        phase.Grow(height_so_far,moved);')
++    s=once(s,'        phase.Grow(height_so_far);','        phase.Grow(height_so_far, moved, cut, next_step, active);')
+     return head+s
+--- motion_audit.inc
++++ motion_audit.inc
+@@ -1,6 +1,6 @@
+     size_t adjusted = 0;
+     double drift = 0., reach = 0.;
+-    std::vector<uint64_t> signatures;
++    std::vector<uint64_t> signatures{layer};
+     for (size_t v=0; v<nv; ++v) {
+       if (!step_active[v] || wall_dx[v]==prescribed[v]) continue;
+       if (layer==1 || anchored[v] || !actual_step[v] || collides(v,cand_top[v]))
+--- observe.py
++++ observe.py
+@@ -73,6 +73,7 @@
+       out.close();
+     }''')
+ driver=change(driver,'#include "CNativeLocalBLStars.inc"',Path('CNativeLocalBLStars.inc').read_text())
++driver=before(driver,'    return cut;',Path('check_support.inc').read_text())
+ driver=before(driver,'  void Join() {','  Id first_cap = 0;')
+ driver=before(driver,'    const auto hub = skin.vertex_ids;', '    first_cap = cell + 1;')
+ driver=before(driver,'  if (!solver.Solve(x)) return false;',Path('checkpoint.inc').read_text())
+--- sections.sge
++++ sections.sge
+@@ -35,7 +35,7 @@
+ nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256
+ rc=0
+ for origin in goal_crm2 goal_iges2; do
+-  for event in 1 2; do
++  for event in 2 1; do
+     d="$origin-$event"
+     if test -f "$d/verified.sha256";then
+       (cd "$d"; nice -n19 sha256sum --quiet -c verified.sha256 -c inputs.sha256)
+@@ -52,12 +52,12 @@
+       bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run "${args[@]}" >run.log 2>&1 || {
+         tail -20 run.log
+         shopt -s nullglob
+-        nice -n19 sha256sum run.log args.log inputs.sha256 *.csv stars*.bin peak-*.kib >failed.sha256
++        nice -n19 sha256sum run.log args.log inputs.sha256 *.csv stars*.bin frame.bin peak-*.kib >failed.sha256
+         rc=1
+         cd ..
+-        break
++        continue
+       }
+-    grep -E '^BL_MERGE|^BL_FACE_EXCHANGE|^BL_FANS|^BL_JOIN|^LAYER_ERROR|_H9 |BL_FINAL|^LAYER_WALL|NATIVE3D_BL_COLUMN_DIST' run.log
++    grep -E '^BL_SUPPORT|^BL_MERGE|^BL_FACE_EXCHANGE|^BL_FANS|^BL_JOIN|^LAYER_ERROR|_H9 |BL_FINAL|^LAYER_WALL|NATIVE3D_BL_COLUMN_DIST' run.log
+     awk '{s+=$1}END{print "RSS KiB",s;exit !(NR==6 && s>0 && s<6*24*1024*1024)}' peak-*.kib
+     matched=0
+     nice -n19 python3 -Bu ../replay.py "$origin" "$event" verify >join.log 2>&1 || matched=$?

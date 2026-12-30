@@ -28,3 +28,14 @@ Per ricostruire le cavità successive, il driver scrive after.bin col formato de
 Gli spigoli possono appartenere a più zone. Il [conteggio per regione](../../goal_fans1/goal_crm2-1/by_role.csv) sulle creste convesse passa da 37.902 a 8.036 difetti di forma. Il miglioramento non compensa la coda di forma del raccordo. [L massimo](../../goal_fans1/goal_crm2-1/worst_edges.csv) immutato a 122,1368. Il confronto strict è negativo anche dopo H8. Confermati i segni esatti di tutte le celle durante il censimento e le incidenze orientate delle sostituzioni. Mancano ancora verifica indipendente globale, contatti e ciclo CFD su questa variante. La [prova successiva](../advance/README.md) affronta i salti di quota agli arresti. Conservare dopo H8 le due stelle adiacenti per la ricostruzione delle cavità.
 
 R3. Il primo confronto degli ingressi del [riepilogo](../results.py) ha rilevato che il confronto di identità sulla ricostruzione convenzionale includeva anche columns dell'esecuzione continua. Si separano solo i riferimenti di confronto aggiuntivi di colonne, file e volume. La prova impone l'identità di tutti gli ingressi della variante a fronte variabile e controlla i totali rispetto alle distribuzioni firmate. Nell'esercizio su un solo evento identifica come mancanti gli altri tre.
+
+## Esito completo di 690239, SGE 1
+
+La [firma delle tre uscite e del fallimento](../../goal_fans1/receipt.list) copre i quattro eventi. I confronti sono con le esecuzioni a freddo di 690197. I sei registri di crescita, i sei registri di arresto e le quote convenzionali coincidono anche sul secondo evento CRM-HL. I [riepiloghi di fronte](../../goal_fans1/fronts.csv) e le [distribuzioni](../../goal_fans1/severity.csv) usano le firme della base e dell'esecuzione CFD di origine. Nella colonna matched si confronta il controllo continuo. Il [riepilogo](../results.py) ritorna 1 se manca una ricostruzione finale.
+
+| ONERA M6 | Punti iniziali → finali | H9 | Strict | Forma | J sotto 0,0125 | L oltre 4 per lato | L massimo |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Evento 1](../../goal_fans1/goal_iges2-1/by_role.csv) | 7.870 → 8.751 | 15.504 | 27.559 → 25.062 | 3.624 → 4.218 | 342 → 626 | 590 → 463 | 10,014 → 7,614 |
+| [Evento 2](../../goal_fans1/goal_iges2-2/by_role.csv) | 10.506 → 10.968 | 20.773 | 50.175 → 49.729 | 2.675 → 3.340 | 64 → 147 | 220 → 222 | 6,650 → 6,650 |
+
+Nessuna fusione su M6. La riduzione dell'unione nasconde una regressione di forma in entrambi i casi. Il [secondo evento di CRM-HL](../../goal_fans1/goal_crm2-2/run.log) arriva al livello 41. Il raccordo fallisce prima di H8. Al passo 128 restano 306 vincoli non positivi, contro 6.250 all'ingresso. Il [controllo 690260](../isolated/README.md) ricostruisce anche lo stato dopo il lavoro finale.

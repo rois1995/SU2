@@ -1,0 +1,42 @@
+[node-a-ag1:1906595] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1906596] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1906597] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1906594] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1906598] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1906593] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0
+LAYER_COST stage=base rank=0 peak_kib=2099484 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=base rank=1 peak_kib=1972132 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=base rank=2 peak_kib=2025752 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=base rank=3 peak_kib=1981928 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=base rank=4 peak_kib=2065008 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=base rank=5 peak_kib=1891360 sum_kib=12035664 elapsed=387.945
+LAYER_COST stage=frame rank=0 peak_kib=2099484 sum_kib=12035664 elapsed=393.877
+LAYER_WALL fixed_equal=1 count=250775 columns=125691 samples=86701
+LAYER_COST stage=frame rank=1 peak_kib=1972132 sum_kib=12035664 elapsed=393.877
+LAYER_COST stage=frame rank=2 peak_kib=2025752 sum_kib=12035664 elapsed=393.877
+LAYER_COST stage=frame rank=3 peak_kib=1981928 sum_kib=12035664 elapsed=393.877
+LAYER_COST stage=frame rank=4 peak_kib=2065008 sum_kib=12035664 elapsed=393.877
+LAYER_COST stage=frame rank=5 peak_kib=1891360 sum_kib=12035664 elapsed=393.877
+NATIVE3D_BL_COLUMN_DIST nv=125691 layers_min/p10/p50/p90/max=4/23/31/36/41 T_ratio_min/p10/p50/p90/max=0.0888227/0.968713/1/1/1 stop_valid=840 stop_collision=27 stop_thickness=124824
+BL_FACE_EXCHANGE valid=1 open=0 reversed=0 duplicate=0
+BL_JOIN center=7909 active=32062 stars=272304 variables=59038
+BL_JOIN step=0 variables=7605 constraints=6264 invalid=6250 cost=551.79
+BL_JOIN step=1 variables=7881 constraints=5585 invalid=5580 cost=121.063
+BL_JOIN step=2 variables=7896 constraints=4891 invalid=4887 cost=44.9301
+BL_JOIN step=4 variables=7632 constraints=3970 invalid=3966 cost=11.9306
+BL_JOIN step=8 variables=6945 constraints=2904 invalid=2901 cost=0.506088
+BL_JOIN step=16 variables=4472 constraints=1860 invalid=925 cost=0.0916893
+BL_JOIN step=32 variables=1632 constraints=761 invalid=489 cost=0.0700324
+BL_JOIN step=64 variables=1022 constraints=534 invalid=406 cost=0.065305
+BL_JOIN step=128 variables=722 constraints=416 invalid=306 cost=0.0634102
+LAYER_ERROR Coupled growth Cannot join the BL sections to the outer volume at positive clearance.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 5 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
