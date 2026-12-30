@@ -40,3 +40,45 @@ SGE 1, SU2 1 in [quattro secondi](../../goal_iges4/account.log). Il [primo error
 [690409](../../goal_build9/suite.csv) supera tutti i 24 gruppi con i 46 risultati di processo attesi. Il confronto con 690400 differisce per la sola asserzione aggiunta al test del costruttore iniziale, presente su tutti i processi a 1, 2 e 4 rank. Le due unità ricompilate sono CConfig e CSinglezoneDriver_tests. [Firme](../../goal_build9/runtime.sha256) del binario ordinario e del programma di test. Il test di avvio è necessario per raggiungere il solver. Non prova da solo il ciclo.
 
 Per riprodurre le cartelle goal_iges5 e goal_crm5, usare il generatore sopra con goal_build9. Nel ramo che riusa l'eseguibile di M6 sostituire il percorso ../goal_iges4 con ../goal_iges5 in events.sge per entrambi i casi e aggiornare la sua riga in pin.sha256. Le due coppie di configurazioni, le cinque unità registrate in template.log e lo script events.sge condiviso fra le due geometrie sono stati confrontati prima del lancio. Nessuna opzione numerica modificata. Avviare il caso M6 per primo. La ripartenza pubblica si verifica dopo il controllo delle firme del caso continuo.
+
+## 690410 · M6 IGES a 10° su 5c8d4ea84b
+
+[Controllo dei file](../../goal_iges5/check.log), [collegamento delle fasi](../../goal_iges5/ledger.log), [bilanci](../../goal_iges5/transfer.csv), [ciclo](../../goal_iges5/cycle.csv), [sezioni](../../goal_iges5/fronts.csv) e [consumi](../../goal_iges5/resources.csv). SU2 esce con 0 dopo 20 + 500 + 500 passi. SGE esce con 1. Il controllo strict originario trova celle rifiutate già prima dell'aggiornamento dei parametri. Il controllo indipendente sulla mesh finale fallisce su q/J/L e sulla [quota a macchina dopo il vincolo al piano](../../front/published/plane/README.md).
+
+| Misura | Primo evento | Secondo evento |
+|---|---:|---:|
+| Punti / tetraedri | 338.414 / 2.006.017 | 534.321 / 3.225.221 |
+| Base senza BL, punti / tetraedri | 39.441 / 213.918 | 171.832 / 1.001.327 |
+| H9, pannelli conformi | 15.498 su 15.498 | 20.345 su 20.345 |
+| CAD, supporti e tasselli | 8/8 e 33.707 | 8/8 e 33.694 |
+| Massimo mesh → CAD e inverso campionato, mm | 0,09655 e 0,09578 | 0,08786 e 0,08660 |
+| Massimo inverso più deflessione globale, mm | 0,12486 | 0,11568 |
+| Colonne / vertici di interfaccia | 7.867 / 8.288 | 10.292 / 10.533 |
+| Vertici addizionali dei settori / fusioni | 1.752 / 0 | 911 / 0 |
+| Cavità esterne e celle sostituite → nuove | 1.483 e 7.333 → 7.902 | 2.680 e 12.679 → 13.961 |
+| Strati min / p10 / mediana / p90 / max | 20 / 28 / 36 / 38 / 39 | 15 / 23 / 27 / 37 / 40 |
+| Media della stima con altezza nominale / campionata / reale e strati prodotti | 40,801 / 34,973 / 34,973 e 35,154 | 40,935 / 28,552 / 28,552 e 28,781 |
+| h₀ minimo / massimo, µm | 1,540 / 9,171 | 1,423 / 50 |
+| Quote ordinarie e di ventaglio misurate | 275.668 e 2.642 | 295.646 e 1.477 |
+| Arresti di validità / collisione, minimo spessore relativo | 126 / 3 e 0,23991 | 0 / 6 e 0,55293 |
+| Punti spostati dopo vincolo | 7.193 | 14.213 |
+| Rifiuti dopo vincolo → dopo moto | 22.222 → 21.439 | 41.885 → 39.996 |
+| Di cui q o J, gravi fra parentesi | 2.626 (230) → 2.157 (124) | 2.225 (103) → 1.839 (32) |
+| Di cui L > 1,8 e L > 4 | 21.057 e 1.400 → 20.458 e 1.234 | 40.368 e 358 → 38.723 e 285 |
+| Rifiuti BL / esterno finali | 18.012 / 3.427 | 35.754 / 4.242 |
+| Errore conservativo massimo flusso / SA | 5,276e−16 / 4,321e−16 | 1,759e−16 / 5,428e−11 |
+| Densità ed energia interna volumetrica minime al restart | 0,55825 e 115.437 | 0,42638 e 87.552 |
+| log RMS densità all'ultimo passo | −2,729 | −4,299 |
+
+Nessun fallimento o elemento senza prova nei due versi CAD. Il limite grossolano che somma la deflessione globale supera 0,1 mm. Il verdetto positivo viene dal controllo continuo locale. I piani a h₀ fissata e a campioni equivalenti coincidono su tutti i siti. Tutti i punti attesi sono contabilizzati incluse le riconnessioni. La profondità è distinta dalla prima altezza e dalla progressione sui tratti presenti. Gli arresti prima della profondità ordinaria interessano 251 e 17 pannelli. Nel primo evento 50 colonne non raggiungono metà dello spessore. La quota d'area di parete attribuita per terzi alle colonne arrestate precocemente è circa 0,0398% e 0,0000375%. Questa stima non misura la perdita di volume. La copertura rimane aperta.
+
+[Distribuzioni complete](../../goal_iges5/severity.csv). Per q e J le fasce sono frazioni del rispettivo minimo, 0–25–50–75–90–95–100%. Per L le separazioni sono 1,8–1,9–2–2,5–4–∞. Conteggi per ruolo in [E1](../../goal_iges5/quality-1/by_role.csv) ed [E2](../../goal_iges5/quality-2/by_role.csv). Gli spigoli in [E1](../../goal_iges5/quality-1/edges.csv) ed [E2](../../goal_iges5/quality-2/edges.csv) sono distinti per identificativi e misurati sul caso incidente peggiore nella zona.
+
+| Evento | q | J | L dei tetraedri | L degli spigoli distinti |
+|---|---|---|---|---|
+| 1 | 32 / 169 / 329 / 428 / 232 / 316 | 121 / 190 / 272 / 448 / 160 / 218 | 4.566 / 2.766 / 5.727 / 6.165 / 1.234 | 1.743 / 1.090 / 2.811 / 3.105 / 523 |
+| 2 | 11 / 64 / 271 / 344 / 234 / 316 | 30 / 172 / 288 / 352 / 143 / 165 | 16.505 / 8.247 / 8.823 / 4.863 / 285 | 5.611 / 2.861 / 3.749 / 2.453 / 109 |
+
+Le 40.661 e 61.261 incidenze lunghe interessano 9.272 e 14.783 spigoli in 919 e 3.264 gruppi connessi per vertice. Le celle rifiutate formano 1.082 e 3.280 componenti per faccia. Solo L fallisce su 19.282 e 38.157 celle. Restano regioni estese e casi gravi. I [controlli fisici delle sezioni e delle nuove cavità](../../goal_cavity9/README.md) spiegano perché non basta tollerare modesti scarti di L.
+
+Rispetto a [690286](../../goal_iges3/cycle.csv), diminuiscono i rifiuti complessivi da 22.048 e 42.428. Peggiorano gli arresti di validità su E1 da 5 a 126. Nelle [ultime 50 iterazioni di E2](../../goal_iges5/history-delta.csv) la media CD passa da 0,01624 a 0,01787 e CL da 0,20055 a 0,19499. I due cicli non sono convergenti a sufficienza per attribuire lo scarto a una scelta geometrica o proporre una soglia di accettazione alternativa.

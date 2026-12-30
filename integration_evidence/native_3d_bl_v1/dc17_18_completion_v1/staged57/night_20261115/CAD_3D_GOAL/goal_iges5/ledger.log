@@ -1,0 +1,17 @@
+. 1 448 records per rank 124 distinct stop votes after union
+equal plans [{'event': '1', 'equal': '1', 'sites': '7867', 'samples': '19506'}]
+columns 7867 mean predicted fixed, sampled, actual, built [40.800813   34.97332202 34.97332202 35.15418838]
+event 1 layers [1645182    1625    1530  148074    2282  149173] [1765640    1622    1526   17507    2277   18606]
+outer before [215824   3557   2761  49410   4019  49950] worst failures q/J/L 0.0022213590077834796 6.659755120361017e-05 13.110819903258989
+outer after [240377    221    192   3379    272   3427] worst failures q/J/L 0.0030373993373345306 0.00010648687403809077 7.904229220342673
+bound final [2006017    1506    1409   20458    2157   21439]
+quality 1 21439 of 2006017 rejected
+. 2 453 records per rank 0 distinct stop votes after union
+equal plans [{'event': '2', 'equal': '1', 'sites': '10292', 'samples': '7867'}]
+columns 10292 mean predicted fixed, sampled, actual, built [40.93503236 28.55171646 28.55171646 28.78080062]
+event 2 layers [1764316    1451    1375  503152    2093  504611] [2203616    1444    1371   35724    2084   37185]
+outer before [1002499    2764    1672  145198    3072  145890] worst failures q/J/L 0.014943842676648856 0.0008688564485212916 8.824830672735319
+outer after [1021605      90      74    4202     109    4242] worst failures q/J/L 0.02128342001797303 0.0021947198498137163 4.922641577635983
+bound final [3225221    1240    1150   38723    1839   39996]
+quality 2 39996 of 3225221 rejected
+unmet checks [('station', 1, [{'stage': '1', 'final': '0', 'regular': '275668', 'capped': '0', 'min_scale': '1', 'fan': '2642', 'required': '2642', 'missing': '0', 'abs0': '1.29930788351e-15', 'step0': '9.90572916529e-11', 'eps0': '0.301634693764', 'worst0': '152613,0,2', 'abs1': '7.19476561661e-16', 'step1': '1.11101720941e-11', 'eps1': '0.0524799435758', 'worst1': '422704,3518,24', 'ok': '1'}, {'stage': '1', 'final': '1', 'regular': '275668', 'capped': '0', 'min_scale': '1', 'fan': '2642', 'required': '2642', 'missing': '0', 'abs0': '2.89004931098e-15', 'step0': '4.00406183243e-10', 'eps0': '283.358378518', 'worst0': '152007,7262,1', 'abs1': '8.05291163614e-16', 'step1': '1.22345027992e-11', 'eps1': '0.0574833355821', 'worst1': '422704,3518,24', 'ok': '0'}]), 'q/J/L event 1', ('station', 2, [{'stage': '2', 'final': '0', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '9.37435407582e-11', 'eps0': '0.175498964552', 'worst0': '806533,328,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '1'}, {'stage': '2', 'final': '1', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '2.82147262704e-10', 'eps0': '282.081876695', 'worst0': '815765,9560,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '0'}]), 'q/J/L event 2']

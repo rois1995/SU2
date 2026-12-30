@@ -1,0 +1,56 @@
+Thu Dec 31 00:02:10 CET 2026
+node-a-ag1
+ 00:02:10 up 36 days, 12:18,  0 users,  load average: 95.30, 69.37, 64.02
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        44Gi       693Gi       9.6Gi        16Gi       695Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Thu Dec 31 00:26:41 CET 2026
+ 00:26:41 up 36 days, 12:43,  0 users,  load average: 75.78, 89.40, 87.21
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       137Gi       601Gi       9.6Gi        16Gi       602Gi
+Swap:            0B          0B          0B
+strict 21439 of 2006017 long edges 9272 components 1082
+strict 39996 of 3225221 long edges 14783 components 3280
+region_status=0
+RSS KiB 17325892
+quality 1 21439 of 2006017 rejected
+. 2 453 records per rank 0 distinct stop votes after union
+equal plans [{'event': '2', 'equal': '1', 'sites': '10292', 'samples': '7867'}]
+columns 10292 mean predicted fixed, sampled, actual, built [40.93503236 28.55171646 28.55171646 28.78080062]
+event 2 layers [1764316    1451    1375  503152    2093  504611] [2203616    1444    1371   35724    2084   37185]
+outer before [1002499    2764    1672  145198    3072  145890] worst failures q/J/L 0.014943842676648856 0.0008688564485212916 8.824830672735319
+outer after [1021605      90      74    4202     109    4242] worst failures q/J/L 0.02128342001797303 0.0021947198498137163 4.922641577635983
+bound final [3225221    1240    1150   38723    1839   39996]
+quality 2 39996 of 3225221 rejected
+unmet checks [('station', 1, [{'stage': '1', 'final': '0', 'regular': '275668', 'capped': '0', 'min_scale': '1', 'fan': '2642', 'required': '2642', 'missing': '0', 'abs0': '1.29930788351e-15', 'step0': '9.90572916529e-11', 'eps0': '0.301634693764', 'worst0': '152613,0,2', 'abs1': '7.19476561661e-16', 'step1': '1.11101720941e-11', 'eps1': '0.0524799435758', 'worst1': '422704,3518,24', 'ok': '1'}, {'stage': '1', 'final': '1', 'regular': '275668', 'capped': '0', 'min_scale': '1', 'fan': '2642', 'required': '2642', 'missing': '0', 'abs0': '2.89004931098e-15', 'step0': '4.00406183243e-10', 'eps0': '283.358378518', 'worst0': '152007,7262,1', 'abs1': '8.05291163614e-16', 'step1': '1.22345027992e-11', 'eps1': '0.0574833355821', 'worst1': '422704,3518,24', 'ok': '0'}]), 'q/J/L event 1', ('station', 2, [{'stage': '2', 'final': '0', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '9.37435407582e-11', 'eps0': '0.175498964552', 'worst0': '806533,328,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '1'}, {'stage': '2', 'final': '1', 'regular': '295646', 'capped': '0', 'min_scale': '1', 'fan': '1477', 'required': '1477', 'missing': '0', 'abs0': '1.03736463863e-15', 'step0': '2.82147262704e-10', 'eps0': '282.081876695', 'worst0': '815765,9560,1', 'abs1': '8.88937361221e-16', 'step1': '3.45879984854e-12', 'eps1': '0.0797992404638', 'worst1': '1102649,5400,17', 'ok': '0'}]), 'q/J/L event 2']
+Traceback (most recent call last):
+  File "./reconcile.py", line 76, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./reconcile.py continuous"
+	User time (seconds): 0.19
+	System time (seconds): 0.13
+BL memory max layers 40 H9 faces 20345
+base 171832 nodes 1001327 cells
+boundary 15296 faces 30588 mapped version 18 feature traces 710
+restart_flow_adap_00002.dat 534321 min density 0.42637840737449123 min internal energy density 87552.30487294814
+event 2 nodes 534321 cells 3225221 min volume 1.1663081394670153e-14 xyz error 0.0
+CAD PASSED 8/8 9.654848423923035e-05 9.5776236297207427e-05
+CAD PASSED 8/8 8.7861e-05 8.65983e-05
+BL rejected before and after, unmeasured 149173 18606 0
+BL rejected before and after, unmeasured 504611 37185 0
+Traceback (most recent call last):
+  File "./m6_check.py", line 182, in <module>
+    assert all(r["strict_rejected"] == r["row_unmeasured"] == "0" for r in layers), "Bound BL and exterior quality gate"
+AssertionError: Bound BL and exterior quality gate
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./m6_check.py continuous"
+	User time (seconds): 18.62
+	System time (seconds): 2.27
+	Percent of CPU this job got: 98%
+peak=0 ledger=1 check=1
+Thu Dec 31 00:27:19 CET 2026
