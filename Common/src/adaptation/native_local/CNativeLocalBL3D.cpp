@@ -4,6 +4,7 @@
  * Copyright 2012-2026, SU2 Contributors (cf. AUTHORS.md).
  * SU2 is free software under the GNU Lesser General Public License, version 2.1 or later.
  */
+#include "../../../include/adaptation/CNativeMetric3D.hpp"
 #include "../../../include/adaptation/CNativeLocalBL3D.hpp"
 #include "../../../include/adaptation/CNativeCADReference3D.hpp"
 #include "../../../include/adaptation/CNativeLocalCore3D.hpp"
@@ -1587,6 +1588,7 @@ BLExtrusionResult ExtrudeBLMultiLayer(const WallSurfaceMesh& wall, const BLWallF
               if (!IsPositiveTet(sub[s][0].p, sub[s][1].p, sub[s][2].p, sub[s][3].p)) { all_sub_pos = false; break; }
             }
             if (all_sub_pos) {
+              ++res.stellar_points;
               for (int s = 0; s < 4; ++s) {
                 BLExtrudedTet et;
                 et.cell.id = ++next_cid;
@@ -1963,6 +1965,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     for (int k = 0; k < 3; ++k) v_tris[wall.triangles[ti][k]].push_back(ti);
   }
   const auto order = FirstAdvanceOrder(wall, frame, v_tris, next_step, options.first_height_tolerance);
+  AdvanceSchedule schedule{order};
   std::vector<std::vector<uint32_t>> v_neighbors(nv);
   for (uint32_t ti = 0; ti < nt; ++ti) {
     const auto& t = wall.triangles[ti];
@@ -2365,9 +2368,10 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                                        {new_ids[t[2]], cand_top[t[2]]}}};
         std::array<std::array<Node, 4>, 3> layer_tets;
         int cnt = 0;
-        if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
+        if (!AdvanceTriangle(t, layer, schedule, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
+          const auto keep = schedule.Recover(layer, t, front, v_tris, step_active, height_so_far, actual_step, cand_top);
           for (int k = 0; k < 3; ++k) {
-            if (step_active[t[k]]) {
+            if (step_active[t[k]] && !keep[k]) {
               if (cad2_on && layer == 1 && cad2_l1_stop_reason[t[k]] == 0) {
                 cad2_l1_stop_reason[t[k]] = 3;
                 cad2_l1_stop_retry[t[k]] = retry;
@@ -2412,7 +2416,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           }
           std::array<std::array<Node, 4>, 3> proposal;
           int count = 0;
-          if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
+          if (!AdvanceTriangle(t, layer, schedule, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
           // Reconstruct the unshifted proposal, including any columns already
           // stopped below this station. Repeated corrections use one fixed bound.
           for (int i = 0; i < count; ++i) {
@@ -2805,7 +2809,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
                                      {new_ids[t[2]], cand_top[t[2]]}}};
       std::array<std::array<Node, 4>, 3> layer_tets;
       int cnt = 0;
-      if (!AdvanceTriangle(t, layer, order, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
+      if (!AdvanceTriangle(t, layer, schedule, height_so_far, actual_step, bot, top, act, layer_tets, cnt)) {
         result.reason = "Unexpected non-positive BL tet after coupled reactive filter.";
         return result;
       }
@@ -2843,6 +2847,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
               if (!IsPositiveTet(sub[s][0].p, sub[s][1].p, sub[s][2].p, sub[s][3].p)) { all_sub_pos = false; break; }
             }
             if (all_sub_pos) {
+              ++res.stellar_points;
               for (int s = 0; s < 4; ++s) {
                 BLExtrudedTet et;
                 et.cell.id = ++next_cid;
@@ -2988,6 +2993,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     return result;
   }
 
+  uint64_t local_stellar = 0;
   // Exact 1-to-4 interior stellar H9 guarantee for any wall triangle that pinched out at layer 1 (0 extruded layers):
   // splits ONLY that single owned wall-adjacent tet at p_apex = ((1-lam)/3)*(a+b+c) + lam*apex with lam = h0 / h_cur,
   // preserving 100% outer face conformity, positive volumes, physical bindings, and exact altitude = 1.000000 * h0!
@@ -3091,6 +3097,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             for (const auto& [wf, ti] : task.faces) {
               unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
             }
+            for (const auto& face : task.faces) res.caps[cid].push_back(face.second);
             st.protection.cell_layer.emplace(cid, uint8_t(1));
             continue;
           }
@@ -3143,6 +3150,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             if (all_sub_pos) break;
           }
           if (all_sub_pos) {
+            ++local_stellar;
             np.id = next_fb_pid();
             for (unsigned s = 0; s < 4; ++s) sub_v[s][s] = np;
             Tensor snp{0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
@@ -3177,6 +3185,8 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
               const Id new_cid = oc.cell.id;
               staged.emplace(new_cid, std::move(oc));
               if (cap_mask[s]) {
+                for (const auto& face : task.faces)
+                  if (face.first == s) res.caps[new_cid].push_back(face.second);
                 st.protection.cell_layer.emplace(new_cid, uint8_t(1));
                 ++st.inserted_bl_tets;
               }
@@ -3185,6 +3195,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
             for (const auto& [wf, ti] : task.faces) {
               unext_map.erase(MakeFaceKey(v[fidx[wf][0]].id, v[fidx[wf][1]].id, v[fidx[wf][2]].id));
             }
+            for (const auto& face : task.faces) res.caps[cid].push_back(face.second);
             st.protection.cell_layer.emplace(cid, uint8_t(1));
           }
         }
@@ -3211,7 +3222,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
 
     size_t previous = nv + 1;
     for (;;) {
-      front::Sections phase{wall, frame, specs, stations, order, wall_tri_binding, options.retain_tets,
+      front::Sections phase{wall, frame, specs, stations, schedule, wall_tri_binding, options.retain_tets,
                             res, st, staged, next_pid, next_cid, {}, {}, {}, {}, {}, {}, {}};
       phase.layout.Build(wall, frame.ridges, frame.crease_kind, res.wall_sensors);
       const auto cut = phase.Plan(v_neighbors, height_so_far, next_step, active, blocked);
@@ -3232,6 +3243,16 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
       }
       std::vector<uint32_t> conflicts;
       if (front::Recover(world, phase, reduced, options.min_outer_tet_ratio, conflicts)) {
+        // Keep only directions from the accepted opening, never those of a discarded candidate.
+        for (const auto& cut : phase.replacement) {
+          const auto& arc = cut.second;
+          for (unsigned j = 0; j <= arc.intervals; ++j) {
+            const auto id = arc.PointId(j);
+            res.fan_axis.emplace(id, phase.sites.at(id).normal);
+          }
+        }
+        for (size_t v = 0; v < res.released.size(); ++v)
+          if (res.released[v] > 1) res.fan_axis.emplace(stations.at(res.released[v] - 2)[v], Vec3{});
         result.generated_tets += phase.generated;
         break;
       }
@@ -3255,6 +3276,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
     }
   }
 
+  res.stellar_points += world.reduce(local_stellar, CPassiveComm::Op::SUM);
   for (Id id : wall.vertex_ids) st.protection.wall_vertices.insert(id);
   for (Id id : res.outer_skin.vertex_ids) st.protection.outer_skin_vertices.insert(id);
 
@@ -3416,6 +3438,7 @@ void ApplyBLTransition(World& world, const WallSurfaceMesh& wall, const BLWallFr
 
 #include "CNativeLocalBLRows.inc"
 #include "CNativeLocalBLMerge.inc"
+#include "CNativeLocalBLQuality.inc"
 
 BLHeightAudit VerifyBLFirstHeights(World& world, const Owned& working, const WallSurfaceMesh& wall,
                                    const std::vector<BLWallSpec>& specs, const BLProtectionState& protection,

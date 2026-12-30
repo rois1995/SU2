@@ -209,6 +209,10 @@ struct BLExtrusionResult {
   std::vector<uint32_t> source;                 ///< Parent column of each site on a changed skin.
   std::vector<std::array<double, 3>> skin_normal;
   std::vector<uint8_t> released;                ///< First split station, zero for conventional columns.
+  // Temporary directions for tangential motion. A zero direction pins a fan origin.
+  std::unordered_map<Id, std::array<double, 3>> fan_axis;
+  std::unordered_map<Id, std::vector<uint32_t>> caps;  ///< Unadvanced wall faces protected by each first-row cell.
+  size_t stellar_points = 0;
   size_t extra_sites = 0;
   std::vector<BLRowCell> local_rows;
   std::vector<Tensor> wall_sensors;
@@ -342,6 +346,16 @@ BLReconnections ReconnectBLExterior(World& world, const WallSurfaceMesh& skin, O
                                     double clearance, MemoryBudget& budget);
 struct BLRowChanges {
   uint64_t points = 0, removed = 0, inserted = 0;
+  // A bisector inherits the mean of the two constrained endpoint tensors.
+  // Its sensor alone cannot recover this value after the old prism is removed.
+  struct Replacement {
+    Id id;
+    uint32_t panel;
+    uint8_t level;
+    std::array<uint8_t, 4> corners;
+    std::array<Tensor, 4> metric;
+  };
+  std::vector<Replacement> replacements;
   uint64_t before = 0, after = 0, unmeasured = 0;
 };
 
@@ -350,6 +364,17 @@ BLRowChanges RecombineBLRows(World& world, const WallSurfaceMesh& wall, const BL
                              const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
                              double tolerance, Id last_point, IdSequence& ids, Owned& layers,
                              BLProtectionState& protection);
+
+struct BLQualityReport {
+  uint64_t cells = 0, layers = 0, layer_rejected = 0, moved = 0;
+  uint64_t shape = 0, large = 0, rejected = 0, severe = 0, over4 = 0;
+};
+
+/*! Redistribute complete joined stars tangentially and measure the final rows on the bound mesh. */
+BLQualityReport ImproveBLQuality(World& world, const WallSurfaceMesh& wall, const BLWallFrame& frame,
+                                 const std::vector<BLWallSpec>& specs, const BLExtrusionResult& extrusion,
+                                 const BLRowChanges& changes, const BLProtectionState& protection, Owned& mesh,
+                                 double clearance, bool timings);
 
 /*! H9: Verify first-row normal height measured directly from each adapted wall mesh face (Decision 8, 10% tol).
  *  When `frame` is provided with non-empty `h0_loc`, checks against each face's mean local target h0. Collective on world. */

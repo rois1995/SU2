@@ -2016,6 +2016,23 @@ TEST_CASE("BL recombines long diagonals across owners without changing wall or s
   }
   volume.merge(layers);
   CHECK(layers.empty());
+  const auto bound = physical(volume);
+  const auto report = ImproveBLQuality(world, wall, frame, specs, result.extrusion, change, protection, volume,
+                                       options.min_outer_tet_ratio, false);
+  CHECK(report.cells == world.reduce<uint64_t>(volume.size(), CPassiveComm::Op::SUM));
+  CHECK(report.layers == world.reduce<uint64_t>(protection.cell_layer.size(), CPassiveComm::Op::SUM));
+  CHECK(report.layer_rejected == change.after);
+  CHECK(report.rejected >= report.layer_rejected);
+  CHECK(physical(volume) == bound);
+  for (const auto& entry : volume) {
+    const auto& v = entry.second.cell.v;
+    CHECK(SU2Native3D::Orientation(v[0].p, v[1].p, v[2].p, v[3].p) > 0);
+    if (protection.IsProtectedCell(entry.first))
+      for (const auto& node : v) {
+        const auto z = node.p.z;
+        CHECK((z == 0. || z == Approx(.001) || z == Approx(.0022)));
+      }
+  }
   const auto audit = VerifyBLFirstHeights(world, volume, wall, specs, protection, options.first_height_tolerance, &frame);
   CHECK(audit.passed);
   CHECK(audit.total_wall_faces == 32);
@@ -2079,5 +2096,45 @@ TEST_CASE("BL exterior reconnects a bipyramid without crossing its layer interfa
     }
     CHECK(on_skin == 1);
     CHECK(actual == original);
+  }
+}
+
+TEST_CASE("One BL cap counts all its wall normals but only one protected cell", "[BLRows]") {
+  World world;
+  WallSurfaceMesh wall;
+  wall.vertex_ids = {1, 2, 3, 4};
+  wall.coords = {{0., 0., 0.}, {1., 0., 0.}, {0., 1., 0.}, {0., 0., .001}};
+  wall.triangles = {{0, 1, 2}, {0, 3, 1}};
+  const std::vector<BLWallSpec> specs{{"WALL", .001, 1.2, .017}};
+  BLWallFrame frame;
+  frame.vertex_spec.resize(4);
+  frame.growth_dir.assign(4, {0., 0., 1.});
+  frame.h0_loc.assign(4, .001);
+  frame.miter_scale.assign(4, 1.);
+  BLExtrusionResult x;
+  x.vertex_layers.resize(4);
+  x.wall_sensors.assign(4, {1., 0., 0., 1., 0., 1.});
+  Owned mesh;
+  BLProtectionState protection;
+  if (!world.rank) {
+    auto& row = mesh[7];
+    row.cell.id = 7;
+    row.sensor_present = true;
+    for (unsigned j = 0; j < 4; ++j) {
+      row.cell.v[j] = {wall.vertex_ids[j], wall.coords[j]};
+      row.sensor[j] = x.wall_sensors[j];
+    }
+    protection.cell_layer.emplace(7, 1);
+  }
+  for (const std::vector<uint32_t>& panels : {std::vector<uint32_t>{0}, std::vector<uint32_t>{1, 0}}) {
+    if (!world.rank) x.caps[7] = panels;
+    const auto report = ImproveBLQuality(world, wall, frame, specs, x, {}, protection, mesh, .004, false);
+    CHECK(report.cells == 1);
+    CHECK(report.layers == 1);
+    CHECK(report.moved == 0);
+    CHECK(report.rejected == panels.size() - 1);
+    CHECK(report.layer_rejected == report.rejected);
+    CHECK(report.shape == report.rejected);
+    CHECK(report.large == report.rejected);
   }
 }

@@ -22,11 +22,12 @@ Tensor Average(const Tensor& a, const Tensor& b) {
 // The normal belongs to the prescribed half step on this panel. The flow sensor and
 // the directional increment applied at the skin are distinct from this row metric.
 struct RowMetric {
+  Vec3 axis;
+  std::array<double, 3> step;
   std::array<Tensor, 3> original, constrained;
   RowMetric(const WallSurfaceMesh& wall, const BLWallFrame& frame, const std::vector<BLWallSpec>& specs,
             const BLExtrusionResult& extrusion, const BLRowCell& source, const Vec3* strip = nullptr) {
     std::array<Point, 3> mid;
-    std::array<double, 3> step;
     const auto& t = wall.triangles.at(source.panel);
     for (unsigned j = 0; j < 3; ++j) {
       const auto v = t[j];
@@ -47,6 +48,7 @@ struct RowMetric {
       throw std::runtime_error("Undefined BL row normal.");
     const auto normal = strip ? *strip : plane != extrusion.panel_normal.end() ? plane->second
                                                                               : Scale(area, 1. / Norm(area));
+    axis = normal;
     constrained = original;
     for (unsigned j = 0; j < 3; ++j) ConstrainNormal(constrained[j], normal, step[j]);
   }
@@ -94,12 +96,14 @@ struct Vertex {
 };
 
 struct Prism {
+  uint32_t panel;
   std::array<Vertex, 9> v;
   std::array<Id, 3> old;
   Quality before;
   unsigned earlier = 0;
 
   void Read(const BLRowCell* cells, const RowMetric& field, const Owned& layers, bool upper) {
+    panel = cells->panel;
     unsigned advanced = 0;
     for (unsigned index = 0; index < 3; ++index) {
       const auto& source = cells[index];
@@ -295,6 +299,13 @@ void Replace(const Pair& pair, unsigned level, const std::vector<Id>& mids, IdSe
       const auto id = row.cell.id;
       if (!layers.emplace(id, std::move(row)).second || !protection.cell_layer.emplace(id, layer).second)
         throw std::logic_error("Duplicate recombined BL cell.");
+      BLRowChanges::Replacement replacement{id, half.panel, layer, {}, {}};
+      for (unsigned j = 0; j < 4; ++j) {
+        const auto slot = tet[j];
+        replacement.corners[j] = uint8_t(slot < 6 ? slot % 3 : slot);
+        replacement.metric[j] = half.v[slot].metric;
+      }
+      changes.replacements.push_back(replacement);
       ++changes.inserted;
     });
     if (!bindings.empty()) throw std::logic_error("Lost a physical face in BL recombination.");

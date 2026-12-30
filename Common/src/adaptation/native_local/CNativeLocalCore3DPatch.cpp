@@ -235,7 +235,7 @@ class PatchRepair {
   static bool FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
                             const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
                             const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept,
-                            Slot drop = NoSlot);
+                            Slot drop = NoSlot, bool preserve_metric = false);
 
   void Run();
   size_t ImproveBLWall(const std::function<bool(Id)>& wall_marker);
@@ -412,7 +412,7 @@ class PatchRepair {
                                      std::vector<SurfaceFace> surface, Slot drop = NoSlot);
   bool FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
                    size_t& max_in, size_t& max_out, const SurfaceEdge* remove = nullptr, double minimum_ratio = 0.,
-                   Slot drop = NoSlot);
+                   Slot drop = NoSlot, bool preserve_metric = false);
   bool RecoverCADDisk(Slot u, Slot v, Id facet, double tol, std::set<SurfaceEdge>& visited, size_t* projections,
                       size_t& max_in, size_t& max_out, size_t& attempts, const Ids* isolated = nullptr);
   PatchRefusal Interface(Attempt& patch) const;

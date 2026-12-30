@@ -29,6 +29,7 @@
 #include "../../../Common/include/adaptation/CNativeTimerTree3D.hpp"
 #include <optional>
 #include "../../include/adaptation/CNativeBLPipeline3D.hpp"
+#include "../../include/adaptation/CNativeSolvedTarget3D.hpp"
 #include "../../include/adaptation/CNativeNormalizationStage3D.hpp"
 #include "../../include/drivers/CSinglezoneDriver.hpp"
 #include "../../include/definition_structure.hpp"
@@ -64,14 +65,8 @@
 namespace {
 /*! Compute rank-local variable first-height samples {x, y, z, h0_raw} on ADAP_BL_MARKER wall vertices
  *  from local y+ (viscous sublayer) or inverse Spalding law of the wall (coarse / non-BL mesh). */
-void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow,
-                             CRemesher& remesher) {
-  auto* native3d = dynamic_cast<CNativeRemesher3D*>(&remesher);
-  if (!native3d) return;
-  if (!config.GetAdap_BL_AdaptFirstHeight() || config.GetnAdap_BL() == 0 || !flow) {
-    native3d->SetBLWallH0Samples({});
-    return;
-  }
+SU2NativeSolvedTarget3D::Samples WallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow) {
+  if (!config.GetAdap_BL_AdaptFirstHeight() || config.GetnAdap_BL() == 0 || !flow) return {};
   const double yplus_target = std::max(1e-3, SU2_TYPE::GetValue(config.GetAdap_BL_YPlusTarget()));
   const double cfg_h0_max = SU2_TYPE::GetValue(config.GetAdap_BL_FirstHeightMax());
   std::unordered_map<std::string, std::pair<double, double>> bl_bounds;
@@ -148,7 +143,12 @@ void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const C
                          SU2_TYPE::GetValue(geometry.nodes->GetCoord(iPoint, 2)), h0_raw});
     }
   }
-  native3d->SetBLWallH0Samples(std::move(samples));
+  return samples;
+}
+
+void PopulateBLWallH0Samples(const CConfig& config, CGeometry& geometry, const CSolver* flow, CRemesher& remesher) {
+  if (auto* native = dynamic_cast<CNativeRemesher3D*>(&remesher))
+    native->SetBLWallH0Samples(WallH0Samples(config, geometry, flow));
 }
 }  // namespace
 
@@ -602,6 +602,8 @@ std::unique_ptr<CRemesher> CSinglezoneDriver::MakeRemesher() {
 
 CRemeshResult CSinglezoneDriver::RemeshFromMetric() {
   auto remesher = MakeRemesher();
+  PopulateBLWallH0Samples(*config_container[ZONE_0], *geometry_container[ZONE_0][INST_0][MESH_0],
+                          solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
   return RemeshFromMetric(*remesher);
 }
 
@@ -697,10 +699,11 @@ void CSinglezoneDriver::RunAdaptationLoop() {
 
     TimeIter = 0;
     const auto solveStart = SU2_MPI::Wtime();
-    RunTimeLoop();
+    const bool solved = iCycle == 0 && config->GetAdap_Target_File() != "NONE";
+    if (!solved) RunTimeLoop();
     const auto adaptStart = SU2_MPI::Wtime();
 
-    const auto nIter = config->GetInnerIter() + 1;
+    const auto nIter = solved ? 0ul : config->GetInnerIter() + 1;
     iterOffset += nIter;
     summary.push_back({iCycle == 0 ? 0 : config->GetAdap_Level(config->GetAdap_CycleLevel(iCycle)).complexity,
                        geometry_container[ZONE_0][INST_0][MESH_0]->GetGlobal_nPointDomain(), nIter,
@@ -713,10 +716,23 @@ void CSinglezoneDriver::RunAdaptationLoop() {
     /*--- Postprocess just built the metric of this solve, with this cycle's options. Consume it directly,
      *    as in the time-window loop; public RemeshFromMetric still refreshes potentially changed solutions. ---*/
     if (remeshDiagnostic) remeshDiagnostic(*remesher, iCycle + 1);
-    PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
-                            solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
-    const auto mesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
-                                      solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
+    auto& geometry = *geometry_container[ZONE_0][INST_0][MESH_0];
+    const auto solver = solver_container[ZONE_0][INST_0][MESH_0];
+    if (solved || (iCycle > 0 && config->GetWrt_Adap_Target())) {
+      auto* native = dynamic_cast<CNativeRemesher3D*>(remesher.get());
+      if (!native) SU2_MPI::Error("Expected the native 3D remesher for target I/O.", CURRENT_FUNCTION);
+      SU2NativeSolvedTarget3D::Samples samples;
+      const auto path = solved ? config->GetAdap_Target_File() : output->GetRestartFilename() + ".native_target";
+      if (!solved) samples = WallH0Samples(*config, geometry, solver[FLOW_SOL]);
+      const auto donor = solved ? config->GetMesh_FileName() : AdaptedMeshName(iCycle, 0) + config->GetMesh_Out_FileExtension();
+      SU2NativeSolvedTarget3D::Checkpoint(path, donor, solved, *config, geometry, *solver[FLOW_SOL],
+                                          solver[TURB_SOL], samples);
+      native->SetBLWallH0Samples(std::move(samples));
+      if (rank == MASTER_NODE) cout << (solved ? "Restored" : "Saved") << " native adaptation target " << path << endl;
+    } else {
+      PopulateBLWallH0Samples(*config, geometry, solver[FLOW_SOL], *remesher);
+    }
+    const auto mesh = remesher->Remesh(*config, geometry, solver[FLOW_SOL]->GetNodes()->GetMetric());
 
     /*--- The adapted meshes start from the transferred solution, not from restart files, and with the options of
      *    their level. The first solve may have been a restart (also of the fixed-CL angle of attack). ---*/
@@ -1805,6 +1821,8 @@ void CSinglezoneDriver::RunTimeFixedPointLoop() {
       /*--- Discarded: back to the output state of the window start, new mesh from the metric of this solve. ---*/
       output->SetTimeState(start.output);
       const auto remeshStart = SU2_MPI::Wtime();
+      PopulateBLWallH0Samples(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
+                              solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL], *remesher);
       nextMesh = remesher->Remesh(*config, *geometry_container[ZONE_0][INST_0][MESH_0],
                                  solver_container[ZONE_0][INST_0][MESH_0][FLOW_SOL]->GetNodes()->GetMetric());
       row.remeshTime += SU2_TYPE::GetValue(SU2_MPI::Wtime() - remeshStart);
@@ -1882,6 +1900,14 @@ void CSinglezoneDriver::CheckAdaptedMeshNames() const {
 
   auto check = [&](unsigned long iCycle, unsigned long firstTimeIter) {
     const auto fileName = AdaptedMeshName(iCycle, firstTimeIter) + extension;
+    if (rank == MASTER_NODE && config->GetWrt_Adap_Target() && iCycle < config->GetnAdap_Cycles()) {
+      // Check before the first solve can replace any file paired with this target.
+      const auto target = CConfig::GetAdap_FileName(output_container[ZONE_0]->GetRestartFilename(), iCycle)
+                          + ".native_target";
+      std::error_code ec;
+      if (std::filesystem::exists(target, ec) || ec)
+        SU2_MPI::Error("Cannot create native adaptation target " + target + ". Check the output directory.", CURRENT_FUNCTION);
+    }
     if (fileName == config->GetMesh_FileName()) {
       SU2_MPI::Error("The adapted mesh of cycle " + to_string(iCycle) + " would overwrite the input mesh " + fileName +
                      ", change MESH_OUT_FILENAME.", CURRENT_FUNCTION);

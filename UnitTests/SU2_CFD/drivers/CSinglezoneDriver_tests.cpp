@@ -35,6 +35,7 @@
 #include "../../../Common/include/adaptation/CMMGInterface.hpp"
 #include "../../../SU2_CFD/include/adaptation/CBarycentricTransfer.hpp"
 #include "../../../SU2_CFD/include/drivers/CSinglezoneDriver.hpp"
+#include "../../../SU2_CFD/include/adaptation/CNativeSolvedTarget3D.hpp"
 #include "../../Common/adaptation/SimplexMeshTestCase.hpp"
 
 namespace {
@@ -323,4 +324,107 @@ TEST_CASE("Time window state, same mesh, RANS", "[Adaptation]") {
                                         "MARKER_HEATFLUX= (y_minus, 0.0)\nMARKER_FAR= (x_minus, x_plus, y_plus)\n"
                                         "MU_CONSTANT= 1e-3\nCONV_NUM_METHOD_FLOW= JST\nCONV_NUM_METHOD_TURB= SCALAR_UPWIND\n"
                                         "MUSCL_TURB= NO\nMGLEVEL= 2\n");
+}
+
+TEST_CASE("A solved native metric keeps its donor and every wall occurrence", "[NativeSolvedTarget3D]") {
+  namespace target = SU2NativeSolvedTarget3D;
+  target::Header h;
+  h.points = 2;
+  h.policy = 43;
+  h.donor = 7;
+  target::Target t;
+  t.metric = {2., 0., 0., 3., 0., 4., 7., .1, -.2, 8., .3, 5.};
+  t.counts = {0, 2, 1};
+  t.samples = {{1., 2., 3., .01}, {1., 2., 3., .02}, {5., 6., 7., .03}};
+  auto bytes = target::Encode(h, t);
+  auto copy = target::Decode(h, bytes);
+  CHECK(copy.metric == t.metric);
+  CHECK(copy.samples == t.samples);
+  CHECK(copy.counts == t.counts);
+  CHECK(target::Slice(copy, 0, 3).empty());
+  for (size_t ranks : {1, 2, 3, 4}) {
+    target::Samples all;
+    for (size_t rank = 0; rank < ranks; ++rank) {
+      auto part = target::Slice(copy, rank, ranks);
+      all.insert(all.end(), part.begin(), part.end());
+    }
+    CHECK(all == t.samples);
+  }
+  ++h.policy;
+  CHECK_THROWS(target::Decode(h, bytes));
+  --h.policy;
+  ++h.donor;
+  CHECK_THROWS(target::Decode(h, bytes));
+  --h.donor;
+  for (auto& signature : h.files) {
+    ++signature;
+    CHECK_THROWS(target::Decode(h, bytes));
+    --signature;
+  }
+  bytes.back() ^= 1;
+  CHECK_THROWS(target::Decode(h, bytes));
+  bytes.pop_back();
+  CHECK_THROWS(target::Decode(h, bytes));
+  t.samples[1][3] = 0.;
+  CHECK_THROWS(target::Encode(h, t));
+  t.samples.clear();
+  t.counts = {0};
+  CHECK(target::Decode(h, target::Encode(h, t)).samples.empty());
+}
+
+TEST_CASE("Solved native target maps every global tensor back to owners and halos", "[NativeSolvedTarget3D]") {
+  namespace target = SU2NativeSolvedTarget3D;
+  const auto rank = SU2_MPI::GetRank();
+  const std::string name = "native_solved_target_" + std::to_string(SU2_MPI::GetSize());
+  const auto path = name + ".native_target";
+  if (rank == MASTER_NODE) {
+    simplex_test::WriteSU2Mesh(simplex_test::MakeSimplexMesh(3, 4, simplex_test::Marker3D), name + ".su2");
+    std::ofstream cfg(name + ".cfg");
+    for (const auto& suffix : {".native_ref", ".native_bl_base"}) std::ofstream(name + ".su2" + suffix) << suffix;
+    cfg << "SOLVER= EULER\nMACH_NUMBER= 0.5\nAOA= 0\nMGLEVEL= 0\nMESH_FORMAT= SU2\nMESH_FILENAME= " << name << ".su2\n"
+           "MARKER_EULER= (z_minus_a, z_minus_b)\nMARKER_FAR= (x_minus, x_plus, y_minus, y_plus, z_plus)\n"
+           "CONV_NUM_METHOD_FLOW= ROE\nMUSCL_FLOW= NO\nITER= 1\nCFL_NUMBER= 1\n"
+           "COMPUTE_METRIC= YES\nADAP_SENSOR= MACH\nADAP_LOOP= YES\nADAP_REMESHER= NATIVE_CAVITY\n"
+           "ADAP_SIZES= (64)\nADAP_SUBITER= (2)\nADAP_FLOW_ITER= (1)\nADAP_FLOW_CFL= (1)\n"
+           "ADAP_HMIN= 0.001\nADAP_HMAX= 2\nADAP_HAUSD= 1e-4\nADAP_TRANSFER= CONSERVATIVE\n"
+           "ADAP_NATIVE_LOCAL_CORE= YES\nADAP_NATIVE_LOCAL_SURFACE= YES\nADAP_SURFACE= YES\n"
+           "ADAP_BL_MARKER= (z_minus_a, z_minus_b)\nADAP_BL_FIRST_HEIGHT= (0.001, 0.001)\n"
+           "ADAP_BL_THICKNESS= (0.1, 0.1)\nADAP_BL_GROWTH= (1.2, 1.2)\n"
+           "ADAP_BL_ADAPT_FIRST_HEIGHT= YES\nADAP_BL_FIRST_HEIGHT_MAX= 0.01\n"
+           "ADAP_NORM= 1.0\nADAP_HGRAD= 1.3\nWRT_ADAP_MESH= YES\nWRT_ADAP_TARGET= YES\nADAP_TARGET_FILENAME= NONE\n"
+           "OUTPUT_FILES= (RESTART)\nCONV_FILENAME= " << name << "_history\n";
+  }
+  SU2_MPI::Barrier(SU2_MPI::GetComm());
+  {
+    TestDriver driver(const_cast<char*>((name + ".cfg").c_str()), 1, SU2_MPI::GetComm());
+    auto& geo = *driver.Geometry();
+    auto& flow = *driver.FlowSolver();
+    const auto& cfg = *driver.Config();
+    CHECK(cfg.GetWrt_Adap_Target());
+    CHECK(cfg.GetAdap_Target_File() == "NONE");
+    auto& metric = flow.GetNodes()->GetMetric();
+    REQUIRE(metric.cols() == 6);
+    for (auto i = 0ul; i < geo.GetnPoint(); ++i) {
+      const auto x = 1. + geo.nodes->GetGlobalIndex(i);
+      const su2double m[3][3] = {{x, .1, .2}, {.1, x + 1., .3}, {.2, .3, x + 2.}};
+      flow.GetNodes()->SetMetricMat(i, m);
+    }
+    const auto before = metric;
+    target::Samples samples;
+    for (int i = 0; i <= rank; ++i) samples.push_back({1., 2., 3., 1.e-3 * (i + 1)});
+    const auto expected = samples;
+    target::Checkpoint(path, name + ".su2", false, cfg, geo, flow, nullptr, samples);
+    metric = su2double(0.);
+    samples.clear();
+    target::Checkpoint(path, name + ".su2", true, cfg, geo, flow, nullptr, samples);
+    CHECK(CountDifferent(metric, before) == 0);
+    CHECK(samples == expected);
+    driver.Finalize();
+  }
+  SU2_MPI::Barrier(SU2_MPI::GetComm());
+  if (rank == MASTER_NODE) {
+    for (const auto& file : {path, name + ".cfg", name + ".su2", name + "_history.csv",
+                             name + ".su2.native_ref", name + ".su2.native_bl_base"})
+      std::filesystem::remove(file);
+  }
 }

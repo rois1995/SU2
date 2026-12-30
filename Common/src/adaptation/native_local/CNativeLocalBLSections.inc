@@ -96,7 +96,7 @@ struct Sections {
   const BLWallFrame& frame;
   const std::vector<BLWallSpec>& specs;
   const std::vector<std::vector<Id>>& stations;
-  const std::vector<unsigned>& order;
+  const AdvanceSchedule& schedule;
   const Bindings& owners;
   bool retain;
   BLExtrusionResult& result;
@@ -190,7 +190,7 @@ struct Sections {
         const auto base = previous[v].depth;
         // Use the identical rounded key as AdvanceTriangle on both sheets.
         const double step = ColumnStep(current[v].step, frame.t_loc[v] - base);
-        return std::make_pair(base + .5 * step, order[v]);
+        return schedule.Key(k, v, base + .5 * step);
       };
       Connect(ends(previous), ends(current), unsigned(mid(b) < mid(a)),
               [&](const std::array<Id, 4>& tet, size_t moving, unsigned) {

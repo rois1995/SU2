@@ -2243,7 +2243,7 @@ struct RemeshRun {
       protection = std::move(ms.stitch.protection);
       layers_built = ms.extrusion.layers_built;
       bl_tets_built = ms.generated_tets;
-      exact_bl_pts = ms.extrusion.extra_sites;
+      exact_bl_pts = ms.extrusion.extra_sites + ms.extrusion.stellar_points;
       for (size_t v = 0; v < ms.extrusion.outer_skin.coords.size(); ++v) {
         const auto source = v < wall.coords.size() ? v : ms.extrusion.source.at(v);
         const auto& a = wall.coords[source];
@@ -2320,7 +2320,6 @@ struct RemeshRun {
                 << " removed=" << cavities.erased << " inserted=" << cavities.made << " fusions=" << fused.points
                 << " seconds=" << workers.seconds() - t_cavity << std::endl;
     stats.maximum_native_bytes = std::max(stats.maximum_native_bytes, exterior_budget.maximum_bytes);
-    extrusion = {};
     working.merge(outer_cells);
     if (workers.reduce<int>(outer_cells.empty() ? 0 : 1, CPassiveComm::Op::MAX)) {
       trial.detail = "Mode S BL outer volume and protected cells share a cell ID.";
@@ -2765,6 +2764,14 @@ struct RemeshRun {
       }
 #endif
     }
+    // Parameter binding can move symmetry vertices. Use the actual boundary in the joint quality pass.
+    const double t_quality_0 = control.timings ? workers.seconds() : 0.;
+    const auto quality = bl::ImproveBLQuality(workers, wall, frame, specs, extrusion, changes, protection,
+                                              working, min_tet_ratio, control.timings);
+    const double t_quality = control.timings ? workers.seconds() - t_quality_0 : 0.;
+    extrusion = {};
+    if (control.timings && !workers.rank)
+      std::cout << "NATIVE3D_BL_QUALITY moved=" << quality.moved << " seconds=" << t_quality << std::endl;
     const auto audit = bl::VerifyBLFirstHeights(workers, working, wall, specs, protection, h_tol, &frame);
     if (workers.rank == 0) {
       double h0_min_loc = 1e30, h0_max_loc = 0.0;
@@ -2784,6 +2791,10 @@ struct RemeshRun {
                 << " row_points=" << changes.points << " row_removed=" << changes.removed
                 << " row_inserted=" << changes.inserted << " row_bad_before=" << changes.before
                 << " row_bad_after=" << changes.after << " row_unmeasured=" << changes.unmeasured
+                << " final_cells=" << quality.cells << " final_layers=" << quality.layers
+                << " final_layer_rejected=" << quality.layer_rejected
+                << " strict_rejected=" << quality.rejected << " strict_shape=" << quality.shape
+                << " strict_large=" << quality.large << " severe_shape=" << quality.severe << " over4=" << quality.over4
                 << " max_T=" << max_T_built
                 << " h8_splits=" << h8_splits << " h8_collapses=" << h8_collapses
                 << " h8_swaps=" << h8_swaps << " h8_moves=" << h8_moves

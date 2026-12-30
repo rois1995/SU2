@@ -29,3 +29,7 @@ La generazione delle due varianti dall'insieme dei file firmati di 690286 e 6902
 ## Riferimento esterno e politica di ripresa, 14aee6e7fd
 
 Il riferimento di simmetria esterno entra nell'importazione 3D separatamente dal file CAD. Una modifica di quel riferimento sfuggiva al controllo dei soli quattro file di geometria. La bozza comprende ora una quinta firma se il riferimento è configurato, oltre a unità CAD, sensori e definizioni personalizzate, rumore del tensore hessiano, impostazioni della superficie e distribuzione dei lavoratori. I percorsi si possono cambiare mantenendo lo stesso contenuto. Controllo negativo individuale per tutte le cinque firme. Abbinato il lettore di verifica alla nuova disposizione dei dati. Le due preparazioni generano sorgenti identici e git apply --check riesce. La bozza aggiornata è ancora da compilare ed eseguire.
+
+## Integrazione
+
+La [candidata congiunta](../../front/published/README.md) applica la modifica della copia di prova. Verificata la corrispondenza ai sei file di preview, inclusi i valori predefiniti di config_template.cfg. Verifiche di compilazione, MPI, ripresa pubblica e confronto CFD ancora necessarie su questa versione.

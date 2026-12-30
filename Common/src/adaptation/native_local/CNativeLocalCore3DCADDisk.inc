@@ -253,7 +253,7 @@ template <class Accept>
 bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, const std::set<Slot>& core,
                                 const std::map<Ids, Id>& replaced, const std::vector<SurfaceFace>& wall,
                                 const SurfaceEdge* remove, double minimum_ratio, const Node* inserted, Accept accept,
-                                Slot drop) {
+                                Slot drop, bool preserve_metric) {
   const auto& cells = mesh.cells_;
   const auto& points = mesh.points_;
   if (core.empty()) return false;
@@ -302,7 +302,7 @@ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, con
     std::vector<Cell> fresh;
     // Enlarging the wall cavity must preserve the ratio required by the original edge star.
     const double ratio = std::max(minimum, minimum_ratio);
-    if (drop == NoSlot) {
+    if (drop == NoSlot && !preserve_metric) {
       if (!CADCavityFill().Solve(old, shell, ratio, fresh, remove, inserted)) continue;
     } else {
       std::map<Id, Slot> slots;
@@ -335,7 +335,8 @@ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, con
         }
         return true;
       };
-      if (!CADCavityFill().Solve(old, shell, ratio, fresh, remove, inserted, &points[drop].node.id, allowed)) continue;
+      const Id* skip = drop == NoSlot ? nullptr : &points[drop].node.id;
+      if (!CADCavityFill().Solve(old, shell, ratio, fresh, remove, inserted, skip, allowed)) continue;
       size_t remaining = 0;
       for (const auto& cell : fresh) {
         const auto& v = cell.v;
@@ -372,7 +373,7 @@ bool PatchRepair::FillCADRegion(const Mesh& mesh, SurfaceGeometry& geometry, con
 
 bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id>& replaced,
                               const std::vector<SurfaceFace>& wall, size_t& max_in, size_t& max_out,
-                              const SurfaceEdge* remove, double minimum_ratio, Slot drop) {
+                              const SurfaceEdge* remove, double minimum_ratio, Slot drop, bool preserve_metric) {
   const auto commit = [&](const std::vector<Slot>& region, std::vector<Cell> fresh, std::vector<SurfaceFace> surface) {
     const size_t nnew = fresh.size();
     const auto refusal = CommitCADReconnection(region, std::move(fresh), std::move(surface), drop);
@@ -384,7 +385,7 @@ bool PatchRepair::FillCADWall(const std::set<Slot>& core, const std::map<Ids, Id
     if (report_) std::cout << "NATIVE3D_CAD_DISK cells=" << region.size() << " refusal=" << int(refusal) << std::endl;
     return false;
   };
-  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit, drop);
+  return FillCADRegion(mesh_, geometry_, core, replaced, wall, remove, minimum_ratio, nullptr, commit, drop, preserve_metric);
 }
 
 // Keep the four surface children and let the existing disk solver choose their volume apices.

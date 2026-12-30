@@ -1392,6 +1392,8 @@ private:
   bool Adap_BL_AdaptFirstHeight = false;    /*!< \brief Adapt BL first cell height from local y+ (ADAP_BL_ADAPT_FIRST_HEIGHT). */
   su2double Adap_BL_FirstHeightMax = 0.0;   /*!< \brief Maximum BL first cell height when adapting from y+ (0 = auto 0.05*T). */
   su2double Adap_BL_YPlusTarget = 1.0;      /*!< \brief Target y+ for variable BL first cell height (ADAP_BL_YPLUS_TARGET). */
+  bool Wrt_Adap_Target = false;            /*!< \brief Save the steady native 3D metric and ordered wall samples. */
+  string Adap_Target_File;                  /*!< \brief Solved native target paired with the input restart. */
   string Adap_CAD_File;                     /*!< \brief Optional CAD file (.stp/.igs/.brep) for native 2D/3D reference geometry (ADAP_CAD_FILE). */
   string Adap_CAD_Unit;                     /*!< \brief Length unit override for CAD import: AUTO, MM, M, INCH (ADAP_CAD_UNIT). */
   unsigned short nAdap_CAD_2D = 0;          /*!< \brief Number of entries in ADAP_CAD_2D (marker, spec, ...). */
@@ -10532,6 +10534,8 @@ public:
   bool GetAdap_BL_AdaptFirstHeight() const { return Adap_BL_AdaptFirstHeight; }
   su2double GetAdap_BL_FirstHeightMax() const { return Adap_BL_FirstHeightMax; }
   su2double GetAdap_BL_YPlusTarget() const { return Adap_BL_YPlusTarget; }
+  bool GetWrt_Adap_Target() const { return Wrt_Adap_Target; }
+  const string& GetAdap_Target_File() const { return Adap_Target_File; }
   const string& GetAdap_CAD_File() const { return Adap_CAD_File; }
   const string& GetAdap_CAD_Unit() const { return Adap_CAD_Unit; }
   unsigned short GetnAdap_CAD_2D() const { return nAdap_CAD_2D; }

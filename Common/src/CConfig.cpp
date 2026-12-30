@@ -3414,6 +3414,8 @@ void CConfig::SetConfig_Options() {
   addBoolOption("ADAP_BL_ADAPT_FIRST_HEIGHT", Adap_BL_AdaptFirstHeight, false);
   addDoubleOption("ADAP_BL_FIRST_HEIGHT_MAX", Adap_BL_FirstHeightMax, 0.0);
   addDoubleOption("ADAP_BL_YPLUS_TARGET", Adap_BL_YPlusTarget, 1.0);
+  addBoolOption("WRT_ADAP_TARGET", Wrt_Adap_Target, false);
+  addStringOption("ADAP_TARGET_FILENAME", Adap_Target_File, string("NONE"));
   addStringOption("ADAP_CAD_FILE", Adap_CAD_File, string("NONE"));
   addStringOption("ADAP_CAD_UNIT", Adap_CAD_Unit, string("AUTO"));
   /*!\brief ADAP_CAD_2D \n DESCRIPTION: Per-marker 2D reference geometry specs as (marker1, spec1, ...).
@@ -6573,6 +6575,15 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
 
   /*--- Mesh adaptation loop: expand the per-level lists (one value for every level, or one per ADAP_SIZES entry,
    *    or the scalar option when the list is not given) and check every level. ---*/
+  if (Wrt_Adap_Target || Adap_Target_File != "NONE") {
+    if (!Adap_Loop || Time_Domain || (val_nDim && val_nDim != 3) || !nAdap_BL_Marker ||
+        !Adap_Native_Local_Core || !Adap_Native_Local_Surface ||
+        Kind_Adap_Remesher != ADAP_REMESHER::NATIVE_CAVITY || Kind_Adap_BL_Method != ADAP_BL_METHOD::METRIC ||
+        ContinuousAdjoint || DiscreteAdjoint)
+      SU2_MPI::Error("Adaptation targets require steady 3D native local core and surface adaptation with METRIC wall layers.", CURRENT_FUNCTION);
+    if (Adap_Target_File != "NONE" && !Restart)
+      SU2_MPI::Error("ADAP_TARGET_FILENAME requires the matching CFD restart (RESTART_SOL= YES).", CURRENT_FUNCTION);
+  }
   Adap_Levels.clear();
   Adap_Transfer_Default = !OptionIsSet("ADAP_TRANSFER");
   if (OptionIsSet("ADAP_ADJ_CFL")) {
@@ -6782,6 +6793,8 @@ void CConfig::SetPostprocessing(SU2_COMPONENT val_software, unsigned short val_i
                         VolumeOutputFiles[iFile] == OUTPUT_TYPE::RESTART_ASCII);
     }
     Adap_Mesh_Output = Wrt_Adap_Mesh || (Time_Domain && restartOutput);
+    if (Wrt_Adap_Target && (!Adap_Mesh_Output || !restartOutput))
+      SU2_MPI::Error("WRT_ADAP_TARGET needs WRT_ADAP_MESH= YES and restart output.", CURRENT_FUNCTION);
 
     /*--- The adapted meshes are written in the format of the input mesh, unless MESH_OUT_FORMAT is given. ---*/
     if (Adap_Mesh_Output && !OptionIsSet("MESH_OUT_FORMAT")) {
