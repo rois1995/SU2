@@ -14,6 +14,7 @@ for match in re.finditer(r"NATIVE3D(?:_STAGE stage=(\w+))? rank=(\d+) [^\n]*", t
     row = dict(re.findall(r"(\w+)=([^ ]+)", match[0]))
     assert int(row["ranks"]) == 6 and int(row["rank"]) == int(rank)
     stages[stage or "remesh"][int(rank)].append(row)
+incomplete = []
 with (path/"resources.csv").open("w") as stream:
     out = csv.writer(stream, lineterminator="\n")
     out.writerow(["stage", "occurrence", "max_s", "sum_s", "sum_of_peaks_MiB",
@@ -25,20 +26,31 @@ with (path/"resources.csv").open("w") as stream:
             total = [float(r['total']) for r in rows]
             peak = sum(int(r["process_peak_rss"]) for r in rows)
             tracked = ""
+            name = stage
             if stage == "remesh":
-                assert all(int(r["job_peak_rss"]) == peak and r["complete"] == "1" for r in rows)
+                assert all(int(r["job_peak_rss"]) == peak for r in rows)
+                status, = {r["complete"] for r in rows}
+                assert status in ("0", "1")
+                if status == "0":
+                    name = "remesh_incomplete"
+                    incomplete.append(n)
                 tracked = sum(int(r["tracked_bytes"]) for r in rows)/2**20
             times = [max(float(r[k]) for r in rows) if stage == "replace" else ""
                      for k in ("geometry", "solver", "transfer", "finalize")]
-            out.writerow([stage, n, max(total), sum(total), peak/2**20, tracked, *times])
-    peaks = [int((path/f"peak-{rank}.kib").read_text()) for rank in range(6)]
-    assert min(peaks) > 0
-    out.writerow(["CFD_exit", 1, "", "", sum(peaks)/1024] + [""]*5)
+            out.writerow([name, n, max(total), sum(total), peak/2**20, tracked, *times])
+    peaks = [(path/f"peak-{rank}.kib").read_text().strip() for rank in range(6)]
+    if not all(peaks):
+        assert incomplete and "MPI_ABORT was invoked" in text
+        print("Missing exit peaks after MPI abort", [i for i, p in enumerate(peaks) if not p])
+    else:
+        values = list(map(int, peaks))
+        assert min(values) > 0
+        out.writerow(["CFD_exit", 1, "", "", sum(values)/1024] + [""]*5)
 
 delta = text.split("Change of the integrals (sum of value x control volume),")
 limits = re.findall(r"Turbulence values limited to the bounds of the solver: (\d+) .*?bounds steps: (\S+)\.", text)
 fields = ["Density", "Momentum-x", "Momentum-y", "Momentum-z", "Energy", "Nu_Tilde"]
-assert len(limits) == len(delta)-1 == len(stages["remesh"][0])
+assert len(limits) == len(delta)-1
 with (path/"transfer.csv").open("w") as stream:
     out = csv.writer(stream, lineterminator="\n")
     out.writerow(["event", *fields, "limited", "bounds_effect"])
@@ -46,3 +58,6 @@ with (path/"transfer.csv").open("w") as stream:
         diff = dict(line.strip().split(": ") for line in block.splitlines()[1:7])
         assert set(diff) == set(fields)
         out.writerow([n, *(float(diff[name]) for name in fields), *limits[n-1]])
+
+assert not incomplete, ("incomplete remeshing events", incomplete)
+assert len(limits) == len(stages["remesh"][0])

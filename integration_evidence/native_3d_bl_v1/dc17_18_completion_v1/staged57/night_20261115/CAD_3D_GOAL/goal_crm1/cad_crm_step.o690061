@@ -1,0 +1,33 @@
+Wed Dec 30 02:26:07 CET 2026
+node-a-ag1
+ 02:26:07 up 35 days, 14:42,  0 users,  load average: 59.28, 60.11, 63.86
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       123Gi       615Gi       9.6Gi        16Gi       617Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   50T  58% /global-scratch
+CFD_RC=1
+Wed Dec 30 05:03:38 CET 2026
+ 05:03:38 up 35 days, 17:20,  0 users,  load average: 65.06, 65.53, 70.44
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       173Gi       564Gi       9.6Gi        16Gi       566Gi
+Swap:            0B          0B          0B
+RSS KiB 17638132
+event 1 layers [17134772   231244   206481  2927940   265657  3138390] [19542422   231172   206404   354916   265556   565368]
+outer before [2651838   71226   60739  672583   82572  679337] worst failures q/J/L 0.00016772079107872057 1.1975218289672464e-06 117.67917670643672
+outer after [2880328   36318   34002  119329   37879  123823] worst failures q/J/L 0.00016772079107872057 1.3469184875142462e-06 117.67917670643672
+event 2 layers [23119663   120348    99969  5125300   131076  5215499] [27413267   119952    99692   370411   130602   460882]
+outer before [3294311   31076   27893  647207   36108  652968] worst failures q/J/L 0.00019574772308404302 9.683002264098283e-07 155.38197888038457
+outer after [3740618   23407   21248   89331   24553   93686] worst failures q/J/L 0.00019574772308404302 9.683002264098283e-07 155.38197888038457
+all rejected BL and exterior per event [689191, 554568]
+Traceback (most recent call last):
+  File "check.py", line 181, in <module>
+    verify()
+  File "check.py", line 141, in verify
+    assert len(layers) == 2 and "Exit Success (SU2_CFD)" in text
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu check.py"
+	User time (seconds): 0.11
+	System time (seconds): 0.06
+Wed Dec 30 05:03:50 CET 2026
