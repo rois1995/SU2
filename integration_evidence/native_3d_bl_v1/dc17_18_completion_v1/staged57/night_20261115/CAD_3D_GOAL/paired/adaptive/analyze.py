@@ -5,7 +5,8 @@ import sys
 import re
 assert __debug__
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from engineering.overview import headings,read,summarize,verify
+from hashlib import sha256
+from engineering.overview import combine as compare_counts,verify
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from summary import combine,fields
 root=Path(sys.argv[1])
@@ -21,16 +22,43 @@ def table(name,rows):
         csv.writer(f,lineterminator='\n').writerows(rows)
 totals=list(combine(root,job))
 assert len(totals)==2 and not any(r['initial_nonfinite'] for r in totals)
-measurements=[headings()]
+reference=Path(__file__).resolve().parents[2]/'goal_sections1'
+schema=verify(reference.parent,(reference/'checked.sha256').read_text().splitlines(),'goal_sections1/severity.csv')
+measurements=[schema.read_text().splitlines()[0].split(',')]
+proof=root/'counts'
+proof.mkdir(exist_ok=True)
+evidence=[]
 fronts=[['event','columns','extra_sites','skin','facets','merged','cavities','old','new','h8_bad','final_outer_bad','join_s','audit_s','audit_peak_MiB']]
 edits=tagged('NATIVE3D_BL_EXTERIOR')
 assert len(edits)==12
 for i,r in enumerate(totals,1):
     assert r['returned'] and r['event']==i and r['wall']==r['H9']
-    def data(name):
-        return read(verify(root,items,f'quality-{i}/{name}.csv'))
-    event=list(summarize(data,r,True))
-    assert event and all(m[2] and len(m)==len(headings()) for m in event)
+    d=root/f'quality-{i}'
+    def lines(name):
+        return list(csv.reader(verify(root,items,name).read_text().splitlines()))
+    compared=[['solver','stage','equal','reference','obtained']]
+    for rank in range(6):
+        census=f'census-{i}-{rank}.csv'
+        totals={int(x[0]):list(map(int,x[1:7])) for x in lines(census)}
+        layers=f'layers-{i}-{rank}.csv'
+        outer=f'outer-after-{i}-{rank}.csv'
+        changes={int(k):list(map(int,row)) for k,*row in lines(layers)}
+        expected={k:[a[j]-a[6+j]+a[12+j] for j in range(6)] for k,a in changes.items()}
+        measured={k:v for k,v in totals.items() if k<256}
+        exterior=lines(outer)[-1]
+        assert exterior[0]=='total'
+        for name,x,y in [(layers,sorted(expected.items()),sorted(measured.items())),
+                          (outer,list(map(int,exterior[1:7])),[sum(v[j] for k,v in totals.items() if k>=256) for j in range(6)])]:
+            a,b=(sha256(str(v).encode('ascii')).hexdigest() for v in (x,y))
+            compared.append([name,census,int(a==b),a,b])
+    table(d.name+'/comparison.csv',compared)
+    audit=verify(root,items,d.name+'/analysis.sha256').read_text().splitlines()
+    audit.append(sha256((d/'comparison.csv').read_bytes()).hexdigest()+'  comparison.csv')
+    (d/'verified.sha256').write_text('\n'.join(audit)+'\n')
+    evidence.append(sha256((d/'verified.sha256').read_bytes()).hexdigest()+'  '+d.name+'/verified.sha256')
+    (proof/'receipt.list').write_text('\n'.join(evidence)+'\n')
+    event=list(compare_counts(proof,d,r))
+    assert event and all(m[2] and len(m)==len(measurements[0]) for m in event)
     assert event[0][3:6]==['all',r['tets'],r['rejected']]
     measurements.extend(event)
     r['strict']='fail' if r['rejected'] else 'pass'

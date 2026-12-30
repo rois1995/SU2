@@ -25,10 +25,6 @@ def combine(base,d,solver):
     for r in comparison:assert (r['reference']==r['obtained'])==bool(int(r['equal']))
     different=sum(r['equal']=='0' for r in comparison)
     assert len(comparison)>0
-    yield from summarize(data,solver,not different)
-    print(d.name,len(comparison),'digests, different',different)
-
-def summarize(data,solver,matched):
     population=data('population')
     histogram=data('histogram')
     byrole=data('by_role')
@@ -43,8 +39,8 @@ def summarize(data,solver,matched):
     for key in ('bl','outer'):
         reference=[int(solver[key+suffix]) for suffix in ('','_q','_J','_L','_shape','_bad')]
         delta.extend(a-b for a,b in zip(totals(zones[key.upper() if key=='bl' else key]),reference))
-    matching=matched and not any(delta)
-    print(solver['job'],solver['event'],'BL and outer deltas',*delta,'same',int(matching))
+    matching=not different and not any(delta)
+    print(d.name,len(comparison),'digests, different',different,'BL and outer deltas',*delta,'same',int(matching))
     for label,rows in zones.items():
         n,q,j,l,shape,rejected=totals(rows)
         if not rejected:continue
@@ -67,17 +63,13 @@ def summarize(data,solver,matched):
                edge['incidences'],edge['long'],edge['regions'],edge['largest'],
                *[components.get(k,0) for k in ['any','shape','L','L_over_4']],row['q_min'],row['J_min'],row['L_max']]
 
-def headings():
+def main():
+    dataset={(int(r['job']),int(r['event'])):r for r in read(here.parent/'paired/current.csv')}
+    base=Path(sys.argv[1]).resolve()
     labels='job event matched zone total rejected shape L'.split()
     labels+=[m+p for m in ['q','J'] for p in ['_0_25','_25_50','_50_75','_75_90','_90_95','_95_100']]
     labels+=[m+p for m in ['L','edge'] for p in ['_18_19','_19_20','_20_25','_25_40','_40_inf']]
     labels+='incidences distinct edge_groups largest_group cell_groups shape_groups L_groups L_4_groups min_q min_J max_L'.split()
-    return labels
-
-def main():
-    dataset={(int(r['job']),int(r['event'])):r for r in read(here.parent/'paired/current.csv')}
-    base=Path(sys.argv[1]).resolve()
-    labels=headings()
     output=[]
     records=sorted(base.glob('goal_*-*/verified.sha256'))
     assert {p.parent.name for p in records}=={f'{name}-{k}' for name in origin for k in (1,2)}
