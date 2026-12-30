@@ -1,0 +1,55 @@
+Wed Dec 30 20:21:05 CET 2026
+node-a-ag1
+ 20:21:05 up 36 days,  8:37,  0 users,  load average: 59.23, 61.78, 67.32
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        16Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Wed Dec 30 21:39:17 CET 2026
+ 21:39:17 up 36 days,  9:55,  0 users,  load average: 64.69, 71.98, 81.00
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       700Gi       9.6Gi        16Gi       701Gi
+Swap:            0B          0B          0B
+strict 373370 of 30811867 long edges 154547 components 23193
+region_status=0
+RSS KiB 190510540
+equal plans [{'event': '1', 'equal': '1', 'sites': '125786', 'samples': '86701'}]
+columns 125786 mean predicted fixed, sampled, actual, built [39.33313896 29.99441629 29.99663339 30.21763153]
+event 1 layers [22884878    38411    29157  5008873    43643  5024416] [27112550    38143    28968   315317    43306   330888]
+outer before [3341114   32512   28479  651611   37195  656669] worst failures q/J/L 0.0012701204334019244 2.5108496623156492e-05 64.03577190358195
+outer after [3699317    6175    5531   41264    6599   42482] worst failures q/J/L 0.003586769118363175 0.00010876301739720057 35.61507537780123
+quality 1 373370 of 30811867 rejected
+.. 2 646 records per rank 241 distinct stop votes after union
+growth divergence None
+CFD comparison (1, 25) different entries 0
+unmet checks ['q/J/L event 1']
+Traceback (most recent call last):
+  File "../reconcile.py", line 74, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../reconcile.py disk"
+	User time (seconds): 0.73
+	System time (seconds): 0.67
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+layer rejections in the reproduced event 330888
+base 608262 nodes 3313671 cells
+boundary 130618 faces 261232 mapped version 7 feature traces 4587
+restart_flow_adap_00001.dat 5077545 min density 0.005103462209762701 min internal energy density 1041.2989989755667
+cycle 1 CFD iterations 1
+physical fields 25 differences []
+	Command being timed: "python3 -Bu ../disk_check.py"
+	User time (seconds): 2.92
+	System time (seconds): 2.54
+	Percent of CPU this job got: 24%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:22.07
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+peak=0 ledger=1 check=0
+Wed Dec 30 21:41:42 CET 2026
