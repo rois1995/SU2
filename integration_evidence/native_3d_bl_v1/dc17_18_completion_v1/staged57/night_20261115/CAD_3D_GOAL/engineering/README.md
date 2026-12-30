@@ -15,3 +15,14 @@
 Il confronto deve guidare la scelta delle porzioni da ridiscretizzare mentre crescono, distinguendo l'espansione reale, le terminazioni e l'effetto della sola scelta di una diagonale. Il programma di prova è separato dagli eseguibili dei cicli CFD. Non richiede una nuova preparazione CAD né un nuovo ciclo del solver.
 
 Il [programma di ricostruzione](replay/assemble.py) prende le basi con le firme della singola prova. Per la copertura [wall_depth.py](replay/wall_depth.py) ricostruisce ciascun passo prescritto fino all'arresto e verifica che la profondità ottenuta corrisponda a quella salvata. Distingue l'area totale dei triangoli di parete che toccano almeno un vertice della classe dalla quota di area attribuita ai vertici della classe, un terzo per vertice. L'area totale delle classi può sovrapporsi e ciascuna cucitura compare nei marker adiacenti. Il totale globale usa ogni vertice una sola volta. Il limite locale comprende le riduzioni per curvatura, spigoli e distanza dai corpi. Una colonna conclusa per spessore può avere una frazione minore di uno quando il residuo non consente il passo terminale. Le altre cause restano esplicite anche se la frazione ottenuta è elevata.
+
+## Conteggi aggiunti da 690127
+
+Verificata l'identità delle dodici righe precedenti di [strata.csv](strata.csv), poi aggiunte le sei righe della costruzione a0d124da37. Frazioni in percentuale dei tetraedri BL con L superiore a 1,8. Le percentuali nelle due righe si riferiscono a popolazioni diverse.
+
+| Evento | Strati 1–10 | 11–20 | 21+ | Forma insufficiente negli strati 1–10 | Forma insufficiente negli strati 21+ |
+|---|---:|---:|---:|---:|---:|
+| 1 | 0,11750 | 0,83902 | 3,67805 | 22.118 | 72.346 |
+| 2 | 0,23529 | 0,80024 | 2,64903 | 9.445 | 17.143 |
+
+I conteggi di forma diminuiscono in tutte le fasce rispetto al riferimento 690061. Nel primo evento la frazione di celle lunghe dopo lo strato 20 è quasi invariata. Il massimo di L all'esterno aumenta da 117,68 a 122,14. Nel secondo scende da 155,38 a 42,25. Rimangono difetti severi. Il [confronto per evento](../paired/current.csv) usa celle uniche per il totale dei rifiuti. La classificazione per spigoli e regioni richiede il ripristino degli stati.

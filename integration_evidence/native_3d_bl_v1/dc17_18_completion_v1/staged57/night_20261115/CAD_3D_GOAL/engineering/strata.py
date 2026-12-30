@@ -7,7 +7,7 @@ assert __debug__
 root=Path(__file__).resolve().parents[1]
 out=csv.writer(sys.stdout,lineterminator='\n')
 out.writerow(('job','event','k','cells','q','J','shape','L','only_L','both','union','L_percent'))
-for directory,job in [('goal_iges2',690113),('goal_crm1',690061)]:
+for directory,job in [('goal_iges2',690113),('goal_crm1',690061),('goal_crm2',690127)]:
     folder=root/directory
     assert (folder/'submit.log').read_text().strip()==str(job)
     for event in (1,2):
@@ -25,4 +25,4 @@ for directory,job in [('goal_iges2',690113),('goal_crm1',690061)]:
             assert n>0 and max(q,j)<=s<=q+j and max(s,l)<=t<=min(n,s+l)
             total+=t
             out.writerow((job,event,f'{start}-{end}',n,q,j,s,l,t-s,s+l-t,t,f'{l*100/n:.5f}'))
-        assert total=={690113:(20159,36631),690061:(565368,460882)}[job][event-1]
+        assert total=={690113:(20159,36631),690061:(565368,460882),690127:(417753,346413)}[job][event-1]

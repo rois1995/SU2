@@ -71,3 +71,36 @@ Restano 27.567 e 50.176 difetti nell'intero volume. Tra i tetraedri BL con L ecc
 [File pubblicati](../goal_iges2/replay/results.sha256) contro [continuo](../goal_iges2/results.sha256), identici mesh, native_ref, native_bl_base e restart. [Confronto](../goal_iges2/replay/ledger.log) su 500 passi di 18 valori CFD, zero differenze. H9 su 20.773 triangoli, CAD 8/8. [Trasferimento](../goal_iges2/replay/transfer.csv) con variazioni di flusso nulle alla precisione stampata, Nu_Tilde limitato in 6.970 punti, variazione relativa 1,014e−10. Minimi di densità e densità di energia interna 0,42767 e 86.934,54 su 535.215 punti. [Tempi e memoria](../goal_iges2/replay/resources.csv) con massimo nativo 216,315 s, copertura minima 99,85%, sostituzione 80,563 s di cui 70,990 di trasferimento. Somma dei picchi 11.913,81 MiB al ritorno del remesher, 15.998,32 MiB a fine processo.
 
 R5, SGE 1 dopo 901 s con CFD_RC=0. L'unico rifiuto del controllo finale è q/J/L. Si riproducono esattamente i 36.631 difetti BL e i 13.545 esterni, nessuna cella BL senza misura. La prova stabilisce la ripartenza con il medesimo target. Restano aperte qualità e ammissione dell'intero ciclo.
+
+## CRM-HL STEP, confronto a sei processi fra 690061 e 690127
+
+Gli eventi del nuovo ciclo usano la stessa versione a0d124da37 e lo stesso programma strumentato del 690113. La configurazione è quella interna HLPW5 a 6° e Re 5,9 milioni. Estrusione convenzionale con ricombinazione di due file successive. Gli esiti non qualificano il nuovo fronte. L'evento 2 parte dalla soluzione e dalla base del rispettivo primo evento. Cambiano anche la metrica e le altezze locali. Non si può attribuire la differenza di tutti i contatori a una sola modifica.
+
+| Grandezza | E1 precedente | E1 attuale | E2 precedente | E2 attuale |
+|---|---:|---:|---:|---:|
+| Triangoli di parete, tutti verificati da H9 | 168.653 | 166.165 | 255.987 | 250.775 |
+| Tetraedri BL finali | 19.542.422 | 19.380.697 | 27.413.267 | 27.026.846 |
+| q o J sotto soglia nel BL | 265.556 | 120.013 | 130.602 | 37.079 |
+| Forma sotto soglia al primo strato | 8.997 | 2.174 | 8.409 | 795 |
+| L oltre 1,8 nel BL | 354.916 | 349.510 | 370.411 | 334.041 |
+| Di cui al primo strato | 395 | 358 | 1.624 | 1.178 |
+| Unione BL | 565.368 | 417.753 | 460.882 | 346.413 |
+| Unione esterna dopo H8 | 123.823 | 118.651 | 93.686 | 73.540 |
+| Scarti strict sul volume | 689.191 | 536.404 | 554.568 | 419.953 |
+| Preparazione in secondi | 1.763,72 | 1.127,81 | 3.932,71 | 1.426,31 |
+| Estrusione in secondi | 124,21 | 112,82 | 303,20 | 207,88 |
+| Tempo massimo nativo in secondi | 3.047,87 | 2.201,71 | 5.828,50 | 2.917,22 |
+
+La prima fase pre-BL rimuove 674 centri su 2.210 segnalati, la seconda 191 su 640. H9 copre tutte le facce, con rapporti fra 0,914634 e 1,08 rispetto alle altezze locali. Numero di strati min/p10/p50/p90/max pari a 6/31/35/36/37 e 4/23/31/36/41. I rapporti di profondità minima e al decimo percentile sono 0,03628 e 0,96740 poi 0,10716 e 0,96872. Al primo evento 796 colonne si fermano per validità e 61 per collisione, al secondo 834 e 27. Il decimo percentile non risolve il problema delle terminazioni locali. Rimane necessaria l'analisi dell'area e della causa per marker.
+
+In entrambe le direzioni passano tutte le 27 facce STEP, con zero proiezioni fallite o rimaste da dimostrare. Rispettivamente 13.204.068 e 15.202.907 campioni inversi, 865.247 e 865.563 tessere per la copertura continua. Massimi globali in pollici mesh verso CAD 0,048728 e 0,047262, campioni CAD verso mesh 0,048277 e 0,045582. I massimi globali e la maggiorazione per la deflessione globale non sostituiscono il controllo locale per marker.
+
+I fallimenti strict riguardano 536.404 su 22.241.741 e 419.953 su 30.700.960 celle. Fra gli scarti BL, solo la taglia fallisce in 297.740 e 309.334 celle. Oltre lo strato 20 si contano 295.325 e 241.454 celle troppo lunghe. Il massimo esterno di L è 122,137 e 42,252 nei due eventi. Questi estremi richiedono la verifica degli spigoli distinti, della metrica di raccordo e delle cause di arresto. Uno scarto medio modesto non li giustifica.
+
+R3 del [riepilogo](summary.py). La prima lettura cercava rms[Rho] senza gli spazi di allineamento del CSV. La successiva ipotesi di unicità di tutte le intestazioni è falsa su CRM-HL. Il lettore ora normalizza gli spazi e verifica l'uguaglianza dei valori in ogni colonna ripetuta. Il controllo di finitezza ha trovato un campo Buffet non finito all'iterazione iniziale di CRM-HL. Viene registrato esplicitamente. La normalizzazione in CNSSolver::Buffet_Monitoring divide per il modulo dell'attrito locale e la velocità di riferimento, quindi è indefinita in un punto con sforzo nullo. I punti nulli sono contati nel seguito. Ogni altro campo e ciascun record successivo devono essere finiti. Nessuna modifica al solver o ai controlli del trasferimento.
+
+[Prima e seconda sostituzione](../goal_crm2/resources.csv) su 3.682.487 e 5.059.099 punti, massimi di 192,669 e 860,714 s inclusi 120,954 e 757,918 s per il trasferimento. La somma dei picchi dei sei processi alla restituzione nativa è 51.273,79 e 111.228,57 MiB, di cui il registro delle strutture tiene conto di 21.674,52 e 31.109,99 MiB. Alla fine della sostituzione raggiunge 74.089,78 e 175.229,79 MiB. Le misure sono cumulative. Sottrarre due picchi non isola l'occupazione di una singola fase. Coperture minime dei timer 99,9248 % e 99,8796 %. Il [job](../goal_crm2/account.log) dura 6.855 s, con 170,839 GiB di picco virtuale secondo lo scheduler. Controllo di memoria superato.
+
+Il [trasferimento](../goal_crm2/transfer.csv) usa 137.963.505 e 484.412.287 coppie sovrapposte. Nessuno stato inammissibile, 46.568 e 38.739 valori SA limitati. Variazioni relative massime degli integrali del flusso 3,963e−16 e 1,982e−16. Per Nu_Tilde 1,490e−15 e 5,589e−16. Un passo per ciascuna mesh, log RMS di densità −0,8693961464 e −1,123896431. Si dimostra il collegamento, senza conclusioni su convergenza o attendibilità dei coefficienti aerodinamici. Il [riepilogo degli otto eventi](current.csv) si rigenera con python3 paired/summary.py . dalla cartella CAD_3D_GOAL dopo aver ripristinato i file originali identificati dai rispettivi receipt.list. Gli spazi vuoti indicano misure assenti nelle prove originarie.
+
+[SU2 restituisce zero](../goal_crm2/cad_pair.o690127), [ledger](../goal_crm2/ledger.log) e [check](../goal_crm2/check.time) restituiscono uno. I due motivi sono indipendenti. Il primo respinge la qualità volumetrica, il secondo incontra il valore iniziale di Buffet prima delle verifiche dei file. Il [controllo delle superfici](friction.py) sui tre VTU con firma di results.sha256 trova [26 punti su 38.764](friction.log) con attrito e y+ nulli, nessuno in simmetria. Confermato il vettore nullo anche sul CSV in doppia precisione, ad esempio al punto 5608. L'indicatore usa un prodotto scalare diviso per la norma di questo vettore e della velocità indisturbata. Nessun punto nullo sugli 83.303 e 125.691 punti successivi. La causa del valore indefinito è distinta dalla valutazione della qualità del BL. I tre VTU devono trovarsi in checkpoints/goal_crm2 per ripetere la misura.

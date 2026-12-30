@@ -1,0 +1,51 @@
+Wed Dec 30 10:13:52 CET 2026
+node-a-ag1
+ 10:13:52 up 35 days, 22:30,  0 users,  load average: 101.15, 81.69, 81.06
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        44Gi       694Gi       9.6Gi        16Gi       696Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+CFD_RC=0
+Wed Dec 30 12:05:53 CET 2026
+ 12:05:53 up 36 days, 22 min,  0 users,  load average: 116.97, 97.91, 80.23
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        38Gi       700Gi       9.6Gi        16Gi       702Gi
+Swap:            0B          0B          0B
+RSS KiB 179435300
+outer before [2648559   67634   57262  659285   78784  665135] worst failures q/J/L 0.00020120313061845307 1.5252928115211613e-06 122.13683591667723
+outer after [2861044   32669   30516  115492   34121  118651] worst failures q/J/L 0.00020120313061845307 1.5252928115211613e-06 122.13683591667723
+quality 1 536404 of 22241741 rejected
+. 2 601 records per rank 679 distinct stop votes after union
+columns 125691 mean predicted fixed, sampled, actual, built [39.33463373 29.99751338 30.00079511 30.21248936]
+event 2 layers [22745848    31979    22663  5073411    37382  5085724] [27026846    31754    22479   334041    37079   346413]
+outer before [3306276   24820   21369  635180   29337  639902] worst failures q/J/L 0.0029780181785492373 7.11982899324798e-05 42.25192422028408
+outer after [3674114   11158   10290   72300   11875   73540] worst failures q/J/L 0.0029780181785492373 8.267114342712874e-05 42.25192422028408
+quality 2 419953 of 30700960 rejected
+unmet checks ['q/J/L event 1', 'q/J/L event 2']
+Traceback (most recent call last):
+  File "./reconcile.py", line 66, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./reconcile.py continuous"
+	User time (seconds): 0.95
+	System time (seconds): 0.64
+event 1 layers [16972367   104189    90913  2923027   120107  2991268] [19380697   104125    90839   349510   120013   417753]
+outer before [2648559   67634   57262  659285   78784  665135] worst failures q/J/L 0.00020120313061845307 1.5252928115211613e-06 122.13683591667723
+outer after [2861044   32669   30516  115492   34121  118651] worst failures q/J/L 0.00020120313061845307 1.5252928115211613e-06 122.13683591667723
+event 2 layers [22745848    31979    22663  5073411    37382  5085724] [27026846    31754    22479   334041    37079   346413]
+outer before [3306276   24820   21369  635180   29337  639902] worst failures q/J/L 0.0029780181785492373 7.11982899324798e-05 42.25192422028408
+outer after [3674114   11158   10290   72300   11875   73540] worst failures q/J/L 0.0029780181785492373 8.267114342712874e-05 42.25192422028408
+all rejected BL and exterior per event [536404, 419953]
+Traceback (most recent call last):
+  File "./check.py", line 181, in <module>
+    verify()
+  File "./check.py", line 142, in verify
+    check_history(range(3))
+  File "./check.py", line 29, in check_history
+    assert vals.size and np.isfinite(vals).all()
+AssertionError
+Command exited with non-zero status 1
+peak=0 ledger=1 check=1
+Wed Dec 30 12:08:07 CET 2026
