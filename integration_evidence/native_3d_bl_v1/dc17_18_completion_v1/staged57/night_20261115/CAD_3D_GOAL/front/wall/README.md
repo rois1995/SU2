@@ -21,3 +21,40 @@ Per ricostruire la prova copiare i file di questa cartella in una directory vuot
 ## Controllo sintetico, 690386
 
 [Prima versione del controllo](pivot-690386.inc). 17 casi su 18, 1.216 asserzioni su 1.217, [esito negativo](../../goal_wall4/tests.log) prima delle due basi. La diagonale richiesta tra 5 e 7 non compare. La griglia 2×2 ha i due soli perni possibili della diagonale 4–8 sul perimetro del cilindro. Ciascuno è collegato al vertice di chiusura di raggio 35 da un lato lungo oltre 25 nella metrica unitaria. UnresolvedSurfacePoints li congela. R3, verificare esplicitamente la presenza di questi due vincoli e mantenere la griglia 2×2 come controllo negativo. Riprodurre lo stesso quadrilatero a passo invariato all'interno di una griglia 4×4, con il perimetro del quadrilatero vincolato per escludere rimozioni del centro concorrenti. Nessuna modifica alle 17 prove precedenti. Confrontate le firme dei file rigenerati, cambia solo patch_test.cpp.
+
+## 690387, verifica sulle due basi
+
+[SGE 0](../../goal_wall5/account.log), [18 casi e 1.343 asserzioni](../../goal_wall5/tests.log), [firme](../../goal_wall5/receipt.list). Il confronto è fra prove private con lo stesso lettore e lo stesso moto finale, con e senza un nuovo passaggio sulla parete salvata. Restano diversi dal solver il punto di applicazione della miglioria e la ricostruzione delle normali.
+
+| Misura | CRM-HL E1, 690380 → 690387 | M6 E2, 690380 → 690387 |
+|---|---:|---:|
+| Vertici eliminati e settori riconnessi nella ripresa | 113 e 79 | 1 e 11 |
+| Pannelli incompatibili con il limite ottimistico H9 e forma | 469 → 292 | 11 → 10 |
+| Prime celle di parete fuori forma | 655 → 446 | 66 → 62 |
+| Primo strato fuori forma, intero | 2.174 → 1.528 | 254 → 223 |
+| Celle totali | 23.103.802 → 23.006.769 | 3.234.052 → 3.234.830 |
+| Forma q o J, intero | 106.897 → 86.183 | 2.069 → 1.944 |
+| Forma grave, intero | 16.631 → 13.551 | 45 → 36 |
+| L > 1,8 | 382.439 → 385.018 | 38.604 → 38.551 |
+| L > 4 | 28.286 → 30.448 | 409 → 415 |
+| Rifiuti strict BL | 377.913 → 362.560 | 35.616 → 35.455 |
+| Rifiuti strict complessivi | 452.954 → 434.574 | 40.139 → 39.966 |
+
+[CRM-HL](../../goal_wall5/goal_crm3-1/run.log) supera il certificato 27/27 e H9 sui 165.939 pannelli. [M6](../../goal_wall5/goal_iges3-2/run.log) supera 8/8 e H9 sui 20.673. Massimi diretti 0,048728 in e 0,087861 mm. Inversi campionati 0,048277 in e 0,086598 mm. Gli inviluppi inversi con deflessione raggiungono 0,098189 in e 0,115684 mm. Il certificato continuo risolve le ambiguità, con zero celle indimostrate o violazioni in entrambe le direzioni. Altezza fissa e campioni equivalenti coincidono su entrambe le pareti. La verifica della progressione prima e dopo il moto copre 2.809.024 stazioni ordinarie e 116.423 stazioni di ventaglio su CRM-HL, 297.479 e 1.316 su M6. La prima apertura di 2.282 settori su CRM-HL si riduce a 2.208 dopo i ritiri coordinati. M6 ne conserva 84.
+
+### Copertura
+
+[Il lettore](../termination/paired.py) ricostruisce la profondità ottenibile senza ostacoli con gli stessi h₀, progressione, arresto per residuo sotto un quarto del passo e spessore massimo. Confronta la quota effettiva, pesando ciascun vertice con un terzo dell'area dei triangoli di parete incidenti. La perdita è un integrale di spessore normale. Curvatura e inclinazione delle direzioni modificano il volume fisico. Sommando i conteggi per marker si duplicano i vertici comuni. Le aree sono invece additive.
+
+| CRM-HL E1 | [690380](../../goal_bridge8/goal_crm3-1/control-depth.csv) | [690387](../../goal_bridge8/goal_crm3-1/wall-depth.csv) |
+|---|---:|---:|
+| Arresti anticipati | 370 | 418 |
+| Profondità sotto metà del limite | 124 | 106 |
+| Area degli arresti anticipati, in² | 618,48 | 1.684,54 |
+| Di cui sotto metà del limite, in² | 297,44 | 275,48 |
+| Perdita integrata, in³ | 727,95 | 2.101,96 |
+| Frazione della profondità integrata richiesta | 0,01370% | 0,03957% |
+
+La perdita sulla fusoliera sale da 632,14 a 2.001,14 in³. Il contributo singolo maggiore si sposta dal punto 1121 al punto 220969, vicino a X 1395,93 in, che si arresta a 0,4924 in sul limite 4 in. Gli ostacoli del volume provocano il 77,88% della perdita totale del secondo esperimento. L'area sotto metà del limite dell'intradosso sale da 35,13 a 53,50 in². Il miglioramento della copertura più profonda sul totale nasconde quindi un peggioramento locale. Su [M6 di controllo](../../goal_bridge8/goal_iges3-2/control-depth.csv) e [con la nuova parete](../../goal_bridge8/goal_iges3-2/wall-depth.csv) gli arresti passano da 6 a 7, senza colonne sotto metà del limite. La frazione persa sale da 2,049 a 3,324 parti su cento milioni.
+
+La parete entra nella prova integrata perché riduce le incompatibilità alla prima cella su entrambe le basi. Il nuovo ordine degli avanzamenti e la ridistribuzione sul volume assemblato devono essere verificati insieme alla nuova parete. Restano aperti gli arresti precoci e i [collegamenti fra quote distanti](../termination/README.md). Entrambe le prove falliscono il riferimento strict. Nessuna delle due qualifica da sola la copertura o autorizza una deroga.

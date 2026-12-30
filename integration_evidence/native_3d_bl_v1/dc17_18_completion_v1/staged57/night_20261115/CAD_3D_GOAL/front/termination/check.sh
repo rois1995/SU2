@@ -19,3 +19,13 @@ for f in goal_iges3-1 goal_iges3-2 goal_crm3-1 goal_crm3-2;do
   )
 done
 sha256sum --quiet -c check.sha256
+for f in goal_crm3-1 goal_iges3-2;do
+  (
+    cd "$f"
+    (cd "$here/../goal_wall5/$f/quality-2";sha256sum --quiet -c analysis.sha256)
+    /usr/bin/time -v python3 -Bu ../paired.py "$f" >walls.log 2>walls.time || { head -18 walls.time;exit 1; }
+    cat walls.log
+    sha256sum control.csv wall.csv control-depth.csv wall-depth.csv walls.log walls.time >>verified.sha256
+  )
+done
+sha256sum --quiet -c check.sha256

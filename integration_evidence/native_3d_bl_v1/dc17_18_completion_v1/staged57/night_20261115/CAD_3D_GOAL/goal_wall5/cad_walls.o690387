@@ -1,0 +1,160 @@
+Wed Dec 30 22:40:10 CET 2026
+node-a-ag1
+ 22:40:10 up 36 days, 10:56,  0 users,  load average: 112.26, 93.56, 86.06
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        46Gi       692Gi       9.6Gi        16Gi       693Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+[1;31m[0m[1;33m[0m[1;32m===============================================================================[0m
+[1;32mAll tests passed[0m (1343 assertions in 18 test cases)
+
+BL_CONTROL gradient=12 tangent=1 remote_pin=1 stations=3 reset_detected=1
+Wed Dec 30 22:40:17 CET 2026
+ 22:40:17 up 36 days, 10:56,  0 users,  load average: 107.99, 93.27, 86.05
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       692Gi       9.6Gi        16Gi       694Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 26424576
+LAYER_COST stage=base rank=0 peak_kib=1753232 sum_kib=10558696 elapsed=152.511
+LAYER_COST stage=new_wall rank=0 peak_kib=1753232 sum_kib=10558696 elapsed=171.154749831
+LAYER_COST stage=joined rank=0 peak_kib=1753232 sum_kib=10558696 elapsed=217.628221459
+LAYER_COST stage=certified rank=0 peak_kib=1820500 sum_kib=10625964 elapsed=946.54481404299997
+LAYER_COST stage=frame rank=0 peak_kib=1820500 sum_kib=10625964 elapsed=950.50943721099998
+LAYER_COST stage=growth rank=0 peak_kib=3645480 sum_kib=20981764 elapsed=1398.013512756
+LAYER_COST stage=transition rank=0 peak_kib=3645480 sum_kib=20981764 elapsed=1402.41399037
+LAYER_COST stage=H8_pass rank=0 peak_kib=3645480 sum_kib=20981764 elapsed=1564.258616842
+LAYER_COST stage=ends rank=0 peak_kib=3645480 sum_kib=20981764 elapsed=1567.5204179049999
+LAYER_COST stage=H8 rank=0 peak_kib=3645480 sum_kib=20981764 elapsed=1567.618518431
+BL_FINAL cells=19928385 points=345902 before=3001920 after=383530 removed=3261834 inserted=5732720 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=3820160 sum_kib=21948208 elapsed=1574.091284093
+LAYER_COST stage=join rank=0 peak_kib=4448720 sum_kib=26411328 elapsed=1589.919610726
+LAYER_COST stage=comparison rank=0 peak_kib=4448720 sum_kib=26411328 elapsed=1593.3822297849999
+BL_SWEEP index=0 candidates=236107 colors=10 moved=137904 elapsed=2.6328787980000925
+BL_SWEEP index=1 candidates=236107 colors=10 moved=134311 elapsed=5.3668788200000108
+BL_SWEEP index=2 candidates=236107 colors=10 moved=132686 elapsed=8.1635622390001572
+BL_SWEEP index=3 candidates=236107 colors=10 moved=131132 elapsed=11.069366278000189
+BL_MOVED seconds=15.901682758999868
+LAYER_COST stage=redistribute rank=0 peak_kib=4461968 sum_kib=26424576 elapsed=1614.1722285650001
+LAYER_H9 pass=1 n=165939 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17457499
+LAYER_COST stage=heights rank=0 peak_kib=4461968 sum_kib=26424576 elapsed=1617.1234316770001
+strict 461928 of 23006769 long edges 184158 components 17190
+strict 434574 of 23006769 long edges 169361 components 19392
+first-layer strict cells unchanged 1879
+cells 23006769 repeat incidence by layer 39 volumes 1098499946623546.5 1098499946623545.9
+all strict 461928 434574 shape 98089 86183 severe 21391 13551 L above four 32080 30448
+BL strict 383530 362560 shape 73049 66385 severe 13740 7853 L above four 22594 21504
+outer strict 78398 72014 shape 25040 19798 severe 7651 5698 L above four 9486 8944
+prisms initial 882 severe 152 worst 16.635671471674723
+prisms result 656 severe 103 worst 16.635671471674723
+prisms gone 296 severe 59 worst 11.58814306096242
+prisms new 70 severe 10 worst 9.717798113744864
+points removed 113 panels 166165 165939
+../../goal_relax2/goal_crm3-1
+first-layer strict cells unchanged 2525
+all strict 482245 452954 shape 119784 106897 severe 25953 16631 L above four 29768 28286
+BL strict 400113 377913 shape 91996 84906 severe 17103 9954 L above four 19927 19100
+outer strict 82132 75041 shape 27788 21991 severe 8850 6677 L above four 9841 9186
+.
+first-layer strict cells unchanged 1879
+all strict 461928 434574 shape 98089 86183 severe 21391 13551 L above four 32080 30448
+BL strict 383530 362560 shape 73049 66385 severe 13740 7853 L above four 22594 21504
+outer strict 78398 72014 shape 25040 19798 severe 7651 5698 L above four 9486 8944
+BL_PROGRESSION stage=1 regular=2809024 capped=0 min_scale=1 fan=116423 required=116423 missing=0 abs0=1.62025948214e-12 step0=2.26352931038e-10 eps0=0.125653775002 worst0=2297817,71178,5 abs1=1.12232445559e-12 step1=3.89498387187e-11 eps1=0.0616289637504 worst1=4731860,16586,21 ok=1
+BL_PROGRESSION stage=2 regular=2809024 capped=0 min_scale=1 fan=116423 required=116423 missing=0 abs0=1.62025948214e-12 step0=2.38056960029e-10 eps0=0.160299964659 worst0=2059816,82747,2 abs1=1.27134414107e-12 step1=4.25598550523e-11 eps1=0.0702131856637 worst1=4736654,17347,22 ok=1
+opening current sides 249128 certifiable 249128 long 18184 forced 606 worst 9662.0 25547.0 lower 18.50865133501398 real 21.722990427885936
+front 101113 links 302897 within one column 17954
+actual selected 606 matched 606 same tensor 606
+reference_L long 606 max censored at 1.8 for strict 21.722990427885936
+single_current_L long 606 max censored at 1.8 for strict 21.722990427885538
+reference_tensor_L_1 long 493 max censored at 1.8 for strict 18.430522463007435
+current_tensor_L_1 long 493 max censored at 1.8 for strict 18.430522463007435
+strict_over_L_1 long 514 max censored at 1.8 for strict 18.430532209433014
+reference_tensor_L_2 long 369 max censored at 1.8 for strict 18.430522463007435
+current_tensor_L_2 long 369 max censored at 1.8 for strict 18.430522463007435
+strict_over_L_2 long 379 max censored at 1.8 for strict 18.430532209433014
+historical selected 602 matched 602 same tensor 5
+reference_L long 602 max censored at 1.8 for strict 21.722990427885385
+single_current_L long 602 max censored at 1.8 for strict 21.722990427885538
+reference_tensor_L_1 long 489 max censored at 1.8 for strict 18.430522463007435
+current_tensor_L_1 long 489 max censored at 1.8 for strict 18.430522463007435
+strict_over_L_1 long 510 max censored at 1.8 for strict 18.430532209433014
+reference_tensor_L_2 long 365 max censored at 1.8 for strict 18.430522463007435
+current_tensor_L_2 long 365 max censored at 1.8 for strict 18.430522463007435
+strict_over_L_2 long 375 max censored at 1.8 for strict 18.430532209433014
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 49 individual alternatives 31 [((1, 0), 2), ((2, -1), 1), ((2, 1), 7), ((2, 2), 2), ((3, 2), 7), ((3, 3), 2)]
+Wed Dec 30 23:08:41 CET 2026
+ 23:08:41 up 36 days, 11:25,  0 users,  load average: 85.23, 94.54, 91.81
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       145Gi       593Gi       9.6Gi        16Gi       594Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 6294592
+LAYER_COST stage=base rank=0 peak_kib=586152 sum_kib=3491092 elapsed=21.4893
+LAYER_COST stage=new_wall rank=0 peak_kib=586152 sum_kib=3491092 elapsed=22.658072086000001
+LAYER_COST stage=joined rank=0 peak_kib=651556 sum_kib=3562156 elapsed=28.170786977999999
+LAYER_COST stage=certified rank=0 peak_kib=689696 sum_kib=3600560 elapsed=38.059829004000001
+LAYER_COST stage=frame rank=0 peak_kib=689696 sum_kib=3600944 elapsed=38.450787345999998
+LAYER_COST stage=growth rank=0 peak_kib=823764 sum_kib=4277276 elapsed=55.645421524
+LAYER_COST stage=transition rank=0 peak_kib=824028 sum_kib=4280444 elapsed=56.088015706
+LAYER_COST stage=H8_pass rank=0 peak_kib=824028 sum_kib=4280444 elapsed=69.279583443000007
+LAYER_COST stage=ends rank=0 peak_kib=824028 sum_kib=4280932 elapsed=69.620175216000007
+LAYER_COST stage=H8 rank=0 peak_kib=824028 sum_kib=4280932 elapsed=69.643249146000002
+BL_FINAL cells=2226785 points=64569 before=518945 after=37007 removed=581208 inserted=1033220 unmeasured=0
+LAYER_COST stage=rows rank=0 peak_kib=967820 sum_kib=4666092 elapsed=70.661136847999998
+LAYER_COST stage=join rank=0 peak_kib=1225976 sum_kib=6294592 elapsed=72.692507661999997
+LAYER_COST stage=comparison rank=0 peak_kib=1225976 sum_kib=6294592 elapsed=73.073619249999993
+BL_SWEEP index=0 candidates=28424 colors=11 moved=13700 elapsed=0.21002028399999517
+BL_SWEEP index=1 candidates=28424 colors=11 moved=13429 elapsed=0.4324865459999927
+BL_SWEEP index=2 candidates=28424 colors=11 moved=13384 elapsed=0.6555716029999985
+BL_SWEEP index=3 candidates=28424 colors=11 moved=13260 elapsed=0.88599055099999191
+BL_MOVED seconds=1.5553626559999998
+LAYER_COST stage=redistribute rank=0 peak_kib=1225976 sum_kib=6294592 elapsed=75.216361860999996
+LAYER_H9 pass=1 n=20673 failed=0 min=0.91463414631453188 max=1.0799933188150987 layers=40 emitted=1774773
+LAYER_COST stage=heights rank=0 peak_kib=1225976 sum_kib=6294592 elapsed=75.524599107
+strict 42052 of 3234830 long edges 15560 components 2914
+strict 39966 of 3234830 long edges 14830 components 3040
+first-layer strict cells unchanged 496
+cells 3234830 repeat incidence by layer 42 volumes 2088461.810597493 2088461.8105974952
+all strict 42052 39966 shape 2431 1944 severe 89 36 L above four 516 415
+BL strict 37007 35455 shape 2276 1840 severe 69 22 L above four 504 403
+outer strict 5045 4511 shape 155 104 severe 20 14 L above four 12 12
+prisms initial 202 severe 2 worst 6.455633430449688
+prisms result 195 severe 2 worst 6.455633430449688
+prisms gone 13 severe 0 worst 3.1270371641269015
+prisms new 6 severe 0 worst 3.071916424629107
+points removed 1 panels 20675 20673
+../../goal_relax2/goal_iges3-2
+first-layer strict cells unchanged 527
+all strict 42423 40139 shape 2762 2069 severe 106 45 L above four 499 409
+BL strict 37367 35616 shape 2599 1955 severe 80 29 L above four 487 397
+outer strict 5056 4523 shape 163 114 severe 26 16 L above four 12 12
+.
+first-layer strict cells unchanged 496
+all strict 42052 39966 shape 2431 1944 severe 89 36 L above four 516 415
+BL strict 37007 35455 shape 2276 1840 severe 69 22 L above four 504 403
+outer strict 5045 4511 shape 155 104 severe 20 14 L above four 12 12
+BL_PROGRESSION stage=1 regular=297479 capped=0 min_scale=1 fan=1316 required=1316 missing=0 abs0=9.19403442268e-16 step0=9.51294565045e-11 eps0=0.20157541863 worst0=834338,331,3 abs1=7.63928850733e-16 step1=3.89281287677e-12 eps1=0.0773124597874 worst1=1111299,898,17 ok=1
+BL_PROGRESSION stage=2 regular=297479 capped=0 min_scale=1 fan=1316 required=1316 missing=0 abs0=1.02131844648e-15 step0=9.51294565045e-11 eps0=0.351934894503 worst0=828992,5441,2 abs1=7.63928850733e-16 step1=3.89281287677e-12 eps1=0.0773124597874 worst1=1111299,898,17 ok=1
+opening current sides 31128 certifiable 31128 long 917 forced 13 worst 4570.0 13207.0 lower 3.5205350191501568 real 4.843083164476398
+front 10666 links 31758 within one column 210
+actual selected 13 matched 13 same tensor 13
+reference_L long 13 max censored at 1.8 for strict 4.843083164476398
+single_current_L long 13 max censored at 1.8 for strict 4.843083164476398
+reference_tensor_L_1 long 7 max censored at 1.8 for strict 2.4367766938223667
+current_tensor_L_1 long 7 max censored at 1.8 for strict 2.4367766938223667
+strict_over_L_1 long 8 max censored at 1.8 for strict 2.8071099883633064
+reference_tensor_L_2 long 6 max censored at 1.8 for strict 2.428165378116953
+current_tensor_L_2 long 6 max censored at 1.8 for strict 2.428165378116953
+strict_over_L_2 long 8 max censored at 1.8 for strict 2.8071099883633064
+Incident order agrees with exhaustive permutations, including degenerate and inverted trials.
+Actual layer stops 5 individual alternatives 4 [((2, 2), 1), ((3, 2), 1)]
+Wed Dec 30 23:10:13 CET 2026
+ 23:10:13 up 36 days, 11:26,  0 users,  load average: 80.41, 90.67, 90.71
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       145Gi       593Gi       9.6Gi        16Gi       594Gi
+Swap:            0B          0B          0B
