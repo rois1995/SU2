@@ -4,6 +4,16 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The first signed phases of 690197 replay the saved BL-free bases on six ranks. Elapsed times are cumulative from the standalone driver and exclude the CFD workflow. The sum of per-process high water marks in KiB is separate from the sequential Python analysis.
+
+| Base | Read and reattach s | Through frame s | Through extrusion s | Through transition s | Through H8 s | Through row recovery s | Through heights s | Peak sum KiB | Analysis s and peak KiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| M6 E1 | 21.830 | 22.164 | 26.009 | 26.366 | 31.036 | 31.484 | 31.945 | 3,176,668 | 1.45 and 72,004 |
+| M6 E2 | 22.820 | 23.303 | 39.447 | 40.144 | 52.417 | 53.357 | 54.021 | 4,076,024 | 1.57 and 95,576 |
+| CRM-HL E1 | 386.676 | 390.728 | 498.504 | 504.834 | 610.219 | 616.103 | 621.931 | 17,945,712 | 31.63 and 599,704 |
+
+The cold replay has different normal checksums and exterior cells from the live solver. Compare timing and quality on matching inputs and drivers.
+
 The one-core guarded check 690192 took 198 s on ag1 with 1,554,416 KiB Python peak. Control and guarded solves took 0.288 and 0.397 s for M6, 118.964 and 21.076 s for HLPW5. The control failed on HLPW5. These times exclude H8 and prism recombination.
 
 The subsequent physical height, unsuccessful late displacement, linearized bound and corrected fixed-face checks took 0.46, 2.13, 0.60 and 0.50 s respectively on one core. The signed-column compression census over four events took 2.34 s and 161,764 KiB peak RSS. The synthetic two-sided contraction took 0.11 s and 33,168 KiB. Extraction from MPI output remains unmeasured. The shared synthetic dimensional analysis took 0.77 s and 64,968 KiB on one core.
