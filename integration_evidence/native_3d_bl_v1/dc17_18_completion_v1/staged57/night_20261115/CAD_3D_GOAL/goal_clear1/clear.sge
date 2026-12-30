@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_clear
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=20G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+export TMPDIR="$PWD/compile-tmp"
+mkdir -p "$TMPDIR"
+date; hostname; uptime; free -h; df -h .
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+(cd ../goal_capvol2; nice -n19 sha256sum --quiet -c pin.sha256)
+(cd ../goal_capvol2/offset; nice -n19 sha256sum --quiet -c sections.sha256 -c checked.sha256)
+(cd ..;nice -n19 sha256sum --quiet -c goal_capvol2/join/outer.sha256)
+project=$(realpath ../goal_build6/src)
+nice -n19 python3 -B prepare.py "$project"
+sha256sum --quiet -c source.sha256
+nice -n19 /usr/bin/time -v c++ -std=c++17 -O3 -ffp-contract=off -fno-fast-math -DEIGEN_DONT_PARALLELIZE \
+    -isystem "$project/externals/eigen" -fPIC -shared project.cpp -o project.so >build.log 2>&1 || { tail -38 build.log;exit 1; }
+sha256sum project.so >kernel.sha256
+rc=0
+nice -n19 timeout -k 15 1800 /usr/bin/time -v python3 -Bu projected.py >run.log 2>cost.time || rc=$?
+tail -28 run.log
+if [[ $rc != 2 && $rc != 0 ]];then head -32 cost.time;exit "$rc";fi
+grep '^clearances ' run.log
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256 -c source.sha256 -c kernel.sha256
+shopt -s nullglob
+sha256sum *.log *.time conflict-*.npz *.sha256 >receipt.list
+grep -E 'Elapsed|Maximum resident|Exit status' cost.time
+date; free -h
+exit "$rc"

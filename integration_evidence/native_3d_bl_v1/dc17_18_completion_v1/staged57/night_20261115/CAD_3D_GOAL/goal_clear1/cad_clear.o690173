@@ -1,0 +1,44 @@
+Wed Dec 30 12:47:38 CET 2026
+node-a-ag1
+ 12:47:38 up 36 days,  1:04,  0 users,  load average: 65.21, 68.54, 78.74
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       215Gi       523Gi       9.6Gi        16Gi       524Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   68T   49T  59% /global-scratch
+system (2, 4) (5, 3) variables 1 failure count 0 most negative 3.420180805235873e-14 status 1 seconds 9.685102850198746e-05
+system (2, 4) (5, 3) variables 1 failure count 0 most negative 3.420180805235873e-14 status 1 seconds 2.6490073651075363e-05
+system (2, 4) (5, 3) variables 1 failure count 1 most negative -0.1056568542494924 status 0 seconds 2.7539674192667007e-05
+feasible, unchanged and constrained cases verified
+Traceback (most recent call last):
+  File "projected.py", line 116, in <module>
+    if sys.argv[1:]!=['--check']:run(Path('..'))
+  File "projected.py", line 108, in run
+    exec(compile(s,'link.py','exec'),environment)
+  File "link.py", line 5, in <module>
+    from solve import determinant, repair, boundary, dot
+  File "../goal_capvol2/join/solve.py", line 4, in <module>
+    from mesh import generate,stats,vol6,dot
+  File "../goal_capvol2/join/mesh.py", line 5, in <module>
+    from fan import arc, control, profile, stats, unit, vol6
+  File "../goal_capvol2/join/fan.py", line 12, in <module>
+    exec(Path("columns.py").read_text().split("def run(")[0])
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/pathlib.py", line 1235, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/pathlib.py", line 1221, in open
+    return io.open(self, mode, buffering, encoding, errors, newline,
+  File "/global-scratch/bulk_pool/aero/utils_gcc10/Python-3.8.6/INSTALL_DIR/lib/python3.8/pathlib.py", line 1077, in _opener
+    return self._accessor.open(self, flags, mode)
+FileNotFoundError: [Errno 2] No such file or directory: 'columns.py'
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu projected.py"
+	User time (seconds): 0.08
+	System time (seconds): 0.05
+	Percent of CPU this job got: 11%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.21
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 31636
+	Average resident set size (kbytes): 0

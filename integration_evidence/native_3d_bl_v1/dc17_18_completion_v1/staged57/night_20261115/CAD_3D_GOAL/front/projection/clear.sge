@@ -28,7 +28,7 @@ nice -n19 /usr/bin/time -v c++ -std=c++17 -O3 -ffp-contract=off -fno-fast-math -
     -isystem "$project/externals/eigen" -fPIC -shared project.cpp -o project.so >build.log 2>&1 || { tail -38 build.log;exit 1; }
 sha256sum project.so >kernel.sha256
 rc=0
-nice -n19 timeout -k 15 1800 /usr/bin/time -v python3 -Bu projected.py >run.log 2>cost.time || rc=$?
+nice -n19 timeout -k 15 1800 /usr/bin/time -v python3 -Bu projected.py .. >run.log 2>cost.time || rc=$?
 tail -28 run.log
 if [[ $rc != 2 && $rc != 0 ]];then head -32 cost.time;exit "$rc";fi
 grep '^clearances ' run.log

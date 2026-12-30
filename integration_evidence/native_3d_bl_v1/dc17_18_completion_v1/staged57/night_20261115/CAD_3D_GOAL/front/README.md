@@ -97,3 +97,23 @@ Nessuna violazione del limite inferiore basato sul solo incremento normale su 18
 | Ultimo campione | 0 dopo 81 passi | 14 al passo 16.384, minimo 10 |
 
 Il confronto C++ con la costruzione indipendente coincide su tutti i tetraedri e su 1.460 e 38.880 facce della sezione angolare. Sugli spostamenti di 47.920 e 386.453 siti, gli scarti massimi fra soluzione diretta e gradiente coniugato sono 2,94×10⁻¹² m e 5,41×10⁻¹⁰ in. Su M6 la variazione relativa di volume firmato delle stelle è −8,79×10⁻¹⁹. Il controllo strict sulle 17.510 celle esterne interessate passa da 12.001 a 12.375 scarti. Altri 3.002 scarti riguardano il raccordo e 14.475 lo strato. Su CRM-HL il limite privato di 1.800 s termina la prova prima di una soluzione. Queste prove non autorizzano la pubblicazione di una mesh.
+
+### Vincoli simultanei di orientazione e ingombro, 690173 e 690174
+
+R3. Dopo i controlli [su due tetraedri](../goal_clear1/run.log), il caricamento nella [prima prova](../goal_clear1/cost.time) ha cercato columns.py nella cartella corrente. Sia fan.py sia mesh.py leggono sorgenti relativi alla cartella di join. Il [nuovo caricatore](projection/projected.py) risolve il percorso dei dati prima dell'importazione ed entra nella cartella verificata di join solo durante l'importazione. Ricostruzione dalla cartella vuota con tutte le firme esatte. Il programma C++ resta invariato.
+
+[690174](../goal_clear2/run.log), [costo](../goal_clear2/cost.time), [impronte](../goal_clear2/receipt.list). Il controllo fattibile viene corretto e resta bit per bit immobile se ripresentato. Il caso con spostamento normale vietato rimane impossibile. I due esempi reali usano gli stessi file di sezioni del 690164 senza ripetere l'estrusione. La risoluzione include questa volta il rapporto minimo per il raccordo e l'esterno. Cambia quindi anche il numero di celle e di punti interessati.
+
+| Vincolo o misura | M6 | HLPW5 |
+|---|---:|---:|
+| Celle del sistema | 63.423 | 532.467 |
+| Vertici mobili | 6.734 | 61.373 |
+| Violazioni iniziali BL, raccordo, esterno | 134, 655, 403 | 2.783, 2.757, 8.579 |
+| Violazioni finali BL, raccordo, esterno | 0, 0, 0 | 29, 7, 56 |
+| Inversioni finali nelle tre parti | 0, 0, 0 | 29, 0, 2 |
+| Variazione relativa del volume firmato | −1,36×10⁻¹⁸ | −3,29×10⁻¹⁹ |
+| Tempo della sola risoluzione in s | 0,342 | 7,642 |
+
+Su M6 il numero di celle esterne respinte da strict sulle 18.035 interessate aumenta da 12.299 a 12.673. Dei 4.545 nuovi tetraedri di raccordo, 1.706 non raggiungono q o J, 2.564 superano 1,8 e 2.966 falliscono almeno un requisito. Su HLPW5 le 29 inversioni BL sono tutte sulle falde agli strati 29–33, in successione 1, 5, 8, 9 e 6. Le 7 violazioni nel raccordo e 54 delle 56 esterne sono tetraedri positivi sotto il rapporto altezza/lato di costruzione. Il massimo deficit di determinante corretto per questo rapporto è 0,00093005 in³. Fra i 71.998 tetraedri del raccordo HLPW5 ne falliscono 66.414, di cui 66.406 oltre L, 37.847 per forma. La presenza di un volume negativo rende già inammissibile il risultato. Non sommare i confronti di qualità sui soli positivi al conteggio finale della mesh CFD. Lo stesso volume complessivo può nascondere inversioni locali.
+
+Il [vicinato registrato](../goal_clear2/conflict-117869.npz) di 196.058 byte contiene le 2.326 celle incidenti ai 92 conflitti e i 757 vertici coinvolti. Riprodurre il problema mantenendo ferme le incognite fuori dal supporto completo. Distinguere il blocco geometrico da uno scambio di disuguaglianze attive durante il moto. Se la connettività è ammissibile, va ancora dimostrata la qualità dopo la ricostruzione esterna e la ricombinazione degli strati.

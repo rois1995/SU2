@@ -1,6 +1,7 @@
 """Re-use the complete coned stars and test simultaneous signed clearances."""
 import ctypes as ct
 from hashlib import sha256
+import os
 import sys
 import time
 from pathlib import Path
@@ -105,7 +106,13 @@ def run(root):
         if i==0:print(np.unique(data['ledger'][low[:j]],axis=0,return_counts=True))
     return solved and not low.any() and sum(sizes)==0''')
     environment={'apply':apply,'ratio':ratio}
-    exec(compile(s,'link.py','exec'),environment)
+    # Legacy mesh.py reads its two checked sources relative to the import directory.
+    here=Path.cwd()
+    try:
+        os.chdir(trial/'join')
+        exec(compile(s,'link.py','exec'),environment)
+    finally:
+        os.chdir(here)
     environment['test']()
     outcome=[environment['connect'](root,case) for case in (1,2)]
     print('clearances',outcome)
@@ -113,4 +120,4 @@ def run(root):
 
 if __name__=='__main__':
     check()
-    if sys.argv[1:]!=['--check']:run(Path('..'))
+    if sys.argv[1:]!=['--check']:run(Path(sys.argv[1]).resolve())

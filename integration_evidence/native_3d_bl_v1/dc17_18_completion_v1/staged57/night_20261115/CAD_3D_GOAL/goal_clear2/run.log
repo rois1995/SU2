@@ -1,0 +1,60 @@
+system (2, 4) (5, 3) variables 1 failure count 0 most negative 3.420180805235873e-14 status 1 seconds 0.00010677101090550423
+system (2, 4) (5, 3) variables 1 failure count 0 most negative 3.420180805235873e-14 status 1 seconds 2.70698219537735e-05
+system (2, 4) (5, 3) variables 1 failure count 1 most negative -0.1056568542494924 status 0 seconds 2.6990193873643875e-05
+feasible, unchanged and constrained cases verified
+control 1 20420 10329 224104 split 377 sites 1107
+boundary 3197 to 1737 bridge tets 4545
+oriented interior pairs 441253 boundary 0
+owners affected [1351 2267  918    0  842 1351]
+existing exterior patch [6729    0 1298 1224 1451 5172 5363] longest 15.067426890954845
+original inversions (layer, link, exterior) [134, 537, 377]
+bounds before 134 655 403
+system (63423, 4) (14497, 3) variables 6734 failure count 0 most negative 1.942368712290827e-21 status 1 seconds 0.34192771278321743
+max movement 0.001645369905133131 0.004520905668472305
+remaining inversions (layer, link, exterior) [0, 0, 0]
+relative volume change on touched stars -1.3625786934422597668e-18
+unchanged control over final support [18035     0  2042  1822  2263 12005 12299] longest 16.814700736860992
+exterior after [18035     0  2430  2209  2664 12360 12673] longest 16.814700736860992
+new transition [4545    0 1658 1457 1706 2564 2966] longest 7.552044381814262
+sheets [227706      0   3008   2190   3660   9585  11924] longest 6.648794566273016
+arc [12694     0   725   734   893  2351  2539] longest 6.944039180945058
+bounds after 0 0 0
+failure spread by cause and station
+control 2 168649 84545 2652241 split 2308 sites 21748
+boundary 45669 to 6789 bridge tets 71998
+oriented interior pairs 3891547 boundary 0
+owners affected [  463 14900 12094 14640     0 15257]
+existing exterior patch [57354     0 11829 10796 12660 45262 45406] longest 22.22256457257922
+original inversions (layer, link, exterior) [2783, 1751, 8292]
+bounds before 2783 2757 8579
+system (532467, 4) (117869, 3) variables 61373 failure count 92 most negative -0.0009300495181157125 status 0 seconds 7.642443813383579
+conflict 757 vertices 2326 cells
+max movement 0.6621105756539218 1.2630600044518898
+remaining inversions (layer, link, exterior) [29, 0, 2]
+negative layer 1559962 [165762 165474 165321 165481] -3.110164584207986e-08 free [ True  True  True  True] moves [ True  True  True  True]
+values [[1868.48546986 1118.38093322  265.853223  ]
+ [1868.15133992 1117.50386661  266.22854511]
+ [1867.88080503 1117.17768099  265.71122652]
+ [1868.13049407 1117.52804344  266.08321576]]
+negative exterior 296882 [199051 515163 440674 416310] -0.00011835184883133079 free [ True  True  True  True] moves [ True  True  True  True]
+values [[1867.72498232 1118.78886272  265.24847661]
+ [1869.43931295 1117.84020017  265.01865023]
+ [1868.93690368 1118.12096783  265.03371589]
+ [1869.17862427 1117.98589082  265.00122095]]
+relative volume change on touched stars -3.2919866413885063073e-19
+unchanged control over final support [184268      0  22666  19525  24704 136432 136836] longest 73.05541584434476
+exterior after [184268      2  36115  32292  38885 137599 139341] longest 73.05541584434476
+new transition [71998     0 35410 32596 37847 66406 66414] longest 22.185619837795567
+sheets [1466386      29    8023    7658    8650  459464  460615] longest 6.990834220266938
+arc [544821      0   1432   1332   1809  12302  13041] longest 5.8642508782397265
+bounds after 29 7 56
+failure spread by cause and station
+layer 29 contacts with fixed points [28  1]
+(array([[ 0, 29],
+       [ 0, 30],
+       [ 0, 31],
+       [ 0, 32],
+       [ 0, 33]], dtype=uint8), array([1, 5, 8, 9, 6]))
+link 7 contacts with fixed points [7]
+exterior 56 contacts with fixed points [47  8  1]
+clearances [True, False]
