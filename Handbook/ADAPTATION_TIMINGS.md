@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–30 December 2026
 
+The incremental edd95ec9fd build used 67.91 s for Ninja on nodevg-a-1. The separate 690285 suite took 318 s, 21 groups with 39 processes and a largest per-group sum of 760,776 KiB. These costs exclude CFD and solution transfer.
+
 690273 took 1,116 s in the queue allocation including four cold bases and three final audits. After loading and frame construction, growth with the adaptive join took 4.194/16.921 s on M6 and 155.815 s on HLPW5 E1. Transition cost 0.133/0.434/1.926 s, H8 pass 4.406/12.075/181.774 s, contractions 0.038/0.073/0.496 s and recombination 0.458/1.060/5.605 s. Six-rank peak sums through checkpoint were 3,175.348/4,150.887/20,009.527 MiB. HLPW5 E2 failed in the join after frame reconstruction at 164.876 s and 12,010,232 KiB. No CFD or transfer in this job. Independent verification 690283 took 68 s on one cluster core.
 
 690271 took 83 s on the three finished adaptive interfaces of 690239. Rank zero cumulative elapsed times for load, ownership exchange, cavity closure and save were 0.057/0.300/0.754/0.791 s and 0.251/1.348/2.453/2.612 s for M6, then 0.850/3.977/18.508/19.002 s for CRM-HL E1. Six-process sums of resident peaks through save were 1,687,536, 3,334,488 and 8,495,416 KiB. Serial audits added 2.32, 8.03 and 30.06 s with 106,104, 336,908 and 882,600 KiB. Each audit rechecked the original and the reconnected volume. The trial excludes the cost of constructing the front.
