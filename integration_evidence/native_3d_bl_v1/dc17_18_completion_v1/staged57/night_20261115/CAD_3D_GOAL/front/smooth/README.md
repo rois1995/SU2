@@ -1,0 +1,7 @@
+# Qualità a connettività di sezione variabile
+
+## R4, 5f7f0c1d60
+
+Dopo la chiusura geometrica di 690192 i 71.998 tetraedri nuovi tra le sezioni terminali di CRM-HL e le vecchie stelle esterne hanno 37.853 difetti di forma. Il raccordo conserva l'orientazione ma concentra il degrado sugli apici comuni. Un cambiamento delle sole diagonali marginali risolve meno dello 0,3% dei rifiuti nelle prime tre basi di 690197.
+
+Riesaminati i ruoli di Section::Advance, Sections::Grow, Normals, Join, Recover, ConstrainNormal, ApplyBLTransition, RecombineBLRows, Mesh::RunPass, l'ordine del ritiro delle celle protette in NativeRemeshRun e i controlli in 690084 e 690026. Uno scambio MPI da solo lascia irrisolti i lati incidenti al fronte e la precedente suddivisione di una sola generazione non sa trattare un lato che richiede molte divisioni. La validità è una fase autonoma. Sulle stelle complete archiviate in 690192 intervenire solo dopo la soluzione di tutti i vincoli. Verificare su entrambi i lati se il moto tangenziale può migliorare la forma e la taglia nella metrica imposta. Il test deve preservare ogni tetraedro e identità, le prime stazioni, i piani di quota, la distanza minima dei vertici dalle facce opposte e l'ordine dei punti di ciascun arco. Confrontare prima e dopo sulle stesse celle, con gli stessi tensori, per falde, strisce, raccordo ed esterno. Separare i risultati prima della transizione metrica da quelli della costruzione finale. Se i lati critici non hanno margine di movimento occorre cambiare la topologia congiunta.

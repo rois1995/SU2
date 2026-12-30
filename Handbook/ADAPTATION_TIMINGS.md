@@ -11,6 +11,7 @@ The first signed phases of 690197 replay the saved BL-free bases on six ranks. E
 | M6 E1 | 21.830 | 22.164 | 26.009 | 26.366 | 31.036 | 31.484 | 31.945 | 3,176,668 | 1.45 and 72,004 |
 | M6 E2 | 22.820 | 23.303 | 39.447 | 40.144 | 52.417 | 53.357 | 54.021 | 4,076,024 | 1.57 and 95,576 |
 | CRM-HL E1 | 386.676 | 390.728 | 498.504 | 504.834 | 610.219 | 616.103 | 621.931 | 17,945,712 | 31.63 and 599,704 |
+| CRM-HL E2 | 507.754 | 515.123 | 723.670 | 732.051 | 829.257 | 838.881 | 849.249 | 23,058,016 | 23.63 and 510,880 |
 
 The cold replay has different normal checksums and exterior cells from the live solver. Compare timing and quality on matching inputs and drivers.
 
