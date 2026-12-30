@@ -27,3 +27,20 @@ Il [generatore](../materialize.sh) ricostruisce anche la variante con riconnessi
 Sulla base M6 di 690197 nessuna colonna terminava per il volume. Nel primo e nel secondo evento di 690263 lo scorrimento inizia alle quote 16 e 18. Alla quota 26 del primo si osservano già quattro vincoli esterni violati. Nel secondo alla quota 20, tentativo 1, se ne osservano 28 su un unico proprietario. Si perdono 162 e 308 colonne per il volume. Gli estremi sotto metà spessore passano da 0 e 0 a 72 e 159. La regressione di copertura smentisce l'uso indifferenziato dello scorrimento nei vincoli elastici ordinari.
 
 Riletti tangent, Solve, i gradi di libertà del correttore e i confronti locali e collettivi. La soluzione a norma minima può spostare la sezione anche quando esiste una soluzione a sezione fissa. Risolvere prima il sottoproblema con la sezione fissa, come nel controllo. Solo se rimangono ostacoli passare allo spazio esteso, partendo dagli spostamenti già calcolati e conservando il medesimo insieme di vincoli attivi. Ciascun sottoproblema mantiene il limite di 12 linearizzazioni. Il primo strato non ha gradi di libertà tangenziali. La riconnessione avviene solo per gli ostacoli rimasti. Confrontare le firme di crescita di M6 con 690197 e i dati di ingresso dei quattro casi con 690263. Verificare che gli arresti alle due quote e gli spostamenti iniziali non si ripresentino su M6.
+
+## 690273, risultato negativo e verifica indipendente 690283
+
+Il confronto sulle basi di 690197 ripete le quote e i dati di ingresso di 690263. La cartella [goal_fans3](../../goal_fans3/receipt.list) conserva i riferimenti alle uscite, gli indicatori del [fronte](../../goal_fans3/fronts.csv) e tutte le [distribuzioni](../../goal_fans3/severity.csv). La colonna job indica l'origine dei dati CFD. Le misure sono del replay 690273. Le 41 sezioni di HLPW5 E2 sono un avanzamento provvisorio. La proposta di raccordo ha 125 violazioni al passo 128 e fallisce prima di H8. Nessun risultato strict finale per questa riga.
+
+| Caso | Nascite e fusioni | Arresti precoci e sotto metà | Rifiuti strict e totale | q o J | L | Spigoli distinti lunghi | Componenti per faccia |
+|---|---|---|---|---|---|---|---|
+| M6 E1 | 595 e 0 | 8 e 0 | 26.053 su 2.013.462 | 3.464 | 24.114 | 10.140 | 1.289 |
+| M6 E2 | 226 e 0 | 5 e 0 | 50.827 su 3.234.593 | 2.902 | 48.645 | 17.664 | 3.805 |
+| HLPW5 E1 | 19.135 e 31 | 570 e 209 | 569.680 su 23.099.128 | 166.559 | 488.147 | 219.470 | 17.459 |
+| HLPW5 E2 | raccordo fallito | 677 e 248 | non disponibile | | | | |
+
+Sui due eventi M6 i sei file di avanzamento, i sei voti e le quote coincidono con 690197. I rifiuti complessivi scendono di 1.506 nel primo evento e crescono di 652 nel secondo. La copertura superficiale H9 coincide con le 15.504 e 20.773 facce. Su HLPW5 E1 H9 copre 166.165 facce. I rifiuti nello strato diminuiscono da 417.753 a 402.421. Nel volume esterno aumentano da 118.672 a 167.259. Restano 179 celle con J inferiore a 0,00005, di cui sei nello strato. Il minimo è 8,316e−7 alla quota 31 sul pannello 45.858. Ha senso intervenire anche sul raccordo. Non si tratta di semplici diagonali isolate al di sopra di 1,8.
+
+Il [controllo delle transazioni](check.py) riconcilia ogni tentativo con l'esito di tutti i proprietari e verifica le firme delle prove. Nelle sezioni accettate di HLPW5 E1 ed E2 le riconnessioni hanno rispettivamente risolto 241 e 145 ostacoli, sostituendo 1.083 e 583 tetraedri con 1.104 e 571. Nessuna riconnessione richiesta su M6. La [verifica indipendente](../../goal_clear5/receipt.list) riproduce questi dati e controlla i due lati delle tre interfacce completate. I dettagli sulla quarta e le decisioni per il solver sono riportati in [integrazione](../integration/README.md).
+
+R3. La copia del checkpoint E2 con rsync in modalità ricorsiva ignorava il collegamento al frame precedente. Ripresa la destinazione effettiva di 690263 verificando la stessa firma in frames.sha256 e failed.sha256. Nessuna ricostruzione dei dati e nessuna nuova esecuzione della crescita.

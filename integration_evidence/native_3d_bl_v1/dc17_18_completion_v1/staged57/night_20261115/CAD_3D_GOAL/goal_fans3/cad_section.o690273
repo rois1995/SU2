@@ -1,0 +1,137 @@
+Wed Dec 30 16:47:20 CET 2026
+node-a-ag1
+ 16:47:20 up 36 days,  5:03,  0 users,  load average: 63.55, 65.29, 75.53
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        52Gi       685Gi       9.6Gi        17Gi       687Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+Wed Dec 30 16:47:20 CET 2026
+ 16:47:20 up 36 days,  5:03,  0 users,  load average: 63.55, 65.29, 75.53
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        52Gi       685Gi       9.6Gi        17Gi       687Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+goal_crm2 event 2
+BL_JOIN step=1 variables=6176 constraints=4391 invalid=4383 cost=80.4464
+BL_JOIN step=2 variables=6128 constraints=3707 invalid=3699 cost=21.7934
+BL_JOIN step=4 variables=5896 constraints=2874 invalid=2868 cost=4.36243
+BL_JOIN step=8 variables=5505 constraints=2270 invalid=2266 cost=1.8962
+BL_JOIN step=16 variables=5218 constraints=2011 invalid=2006 cost=1.57718
+BL_JOIN step=32 variables=4889 constraints=1837 invalid=1222 cost=1.5135
+BL_JOIN step=64 variables=2350 constraints=934 invalid=462 cost=1.50585
+BL_JOIN step=128 variables=777 constraints=317 invalid=125 cost=1.50558
+LAYER_ERROR Coupled growth Cannot join the BL sections to the outer volume at positive clearance.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 5 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+LAYER_ERROR Coupled growth Cannot join the BL sections to the outer volume at positive clearance.
+[node-a-ag1:1921647] 1 more process has sent help message help-mpi-api.txt / mpi-abort
+[node-a-ag1:1921647] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
+Wed Dec 30 16:54:41 CET 2026
+ 16:54:41 up 36 days,  5:11,  0 users,  load average: 64.93, 65.84, 72.15
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        66Gi       671Gi       9.6Gi        17Gi       672Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+goal_crm2 event 1
+BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0
+LAYER_WALL fixed_equal=1 count=166165 columns=83303 samples=41594
+NATIVE3D_BL_COLUMN_DIST nv=83303 layers_min/p10/p50/p90/max=6/31/35/36/37 T_ratio_min/p10/p50/p90/max=0.0632091/0.967963/1/1/1 stop_valid=506 stop_collision=64 stop_thickness=82733
+BL_SUPPORT candidates=2308 stopped=6 short=20 kept=2282 delayed=38
+BL_FACE_EXCHANGE valid=1 open=0 reversed=0 duplicate=0
+BL_JOIN center=14141 active=64655 stars=558112 variables=123240
+BL_JOIN step=0 variables=13672 constraints=13716 invalid=13706 cost=2587.36
+BL_JOIN step=1 variables=15366 constraints=13579 invalid=13574 cost=407.902
+BL_JOIN step=2 variables=16164 constraints=12831 invalid=12828 cost=125.914
+BL_JOIN step=4 variables=16529 constraints=10855 invalid=10853 cost=20.9766
+BL_JOIN step=8 variables=15359 constraints=7032 invalid=7031 cost=0.0604697
+BL_JOIN step=16 variables=11588 constraints=4962 invalid=1743 cost=0.0014219
+BL_JOIN step=32 variables=9590 constraints=4116 invalid=799 cost=1.24601e-05
+BL_JOIN step=64 variables=3990 constraints=1257 invalid=36 cost=4.90437e-11
+BL_JOIN step=87 variables=1657 constraints=489 invalid=0 cost=1.71795e-20
+BL_FANS lines=2282 sites=98441 strips=533068 front=102438 facets=204435 caps=70894
+BL_MERGE points=31 layer=98 outer=72 skin=102407 facets=204373
+BL_FINAL cells=19986801 points=346454 before=3021065 after=402421 removed=3263802 inserted=5737552 unmeasured=0
+LAYER_H9 pass=1 n=166165 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17513051
+RSS KiB 20489756
+goal_crm2 1 1 matched of 13 different ['growth-1-0.csv', 'growth-1-1.csv', 'growth-1-2.csv', 'growth-1-3.csv', 'growth-1-4.csv', 'growth-1-5.csv', 'stops-1-0.csv', 'stops-1-1.csv', 'stops-1-2.csv', 'stops-1-3.csv', 'stops-1-4.csv', 'stops-1-5.csv']
+BL total 19986801 rejected [82943, 74249, 332170, 93389, 402421] volume 91206.43467441248 5401689.919318106
+transfer total 733004 rejected [41551, 38945, 96415, 42607, 101164] volume 309342.6888360844 2665307.4910000553
+exterior total 2379323 rejected [29314, 26836, 59562, 30563, 66095] volume 32905789734556.336 1098499938556535.4
+isolated BL diagonals at 1.9, pure incidences only 482 cells 1607 all mild cells 7445 connected to other strict failures by face 2347 strict remainder 568073
+strict 569680 of 23099128 long edges 219470 components 17459
+Wed Dec 30 17:04:08 CET 2026
+ 17:04:08 up 36 days,  5:20,  0 users,  load average: 62.19, 64.32, 68.57
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+goal_iges2 event 2
+BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0
+LAYER_WALL fixed_equal=1 count=20773 columns=10506 samples=7870
+NATIVE3D_BL_COLUMN_DIST nv=10506 layers_min/p10/p50/p90/max=14/23/27/36/39 T_ratio_min/p10/p50/p90/max=0.639151/0.96947/1/1/1 stop_valid=3 stop_collision=2 stop_thickness=10501
+BL_SUPPORT candidates=303 stopped=2 short=208 kept=93 delayed=0
+BL_FACE_EXCHANGE valid=1 open=0 reversed=0 duplicate=0
+BL_JOIN center=397 active=2585 stars=25632 variables=6506
+BL_JOIN step=0 variables=309 constraints=242 invalid=238 cost=6.93129
+BL_JOIN step=1 variables=312 constraints=211 invalid=211 cost=1.35656
+BL_JOIN step=2 variables=306 constraints=169 invalid=169 cost=0.0988681
+BL_JOIN step=4 variables=292 constraints=128 invalid=128 cost=0.000523979
+BL_JOIN step=8 variables=126 constraints=44 invalid=4 cost=5.91524e-07
+BL_JOIN step=16 variables=62 constraints=19 invalid=3 cost=3.27384e-16
+BL_JOIN step=23 variables=44 constraints=14 invalid=0 cost=7.20426e-22
+BL_FANS lines=93 sites=847 strips=4247 front=10732 facets=21225 caps=1098
+BL_MERGE points=0 layer=0 outer=0 skin=10732 facets=21225
+BL_FINAL cells=2225779 points=63522 before=512858 after=37376 removed=573324 inserted=1018520 unmeasured=0
+LAYER_H9 pass=1 n=20773 failed=0 min=0.91463414632050644 max=1.0799555321934535 layers=39 emitted=1780583
+RSS KiB 4250508
+goal_iges2 2 7 matched of 13 different ['growth-2-0.csv', 'growth-2-1.csv', 'growth-2-2.csv', 'growth-2-3.csv', 'growth-2-4.csv', 'growth-2-5.csv']
+BL total 2225779 rejected [1741, 1697, 35252, 2672, 37376] volume 0.0007004853095391445 0.015673852827551467
+transfer total 81511 rejected [167, 133, 7322, 182, 7369] volume 0.0009655097426478146 0.008121869107055965
+exterior total 927303 rejected [46, 30, 6071, 48, 6082] volume 4379.712224678735 2088461.7868018383
+isolated BL diagonals at 1.9, pure incidences only 35 cells 139 all mild cells 1412 connected to other strict failures by face 393 strict remainder 50688
+strict 50827 of 3234593 long edges 17664 components 3805
+Wed Dec 30 17:05:14 CET 2026
+ 17:05:14 up 36 days,  5:21,  0 users,  load average: 63.28, 64.23, 68.25
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+goal_iges2 event 1
+BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0
+LAYER_WALL fixed_equal=1 count=15504 columns=7870 samples=19506
+NATIVE3D_BL_COLUMN_DIST nv=7870 layers_min/p10/p50/p90/max=20/29/36/38/39 T_ratio_min/p10/p50/p90/max=0.614118/0.97098/1/1/1 stop_valid=5 stop_collision=3 stop_thickness=7862
+BL_SUPPORT candidates=358 stopped=3 short=194 kept=161 delayed=15
+BL_FACE_EXCHANGE valid=1 open=0 reversed=0 duplicate=0
+BL_JOIN center=541 active=3198 stars=30371 variables=7325
+BL_JOIN step=0 variables=460 constraints=359 invalid=358 cost=27.0779
+BL_JOIN step=1 variables=512 constraints=335 invalid=335 cost=7.31221
+BL_JOIN step=2 variables=505 constraints=301 invalid=301 cost=1.85066
+BL_JOIN step=4 variables=487 constraints=226 invalid=226 cost=0.00540632
+BL_JOIN step=8 variables=360 constraints=145 invalid=29 cost=7.08354e-10
+BL_JOIN step=15 variables=86 constraints=25 invalid=0 cost=1.92192e-23
+BL_FANS lines=161 sites=2533 strips=13203 front=8465 facets=16694 caps=2575
+BL_MERGE points=0 layer=0 outer=0 skin=8465 facets=16694
+BL_FINAL cells=1772796 points=16366 before=149569 after=18692 removed=165318 inserted=285888 unmeasured=0
+LAYER_H9 pass=1 n=15504 failed=0 min=0.91463414631257933 max=1.0799867120003797 layers=39 emitted=1652226
+RSS KiB 3251556
+goal_iges2 1 7 matched of 13 different ['growth-1-0.csv', 'growth-1-1.csv', 'growth-1-2.csv', 'growth-1-3.csv', 'growth-1-4.csv', 'growth-1-5.csv']
+BL total 1772796 rejected [1932, 1783, 16946, 2719, 18692] volume 0.0003935512255535155 0.01566886442795404
+transfer total 52162 rejected [514, 447, 5387, 565, 5518] volume 0.001174635090504951 0.008711216905772022
+exterior total 188504 rejected [169, 146, 1781, 180, 1843] volume 34458.4582614606 2088461.786227802
+isolated BL diagonals at 1.9, pure incidences only 14 cells 61 all mild cells 640 connected to other strict failures by face 159 strict remainder 25992
+strict 26053 of 2013462 long edges 10140 components 1289
+Wed Dec 30 17:05:55 CET 2026
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       121Gi       617Gi       9.6Gi        15Gi       618Gi
+Swap:            0B          0B          0B

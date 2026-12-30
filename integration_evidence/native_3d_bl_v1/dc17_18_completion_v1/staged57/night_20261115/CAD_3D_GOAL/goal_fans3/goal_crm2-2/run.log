@@ -1,0 +1,48 @@
+[node-a-ag1:1921659] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1921660] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1921654] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1921661] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1921662] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+[node-a-ag1:1921663] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+NATIVE3D_REFERENCE_CACHE host_ranks=6 host_quota_bytes=4294967296 rank_quota_bytes=715827882
+BL_CAVITY_FIXTURE removed=3 created=2 protected=1
+BL_MERGE_FIXTURE valid=1 inverted=0 protected=0 long=0
+LAYER_COST stage=base rank=0 peak_kib=2095428 sum_kib=12010232 elapsed=158.839
+LAYER_COST stage=base rank=2 peak_kib=2021048 sum_kib=12010232 elapsed=158.839
+LAYER_COST stage=base rank=3 peak_kib=1979396 sum_kib=12010232 elapsed=158.839
+LAYER_COST stage=base rank=4 peak_kib=2060536 sum_kib=12010232 elapsed=158.839
+LAYER_COST stage=base rank=5 peak_kib=1884332 sum_kib=12010232 elapsed=158.839
+LAYER_COST stage=base rank=1 peak_kib=1969492 sum_kib=12010232 elapsed=158.839
+BL_STATIONS_INPUT differential_and_wall_equal=1
+LAYER_COST stage=frame rank=5 peak_kib=1884332 sum_kib=12010232 elapsed=164.876
+LAYER_COST stage=frame rank=1 peak_kib=1969492 sum_kib=12010232 elapsed=164.876
+LAYER_COST stage=frame rank=2 peak_kib=2021048 sum_kib=12010232 elapsed=164.876
+LAYER_COST stage=frame rank=3 peak_kib=1979396 sum_kib=12010232 elapsed=164.876
+LAYER_COST stage=frame rank=4 peak_kib=2060536 sum_kib=12010232 elapsed=164.876
+LAYER_COST stage=frame rank=0 peak_kib=2095428 sum_kib=12010232 elapsed=164.876
+LAYER_WALL fixed_equal=1 count=250775 columns=125691 samples=86701
+NATIVE3D_BL_COLUMN_DIST nv=125691 layers_min/p10/p50/p90/max=4/23/31/36/41 T_ratio_min/p10/p50/p90/max=0.0115233/0.968913/1/1/1 stop_valid=645 stop_collision=32 stop_thickness=125014
+BL_SUPPORT candidates=2271 stopped=96 short=317 kept=1858 delayed=52
+BL_FACE_EXCHANGE valid=1 open=0 reversed=0 duplicate=0
+BL_JOIN center=6681 active=28173 stars=243625 variables=53628
+BL_JOIN step=0 variables=6068 constraints=5144 invalid=5133 cost=606.383
+BL_JOIN step=1 variables=6176 constraints=4391 invalid=4383 cost=80.4464
+BL_JOIN step=2 variables=6128 constraints=3707 invalid=3699 cost=21.7934
+BL_JOIN step=4 variables=5896 constraints=2874 invalid=2868 cost=4.36243
+BL_JOIN step=8 variables=5505 constraints=2270 invalid=2266 cost=1.8962
+BL_JOIN step=16 variables=5218 constraints=2011 invalid=2006 cost=1.57718
+BL_JOIN step=32 variables=4889 constraints=1837 invalid=1222 cost=1.5135
+BL_JOIN step=64 variables=2350 constraints=934 invalid=462 cost=1.50585
+BL_JOIN step=128 variables=777 constraints=317 invalid=125 cost=1.50558
+LAYER_ERROR Coupled growth Cannot join the BL sections to the outer volume at positive clearance.
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 5 in communicator MPI_COMM_WORLD
+with errorcode 1.
+
+NOTE: invoking MPI_ABORT causes Open MPI to kill all MPI processes.
+You may or may not see output from other processes, depending on
+exactly when Open MPI kills them.
+--------------------------------------------------------------------------
+LAYER_ERROR Coupled growth Cannot join the BL sections to the outer volume at positive clearance.
+[node-a-ag1:1921647] 1 more process has sent help message help-mpi-api.txt / mpi-abort
+[node-a-ag1:1921647] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages

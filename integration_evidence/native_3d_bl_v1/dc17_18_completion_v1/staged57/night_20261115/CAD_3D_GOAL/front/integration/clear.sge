@@ -1,0 +1,48 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_clear
+#$ -q aero-ags.q
+#$ -l h_rt=00:40:00
+#$ -l h_vmem=20G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$gcc/lib64:${LD_LIBRARY_PATH:-}"
+date; hostname; uptime; free -h; df -h .
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+ln -s ../goal_clear3/project.so .
+ln -s ../goal_clear3/projected.py .
+cd ../goal_fans3
+sha256sum --quiet -c receipt.list
+cd - >/dev/null
+for d in goal_crm2-2 goal_crm2-1 goal_iges2-2 goal_iges2-1; do
+  src=../goal_fans3/$d
+  (cd ../goal_sections1/$d; nice -n19 sha256sum --quiet -c verified.sha256)
+  (cd ../goal_fans2/$d; nice -n19 sha256sum --quiet -c verified.sha256)
+  if [[ -s "$src/failed.sha256" ]];then
+    (cd "$src";nice -n19 sha256sum --quiet -c failed.sha256)
+    nice -n19 /usr/bin/time -v python3 -Bu failure.py "$src/stars.bin" >"$d.log" 2>"$d.time" || { tail -12 "$d.log";head -25 "$d.time";exit 1; }
+    mv residual.npz "$d.npz"
+    tail -14 "$d.log"
+    nice -n19 python3 -Bu conflicts.py "$src" "../goal_sections1/$d" "$d.npz" > "$d.conflicts.log"
+    cat "$d.conflicts.log"
+  else
+    (cd "$src";nice -n19 sha256sum --quiet -c verified.sha256; grep -E '  (after|fringe-[0-9]+)\.bin$' raw.sha256|nice -n19 sha256sum --quiet -c -)
+    nice -n19 /usr/bin/time -v python3 -Bu interface.py "$src" >"$d.log" 2>"$d.time" || { head -19 "$d.time";exit 1; }
+    tail -4 "$d.log"
+    (cd "$src"; nice -n19 python3 -B -) <slab.py >"$d.slab.log"
+  fi
+  nice -n19 python3 -Bu measure.py "$src" >"$d.motion.log"
+  nice -n19 python3 -Bu check.py "$src" >"$d.transactions.log"
+  sha256sum "$d"*.log "$d.time" >"$d.sha256"
+done
+sha256sum goal_*.sha256 goal_*.npz >checked.sha256
+sha256sum goal_*.log *.time checked.sha256 >receipt.list
+sha256sum --quiet -c receipt.list -c checked.sha256 -c pin.sha256
+date;free -h
