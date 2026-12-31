@@ -22,3 +22,26 @@ Nei [pannelli E1](../../goal_cavity9/m6-1/sections.log) 115 e 116 a quota 26 la 
 La normale di riferimento usata per la qualità deriva dalla sezione a metà passo nominale, traslata con le correzioni delle posizioni. Vedere CNativeLocalBLRows.inc e CNativeLocalBLSections.inc. In sections.log la grandezza area è il modulo del prodotto vettoriale, pari a due volte l'area fisica. In physical.csv axis_ratio usa la direzione prima dell'apertura di eventuali settori. Per la legge sui raggi aperti il controllo resta BL_PROGRESSION con le loro direzioni effettive. La prova analitica in shape.py verifica l'invarianza di scala e il riconoscimento del collasso e dell'errore d'altezza. Nello sviluppo della prova R3 l'importazione di csv mancava nella prima lettura delle sezioni. La prima classificazione privata della cresta includeva il bit di presenza. Le misure pubblicate usano i bit 1 e 2 delle creste e l'importazione corretta.
 
 In sections.log ratio è il coseno fra la normale della sezione e lo spostamento effettivo, cos usa la direzione iniziale della colonna. In physical.csv ratio è invece il passo normale nella direzione del riferimento di qualità diviso per la richiesta.
+
+## 690424, controllo degli strati sulla candidata 3b07ead7e2
+
+Verificare inputs.sha256 nella cartella degli ingressi di ciascun evento. Gli inventari provengono dai manifesti di 690410 e 690424. I file grezzi restano accanto al ciclo su CFDHub. In una cartella di analisi riunire i tre lettori di questa directory, [stars_at_end.py](../../front/termination/roof/stars_at_end.py), regions.py e volume.py da [690424](../../goal_iges6). Eseguire come in measure.sh omettendo il controllo affine già incorporato nel ciclo. Per stars.log chiamare anche stars_at_end.load con il percorso e il numero di evento. Per sweep.log eseguire `python3 -B sweep.py CARTELLA EVENTO sweep.csv`. Il programma include traslazione, rotazione di 180°, inversione tra due estremi positivi e invarianza di scala.
+
+| Misura M6 | E1 | E2 |
+|---|---:|---:|
+| [Stelle E1](690424-1/stars.log) e [E2](690424-2/stars.log), vertici / celle | 885 / 22.024 | 805 / 22.888 |
+| Decisioni strict ricalcolate sulle celle respinte / differenze | 12.489 / 0 | 12.284 / 0 |
+| Forma grave, totale / esterno | 133 / 43 | 41 / 14 |
+| Applicabile la scala di sezione a tre colonne | 75 | 17 |
+| Superano q e J con la scala locale / restano gravi | 69 / 3 | 12 / 3 |
+| [Sezioni E1](690424-1/sweep.log) e [E2](690424-2/sweep.log) intere / osservate | 583 / 3.891 | 744 / 3.888 |
+| Flusso negativo nominale / effettivo | 1 / 0 | 1 / 4 |
+| Riferimento [690410 E1](690410-1/sweep.log) e [E2](690410-2/sweep.log), effettivo / intere | 3 / 546 | 1 / 691 |
+
+La [forma alla tip](690424-1/shape.log) rimane invariata sui due pannelli 15374 e 15400. Tutte le 55 celle gravi passano con la risoluzione tangenziale realizzata. Altri casi richiedono attenzione indipendentemente da questa misura. Su [E2](690424-2/shape.log), ad esempio, il pannello 10280 ha J minimo 0,01239 anche in scala locale. La statistica riguarda il sottoinsieme ordinario. La metrica prescritta e il verdetto strict rimangono invariati.
+
+### Anticipazione della rotazione della sezione
+
+[Sweep](sweep.py) misura il prodotto scalare fra lo spostamento di un vertice e il prodotto vettoriale dei lati del triangolo orientato durante la sua interpolazione lineare fra due quote. A tempo fissato il minimo si trova su un vertice. Per ogni vertice basta confrontare gli estremi e l'eventuale minimo interno della quadratica in funzione del tempo. In tabella si divide il minimo per il modulo del prodotto vettoriale iniziale e la lunghezza dello spostamento di quel vertice. Si escludono le strisce, le mezze sezioni, gli apici interni e le coppie per cui i file non contengono tutti i sei punti richiesti. Le stelle sono campionate in base a forma e collegamenti lunghi, quindi le percentuali non si estendono a tutta la mesh. Questo controllo in doppia precisione valuta il moto di un ipotetico prisma continuo. I tetraedri discreti hanno il loro controllo di positività esatta.
+
+Sulla prima base il moto combinato elimina il minimo negativo del pannello 494 a quota 24. Su [E2](690424-2/sweep.csv) l'avanzamento nominale ricostruito con miter, crescita e troncamento è già negativo sul pannello 107 all'ultima quota. Sugli altri tre intervalli negativi, 556 a quota 20 e 6191 a quote 22 e 23, è positivo. Entrambi i pannelli sono adiacenti a rami nuovi. Le colonne 750 e 5562 si aprono rispettivamente a quote 19 e 22. Il minimo effettivo peggiore è −0,444 alla fine dell'intervallo. Tutti i minimi negativi capitano all'estremo finale in questi dati. Solo due delle 17 celle gravi ordinarie di E2 sono coinvolte. Attraverso le coppie di pannelli si osserva il risultato cumulato di apertura, ridistribuzione e vincolo geometrico. La sola verifica dei tet a fine crescita non descrive tutta la rotazione. Usare questo confronto per valutare la distribuzione degli spostamenti di sezioni adiacenti.
