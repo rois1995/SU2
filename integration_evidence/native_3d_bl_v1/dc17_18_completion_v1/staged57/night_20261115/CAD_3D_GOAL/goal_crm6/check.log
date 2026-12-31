@@ -1,0 +1,22 @@
+event 1 layers [17524039    78852    70416  2952217    90697  3020899] [20001323    78764    70337   329982    90589   398659]
+outer before [2719678  113849  100285  723490  127913  730864] worst failures q/J/L 0.00019612378571365823 1.3157710490757475e-06 112.38894972830907
+outer after [3097670   19410   16972   69133   20891   72621] worst failures q/J/L 0.00019612378641103086 1.3157710559572094e-06 68.98503010235395
+bound final [23098993    89994    79906   380151   104473   449190]
+event 2 layers [22763681    33545    25207  5041531    39170  5055220] [27016117    33322    25027   333605    38883   347349]
+outer before [3317933   26084   22507  640807   30711  645708] worst failures q/J/L 0.0011301369232904449 1.3772576741934575e-05 33.00337430470186
+outer after [3660155    4224    3532   40142    4661   40663] worst failures q/J/L 0.0085268316625295 0.00040623564313911387 15.497696159954405
+bound final [30676272    32611    24034   366707    38733   379341]
+all rejected BL and exterior per event [449190, 379341]
+cycle 0 CFD iterations 1
+cycle 1 CFD iterations 1
+cycle 2 CFD iterations 1
+event 1 native seconds 2333.863963424 native sum of peaks MiB 53218.00390625 coverage 0.9992762949983353
+base 474316 nodes 2648613 cells
+boundary 87437 faces 174870 mapped version 7 feature traces 4174
+restart_flow_adap_00001.dat 3822164 min density 0.004987205464345483 min internal energy density 1010.6843585757553
+adapted_mesh_adap_00001.su2 min volume 8.949250594209585e-08 coordinate difference 0 {'Farfield': 240, 'Symmetry': 39079, 'Fuselage': 64649, 'WingLower': 47444, 'WingUpper': 48179, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 3602}
+event 2 native seconds 3081.7183498210006 native sum of peaks MiB 113970.46484375 coverage 0.9978742832766739
+base 607959 nodes 3312259 cells
+boundary 130496 faces 260988 mapped version 7 feature traces 4580
+restart_flow_adap_00002.dat 5054632 min density 0.005101337604665287 min internal energy density 1040.6888239233854
+adapted_mesh_adap_00002.su2 min volume 6.318100095728522e-08 coordinate difference 0 {'Farfield': 402, 'Symmetry': 49456, 'Fuselage': 115207, 'WingLower': 64116, 'WingUpper': 64796, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 4252}

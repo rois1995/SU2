@@ -160,3 +160,27 @@ La coordinazione delle celle esterne in E1 elimina 119 interruzioni da volume e 
 [Confronto](same.py) fra registri di due job distinti con ricevute verificate, inclusi i file della mesh, le basi, i riferimenti, i restart, il target, la storia CFD, i settori e le raccolte dei sei processi. Eseguire `python3 -B paired/joint/same.py goal_iges6 goal_iges7` dopo aver controllato le due receipt.list e ripetere sul CRM. Esclusi run.log, il log della verifica preliminare e i picchi individuali, rendicontati a parte. Restano separati gli esiti strict e la ricostruzione del secondo evento da disco.
 
 R3. Con la sola cartella goal_iges6 il confronto verifica le precondizioni reali e i controlli in memoria. Rilevati un arco mancante, una stella diversa e un campo aggiunto al manifesto. La prova in miniatura della preparazione si è fermata correttamente sul file di contabilità fittizio vuoto. Popolato quel file con il numero di prova e aggiornata la sua firma, la copia ha escluso il log di esecuzione e il secondo tentativo ha rifiutato la destinazione già esistente. Nessun risultato di ripetibilità deriva da queste prove preliminari.
+
+## 690434 · CRM-HL continuo su 3b07ead7e2
+
+[Esecuzione su sei processi](../../goal_crm6/cycle.csv) a 6° e Re 5,9 milioni con il binario di 690424. Unica differenza di opzioni rispetto a 690290, scrittura del target donatore. SU2 termina con stato zero, due trasferimenti e tre passi nella [storia CFD](../../goal_crm6/history-delta.csv). SGE 1 dopo [due rifiuti strict](../../goal_crm6/ledger.log). LogRMS della densità dopo i due trasferimenti −0,8780 e −1,1235. Scarto massimo nei bilanci di flusso 3,96 e 3,16 × 10⁻¹⁶, SA 1,30 × 10⁻¹⁵ e 5,59 × 10⁻¹⁶. Una sola iterazione per stato documenta il collegamento fra le fasi. Convergenza aerodinamica non misurata.
+
+| Controllo | Evento 1 | Evento 2 |
+|---|---:|---:|
+| Copertura STEP, massimi in pollici mesh → STEP e campioni STEP → mesh | 27/27, 0,048728 e 0,048277 | 27/27, 0,047262 e 0,045582 |
+| Pannelli H9, tutti conformi | 166.173 | 250.670 |
+| Colonne, decisioni identiche a campo equivalente | 83.307 | 125.639 |
+| Strati medi previsti con h₀ nominale, sul campo, realizzati | 38,67 / 33,86 / 34,07 | 39,33 / 29,99 / 30,22 |
+| [Aperture conservate](../../goal_crm6/fan.csv) sulle proposte e nuovi vertici del fronte | 2.286/2.286, +19.164 | 456/1.945, +1.242 |
+| Livelli ordinari e quote dei nuovi raggi verificati anche dopo il vincolo al piano | 2.811.852 e 125.239 | 3.793.834 e 7.134 |
+| [Arresti anticipati](../../goal_crm6/footprint.csv) per collisione, strato, volume esterno | 78, 27, 116 | 33, 79, 127 |
+| Area duale degli arresti in in², quota della parete | 355,49, 0,0261% | 151,00, 0,0111% |
+| Sotto metà spessore, gruppi connessi e gruppo maggiore | 58, 41, 4 | 68, 35, 11 |
+| [Strict prima e dopo il moto](../../goal_crm6/severity.csv) | 478.089 → 449.190 su 23.098.993 | 391.476 → 379.341 su 30.676.272 |
+| Spigoli distinti con L > 1,8 e gruppi di spigoli | 165.436 e 14.987 | 158.485 e 22.366 |
+| Gruppi di celle respinte per faccia | 19.610 | 23.329 |
+| q minimo, J minimo, L massimo dell'intera mesh | 0,000103, 1,32 × 10⁻⁶, 69,205 | 0,002788, 5,75 × 10⁻⁵, 20,695 |
+
+[Primo evento](../../goal_crm6/quality-1/analysis.log) e [secondo evento](../../goal_crm6/quality-2/analysis.log) distinguono 798 e 1.017 diagonali BL isolate con L fino a 1,9 e sola violazione di lunghezza. Anche togliendo 2.807 e 3.683 celle corrispondenti rimarrebbero 446.383 e 375.658 rifiuti. L massimo sul raccordo fra colonne con arresto differente al livello 34 in E1 e su una sezione al livello 7 in E2. L'ampiezza dei difetti di forma e delle terminazioni rende ingiustificata una deroga generale. Rispetto a 690290 diminuiscono i difetti gravi di forma e aumentano gli spessori minimi. Peggiorano il conteggio strict E2 di 5.971 e gli arresti per collisione in entrambi gli eventi. Il confronto include il cambiamento della fase di misura e un donatore E2 differente.
+
+Verificati i dodici file per evento per i conteggi e le dodici firme per evento per le [due pieghe sulla fusoliera](../../front/folds/README.md) rispetto a receipt.list e results.sha256. [Firme dei riepiloghi](../../goal_crm6/report.sha256) e [della copertura](../../goal_crm6/footprint.sha256). Ripetere i lettori di 690424 sostituendo goal_iges6 con goal_crm6, 690424 con 690434 e il termine di confronto con goal_crm3. Come in 690424 il file census.inc conserva l'ultima riga vuota del sorgente acquisito per mantenere l'identità binaria. L'audit indipendente della pubblicazione resta separato.

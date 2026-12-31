@@ -1,0 +1,56 @@
+Thu Dec 31 02:30:25 CET 2026
+node-a-ag1
+ 02:30:25 up 36 days, 14:46,  0 users,  load average: 100.23, 96.08, 88.20
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       212Gi       525Gi       9.6Gi        16Gi       527Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Thu Dec 31 04:28:01 CET 2026
+ 04:28:01 up 36 days, 16:44,  0 users,  load average: 65.27, 74.77, 82.47
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        71Gi       667Gi       9.6Gi        16Gi       668Gi
+Swap:            0B          0B          0B
+strict 449190 of 23098993 long edges 165436 components 19610
+strict 379341 of 30676272 long edges 158485 components 23329
+region_status=0
+RSS KiB 191544804
+quality 1 449190 of 23098993 rejected
+. 2 505 records per rank 127 distinct stop votes after union
+equal plans [{'event': '2', 'equal': '1', 'sites': '125639', 'samples': '86705'}]
+columns 125639 mean predicted fixed, sampled, actual, built [39.33110849 29.98652142 29.9881843  30.21695493]
+event 2 layers [22763681    33545    25207  5041531    39170  5055220] [27016117    33322    25027   333605    38883   347349]
+outer before [3317933   26084   22507  640807   30711  645708] worst failures q/J/L 0.0011301369232904449 1.3772576741934575e-05 33.00337430470186
+outer after [3660155    4224    3532   40142    4661   40663] worst failures q/J/L 0.0085268316625295 0.00040623564313911387 15.497696159954405
+bound final [30676272    32611    24034   366707    38733   379341]
+quality 2 379341 of 30676272 rejected
+unmet checks ['q/J/L event 1', 'q/J/L event 2']
+Traceback (most recent call last):
+  File "./reconcile.py", line 76, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./reconcile.py continuous"
+	User time (seconds): 0.97
+	System time (seconds): 0.45
+base 474316 nodes 2648613 cells
+boundary 87437 faces 174870 mapped version 7 feature traces 4174
+restart_flow_adap_00001.dat 3822164 min density 0.004987205464345483 min internal energy density 1010.6843585757553
+adapted_mesh_adap_00001.su2 min volume 8.949250594209585e-08 coordinate difference 0 {'Farfield': 240, 'Symmetry': 39079, 'Fuselage': 64649, 'WingLower': 47444, 'WingUpper': 48179, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 3602}
+event 2 native seconds 3081.7183498210006 native sum of peaks MiB 113970.46484375 coverage 0.9978742832766739
+base 607959 nodes 3312259 cells
+boundary 130496 faces 260988 mapped version 7 feature traces 4580
+restart_flow_adap_00002.dat 5054632 min density 0.005101337604665287 min internal energy density 1040.6888239233854
+adapted_mesh_adap_00002.su2 min volume 6.318100095728522e-08 coordinate difference 0 {'Farfield': 402, 'Symmetry': 49456, 'Fuselage': 115207, 'WingLower': 64116, 'WingUpper': 64796, 'WingTEIB': 642, 'WingTEOB': 1657, 'WingTip': 4252}
+Traceback (most recent call last):
+  File "./check.py", line 194, in <module>
+    verify()
+  File "./check.py", line 189, in verify
+    assert not any(bad), "BL or exterior quality gate"
+AssertionError: BL or exterior quality gate
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ./check.py"
+	User time (seconds): 26.88
+peak=0 ledger=1 check=1
+Thu Dec 31 04:30:24 CET 2026
