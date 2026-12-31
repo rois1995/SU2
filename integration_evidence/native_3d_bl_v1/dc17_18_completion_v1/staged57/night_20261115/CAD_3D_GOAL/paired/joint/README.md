@@ -100,3 +100,36 @@ La prima build e1433c493d ha dato il [fallimento di LayerAbort](../../front/with
 Stessa procedura a partire dalla coppia goal_iges3 e goal_crm3. Costruire in cartelle nuove con goal_build11. Su ognuna verificare il primo pin.sha256, poi eseguire [trace.py](trace.py) nella cartella generata e aggiornare template.log con STUDY impostata alla build e il comando `python3 -B paired.py --sources`. Impostare nel controllo di identità del binario di events.sge il percorso di goal_iges6. Ricalcolare le tre righe per sections.py, template.log, events.sge del pin.sha256. Le due configurazioni devono coincidere con quelle generate per la prima prova del target persistente. Le cinque firme strumentate e gli script SGE devono essere uguali nei due casi.
 
 Verificare le aperture con [sections_check.py](sections_check.py). Il lettore autonomo ricostruisce da ciascuna prima altezza e progressione le quote, l'ultimo passo e il raggio, verifica quante divisioni sono richieste a ogni livello ed esige l'uguaglianza degli ID sulla pelle e del numero totale di punti. Verifica sia lo stato continuo che la corrispondenza delle due tabelle aggiuntive in ripartenza. La prova analitica con crescita e ultimo passo troncato rifiuta il ritorno alla prima altezza. Il controllo geometrico dei punti effettivi resta in BL_PROGRESSION.
+
+## 690424 · 3b07ead7e2 su ONERA M6 IGES a 10°
+
+[SU2](../../goal_iges6/check.log) termina con codice 0. [Il controllo](../../goal_iges6/ledger.log) termina con 1 dopo entrambi i trasferimenti. Restano fuori specifica q/J/L in entrambi gli eventi. Le dodici firme della misura preliminare E1 coincidono con quelle definitive. La riga vuota finale di census.inc è quella del file firmato di 690410.
+
+| Misura | E1 | E2 |
+|---|---:|---:|
+| [Base](../../goal_iges6/cycle.csv), punti / celle | 39.441 / 213.918 | 171.674 / 1.000.026 |
+| Punti / tetraedri pubblicati | 337.270 / 1.998.991 | 535.911 / 3.234.595 |
+| CAD supporti / tasselli | 8/8 · 33.707 | 8/8 · 33.694 |
+| Mesh → CAD / CAD → mesh campionato, m | 9,655e-5 / 9,578e-5 | 8,786e-5 / 8,660e-5 |
+| H9 / colonne / massimo strati | 15.498 / 7.867 / 39 | 20.565 / 10.402 / 40 |
+| Spessore minimo rispetto al richiesto in 690410 → 690424 | 24,0% → 73,9% | 55,3% → 56,1% |
+| Arresti per validità / collisioni | 7 / 3 | 0 / 2 |
+| [Aperture](../../goal_iges6/fan.csv) proposte → mantenute, tentativi | 165 → 29, 6 | 98 → 98, 1 |
+| Archi / punti aggiunti / punti sui raggi | 133 / 189 / 322 | 552 / 871 / 1.423 |
+| Primo passo sui raggi diviso h₀ | 31,948–95,396 | 10,699–31,948 |
+| [Fronte finale](../../goal_iges6/fronts.csv) / cavità / fusioni | 7.927 / 1.397 / 0 | 10.633 / 2.800 / 0 |
+| [Errore conservativo](../../goal_iges6/transfer.csv) massimo flusso / SA | 5,276e-16 / 2,881e-16 | 0 / 4,231e-11 |
+| Minimo densità / energia interna per volume | 0,54951 / 114.014 | 0,41741 / 84.935 |
+| log RMS densità dopo 500 passi | −2,974 | −4,580 |
+| [Strict](../../goal_iges6/severity.csv) 690410 → 690424 | 21.439 → 22.744 | 39.996 → 40.415 |
+| Di cui BL / esterno | 19.111 / 3.633 | 35.883 / 4.532 |
+| Forme respinte / gravi | 2.482 / 133 | 1.787 / 41 |
+| Celle con L > 1,8 / L > 4 | 21.807 / 1.257 | 39.153 / 532 |
+| Spigoli distinti L > 1,8 / componenti connesse | 9.901 / 900 | 15.066 / 3.189 |
+| Minimi q, J e massimo L | 0,014235 · 0,001222 · 9,996 | 0,020870 · 0,002619 · 6,600 |
+
+I due eventi usano il campo locale. I piani ad altezza fissa e a campioni equivalenti coincidono nel controllo affiancato. Le quote dopo l'imposizione del piano tornano entro 0,562 unità dell'errore normalizzato su tutti i 276.874 e 296.522 punti ordinari e su tutti i punti dei ventagli. Anche l'inversione indipendente della legge di crescita supera la verifica. Nessun riavvio a h₀. La prima sostituzione pubblica la base e la seconda rigenera dalla sua copia in memoria.
+
+Dopo il vincolo alle superfici e prima della ridistribuzione rimanevano 23.463 e 42.470 celle fuori strict. I [dati di E1](../../goal_iges6/quality-1/analysis.log) e [di E2](../../goal_iges6/quality-2/analysis.log) isolano appena 20 e 65 diagonali marginali indipendenti fino a 1,9. Anche escludendo le rispettive 87 e 252 celle rimarrebbero 22.657 e 40.163 rifiuti. La priorità è la [perdita di aperture](../../front/openings/README.md) dove è aumentato lo spessore. La classe di forma grave sale da 124 e 32 a 133 e 41. Nessuna revisione delle soglie.
+
+[Storia CFD](../../goal_iges6/history-delta.csv) identica nei primi 20 passi rispetto a 690410. Sulle ultime 50 iterazioni di E2 la media di CD passa da 0,017866 a 0,016813 e quella di CL da 0,194990 a 0,196720. Le escursioni sulla nuova mesh sono 0,000546 e 0,003803. Il secondo target dipende già dalla prima sostituzione. Non si può attribuire l'effetto alla singola operazione né concludere sulla convergenza aerodinamica. Restano [i controlli indipendenti](../../publication/joint/README.md) sulle uscite di entrambi i casi.

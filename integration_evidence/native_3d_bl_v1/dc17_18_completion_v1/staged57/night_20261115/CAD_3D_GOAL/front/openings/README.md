@@ -2,7 +2,7 @@
 
 ## Confronto 690410 e 690424, M6 E1
 
-Il [lettore](influence.py) usa la stessa copia di 690410 indicata nelle [cavità](../../goal_cavity9/README.md) e i dodici file del [primo evento 690424](event-1.sha256) in goal_iges6 accanto a goal_iges5. Usare il manifesto col nome snapshot.sha256 in quest'ultima copia di goal_iges6. Copiare regions.py da goal_iges4. Eseguire `python3 -B influence.py` con NumPy e SciPy, un solo thread. Costo 0,56 s, 88.684 KiB. La copia M6 E1 è stata letta dopo la chiusura del censimento. Confrontare le firme a fine ciclo con results.sha256.
+Il [lettore](influence.py) usa la stessa copia di 690410 indicata nelle [cavità](../../goal_cavity9/README.md) e i dodici file del [primo evento 690424](event-1.sha256) in goal_iges6 accanto a goal_iges5. Usare il manifesto col nome snapshot.sha256 in quest'ultima copia di goal_iges6. Copiare regions.py da goal_iges4. Eseguire `python3 -B influence.py` con NumPy e SciPy, un solo thread. Costo 0,56 s, 88.684 KiB. La copia M6 E1 è stata letta dopo la chiusura del censimento. Le dodici firme di E1 corrispondono tutte a [results.sha256](../../goal_iges6/results.sha256) del ciclo concluso.
 
 Pannelli e incidenze della triangolazione identici, uguaglianza di ID di parete, posizione, quote h₀, altezza locale prescritta, direzione, progressione e fattore di mitra. Ricostruzione delle aperture dall'ordine assegnato da Sections::Join ai raggi finali e controllo della connettività sulla triangolazione della pelle. Per 690424 confronto anche con la genealogia salvata durante la costruzione. Per entrambe le analisi contare i tetraedri respinti dopo l'ultimo moto. NATIVE3D_BL_BOUND conta invece lo stato precedente al miglioramento, con 22.222 e 23.463 rifiuti.
 
