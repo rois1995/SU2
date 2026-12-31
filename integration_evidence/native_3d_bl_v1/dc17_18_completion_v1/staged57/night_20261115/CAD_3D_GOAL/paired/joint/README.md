@@ -139,3 +139,16 @@ Dopo il vincolo alle superfici e prima della ridistribuzione rimanevano 23.463 e
 [SGE 1](../../goal_iges6/replay/account.log), SU2 0. [Confronti del driver](../../goal_iges6/replay/check.log) positivi. Il solo [verdetto negativo](../../goal_iges6/replay/ledger.log) è lo strict, 40.415 su 3.234.595 tetraedri, fra cui 1.787 di forma e 39.153 di lunghezza. L'evento numerato 1 nella directory isolata corrisponde al secondo del ciclo. La metrica pubblica contiene il campo sui 337.270 punti donatori e i 7.867 campioni nell'ordine originario. La base arriva da disco. Al termine H9 verifica 20.565 facce con rapporto in [0,914634, 1,07984]. Il bilancio di SA ha scarto 4,231e-11 dopo la limitazione su 6.852 punti.
 
 [Tutti i 97 confronti](../../goal_iges6/replay/reproduction.csv) sono esatti, inclusi i quattro file di mesh, riferimento CAD, base senza BL e soluzione. [Confronto separato delle aperture](../../goal_iges6/replay/fan.csv), identità byte per byte anche di sectors e arcs. Il controllo indipendente ritrova 98 aperture, 552 archi e 1.423 punti sui raggi. Il massimo di L e le distribuzioni restano quelli di E2. I 9.000 valori dello storico CFD coincidono su 500 passi. La prova copre E2 su identico stato donatore. La ripetizione del ciclo dal primo passo è un controllo separato.
+
+## Copertura rispetto al tetto locale M6
+
+[Misura](../adaptive/footprint.py) sui due cicli firmati. Un arresto anticipato è dovuto a collisione, strato o volume. Sono escluse dal deficit le colonne che concludono la progressione con il normale ultimo passo, compreso il troncamento prescritto. L'area nodale attribuisce a ogni colonna un terzo dell'area dei triangoli incidenti. Il deficit è la somma sull'area nodale delle profondità mancanti per gli arresti anticipati, divisa per l'integrale del tetto locale su tutta la parete.
+
+| Evento | Colonne interrotte | Componenti | Area nodale mm² | Frazione area in ppm | Deficit in ppm | Pannelli con salto di frazione > ½ |
+|---|---:|---:|---:|---:|---:|---:|
+| [690410 E1](../../goal_iges5/footprint.csv) | 129 | 2 | 620,72 | 398,09 | 159,76 | 28 |
+| [690424 E1](../../goal_iges6/footprint.csv) | 10 | 4 | 2,93 | 1,88 | 0,0754 | 0 |
+| 690410 E2 | 6 | 3 | 0,584 | 0,375 | 0,0205 | 0 |
+| 690424 E2 | 2 | 2 | 0,346 | 0,222 | 0,0149 | 0 |
+
+La coordinazione delle celle esterne in E1 elimina 119 interruzioni da volume e tutte le 50 colonne sotto metà del tetto. I due arresti residui di E2 sono per collisione. Il minimo è alla radice al livello 17, mentre in E1 è vicino alla tip al livello 24. Anche col recupero integrato in E1 i difetti di forma e le diagonali devono essere giudicati nella zona coinvolta. I dati E2 includono la variazione della soluzione CFD e della nuova base. La prima verifica del lettore non ha trovato i manifesti perché la variabile del percorso locale non era esportata al comando figlio. Esportato il percorso, entrambi i manifesti sono stati verificati prima del calcolo.

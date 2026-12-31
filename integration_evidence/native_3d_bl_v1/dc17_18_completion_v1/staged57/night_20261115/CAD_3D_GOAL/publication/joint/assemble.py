@@ -13,6 +13,9 @@ def once(s,a,b):
 for name in ['verify.sge','build.py']:copyfile(proof/name,out/name)
 copyfile(goal/'goal_iges6/build_h8.py',out/'build_h8.py')
 for name in ['nodal.py','mapping.py','foot.py']:copyfile(goal/'goal_bind1'/name,out/name)
+for name in ['shape.py','sweep.py']:copyfile(goal/'engineering/stations'/name,out/name)
+copyfile(goal/'front/termination/roof/stars_at_end.py',out/'stars_at_end.py')
+copyfile(here/'layers.sh',out/'layers.sh')
 s=(proof/'published.inc').read_text()
 s=once(s,'#include <set>','#include <set>\n#include <map>')
 census=(goal/'goal_iges6/census.inc').read_text()
@@ -35,4 +38,11 @@ for name in ['state.py','publish.sh']:
   (cd "$folder"; sha256sum --quiet -c receipt.list
     for rank in {0..5}; do grep "  failed-$e-$rank.bin$" results.sha256|sha256sum --quiet -c -;done)''')
         s=once(s,'./published "$file"','./published "$file" "$folder/failed-$e-"{0..5}.bin')
+        s=once(s,'date;uptime;free -h', '''for event in 1 2;do
+  t="goal_crm6-$event-layers"
+  nice -n19 /usr/bin/time -v bash layers.sh ../goal_crm6 "$event" >"$t.log" 2>"$t.time" || failed=1
+  cat "$t.log"
+  grep -E "Elapsed|Maximum resident|Exit status" "$t.time"
+done
+date;uptime;free -h''')
     (out/name).write_text(s)
