@@ -2774,6 +2774,18 @@ TEST_CASE("A restored mixed seam binds an inserted point to the second STEP segm
     CHECK_THROWS_AS(pending->Parameters()->WithCADAttachment(cad), std::invalid_argument);
     CHECK_THROWS_AS(EncodeReference(decoded), std::invalid_argument);
   }
+  SECTION("An interior layer station uses one prescribed plane without drifting along it") {
+    auto view = PlanarReference::WithParameters(ref, entity)->PrivateParameters(support, &budget);
+    for (Id i = 0; i < 2; ++i) {
+      const Point p{a.x + .5 * dx - (.2 + .1 * i) * dz, i ? 1e-8 : 1e-13, a.z + .5 * dz + (.2 + .1 * i) * dx};
+      const auto inserted = view->BindNewPoint({8 + i, p}, {8, 9});
+      CHECK(inserted.p.x == p.x);
+      CHECK(inserted.p.y == (i ? 0. : p.y));
+      CHECK(inserted.p.z == p.z);
+      REQUIRE(view->Parameter(inserted.p));
+      CHECK(IsAffinePlaneBinding(view->Parameter(inserted.p)->binding));
+    }
+  }
   SECTION("A direct interior plane binding survives restart and another insertion") {
     const Point p{a.x + .5 * dx - .25 * dz, 0, a.z + .5 * dz + .25 * dx};
     const Point uv = AffineChart(plane).Coordinates(p);

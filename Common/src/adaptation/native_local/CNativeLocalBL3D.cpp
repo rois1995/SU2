@@ -24,6 +24,7 @@
 #include <limits>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <queue>
 #include <unordered_set>
 
@@ -2402,39 +2403,41 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         const auto v = local_to_wall[i];
         return v == UINT32_MAX ? Scale(tangent(i, g), 1. / std::sqrt(diagonal[i])) : sheet(v, g);
       };
+      const auto fits_panel = [&](const std::array<uint32_t, 3>& t, unsigned held) {
+        std::array<Node, 3> bot, top;
+        std::array<bool, 3> act;
+        for (unsigned j = 0; j < 3; ++j) {
+          const auto u = t[j];
+          bot[j] = {front.vertex_ids[u], front.coords[u]};
+          top[j] = {new_ids[u], cand_top[u]};
+          act[j] = step_active[u] && !(held & (1u << j));
+        }
+        std::array<std::array<Node, 4>, 3> proposal;
+        int count = 0;
+        if (!AdvanceTriangle(t, layer, schedule, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
+        // Reconstruct the unshifted proposal, including any columns already
+        // stopped below this station. Repeated corrections use one fixed bound.
+        for (int i = 0; i < count; ++i) {
+          const auto& cell = proposal[i];
+          std::array<Point, 4> initial;
+          double step = std::numeric_limits<double>::infinity();
+          for (unsigned j = 0; j < 4; ++j) {
+            initial[j] = cell[j].p;
+            for (unsigned c = 0; c < 3; ++c) {
+              if (!act[c] || cell[j].id != new_ids[t[c]]) continue;
+              initial[j] = Add(bot[c].p, prescribed[t[c]]);
+              step = std::min(step, actual_step[t[c]]);
+            }
+          }
+          const auto required = front::LayerFloor(initial, step, options.min_outer_tet_ratio);
+          if (TetHeightRatio(cell[0].p, cell[1].p, cell[2].p, cell[3].p) < required) return false;
+        }
+        return true;
+      };
       const auto fits = [&](uint32_t v) {
         if (collides(v, cand_top[v])) return false;
-        for (auto f : v_tris[v]) {
-          const auto& t = front.triangles[f];
-          std::array<Node, 3> bot, top;
-          std::array<bool, 3> act;
-          for (unsigned j = 0; j < 3; ++j) {
-            const auto u = t[j];
-            bot[j] = {front.vertex_ids[u], front.coords[u]};
-            top[j] = {new_ids[u], cand_top[u]};
-            act[j] = step_active[u] != 0;
-          }
-          std::array<std::array<Node, 4>, 3> proposal;
-          int count = 0;
-          if (!AdvanceTriangle(t, layer, schedule, height_so_far, actual_step, bot, top, act, proposal, count)) return false;
-          // Reconstruct the unshifted proposal, including any columns already
-          // stopped below this station. Repeated corrections use one fixed bound.
-          for (int i = 0; i < count; ++i) {
-            const auto& cell = proposal[i];
-            std::array<Point, 4> initial;
-            double step = std::numeric_limits<double>::infinity();
-            for (unsigned j = 0; j < 4; ++j) {
-              initial[j] = cell[j].p;
-              for (unsigned c = 0; c < 3; ++c) {
-                if (!act[c] || cell[j].id != new_ids[t[c]]) continue;
-                initial[j] = Add(bot[c].p, prescribed[t[c]]);
-                step = std::min(step, actual_step[t[c]]);
-              }
-            }
-            const auto required = front::LayerFloor(initial, step, options.min_outer_tet_ratio);
-            if (TetHeightRatio(cell[0].p, cell[1].p, cell[2].p, cell[3].p) < required) return false;
-          }
-        }
+        for (auto f : v_tris[v])
+          if (!fits_panel(front.triangles[f], 0)) return false;
         return true;
       };
       const auto adjust = [&](const clearance::Field& correction) {
@@ -2566,6 +2569,23 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         });
       }
       std::vector<uint8_t> stop_wall_local(nv, 0);
+      bool held_wall = false;
+      if (reconnect) {
+        std::set<Id> held;
+        if (front::CoordinateMotion(world, vol_cells, patch, rejected, local_pids, cur_pos, du, min_vol_ratio,
+                                    options.min_outer_tet_ratio, wall, step_active, fits_panel, held)) {
+          rejected.clear();
+          for (auto id : held) {
+            const auto v = wall.id_to_index.find(id);
+            if (v != wall.id_to_index.end()) {
+              stop_wall_local[v->second] = 1;
+              held_wall = true;
+            }
+            const auto pos = pid_to_local.find(id);
+            if (pos != pid_to_local.end()) du[pos->second] = {};
+          }
+        }
+      }
       size_t bad_vol_local = 0;
       size_t bad_pos_local = 0;
       size_t bad_ratio_local = 0;
@@ -2670,7 +2690,7 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           bad_nowall_global = CPassiveComm::Allreduce(uint64_t(bad_nowall_local), CPassiveComm::Op::SUM, world.comm);
         }
       }
-      if (bad_vol_global > 0) {
+      if (bad_vol_global > 0 || held_wall) {
         std::vector<uint8_t> stop_wall_global = stop_wall_local;
         if (world.size > 1) {
 #ifdef HAVE_MPI
@@ -2724,12 +2744,15 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
           std::fill(du.begin(), du.end(), Vec3{0.0, 0.0, 0.0});
           break;
         }
-        any_stopped = true;
-      } else if (reconnect) {
+        // A coordinated hold already includes the incident layer cells and the exterior displacement.
+        any_stopped = bad_vol_global > 0;
+        if (held_wall && std::none_of(step_active.begin(), step_active.end(), [](uint8_t v) { return v; })) break;
+      }
+      if (!any_stopped && reconnect) {
         // Unresolved obstacles on any owner discard the entire trial. Only an
         // accepted advance may change the stencil used at the next station.
         const Id width = world.reduce<uint64_t>(patch.fresh.size(), CPassiveComm::Op::MAX);
-        if (!width || width > (std::numeric_limits<Id>::max() - next_cid) / world.size)
+        if (width > (std::numeric_limits<Id>::max() - next_cid) / world.size)
           throw std::overflow_error("Invalid BL exterior cell numbering.");
         rows::Local(world, [&] {
           std::sort(patch.old.rbegin(), patch.old.rend());

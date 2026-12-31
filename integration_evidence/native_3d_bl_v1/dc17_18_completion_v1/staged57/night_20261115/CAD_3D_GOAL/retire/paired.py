@@ -1,5 +1,6 @@
 """Consolidate only hash-matched files of a stopped continuous/disk pair. Default is read-only."""
 from pathlib import Path
+import ast
 import hashlib
 import os
 import subprocess
@@ -7,7 +8,7 @@ import sys
 
 root=Path('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9')
 assert __debug__ and Path.cwd()==root
-assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3','goal_iges4','goal_crm4') and sys.argv[2:] in ([],['deduplicate'])
+assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3','goal_iges4','goal_crm4','goal_iges5','goal_crm5') and sys.argv[2:] in ([],['deduplicate'])
 folder=root/sys.argv[1]
 disk=folder/'replay'
 m6=folder.name.startswith('goal_iges')
@@ -51,7 +52,7 @@ for suffix in ('','.native_ref','.native_bl_base'):
     consider(disk,first+suffix,second+suffix,end)
 consider(disk,restart,'restart_flow_adap_00001.dat',start)
 consider(disk,'restart_flow_adap_00001.dat','restart_flow_adap_00002.dat',end)
-if folder.name.endswith('4'):
+if folder.name.endswith(('4','5')):
     target,=(p for p in expected if p.endswith('.native_target'))
     consider(disk,'donor.native_target',target,start)
     for i in range(6):
@@ -71,10 +72,28 @@ for stem in ('flow','surface_flow'):
     if name in end and stem+'_adap_00002.vtu' in expected:
         consider(disk,name,stem+'_adap_00002.vtu',end)
 
-if folder.name.endswith(('3','4')):
+if folder.name.endswith(('3','4','5')):
     ledger=(disk/'ledger.log').read_text().splitlines()
     assert "growth divergence None" in ledger
-    assert "unmet checks ['q/J/L event 1']" in ledger or "unmet checks []" in ledger
+    if folder.name.endswith('5'):
+        def verdict(path,stage):
+            line,=(s for s in (path/'ledger.log').read_text().splitlines() if s.startswith('unmet checks '))
+            reports=ast.literal_eval(line[len('unmet checks '):])
+            evidence=[]
+            for row in reports:
+                if isinstance(row,str):
+                    assert row in ('q/J/L event 1','q/J/L event 2') and (path==folder or row.endswith('1'))
+                    if row.endswith(str(stage)):evidence.append('quality')
+                else:
+                    kind,num,values=row
+                    assert kind=='station' and 1<=num<=stage
+                    assert [p['final'] for p in values]==['0','1'] and all(int(p['stage'])==num for p in values)
+                    if num==stage:evidence.append([{k:v for k,v in p.items() if k!='stage'} for p in values])
+            return evidence
+        assert verdict(folder,2)==verdict(disk,1)
+        assert (disk/'check.log').read_text().count('equal bytes True')==4
+    else:
+        assert "unmet checks ['q/J/L event 1']" in ledger or "unmet checks []" in ledger
     assert 'CFD comparison %s different entries 0'%('(500, 18)' if m6 else '(1, 25)') in ledger
     for name in ('front','stopping','panels','markers'):
         consider(disk,name+'-1.csv',name+'-2.csv',end)
@@ -116,7 +135,7 @@ if sys.argv[2:]:
         args=['sha256sum','--quiet','-c','inputs.sha256','-c','results.sha256','-c','checks.sha256']
         if d==disk:
             args.extend(['-c','start.sha256'])
-        if folder.name.endswith(('3','4')):
+        if folder.name.endswith(('3','4','5')):
             args.extend(['-c','receipt.list'])
             for history in sorted(d.glob('quality-?/analysis.sha256')):
                 subprocess.run(['sha256sum','--quiet','-c',history.name],cwd=str(history.parent),check=True)

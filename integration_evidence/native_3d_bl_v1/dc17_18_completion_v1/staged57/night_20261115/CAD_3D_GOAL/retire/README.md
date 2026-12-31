@@ -61,3 +61,7 @@ Per riprodurre il controllo 690099, dalla cartella CAD_3D_GOAL verificare le fir
 rsync -rt --ignore-existing --files-from=retire/resume/files.txt checkpoints/ "nodevg-a-1_:$RC/"
 ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/resume/files.sha256
 ```
+
+### Coppia M6 690410 e 690414
+
+Atteso l'esito di 690417 che utilizzava la prima base. [Inventario](goal_iges5-copies.log) e [consolidamento](goal_iges5-shared.log) di 39 file identici per 1.058.813.227 byte. Verificate le firme degli ingressi, delle uscite continue e da disco e la corrispondenza delle due anomalie riprodotte, quote e strict. Quota utente letta dopo la verifica 262,92 GiB su 300. Il delta di quota comprende anche altre attività.

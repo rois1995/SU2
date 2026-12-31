@@ -3329,6 +3329,26 @@ Node PlanarReference::BindNewPoint(Node point,const std::set<Id>& incident,const
   if(EntityGeometry()) {
     if(!parameter_view||!parameter_view->private_view||incident.empty()||!parameter_view->reservation)throw std::invalid_argument("Entity point insertion lacks a private geometry scope.");
     auto& budget=*parameter_view->reservation;const auto& state=*parameter_view->accepted;BoundaryPoint projected;std::string reason;
+    // At an interior layer station the prescribed plane is authoritative regardless of the distance to the old triangulation.
+    if (!edge) {
+      const auto& planes = Affine();
+      const Id first = *incident.begin();
+      const auto plane = planes.find(first);
+      if (plane != planes.end()) {
+        const auto& target = plane->second;
+        const auto same_plane = [&](Id facet) {
+          const auto it = planes.find(facet);
+          return it != planes.end() && it->second.identity == target.identity && it->second.version == target.version &&
+                 state.Entity(facet) == state.Entity(first);
+        };
+        if (std::all_of(incident.begin(), incident.end(), same_plane) &&
+            SU2NativeGeometry::AffineChart(target).ErrorBound(point.p) <= std::max(target.maximum_error, 1e-3)) {
+          projected = state.ProjectAffinePoint(first, point);
+          parameter_view->Insert(projected);
+          return projected.node;
+        }
+      }
+    }
     auto find=[&](Id id)->const BoundaryPoint& {const auto local=parameter_view->local.find(id);if(local!=parameter_view->local.end())return local->second;
       const auto* old=state.Find(id);if(!old)throw std::invalid_argument("Entity edge lost an endpoint association.");return *old;};
     const EdgeTrace* curve=nullptr;Edge key{};

@@ -2476,31 +2476,17 @@ struct RemeshRun {
                 bound_in_batch = 0;
               }
               const Node nd{pid, pf.first};
-              const auto& affine_map = old_params->Geometry().Reference().Affine();
-              bool all_affine = !pf.second.empty();
-              Id aff_facet = 0;
-              for (Id fac : pf.second) {
-                if (affine_map.count(fac) == 0) {
-                  all_affine = false;
-                  break;
-                }
-                aff_facet = fac;
-              }
               const Node bound_nd = priv_ref->BindNewPoint(nd, pf.second);
               ++bound_in_batch;
-              const double bind_shift = std::hypot(bound_nd.p.x - nd.p.x, bound_nd.p.y - nd.p.y, bound_nd.p.z - nd.p.z);
-              if (all_affine && bind_shift > 1e-6) {
-                // CAD-8A.1: New BL interior vertex on a prescribed affine plane (e.g. symmetry) where the adjacent
-                // CAD wall shifted outside the legacy triangulated polyline. Bind directly on the exact affine plane
-                // via AffineChart rather than clamping back onto the stale polyline.
-                const auto& plane = affine_map.at(aff_facet);
-                const SU2NativeGeometry::AffineChart chart(plane);
-                if (chart.ErrorBound(nd.p) <= std::max(plane.maximum_error, 1e-3)) {
-                  const Point p_aff = chart.Project(nd.p);
-                  const Point flat = chart.Coordinates(p_aff);
-                  local_bound.push_back(BoundaryPoint{
-                      {pid, p_aff},
-                      {aff_facet, SU2NativeGeometry::kAffinePlaneBindingVersion, 2, flat.x, flat.y}});
+              // Legacy partitions still need the polyline displacement check. Entity bindings are final on insertion.
+              if (!old_params->EntityGeometry() && !pf.second.empty() &&
+                  std::hypot(bound_nd.p.x - nd.p.x, bound_nd.p.y - nd.p.y, bound_nd.p.z - nd.p.z) > 1e-6) {
+                const auto& planes = old_params->Geometry().Reference().Affine();
+                const auto it = planes.find(*pf.second.rbegin());
+                if (it != planes.end() &&
+                    std::all_of(pf.second.begin(), pf.second.end(), [&](Id f) { return planes.count(f); }) &&
+                    SU2NativeGeometry::AffineChart(it->second).ErrorBound(nd.p) <= std::max(it->second.maximum_error, 1e-3)) {
+                  local_bound.push_back(old_params->ProjectAffinePoint(it->first, nd));
                   continue;
                 }
               }
