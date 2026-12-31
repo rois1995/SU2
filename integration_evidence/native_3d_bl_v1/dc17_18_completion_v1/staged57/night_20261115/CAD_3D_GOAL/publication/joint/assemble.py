@@ -17,12 +17,18 @@ for name in ['shape.py','sweep.py']:copyfile(goal/'engineering/stations'/name,ou
 copyfile(goal/'front/termination/roof/stars_at_end.py',out/'stars_at_end.py')
 copyfile(here/'layers.sh',out/'layers.sh')
 s=(proof/'published.inc').read_text()
-s=once(s,'#include <set>','#include <set>\n#include <map>')
+s=once(s,'#include <set>','#include <set>\n#include <map>\n#include <iomanip>\n#include <Eigen/Eigenvalues>\n#include <Eigen/Geometry>')
 census=(goal/'goal_iges6/census.inc').read_text()
 record=census[census.index('struct Failure'):census.index('struct Census')].replace('Id id,','uint64_t id,')
-s=once(s,'void check(std::istream& input) {',record+(here/'witness.inc').read_text()+'\nvoid check(std::istream& input, char** reports) {')
+s=once(s,'void check(std::istream& input) {',record+(goal/'engineering/stencils/green.inc').read_text()+(here/'witness.inc').read_text()+'\nvoid check(std::istream& input, char** reports) {')
 key='  std::cout << "checked=" << calls << " contacts=0" << std::endl;'
-s=once(s,key,key+'\n  if (reports) verify(points,tets,reports);')
+s=once(s,key,key+'''
+  if (reports) {
+    std::vector<unsigned> tag(points.size());
+    for (const auto& edge : edges) tag[edge.first] |= gradient::Boundary;
+    verify(points,tets,reports,tag);
+    gradient::survey(points,tets,tag);
+  }''')
 s=once(s,'argc == 2,','argc == 2 || argc == 8,')
 s=once(s,'publication::check(input);','publication::check(input, argc == 8 ? argv + 2 : nullptr);')
 (out/'published.inc').write_text(s)

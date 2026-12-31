@@ -22,3 +22,24 @@ with tempfile.TemporaryDirectory(dir='.') as folder:
                            stderr=subprocess.STDOUT,universal_newlines=True)
         assert job.returncode==code and check in job.stdout,(code,check,job.stdout)
         print(code,check)
+
+    # An octahedron assembled from the eight axial tetrahedra has one interior
+    # stencil. Stretching just one half axis gives a known oblique projector.
+    import itertools
+    reports[3].write_bytes(b'')
+    for x,z in [(1.,1.),(16.,1.e-5)]:
+        points=[(0,0,0),(x,0,0),(0,1,0),(0,0,z),(-1,0,0),(0,-1,0),(0,0,-z)]
+        faces=[]
+        for a,b,c in itertools.product((1,4),(2,5),(3,6)):
+            if (int(a>3)+int(b>3)+int(c>3))%2:
+                b,c=c,b
+            faces.append(f'{a} {b} {c}')
+        mesh.write_text('NDIME= 3\nNELEM= 8\n'+''.join(f'10 0 {t} {i}\n' for i,t in enumerate(faces))+
+                        'NPOIN= 7\n'+''.join(f'{a} {b} {c} {i}\n' for i,(a,b,c) in enumerate(points))+
+                        'NMARK= 1\nMARKER_TAG= wall\nMARKER_ELEMS= 8\n'+''.join(f'5 {t}\n' for t in faces))
+        text=subprocess.check_output(['./published',str(mesh),*map(str,reports)],universal_newlines=True)
+        line,=[v for v in text.splitlines() if v.startswith('GG all n=1 boundary=6 ')]
+        gain=float(line.split('max=')[1].split()[0])
+        predicted=(2*(1+x*x-(x-1)**2/7))**.5/(1+x)
+        assert abs(gain-predicted)<1.e-10,(gain,predicted)
+        print('Green-Gauss',gain,predicted)
