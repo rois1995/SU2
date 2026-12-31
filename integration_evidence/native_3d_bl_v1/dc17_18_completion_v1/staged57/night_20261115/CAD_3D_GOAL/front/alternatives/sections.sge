@@ -1,0 +1,79 @@
+#!/bin/bash
+#$ -S /bin/bash
+#$ -cwd
+#$ -N cad_motion
+#$ -q aero-ags.q
+#$ -pe mpi 6
+#$ -l h_rt=01:45:00
+#$ -l h_vmem=32G
+#$ -l h_fsize=12G
+#$ -j y
+set -euo pipefail
+ulimit -c 0
+test ! -e receipt.list
+root=/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study
+mpi=/global-scratch/bulk_pool/aero/utils_gcc10/OMPI4_INSTALL
+gcc=/home/aero/share/bin/compiler/gcc-10.2.0
+export PATH="$mpi/bin:$gcc/bin:$PATH"
+export LD_LIBRARY_PATH="$root/deps/occt-7.8.1/lib:$gcc/lib64:$mpi/lib:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMPI_MCA_osc=pt2pt
+export TMPDIR="$PWD/compile-tmp"
+date;hostname;uptime;free -h;df -h .
+unset STUDY_REPLAY
+test -z "$(env|grep -E '^SU2_(NATIVE_|REPLAY_)' || true)"
+nice -n19 sha256sum --quiet -c pin.sha256 -c bases.sha256
+if [[ ${1:-} == build ]]; then
+  test ! -e unit && test ! -e replay && test "$(hostname -s)" = nodevg-a-1
+  mkdir "$TMPDIR"
+  nice -n19 /usr/bin/time -v python3 -Bu build.py >build.log 2>&1 || { tail -36 build.log; exit 1; }
+  sha256sum replay unit check build.log pin.sha256 bases.sha256 driver.sha256 >program.sha256
+  exit
+fi
+test "$NSLOTS" -eq 6
+nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256
+mpi=(mpirun -np "$NSLOTS" -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS)
+model=$(awk '/[.]stp$/{print $2}' bases.sha256)
+test -s "$model"
+mkdir -p fixture
+(
+  cd fixture
+  nice -n19 timeout 120 ../check
+  nice -n19 timeout -k 15 300 "${mpi[@]}" ../unit '[LayerAbort]'
+) >tests.log 2>&1 || { tail -30 tests.log;exit 1; }
+tail -4 tests.log
+rc=0
+for d in $(cat input.list); do
+  source=../../goal_motion13/$d
+  case $d in
+    m61-trial) origin=../../goal_iges6; geometry=$origin/AileM6_with_thick_TE.igs; units=M; np=61330; nc=303359 ;;
+    crm1-control|crm1-trial) origin=../../goal_crm6; geometry=$model; units=IN; np=219472; nc=1224216 ;;
+    crm2-trial) origin=../../goal_crm6; geometry=$model; units=IN; np=3822164; nc=23098993 ;;
+    *) exit 2 ;;
+  esac
+  case=${d%-*}
+  event=${case: -1}
+  if [[ $d == *-trial ]];then base=$source/result.bin;else base=$origin/prebl-$event.bin;fi
+  if test -s "$d/done.sha256";then (cd "$d";sha256sum --quiet -c done.sha256); continue;fi
+  mkdir "$d"
+  cd "$d"
+  date;hostname;uptime;free -h;df -h .
+  args=("$geometry" "$origin" "$units" "$event" "$np" "$nc" "$base" "$source/columns.csv")
+  test -s "$base" && test -s "$source/columns.csv" || exit 3
+  printf '%s\n' "${args[@]}" >args.log
+  shopt -s nullglob
+  nice -n19 timeout -k 15 5400 "${mpi[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run ../replay "${args[@]}" >run.log 2>&1 || {
+    tail -20 run.log
+    sha256sum run.log args.log *.csv peak-*.kib >failed.sha256
+    rc=1
+    cd ..
+    continue
+  }
+  awk '{s+=$1}END{print "job KiB",s;exit !(NR==6 && s>0 && s<=6*32*1024*1024)}' peak-*.kib
+  grep -E '^BL_FINAL|^BL_COUNTS|^BL_PIN|^LAYER_H9|^LAYER_COST .* rank=0 ' run.log
+  nice -n19 sha256sum run.log args.log *.csv peak-*.kib >done.sha256
+  cd ..
+  nice -n19 python3 -Bu verify.py "$d" |tee "$d-report.log" || rc=1
+done
+nice -n19 sha256sum --quiet -c program.sha256 -c driver.sha256 -c bases.sha256 -c pin.sha256
+date
+exit "$rc"
