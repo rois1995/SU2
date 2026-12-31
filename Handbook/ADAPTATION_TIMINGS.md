@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–31 December 2026
 
+[Archive of earlier CRM-HL event pairs](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/retire/history/README.md). One CPU, 31.67 s for an incomplete copy, then 280.86 s and 18,528 KiB peak for the successful pass with eight decompressed hashes verified. The final independent comparison and retirement are outside this time.
+
 [Cavity choices and MPI rim](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/alternatives/README.md), 690460 on six processes. Build on the original compiler host took 100.83 s with 1,582,540 KiB maximum RSS. SGE 2,011 s. Cumulative maximum rank times through H9 were 32.66 s on M6 E1, 653.93 s on the original CRM-HL E1 and 1,280.27 s on the adjusted CRM-HL E1. Corresponding sums of process peaks were 3,779,692, 25,875,228 and 26,051,252 KiB. Only the last replay includes the new CAD proof of 725.35 s. Its subsequent growth took 113.76 s, transition 4.51 s, H8 181.25 s and final quality 22.86 s, by differences of rank 0 cumulative timers across barriers. The selector comparison executes both searches. The one-core fold check took 1.94 s and 169,516 KiB. No CFD step is included.
 
 [Thickness slope across a face](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/folds/corners.log) on the four 690424 and 690434 wall meshes took 2.44 s at one core, 148,416 KiB peak. This postprocessing changes no target. The two measured lengths beside the wing junction belong to the same section.

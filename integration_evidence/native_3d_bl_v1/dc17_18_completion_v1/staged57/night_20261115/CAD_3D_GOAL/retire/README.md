@@ -85,3 +85,7 @@ Dopo la verifica degli esiti e la chiusura dei due job, [inventario](goal_iges6-
 ## Coppia CRM-HL 690434 e 690442, 31 dicembre
 
 [Inventario](goal_crm6-copies.log) e [consolidamento](goal_crm6-shared.log) di 40 copie identiche per 7.633.649.976 byte dopo la chiusura dei due job. I confronti delle firme e delle dipendenze hanno preceduto la sostituzione con collegamenti relativi e la verifica integrale dei manifesti. Quota utente osservata alla fine 272,75 GiB su 300 GiB. La directory della ripresa dipende ora dalla directory continua. Conservare la coppia insieme.
+
+## Prove precedenti all'uso del lettore pubblico su CRM-HL, 31 dicembre
+
+[Archivio su un core](history/README.md) per le mesh e le soluzioni di 690127 e 690290 riusate nelle due ripartenze. Otto file compressi sul PC per circa 5,0 GiB con firme decompresse identiche e otto collegamenti relativi ricostruibili. Dopo il secondo controllo delle firme sul PC e sul cluster e la verifica dei 4.294 collegamenti, liberati 10.021.435.517 byte. Quota personale 265,24 GiB su 300 prima della [build 12](../goal_build12/load.log).

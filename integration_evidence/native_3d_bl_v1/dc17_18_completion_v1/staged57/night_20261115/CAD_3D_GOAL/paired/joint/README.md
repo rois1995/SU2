@@ -196,3 +196,9 @@ Per riprodurre usare il procedimento della coppia M6 con goal_crm6. Conservare i
 ## Ripetibilità del ciclo dopo il controllo delle cavità
 
 Il medesimo [script](same.sh) usa il manifest della build 11 per le coppie 6 e quello della build 12 per le coppie 7. Le destinazioni sono rispettivamente 7 e 8. Solo una cartella sorella inesistente può essere creata. Sui quattro ingressi sintetici con firme calcolate, tutti e quattro i controlli hanno lasciato il log del solver nel solo originale e copiato l'eseguibile. Respinte la seconda copia sullo stesso percorso e una sorgente con percorso relativo esterno. Le [firme](same.sha256) identificano lo script e il comparatore. La misura di ripetibilità richiede due esecuzioni complete.
+
+## Preparazione su 12c7f76035
+
+Eseguire su copie separate di goal_iges6 e goal_crm6, limitate ai file elencati in pin.sha256 e ai manifesti necessari. Confrontare i file di configurazione e gli ingressi dimensionali con i manifesti originali. Nel solo events.sge aggiornare il riferimento da goal_build11 a goal_build12 e la sorgente dell'eseguibile della seconda geometria da goal_iges6 a goal_iges7. Usare STUDY impostata alla nuova build con src e candidate.sha256, poi `python3 -B paired.py --sources >template.log`. Delle cinque righe cambia solo bl. Entrambi i template.log hanno impronta b76deb46e661b1d9081202952534c3f53b5bf1242d10d570f3d1bf04930d62f0. In pin.sha256 aggiornare esclusivamente events.sge e template.log conservando l'ordine.
+
+R3. La prima generazione locale del testo ha richiesto il file build/compile_commands.json anche se il percorso --sources termina prima della compilazione. Ripristinata la lista vuota del precedente controllo locale della sorgente. Entrambe le generazioni concordano, le altre righe di pin.sha256 restano identiche. Il controllo completo sulla build di CFDHub usa obbligatoriamente il database reale e ripete il confronto delle cinque righe prima di generare l'eseguibile.
