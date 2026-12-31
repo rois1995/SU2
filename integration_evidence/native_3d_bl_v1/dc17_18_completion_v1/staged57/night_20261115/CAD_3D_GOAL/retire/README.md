@@ -65,3 +65,15 @@ ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/resume/files.sha256
 ### Coppia M6 690410 e 690414
 
 Atteso l'esito di 690417 che utilizzava la prima base. [Inventario](goal_iges5-copies.log) e [consolidamento](goal_iges5-shared.log) di 39 file identici per 1.058.813.227 byte. Verificate le firme degli ingressi, delle uscite continue e da disco e la corrispondenza delle due anomalie riprodotte, quote e strict. Quota utente letta dopo la verifica 262,92 GiB su 300. Il delta di quota comprende anche altre attività.
+
+## 31 dicembre, 01:43 CET
+
+[Ricerca delle dipendenze](winter/links.log) estesa a 4.069 collegamenti su tutto lo studio. Nove file di sedici hanno dipendenze attive. Conservati inoltre goal_fans3 per il controllo dei conflitti e goal_traceends2 per gli esperimenti sulla parete. I cinque [intermedi superati](winter/subset.sha256) sono in checkpoints sul disco locale. Due copie esistevano già. Gli altri 1.037.936.942 byte sono stati [trasferiti](winter/copy.log) in 52,56 s, con il 14% di un core e banda limitata. [Verifica delle copie](winter/local.log), [controllo iniziale](winter/checked.log), [verifica ripetuta e ritiro](winter/retired.log) di 1.569.741.926 byte. Quota osservata subito dopo pari a 264,22 GiB su 300 per l'intero account. Dimensione, proprietario, firme, inode e dipendenze verificati prima del ritiro.
+
+Per riprodurre le vecchie elaborazioni su disco, incluso il controllo di sections.sha256 di goal_capvol2, ripristinare i file necessari in cad9 con gli stessi nomi. Dalla cartella CAD_3D_GOAL usare RC impostata alla cartella di studio cad9.
+
+```bash
+(cd checkpoints && sha256sum --quiet -c ../retire/winter/subset.sha256)
+rsync -rt --ignore-existing --files-from=retire/winter/subset.txt checkpoints/ "nodevg-a-1_:$RC/"
+ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/winter/subset.sha256
+```
