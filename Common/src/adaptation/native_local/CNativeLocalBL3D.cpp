@@ -14,6 +14,7 @@
 #include <type_traits>
 #include <iterator>
 #include <algorithm>
+#include <bitset>
 #include <set>
 #include <tuple>
 #include <cerrno>

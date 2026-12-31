@@ -660,6 +660,7 @@ class Mesh {
                const std::vector<std::pair<Face, FacetBinding>>* physical = nullptr) const;
   void PatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                  RemoteSurface* remote);
+  bool WallPlacementWithin(const std::vector<Face>& before, Slot to, double limit) const;
   bool WallFanWithin(Slot center, const std::vector<Face>& old, const std::vector<Face>& wall, double limit) const;
   size_t CADPatchWork(SurfaceGeometry& geometry, IdSequence& point_ids, size_t cell_limit, PassStats& stats,
                       RemoteSurface* remote, const CADWallTargets* targets = nullptr);

@@ -25,6 +25,7 @@
 #include "../../../include/adaptation/CNativeOptimize3D.hpp"
 #include "../../../include/adaptation/CNativeEngine3D.hpp"
 #include "../../../include/adaptation/CNativeCavity3D.hpp"
+#include "../../../include/adaptation/CNativeCurvedReference.hpp"
 #include "../../../include/adaptation/CNativeMetricTransport3D.hpp"
 
 #include <unistd.h>
@@ -239,7 +240,7 @@ class PatchRepair {
 
   void Run();
   size_t ImproveBLWall(const std::function<bool(Id)>& wall_marker);
-  bool ImproveWallFan(Slot center, const std::function<bool(Id)>& wall_marker);
+  bool ImproveWallFan(Slot center, const std::function<bool(Id)>& wall_marker, bool place);
   size_t RunCADPatches();
   size_t RunCADMultiApexReconnection(const std::vector<Slot>& standalone_defect_cells);
 
@@ -300,7 +301,7 @@ class PatchRepair {
     Mesh::Plan plan;
     bool skin_changed = false;
     // QC1 2.5: an optimizer patch, or a surface rung (one surface edge flip or one surface-vertex move).
-    enum class Kind { Optimizer, Flip, Move } kind = Kind::Optimizer;
+    enum class Kind { Optimizer, Flip, Move, Wall } kind = Kind::Optimizer;
   };
 
   /*! Undoes a refused patch: the open geometry trial, the certificate pushes of the trial and the staged point rows
@@ -404,6 +405,7 @@ class PatchRepair {
   bool MoveRung(Slot seed);
   PatchRefusal RepairRung(Attempt& patch, const std::function<PatchRefusal(Attempt&)>& propose);
   PatchRefusal ProposeFlip(Attempt& patch, Id a, Id b, Id c, Id d, unsigned fan);
+  PatchRefusal WallGain(const Attempt& patch) const;
   PatchRefusal ProposeMove(Attempt& patch, Id vertex, long double step);
   void StageSurfaceCells(Attempt& patch, Transaction& transaction);
   bool ExportFits(const Attempt& patch, const SU2Native3D::PlanarReference& context) const;
@@ -1139,6 +1141,7 @@ PatchRefusal PatchRepair::Trial(Attempt& patch, Transaction& transaction) {
     tally.debt_before = Debt(region);
     tally.debt_after = Debt(patch.fresh);
   }
+  if (patch.kind == Attempt::Kind::Wall) return WallGain(patch);
   patch.decision = DecidePatch(tally);
   return patch.decision.refusal;
 }

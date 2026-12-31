@@ -18,6 +18,27 @@ FaceKey Opposite(const Corners& v, unsigned j) { return MakeFaceKey(v[(j + 1) % 
 struct Retiling {
   std::vector<size_t> old;
   std::vector<Corners> fresh;
+  struct End {
+    size_t before, after;
+  };
+  std::vector<End> ends;
+
+  void Retain(const std::vector<uint8_t>& use) {
+    if (use.size() != ends.size()) throw std::logic_error("Incomplete BL cavity decisions.");
+    if (std::find(use.begin(), use.end(), 0) == use.end()) return;
+    Retiling selected;
+    End first{};
+    for (size_t j = 0; j < ends.size(); ++j) {
+      const auto last = ends[j];
+      if (use[j]) {
+        selected.old.insert(selected.old.end(), old.begin() + first.before, old.begin() + last.before);
+        selected.fresh.insert(selected.fresh.end(), fresh.begin() + first.after, fresh.begin() + last.after);
+        selected.ends.push_back({selected.old.size(), selected.fresh.size()});
+      }
+      first = last;
+    }
+    *this = std::move(selected);
+  }
 
   bool Conforms(const std::vector<VolCellRef>& mesh) const {
     if (fresh.empty()) return false;
@@ -114,6 +135,7 @@ struct Retiling {
       for (auto i : best.old) used[i] = 1;
       old.insert(old.end(), best.old.begin(), best.old.end());
       fresh.insert(fresh.end(), best.fresh.begin(), best.fresh.end());
+      if (!best.old.empty()) ends.push_back({old.size(), fresh.size()});
     }
     if (old.empty()) return;
     if (!Conforms(mesh)) throw std::logic_error("Inconsistent BL cavity batch.");
@@ -121,10 +143,10 @@ struct Retiling {
   }
 };
 
-// A bit holds one displacement at the preceding section. A cell has at most 16 admissible assignments.
+// One bit per held displacement, at most eight for a pair of incompatible tetrahedra.
 struct MotionChoices {
-  std::array<Id, 4> site{};
-  uint16_t valid = 0;
+  std::array<Id, 8> site{};
+  std::bitset<256> valid{};
   uint8_t count = 0;
 
   template <size_t N, class Test>
@@ -141,7 +163,26 @@ struct MotionChoices {
       unsigned held = 0;
       for (unsigned j = 0; j < result.count; ++j)
         if (assignment & (1u << j)) held |= 1u << slot[j];
-      if (fits(held)) result.valid |= uint16_t(1u << assignment);
+      if (fits(held)) result.valid.set(assignment);
+    }
+    return result;
+  }
+
+  // A feasible cavity must restore at least one of these two failed cells.
+  static MotionChoices Either(const MotionChoices& a, const MotionChoices& b) {
+    if (a.count > 4 || b.count > 4) throw std::logic_error("Expected individual tetrahedron choices.");
+    MotionChoices result = a;
+    std::array<unsigned, 4> slot{};
+    for (unsigned j = 0; j < b.count; ++j) {
+      unsigned k = 0;
+      while (k < result.count && result.site[k] != b.site[j]) ++k;
+      if (k == result.count) result.site[result.count++] = b.site[j];
+      slot[j] = k;
+    }
+    for (unsigned m = 0; m < (1u << result.count); ++m) {
+      unsigned rhs = 0;
+      for (unsigned j = 0; j < b.count; ++j) rhs |= ((m >> slot[j]) & 1u) << j;
+      result.valid[m] = a.valid[m & ((1u << a.count) - 1)] || b.valid[rhs];
     }
     return result;
   }
@@ -178,10 +219,10 @@ struct MotionSearch {
     std::vector<Held> branch;
     for (const auto* row : group) {
       const auto current = row->Mask(held);
-      if (row->valid & (1u << current)) continue;
+      if (row->valid[current]) continue;
       std::vector<Held> moves;
       for (unsigned m = current; m < (1u << row->count); ++m) {
-        if ((current & m) != current || !(row->valid & (1u << m))) continue;
+        if ((current & m) != current || !row->valid[m]) continue;
         Held next = held;
         for (unsigned j = 0; j < row->count; ++j)
           if (m & (1u << j)) next.insert(row->site[j]);
@@ -208,7 +249,7 @@ struct MotionSearch {
     std::vector<uint8_t> seen(rows.size());
     Held result;
     for (size_t i = 0; i < rows.size(); ++i) {
-      if (seen[i] || (rows[i].valid & 1u)) continue;
+      if (seen[i] || rows[i].valid[0]) continue;
       MotionSearch search{wall, {&rows[i]}, {}, {}};
       seen[i] = 1;
       for (size_t k = 0; k < search.group.size(); ++k) {
@@ -222,6 +263,14 @@ struct MotionSearch {
           star.clear();
         }
       }
+      // The unadvanced mesh gives a feasible bound even for a long chain of forced holds.
+      Held prior;
+      bool feasible = true;
+      for (const auto* row : search.group) {
+        feasible &= row->valid[(1u << row->count) - 1];
+        prior.insert(row->site.begin(), row->site.begin() + row->count);
+      }
+      if (feasible) search.best = std::move(prior);
       search.Visit({});
       if (!search.best) return false;
       result.insert(search.best->begin(), search.best->end());
@@ -233,18 +282,19 @@ struct MotionSearch {
 
 // Add only violated constraints. Tentative retiled cells participate instead of locking their vertices.
 template <class PanelFits>
-bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, const Retiling& patch,
+bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, Retiling& patch,
                       const std::vector<size_t>& rejected, const std::vector<Id>& ids,
                       const std::vector<Point>& points, const std::vector<Vec3>& motion,
                       const std::vector<double>& floors, double clearance, const WallSurfaceMesh& wall,
                       const std::vector<uint8_t>& active, PanelFits fits, std::set<Id>& held) {
   std::vector<MotionChoices> constraints;
   std::vector<uint8_t> removed, stopped;
+  std::vector<uint8_t> replace(patch.ends.size(), 1);
   std::set<Id> columns;
   for (size_t pass = 0; pass < PatchOptimizerWork; ++pass) {
     std::vector<MotionChoices> local;
     rows::Local(world, [&] {
-      const auto inspect = [&](const Corners& v, double floor, unsigned selected) {
+      const auto conflict = [&](const Corners& v, double floor, unsigned selected) -> std::optional<MotionChoices> {
         const auto valid = [&](unsigned mask) {
           const auto at = [&](unsigned j) {
             const auto i = v[j];
@@ -253,17 +303,18 @@ bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, const
           const auto a = at(0), b = at(1), c = at(2), d = at(3);
           return IsPositiveTet(a, b, c, d) && TetHeightRatio(a, b, c, d) >= floor;
         };
-        if (valid(selected)) return;
+        if (valid(selected)) return std::nullopt;
         std::array<Id, 4> site;
         unsigned moving = 0;
         for (unsigned j = 0; j < 4; ++j) {
           site[j] = ids[v[j]];
           if (motion[v[j]] != Vec3{}) moving |= 1u << j;
         }
-        local.push_back(MotionChoices::Build(site, moving, valid));
+        return MotionChoices::Build(site, moving, valid);
       };
       if (!pass) {
-        for (auto i : rejected) inspect(volume[i].pts, floors[i], 0);
+        for (auto i : rejected)
+          if (auto row = conflict(volume[i].pts, floors[i], 0)) local.push_back(*row);
         return;
       }
       if (pass == 1) {
@@ -278,10 +329,31 @@ bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, const
       for (size_t i = 0; i < volume.size(); ++i) {
         const auto& v = volume[i].pts;
         const auto m = mask(v);
-        if (m && !removed[i]) inspect(v, floors[i], m);
+        if (m && !removed[i])
+          if (auto row = conflict(v, floors[i], m)) local.push_back(*row);
       }
-      for (const auto& v : patch.fresh)
-        if (const auto m = mask(v)) inspect(v, clearance, m);
+      // Recheck each whole filling, even when only one of its cells changed.
+      Retiling::End first{};
+      for (size_t j = 0; j < patch.ends.size(); ++j) {
+        const auto last = patch.ends[j];
+        std::optional<MotionChoices> proposed;
+        for (size_t k = first.after; k < last.after && !proposed; ++k) {
+          const auto& v = patch.fresh[k];
+          if (const auto m = mask(v)) proposed = conflict(v, clearance, m);
+        }
+        replace[j] = !proposed;
+        if (proposed) {
+          for (size_t k = first.before; k < last.before; ++k) {
+            const auto i = patch.old[k];
+            const auto& v = volume[i].pts;
+            if (auto original = conflict(v, floors[i], mask(v))) {
+              local.push_back(MotionChoices::Either(*proposed, *original));
+              break;
+            }
+          }
+        }
+        first = last;
+      }
       if (world.rank) return;
       for (const auto& t : wall.triangles) {
         std::array<Id, 3> site;
@@ -298,8 +370,14 @@ bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, const
     auto added = world.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, world.comm) : std::move(local);
     if (added.empty()) {
       // Holding the entire front satisfies the cells but cannot commit a layer. Retry from the original obstructions.
-      for (size_t v = 0; v < active.size(); ++v)
-        if (active[v] && !held.count(wall.vertex_ids[v])) return true;
+      for (size_t v = 0; v < active.size(); ++v) {
+        if (!active[v] || held.count(wall.vertex_ids[v])) continue;
+        rows::Local(world, [&] {
+          patch.Retain(replace);
+          if (!patch.old.empty() && !patch.Conforms(volume)) throw std::logic_error("Invalid BL cavity subset.");
+        });
+        return true;
+      }
       break;
     }
     bool ok = false;

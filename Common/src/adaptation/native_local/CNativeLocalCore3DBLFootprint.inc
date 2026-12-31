@@ -65,7 +65,9 @@ double PrismCost(const PointRow& a, const PointRow& b, const PointRow& c, double
 }
 }  // namespace
 
-bool PatchRepair::ImproveWallFan(Slot center, const std::function<bool(Id)>& wall_marker) {
+#include "CNativeLocalCore3DPlacement.inc"
+
+bool PatchRepair::ImproveWallFan(Slot center, const std::function<bool(Id)>& wall_marker, bool place) {
   const auto& points = mesh_.points_;
   const auto& cells = mesh_.cells_;
   const auto& p = points[center];
@@ -95,7 +97,8 @@ bool PatchRepair::ImproveWallFan(Slot center, const std::function<bool(Id)>& wal
       if (!wall_marker(face.facet) || geometry_.CADFaceForFacet(face.facet) < 0) continue;
       auto t = OrientedFace(row.vertices, k);
       std::rotate(t.begin(), std::find(t.begin(), t.end(), center), t.end());
-      if (points[t[1]].border || points[t[2]].border) continue;
+      // A fixed rim can meet another rank. Only a connectivity change needs its neighbouring stars.
+      if (!place && (points[t[1]].border || points[t[2]].border)) continue;
       for (Slot s : t) coordinates.emplace(points[s].node.id, points[s].node.p);
       double diagonal = 0.;
       const auto prism = PrismCost(p, points[t[1]], points[t[2]], &diagonal);
@@ -104,6 +107,61 @@ bool PatchRepair::ImproveWallFan(Slot center, const std::function<bool(Id)>& wal
     }
   }
   if (!needed) return false;
+  if (place) {
+    // Mobility is defined only for a complete regular disk on a single CAD support.
+    if (link.size() != total || link.size() < 3 || geometry_.Dimension(id) != 2 || geometry_.FrozenSeamPoint(id))
+      return false;
+    const auto facet = link.begin()->second.facet;
+    const int fid = geometry_.CADFaceForFacet(facet);
+    const double limit = geometry_.Tolerance(facet);
+    double u, v;
+    if (!geometry_.CADVertexUV(id, fid, u, v)) return false;
+    std::vector<Face> fan;
+    auto next = link.begin();
+    do {
+      const auto& panel = next->second;
+      if (protected_side(EdgeOf(id, next->first)) || geometry_.CADFaceForFacet(panel.facet) != fid ||
+          geometry_.Tolerance(panel.facet) != limit ||
+          (local && local->State().Entity(facet) != local->State().Entity(panel.facet))) return false;
+      fan.push_back(panel.tri);
+      next = link.find(points[panel.tri[2]].node.id);
+      if (next == link.end() || fan.size() > total) return false;
+    } while (next != link.begin());
+    if (fan.size() != total) return false;
+    const auto direction = tangent::Direction(geometry_, fid, limit, mesh_, star, fan);
+    if (!direction) return false;
+    const auto origin = tangent::Position(points[center].node.p);
+    for (const double step : SurfaceMoveSteps) {
+      Point target{};
+      double distance;
+      bool inside = false;
+      const auto query = tangent::Location(tangent::Axpy<3>(origin, step, *direction));
+      if (!geometry_.CADProjectOnFace(query, fid, target, u, v, distance, nullptr, inside) || !inside) continue;
+      const BoundaryPoint replacement{{PatchTemporaryIds, target}, {Id(fid), SU2NativeGeometry::kCADBindingVersion, 2, u, v}};
+      Attempt patch;
+      patch.kind = Attempt::Kind::Wall;
+      patch.region = star;
+      const auto propose = [&](Attempt& trial) {
+        auto& output = trial.proposal;
+        output = trial.input;
+        output.parameters.erase(id);
+        output.parameters.emplace(PatchTemporaryIds, replacement);
+        trial.report.relabel[id] = PatchTemporaryIds;
+        for (auto& cell : output.cells)
+          for (auto& node : cell.v)
+            if (node.id == id) node = replacement.node;
+        for (auto& face : output.surface)
+          for (auto& vertex : face.v)
+            if (vertex == id) vertex = PatchTemporaryIds;
+        return PatchRefusal::None;
+      };
+      if (RepairRung(patch, propose) != PatchRefusal::None) continue;
+      for (const auto& cell : patch.fresh)
+        for (Slot slot : cell) mesh_.cad_modified_verts_.insert(slot);
+      return true;
+    }
+    return false;
+  }
 
   // A fan retaining its center decomposes into sectors between consecutive retained spokes.
   // Removing the center is the closed-ring case of the same volume reconstruction.
@@ -229,34 +287,112 @@ bool PatchRepair::ImproveWallFan(Slot center, const std::function<bool(Id)>& wal
   return false;
 }
 
+PatchRefusal PatchRepair::WallGain(const Attempt& patch) const {
+  if (patch.decision.tally.far_faces || patch.off_after > patch.off_before) return PatchRefusal::Geometry;
+  if (patch.bad_after > patch.bad_before) return PatchRefusal::WorseBad;
+  const auto& points = mesh_.points_;
+  const auto& first = mesh_.cells_[patch.region.front()].vertices;
+  Slot from = NoSlot, to = NoSlot;
+  for (size_t i = 0; i < first.size(); ++i)
+    if (first[i] != patch.fresh.front()[i]) {
+      from = first[i];
+      to = patch.fresh.front()[i];
+    }
+  if (from == NoSlot || to == NoSlot) return PatchRefusal::NoChange;
+  double q = SU2Native3D::MinimumMeanRatio, j = SU2Native3D::MinimumScaledJacobian;
+  for (const auto cell : patch.region) {
+    const auto m = mesh_.Shape(mesh_.cells_[cell].vertices);
+    q = std::min(q, m.mean_ratio);
+    j = std::min(j, m.minimum_scaled_jacobian);
+  }
+  for (const auto& cell : patch.fresh) {
+    const auto m = mesh_.Shape(cell);
+    if (!(m.mean_ratio >= q && m.minimum_scaled_jacobian >= j)) return PatchRefusal::WorseBad;
+    for (Slot v : cell)
+      if (v != to && !(mesh_.Length(Edge{to, v}) >= HandoverMetricEdge)) return PatchRefusal::Long;
+  }
+
+  struct Cost {
+    double worst = 0., excess = 0., longest = 1.;
+    size_t bad = 0, over = 0;
+    void Include(const PointRow& a, const PointRow& b, const PointRow& c) {
+      double diagonal = 0.;
+      const double prism = PrismCost(a, b, c, &diagonal);
+      worst = std::max(worst, prism);
+      excess += std::max(0., prism - 1.);
+      bad += prism > 1.;
+      longest = std::max(longest, diagonal);
+      over += diagonal > 1.;
+    }
+  } before, after;
+  std::vector<Face> old;
+  double limit = 0.;
+  for (const auto& [face, binding] : patch.physical) {
+    const auto it = std::find(face.begin(), face.end(), to);
+    if (it == face.end()) continue;
+    const auto k = it - face.begin();
+    const auto a = face[(k + 1) % 3], b = face[(k + 2) % 3];
+    before.Include(points[from], points[a], points[b]);
+    after.Include(points[to], points[a], points[b]);
+    old.push_back({from, a, b});
+    const Point p = points[to].node.p, x = points[a].node.p, y = points[b].node.p;
+    const int fid = geometry_.CADFaceForFacet(binding.facet);
+    limit = geometry_.Tolerance(binding.facet);
+    const auto resolution = geometry_.Limit({{}, binding.facet});
+    const auto base = mesh_.SmallestAltitude(points[from].node.p, x, y);
+    const auto altitude = mesh_.SmallestAltitude(p, x, y);
+    if (altitude < std::min(resolution, base) || (base < resolution && altitude == base)) return PatchRefusal::Geometry;
+    const Ids panel{points[to].node.id, points[a].node.id, points[b].node.id};
+    bool inside = false;
+    const auto sign = geometry_.CADFaceNormalSign(fid);
+    if (!(CADTriSignedDot(geometry_, fid, sign, p, x, y, inside, nullptr) > 0.05 && inside)) return PatchRefusal::Geometry;
+    if (!(CADTriDefect(geometry_, fid, p, x, y, inside, nullptr, limit, nullptr, nullptr, &panel) <= limit && inside))
+      return PatchRefusal::Geometry;
+  }
+  if (old.empty() || !(after.worst < before.worst && after.excess < before.excess) ||
+      after.bad > before.bad || after.over > before.over || after.longest > before.longest)
+    return PatchRefusal::NoGain;
+  return mesh_.WallPlacementWithin(old, to, limit) ? PatchRefusal::None : PatchRefusal::Geometry;
+}
+
 size_t PatchRepair::ImproveBLWall(const std::function<bool(Id)>& wall_marker) {
   const auto start = CADClock(report_);
   std::map<Id, Slot> candidates;
-  size_t bad = 0;
-  for (auto face : mesh_.PhysicalFaces()) {
-    const auto facet = mesh_.SurfaceFaceAt(face).facet;
-    if (geometry_.CADFaceForFacet(facet) < 0 || !wall_marker(facet)) continue;
-    const auto t = OrientedFace(mesh_.cells_[face.cell].vertices, face.face);
-    const auto& p = mesh_.points_;
-    if (PrismCost(p[t[0]], p[t[1]], p[t[2]]) <= 1.) continue;
-    ++bad;
-    for (auto s : t) candidates.emplace(p[s].node.id, s);
-  }
-  size_t changed = 0, removed = 0;
+  const auto collect = [&] {
+    candidates.clear();
+    size_t bad = 0;
+    for (auto face : mesh_.PhysicalFaces()) {
+      const auto facet = mesh_.SurfaceFaceAt(face).facet;
+      if (geometry_.CADFaceForFacet(facet) < 0 || !wall_marker(facet)) continue;
+      const auto t = OrientedFace(mesh_.cells_[face.cell].vertices, face.face);
+      const auto& p = mesh_.points_;
+      if (PrismCost(p[t[0]], p[t[1]], p[t[2]]) <= 1.) continue;
+      ++bad;
+      for (auto s : t) candidates.emplace(p[s].node.id, s);
+    }
+    return bad;
+  };
+  const auto bad = collect(), original = candidates.size();
+  size_t changed = 0, removed = 0, moved = 0;
   if (!candidates.empty()) {
     ++mesh_.sweep_;
     index_.emplace(mesh_, ContactFreshLimit, report_ ? &stats_.surface : nullptr);
     contact_.emplace(ContactContext{*index_, remote_});
     for (const auto& [id, slot] : candidates)
-      if (mesh_.points_[slot].node.id == id && ImproveWallFan(slot, wall_marker)) {
+      if (mesh_.points_[slot].node.id == id && ImproveWallFan(slot, wall_marker, false)) {
         ++changed;
         removed += mesh_.points_[slot].removed;
       }
+    // A changed sector can put a different point opposite a poor panel.
+    if (changed) collect();
+    for (const auto& [id, slot] : candidates)
+      if (mesh_.points_[slot].node.id == id && ImproveWallFan(slot, wall_marker, true)) ++moved;
   }
   if (report_)
-    std::cout << "NATIVE3D_BL_WALL panels=" << bad << " candidates=" << candidates.size()
-              << " removed=" << removed << " reconnected=" << changed - removed << " seconds=" << CADClock(true) - start << std::endl;
-  return changed;
+    std::cout << "NATIVE3D_BL_WALL panels=" << bad << " candidates=" << original
+              << " removed=" << removed << " reconnected=" << changed - removed << " moved=" << moved
+              << " seconds=" << CADClock(true) - start << std::endl;
+  return changed + moved;
 }
 
 void Mesh::ImproveBLWall(SurfaceGeometry& geometry, IdSequence& ids, size_t limit, PassStats& stats,
