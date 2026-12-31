@@ -27,3 +27,25 @@ Verifica R4 finale prima delle modifiche in Common e UnitTests. La chiamata a Im
 In ExtrudeAndStitchBLMultiLayer il risultato di CoordinateMotion può selezionare un sottoinsieme delle proposte locali prima di aggiornare celle esterne, identificativi e soglie. Il controllo finale riguarda anche il contorno dell'unione conservata. Nessuna modifica delle quote, di ADAP_ANGLE o della metrica. Il nuovo metodo di patch è interno, non richiede una configurazione né modifica uno schema di output. La verifica integrata deve ricompilare anche le dipendenze dell'intestazione, includere i test CAD e LayerAbort e riprendere i due casi dall'input originale, con confronto della seconda base da disco e della ripetizione continua. La regressione NativeMapped e i confronti condivisi rimangono necessari.
 
 La [stima tangente attraverso una faccia](../folds/README.md) evidenzia un limite del calcolo della pendenza sugli spigoli. Ridurre lo spessore senza modificare la mesh maschererebbe il problema. Conservare le quote e misurare anche area e volume persi. In particolare un numero inferiore di arresti non implica da solo un miglioramento fisico.
+
+## Esito 690460, confronto sul medesimo spostamento
+
+[Controllo dei 104 file](../../goal_motion14/receipt.list) dopo la terminazione, SGE 0. [Test](../../goal_motion14/tests.log) con soluzione esatta dei 400 sistemi in entrambi gli ordini, 104 ammissibili. Verificati 300 sistemi con due tabelle, il caso di otto punti indipendenti e la catena con 202 ritiri. Passano 1.751 asserzioni in 19 casi e le 85 di LayerAbort su ognuno dei sei processi.
+
+[M6 E1 con quattro centri spostati](../../goal_motion14/m61-trial-report.log). Al primo tentativo del livello 27 il selettore precedente incontra una componente insoddisfacibile dopo cinque passaggi, 36 vincoli e 44 visite. Il limite di 200 non è la causa. Il selettore con scelta di connettività impiega tre passaggi, 24 vincoli, uno accoppiato, e 21 visite. Conserva nove delle dieci proposte, ferma dieci punti dei quali sei colonne. Al livello 28 le due scelte coincidono. A parità di parete 118 livelli recuperati senza perdite. L'area con arresti anticipati passa da 0,000620707 a 0,000004879 m². H9 conforme su 15.498 pannelli.
+
+[CRM-HL E1 a parete originale](../../goal_motion14/crm1-control-report.log). I due selettori differiscono su 4 di 23 decisioni, ai livelli 16, 17, 18 e 34. Al livello 18 solo quello nuovo trova una soluzione. Il prefisso dei due casi a parete fissa coincide su tutti i processi con quello di 690452 fino al primo cambiamento del moto. Aumentano l'area interessata e i rifiuti mentre diminuisce il numero degli arresti. [A parete riposizionata](../../goal_motion14/crm1-trial-report.log), 3 delle 21 decisioni cambiano. Al livello 16 solo la nuova ricerca trova una soluzione. Utilizza 34 delle 37 proposte. La selezione richiede sei passaggi, 59 vincoli e 13 visite. Le altre differenze sono al livello 17 e al 34.
+
+| Parete e selezione E1 | Arresti precoci | Sotto metà | Minimo | Strict | Forma | Forma sotto ¼ della soglia | L oltre 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| M6 originale, precedente | 10 | 0 | 73,88% | 22.744 | 2.482 | 133 | 1.257 |
+| M6 spostata, precedente | 129 | 50 | 23,99% | 21.168 | 2.100 | 114 | 1.180 |
+| M6 spostata, nuova | 14 | 0 | 71,76% | 20.640 | 1.984 | 101 | 929 |
+| CRM-HL originale, precedente | 221 | 58 | 10,23% | 449.190 | 104.473 | 15.165 | 26.909 |
+| CRM-HL originale, nuova | 213 | 55 | 10,23% | 453.071 | 105.879 | 15.030 | 29.843 |
+| CRM-HL spostata con il filtro precedente, selezione precedente | 241 | 58 | 10,23% | 450.035 | 100.081 | 13.813 | 32.235 |
+| CRM-HL spostata con il perimetro fisso, nuova | 194 | 40 | 13,74% | 438.045 | 93.394 | 12.314 | 26.003 |
+
+I valori per le pareti originali con selezione precedente riprendono [690452](../folds/trial/README.md). Le firme delle normali del driver privato differiscono da quelle dei cicli pubblici già al primo livello. Il confronto dei due rimedi sulla stessa parete avviene fra prove private. Le due pareti spostate CRM-HL hanno filtri diversi. Non attribuire la differenza tra queste due righe a un solo intervento. Rispetto alla parete originale M6 gli arresti esterni salgono da cinque a nove e la profondità minima scende di 2,12 punti. La perdita deve essere verificata nel ciclo integrato.
+
+Decisione al 31 dicembre. Integrare insieme la scelta delle cavità e la [correzione delle pieghe](../folds/partition/README.md) per valutarle in due eventi. Conservare i controlli sulla severità, lo spessore e la riproducibilità. La procedura privata non comprende il trasferimento o il nuovo target del secondo evento. Nessun risultato strict superato.

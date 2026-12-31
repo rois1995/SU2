@@ -1,0 +1,20 @@
+decision 8 layer retry [16, 0] remaining obstacles 40 before/after filled 37 34 old/new/same [0, 1, 0] holds [0, 26] stops [0, 18] passes/constraints/empty/not_all_held/work/failed [2, 42, 0, 1, 5, 1] [6, 59, 0, 0, 13, 0] paired 5
+decision 9 layer retry [17, 1] remaining obstacles 21 before/after filled 29 27 old/new/same [1, 1, 0] holds [13, 13] stops [11, 11] passes/constraints/empty/not_all_held/work/failed [3, 23, 0, 1, 7, 0] [2, 21, 0, 0, 5, 0] paired 0
+decision 21 layer retry [34, 0] remaining obstacles 37 before/after filled 16 14 old/new/same [1, 1, 0] holds [44, 42] stops [4, 4] passes/constraints/empty/not_all_held/work/failed [5, 96, 0, 0, 48, 0] [5, 89, 0, 0, 47, 0] paired 9
+shared decisions 21 different 3
+crm1-control H9 166173 full, collision, validity, extra {'validity': '134', 'collision': '79', 'full': '83094', 'extra': '17853'} peak KiB 25875228
+crm1-control bound {'cells': '23026160', 'layers': '19954604', 'rejected': '480649', 'layer_rejected': '402967', 'shape': '118229', 'large': '406767', 'severe': '23532', 'over4': '31347'} after {'cells': '23026160', 'layers': '19954604', 'rejected': '453071', 'layer_rejected': '381765', 'shape': '105879', 'large': '384282', 'severe': '15030', 'over4': '29843'} strict False
+crm1 vs continuous stops 0 / 6
+crm1 vs continuous growth 0 / 6
+crm1-control points 83307 stops [(1, 83094), (2, 79), (3, 24), (4, 110)] under_half 55 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 365.83872346436505 integral 565.629498115719
+../goal_crm6 points 83307 stops [(1, 83086), (2, 78), (3, 27), (4, 116)] under_half 58 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 355.48799202485293 integral 542.4757437306572
+different stop or depth vs continuous 21
+crm1 attempted 918 moved 252 refused [((9, 0), 75), ((12, 0), 266), ((13, 0), 54), ((16, 301), 392), ((16, 366), 209), ((17, 364), 610), ((18, 302), 319), ((18, 320), 274)]
+crm1-trial H9 166173 full, collision, validity, extra {'validity': '130', 'collision': '64', 'full': '83113', 'extra': '19220'} peak KiB 26051252
+crm1-trial bound {'cells': '23103911', 'layers': '20007754', 'rejected': '466418', 'layer_rejected': '387862', 'shape': '105537', 'large': '402385', 'severe': '19377', 'over4': '27440'} after {'cells': '23103911', 'layers': '20007754', 'rejected': '438045', 'layer_rejected': '366154', 'shape': '93394', 'large': '378742', 'severe': '12314', 'over4': '26003'} strict False
+crm1-trial points 83307 stops [(1, 83113), (2, 64), (3, 20), (4, 110)] under_half 40 minimum 5647 0.1374051144158993 area 1361763.910252453 early area 200.71670623561448 integral 208.54029217824407
+new h0 range 0.0008073845489034482 0.003944961936597137
+moved 252 new h0 5 early before/after 18 3 layers lost/gained 5 51
+fixed 83055 new h0 11 early before/after 195 191 layers lost/gained 35 179
+below half 55 new h0 0 early before/after 55 40 layers lost/gained 0 16
+original minimum 266389 moved True before [(1395.81365532441, 120.9061049668458, 237.44155584766924), 0.001254630706244766, 4.0, 23, 1.2, 2, 0.4093067862647032] after [(1397.727031023867, 120.89513279749667, 237.52272073861454), 0.001254630706244766, 4.0, 36, 1.2, 1, 4.0]

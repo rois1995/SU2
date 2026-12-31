@@ -1,0 +1,127 @@
+Thu Dec 31 07:40:40 CET 2026
+node-a-ag1
+ 07:40:40 up 36 days, 19:57,  0 users,  load average: 65.25, 71.42, 80.36
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       214Gi       523Gi       9.6Gi        16Gi       525Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=0.454545/0.454545/0.454545/0.454545/1 stop_valid=144 stop_collision=0 stop_thickness=2
+[1;31m[0m[1;33m[0m[1;32m===============================================================================[0m
+[1;32mAll tests passed[0m (85 assertions in 1 test case)
+
+Thu Dec 31 07:40:47 CET 2026
+node-a-ag1
+ 07:40:47 up 36 days, 19:57,  0 users,  load average: 65.23, 71.31, 80.28
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       214Gi       523Gi       9.6Gi        16Gi       525Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 3779692
+LAYER_COST stage=base rank=0 peak_kib=475764 sum_kib=2857460 elapsed=19.2622
+BL_PIN largest_difference=0
+LAYER_COST stage=frame rank=0 peak_kib=475764 sum_kib=2857460 elapsed=19.659172695999999
+LAYER_COST stage=growth rank=0 peak_kib=602072 sum_kib=3254000 elapsed=24.4898016
+BL_COUNTS validity=11 collision=3 full=7853 extra=555
+LAYER_COST stage=transition rank=0 peak_kib=602072 sum_kib=3254948 elapsed=24.841169697000002
+LAYER_COST stage=H8 rank=0 peak_kib=602072 sum_kib=3256228 elapsed=29.569726406000001
+LAYER_COST stage=merge rank=0 peak_kib=602072 sum_kib=3256664 elapsed=29.615175425
+LAYER_COST stage=rows rank=0 peak_kib=631120 sum_kib=3324456 elapsed=29.988739471999999
+LAYER_COST stage=cavities rank=0 peak_kib=700792 sum_kib=3714688 elapsed=30.658582445
+BL_FINAL cells=2012422 layers=1771379 rejected=20640 layer_rejected=17535 shape=1984 large=19649 severe=101 over4=929
+LAYER_COST stage=quality rank=0 peak_kib=716036 sum_kib=3779692 elapsed=32.488715847999998
+LAYER_H9 pass=1 n=15498 failed=0 min=0.91463414631257933 max=1.0799867120003797 layers=39 emitted=1650637
+LAYER_COST stage=heights rank=0 peak_kib=716036 sum_kib=3779692 elapsed=32.657737115000003
+decision 1 layer retry [27, 0] remaining obstacles 23 before/after filled 10 9 old/new/same [0, 1, 0] holds [0, 10] stops [0, 6] passes/constraints/empty/not_all_held/work/failed [5, 36, 0, 1, 44, 1] [3, 24, 0, 0, 21, 0] paired 1
+shared decisions 2 different 1
+m61-trial prefix through first changed displacement
+../goal_motion13/m61-trial H9 15498 full, collision, validity, extra {'validity': '126', 'collision': '3', 'full': '7738', 'extra': '422'} peak KiB 3865136
+../goal_motion13/m61-trial bound {'cells': '2006271', 'layers': '1765848', 'rejected': '21956', 'layer_rejected': '18426', 'shape': '2544', 'large': '20820', 'severe': '229', 'over4': '1333'} after {'cells': '2006271', 'layers': '1765848', 'rejected': '21168', 'layer_rejected': '17826', 'shape': '2100', 'large': '20212', 'severe': '114', 'over4': '1180'} strict False
+m61-trial H9 15498 full, collision, validity, extra {'validity': '11', 'collision': '3', 'full': '7853', 'extra': '555'} peak KiB 3779692
+m61-trial bound {'cells': '2012422', 'layers': '1771379', 'rejected': '21511', 'layer_rejected': '18203', 'shape': '2438', 'large': '20334', 'severe': '204', 'over4': '1078'} after {'cells': '2012422', 'layers': '1771379', 'rejected': '20640', 'layer_rejected': '17535', 'shape': '1984', 'large': '19649', 'severe': '101', 'over4': '929'} strict False
+../goal_motion13/m61-trial points 7867 stops [(1, 7738), (2, 3), (3, 2), (4, 124)] under_half 50 minimum 7569 0.2399067251868582 area 1.559240649688358 early area 0.0006207072934016662 integral 2.4634409587608157e-06
+m61-trial points 7867 stops [(1, 7853), (2, 3), (3, 2), (4, 9)] under_half 0 minimum 13952 0.7175531302794409 area 1.559240649688358 early area 4.878676712806506e-06 integral 2.488070310007555e-09
+lost/gained 0 118
+Thu Dec 31 07:41:22 CET 2026
+node-a-ag1
+ 07:41:22 up 36 days, 19:57,  0 users,  load average: 67.79, 71.28, 79.94
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       214Gi       523Gi       9.6Gi        16Gi       525Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 25875228
+LAYER_COST stage=base rank=0 peak_kib=1753652 sum_kib=10558956 elapsed=148.029
+BL_PIN largest_difference=1.1102230246251565e-15
+LAYER_COST stage=frame rank=0 peak_kib=1753652 sum_kib=10558956 elapsed=152.55719214800001
+LAYER_COST stage=growth rank=0 peak_kib=3639684 sum_kib=20879544 elapsed=430.76581440299998
+BL_COUNTS validity=134 collision=79 full=83094 extra=17853
+LAYER_COST stage=transition rank=0 peak_kib=3639684 sum_kib=20879544 elapsed=437.27829902899998
+LAYER_COST stage=H8 rank=0 peak_kib=3639684 sum_kib=20879544 elapsed=603.63171990000001
+LAYER_COST stage=merge rank=0 peak_kib=3639684 sum_kib=20879544 elapsed=604.33578775000001
+LAYER_COST stage=rows rank=0 peak_kib=3649860 sum_kib=21171216 elapsed=609.51478749199998
+LAYER_COST stage=cavities rank=0 peak_kib=4372236 sum_kib=25785660 elapsed=624.49135527500005
+BL_FINAL cells=23026160 layers=19954604 rejected=453071 layer_rejected=381765 shape=105879 large=384282 severe=15030 over4=29843
+LAYER_COST stage=quality rank=0 peak_kib=4461024 sum_kib=25875228 elapsed=650.18366520999996
+LAYER_H9 pass=1 n=166173 failed=0 min=0.91463414628942596 max=1.0799797158800459 layers=37 emitted=17482428
+LAYER_COST stage=heights rank=0 peak_kib=4461024 sum_kib=25875228 elapsed=653.93179540400001
+decision 8 layer retry [16, 0] remaining obstacles 33 before/after filled 38 37 old/new/same [1, 1, 0] holds [18, 17] stops [15, 15] passes/constraints/empty/not_all_held/work/failed [4, 38, 0, 0, 5, 0] [3, 36, 0, 0, 5, 0] paired 2
+decision 9 layer retry [17, 1] remaining obstacles 30 before/after filled 28 27 old/new/same [1, 1, 0] holds [21, 21] stops [12, 12] passes/constraints/empty/not_all_held/work/failed [5, 37, 0, 1, 9, 0] [5, 36, 0, 0, 9, 0] paired 1
+decision 10 layer retry [18, 0] remaining obstacles 16 before/after filled 17 16 old/new/same [0, 1, 0] holds [0, 14] stops [0, 7] passes/constraints/empty/not_all_held/work/failed [3, 25, 0, 1, 7, 1] [5, 25, 0, 0, 8, 0] paired 1
+decision 22 layer retry [34, 0] remaining obstacles 4 before/after filled 7 6 old/new/same [1, 1, 0] holds [41, 40] stops [5, 5] passes/constraints/empty/not_all_held/work/failed [15, 86, 0, 0, 200, 0] [15, 84, 0, 0, 200, 0] paired 2
+shared decisions 23 different 4
+crm1-control prefix through first changed displacement
+../goal_motion13/crm1-control H9 166173 full, collision, validity, extra {'validity': '143', 'collision': '78', 'full': '83086', 'extra': '19164'} peak KiB 25957900
+../goal_motion13/crm1-control bound {'cells': '23098993', 'layers': '20001323', 'rejected': '478089', 'layer_rejected': '398659', 'shape': '117055', 'large': '403668', 'severe': '23990', 'over4': '28304'} after {'cells': '23098993', 'layers': '20001323', 'rejected': '449190', 'layer_rejected': '376569', 'shape': '104473', 'large': '380151', 'severe': '15165', 'over4': '26909'} strict False
+crm1-control H9 166173 full, collision, validity, extra {'validity': '134', 'collision': '79', 'full': '83094', 'extra': '17853'} peak KiB 25875228
+crm1-control bound {'cells': '23026160', 'layers': '19954604', 'rejected': '480649', 'layer_rejected': '402967', 'shape': '118229', 'large': '406767', 'severe': '23532', 'over4': '31347'} after {'cells': '23026160', 'layers': '19954604', 'rejected': '453071', 'layer_rejected': '381765', 'shape': '105879', 'large': '384282', 'severe': '15030', 'over4': '29843'} strict False
+../goal_motion13/crm1-control points 83307 stops [(1, 83086), (2, 78), (3, 27), (4, 116)] under_half 58 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 355.48799202485293 integral 542.4757437306572
+crm1-control points 83307 stops [(1, 83094), (2, 79), (3, 24), (4, 110)] under_half 55 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 365.83872346436505 integral 565.629498115719
+lost/gained 7 14
+Thu Dec 31 07:52:26 CET 2026
+node-a-ag1
+ 07:52:26 up 36 days, 20:08,  0 users,  load average: 95.42, 96.11, 89.02
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       183Gi       555Gi       9.6Gi        16Gi       557Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 26051252
+LAYER_COST stage=base rank=0 peak_kib=1748752 sum_kib=10528048 elapsed=144.877
+LAYER_COST stage=new_wall rank=0 peak_kib=1748752 sum_kib=10528048 elapsed=156.767284991
+LAYER_COST stage=joined rank=0 peak_kib=1748752 sum_kib=10528048 elapsed=204.63752485399999
+LAYER_COST stage=certified rank=0 peak_kib=1773920 sum_kib=10553216 elapsed=930.150088998
+LAYER_COST stage=frame rank=0 peak_kib=1773920 sum_kib=10553216 elapsed=933.88801702199999
+LAYER_COST stage=growth rank=0 peak_kib=3620076 sum_kib=20866244 elapsed=1047.6526048870001
+BL_COUNTS validity=130 collision=64 full=83113 extra=19220
+LAYER_COST stage=transition rank=0 peak_kib=3620076 sum_kib=20866244 elapsed=1052.158071412
+LAYER_COST stage=H8 rank=0 peak_kib=3620076 sum_kib=20866244 elapsed=1233.4058779249999
+LAYER_COST stage=merge rank=0 peak_kib=3620076 sum_kib=20866244 elapsed=1233.956823752
+LAYER_COST stage=rows rank=0 peak_kib=3720316 sum_kib=21299184 elapsed=1238.683592657
+LAYER_COST stage=cavities rank=0 peak_kib=4373880 sum_kib=26007784 elapsed=1254.7552401299999
+BL_FINAL cells=23103911 layers=20007754 rejected=438045 layer_rejected=366154 shape=93394 large=378742 severe=12314 over4=26003
+LAYER_COST stage=quality rank=0 peak_kib=4412344 sum_kib=26051252 elapsed=1277.6148612500001
+LAYER_H9 pass=1 n=166173 failed=0 min=0.91463414623211181 max=1.0799797158800459 layers=37 emitted=17530055
+LAYER_COST stage=heights rank=0 peak_kib=4412344 sum_kib=26051252 elapsed=1280.2673133369999
+decision 8 layer retry [16, 0] remaining obstacles 40 before/after filled 37 34 old/new/same [0, 1, 0] holds [0, 26] stops [0, 18] passes/constraints/empty/not_all_held/work/failed [2, 42, 0, 1, 5, 1] [6, 59, 0, 0, 13, 0] paired 5
+decision 9 layer retry [17, 1] remaining obstacles 21 before/after filled 29 27 old/new/same [1, 1, 0] holds [13, 13] stops [11, 11] passes/constraints/empty/not_all_held/work/failed [3, 23, 0, 1, 7, 0] [2, 21, 0, 0, 5, 0] paired 0
+decision 21 layer retry [34, 0] remaining obstacles 37 before/after filled 16 14 old/new/same [1, 1, 0] holds [44, 42] stops [4, 4] passes/constraints/empty/not_all_held/work/failed [5, 96, 0, 0, 48, 0] [5, 89, 0, 0, 47, 0] paired 9
+shared decisions 21 different 3
+crm1-control H9 166173 full, collision, validity, extra {'validity': '134', 'collision': '79', 'full': '83094', 'extra': '17853'} peak KiB 25875228
+crm1-control bound {'cells': '23026160', 'layers': '19954604', 'rejected': '480649', 'layer_rejected': '402967', 'shape': '118229', 'large': '406767', 'severe': '23532', 'over4': '31347'} after {'cells': '23026160', 'layers': '19954604', 'rejected': '453071', 'layer_rejected': '381765', 'shape': '105879', 'large': '384282', 'severe': '15030', 'over4': '29843'} strict False
+crm1 vs continuous stops 0 / 6
+crm1 vs continuous growth 0 / 6
+crm1-control points 83307 stops [(1, 83094), (2, 79), (3, 24), (4, 110)] under_half 55 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 365.83872346436505 integral 565.629498115719
+../goal_crm6 points 83307 stops [(1, 83086), (2, 78), (3, 27), (4, 116)] under_half 58 minimum 266389 0.1023266965661758 area 1361764.4698530387 early area 355.48799202485293 integral 542.4757437306572
+different stop or depth vs continuous 21
+crm1 attempted 918 moved 252 refused [((9, 0), 75), ((12, 0), 266), ((13, 0), 54), ((16, 301), 392), ((16, 366), 209), ((17, 364), 610), ((18, 302), 319), ((18, 320), 274)]
+crm1-trial H9 166173 full, collision, validity, extra {'validity': '130', 'collision': '64', 'full': '83113', 'extra': '19220'} peak KiB 26051252
+crm1-trial bound {'cells': '23103911', 'layers': '20007754', 'rejected': '466418', 'layer_rejected': '387862', 'shape': '105537', 'large': '402385', 'severe': '19377', 'over4': '27440'} after {'cells': '23103911', 'layers': '20007754', 'rejected': '438045', 'layer_rejected': '366154', 'shape': '93394', 'large': '378742', 'severe': '12314', 'over4': '26003'} strict False
+crm1-trial points 83307 stops [(1, 83113), (2, 64), (3, 20), (4, 110)] under_half 40 minimum 5647 0.1374051144158993 area 1361763.910252453 early area 200.71670623561448 integral 208.54029217824407
+new h0 range 0.0008073845489034482 0.003944961936597137
+moved 252 new h0 5 early before/after 18 3 layers lost/gained 5 51
+fixed 83055 new h0 11 early before/after 195 191 layers lost/gained 35 179
+below half 55 new h0 0 early before/after 55 40 layers lost/gained 0 16
+original minimum 266389 moved True before [(1395.81365532441, 120.9061049668458, 237.44155584766924), 0.001254630706244766, 4.0, 23, 1.2, 2, 0.4093067862647032] after [(1397.727031023867, 120.89513279749667, 237.52272073861454), 0.001254630706244766, 4.0, 36, 1.2, 1, 4.0]
+Thu Dec 31 08:14:10 CET 2026
