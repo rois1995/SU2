@@ -29,10 +29,12 @@ def unit(name,base,source):
 growth=unit('coupled',local/'CNativeLocalBL3D.cpp',root/'coupled.cpp')
 test=src/'UnitTests/Common/adaptation/CNativeLocalBL3D_tests.cpp'
 tests=unit('abort',test,test)
+patch=unit('patch',local/'CNativeLocalCore3DPatch.cpp',root/'patch.cpp')
+cad=unit('cad',test.with_name('CNativeCADPatch3D_tests.cpp'),root/'patch_test.cpp')
 link=shlex.split(sp.check_output(['../src/ninja','-f','candidate.ninja','-t','commands','UnitTests/test_driver'],
                                cwd=build,universal_newlines=True).splitlines()[-1])
 runner='UnitTests/test_driver.p/test_driver.cpp.o'
 assert runner in link
 objects=pilot/'compile-tmp'
-for exe,others in [('unit',[runner,tests]),('replay',[objects/'driver.o',objects/'collective.o',objects/'patch.o',objects/'collapse.o'])]:
-    run(link[0],'-o',root/exe,growth,*others,*link[link.index('-Wl,--as-needed'):],cwd=build)
+for exe,others in [('unit',[runner,tests,cad]),('replay',[objects/'driver.o',objects/'collective.o'])]:
+    run(link[0],'-o',root/exe,growth,patch,objects/'collapse.o',*others,*link[link.index('-Wl,--as-needed'):],cwd=build)

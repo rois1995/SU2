@@ -9,14 +9,20 @@ pilot="$g/goal_motion13"
 (cd "$pilot";sha256sum --quiet -c receipt.list)
 cp "$src"/{choice.patch,choices.inc,compare.inc,make.py,verify.py,build.py,sections.sge,capture.sh} .
 cp "$g"/front/{withdrawal/trial/choices.cpp,folds/trial/compare.py} .
+cp "$src"/../folds/partition/{partition.py,border.inc} .
+cp "$src"/../folds/trial/{candidate.py,disk.inc,move.inc,within.inc,sweep.inc,tangent.inc} .
+python3 -B partition.py
+python3 -B candidate.py "$repo"
+sha256sum candidate/Common/src/adaptation/native_local/* candidate/Common/include/adaptation/* candidate/UnitTests/Common/adaptation/* >candidate-files.sha256
+cmp candidate-files.sha256 "$src/../folds/partition/candidate-files.sha256"
 bash -n sections.sge
 bash -n capture.sh
 python3 -B make.py "$repo" ../fold11/grow.cpp
-sha256sum coupled.cpp check.cpp proposed.inc CNativeLocalBLVolume.inc constraints.inc >driver.sha256
+sha256sum coupled.cpp check.cpp proposed.inc CNativeLocalBLVolume.inc constraints.inc CNativeLocalCore3D*.inc patch.cpp patch_test.cpp >driver.sha256
 cmp driver.sha256 "$src/driver.sha256"
 test -s input.list
 test "$(sort -u input.list|wc -l)" = "$(wc -l <input.list)"
-grep -E 'height-|native_ref|\.(stp|igs)$|goal_build11|/goal_crm6/prebl-1.bin' "$pilot/bases.sha256" >bases.sha256
+grep -E 'height-|native_ref|\.(stp|igs)$|goal_build11|/goal_crm6/prebl-[12].bin' "$pilot/bases.sha256" >bases.sha256
 (
  cd "$pilot"
  test "$(cat submit.log)" = 690452
@@ -31,6 +37,6 @@ grep -E 'height-|native_ref|\.(stp|igs)$|goal_build11|/goal_crm6/prebl-1.bin' "$
  done < "$OLDPWD/input.list"
 ) |awk '{print $1"  ../goal_motion13/"$2}' >>bases.sha256
 grep -q '  ../goal_motion13/m61-trial/result.bin$' bases.sha256
-sha256sum compare.py choices.cpp choice.patch choices.inc compare.inc make.py verify.py build.py sections.sge capture.sh input.list bases.sha256 driver.sha256 >pin.sha256
+sha256sum candidate-files.sha256 CNativeLocalCore3D*.inc patch.cpp patch_test.cpp compare.py choices.cpp choice.patch choices.inc compare.inc make.py verify.py build.py sections.sge capture.sh input.list bases.sha256 driver.sha256 >pin.sha256
 sha256sum --quiet -c driver.sha256 -c pin.sha256
 { awk '{print $2}' pin.sha256; echo pin.sha256; } > upload.list

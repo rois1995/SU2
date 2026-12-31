@@ -38,6 +38,7 @@ mkdir -p fixture
 (
   cd fixture
   nice -n19 timeout 120 ../check
+  nice -n19 timeout -k 15 300 mpirun -np 1 -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ../unit '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]'
   nice -n19 timeout -k 15 300 "${mpi[@]}" ../unit '[LayerAbort]'
 ) >tests.log 2>&1 || { tail -30 tests.log;exit 1; }
 tail -4 tests.log
@@ -52,7 +53,15 @@ for d in $(cat input.list); do
   esac
   case=${d%-*}
   event=${case: -1}
-  if [[ $d == *-trial ]];then base=$source/result.bin;else base=$origin/prebl-$event.bin;fi
+  unset STUDY_REPLAY
+  extra=()
+  base=$origin/prebl-$event.bin
+  if [[ $d == m61-trial ]];then
+    base=$source/result.bin
+  elif [[ $d == *-trial ]];then
+    export STUDY_REPLAY=1
+    extra=(-x STUDY_REPLAY)
+  fi
   if test -s "$d/done.sha256";then (cd "$d";sha256sum --quiet -c done.sha256); continue;fi
   mkdir "$d"
   cd "$d"
@@ -61,7 +70,7 @@ for d in $(cat input.list); do
   test -s "$base" && test -s "$source/columns.csv" || exit 3
   printf '%s\n' "${args[@]}" >args.log
   shopt -s nullglob
-  nice -n19 timeout -k 15 5400 "${mpi[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run ../replay "${args[@]}" >run.log 2>&1 || {
+  nice -n19 timeout -k 15 5400 "${mpi[@]}" "${extra[@]}" bash -c 'exec /usr/bin/time -q -f "%M" -o "peak-$OMPI_COMM_WORLD_RANK.kib" "$@"' run ../replay "${args[@]}" >run.log 2>&1 || {
     tail -20 run.log
     sha256sum run.log args.log *.csv peak-*.kib >failed.sha256
     rc=1

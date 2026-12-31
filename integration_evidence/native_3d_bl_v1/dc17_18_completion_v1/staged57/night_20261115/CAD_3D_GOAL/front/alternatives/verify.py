@@ -30,6 +30,11 @@ def check(name):
     old=Path('../goal_motion13')/name
     path=Path(name)
     changes=decisions(path)
+    if name.startswith('crm') and name.endswith('-trial'):
+        import compare
+        assert line(path,'PREBL_HAUSDORFF_CERT')['verdict']=='PASSED'
+        compare.check(name.split('-')[0])
+        return
     for rank in range(6):
         def read(root):
             return list(csv.reader((root/f'growth-1-{rank}.csv').open()))[1:]
