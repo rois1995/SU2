@@ -1,0 +1,107 @@
+Thu Dec 31 02:09:55 CET 2026
+node-a-ag1
+ 02:09:55 up 36 days, 14:26,  0 users,  load average: 111.60, 94.46, 90.53
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       693Gi       9.6Gi        16Gi       694Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+Thu Dec 31 02:09:56 CET 2026
+node-a-ag1
+ 02:09:56 up 36 days, 14:26,  0 users,  load average: 111.60, 94.46, 90.53
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       693Gi       9.6Gi        16Gi       694Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 3792684
+LAYER_COST stage=base rank=0 peak_kib=476040 sum_kib=2853572 elapsed=21.9448
+BL_PIN largest_difference=4.4408920985006262e-16
+LAYER_COST stage=frame rank=0 peak_kib=476040 sum_kib=2853572 elapsed=22.356569855
+LAYER_COST stage=growth rank=0 peak_kib=609940 sum_kib=3272464 elapsed=28.740295370999998
+BL_COUNTS validity=7 collision=3 full=7857 extra=60
+LAYER_COST stage=transition rank=0 peak_kib=609940 sum_kib=3274068 elapsed=28.903974734999998
+LAYER_COST stage=H8 rank=0 peak_kib=609940 sum_kib=3274492 elapsed=34.319373925000001
+LAYER_COST stage=merge rank=0 peak_kib=609940 sum_kib=3274492 elapsed=34.361657645999998
+LAYER_COST stage=rows rank=0 peak_kib=649752 sum_kib=3360824 elapsed=34.753666971999998
+LAYER_COST stage=cavities rank=0 peak_kib=710964 sum_kib=3755672 elapsed=35.534577075000001
+BL_FINAL cells=1998991 layers=1760617 rejected=22744 layer_rejected=19111 shape=2482 large=21807 severe=133 over4=1257
+LAYER_COST stage=quality rank=0 peak_kib=711964 sum_kib=3792684 elapsed=37.500588528999998
+LAYER_H9 pass=1 n=15498 failed=0 min=0.91463414631257933 max=1.0799867120003797 layers=39 emitted=1639351
+LAYER_COST stage=heights rank=0 peak_kib=711964 sum_kib=3792684 elapsed=37.705985869000003
+Thu Dec 31 02:10:37 CET 2026
+node-a-ag1
+ 02:10:37 up 36 days, 14:26,  0 users,  load average: 113.77, 97.34, 91.67
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        65Gi       672Gi       9.6Gi        16Gi       674Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 3776260
+LAYER_COST stage=base rank=0 peak_kib=475312 sum_kib=2851424 elapsed=19.942
+BL_PIN largest_difference=4.4408920985006262e-16
+LAYER_COST stage=frame rank=0 peak_kib=475312 sum_kib=2851424 elapsed=20.380714372
+LAYER_COST stage=growth rank=0 peak_kib=606516 sum_kib=3273180 elapsed=30.153051830999999
+BL_COUNTS validity=7 collision=3 full=7857 extra=61
+LAYER_COST stage=transition rank=0 peak_kib=606516 sum_kib=3274780 elapsed=30.296506728000001
+LAYER_COST stage=H8 rank=0 peak_kib=606516 sum_kib=3274780 elapsed=34.724930719
+LAYER_COST stage=merge rank=0 peak_kib=606516 sum_kib=3274780 elapsed=34.780969556999999
+LAYER_COST stage=rows rank=0 peak_kib=642700 sum_kib=3362664 elapsed=35.171676341000001
+LAYER_COST stage=cavities rank=0 peak_kib=706308 sum_kib=3722336 elapsed=35.927305529999998
+BL_FINAL cells=1999074 layers=1760578 rejected=22795 layer_rejected=19124 shape=2484 large=21851 severe=138 over4=1264
+LAYER_COST stage=quality rank=0 peak_kib=710584 sum_kib=3776260 elapsed=37.879968161000001
+LAYER_H9 pass=1 n=15498 failed=0 min=0.91463414631257933 max=1.0799867120003797 layers=39 emitted=1639310
+LAYER_COST stage=heights rank=0 peak_kib=710584 sum_kib=3776260 elapsed=38.087501001
+m6-control 6 29 60 15498 3792684 {'cells': 1998991, 'layers': 1760617, 'rejected': 22744, 'layer_rejected': 19111, 'shape': 2482, 'large': 21807, 'severe': 133, 'over4': 1257}
+m6-trial 18 30 61 15498 3776260 {'cells': 1999074, 'layers': 1760578, 'rejected': 22795, 'layer_rejected': 19124, 'shape': 2484, 'large': 21851, 'severe': 138, 'over4': 1264}
+gained 12 lost 11 delayed 2
+Thu Dec 31 02:11:17 CET 2026
+node-a-ag1
+ 02:11:17 up 36 days, 14:27,  0 users,  load average: 93.06, 94.06, 90.81
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        87Gi       651Gi       9.6Gi        16Gi       652Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 25860788
+LAYER_COST stage=base rank=0 peak_kib=1752060 sum_kib=10554760 elapsed=155.571
+BL_PIN largest_difference=2.2204460492503131e-16
+LAYER_COST stage=frame rank=0 peak_kib=1752060 sum_kib=10554760 elapsed=160.28191346
+LAYER_COST stage=growth rank=0 peak_kib=3600892 sum_kib=20688920 elapsed=281.322092199
+BL_COUNTS validity=153 collision=70 full=82967 extra=19162
+LAYER_COST stage=transition rank=0 peak_kib=3600892 sum_kib=20688920 elapsed=283.426829252
+LAYER_COST stage=H8 rank=0 peak_kib=3600892 sum_kib=20688920 elapsed=469.90806006999998
+LAYER_COST stage=merge rank=0 peak_kib=3600892 sum_kib=20688920 elapsed=470.47536959899998
+LAYER_COST stage=rows rank=0 peak_kib=3615220 sum_kib=20950360 elapsed=475.225883533
+LAYER_COST stage=cavities rank=0 peak_kib=4335712 sum_kib=25837444 elapsed=491.10558355000001
+BL_FINAL cells=23075327 layers=19977678 rejected=430251 layer_rejected=357477 shape=85227 large=380347 severe=13621 over4=26811
+LAYER_COST stage=quality rank=0 peak_kib=4357168 sum_kib=25860788 elapsed=515.20671619999996
+LAYER_H9 pass=1 n=165939 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17500760
+LAYER_COST stage=heights rank=0 peak_kib=4357168 sum_kib=25860788 elapsed=518.56349629800002
+Thu Dec 31 02:20:00 CET 2026
+node-a-ag1
+ 02:20:01 up 36 days, 14:36,  0 users,  load average: 71.09, 75.04, 82.27
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       208Gi       530Gi       9.6Gi        16Gi       532Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+job KiB 25866372
+LAYER_COST stage=base rank=0 peak_kib=1752484 sum_kib=10554284 elapsed=152.708
+BL_PIN largest_difference=2.2204460492503131e-16
+LAYER_COST stage=frame rank=0 peak_kib=1752484 sum_kib=10554284 elapsed=157.41961724999999
+LAYER_COST stage=growth rank=0 peak_kib=3598788 sum_kib=20692532 elapsed=278.171642577
+BL_COUNTS validity=153 collision=70 full=82967 extra=19162
+LAYER_COST stage=transition rank=0 peak_kib=3598788 sum_kib=20692532 elapsed=280.23427343399999
+LAYER_COST stage=H8 rank=0 peak_kib=3598788 sum_kib=20692532 elapsed=494.55082606000002
+LAYER_COST stage=merge rank=0 peak_kib=3598788 sum_kib=20692532 elapsed=495.34953466299999
+LAYER_COST stage=rows rank=0 peak_kib=3614264 sum_kib=20951264 elapsed=500.63808390700001
+LAYER_COST stage=cavities rank=0 peak_kib=4336292 sum_kib=25845440 elapsed=518.42674909499999
+BL_FINAL cells=23075327 layers=19977678 rejected=430251 layer_rejected=357477 shape=85227 large=380347 severe=13621 over4=26811
+LAYER_COST stage=quality rank=0 peak_kib=4357224 sum_kib=25866372 elapsed=545.13031818000002
+LAYER_H9 pass=1 n=165939 failed=0 min=0.91463414630138906 max=1.0799797158800459 layers=37 emitted=17500760
+LAYER_COST stage=heights rank=0 peak_kib=4357224 sum_kib=25866372 elapsed=549.60729353800002
+crm-control 1 2286 19162 165939 25860788 {'cells': 23075327, 'layers': 19977678, 'rejected': 430251, 'layer_rejected': 357477, 'shape': 85227, 'large': 380347, 'severe': 13621, 'over4': 26811}
+crm-trial 1 2286 19162 165939 25866372 {'cells': 23075327, 'layers': 19977678, 'rejected': 430251, 'layer_rejected': 357477, 'shape': 85227, 'large': 380347, 'severe': 13621, 'over4': 26811}
+gained 0 lost 0 delayed 0
+Thu Dec 31 02:29:18 CET 2026
