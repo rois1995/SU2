@@ -45,3 +45,21 @@ La [forma alla tip](690424-1/shape.log) rimane invariata sui due pannelli 15374 
 [Sweep](sweep.py) misura il prodotto scalare fra lo spostamento di un vertice e il prodotto vettoriale dei lati del triangolo orientato durante la sua interpolazione lineare fra due quote. A tempo fissato il minimo si trova su un vertice. Per ogni vertice basta confrontare gli estremi e l'eventuale minimo interno della quadratica in funzione del tempo. In tabella si divide il minimo per il modulo del prodotto vettoriale iniziale e la lunghezza dello spostamento di quel vertice. Si escludono le strisce, le mezze sezioni, gli apici interni e le coppie per cui i file non contengono tutti i sei punti richiesti. Le stelle sono campionate in base a forma e collegamenti lunghi, quindi le percentuali non si estendono a tutta la mesh. Questo controllo in doppia precisione valuta il moto di un ipotetico prisma continuo. I tetraedri discreti hanno il loro controllo di positività esatta.
 
 Sulla prima base il moto combinato elimina il minimo negativo del pannello 494 a quota 24. Su [E2](690424-2/sweep.csv) l'avanzamento nominale ricostruito con miter, crescita e troncamento è già negativo sul pannello 107 all'ultima quota. Sugli altri tre intervalli negativi, 556 a quota 20 e 6191 a quote 22 e 23, è positivo. Entrambi i pannelli sono adiacenti a rami nuovi. Le colonne 750 e 5562 si aprono rispettivamente a quote 19 e 22. Il minimo effettivo peggiore è −0,444 alla fine dell'intervallo. Tutti i minimi negativi capitano all'estremo finale in questi dati. Solo due delle 17 celle gravi ordinarie di E2 sono coinvolte. Attraverso le coppie di pannelli si osserva il risultato cumulato di apertura, ridistribuzione e vincolo geometrico. La sola verifica dei tet a fine crescita non descrive tutta la rotazione. Usare questo confronto per valutare la distribuzione degli spostamenti di sezioni adiacenti.
+
+## CRM-HL, entrambi gli eventi pubblicati in 690434
+
+[690447](../../publication/joint/README.md), unione delle incidenze reali di tutti e sei i processi. Le stelle contengono le celle gravi e gli estremi inferiori degli spigoli oltre soglia fra quote non consecutive. Una sezione completa richiede le sei posizioni su due quote successive. La distribuzione del campione non stima la frazione di tutta la mesh.
+
+| Misura | [E1](../../goal_tets4/goal_crm6-1-layers.log) | [E2](../../goal_tets4/goal_crm6-2-layers.log) |
+|---|---:|---:|
+| Stelle, celle | 21.278, 425.648 | 13.773, 351.622 |
+| Rifiuti ricalcolati, esiti differenti | 187.282, 0 | 165.081, 0 |
+| Forma grave, di cui esterne | 15.165, 6.178 | 3.199, 643 |
+| Gravi su tre colonne ordinarie fra quote consecutive | 7.616 | 1.618 |
+| Di queste, forma conforme con scala tangenziale realizzata | 3.222 | 1.277 |
+| Ancora gravi alla scala locale | 706 | 71 |
+| Sezioni complete sulle osservate | 35.243/77.515 | 14.300/70.546 |
+| Minimo negativo nominale / effettivo / su entrambi | 6 / 384 / 3 | 33 / 45 / 16 |
+| Tetraedri gravi su sezioni a flusso negativo fra quelli coperti | 153/7.612 | 9/1.618 |
+
+Nessun minimo negativo interno all'intervallo. Il moto simultaneo lineare dei tre vertici può produrre una componente normale locale di segno opposto alla crescita a un estremo. La tetraedrizzazione procede invece per singoli avanzamenti con diagonali assegnate. Tutti i tetraedri pubblicati risultano positivi. Verificare che il miglioramento di forma non concentri moti tangenziali discordi su livelli adiacenti. Le [firme E1](../../goal_tets4/goal_crm6-1-layers.sha256) e [E2](../../goal_tets4/goal_crm6-2-layers.sha256) permettono il confronto delle tabelle riprodotte con layers.sh.

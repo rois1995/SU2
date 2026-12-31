@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–31 December 2026
 
+[690447](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/publication/joint/README.md), independent mesh, contact, gradient and state checks of 690424 and 690434. Build on nodevg-a-1 in 28.57 s. Single process on ag1, 989 s SGE. Mesh checks M6 32.63 and 25.84 s, CRM-HL 333.59 and 424.22 s. CRM-HL state check 55.12 s. Nodal and wall checks M6 21.34 and 22.86 s, CRM-HL 6.42 and 8.21 s. CRM-HL level checks 7.53 and 6.81 s. Largest process RSS 3,042,812 KiB, M6 E2 nodal check. Local summary of gradient measurements 0.18 s on one CPU. None of these times are part of the continuous or isolated CFD events.
+
 [690442](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_crm6/replay/resources.csv), isolated CRM-HL E2 from disk, 4,665 s SGE, SU2 0 and strict failure. Native maximum 3,043.35 s, rank sum 18,256.36 s, minimum coverage 99.876%. Projection 114.13 s, pre-BL 1,379.44 s, extrusion 331.85 s, H8 118.21 s and parameter processing 43.07 s within remeshing. Replacement 885.64 s includes 783.06 s transfer. Remesher modeled 37,435 MiB. Sum of peaks at remesh 102,562 MiB and at replacement and exit 173,631 MiB. Six ranks on ag1.
 
 [Offline normal constraints](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/engineering/normals/README.md) on stored junction cells of 690424 and 690434. One CPU, 0.63 and 0.65 s on M6, 7.27 and 7.87 s on CRM-HL. Maximum RSS 777,184 KiB. File and source verification outside the Python timers. No change in solver inputs.

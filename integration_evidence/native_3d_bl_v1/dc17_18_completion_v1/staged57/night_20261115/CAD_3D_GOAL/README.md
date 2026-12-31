@@ -35,7 +35,7 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 |---|---|---|
 | CAD e H9 | 8/8 due volte in entrambi i cicli. 15.498, 20.345 → 15.498, 20.565 pannelli conformi | 27/27 due volte in entrambi i cicli. 166.165, 250.962 → 166.173, 250.670 pannelli |
 | Progressione e spessore minimo | Errore di quota sul piano risolto, 24,0%, 55,3% → 73,9%, 56,1% | Quote verificate. 5,4%, 9,7% → 10,2%, 14,3% del limite locale. [Copertura](goal_crm6/footprint.csv) aperta |
-| Verifica indipendente delle mesh pubblicate | In preparazione su 3b07ead7e2 | Conforme su edd95ec9fd, da ripetere su 3b07ead7e2 |
+| [Verifica indipendente delle mesh pubblicate](publication/joint/README.md) | 690447, 5.233.586 tetraedri positivi, contatti 0, riscontro di 63.159 rifiuti | 690447, 53.775.265 tetraedri positivi, contatti 0, riscontro di 828.531 rifiuti |
 | Forma sotto soglia, tra cui sotto ¼ | 2.157, 1.839 → 2.482, 1.787. Gravi 124, 32 → 133, 41 | 119.795, 49.905 → 104.473, 38.733. Gravi 26.001, 6.250 → 15.165, 3.199 |
 | L > 4 | 1.234, 285 → 1.257, 532 celle | 29.692, 21.043 → 26.909, 20.411 celle |
 | Strict q/J/L, fallito | 21.439, 39.996 → 22.744, 40.415 | 482.264, 373.370 → 449.190, 379.341 |
