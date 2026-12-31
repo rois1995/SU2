@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–31 December 2026
 
+[Two-panel graded insertion](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/termination/lines/README.md) on stored 690410 M6 cavities, both events including the projected edge lengths, 3.39 s on one local core, peak 104,444 KiB. [Aperture comparison](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/front/openings/README.md) with 690424 E1, 0.56 s, 88,684 KiB. Neither is included in solver times.
+
 [690421](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build11/suite.csv) completed 24 groups in 328 s on 3b07ead7e2. Largest group sum of rank peaks 780,972 KiB, four ranks. One BL object rebuilt on nodevg-a-1 in 50.27 s, maximum compiler RSS 1,540,056 KiB. [Offline link triangulation](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_cavity9/link.log) used the saved 690410 cavities for both events.
 
 [690420](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build10/account.log) exited 1 in 109 s on LayerAbort, 1 case and 6 assertions failed. Build 51.40 s for four objects on nodevg-a-1, largest compiler RSS 1,541,380 KiB. A single link refresh left both checksums unchanged. The postbuild script initially checked the wrong name for the unit including NativeRemeshRun.inc. Verified CNativeRemesher3D.cpp and the three other units on disk.

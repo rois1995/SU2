@@ -1,0 +1,11 @@
+# Aperture e copertura a parità di parete
+
+## Confronto 690410 e 690424, M6 E1
+
+Il [lettore](influence.py) usa la stessa copia di 690410 indicata nelle [cavità](../../goal_cavity9/README.md) e i dodici file del [primo evento 690424](event-1.sha256) in goal_iges6 accanto a goal_iges5. Usare il manifesto col nome snapshot.sha256 in quest'ultima copia di goal_iges6. Copiare regions.py da goal_iges4. Eseguire `python3 -B influence.py` con NumPy e SciPy, un solo thread. Costo 0,56 s, 88.684 KiB. La copia M6 E1 è stata letta dopo la chiusura del censimento. Confrontare le firme a fine ciclo con results.sha256.
+
+Pannelli e incidenze della triangolazione identici, uguaglianza di ID di parete, posizione, quote h₀, altezza locale prescritta, direzione, progressione e fattore di mitra. Ricostruzione delle aperture dall'ordine assegnato da Sections::Join ai raggi finali e controllo della connettività sulla triangolazione della pelle. Per 690424 confronto anche con la genealogia salvata durante la costruzione. Per entrambe le analisi contare i tetraedri respinti dopo l'ultimo moto. NATIVE3D_BL_BOUND conta invece lo stato precedente al miglioramento, con 22.222 e 23.463 rifiuti.
+
+[Popolazione](influence.log) della sezione finale, 131 aperture e 421 punti in più in 690410 contro 29 aperture e 60 punti in più in 690424. I 105 settori perduti erano tutti nella proposta iniziale, tre vengono aperti per la prima volta. Su 165 richieste iniziali il controllo di fattibilità ritira per conflitti e distanza di sicurezza fino ad avere 154, 132, 79, 55, 29 aperture. Le cinque rimozioni progressive impongono in totale 92 divieti.
+
+[Classi disgiunte](paired-1.csv) con priorità ai pannelli con ritiro. Su questi 365 pannelli, solo cinque hanno una variazione nel numero di quote. I rifiuti finali passano da 1.717 a 2.629, pari a 912 dei 1.305 rifiuti aggiuntivi. Quelli con L oltre 4 aumentano da 67 a 151. I rifiuti di forma crescono da 245 a 315, quelli con q o J sotto un quarto del limite calano da 14 a 5. Nel volume esterno crescono i rifiuti di 206 e le forme gravi di 9. È una localizzazione della variazione, non una prova che sia dovuta interamente al ritiro dei settori. Anche la compensazione tangenziale e il volume si spostano.
