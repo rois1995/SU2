@@ -49,6 +49,8 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 
 [Previsione dello spessore su triangoli stretti](front/folds/README.md). Ai due lati di una giunzione del secondo evento CRM-HL, la stima attraverso la faccia riduce da 2,24 e 1,88 a 0,50 in l'obiettivo calcolato sugli spigoli. L'applicazione alle pieghe non fisiche nasconderebbe copertura recuperabile. Conservati gli obiettivi originari. Le [regressioni di piattaforma](regression/noble/README.md) e la ripetizione continua restano aperte.
 
+[Candidata 12c7f76035](front/alternatives/README.md). [690466](goal_build12/suite.csv) verifica 24 gruppi, compreso il nuovo controllo del perimetro di una stella CAD. Valutazione delle due geometrie in corso.
+
 [690460, scelta delle cavità e parete](front/alternatives/README.md). Il difetto su CRM-HL E1 passa da 57,38° a 4,67° e recupera tutta la profondità. I pannelli superano H9 su entrambi i casi. Gli arresti esterni di M6 E1 sulla parete spostata scendono da 124 a nove, contro cinque sulla parete originale. Rifiuti strict 20.640 su M6 E1 e 438.045 su CRM-HL E1. Cambiamenti da verificare nei calcoli completi.
 
 [690452, riprese private](front/folds/trial/README.md#690452-esito-privato-sui-due-eventi). Le quattro pareti modificate superano CAD e H9. La piega di CRM-HL E2 diminuisce da 71,54° a 4,63° e la colonna peggiore recupera dal 14,3% al 95,6%. Lo strict fallisce in tutti i casi. Peggiorano la copertura di M6 E1 e la coda di L su CRM-HL E1. Il confronto delle [connettività alternative](front/alternatives/README.md) riparte dagli stessi dati.

@@ -1,0 +1,35 @@
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=3/3/3/3/3 T_ratio_min/p10/p50/p90/max=0.214118/0.214118/0.214118/0.214118/0.214118 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=3/3/3/3/3 T_ratio_min/p10/p50/p90/max=0.214118/0.214118/0.214118/0.214118/0.214118 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=2/2/2/2/2 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=1/1/1/1/1 stop_valid=0 stop_collision=0 stop_thickness=146
+NATIVE3D_BL_COLUMN_DIST nv=146 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=0.454545/0.454545/0.454545/0.454545/1 stop_valid=144 stop_collision=0 stop_thickness=2
+NATIVE3D_BL_COLUMN_DIST nv=16 layers_min/p10/p50/p90/max=3/3/3/3/3 T_ratio_min/p10/p50/p90/max=0.192706/0.214118/0.214118/0.214118/0.214118 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=2/2/2/2/2 T_ratio_min/p10/p50/p90/max=0.129412/0.129412/0.129412/0.129412/0.129412 stop_valid=0 stop_collision=0 stop_thickness=0
+NATIVE3D_BL_COLUMN_DIST nv=25 layers_min/p10/p50/p90/max=1/1/1/1/1 T_ratio_min/p10/p50/p90/max=0.0588235/0.0588235/0.0588235/0.0588235/0.0588235 stop_valid=0 stop_collision=0 stop_thickness=0
+Passed all 8 test cases with 2532 assertions.
+
+Passed all 8 test cases with 2532 assertions.
+
+	Command being timed: "nice -n 19 timeout -k 10 200 mpirun --bind-to none --mca btl self,vader,tcp -np 2 -x RANK_LOG bash -c exec /usr/bin/time -f "%M" -o "$RANK_LOG.$OMPI_COMM_WORLD_RANK.kib" ../cadcheck "$@" check [BLRows],[ColumnOrder],[BLTransition],[BLMemory],[LayerAbort],[BLExterior] --reporter compact --use-colour no"
+	User time (seconds): 2.15
+	System time (seconds): 0.67
+	Percent of CPU this job got: 123%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.29
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 187336
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1499
+	Minor (reclaiming a frame) page faults: 22666
+	Voluntary context switches: 11052
+	Involuntary context switches: 2174
+	Swaps: 0
+	File system inputs: 150816
+	File system outputs: 17575
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
