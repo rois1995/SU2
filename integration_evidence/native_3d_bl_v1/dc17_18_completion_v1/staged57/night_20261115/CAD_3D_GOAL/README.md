@@ -47,6 +47,8 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 
 [Fusoliera, confronto 690434 tra i due eventi](front/folds/README.md#quali-pannelli-sono-cambiati-tra-e1-ed-e2). Dei 436 pannelli esclusi dalla forma della prima cella su E1, 238 conservano le coordinate e la faccia in E2. Su 225 il diverso tensore pre-BL basta per rimuovere il limite di impossibilità. Dei 436, 153 rimangono esclusi in E1 anche ipotizzando un'altezza libera e presentano un angolo sotto 10°. Le pieghe fisiche restano un obiettivo distinto dagli effetti della metrica.
 
+[Previsione dello spessore su triangoli stretti](front/folds/README.md). Ai due lati di una giunzione del secondo evento CRM-HL, la stima attraverso la faccia riduce da 2,24 e 1,88 a 0,50 in l'obiettivo calcolato sugli spigoli. L'applicazione alle pieghe non fisiche nasconderebbe copertura recuperabile. Conservati gli obiettivi originari. Le [regressioni di piattaforma](regression/noble/README.md) e la ripetizione continua restano aperte.
+
 [690452, riprese private](front/folds/trial/README.md#690452-esito-privato-sui-due-eventi). Le quattro pareti modificate superano CAD e H9. La piega di CRM-HL E2 diminuisce da 71,54° a 4,63° e la colonna peggiore recupera dal 14,3% al 95,6%. Lo strict fallisce in tutti i casi. Peggiorano la copertura di M6 E1 e la coda di L su CRM-HL E1. Il confronto delle [connettività alternative](front/alternatives/README.md) riparte dagli stessi dati.
 
 ### Prove precedenti e confronto dei meccanismi

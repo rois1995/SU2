@@ -52,3 +52,26 @@ Sono identiche le coordinate di 74.770 su 83.307 vertici E1 e i tre vertici di 6
 Dei 436 pannelli della fusoliera, 170 perdono almeno un vertice, 28 conservano i vertici ma cambiano connettività, 238 rimangono identici. Dei 24 esclusi sulla fusoliera E2, 12 erano già esclusi fra questi 238. La mediana del rapporto di area metrica E2/E1 sulle 48 e 190 facce conservate è 8,88 e 9,32. Su 225 delle 238 il solo campo aggiornato rimuove la prova di impossibilità. Non si può attribuire l'intera differenza al miglioramento della triangolazione o alla sola altezza di prima cella. Nessun tensore di E2 è disponibile durante E1.
 
 Nel primo gruppo tutti i 153 triangoli hanno un angolo sotto 10° e 73 sotto 3°. Nel secondo, 177 hanno ogni angolo sopra 10°. Perciò il numero totale di prismi fuori soglia non è sufficiente per scegliere dove intervenire sulla parete. Dare priorità a pieghe fisiche, perdita di copertura e angoli effettivamente sfavorevoli, distinguendoli dalle piccole aree nella metrica corrente. Conservare lo strict su entrambe le versioni. Il calcolo non propone deroghe di accettazione.
+
+## Distanza da una giunzione e pendenza dello spessore
+
+Il minimo di CRM-HL E2 dopo lo spostamento di parete in [690452](trial/README.md) cade sul vertice 254303. La [giunzione](trial/ridge.log) lunga 9,18232 in fra 5755 e 5756 è protetta tra WingLower e Fuselage. Il nuovo minimo era già presente, identico, tra gli arresti per collisione del solver in 690434. L'altezza sul triangolo rispetto alla giunzione è 0,25010 in. La distanza dall'estremo più vicino è 4,59783 in. Il rapporto 18,38 fra le distanze non si può dedurre dal solo diedro.
+
+BuildBLWallFrame propaga sia la distanza dagli spigoli concavi sia il limite di pendenza 0,4 lungo i lati della parete. Sulla prima corona, con spessore Tₐ e Tᵦ alle due estremità di un lato lungo L, la pendenza ammette al terzo vertice il limite
+
+    min per u in [0,L] di Tₐ + (Tᵦ − Tₐ) u/L + 0,4 sqrt((z − u)² + d²)
+
+dove z è la coordinata della proiezione sulla retta e d la distanza trasversale. Ai soli estremi si ritrova il limite su grafo. L'analisi attraverso la faccia assume variazione lineare sul lato e usa le T originali dei due estremi. Valutazione singola di ogni triangolo, nessuna propagazione successiva, nessuna sostituzione delle T di produzione. Non si tratta di una misura della profondità realizzabile senza collisioni.
+
+[Verifica](corners.py) dal dossier CAD_3D_GOAL con `python3 -B front/folds/corners.py result.csv goal_iges6 goal_crm6`. Confrontare con [i valori per gli arresti](corners.csv). [Ingressi e firme](corners.sha256). Casi di controllo interni con lato a valori uniformi, pendenza inferiore e superiore al limite, inversione del lato. Tutte le disuguaglianze sugli spigoli sono soddisfatte. In [corners.log](corners.log) dopo ciascun caso seguono terminazioni ordinarie, collisioni, invalidità dello strato, volume esterno e profondità sotto metà del limite sul grafo. Colonne del log in ordine di totale, diminuzione, limite attraverso faccia sotto metà del limite originale, diminuzione con entrambi gli estremi classificati concavi, diminuzione sotto metà con entrambi concavi. La classificazione degli estremi nel piano BL non identifica una traccia CAD.
+
+| Evento | Pannelli con previsione diversa | Vertici con previsione diversa | Limite attraverso faccia sotto metà | Tra i vertici fermati prima di metà spessore |
+|---|---:|---:|---:|---:|
+| M6 E1 | 694/15.498 | 598/7.867 | 0 | 0 su 0 |
+| M6 E2 | 933/20.565 | 836/10.402 | 0 | 0 su 0 |
+| CRM-HL E1 | 15.937/166.173 | 13.338/83.307 | 9 | 6 su 58 |
+| CRM-HL E2 | 15.603/250.670 | 12.076/125.639 | 6 | 4 su 68 |
+
+Ai due estremi della giunzione T vale 0,4 in. La previsione attraverso faccia è 0,50004 in sul lato dell'ala, 0,50000 in sulla fusoliera. Le profondità E2 sono 0,40982 e 0,40982 in, con obiettivi locali 2,23913 e 1,87501 in. La pendenza sul triangolo vicino alla giunzione non è quella calcolata sui lati. Con una contrazione dei limiti al valore interpolato, gli stessi punti passerebbero dal 18,30% e 21,86% a circa 82% senza alcuna cella aggiunta. Non attribuire a tale cambio di denominatore un recupero di strati.
+
+Sulla piega non fisica che interessa 1841836, il limite attraverso faccia scenderebbe da 1,81169 a 0,42340 in. Qui [il movimento della parete](trial/outcomes.csv) ha ristabilito la profondità di 3,82554 in. Il confronto esclude una riduzione generalizzata dello spessore sulla base della sola classificazione dei vertici o della distanza su un triangolo. L'informazione geometrica resta utile per prevedere una compressione. Controllare le terminazioni fisiche e le profondità assolute nella prova continua.

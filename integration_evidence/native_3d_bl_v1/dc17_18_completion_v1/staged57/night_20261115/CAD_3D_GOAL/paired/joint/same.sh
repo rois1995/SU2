@@ -3,8 +3,8 @@
 set -euo pipefail
 source_dir=$1
 case "$source_dir" in
-  goal_iges6) target=goal_iges7 ;;
-  goal_crm6) target=goal_crm7 ;;
+  goal_iges6|goal_crm6) target=${source_dir%6}7; build=goal_build11 ;;
+  goal_iges7|goal_crm7) target=${source_dir%7}8; build=goal_build12 ;;
   *) exit 2 ;;
 esac
 test ! -e "$target"
@@ -22,7 +22,7 @@ src=../$source_dir
 cp "$src/inputs.sha256" .
 while read -r hash file; do
   [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
-  if [[ "$file" = /* || "$file" = ../goal_build11/*.sha256 ]]; then continue; fi
+  if [[ "$file" = /* || "$file" = ../"$build"/*.sha256 ]]; then continue; fi
   [[ "$file" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]
   test ! -e "$file"
   cp "$src/$file" .
