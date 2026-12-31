@@ -4,6 +4,8 @@ Under the [30 December order](../integration_evidence/native_3d_bl_v1/dc17_18_co
 
 ## M6 IGES and STEP stage checks on CFDHub, 28–31 December 2026
 
+[690420](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_build10/account.log) exited 1 in 109 s on LayerAbort, 1 case and 6 assertions failed. Build 51.40 s for four objects on nodevg-a-1, largest compiler RSS 1,541,380 KiB. A single link refresh left both checksums unchanged. The postbuild script initially checked the wrong name for the unit including NativeRemeshRun.inc. Verified CNativeRemesher3D.cpp and the three other units on disk.
+
 [Growth comparison 690417](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_motion10/measures.csv) took 662 s on six ranks. Private control then coordinated growth took 4.44 and 6.05 s on M6, 149.43 and 116.63 s on CRM-HL. Growth includes exterior motion and changes of section, excludes frame, input reconstruction and H9. Rank 0 elapsed differences around collective stages. Summed process peaks 3,155.7 and 3,189.6 MiB, 20,203.6 and 20,197.9 MiB. No CFD or quality stage. Use these timings to assess feasibility. Different retry counts and load preclude a general performance claim.
 
 [M6 disk 690414](../integration_evidence/native_3d_bl_v1/dc17_18_completion_v1/staged57/night_20261115/CAD_3D_GOAL/goal_iges5/replay/resources.csv) used 1,084 s in SGE. Remeshing 238.10 s maximum and 1,428.30 rank seconds, named coverage 99.85%, summed peaks 11,848.23 MiB and tracked storage 7,956.54 MiB. Replacement 80.11 s including 70.74 s transfer. Summed peaks through replacement and at solver exit 15,830.71 MiB. SGE 1 due to the two reproduced violations.

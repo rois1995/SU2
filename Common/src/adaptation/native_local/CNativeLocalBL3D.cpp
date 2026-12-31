@@ -2746,7 +2746,6 @@ BLMultiStitchResult ExtrudeAndStitchBLMultiLayer(World& world, Owned& working, c
         }
         // A coordinated hold already includes the incident layer cells and the exterior displacement.
         any_stopped = bad_vol_global > 0;
-        if (held_wall && std::none_of(step_active.begin(), step_active.end(), [](uint8_t v) { return v; })) break;
       }
       if (!any_stopped && reconnect) {
         // Unresolved obstacles on any owner discard the entire trial. Only an

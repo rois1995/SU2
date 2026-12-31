@@ -1,0 +1,46 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)
+Thu Dec 31 01:03:19 CET 2026
+nodevg-a-1
+ 01:03:19 up 244 days, 11:52, 24 users,  load average: 2.27, 2.55, 2.56
+              total        used        free      shared  buff/cache   available
+Mem:           376G         11G         81G        6.5G        283G        354G
+Swap:            0B          0B          0B
+glibc 2.17
+model name	: Intel(R) Xeon(R) Gold 6242R CPU @ 3.10GHz
+g++ (PoliMi) 10.2.0
+Copyright (C) 2020 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+[4/7] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o
+[1/7] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundaryParameters3D.cpp.o
+Thu Dec 31 01:07:23 CET 2026
+ 01:07:23 up 244 days, 11:56, 24 users,  load average: 26.55, 16.87, 8.11
+              total        used        free      shared  buff/cache   available
+Mem:           376G         12G         79G        6.5G        283G        352G
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+        arausa|  1050||  263.51 GiB|  300.00 GiB||  1959807|unlimited
+        arausa|  1050||      0 Byte|   10.00 GiB||        0|unlimited
+          aero|   520||    4.99 TiB|   10.00 TiB|| 10277774|unlimited
+          aero|   520||  487.73 GiB|  800.00 GiB||  1149282|unlimited
+Swap:            0B          0B          0B
+#include "native_engine3d/NativeRemeshRun.inc"
+[4/7] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_native_local_CNativeLocalBL3D.cpp.o
+[1/7] Compiling C++ object Common/src/libSU2AccurateSum.a.p/adaptation_CNativeBoundaryParameters3D.cpp.o
+[2/7] Compiling C++ object Common/src/libSU2Common.a.p/adaptation_CNativeRemesher3D.cpp.o
+[6/7] Compiling C++ object UnitTests/test_driver.p/Common_adaptation_CNativeGeometryBackend3D_tests.cpp.o
+ninja: no work to do.
+Thu Dec 31 01:07:39 CET 2026
+ 01:07:39 up 244 days, 11:56, 24 users,  load average: 21.40, 16.20, 8.03
+              total        used        free      shared  buff/cache   available
+Mem:           376G         12G         79G        6.5G        283G        352G
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+aero-ags.q@node-a-ag1.local    BIP   0/128/192      65.01    lx-amd64      
+aero-ags.q@node-a-ag2.local    BIP   0/166/192      95.48    lx-amd64      
+node-a-ag1              lx-amd64      192    2  192  192 65.01  755.4G   40.4G     0.0     0.0
+node-a-ag2              lx-amd64      192    2  192  192 95.48  755.4G  365.5G     0.0     0.0
+690420

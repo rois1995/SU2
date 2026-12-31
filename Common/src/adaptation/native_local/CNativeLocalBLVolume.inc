@@ -296,7 +296,12 @@ bool CoordinateMotion(World& world, const std::vector<VolCellRef>& volume, const
       }
     });
     auto added = world.size > 1 ? CPassiveComm::Allgatherv(local, nullptr, world.comm) : std::move(local);
-    if (added.empty()) return true;
+    if (added.empty()) {
+      // Holding the entire front satisfies the cells but cannot commit a layer. Retry from the original obstructions.
+      for (size_t v = 0; v < active.size(); ++v)
+        if (active[v] && !held.count(wall.vertex_ids[v])) return true;
+      break;
+    }
     bool ok = false;
     rows::Local(world, [&] {
       for (const auto& row : added)
