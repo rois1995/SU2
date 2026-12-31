@@ -1,0 +1,55 @@
+Thu Dec 31 04:32:25 CET 2026
+node-a-ag1
+ 04:32:25 up 36 days, 16:48,  0 users,  load average: 59.19, 65.74, 76.79
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        54Gi       683Gi       9.6Gi        16Gi       685Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Thu Dec 31 05:48:27 CET 2026
+ 05:48:27 up 36 days, 18:04,  0 users,  load average: 93.02, 79.42, 83.02
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi       296Gi       442Gi       9.6Gi        16Gi       444Gi
+Swap:            0B          0B          0B
+strict 379341 of 30676272 long edges 158485 components 23329
+region_status=0
+RSS KiB 177798188
+outer before [3317933   26084   22507  640807   30711  645708] worst failures q/J/L 0.0011301369232904449 1.3772576741934575e-05 33.00337430470186
+outer after [3660155    4224    3532   40142    4661   40663] worst failures q/J/L 0.0085268316625295 0.00040623564313911387 15.497696159954405
+bound final [30676272    32611    24034   366707    38733   379341]
+quality 1 379341 of 30676272 rejected
+.. 2 505 records per rank 127 distinct stop votes after union
+growth divergence None
+CFD comparison (1, 25) different entries 0
+target and sample order 3822164 86705
+restart_flow.dat 3822164 min density 0.004987205464345483 min internal energy density 1010.6843585757553
+unmet checks ['q/J/L event 1']
+Traceback (most recent call last):
+  File "../reconcile.py", line 76, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../reconcile.py disk"
+	User time (seconds): 1.78
+	System time (seconds): 1.49
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+layer rejections in the reproduced event 347349
+base 607959 nodes 3312259 cells
+boundary 130496 faces 260988 mapped version 7 feature traces 4580
+restart_flow_adap_00001.dat 5054632 min density 0.005101337604665287 min internal energy density 1040.6888239233854
+cycle 1 CFD iterations 1
+physical fields 25 differences []
+	Command being timed: "python3 -Bu ../disk_check.py"
+	User time (seconds): 5.72
+	System time (seconds): 3.80
+	Percent of CPU this job got: 43%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:22.06
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+peak=0 ledger=1 check=0
+Thu Dec 31 05:50:09 CET 2026

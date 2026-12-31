@@ -40,7 +40,7 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 | L > 4 | 1.234, 285 → 1.257, 532 celle | 29.692, 21.043 → 26.909, 20.411 celle |
 | Strict q/J/L, fallito | 21.439, 39.996 → 22.744, 40.415 | 482.264, 373.370 → 449.190, 379.341 |
 | Trasferimento e prosecuzione | Due trasferimenti e 20 + 500 + 500 passi su entrambe le versioni | Due trasferimenti e 1 + 1 + 1 passi su entrambe le versioni |
-| Secondo evento da disco | 690414 e 690430 identici a E2 dei rispettivi cicli, inclusi i rifiuti | 690347 identico con lettore privato, 690442 in corso con lettore pubblico |
+| Secondo evento da disco | 690414 e 690430 identici a E2 dei rispettivi cicli, inclusi i rifiuti | 690347 identico con lettore privato, [690442](goal_crm6/replay/reproduction.csv) identico su 97 confronti e 25 valori CFD con lettore pubblico |
 | Ripetibilità del ciclo intero, NativeMapped, regressioni condivise | Aperte su questa versione | Aperte su questa versione |
 
 [Composizione delle normali del BL e del volume](engineering/normals/README.md) sulle stelle di giunzione dei quattro eventi. Senza il contributo esterno aumentano i difetti gravi di forma su tutti i campioni. Conservare separatamente le due risoluzioni duali lascia L massimo a 69,205 e 20,659 su CRM-HL. Entrambe le alternative sono scartate.

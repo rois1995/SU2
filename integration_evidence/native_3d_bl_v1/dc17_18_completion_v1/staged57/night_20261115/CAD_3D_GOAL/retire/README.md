@@ -81,3 +81,7 @@ ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/winter/subset.sha25
 ## Coppia M6 690424 e 690430, 31 dicembre
 
 Dopo la verifica degli esiti e la chiusura dei due job, [inventario](goal_iges6-copies.log) e [consolidamento](goal_iges6-shared.log) di 41 copie identiche, 1.059.955.465 byte. Il controllo di [paired.py](paired.py) include anche le tabelle di archi e aperture e l'identità dell'esito strict fra eventi corrispondenti. Conservare le due directory insieme, anche per leggere ogni firma dopo la sostituzione con collegamenti relativi. Quota utente osservata prima del successivo invio 263,37 GiB su 300 GiB.
+
+## Coppia CRM-HL 690434 e 690442, 31 dicembre
+
+[Inventario](goal_crm6-copies.log) e [consolidamento](goal_crm6-shared.log) di 40 copie identiche per 7.633.649.976 byte dopo la chiusura dei due job. I confronti delle firme e delle dipendenze hanno preceduto la sostituzione con collegamenti relativi e la verifica integrale dei manifesti. Quota utente osservata alla fine 272,75 GiB su 300 GiB. La directory della ripresa dipende ora dalla directory continua. Conservare la coppia insieme.
