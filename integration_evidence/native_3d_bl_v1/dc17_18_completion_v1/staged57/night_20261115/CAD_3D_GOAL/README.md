@@ -43,6 +43,8 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 | Secondo evento da disco | 690414 e 690430 identici a E2 dei rispettivi cicli, inclusi i rifiuti | 690347 identico con lettore privato, 690442 in corso con lettore pubblico |
 | Ripetibilità del ciclo intero, NativeMapped, regressioni condivise | Aperte su questa versione | Aperte su questa versione |
 
+[Composizione delle normali del BL e del volume](engineering/normals/README.md) sulle stelle di giunzione dei quattro eventi. Senza il contributo esterno aumentano i difetti gravi di forma su tutti i campioni. Conservare separatamente le due risoluzioni duali lascia L massimo a 69,205 e 20,659 su CRM-HL. Entrambe le alternative sono scartate.
+
 ### Prove precedenti e confronto dei meccanismi
 
 | Requisito | M6 IGES | HLPW5 STEP |
