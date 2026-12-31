@@ -23,11 +23,9 @@ cat candidate-files.sha256 >> driver.sha256
 cmp driver.sha256 "$src/driver.sha256"
 {
   for case in goal_iges6 goal_crm6;do
-    e=1
-    if [[ $case == goal_iges6 ]];then e=2;fi
-    awk -v folder="../$case/" -v e="$e" '$2 == "adapted_mesh_adap_00001.su2.native_ref" ||
-      $2 ~ ("^height-" e "-[0-5].bin$") || $2 ~ ("^prebl-" e ".bin$") ||
-      $2 ~ ("^(columns|triangles|panels|stopping)-" e ".csv$") || $2 ~ ("^(growth|stops)-" e "-[0-5].csv$") {
+    awk -v folder="../$case/" '$2 == "adapted_mesh_adap_00001.su2.native_ref" ||
+      $2 ~ /^height-[12]-[0-5][.]bin$/ || $2 ~ /^prebl-[12][.]bin$/ ||
+      $2 ~ /^(columns|triangles|panels|stopping)-[12][.]csv$/ || $2 ~ /^(growth|stops)-[12]-[0-5][.]csv$/ {
          print $1"  "folder $2
       }' "$g/$case/results.sha256"
   done
@@ -35,7 +33,7 @@ cmp driver.sha256 "$src/driver.sha256"
   awk '$2 ~ /[.]stp$/ {print $1"  "$2}' "$g/goal_crm6/inputs.sha256"
   grep 'goal_build11' "$g/front/openings/trial/bases.sha256"
 } >bases.sha256
-test "$(wc -l <bases.sha256)" -eq 53
+test "$(wc -l <bases.sha256)" -eq 99
 sha256sum build.py candidate.py replay.py compare.py capture.sh sections.sge growth.py \
   stage.cpp collective.cpp {probe,rebuild,certificate,move,within,sweep,tangent,disk,sites,stage,columns}.inc \
   driver.sha256 candidate-files.sha256 bases.sha256 >pin.sha256

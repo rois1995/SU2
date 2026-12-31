@@ -37,14 +37,25 @@ test -s "$model"
 nice -n19 timeout -k 15 300 mpirun -np 1 -x PATH -x LD_LIBRARY_PATH -x OMPI_MCA_osc -x OMP_NUM_THREADS -x MKL_NUM_THREADS -x OPENBLAS_NUM_THREADS ./unit '[CAD-9],[CAD-5],[CAD-6],[CAD-7D]' >tests.log 2>&1 || { tail -32 tests.log;exit 1; }
 tail -3 tests.log
 rc=0
-for case in m6 crm;do
-  if [[ $case == m6 ]]; then
+for case in m61 m62 crm1 crm2;do
+  event=${case: -1}
+  if [[ $case == m6* ]]; then
     origin=../../goal_iges6
-    args=("$origin/AileM6_with_thick_TE.igs" "$origin" M 2 337270 1998991 "$origin/prebl-2.bin" "$origin/columns-2.csv")
+    geom="$origin/AileM6_with_thick_TE.igs"
+    units=M
   else
     origin=../../goal_crm6
-    args=("$model" "$origin" IN 1 219472 1224216 "$origin/prebl-1.bin" "$origin/columns-1.csv")
+    geom=$model
+    units=IN
   fi
+  case "$case" in
+    m61)  np=61330;   nc=303359 ;;
+    m62)  np=337270;  nc=1998991 ;;
+    crm1) np=219472;  nc=1224216 ;;
+    crm2) np=3822164; nc=23098993 ;;
+    *) exit 2 ;;
+  esac
+  args=("$geom" "$origin" "$units" "$event" "$np" "$nc" "$origin/prebl-$event.bin" "$origin/columns-$event.csv")
   for mode in control trial; do
     d=$case-$mode
     if test -s "$d/done.sha256";then (cd "$d";sha256sum --quiet -c done.sha256); continue;fi

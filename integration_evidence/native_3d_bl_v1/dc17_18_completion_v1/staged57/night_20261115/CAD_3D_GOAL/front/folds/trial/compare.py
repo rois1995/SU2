@@ -75,7 +75,9 @@ def tables(p,mapping,suffix='',stop='-1'):
     return panels,wall
 
 def check(name):
-    origin,e={'m6':('goal_iges6',2),'crm':('goal_crm6',1)}[name]
+    origin={'m6':'goal_iges6','crm':'goal_crm6'}[name[:-1]]
+    e=int(name[-1])
+    assert e in (1,2)
     source=Path('..')/origin
     a,b=(Path(f'{name}-{part}') for part in ('control','trial'))
     report(a)
