@@ -45,6 +45,8 @@ Il confronto della [candidata 3b07ead7e2](paired/joint/README.md) con le ultime 
 
 [Composizione delle normali del BL e del volume](engineering/normals/README.md) sulle stelle di giunzione dei quattro eventi. Senza il contributo esterno aumentano i difetti gravi di forma su tutti i campioni. Conservare separatamente le due risoluzioni duali lascia L massimo a 69,205 e 20,659 su CRM-HL. Entrambe le alternative sono scartate.
 
+[Fusoliera, confronto 690434 tra i due eventi](front/folds/README.md#quali-pannelli-sono-cambiati-tra-e1-ed-e2). Dei 436 pannelli esclusi dalla forma della prima cella su E1, 238 conservano le coordinate e la faccia in E2. Su 225 il diverso tensore pre-BL basta per rimuovere il limite di impossibilità. Dei 436, 153 rimangono esclusi in E1 anche ipotizzando un'altezza libera e presentano un angolo sotto 10°. Le pieghe fisiche restano un obiettivo distinto dagli effetti della metrica.
+
 ### Prove precedenti e confronto dei meccanismi
 
 | Requisito | M6 IGES | HLPW5 STEP |
