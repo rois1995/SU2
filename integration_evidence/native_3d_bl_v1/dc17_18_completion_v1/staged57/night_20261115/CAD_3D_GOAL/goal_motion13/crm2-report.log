@@ -1,0 +1,16 @@
+crm2-control H9 250670 full, collision, validity, extra {'validity': '206', 'collision': '33', 'full': '125400', 'extra': '1242'} peak KiB 32691632
+crm2-control bound {'cells': '30676272', 'layers': '27016117', 'rejected': '391476', 'layer_rejected': '347349', 'shape': '44934', 'large': '376881', 'severe': '4585', 'over4': '21217'} after {'cells': '30676272', 'layers': '27016117', 'rejected': '379341', 'layer_rejected': '338678', 'shape': '38733', 'large': '366707', 'severe': '3199', 'over4': '20411'} strict False
+crm2 vs continuous stops 6 / 6
+crm2 vs continuous growth 0 / 6
+crm2-control points 125639 stops [(1, 125400), (2, 33), (3, 79), (4, 127)] under_half 68 minimum 1841836 0.14289741959262495 area 1361781.682393692 early area 151.0028185553187 integral 90.05997278715056
+../goal_crm6 points 125639 stops [(1, 125400), (2, 33), (3, 79), (4, 127)] under_half 68 minimum 1841836 0.14289741959262495 area 1361781.682393692 early area 151.0028185553187 integral 90.05997278715056
+different stop or depth vs continuous 0
+crm2 attempted 421 moved 33 refused [((9, 0), 21), ((12, 0), 175), ((13, 0), 15), ((16, 300), 213), ((16, 365), 24), ((17, 363), 179), ((18, 301), 63), ((18, 319), 47)]
+crm2-trial H9 250670 full, collision, validity, extra {'validity': '166', 'collision': '35', 'full': '125438', 'extra': '4143'} peak KiB 32791684
+crm2-trial bound {'cells': '30748592', 'layers': '27070608', 'rejected': '378457', 'layer_rejected': '337322', 'shape': '45709', 'large': '363531', 'severe': '5261', 'over4': '19126'} after {'cells': '30748592', 'layers': '27070608', 'rejected': '365189', 'layer_rejected': '327513', 'shape': '38730', 'large': '352800', 'severe': '3148', 'over4': '18456'} strict False
+crm2-trial points 125639 stops [(1, 125438), (2, 35), (3, 87), (4, 79)] under_half 53 minimum 254303 0.18302685050051165 area 1361781.5782262434 early area 128.35279806212452 integral 71.8076983057693
+new h0 range 0.0005 0.02
+moved 33 new h0 3 early before/after 2 1 layers lost/gained 3 11
+fixed 125606 new h0 22 early before/after 237 200 layers lost/gained 24 185
+below half 68 new h0 1 early before/after 68 55 layers lost/gained 0 17
+original minimum 1841836 moved True before [(2171.753229089902, 88.71438684248184, 258.3548508040425), 0.000955187754461665, 1.8116857886276043, 22, 1.2, 4, 0.2588852243075144] after [(2175.532999613414, 88.00101853481468, 258.73085105575626), 0.0010809630083661672, 4.0, 36, 1.2, 1, 3.8255382205554884]
