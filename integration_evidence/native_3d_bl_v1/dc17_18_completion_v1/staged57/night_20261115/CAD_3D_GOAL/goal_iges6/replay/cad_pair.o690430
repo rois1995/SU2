@@ -1,0 +1,55 @@
+Thu Dec 31 01:50:10 CET 2026
+node-a-ag1
+ 01:50:10 up 36 days, 14:06,  0 users,  load average: 124.24, 101.42, 81.57
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        46Gi       692Gi       9.6Gi        16Gi       693Gi
+Swap:            0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+beegfs_nodev    117T   69T   49T  59% /global-scratch
+CFD_RC=0
+Thu Dec 31 02:06:01 CET 2026
+ 02:06:01 up 36 days, 14:22,  0 users,  load average: 88.05, 94.27, 90.31
+              total        used        free      shared  buff/cache   available
+Mem:          755Gi        45Gi       692Gi       9.6Gi        16Gi       694Gi
+Swap:            0B          0B          0B
+strict 40415 of 3234595 long edges 15066 components 3283
+region_status=0
+RSS KiB 16079116
+outer before [1001152    2790    1697  145511    3083  146250] worst failures q/J/L 0.0027994400196686715 5.4989646472792275e-05 11.171614289997056
+outer after [1018524      83      70    4478     104    4532] worst failures q/J/L 0.03941069884576826 0.0035519972875717675 4.803795376314624
+bound final [3234595    1224    1092   39153    1787   40415]
+quality 1 40415 of 3234595 rejected
+.. 2 453 records per rank 0 distinct stop votes after union
+growth divergence None
+CFD comparison (500, 18) different entries 0
+target and sample order 337270 7867
+restart.dat 337270 min density 0.549510732378593 min internal energy density 114013.75764040086
+unmet checks ['q/J/L event 1']
+Traceback (most recent call last):
+  File "../reconcile.py", line 76, in <module>
+    assert not issues
+AssertionError
+Command exited with non-zero status 1
+	Command being timed: "python3 -Bu ../reconcile.py disk"
+	User time (seconds): 0.23
+	System time (seconds): 0.23
+adapted_mesh_adap_00001.su2 equal bytes True
+adapted_mesh_adap_00001.su2.native_ref equal bytes True
+adapted_mesh_adap_00001.su2.native_bl_base equal bytes True
+restart_flow_adap_00001.dat equal bytes True
+boundary 15422 faces 30840 mapped version 18 feature traces 710
+boundary 15422 faces 30840 mapped version 18 feature traces 710
+shared boundary xyz 15422 memory only 0 disk only 0
+on shared xyz, different dimension 0 different binding 0
+Disk agrees with memory, layer quality failures 37421 unmeasured 0
+	Command being timed: "python3 -Bu ../replay_current.py"
+	User time (seconds): 12.31
+	System time (seconds): 1.89
+	Percent of CPU this job got: 96%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:14.79
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+peak=0 ledger=1 check=0
+Thu Dec 31 02:06:27 CET 2026

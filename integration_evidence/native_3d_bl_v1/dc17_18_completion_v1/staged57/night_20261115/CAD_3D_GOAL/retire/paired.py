@@ -8,7 +8,7 @@ import sys
 
 root=Path('/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9')
 assert __debug__ and Path.cwd()==root
-assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3','goal_iges4','goal_crm4','goal_iges5','goal_crm5') and sys.argv[2:] in ([],['deduplicate'])
+assert sys.argv[1] in ('goal_iges2','goal_crm2','goal_iges3','goal_crm3','goal_iges4','goal_crm4','goal_iges5','goal_crm5','goal_iges6','goal_crm6') and sys.argv[2:] in ([],['deduplicate'])
 folder=root/sys.argv[1]
 disk=folder/'replay'
 m6=folder.name.startswith('goal_iges')
@@ -52,7 +52,7 @@ for suffix in ('','.native_ref','.native_bl_base'):
     consider(disk,first+suffix,second+suffix,end)
 consider(disk,restart,'restart_flow_adap_00001.dat',start)
 consider(disk,'restart_flow_adap_00001.dat','restart_flow_adap_00002.dat',end)
-if folder.name.endswith(('4','5')):
+if folder.name.endswith(('4','5','6')):
     target,=(p for p in expected if p.endswith('.native_target'))
     consider(disk,'donor.native_target',target,start)
     for i in range(6):
@@ -72,10 +72,10 @@ for stem in ('flow','surface_flow'):
     if name in end and stem+'_adap_00002.vtu' in expected:
         consider(disk,name,stem+'_adap_00002.vtu',end)
 
-if folder.name.endswith(('3','4','5')):
+if folder.name.endswith(('3','4','5','6')):
     ledger=(disk/'ledger.log').read_text().splitlines()
     assert "growth divergence None" in ledger
-    if folder.name.endswith('5'):
+    if folder.name.endswith(('5','6')):
         def verdict(path,stage):
             line,=(s for s in (path/'ledger.log').read_text().splitlines() if s.startswith('unmet checks '))
             reports=ast.literal_eval(line[len('unmet checks '):])
@@ -95,6 +95,9 @@ if folder.name.endswith(('3','4','5')):
     else:
         assert "unmet checks ['q/J/L event 1']" in ledger or "unmet checks []" in ledger
     assert 'CFD comparison %s different entries 0'%('(500, 18)' if m6 else '(1, 25)') in ledger
+    if folder.name.endswith('6'):
+        for name in ('sectors','arcs'):
+            consider(disk,name+'-1.csv',name+'-2.csv',end)
     for name in ('front','stopping','panels','markers'):
         consider(disk,name+'-1.csv',name+'-2.csv',end)
     for i in range(6):
@@ -135,7 +138,7 @@ if sys.argv[2:]:
         args=['sha256sum','--quiet','-c','inputs.sha256','-c','results.sha256','-c','checks.sha256']
         if d==disk:
             args.extend(['-c','start.sha256'])
-        if folder.name.endswith(('3','4','5')):
+        if folder.name.endswith(('3','4','5','6')):
             args.extend(['-c','receipt.list'])
             for history in sorted(d.glob('quality-?/analysis.sha256')):
                 subprocess.run(['sha256sum','--quiet','-c',history.name],cwd=str(history.parent),check=True)

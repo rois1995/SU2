@@ -77,3 +77,7 @@ Per riprodurre le vecchie elaborazioni su disco, incluso il controllo di section
 rsync -rt --ignore-existing --files-from=retire/winter/subset.txt checkpoints/ "nodevg-a-1_:$RC/"
 ssh nodevg-a-1_ "cd '$RC' && sha256sum --quiet -c -" <retire/winter/subset.sha256
 ```
+
+## Coppia M6 690424 e 690430, 31 dicembre
+
+Dopo la verifica degli esiti e la chiusura dei due job, [inventario](goal_iges6-copies.log) e [consolidamento](goal_iges6-shared.log) di 41 copie identiche, 1.059.955.465 byte. Il controllo di [paired.py](paired.py) include anche le tabelle di archi e aperture e l'identità dell'esito strict fra eventi corrispondenti. Conservare le due directory insieme, anche per leggere ogni firma dopo la sostituzione con collegamenti relativi. Quota utente osservata prima del successivo invio 263,37 GiB su 300 GiB.
