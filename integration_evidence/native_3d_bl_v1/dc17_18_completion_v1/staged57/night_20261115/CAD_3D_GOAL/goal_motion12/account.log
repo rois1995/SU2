@@ -1,0 +1,45 @@
+==============================================================
+qname        aero-ags.q          
+hostname     node-a-ag1.local    
+group        aero                
+owner        arausa              
+project      NONE                
+department   defaultdepartment   
+jobname      cad_motion          
+jobnumber    690450              
+taskid       undefined
+account      sge                 
+priority     0                   
+qsub_time    Thu Dec 31 06:12:47 2026
+start_time   Thu Dec 31 06:15:24 2026
+end_time     Thu Dec 31 06:15:30 2026
+granted_pe   mpi                 
+slots        6                   
+failed       0    
+exit_status  1                   
+ru_wallclock 6s
+ru_utime     1.086s
+ru_stime     0.940s
+ru_maxrss    173.070KB
+ru_ixrss     0.000B
+ru_ismrss    0.000B
+ru_idrss     0.000B
+ru_isrss     0.000B
+ru_minflt    34164               
+ru_majflt    765                 
+ru_nswap     0                   
+ru_inblock   2060460             
+ru_oublock   17768               
+ru_msgsnd    0                   
+ru_msgrcv    0                   
+ru_nsignals  0                   
+ru_nvcsw     18250               
+ru_nivcsw    1384                
+cpu          2.026s
+mem          32.785MBs
+io           1.301GB
+iow          0.000s
+maxvmem      195.203MB
+arid         undefined
+ar_sub_time  undefined
+category     -q aero-ags.q -l h_fsize=12G,h_rt=14100,h_vmem=32G,hostname=node-a-ag1.local -pe mpi 6

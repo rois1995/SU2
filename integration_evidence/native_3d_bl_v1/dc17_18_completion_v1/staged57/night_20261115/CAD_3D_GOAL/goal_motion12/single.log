@@ -1,0 +1,59 @@
+[node-a-ag1:2033721] mca_base_component_repository_open: unable to open mca_btl_openib: libosmcomp.so.3: cannot open shared object file: No such file or directory (ignored)
+Filters: A CAD wall can move*
+NATIVE3D_BL_WALL panels=4 candidates=7 removed=0 reconnected=0 moved=0 seconds=0.00117382
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+unit is a Catch v2.13.9 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+A CAD wall can move a free center without admissible new diagonals
+-------------------------------------------------------------------------------
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1197
+...............................................................................
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1248: FAILED:
+  CHECK( (geom.Find(7) == nullptr) == move )
+with expansion:
+  false == true
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1252: FAILED:
+  CHECK( center.node.id > 11 )
+with expansion:
+  11 > 11
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1253: FAILED:
+  CHECK( std::abs(center.node.p.y) < .93 )
+with expansion:
+  0.951187748 < 0.93
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1255: FAILED:
+  CHECK( HasEdge(mesh, v, center.node.id) )
+with expansion:
+  false
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1255: FAILED:
+  CHECK( HasEdge(mesh, v, center.node.id) )
+with expansion:
+  false
+
+/global-scratch/bulk_pool/arausa/SU2_native_3d_bl_study/cases/hlpw5_cad4e_2cyc/cad8_review_1a8dc00cc2/cad9/goal_motion12/patch_test.cpp:1255: FAILED:
+  CHECK( HasEdge(mesh, v, center.node.id) )
+with expansion:
+  false
+
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+assertions: 34 | 28 passed | 6 failed
+
+--------------------------------------------------------------------------
+Primary job  terminated normally, but 1 process returned
+a non-zero exit code. Per user-direction, the job has been aborted.
+--------------------------------------------------------------------------
+--------------------------------------------------------------------------
+mpirun detected that one or more processes exited with non-zero status, thus causing
+the job to be terminated. The first process to do so was:
+
+  Process name: [[24013,1],0]
+  Exit code:    6
+--------------------------------------------------------------------------

@@ -25,7 +25,25 @@ TEST_CASE("A CAD wall can move a free center without admissible new diagonals", 
     const auto [a, b] = std::minmax(rim[j], rim[(j + 1) % rim.size()]);
     geom.feature_edges.insert({a, b});
   }
-  set(7, .93, 0.);
+  bool move = false, unresolved = false;
+  SECTION("regular closed fan") { move = true; }
+  SECTION("protected radius") { geom.feature_edges.insert({6, 7}); }
+  SECTION("projection failed") { geom.force_proj_fail = true; }
+  SECTION("outside the entity") { geom.force_reject_entity = true; }
+  SECTION("no final pre-BL check") { opts.cad_wall = CADWallStage::Adapt; }
+  SECTION("unresolved spoke") { unresolved = true; }
+  if (unresolved) {
+    set(7, .93, 0.);
+  } else {
+    // All spokes are within the bound, including those opposite the thin panel.
+    set(3, -.875, -.35);
+    set(4, 0., -1.42);
+    set(8, .875, -.81);
+    set(11, .875, .81);
+    set(10, 0., 1.42);
+    set(6, -.875, .35);
+    set(7, .85, 0.);
+  }
   // Place the two other perimeter points between their incident rim vertices.
   set(5, 1.1, -1.1);
   set(9, -1.1, 1.1);
@@ -35,14 +53,16 @@ TEST_CASE("A CAD wall can move a free center without admissible new diagonals", 
       if (node.id > 2) node = geom.points.at(node.id).node;
       row.sensor[k] = {.01, 0., 0., 1., 0., 1.};
     }
-  bool move = false;
-  SECTION("regular closed fan") { move = true; }
-  SECTION("protected radius") { geom.feature_edges.insert({6, 7}); }
-  SECTION("projection failed") { geom.force_proj_fail = true; }
-  SECTION("outside the entity") { geom.force_reject_entity = true; }
-  SECTION("no final pre-BL check") { opts.cad_wall = CADWallStage::Adapt; }
+  const auto marked = UnresolvedSurfacePoints(cells);
+  REQUIRE(std::binary_search(marked.begin(), marked.end(), Id(7)) == unresolved);
+  for (size_t j = 0; j < rim.size(); ++j)
+    for (size_t k = j + 2; k < rim.size() && k < j + rim.size() - 1; ++k) {
+      const auto a = geom.points.at(rim[j]).node.p, b = geom.points.at(rim[k]).node.p;
+      REQUIRE(std::hypot(a.y - b.y, a.z - b.z) > LongEdge);
+    }
   Mesh mesh(cells, false, opts);
   mesh.Check();
+  for (auto v : rim) REQUIRE(HasEdge(mesh, 7, v));
   IdSequence ids(11);
   PassStats stats;
   const auto old_count = geom.points.size();
@@ -55,7 +75,7 @@ TEST_CASE("A CAD wall can move a free center without admissible new diagonals", 
   if (move) {
     const auto& center = geom.points.rbegin()->second;
     CHECK(center.node.id > 11);
-    CHECK(std::abs(center.node.p.y) < .93);
+    CHECK(std::abs(center.node.p.y) < .85);
     CHECK(std::abs(std::hypot(center.node.p.x, center.node.p.y) - geom.radius) < 1.e-12);
     for (auto v : rim) CHECK(HasEdge(mesh, v, center.node.id));
   }
